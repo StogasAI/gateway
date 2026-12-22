@@ -10,6 +10,8 @@ models:
   outputModalities: [text]
   reasoning: optional
   reasoningEfforts: [low, high, max]
+  reasoningEffortAliases:
+    xhigh: high
   openWeights: true
   weightsUrl: https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214
   snapshot: 2026-12-14

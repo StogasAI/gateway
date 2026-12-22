@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -26,7 +27,7 @@ type normalizedReasoning struct {
 // normalizeReasoningEffort maps a portable effort onto the deployment's controls. A deployment that
 // takes a budget but no levels gets each positive effort as a budget, so that every provider sends
 // the same number and the request log shows it. A model that always reasons gets none as its
-// lowest setting.
+// lowest setting. An effort that the model lacks and its author runs as another one is that one.
 func normalizeReasoningEffort(
 	requested string,
 	deployment Deployment,
@@ -40,6 +41,7 @@ func normalizeReasoningEffort(
 		}
 	}
 	optional := deployment.Reasoning == "optional"
+	requested = cmp.Or(deployment.ReasoningEffortAliases[requested], requested)
 	switch {
 	case deployment.Reasoning == "unsupported":
 		return normalizedReasoning{}, nil
@@ -50,7 +52,7 @@ func normalizeReasoningEffort(
 		}
 		return normalizedReasoning{Effort: &requested}, nil
 	case len(deployment.ReasoningEfforts) > 0:
-		effort := nearestReasoningEffort(requested, deployment.ReasoningEfforts)
+		effort := deployment.NearestReasoningEffort(requested)
 		return normalizedReasoning{Effort: &effort}, nil
 	case deployment.ReasoningMaxTokens != nil:
 		capability := *deployment.ReasoningMaxTokens
@@ -247,28 +249,27 @@ func normalizeResponsesReasoning(reasoning *schemas.ResponsesParametersReasoning
 		return err
 	}
 	if normalized.Enabled != nil {
-		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "the selected Responses deployment exposes only a reasoning on/off control"}
+		normalized.Effort = bridge.ResponsesEffort(*normalized.Enabled)
 	}
 	reasoning.Effort = normalized.Effort
 	reasoning.MaxTokens = normalized.MaxTokens
 	return nil
 }
 
-// NearestReasoningEffort is the effort of the deployment's scale that is nearest to effort, or effort
-// itself where one of them has no place on the scale.
+// NearestReasoningEffort is the effort of the deployment that serves a request for effort: the one as
+// which the model's author runs it, or the nearest, and of two equally near the higher one, so none
+// is the lowest. An effort that is not on the scale stays as it is, and so does every effort where
+// the deployment has none.
 func (d Deployment) NearestReasoningEffort(effort string) string {
-	if len(d.ReasoningEfforts) == 0 || reasoningEffortIndex(effort) < 0 {
+	effort = cmp.Or(d.ReasoningEffortAliases[effort], effort)
+	requestedIndex := reasoningEffortIndex(effort)
+	if len(d.ReasoningEfforts) == 0 || requestedIndex < 0 && effort != "none" {
 		return effort
 	}
-	return nearestReasoningEffort(effort, d.ReasoningEfforts)
-}
-
-func nearestReasoningEffort(requested string, supported []string) string {
-	requestedIndex := reasoningEffortIndex(requested)
-	best := supported[0]
+	best := d.ReasoningEfforts[0]
 	bestIndex := reasoningEffortIndex(best)
 	bestDistance := absInt(requestedIndex - bestIndex)
-	for _, candidate := range supported[1:] {
+	for _, candidate := range d.ReasoningEfforts[1:] {
 		candidateIndex := reasoningEffortIndex(candidate)
 		distance := absInt(requestedIndex - candidateIndex)
 		if distance < bestDistance || (distance == bestDistance && candidateIndex > bestIndex) {

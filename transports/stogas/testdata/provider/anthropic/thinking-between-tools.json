@@ -1,0 +1,496 @@
+{
+	"shows": "Claude Sonnet 5.5 refuses thinking of type disabled and names between_tools, under which it answers a question that it otherwise thinks about without a thinking block. It takes that type at the efforts low, medium and high and without one, and refuses it at xhigh and max and with a display. Claude Sonnet 5.6 and Haiku 5.5 refuse it.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "claude-sonnet-5-5 adaptive at high",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "adaptive"
+					},
+					"output_config": {
+						"effort": "high"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 4 by 11 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"id": "msg_011CiGfNqSQV98gon6sWEmj8",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSzggKEAgkGAI4AUIIdGhpbmtpbmcSDGCgXpTFBYjbOsD+CRoMU/2Jpnj2LiRKpxG8IjAVgdyWWVx4zI/VEcHx5Jlrviji4ASXN+X6dCXPzC0DzkppUKdgEdRbN4AEYHpGpm4q6wfmgzRZCC3OLjSSKS7Bf4eQB+Gcwg8VRjd+QKXuPv1UfmygcxEz93xJ6ninil9LxtB8amhJTYcTZhQs9y7D0TlWG2ynzmh34L5N6z1bsaHIJ+ukOskRlKTyzAoWJYdCTM+Vuht5vrVUAK9jD6Opp7aAyH4pM0+XUU1MArsw8/KPUn/Rrh4o64Luue47cZRqrEBg6Me3lp/ql2sY/Rqt/nWDRb5wCY3wKRjDqJWDJOkC7okGHt3ikalJYw4hW6EZLLTTMa3nz1xpkJ2lzNlCPADF2yfgrC9RYGkmkN5V05XKC/dthG2xdm07HUeLnxRk7Mn9mROGKBaih0KJCiP63EPVppDVcnVgfA4GBCTh1fTFIeBEa0Ukhy79NWmNlcEFcoiVvP1AlsYnQNA8/FCGVJFjHUF6YRYuwbE+IhJJhUWxkiukGlJrki59k2QkhI+fE6okj4+0v+kaPpCyJx4ot93sEi/urh28STT8DSaIiS8Hx8Os7+vskC/b1YiZ4iuaPvHIOHEw5LakcL0AH9IT+MKr+G1EXzAf1wJunL46YMK/TYVOQ2plOd31YnZcDxBZmFlDMtNNyHS7sCb+my9MkJqGYc5NqxPJkmA+Lr55e7dtoMFb5w3ODoZgwtWFn80uH9DXSYIQWEWgz9Hy+KaOAXtlZmrR6Mh+vJGe8+jfZphIwCr6AlirWpgpYDKTTwHdaF+ldW0lbnl4fdOT7rVPjyX57sYYFx6EVx/Bw9d3Wh985EvgJw3Sb+MLRAlFHFDywr89KYwNYIkHYE2UfrknZtFur8HvMzDxeNh4IWFUyOVL0FphWEjKz5oSi6iWiKmtLcI8sNYj0r3mjdPyYwTrHSGvnokyKL24AiDAx6Bhs81tUID9FlTm6tOQq9HV3X/tiRlKiVHxH+yH8xLCxiR9mX46aYN6/7PgTl9yffPLinPRgr7aFY05yLiATRZaR5UVXz4wVHspfvtYj8azaQFVFXSpQgC//KL5E/iy5m2WX0C549zTWrhjbE9p5dVvV4hpTy+5o9ObdXdAKUumUbzJ21W6pOIRXnFnA9yjPwNwiuKTQ9VZ1JcRqH+SgHqTvMYfoct6DyCPsH8+pVzrGuNd1sGEpbxwiCVwxKETOSiKdcGerucMSjkvU86FAc0VpQL8dGV7DnJ8fNmN+3l31tUgtSlqLx+8QNLlsv/7qprW+VTG8j5O5aFUSjkOtDS/fx/3zzK6HA8u8zlOon79r48UyP6F31BJ964jw6YVl16Tg8D6x872oKS4b6scSGnsIee9LhBey0cm7k8n1G9JuaCIXb8UQoIq5FgWq67yMMHPxS9ikvQPOFNn7ASmJro4GAE="
+						},
+						{
+							"type": "text",
+							"text": "**51205**"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 49,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 341,
+						"output_tokens_details": {
+							"thinking_tokens": 335
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 disabled",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "disabled"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 4 by 11 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "To turn thinking off on this model, send \"thinking\": {\"type\": \"between_tools\"} instead of {\"type\": \"disabled\"}. The model does not think before responding. The short updates it writes between tool calls come back as thinking blocks."
+					},
+					"request_id": "req_011CiGfP3qXdt1nnbUZ9aJjr"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 between_tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "between_tools"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 4 by 11 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"id": "msg_011CiGfP4SFSkyBH89mkm9wk",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "I need to count domino tilings of a 4×11 grid.\n\nKnown sequence for 4×n: 1, 1, 5, 11, 36, 95, 281, 781, 2245, 6336, 18061, 51205, ... for n=0,1,2,...\n\nCheck: recurrence a(n) = a(n-1) + 5a(n-2) + a(n-3) - a(n-4).\na(0)=1, a(1)=1, a(2)=5, a(3)=11, a(4)=36.\nCheck a(4) = 11 + 25 + 1 - 1 = 36 ✓.\na(5) = 36 + 55 + 5 - 1 = 95 ✓.\na(6) = 95 + 180 + 11 - 5 = 281 ✓.\na(7) = 281 + 475 + 36 - 11 = 781 ✓.\na(8) = 781 + 1405 + 95 - 36 = 2245 ✓.\na(9) = 2245 + 3905 + 281 - 95 = 6336 ✓.\na(10) = 6336 + 11225 + 781 - 281 = 18061 ✓.\na(11) = 18061 + 31680 + 2245 - 781 = 51205 ✓.\n\n**51205**"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 47,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 414,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 between_tools at low",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "between_tools"
+					},
+					"output_config": {
+						"effort": "low"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 4 by 11 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"id": "msg_011CiGfPKoE1p2t1zuKBBjxp",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "Domino tilings of a 4×n rectangle: a(n) = a(n-1) + 5a(n-2) + a(n-3) - a(n-4).\n\nKnown sequence for 4×n: n=0:1, 1:1, 2:5, 3:11, 4:36, 5:95, 6:281, 7:781, 8:2245, 9:6336, 10:18061, 11:51205.\n\nCheck the recurrence: a(5) = 36+55+5-1=95 ✓. a(6) = 95+180+11-5=281 ✓. a(7) = 281+475+36-11=781 ✓. a(8) = 781+1405+95-36=2245 ✓. a(9) = 2245+3905+281-95=6336 ✓. a(10) = 6336+11225+781-281=18061 ✓. a(11) = 18061+31680+2245-781=51205 ✓.\n\n51205"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 47,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 294,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 between_tools at medium",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "between_tools"
+					},
+					"output_config": {
+						"effort": "medium"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 4 by 11 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"id": "msg_011CiGfPXuyypg7vWV18hkpc",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "I'll compute using the transfer matrix / known recurrence for 4×n domino tilings.\n\nKnown sequence for 4×n: a(0)=1, a(1)=1, a(2)=5, a(3)=11, a(4)=36, a(5)=95, a(6)=281, a(7)=781, a(8)=2245, a(9)=6336, a(10)=18061, a(11)=51205.\n\nCheck the recurrence: a(n) = a(n-1) + 5a(n-2) + a(n-3) - a(n-4).\na(4)=11+25+1-1=36 ✓.\na(5)=36+55+5-1=95 ✓.\na(6)=95+180+11-5=281 ✓.\na(7)=281+475+36-11=781 ✓.\na(8)=781+1405+95-36=2245 ✓.\na(9)=2245+3905+281-95=6336 ✓.\na(10)=6336+11225+781-281=18061 ✓.\na(11)=18061+31680+2245-781=51205 ✓.\n\n**51205**"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 47,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 352,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 between_tools at high",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "between_tools"
+					},
+					"output_config": {
+						"effort": "high"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 4 by 11 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"id": "msg_011CiGfPiHpePqviDAiWo29T",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "I need the number of domino tilings of a 4×11 rectangle.\n\nKnown sequence for 4×n: 1, 1, 5, 11, 36, 95, 281, 781, 2245, 6336, 18061, 51205, ...\nIndexed n=0:1, n=1:1, n=2:5, n=3:11, n=4:36, n=5:95, n=6:281, n=7:781, n=8:2245, n=9:6336, n=10:18061, n=11:51205.\n\nCheck recurrence: a(n) = a(n-1) + 5a(n-2) + a(n-3) - a(n-4).\na(4)=11+25+1-1=36 ✓.\na(5)=36+55+5-1=95 ✓.\na(6)=95+180+11-5=281 ✓.\na(7)=281+475+36-11=781 ✓.\na(8)=781+1405+95-36=2245 ✓.\na(9)=2245+3905+281-95=6336 ✓.\na(10)=6336+11225+781-281=18061 ✓.\na(11)=18061+31680+2245-781=51205 ✓.\n\n**51205**"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 47,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 378,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 between_tools at xhigh",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "between_tools"
+					},
+					"output_config": {
+						"effort": "xhigh"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 4 by 11 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "output_config.effort 'xhigh' is not supported when thinking is disabled on this model. Use effort 'high' or below, or enable thinking."
+					},
+					"request_id": "req_011CiGfPwdzuNcF4tcpS1XF1"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 between_tools at max",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "between_tools"
+					},
+					"output_config": {
+						"effort": "max"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 4 by 11 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "output_config.effort 'max' is not supported when thinking is disabled on this model. Use effort 'high' or below, or enable thinking."
+					},
+					"request_id": "req_011CiGfPx3ZBALHsRbevHdy6"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 between_tools with a display",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "between_tools",
+						"display": "omitted"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 4 by 11 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "thinking.between_tools.display: Extra inputs are not permitted"
+					},
+					"request_id": "req_011CiGfPxV6RaGg5BLP6acFT"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-6 between_tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-sonnet-5-6",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "between_tools"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 4 by 11 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "\"thinking.type.between_tools\" is not supported for this model. Use \"thinking.type.adaptive\" and to minimize thinking, set \"output_config.effort\" to \"low\"."
+					},
+					"request_id": "req_011CiGfPxsuaqPfg1u3292cA"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 between_tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "between_tools"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 4 by 11 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "\"thinking.type.between_tools\" is not supported for this model."
+					},
+					"request_id": "req_011CiGfPyHxhbJscR4SrPkVy"
+				}
+			}
+		}
+	]
+}

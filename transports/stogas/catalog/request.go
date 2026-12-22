@@ -1470,9 +1470,9 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	}
 	// A bridged deployment serves a request only when the other interface carries it whole.
 	bridgeGap := sync.OnceValue(func() error { return rawConversionGap(rawData, route) })
-	var throughResponses func() bool
+	var throughResponses func(chat, responses []string) bool
 	if route == RouteChat {
-		throughResponses = sync.OnceValue(func() bool { return chatThroughResponses(rawData, bridgeGap) })
+		throughResponses = chatThroughResponses(rawData, bridgeGap)
 	}
 	// A Messages request routes to the deployments whose routes list its own interface.
 	selectionRoute := route
@@ -2663,17 +2663,19 @@ func (r *ResolvedRequest) setTemplateThinking(on bool) {
 	r.SetExtraParam("chat_template_kwargs", map[string]interface{}{"enable_thinking": on, "thinking": on})
 }
 
-// PrepareChutesChatWire applies Chutes-specific output and reasoning fields.
+// PrepareChutesChatWire writes the output limit and the reasoning control as Chutes takes them.
 // A request's output limit goes out as max_completion_tokens, which bounds
 // reasoning and answer together on Chutes' SGLang and vLLM instances and on the
 // operators that Standard chutes relay to, some of which apply max_tokens to the
 // answer alone. A request without a limit goes out without one, as the client
 // sent it, and the hold covers the deployment's output limit: no Standard chute
 // then cuts the answer (capture chutes/default-output-limit).
-func (r *ResolvedRequest) PrepareChutesChatWire(
-	upstreamReasoningEffort string,
-	thinking *bool,
-) {
+//
+// The chat template of each open model reads the reasoning control. An effort goes out beside the
+// switch, because some models reason only with the switch on, and reasoning off as the switch alone,
+// because some refuse the effort none. A template ignores the one that it does not know (captures
+// chutes/reasoning-switch and chutes/tee-reasoning-controls).
+func (r *ResolvedRequest) PrepareChutesChatWire() {
 	if r == nil || r.chat == nil || r.WireRoute() != RouteChat {
 		return
 	}
@@ -2686,15 +2688,18 @@ func (r *ResolvedRequest) PrepareChutesChatWire(
 		}
 	}
 	r.chat.MaxTokens = nil
-	r.chat.ChatParameters.Reasoning = nil
 	// The gateway itself delivers one tool call to a client that asks for one, so Chutes needs no
 	// parallel_tool_calls, which no Chutes deployment is known to apply.
 	r.chat.ChatParameters.ParallelToolCalls = nil
-	if upstreamReasoningEffort != "" {
-		r.SetExtraParam("reasoning_effort", upstreamReasoningEffort)
+	effort, levels := r.ReasoningEffort()
+	_, enabled := r.ReasoningEnabled()
+	off := r.ReasoningOff()
+	r.chat.ChatParameters.Reasoning = nil
+	if levels && !off {
+		r.SetExtraParam("reasoning_effort", effort)
 	}
-	if thinking != nil {
-		r.setTemplateThinking(*thinking)
+	if levels || enabled {
+		r.setTemplateThinking(!off)
 	}
 }
 

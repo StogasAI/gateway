@@ -5,6 +5,9 @@ type ClaudeFeatures struct {
 	// Effort is output_config.effort, and AdaptiveThinking the thinking that it steers, which
 	// replaced the thinking budget on an AdaptiveOnly model.
 	Effort, AdaptiveThinking, AdaptiveOnly bool
+	// OffBetweenTools says that the model's thinking turns off by the type between_tools, under which
+	// it still writes short updates between its tool calls, and not by disabled, which it refuses.
+	OffBetweenTools bool
 	// LaterSystem keeps a system message in place after the conversation starts, and MessageEffort
 	// takes the effort that such a message sets for the turns after it.
 	LaterSystem, MessageEffort bool
@@ -12,7 +15,7 @@ type ClaudeFeatures struct {
 	TrimsUserTurns bool
 }
 
-// olderClaudeModels lists the models from before one of these features. Anthropic gives each to
+// olderClaudeModels lists the models from before one of the other features. Anthropic gives each to
 // every model that it releases since, on every hosting, so the list never grows, and a model that
 // this build does not know has them all: core knows a model by its name, and would send a newer one
 // a thinking budget that it refuses.
@@ -39,7 +42,11 @@ func ClaudeFeaturesOf(modelID string) ClaudeFeatures {
 	if features, older := olderClaudeModels[modelID]; older {
 		return features
 	}
-	return ClaudeFeatures{Effort: true, AdaptiveThinking: true, AdaptiveOnly: true, LaterSystem: true, MessageEffort: true, TrimsUserTurns: true}
+	return ClaudeFeatures{
+		Effort: true, AdaptiveThinking: true, AdaptiveOnly: true, LaterSystem: true, MessageEffort: true, TrimsUserTurns: true,
+		// Anthropic gave between_tools to this model alone, and none after it.
+		OffBetweenTools: modelID == "claude-sonnet-5-5",
+	}
 }
 
 // takesMessageEffort reports whether a Claude deployment takes the effort that a system message sets

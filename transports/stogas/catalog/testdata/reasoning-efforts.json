@@ -1,0 +1,149 @@
+{
+	"levels": {
+		"minimal": "minimal minimal minimal minimal minimal minimal",
+		"low": "low low low low low low",
+		"medium": "medium medium medium medium medium medium",
+		"high": "high high high high high high",
+		"xhigh": "xhigh xhigh xhigh xhigh xhigh xhigh",
+		"max": "max max max max max max",
+		"minimal,low": "minimal low low low low low",
+		"minimal,medium": "minimal medium medium medium medium medium",
+		"minimal,high": "minimal minimal high high high high",
+		"minimal,xhigh": "minimal minimal xhigh xhigh xhigh xhigh",
+		"minimal,max": "minimal minimal minimal max max max",
+		"low,medium": "low low medium medium medium medium",
+		"low,high": "low low high high high high",
+		"low,xhigh": "low low low xhigh xhigh xhigh",
+		"low,max": "low low low max max max",
+		"medium,high": "medium medium medium high high high",
+		"medium,xhigh": "medium medium medium xhigh xhigh xhigh",
+		"medium,max": "medium medium medium medium max max",
+		"high,xhigh": "high high high high xhigh xhigh",
+		"high,max": "high high high high max max",
+		"xhigh,max": "xhigh xhigh xhigh xhigh xhigh max",
+		"minimal,low,medium": "minimal low medium medium medium medium",
+		"minimal,low,high": "minimal low high high high high",
+		"minimal,low,xhigh": "minimal low low xhigh xhigh xhigh",
+		"minimal,low,max": "minimal low low max max max",
+		"minimal,medium,high": "minimal medium medium high high high",
+		"minimal,medium,xhigh": "minimal medium medium xhigh xhigh xhigh",
+		"minimal,medium,max": "minimal medium medium medium max max",
+		"minimal,high,xhigh": "minimal minimal high high xhigh xhigh",
+		"minimal,high,max": "minimal minimal high high max max",
+		"minimal,xhigh,max": "minimal minimal xhigh xhigh xhigh max",
+		"low,medium,high": "low low medium high high high",
+		"low,medium,xhigh": "low low medium xhigh xhigh xhigh",
+		"low,medium,max": "low low medium medium max max",
+		"low,high,xhigh": "low low high high xhigh xhigh",
+		"low,high,max": "low low high high max max",
+		"low,xhigh,max": "low low low xhigh xhigh max",
+		"medium,high,xhigh": "medium medium medium high xhigh xhigh",
+		"medium,high,max": "medium medium medium high max max",
+		"medium,xhigh,max": "medium medium medium xhigh xhigh max",
+		"high,xhigh,max": "high high high high xhigh max",
+		"minimal,low,medium,high": "minimal low medium high high high",
+		"minimal,low,medium,xhigh": "minimal low medium xhigh xhigh xhigh",
+		"minimal,low,medium,max": "minimal low medium medium max max",
+		"minimal,low,high,xhigh": "minimal low high high xhigh xhigh",
+		"minimal,low,high,max": "minimal low high high max max",
+		"minimal,low,xhigh,max": "minimal low low xhigh xhigh max",
+		"minimal,medium,high,xhigh": "minimal medium medium high xhigh xhigh",
+		"minimal,medium,high,max": "minimal medium medium high max max",
+		"minimal,medium,xhigh,max": "minimal medium medium xhigh xhigh max",
+		"minimal,high,xhigh,max": "minimal minimal high high xhigh max",
+		"low,medium,high,xhigh": "low low medium high xhigh xhigh",
+		"low,medium,high,max": "low low medium high max max",
+		"low,medium,xhigh,max": "low low medium xhigh xhigh max",
+		"low,high,xhigh,max": "low low high high xhigh max",
+		"medium,high,xhigh,max": "medium medium medium high xhigh max",
+		"minimal,low,medium,high,xhigh": "minimal low medium high xhigh xhigh",
+		"minimal,low,medium,high,max": "minimal low medium high max max",
+		"minimal,low,medium,xhigh,max": "minimal low medium xhigh xhigh max",
+		"minimal,low,high,xhigh,max": "minimal low high high xhigh max",
+		"minimal,medium,high,xhigh,max": "minimal medium medium high xhigh max",
+		"low,medium,high,xhigh,max": "low low medium high xhigh max",
+		"minimal,low,medium,high,xhigh,max": "minimal low medium high xhigh max"
+	},
+	"models": [
+		{
+			"name": "Qwen3.8 27B",
+			"source": "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions",
+			"reasoning": "optional",
+			"reasoningEfforts": ["low", "medium", "xhigh"],
+			"runs": "none low low medium xhigh xhigh xhigh"
+		},
+		{
+			"name": "Qwen4 35B",
+			"source": "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions",
+			"reasoning": "optional",
+			"reasoningEfforts": ["low", "high", "xhigh"],
+			"runs": "none low low high high xhigh xhigh"
+		},
+		{
+			"name": "DeepSeek V4",
+			"source": "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions",
+			"reasoning": "optional",
+			"reasoningEfforts": ["high", "max"],
+			"runs": "none high high high high max max"
+		},
+		{
+			"name": "DeepSeek V4.1 Flash",
+			"source": "https://api-docs.deepseek.com/guides/thinking_mode",
+			"reasoning": "optional",
+			"reasoningEfforts": ["low", "high", "max"],
+			"reasoningEffortAliases": { "xhigh": "high" },
+			"runs": "none low low high high high max"
+		},
+		{
+			"name": "GLM-5.2",
+			"source": "https://docs.z.ai/guides/capabilities/thinking",
+			"reasoning": "optional",
+			"reasoningEfforts": ["high", "max"],
+			"reasoningEffortAliases": { "minimal": "none" },
+			"runs": "none none high high high max max"
+		},
+		{
+			"name": "GLM-5.3",
+			"source": "https://docs.z.ai/guides/capabilities/thinking",
+			"reasoning": "required",
+			"reasoningEfforts": ["low", "high", "max"],
+			"runs": "low low low high high max max"
+		},
+		{
+			"name": "Claude Opus 4.6",
+			"source": "https://code.claude.com/docs/en/model-config",
+			"reasoning": "optional",
+			"reasoningEfforts": ["low", "medium", "high", "max"],
+			"reasoningEffortAliases": { "xhigh": "high" },
+			"runs": "none low low medium high high max"
+		},
+		{
+			"name": "Claude Haiku 4.5",
+			"reasoning": "optional",
+			"reasoningMaxTokens": true,
+			"runs": "none budget budget budget budget budget budget"
+		},
+		{
+			"name": "Claude Opus 4.5",
+			"reasoning": "optional",
+			"reasoningEfforts": ["low", "medium", "high"],
+			"reasoningMaxTokens": true,
+			"runs": "none low low medium high high high"
+		},
+		{
+			"name": "a model with only a switch",
+			"reasoning": "optional",
+			"runs": "none on on on on on on"
+		},
+		{
+			"name": "a model that always reasons and takes no setting",
+			"reasoning": "required",
+			"runs": "- - - - - - -"
+		},
+		{
+			"name": "a model without reasoning",
+			"reasoning": "unsupported",
+			"runs": "- - - - - - -"
+		}
+	]
+}

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
+	"sync"
 
 	"github.com/bytedance/sonic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
@@ -23,9 +23,10 @@ import (
 // reply on the interface that the client called. The request log keeps the client's interface, and
 // the deployment's route names the interface on which the gateway called the provider. A deployment
 // that takes the client's interface itself gets it, unless the model field names its route for the
-// other interface or the request is a Chat Completions request with tools, summarized reasoning or
-// reasoning history (chatThroughResponses). compiledRouteContracts names the interfaces that each
-// route serves through the translation, and a route translates one once the catalog lists it.
+// other interface or the request is a Chat Completions request that needs Responses, such as one
+// with tools or reasoning history (chatThroughResponses). compiledRouteContracts names the
+// interfaces that each route serves through the translation, and a route translates one once the
+// catalog lists it.
 
 // bridgeWire is the interface on which a bridged deployment takes the requests on an interface.
 var bridgeWire = map[Route]Route{RouteChat: RouteResponses, RouteResponses: RouteChat}
@@ -573,49 +574,60 @@ func newChatWireMessage(message *schemas.ChatMessage) chatWireMessage {
 }
 
 // servedElsewhere reports whether another route of the deployment that the selection allows
-// serves the request instead of the one that routing visits, which bridges the interface or takes
-// it itself. A deployment serves a request on a route that takes its interface itself, unless the
-// request is one that the deployment serves through Responses (chatThroughResponses). The selection
-// decides before any policy, so that a policy only removes deployments and never changes the
-// interface on which the gateway calls one.
-func (s *snapshot) servedElsewhere(sel modelSelection, route Route, bridging bool, id string, deployment *compiledDeployment, throughResponses func() bool, now time.Time) bool {
-	other := false
-	for routeID := range deployment.Routes {
+// serves the request instead of visited, which bridges the interface or takes it itself. A
+// deployment serves a request on a route that takes its interface itself, unless the request is one
+// that the deployment serves through Responses (chatThroughResponses). The selection decides before
+// any policy, so that a policy only removes deployments and never changes the interface on which
+// the gateway calls one.
+func (s *snapshot) servedElsewhere(q routingQuery, sel modelSelection, visited compiledRoute, id string, deployment *compiledDeployment) bool {
+	bridging := routeBridges(visited, q.route)
+	for routeID, other := range deployment.Routes {
 		node, ok := s.graph.Routes[routeID]
-		if ok && routeBridges(node, route) != bridging && (routeBridges(node, route) || routeSupportsInterface(node, route)) &&
-			servesAt(deployment, node, now) && s.selects(sel, node, id, deployment) {
-			other = true
-			break
+		if !ok || routeBridges(node, q.route) == bridging || !routeBridges(node, q.route) && !routeSupportsInterface(node, q.route) ||
+			!servesAt(deployment, node, q.now) || !s.selects(sel, node, id, deployment) {
+			continue
 		}
+		own, translated := deployment.Routes[visited.ID].ReasoningEfforts, other.ReasoningEfforts
+		if bridging {
+			own, translated = translated, own
+		}
+		return bridging != (q.throughResponses != nil && q.throughResponses(own, translated))
 	}
-	if !other {
-		return false
-	}
-	translated := route == RouteChat && throughResponses != nil && throughResponses()
-	return bridging != translated
+	return false
 }
 
 // chatMostTools is the most tools that OpenAI's and Azure's Chat Completions take in a request.
 // Both refuse more, which OpenAI's Responses API takes (capture openai/tool-count).
 const chatMostTools = 128
 
-// chatThroughResponses reports whether the OpenAI and Azure deployments that take both interfaces
-// serve a Chat Completions request through Responses: one that declares tools or asks for
-// summarized reasoning while the model reasons, one that declares more tools than Chat Completions
-// take, or one that carries OpenAI's encrypted reasoning, when Responses carry it whole. OpenAI's
-// Chat Completions refuse function tools while the newest models reason, and only Responses return
-// reasoning summaries and the encrypted reasoning that a tool turn needs back, and take the latter
-// back. A request that turns reasoning off has no reasoning to summarize, and Chat Completions serve
-// its tools as the client sent them. A request that Responses cannot carry whole keeps Chat
-// Completions, and its provider decides.
-func chatThroughResponses(raw map[string]json.RawMessage, gap func() error) bool {
-	reasoning, err := chatRawReasoning(raw)
-	if err != nil {
-		reasoning = nil
+// chatThroughResponses returns the function that reports whether a deployment that takes both
+// interfaces, as OpenAI's models do on OpenAI and Azure, serves a Chat Completions request through
+// Responses, from the efforts that it takes on each. It does for a request that declares tools or
+// asks for summarized reasoning while the model reasons, asks for an effort that the deployment
+// takes only on Responses, declares more tools than Chat Completions take, or carries OpenAI's
+// encrypted reasoning, when Responses carry it whole. OpenAI's Chat Completions refuse function
+// tools while the newest models reason, and only Responses return reasoning summaries and the
+// encrypted reasoning that a tool turn needs back, and take the latter back. A request that turns
+// reasoning off has no reasoning to summarize, and Chat Completions serve its tools as the client
+// sent them. A request that Responses cannot carry whole keeps Chat Completions, and its provider
+// decides.
+func chatThroughResponses(raw map[string]json.RawMessage, gap func() error) func(chat, responses []string) bool {
+	needs := sync.OnceValues(func() (whatever bool, effort string) {
+		reasoning, err := chatRawReasoning(raw)
+		if err != nil || reasoning == nil {
+			reasoning = &schemas.ChatReasoning{}
+		}
+		if reasoning.Effort != nil {
+			effort = *reasoning.Effort
+		}
+		off := effort == "none" || reasoning.Enabled != nil && !*reasoning.Enabled
+		summarized := reasoning.Display != nil && *reasoning.Display == "summarized"
+		tools := len(raw["tools"]) > 0 && !rawJSONNullOrEmptyArray(raw["tools"])
+		listed, _ := rawjson.Array(raw["tools"])
+		return !off && (tools || summarized) || len(listed) > chatMostTools || chatEncryptedReasoningHistory(raw["messages"]), effort
+	})
+	return func(chat, responses []string) bool {
+		whatever, effort := needs()
+		return (whatever || slices.Contains(responses, effort) && !slices.Contains(chat, effort)) && gap() == nil
 	}
-	off := reasoning != nil && (reasoning.Effort != nil && *reasoning.Effort == "none" || reasoning.Enabled != nil && !*reasoning.Enabled)
-	summarized := reasoning != nil && reasoning.Display != nil && *reasoning.Display == "summarized"
-	tools := len(raw["tools"]) > 0 && !rawJSONNullOrEmptyArray(raw["tools"])
-	listed, _ := rawjson.Array(raw["tools"])
-	return (!off && (tools || summarized) || len(listed) > chatMostTools || chatEncryptedReasoningHistory(raw["messages"])) && gap() == nil
 }

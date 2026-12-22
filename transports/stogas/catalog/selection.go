@@ -537,7 +537,7 @@ func (s *snapshot) candidates(q routingQuery, sel modelSelection) iter.Seq2[comp
 				}
 				compiled := s.graph.Deployments[id]
 				if !s.selects(sel, routeNode, id, compiled) || !servesAt(compiled, routeNode, q.now) ||
-					s.servedElsewhere(sel, q.route, bridging, id, compiled, q.throughResponses, q.now) {
+					s.servedElsewhere(q, sel, routeNode, id, compiled) {
 					continue
 				}
 				eligible = append(eligible, id)

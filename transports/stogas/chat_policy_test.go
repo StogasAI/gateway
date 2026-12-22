@@ -1989,10 +1989,22 @@ func TestReasoningEffortAdmissionAcrossCatalogModels(t *testing.T) {
 			want: "low",
 		},
 		{
-			name: "Anthropic maps xhigh upward to max on a tie",
+			name: "Claude 4.6 runs xhigh as high, as Claude Code does",
 			path: "/v1/responses",
 			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","reasoning":{"effort":"xhigh"}}`,
+			want: "high",
+		},
+		{
+			name: "Kimi maps xhigh upward to max on a tie",
+			path: "/v1/chat/completions",
+			body: `{"model":"chutes-kimi-k3","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"xhigh"}`,
 			want: "max",
+		},
+		{
+			name: "GLM-5.2 stops reasoning at minimal, as at Z.ai",
+			path: "/v1/chat/completions",
+			body: `{"model":"chutes-glm-5.2","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"minimal"}`,
+			want: "none",
 		},
 	}
 
@@ -2363,19 +2375,8 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 							wireEffort, wantEffort = wire.GenerationConfig.ThinkingConfig.ThinkingLevel, strings.ToUpper(effort)
 						case provider == catalog.ProviderChutes:
 							wireEffort = wire.ReasoningEffort
-							control, supported := chutesReasoningWireControl(deploymentID, effort)
-							if !supported {
-								t.Fatalf("catalog advertises an unreviewed Chutes reasoning effort")
-							}
-							wantEffort = control.Effort
-							// A deployment that takes a bare effort gets no template switch.
-							if control.Thinking == nil {
-								if strings.Contains(string(wireBytes), `"chat_template_kwargs"`) {
-									t.Fatalf("wire carries a Chutes thinking switch\n%s", wireBytes)
-								}
-							} else if wire.ChatTemplateKwargs.Thinking != *control.Thinking ||
-								wire.ChatTemplateKwargs.EnableThinking != *control.Thinking {
-								t.Fatalf("wire Chutes thinking controls are invalid\n%s", wireBytes)
+							if !wire.ChatTemplateKwargs.Thinking || !wire.ChatTemplateKwargs.EnableThinking {
+								t.Fatalf("the effort goes out without the template switch on\n%s", wireBytes)
 							}
 						default:
 							wireEffort = wire.OutputConfig.Effort

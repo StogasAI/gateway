@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -1213,20 +1214,23 @@ func TestGPT56ReasoningEffortsFollowTheSelectedRoute(t *testing.T) {
 		}
 	}
 
-	resolution, err := ResolveRequest(RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"azure-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"reasoning":{"effort":"max"}}`),
-	})
-	if err != nil {
-		t.Fatalf("resolve Azure GPT-5.6 Chat request: %v", err)
-	}
-	effort, ok := resolution.ReasoningEffort()
-	if !ok || effort != "xhigh" {
-		t.Fatalf("Azure GPT-5.6 Chat max effort = %q, present=%v", effort, ok)
+	// A Chat Completions request for max goes through Responses, unless Responses cannot carry
+	// another of its fields.
+	for fields, want := range map[string]string{``: "max", `,"stop":["END"]`: "xhigh"} {
+		resolution, err := ResolveRequest(RequestInput{
+			Method: "POST",
+			Path:   "/v1/chat/completions",
+			Body:   []byte(`{"model":"azure-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"reasoning":{"effort":"max"}` + fields + `}`),
+		})
+		if err != nil {
+			t.Fatalf("resolve Azure GPT-5.6 Chat request: %v", err)
+		}
+		if effort, ok := resolution.ReasoningEffort(); !ok || effort != want {
+			t.Fatalf("Azure GPT-5.6 Chat max effort with %q = %q, present=%v, want %s", fields, effort, ok, want)
+		}
 	}
 
-	resolution, err = ResolveRequest(RequestInput{
+	resolution, err := ResolveRequest(RequestInput{
 		Method: "POST",
 		Path:   "/v1/responses",
 		Body:   []byte(`{"model":"azure-gpt-5.6-sol","input":"hello","reasoning":{"effort":"max"}}`),
@@ -1412,31 +1416,67 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 	}
 }
 
-func TestReasoningAdmissionMapsCanonicalControlsWithoutInventingBinaryEfforts(t *testing.T) {
-	loadTestCatalog(t)
-	optional := Deployment{Reasoning: "optional", ReasoningEfforts: []string{"minimal", "low", "medium", "high"}}
-	if got, err := normalizeReasoningEffort("high", optional, 64000); err != nil || got.Effort == nil || *got.Effort != "high" {
-		t.Fatalf("accepted effort = %#v, err=%v", got, err)
+// testdata/reasoning-efforts.json says what each effort of a request runs as: for every set of
+// levels that a deployment can have, and for a model of every form, where source is the page on
+// which the author publishes the same. The Playground, which shows it before a request, tests its own
+// copy of the rule against this table.
+func TestEffortsRunAsTheTableSays(t *testing.T) {
+	raw, err := os.ReadFile("testdata/reasoning-efforts.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got, err := normalizeReasoningEffort("max", optional, 64000); err != nil || got.Effort == nil || *got.Effort != "high" {
-		t.Fatalf("higher effort did not map down: %#v err=%v", got, err)
+	var table struct {
+		Levels map[string]string
+		Models []struct {
+			Name, Reasoning, Runs  string
+			ReasoningEfforts       []string
+			ReasoningEffortAliases map[string]string
+			ReasoningMaxTokens     bool
+		}
 	}
-	if got, err := normalizeReasoningEffort("none", optional, 64000); err != nil || got.Effort == nil || *got.Effort != "none" {
-		t.Fatalf("optional reasoning was not disabled: %#v err=%v", got, err)
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
 	}
-	binary := Deployment{Reasoning: "optional"}
-	if got, err := normalizeReasoningEffort("minimal", binary, 64000); err != nil || got.Enabled == nil || !*got.Enabled || got.Effort != nil {
-		t.Fatalf("positive binary reasoning did not map to enabled: %#v err=%v", got, err)
+	check := func(name string, deployment Deployment, want string) {
+		var runs []string
+		for _, effort := range append([]string{"none"}, policy.ReasoningEfforts...) {
+			got, err := normalizeReasoningEffort(effort, deployment, 64000)
+			switch {
+			case err != nil:
+				t.Fatalf("%s at %s: %v", name, effort, err)
+			case got.Effort != nil:
+				runs = append(runs, *got.Effort)
+			case got.MaxTokens != nil:
+				runs = append(runs, "budget")
+			case got.Enabled == nil:
+				runs = append(runs, "-")
+			case *got.Enabled:
+				runs = append(runs, "on")
+			default:
+				runs = append(runs, "none")
+			}
+		}
+		if got := strings.Join(runs, " "); got != want {
+			t.Errorf("%s runs none and each level as\n%s, want\n%s", name, got, want)
+		}
 	}
-	if got, err := normalizeReasoningEffort("none", binary, 64000); err != nil || got.Enabled == nil || *got.Enabled || got.Effort != nil {
-		t.Fatalf("binary reasoning did not map none to disabled: %#v err=%v", got, err)
+	if sets := 1<<len(policy.ReasoningEfforts) - 1; len(table.Levels) != sets {
+		t.Errorf("the table has %d sets of levels, want %d", len(table.Levels), sets)
 	}
-	twoLevels := Deployment{Reasoning: "optional", ReasoningEfforts: []string{"high", "max"}}
-	if got, err := normalizeReasoningEffort("xhigh", twoLevels, 64000); err != nil || got.Effort == nil || *got.Effort != "max" {
-		t.Fatalf("upward tie did not map to max: %#v err=%v", got, err)
+	for levels, want := range table.Levels {
+		// A model that always reasons serves none as its lowest level.
+		lowest, _, _ := strings.Cut(want, " ")
+		check(levels, Deployment{Reasoning: "required", ReasoningEfforts: strings.Split(levels, ",")}, lowest+" "+want)
 	}
-	if _, err := normalizeReasoningEffort("ultra", optional, 64000); err == nil {
-		t.Fatal("non-canonical effort was accepted")
+	for _, model := range table.Models {
+		deployment := Deployment{Reasoning: model.Reasoning, ReasoningEfforts: model.ReasoningEfforts, ReasoningEffortAliases: model.ReasoningEffortAliases}
+		if model.ReasoningMaxTokens {
+			deployment.ReasoningMaxTokens = &ReasoningMaxTokens{Minimum: 1024, Maximum: 32000}
+		}
+		check(model.Name, deployment, model.Runs)
+	}
+	if _, err := normalizeReasoningEffort("ultra", Deployment{Reasoning: "optional", ReasoningEfforts: []string{"high"}}, 64000); err == nil {
+		t.Error("an effort off the scale was taken")
 	}
 }
 
@@ -1613,9 +1653,13 @@ func TestReasoningEffortSelectsABudgetWhereADeploymentHasNoLevels(t *testing.T) 
 	if err := normalizeResponsesReasoning(&both, budgeted, 64000); err == nil {
 		t.Fatal("Responses accepted an effort together with a manual budget")
 	}
-	binary := schemas.ResponsesParametersReasoning{Effort: effort("low")}
-	if err := normalizeResponsesReasoning(&binary, Deployment{Reasoning: "optional"}, 64000); err == nil {
-		t.Fatal("Responses accepted an effort for a deployment that only turns reasoning on and off")
+	// Responses have no reasoning switch, so a deployment that only turns reasoning on and off gets
+	// the effort none for off and no effort for on.
+	for requested, want := range map[string]*string{"low": nil, "max": nil, "none": effort("none")} {
+		reasoning := schemas.ResponsesParametersReasoning{Effort: effort(requested)}
+		if err := normalizeResponsesReasoning(&reasoning, Deployment{Reasoning: "optional"}, 64000); err != nil || !reflect.DeepEqual(reasoning.Effort, want) {
+			t.Fatalf("Responses with the effort %s for a deployment with only a switch = %#v, err=%v", requested, reasoning, err)
+		}
 	}
 }
 
@@ -2191,6 +2235,35 @@ func TestSnapshotValidationRejectsReasoningThatTheModelLacks(t *testing.T) {
 	if _, err := snapshotFromCatalogBytes(broken); err == nil ||
 		!strings.Contains(err.Error(), "enables model-unsupported reasoning") {
 		t.Fatalf("catalog that gives reasoning to a model without it was accepted: %v", err)
+	}
+}
+
+// An alias names a level that the model lacks and runs as one that it has, or as none where the
+// model can stop reasoning.
+func TestSnapshotValidationRejectsEffortAliasesThatTheModelCannotRun(t *testing.T) {
+	for _, test := range []struct {
+		name, model, alias, runs string
+		valid                    bool
+	}{
+		{"another level", "claude-opus-4-6", "xhigh", "medium", true},
+		{"no reasoning", "claude-opus-4-6", "xhigh", "none", true},
+		{"an alias that is a level", "claude-opus-4-6", "high", "low", false},
+		{"an alias off the scale", "claude-opus-4-6", "ultra", "max", false},
+		{"a level that the model lacks", "claude-opus-4-6", "xhigh", "minimal", false},
+		{"no reasoning on a model that always reasons", "claude-opus-5-5", "minimal", "none", false},
+	} {
+		var whole map[string]any
+		if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
+			t.Fatal(err)
+		}
+		whole["graph"].(map[string]any)["models"].(map[string]any)[test.model].(map[string]any)["reasoningEffortAliases"] = map[string]any{test.alias: test.runs}
+		changed, err := json.Marshal(whole)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := snapshotFromCatalogBytes(changed); (err == nil) != test.valid || err != nil && !strings.Contains(err.Error(), "has an invalid alias of the reasoning effort "+test.alias) {
+			t.Errorf("%s: %v", test.name, err)
+		}
 	}
 }
 

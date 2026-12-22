@@ -12,6 +12,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
 // Anthropic opens thinking blocks with an empty signature and reports the stop
@@ -375,6 +376,48 @@ func TestMessagesThinkingReachesEveryClaudeHostingAsSent(t *testing.T) {
 			}
 			if test.beta != "" && !strings.Contains(strings.Join(notes, "\n"), test.beta) {
 				t.Errorf("%s: the call lost beta %s: %v", deploymentID, test.beta, notes)
+			}
+		}
+	}
+}
+
+// Claude Sonnet 5.5 turns thinking off by a type of its own, which every API sends to every hosting
+// of the model for thinking that is off. A Messages request keeps its effort, and one that Claude
+// refuses while its thinking is off becomes the highest that Claude takes then (capture
+// anthropic/thinking-between-tools).
+func TestThinkingOffReachesClaudeSonnet55AsItsOwnType(t *testing.T) {
+	recorded := providerCapture(t, "anthropic/thinking-between-tools")
+	deployments := []string{"anthropic-claude-sonnet-5-5", "aws-claude-sonnet-5-5", "google-cloud-claude-sonnet-5-5", "azure-claude-sonnet-5-5-v2"}
+	catalogtest.UseFallback(t)
+	for _, test := range []struct{ path, setting, effort, taken string }{
+		{"/v1/chat/completions", `"reasoning_effort":"none"`, "", "between_tools"},
+		{"/v1/chat/completions", `"reasoning":{"enabled":false}`, "", "between_tools"},
+		{"/v1/responses", `"reasoning":{"effort":"none"}`, "", "between_tools"},
+		{"/v1/messages", `"thinking":{"type":"disabled"}`, "", "between_tools"},
+		{"/v1/messages", `"thinking":{"type":"between_tools"}`, "", "between_tools"},
+		{"/v1/messages", `"thinking":{"type":"between_tools"}`, "low", "between_tools at low"},
+		{"/v1/messages", `"thinking":{"type":"disabled"}`, "medium", "between_tools at medium"},
+		{"/v1/messages", `"thinking":{"type":"between_tools"}`, "xhigh", "between_tools at high"},
+		{"/v1/messages", `"thinking":{"type":"disabled"}`, "max", "between_tools at high"},
+	} {
+		taken := exchange(t, recorded, "claude-sonnet-5-5 "+test.taken)
+		var want map[string]json.RawMessage
+		if err := json.Unmarshal(taken.Request.Body, &want); err != nil || taken.Response.Status != 200 {
+			t.Fatalf("%s: %d, %v", test.taken, taken.Response.Status, err)
+		}
+		request := test.setting + `,"messages":[{"role":"user","content":"hi"}],"max_tokens":4096`
+		if test.path == "/v1/responses" {
+			request = test.setting + `,"input":"hi"`
+		}
+		if test.effort != "" {
+			request += `,"output_config":{"effort":"` + test.effort + `"}`
+		}
+		for _, deployment := range deployments {
+			body, _, _ := providerBody(t, test.path, `{"model":"`+deployment+`",`+request+`}`)
+			for _, name := range []string{"thinking", "output_config"} {
+				if string(body[name]) != string(want[name]) && !sameJSON(t, body[name], want[name]) {
+					t.Errorf("%s %s with %s %s: %s = %s, want %s", test.path, deployment, test.setting, test.effort, name, body[name], want[name])
+				}
 			}
 		}
 	}

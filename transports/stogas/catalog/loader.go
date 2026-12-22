@@ -1798,6 +1798,12 @@ func validateModelReasoning(modelID string, model compiledModel) error {
 		(len(model.ReasoningEfforts) > 0 || model.ReasoningMaxTokens != nil) {
 		return fmt.Errorf("model %s exposes controls for unsupported reasoning", modelID)
 	}
+	for alias, effort := range model.ReasoningEffortAliases {
+		if reasoningEffortIndex(alias) < 0 || stringIn(model.ReasoningEfforts, alias) ||
+			!stringIn(model.ReasoningEfforts, effort) && (effort != "none" || model.Reasoning != "optional") {
+			return fmt.Errorf("model %s has an invalid alias of the reasoning effort %s", modelID, alias)
+		}
+	}
 	if budget := model.ReasoningMaxTokens; budget != nil &&
 		(budget.Minimum < 1 || budget.Maximum < budget.Minimum || budget.Maximum >= model.MaxOutputTokens) {
 		return fmt.Errorf("model %s has an invalid manual reasoning token limit", modelID)

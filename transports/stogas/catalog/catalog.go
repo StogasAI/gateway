@@ -276,6 +276,7 @@ func (s *snapshot) deploymentFromCompiledAt(deploymentID string, route compiledR
 		Pricing:                served.Pricing,
 		Reasoning:              deployment.Reasoning,
 		ReasoningEfforts:       served.ReasoningEfforts,
+		ReasoningEffortAliases: s.graph.Models[deployment.ModelID].ReasoningEffortAliases,
 		ReasoningMaxTokens:     deployment.ReasoningMaxTokens,
 		ReasoningSupported:     deployment.Reasoning != "unsupported",
 		ReasoningDefault:       deployment.ReasoningDefault,

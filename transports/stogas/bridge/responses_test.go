@@ -46,7 +46,6 @@ func TestResponsesGapNamesWhatResponsesCannotCarry(t *testing.T) {
 		{"top_k", params(schemas.ChatParameters{TopK: schemas.Ptr(5)}), "top_k", "top_k sampling"},
 		{"request cache control", params(schemas.ChatParameters{CacheControl: &schemas.CacheControl{Type: schemas.CacheControlTypeEphemeral}}), "cache_control", "request cache control"},
 		{"audio modality", params(schemas.ChatParameters{Modalities: []string{"text", "audio"}}), "modalities[1]", "audio output"},
-		{"reasoning switch", params(schemas.ChatParameters{Reasoning: &schemas.ChatReasoning{Enabled: schemas.Ptr(true)}}), "reasoning.enabled", "a reasoning on/off switch"},
 		{"reasoning display", params(schemas.ChatParameters{Reasoning: &schemas.ChatReasoning{Display: schemas.Ptr("brief")}}), "reasoning.display", "the brief reasoning display"},
 		{"untyped response format", params(schemas.ChatParameters{ResponseFormat: format(map[string]any{"json_schema": map[string]any{}})}),
 			"response_format", "a response format without a type"},
@@ -317,18 +316,22 @@ func TestResponsesRequestCarriesParameters(t *testing.T) {
 	}`)
 
 	// Responses show reasoning only as summaries: summarized asks for them, and omitted leaves them
-	// out as Responses do by default.
-	for _, test := range []struct {
-		effort, display, summary *string
+	// out as Responses do by default. Responses have no reasoning switch, so the effort none turns
+	// reasoning off, and a request without an effort leaves it on.
+	type reasoning = schemas.ResponsesParametersReasoning
+	for name, test := range map[string]struct {
+		chat schemas.ChatReasoning
+		want *reasoning
 	}{
-		{schemas.Ptr("low"), schemas.Ptr("summarized"), schemas.Ptr("auto")},
-		{nil, schemas.Ptr("summarized"), schemas.Ptr("auto")},
-		{schemas.Ptr("low"), schemas.Ptr("omitted"), nil},
+		"summarized with an effort": {schemas.ChatReasoning{Effort: schemas.Ptr("low"), Display: schemas.Ptr("summarized")}, &reasoning{Effort: schemas.Ptr("low"), Summary: schemas.Ptr("auto")}},
+		"summarized":                {schemas.ChatReasoning{Display: schemas.Ptr("summarized")}, &reasoning{Summary: schemas.Ptr("auto")}},
+		"omitted":                   {schemas.ChatReasoning{Effort: schemas.Ptr("low"), Display: schemas.Ptr("omitted")}, &reasoning{Effort: schemas.Ptr("low")}},
+		"switched off":              {schemas.ChatReasoning{Enabled: schemas.Ptr(false)}, &reasoning{Effort: schemas.Ptr("none")}},
+		"switched on":               {schemas.ChatReasoning{Enabled: schemas.Ptr(true)}, nil},
 	} {
-		request.Params = &schemas.ChatParameters{Reasoning: &schemas.ChatReasoning{Effort: test.effort, Display: test.display}}
-		reasoning := ResponsesRequest(request).Params.Reasoning
-		if reasoning == nil || !reflect.DeepEqual(reasoning.Effort, test.effort) || !reflect.DeepEqual(reasoning.Summary, test.summary) {
-			t.Fatalf("display %s: reasoning = %+v", *test.display, reasoning)
+		request.Params = &schemas.ChatParameters{Reasoning: &test.chat}
+		if got := ResponsesRequest(request).Params.Reasoning; !reflect.DeepEqual(got, test.want) {
+			t.Fatalf("%s: reasoning = %+v, want %+v", name, got, test.want)
 		}
 	}
 

@@ -142,8 +142,11 @@ type Deployment struct {
 	Pricing             Pricing
 	Reasoning           string
 	ReasoningEfforts    []string
-	ReasoningMaxTokens  *ReasoningMaxTokens
-	ReasoningSupported  bool
+	// ReasoningEffortAliases are the efforts that the model lacks and its author runs as another of
+	// its efforts, or as none.
+	ReasoningEffortAliases map[string]string
+	ReasoningMaxTokens     *ReasoningMaxTokens
+	ReasoningSupported     bool
 	// ReasoningDefault is what a request that sets no reasoning gets: "none", an effort or
 	// "enabled", or nil where no author states it.
 	ReasoningDefault *string
@@ -445,15 +448,18 @@ type compiledModel struct {
 	SuccessorIDs                shown `json:"successorIds"`
 	WeightsURL                  shown `json:"weightsUrl"`
 
-	Aliases            []string            `json:"aliases"`
-	AuthorID           string              `json:"authorId"`
-	GroupIDs           []string            `json:"groupIds"`
-	MaxOutputTokens    int                 `json:"maxOutputTokens"`
-	Name               string              `json:"name"`
-	OpenWeights        bool                `json:"openWeights"`
-	Reasoning          string              `json:"reasoning"`
-	ReasoningEfforts   []string            `json:"reasoningEfforts"`
-	ReasoningMaxTokens *ReasoningMaxTokens `json:"reasoningMaxTokens"`
+	Aliases          []string `json:"aliases"`
+	AuthorID         string   `json:"authorId"`
+	GroupIDs         []string `json:"groupIds"`
+	MaxOutputTokens  int      `json:"maxOutputTokens"`
+	Name             string   `json:"name"`
+	OpenWeights      bool     `json:"openWeights"`
+	Reasoning        string   `json:"reasoning"`
+	ReasoningEfforts []string `json:"reasoningEfforts"`
+	// ReasoningEffortAliases are the efforts that the model lacks and its author runs as another of
+	// its efforts, or as none.
+	ReasoningEffortAliases map[string]string   `json:"reasoningEffortAliases"`
+	ReasoningMaxTokens     *ReasoningMaxTokens `json:"reasoningMaxTokens"`
 	// RefusalsRemoved says that the model's publisher removed the refusals of the model that it
 	// comes from. Policies read it, because a team can require or forbid such a model.
 	RefusalsRemoved bool   `json:"refusalsRemoved"`

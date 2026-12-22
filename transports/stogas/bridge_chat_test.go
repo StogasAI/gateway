@@ -147,6 +147,12 @@ func TestChatReachesDeploymentsThatTakeBothInterfacesOnOne(t *testing.T) {
 		"tools with a seed":                               {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"seed":1`, "openai-responses"},
 		"tools with stop sequences":                       {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"stop":["END"]`, "openai-chat-completions"},
 		"tools on the Chat route":                         {`"model":"route:openai-chat-completions gpt-6-luna",` + user + `,` + chatBridgeTools, "openai-chat-completions"},
+		// OpenAI's models take the effort max only on Responses, and older ones on neither.
+		"an effort that only Responses take":             {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_effort":"max"`, "openai-responses"},
+		"an effort that only Responses take, Azure":      {`"model":"azure-gpt-5.6-sol",` + user + `,"reasoning":{"effort":"max"}`, "azure-responses"},
+		"an effort that only Responses take, with stops": {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_effort":"max","stop":["END"]`, "openai-chat-completions"},
+		"an effort that both take":                       {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_effort":"xhigh"`, "openai-chat-completions"},
+		"an effort that neither takes":                   {`"model":"provider:openai gpt-5.5",` + user + `,"reasoning_effort":"max"`, "openai-chat-completions"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte("{" + test.body + "}")})

@@ -79,9 +79,9 @@ func googleReasoned(t *testing.T, recorded providerExchange) bool {
 // TestGoogleChatReasonsAsTheRequestAsks prepares a request at each effort for each open model on
 // Agent Platform (capture google-cloud/chat-completions-reasoning). Each body that the gateway
 // sends equals one that Google took, under which the model reasoned when the request asks for
-// reasoning and did not when it asks for none, unless the model always reasons. A request without
-// an effort gets the reasoning that the catalog states as the deployment's default. The gateway
-// sends reasoning back as Google took it.
+// reasoning and did not when it asks for none, or for an effort at which the model's author stops
+// it, unless the model always reasons. A request without an effort gets the reasoning that the
+// catalog states as the deployment's default. The gateway sends reasoning back as Google took it.
 func TestGoogleChatReasonsAsTheRequestAsks(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "google-cloud/chat-completions-reasoning")
@@ -109,7 +109,8 @@ func TestGoogleChatReasonsAsTheRequestAsks(t *testing.T) {
 					t.Fatalf("sent %s, which Google took in no recorded request", sent)
 				}
 				served := state.Resolution.Deployment
-				want := effort != "none" || served.Reasoning == "required"
+				stops := effort == "none" || served.ReasoningEffortAliases[effort] == "none"
+				want := !stops || served.Reasoning == "required"
 				if effort == "unset" {
 					want = served.ReasoningDefault == nil || *served.ReasoningDefault != "none"
 				}

@@ -444,7 +444,7 @@ func prepareChatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.Re
 	if body, bifrostErr = showDefaultThinking(ctx, resolution, body, display); bifrostErr != nil {
 		return nil, bifrostErr
 	}
-	return streamToolInput(body)
+	return finishClaudeBody(resolution, body)
 }
 
 // separateChatDisplay takes a display without an effort, a budget or a switch out of the request that
@@ -578,7 +578,7 @@ func prepareResponsesProviderBody(ctx *schemas.BifrostContext, resolution *catal
 		if body, bifrostErr = keepMessagesReasoning(ctx, resolution, body, request.Params.Reasoning); bifrostErr != nil {
 			return nil, bifrostErr
 		}
-		return streamToolInput(body)
+		return finishClaudeBody(resolution, body)
 	}
 	claude := *request
 	params := *request.Params
@@ -590,6 +590,26 @@ func prepareResponsesProviderBody(ctx *schemas.BifrostContext, resolution *catal
 	}
 	if body, bifrostErr = showDefaultThinking(ctx, resolution, body, display); bifrostErr != nil {
 		return nil, bifrostErr
+	}
+	return finishClaudeBody(resolution, body)
+}
+
+// finishClaudeBody gives the body that core built for Claude what core has no form for: thinking that
+// is off as the model takes it, and tool arguments that stream. Claude Sonnet 5.5 takes no effort
+// above high while its thinking is off (capture anthropic/thinking-between-tools).
+func finishClaudeBody(resolution *catalog.ResolvedRequest, body []byte) ([]byte, *schemas.BifrostError) {
+	if catalog.ClaudeFeaturesOf(resolution.Deployment.ModelID).OffBetweenTools && providerutils.GetJSONField(body, "thinking.type").String() == "disabled" {
+		var err error
+		switch providerutils.GetJSONField(body, "output_config.effort").String() {
+		case "xhigh", "max":
+			body, err = providerutils.SetJSONField(body, "output_config.effort", "high")
+		}
+		if err == nil {
+			body, err = providerutils.SetJSONField(body, "thinking.type", "between_tools")
+		}
+		if err != nil {
+			return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
+		}
 	}
 	return streamToolInput(body)
 }

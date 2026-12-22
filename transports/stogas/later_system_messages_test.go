@@ -182,7 +182,7 @@ func TestMessagesEffortOfOneMessage(t *testing.T) {
 		{"aws-claude-fable-5-1", ``, "low", "low", ""},
 		{"aws-claude-haiku-5-5", ``, "low", "", "low"},
 		{"anthropic-claude-fable-5", `"output_config":{"effort":"high"},`, "low", "", "low"},
-		{"anthropic-claude-sonnet-4-6", ``, "xhigh", "", "max"},
+		{"anthropic-claude-sonnet-4-6", ``, "xhigh", "", "high"},
 	} {
 		body, _, _ := providerBody(t, "/v1/messages", `{"model":"`+test.deployment+`",`+test.fields+strings.Replace(messages, "%", test.effort, 1)+`}`)
 		var sent struct {
@@ -244,11 +244,11 @@ func TestUnknownClaudeModelGetsTheNewestForm(t *testing.T) {
 // An effort of a Messages request reaches the deployment as the nearest that it has, whether the
 // request thinks, leaves thinking to the model or turns it off.
 func TestMessagesEffortIsTheDeploymentsNearest(t *testing.T) {
-	const adaptive, off = `{"type":"adaptive"}`, `{"type":"disabled"}`
+	const adaptive, off, betweenTools = `{"type":"adaptive"}`, `{"type":"disabled"}`, `{"type":"between_tools"}`
 	for _, test := range []struct{ deployment, asked, effort, thinking, want string }{
-		{"anthropic-claude-sonnet-4-6", ``, "xhigh", ``, "max"},
-		{"anthropic-claude-sonnet-4-6", adaptive, "xhigh", adaptive, "max"},
-		{"anthropic-claude-sonnet-4-6", off, "xhigh", off, "max"},
+		{"anthropic-claude-sonnet-4-6", ``, "xhigh", ``, "high"},
+		{"anthropic-claude-sonnet-4-6", adaptive, "xhigh", adaptive, "high"},
+		{"anthropic-claude-sonnet-4-6", off, "xhigh", off, "high"},
 		{"anthropic-claude-opus-5-5", ``, "xhigh", ``, "xhigh"},
 		// The model always thinks, so off is its lowest effort.
 		{"anthropic-claude-opus-5-5", off, "xhigh", adaptive, "low"},
@@ -256,6 +256,9 @@ func TestMessagesEffortIsTheDeploymentsNearest(t *testing.T) {
 		{"anthropic-claude-haiku-5-5", off, "max", off, "high"},
 		{"anthropic-claude-haiku-5-5", off, "low", off, "low"},
 		{"anthropic-claude-haiku-5-5", adaptive, "max", adaptive, "max"},
+		// Another model's name for off is off here too.
+		{"anthropic-claude-haiku-5-5", betweenTools, "max", off, "high"},
+		{"anthropic-claude-opus-5-5", betweenTools, "xhigh", adaptive, "low"},
 	} {
 		request := `{"model":"` + test.deployment + `","output_config":{"effort":"` + test.effort + `"},"max_tokens":4096,"messages":[{"role":"user","content":"first"}]`
 		if test.asked != "" {

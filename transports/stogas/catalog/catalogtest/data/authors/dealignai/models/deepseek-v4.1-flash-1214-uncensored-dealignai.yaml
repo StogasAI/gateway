@@ -9,6 +9,8 @@ models:
   outputModalities: [text]
   reasoning: optional
   reasoningEfforts: [low, high, max]
+  reasoningEffortAliases:
+    xhigh: high
   openWeights: true
   weightsUrl: https://huggingface.co/dealignai/DeepSeek-V4.1-Flash-1214-UNCENSORED
   refusalsRemoved: true

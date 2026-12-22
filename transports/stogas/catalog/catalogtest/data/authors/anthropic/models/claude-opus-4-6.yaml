@@ -9,6 +9,8 @@ models:
   outputModalities: [text]
   reasoning: optional
   reasoningEfforts: [low, medium, high, max]
+  reasoningEffortAliases:
+    xhigh: high
   reasoningMaxTokens:
     minimum: 1024
     maximum: 127999

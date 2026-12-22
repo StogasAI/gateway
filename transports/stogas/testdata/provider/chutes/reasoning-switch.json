@@ -1,0 +1,431 @@
+{
+	"shows": "On Chutes' TEE route, the template switch off stops GLM-5.2's reasoning without the effort none, and with the switch on it reasons at high and max. Inkling 2 Mini, whose template has no switch, takes an effort beside the switch and reasons at each.",
+	"recorded": "2026-12-22",
+	"exchanges": [
+		{
+			"name": "zai-org/GLM-5.2-TEE switch off",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					],
+					"max_tokens": 2500,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-b7944a08f0797486",
+					"object": "chat.completion",
+					"created": 1797937887,
+					"model": "zai-org/GLM-5.2-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "153",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": null
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.35.0-tp8-9f5d5e79",
+					"usage": {
+						"prompt_tokens": 35,
+						"total_tokens": 37,
+						"completion_tokens": 2,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.2-TEE switch on, effort high",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					],
+					"max_tokens": 2500,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-a0fbcc3a2cae6b1e",
+					"object": "chat.completion",
+					"created": 1797937936,
+					"model": "zai-org/GLM-5.2-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": null,
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "The problem asks for the number of ways to tile a 3 by 8 rectangle with 1 by 2 dominoes.\nLet $f(n)$ be the number of ways to tile a $3 \\times n$ rectangle.\nWe know the recurrence relation for the number of ways to tile a $3 \\times n$ rectangle.\nLet $A_n$ be the number of ways to tile a $3 \\times n$ rectangle.\nLet $B_n$ be the number of ways to tile a $3 \\times n$ rectangle with one corner removed (or equivalently, a $3 \\times n$ rectangle where the last column has two dominoes sticking out, which happens when a horizontal domino is placed at the bottom/top). Wait, the standard states are:\nLet $f(n)$ be the number of tilings of a $3 \\times n$ grid.\nLet $g(n)$ be the number of tilings of a $3 \\times n$ grid with the top-right square missing.\nBy symmetry, $g(n)$ is also the number of tilings with the bottom-right square missing.\nFor $n=0$, $f(0)=1$ (empty tiling), $g(0)=0$.\nFor $n=1$, $f(1)=0$, $g(1)=1$.\nFor $n=2$, $f(2)=3$, $g(2)=1$.\nWait, let's carefully define $g(n)$.\n$f(n) = f(n-2) + 2g(n-1)$\n$g(n) = f(n-1) + g(n-2)$\nWait, is it?\nLet's build from left to right.\nFor $n=1$:\n$f(1) = 0$. You can't tile a $3 \\times 1$ grid. $g(1) = 1$ (one vertical domino covering the two remaining squares).\nFor $n=2$:\n$f(2) = 3$. (3 vertical dominoes, or two horizontal dominoes on top and one on bottom, etc. Wait, 3 vertical dominoes, or 1 vertical and 2 horizontal? No, 3 verticals = 1 way. 3 horizontals? No, 3 horizontals would be a $2 \\times 3$ grid. For $3 \\times 2$: either 3 verticals (1 way), or 2 horizontals covering the first two rows and 1 vertical on the third (1 way), or 1 vertical on top and 2 horizontals below (1 way). So $f(2) = 3$).\n$g(2)$: a $3 \\times 2$ grid with the top-right square missing. We can place 2 horizontal dominoes covering rows 2 and 3, leaving the top row full of length 2, which is 1 way. Or we can place 1 horizontal domino on row 3, 1 vertical on rows 1-2? No, vertical on rows 1-2 would extend to column 3. Wait, $g(2)$ should be the number of ways to tile a $3 \\times 2$ grid minus the top-right square.\nActually, $g(1)=1$ (a vertical domino on rows 2-3).\n$g(2) = 1$.\nLet's use the recurrence:\n$f(n) = f(n-2) + 2g(n-1)$\n$g(n) = f(n-1) + g(n-2)$\nLet's check for $n=2$:\n$f(2) = f(0) + 2g(1) = 1 + 2(1) = 3$. Correct.\n$g(2) = f(1) + g(0) = 0 + 0 = 0$? Wait, $g(2)$ is not 0.\nLet's check $n=3$:\n$f(3) = f(1) + 2g(2) = 0 + 2(0) = 0$.\nBut wait, if $g(n)$ is the number of ways to tile a $3 \\times n$ grid with the top-right square missing, then $g(2)$:\nTo tile a $3 \\times 2$ grid minus the top-right corner:\n1. One horizontal domino on the top row (covering col 1).\n2. One vertical domino on cols 2-3 of the top row? No, it's $3 \\times 2$, so rows 1,2,3 and cols 1,2.\nMissing square is (1,2).\nWe must place a horizontal domino on (1,1)-(1,2)? No, (1,2) is missing!\nSo the top row has only (1,1) available. That must be covered by a vertical domino? But a vertical domino covers 2 rows. So a vertical domino on (1,1) and (2,1). Then (2,2) and (3,1) and (3,2) remain, which is an L-shape. We can cover it with a vertical domino on (3,1)-(3,2)? No, dominoes are $1 \\times 2$.\nWait, (1,1) must be covered. Since (1,2) is missing, (1,1) must be covered by a vertical domino on (1,1)-(2,1). Then (2,2), (3,1), (3,2) remain. We can cover (3,1)-(3,2) with a horizontal domino, and (2,2) is left isolated! So $g(2) = 0$.\nLet's check $n=3$:\n$g(3) = f(2) + g(1) = 3 + 1 = 4$.\nLet's define $g(n)$ properly. $g(n)$ is the number of ways to tile a $3 \\times n$ grid with the top-right and bottom-right squares present, and the middle-right square missing? No, the standard states are $f(n)$ for a full $3 \\times n$ grid, and $g(n)$ for a $3 \\times n$ grid with one square missing.\nActually, $f(n) = f(n-2) + 2g(n-1)$ is not right.\nLet's derive it.\nA $3 \\times n$ grid can end in:\n- 3 vertical dominoes: this leaves a $3 \\times (n-1)$ grid, but we can't tile a $3 \\times (n-1)$ grid fully unless we use the other patterns. Wait, if we put 3 vertical dominoes, we cover the last column, leaving $3 \\times (n-1)$. This means $f(n)$ gets $f(n-1)$? But $f(1)=0$, $f(2)=3$, $f(3)=0$, $f(4)=11$. So $f(n)$ doesn't get $f(n-1)$.\nLet's look at the end of the grid:\nWe can put 1 vertical and 2 horizontal dominoes? No, 2 horizontal dominoes cover a $2 \\times 2$ area. So they must be placed in a $2 \\times 2$ area.\nThus, a $3 \\times n$ grid can end in:\n- 3 vertical dominoes (if $n-1$ is even? No, this is not a valid way to decompose).\nActually, the decomposition is:\nLook at the last column.\nCase 1: A vertical domino covers the first row (and second row), another vertical covers the third? No, vertical covers 2 rows, so it covers 2 columns.\nIf a domino is horizontal, it covers 2 columns.\nIf a domino is vertical, it covers 2 rows and 1 column.\nSince the height is 3, we can't just use vertical dominoes in one column because 3 is odd. So the last column must have at least one horizontal domino.\nLet $f(n)$ be the number of ways to tile a $3 \\times n$ rectangle.\nLet $g(n)$ be the number of ways to tile a $3 \\times n$ rectangle with the top-right square missing.\nThen $f(n) = f(n-2) + 2g(n-1)$.\nAnd $g(n) = f(n-1) + g(n-2)$.\nWait, I already checked $g(2) = 0$.\nLet's check $f(4) = 11$.\nUsing the formulas:\n$f(0) = 1, g(0) = 0$\n$f(1) = 0, g(1) = 1$\n$f(2) = f(0) + 2g(1) = 1 + 2(1) = 3$.\n$g(2) = f(1) + g(0) = 0 + 0 = 0$.\n$f(3) = f(1) + 2g(2) = 0 + 0 = 0$.\n$g(3) = f(2) + g(1) = 3 + 1 = 4$.\n$f(4) = f(2) + 2g(3) = 3 + 2(4) = 11$.\n$g(4) = f(3) + g(2) = 0 + 0 = 0$.\n$f(5) = f(3) + 2g(4) = 0 + 0 = 0$.\n$g(5) = f(4) + g(3) = 11 + 4 = 15$.\n$f(6) = f(4) + 2g(5) = 11 + 2(15) = 41$.\n$g(6) = f(5) + g(4) = 0 + 0 = 0$.\n$f(7) = f(5) + 2g(6) = 0 + 0 = 0$.\n$g(7) = f(6) + g(5) = 41 + 15 = 56$.\n$f(8) = f(6) + 2g(7) = 41 + 2(56) = 41 + 112 = 153$.\n\nWait, is $f(8)$ really 153?\nLet's double check $f(n)$ recurrence.\nLet $f_n$ be the number of tilings of a $3 \\times n$ rectangle.\nWe have the recurrence:\n$f_n = 4 f_{n-2} - f_{n-4}$\nLet's check this recurrence:\n$f_0 = 1$\n$f_2 = 3$\n$f_4 = 4(3) - 1 = 11$\n$f_6 = 4(11) - 3 = 41$\n$f_8 = 4(41) - 11 = 164 - 11 = 153$.\n\nLet's verify if $f_8 = 153$ is correct.\nFor $n=0$: 1\nFor $n=2$: 3\nFor $n=4$: 11\nFor $n=6$: 41\nFor $n=8$: 153\nYes, the sequence 1, 0, 3, 0, 11, 0, 41, 0, 153 is well-known.\nLet"
+							},
+							"logprobs": null,
+							"finish_reason": "length",
+							"stop_reason": null,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.35.0-tp8-9f5d5e79",
+					"usage": {
+						"prompt_tokens": 41,
+						"total_tokens": 2541,
+						"completion_tokens": 2500,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 2500
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.2-TEE switch on, effort max",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					],
+					"max_tokens": 2500,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-ab7e2980f50f5a93",
+					"object": "chat.completion",
+					"created": 1797937993,
+					"model": "zai-org/GLM-5.2-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": null,
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "The problem asks for the number of ways to tile a 3x8 rectangle with 1x2 dominoes.\nLet $f(n)$ be the number of ways to tile a 3x2n rectangle. The given rectangle is 3x8, so we need to find $f(4)$.\nWe know the recurrence relation for the number of ways to tile a 3x2n rectangle:\n$f(n) = 4f(n-1) - f(n-2)$ for $n \\ge 2$.\nLet's verify the base cases.\n$n=0$: $f(0) = 1$ (empty tiling)\n$n=1$: 3x2 rectangle. Dominoes can be placed horizontally (3 of them) or vertically (no, 1x2 vertically won't fit 3x2 if all are vertical? Wait. A 3x2 rectangle. We can place 3 vertical dominoes. Or we can place 2 horizontal dominoes covering the top 2x2 and 1 vertical at the bottom, or 2 horizontal at the bottom and 1 vertical at the top).\nLet's count for 3x2:\n1) All 3 vertical.\n2) 2 horizontal on top, 1 vertical on bottom.\n3) 1 vertical on top, 2 horizontal on bottom.\nTotal = 3 ways.\nSo $f(1) = 3$.\nLet's check $f(2)$, which is 3x4 rectangle.\nUsing the recurrence $f(2) = 4f(1) - f(0) = 4(3) - 1 = 11$.\nWait, is it 11?\nLet's manually count or use the recurrence:\n$f(3) = 4f(2) - f(1) = 4(11) - 3 = 41$.\n$f(4) = 4f(3) - f(2) = 4(41) - 11 = 164 - 11 = 153$.\n\nLet me double check the recurrence relation and base cases.\nFor 3x2n tilings with 1x2 dominoes:\nLet $f(n)$ be the number of tilings of a 3x2n rectangle.\nLet $g(n)$ be the number of tilings of a 3x2n rectangle with one corner missing (or rather, a 3x(2n+1) rectangle with one corner missing). Actually, the number of tilings of a 3x(2n) rectangle plus one 1x1 square on the end is not applicable for dominoes.\nThe standard recurrence for 3x2n tilings with 1x2 dominoes:\n$f(n)$ is the number of tilings of a 3x2n rectangle.\n$g(n)$ is the number of tilings of a 3x(2n) rectangle with the top corner square of the last column missing. Wait, the dominoes are 1x2, so we can't leave a 1x1 square.\nInstead, the missing part is of size 2.\nActually, let's trace the ways to cover the first column(s) of a 3x2n rectangle.\nThe columns are 1 to 2n.\nWe can place:\n1) One vertical domino in the top row, leaving a 3x(2n-2) rectangle and a 2x2 area? No.\nLet's use the standard transfer matrix method or equivalent.\nConsider the states of the boundary.\nA boundary is a subset of the 3 rows.\nRows can be occupied by a domino from the previous columns.\nSince we are at a column of even index, we typically start from the left, at column 1.\nActually, let's look at the first two columns (1 and 2):\nWays to tile the first two columns:\n- 3 vertical dominoes. Leaves a 3x(2n-2) rectangle. This gives $f(n-1)$.\n- 2 horizontal dominoes in the top two rows of columns 1 and 2. Leaves the third row of columns 1 and 2, which must be filled with a vertical domino. Leaves 3x(2n-2). This gives $f(n-1)$.\n- 1 vertical domino in the top row. The bottom two rows of columns 1 and 2 are filled with 2 horizontal dominoes. Leaves 3x(2n-2). This gives $f(n-1)$.\nAre there other ways?\nWait, we can also have a horizontal domino crossing from column 2 to column 3.\nIf we place a vertical domino at row 1, col 1.\nThen rows 2 and 3 are empty.\nTo fill row 2, col 1, we must place a horizontal domino covering row 2, col 1 and 2.\nSimilarly for row 3. So this is the case where 2 horizontal dominoes are at the bottom.\nWhat if we place a horizontal domino at row 1, col 1? It covers row 1, col 1 and 2.\nThen row 2 and 3 are empty.\nWe can place a vertical domino at row 2, col 1, and a horizontal at row 3, col 1?\nNo, row 2, col 1 and row 3, col 1 could be covered by a vertical domino. Then row 3 col 1 is empty, so we must place a horizontal domino covering row 3, col 1 and 2.\nWait, if row 2 and 3 are empty, we can place:\n- a vertical domino at row 2 col 1 (covers row 2 col 1 and 2? No, vertical covers row 2 and 3, col 1).\nIf we place a vertical at col 1, rows 2-3, then row 1 is covered by horizontal, row 2-3 covered by vertical. This is exactly the \"1 vertical on bottom\" case.\nIf we place a horizontal at row 2 col 1, and a horizontal at row 3 col 1, this is the \"2 horizontal on bottom\" case.\nWhat if we place a horizontal at row 1 col 1, and then a horizontal at row 2 col 1? Then row 3 col 1 must be covered by a vertical? No, vertical covers row 2-3. If row 2 is covered by horizontal, row 3 col 1 must be covered by a horizontal.\nAre there any other configurations?\nYes, we can have a horizontal domino at row 1, col 1.\nThen a horizontal at row 2, col 2 (covering col 2 and 3).\nBut this leaves row 2, col 1 empty. So it must be covered by a horizontal at row 2, col 1!\nWait. If we place a horizontal at row 1 col 1, it covers row 1 col 1-2.\nRow 2 col 1 must be covered. It can be covered by a vertical (row 2-3 col 1) or horizontal (row 2 col 1-2).\nIf it's vertical, then row 3 col 1 is covered. So col 1 is fully covered.\nThen we are at col 2. Row 1 is covered by the horizontal from col 1. Row 2 and 3 are empty.\nSo we can place a vertical at col 2, rows 2-3.\nThen col 2 is fully covered. This gives the \"1 vertical on bottom\" case.\nWhat if we place a horizontal at row 2 col 1? It covers row 2 col 1-2.\nThen row 3 col 1 must be covered. It can be vertical (row 2-3 col 1 - wait, row 2 is already covered by horizontal).\nSo row 3 col 1 must be horizontal, covering row 3 col 1-2.\nThis gives the \"2 horizontal on bottom\" case.\nWhat if we place a horizontal at row 2 col 1, and a horizontal at row 3 col 1? That's the same.\nAre there any states where a domino crosses from col 2 to col 3?\nYes, if we leave some rows empty at col 2.\nLet's trace from col 1 to col 2.\nAt col 1, we can place:\n- 1 vertical (row 1-2), then horizontal (row 3, col 1-2). This leaves row 1-2 at col 2 empty. They must be filled by a horizontal (row 1, col 2-3) and a horizontal (row 2, col 2-3).\nThis creates a \"hole\" of size 2x2 at the top of col 2-3.\nThis is exactly what $g(n)$ counts!\nLet's define $f(n)$ as the number of tilings of 3x2n.\nLet $g(n)$ be the number of tilings of a 3x(2n) rectangle with the top two squares of the FIRST column missing. Wait, no.\nLet's do this formally.\nState is a bitmask of 3 bits.\n$dp[i][mask]$ is the number of ways to tile the first $i$ columns, such that the mask represents the cells in column $i$ that are already covered by dominoes extending from column $i-1$.\nColumns are 0-indexed, $i$ from 0 to $2n-1$.\n$dp[0][0] = 1$.\nFor each column $i$, we iterate through possible placements of dominoes in column $i$ (some vertical, some horizontal extending to $i+1$).\nSince $n=4$, $2n=8$.\nLet's write out the transitions from mask to next_mask.\nmask can be 0 to 7.\nLet's write the transitions for a column:\nGiven current_mask (cells already filled by dominoes from the left).\nWe want to fill the rest of the column with vertical dominoes and horizontal dominoes extending to the right.\nFor a 3-row column:\nTransitions from mask to next_mask:\n0 -> 0: not possible, we must fill something. Wait, if we place vertical dominoes?\nNo, we can place:\n- horizontal in row 0 (1), horizontal in row 1 (2), horizontal in row 2 (4). So 0 -> 7 is possible (all 3 horizontal).\n- vertical in row 0-1 (covers both, so no extension), horizontal in row 2 (4). So 0 -> 4 is possible.\n- horizontal in row 0 (1), vertical in row 1-2. So 0 -> 1 is possible.\n- vertical in row 0-1, vertical in row 1-2? Overlap, not possible.\n- vertical in row 1-2, horizontal in row 0? That's 0 -> 1.\nWait, are there any other ways from 0?\n0 -> 0: no.\n0 -> 3: 3 means next_mask has row 0 and 1 filled. We can achieve this by vertical in row 2, horizontal in row 0 and 1. Wait, if vertical in row 2, then row 2 is filled. Row 0 and 1 can be horizontal, extending to the right. So next_mask = 3.\nLet's list all valid tilings of a 3x1 column given the initial mask.\nA recursive function to fill:\nvoid fill(row, current_mask, next_mask):\n  if row == 3:\n    add (current_mask"
+							},
+							"logprobs": null,
+							"finish_reason": "length",
+							"stop_reason": null,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.35.0-tp8-9f5d5e79",
+					"usage": {
+						"prompt_tokens": 41,
+						"total_tokens": 2541,
+						"completion_tokens": 2500,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 2500
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "thinkingmachines/Inkling-2-Mini-TEE switch on, effort minimal",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "thinkingmachines/Inkling-2-Mini-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					],
+					"max_tokens": 2500,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "minimal"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-bdbcb957ca6175e9",
+					"object": "chat.completion",
+					"created": 1797938019,
+					"model": "thinkingmachines/Inkling-2-Mini-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "153",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "We need answer number only. Need compute domino tilings of 3 x 8 rectangle. Known sequence number of domino tilings of 3 x 2n: recurrence a_n = 4 a_{n-1} - a_{n-2}, with a_0=1? For 3 x 2 rectangle has 3 tilings. Let's recall: number of domino tilings of 3×2n equals ((2+√3)^n + (2−√3)^n +? hmm). Let's compute carefully for n=4 (3x8). Known values: 3x2: 3; 3x4: 11; 3x6: 41; 3x8: 153; maybe recurrence a_n=4a_{n-1}-a_{n-2}: 3,11,41,153 yes 4*41-11=153. So answer 153. Need only number. Ensure no extra."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": null,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1-481b50bb",
+					"usage": {
+						"prompt_tokens": 44,
+						"total_tokens": 278,
+						"completion_tokens": 234,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 226
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "thinkingmachines/Inkling-2-Mini-TEE switch on, effort low",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "thinkingmachines/Inkling-2-Mini-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					],
+					"max_tokens": 2500,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-aa5e1764e2250340",
+					"object": "chat.completion",
+					"created": 1797938020,
+					"model": "thinkingmachines/Inkling-2-Mini-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "153",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "We need answer number only. Need compute number of domino tilings of 3 x 8 rectangle. Formula? Number of domino tilings of m x n grid. For 3 x 2n? Known sequence: 3 x 2 = 3, 3 x 4 = 11, 3 x 6 = 41, 3 x 8 = 153? Let's verify recurrence: For 3 x n (n even), tilings a(n): a(0)=1, a(2)=3? Actually 3x2 has 3 tilings. Recurrence a(n)=4 a(n-2) - a(n-4) perhaps: a(2)=3, a(4)=4*3-1=11, a(6)=4*11-3=41, a(8)=4*41-11=153. yes. Answer only number."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": null,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1-481b50bb",
+					"usage": {
+						"prompt_tokens": 44,
+						"total_tokens": 261,
+						"completion_tokens": 217,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 209
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "thinkingmachines/Inkling-2-Mini-TEE switch on, effort high",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "thinkingmachines/Inkling-2-Mini-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					],
+					"max_tokens": 2500,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-b05bf989b3d3f86b",
+					"object": "chat.completion",
+					"created": 1797938022,
+					"model": "thinkingmachines/Inkling-2-Mini-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "153",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "We need answer number only. Need compute number of domino tilings of 3x8 rectangle. Known sequence for 3 x 2n tilings: n=1:3, n=2:11, n=3:41, n=4:153? Let's verify. Number of tilings of 3 x 2n with dominoes is (?) Recurrence a_n = 4 a_{n-1} - a_{n-2}? with a_0=1, a_1=3 => a_2=11, a_3=41, a_4=153 (4*41-11=153), a_5=571? yes. For 3x8 (n=4) = 153. Need ensure no alternative interpretation (3 by 8 rectangle, 1x2 dominoes can be rotated). Answer number only. Need final just 153. Ensure not include explanation. But let's carefully verify with transfer matrix maybe.\n\nKnown formula number of domino tilings of 3 x 2n: a_0=1, a_1=3, a_n=4a_{n-1}-a_{n-2}. Then a_2=11, a_3=41, a_4=153. Yes.\n\nNeed final only number. Done."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": null,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1-481b50bb",
+					"usage": {
+						"prompt_tokens": 44,
+						"total_tokens": 351,
+						"completion_tokens": 307,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 299
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		}
+	]
+}

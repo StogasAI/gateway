@@ -212,9 +212,10 @@ var (
 		"top_k":          messagesInteger,
 		"top_p":          messagesNumber,
 		"thinking": messagesUnion{tag: "type", untagged: "adaptive", shapes: map[string]messagesObject{
-			"adaptive": {"type": messagesString, "display": messagesString},
-			"enabled":  {"type": messagesString, "budget_tokens": messagesInteger, "display": messagesString},
-			"disabled": {"type": messagesString},
+			"adaptive":      {"type": messagesString, "display": messagesString},
+			"between_tools": {"type": messagesString},
+			"disabled":      {"type": messagesString},
+			"enabled":       {"type": messagesString, "budget_tokens": messagesInteger, "display": messagesString},
 		}},
 		"tools": messagesTools,
 		"tool_choice": messagesUnion{tag: "type", shapes: map[string]messagesObject{
@@ -651,6 +652,10 @@ func messagesToResponses(body []byte, fields map[string]json.RawMessage) (map[st
 			thinking.Type = "adaptive"
 		case thinking.Type == "enabled" && thinking.BudgetTokens == nil:
 			return nil, nil, messagesError("thinking.enabled.budget_tokens", "Field required")
+		case thinking.Type == "between_tools":
+			// One model's own name for thinking that is off. Every deployment gets the form that it
+			// takes.
+			thinking.Type = "disabled"
 		}
 	}
 	// The route serves Claude alone, so core converts every request as Claude's, whatever the

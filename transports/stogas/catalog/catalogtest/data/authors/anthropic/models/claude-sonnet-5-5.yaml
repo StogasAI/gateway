@@ -10,7 +10,10 @@ models:
   # A forced tool choice, any or a named tool, returns 400.
   capabilities:
     toolChoice: false
-  reasoning: required
+  # It turns off by the thinking type between_tools, under which the model only writes short updates
+  # between its tool calls. Reviewed 2026-12-22:
+  # https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off
+  reasoning: optional
   reasoningEfforts: [low, medium, high, xhigh, max]
   reasoningDefault: high
   openWeights: false

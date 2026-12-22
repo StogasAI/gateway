@@ -357,10 +357,11 @@ func TestChutesReasoningEffortsUseVerifiedWireMapping(t *testing.T) {
 		{model: "qwen3.8-27b", requested: "low", wantEffort: "low", wantThinking: true},
 		{model: "qwen3.8-27b", requested: "medium", wantEffort: "medium", wantThinking: true},
 		{model: "qwen3.8-27b", requested: "xhigh", wantEffort: "xhigh", wantThinking: true},
-		{model: "glm-5.2", requested: "none", wantEffort: "none", wantThinking: false},
+		{model: "glm-5.2", requested: "none", wantThinking: false},
 		{model: "glm-5.2", requested: "high", wantEffort: "high", wantThinking: true},
 		{model: "glm-5.2", requested: "max", wantEffort: "max", wantThinking: true},
 		{model: "glm-5.2", requested: "xhigh", wantEffort: "max", wantThinking: true},
+		{model: "glm-5.2", requested: "minimal", wantThinking: false},
 		{model: "kimi-k3", requested: "low", wantEffort: "low", wantThinking: true},
 		{model: "kimi-k3", requested: "minimal", wantEffort: "low", wantThinking: true},
 		{model: "kimi-k3", requested: "max", wantEffort: "max", wantThinking: true},
@@ -381,10 +382,10 @@ func TestLaterChutesTEEModelsUseVerifiedWireMapping(t *testing.T) {
 		{model: "qwen3.8-27b-uncensored-orcarouter", requested: "high", wantEffort: "xhigh", wantThinking: true},
 		{model: "deepseek-v4.1-flash-1017-uncensored-dealignai", requested: "medium", wantEffort: "high", wantThinking: true},
 		{model: "deepseek-v4.1-flash-1017-uncensored-dealignai", requested: "max", wantEffort: "max", wantThinking: true},
-		{model: "deepseek-v4.1-flash-1214", requested: "none", wantEffort: "none", wantThinking: false},
+		{model: "deepseek-v4.1-flash-1214", requested: "none", wantThinking: false},
 		{model: "deepseek-v4.1-flash-1214", requested: "low", wantEffort: "low", wantThinking: true},
-		{model: "deepseek-v4.1-flash-1214", requested: "xhigh", wantEffort: "max", wantThinking: true},
-		{model: "deepseek-v4.1-flash-1214-uncensored-dealignai", requested: "none", wantEffort: "none", wantThinking: false},
+		{model: "deepseek-v4.1-flash-1214", requested: "xhigh", wantEffort: "high", wantThinking: true},
+		{model: "deepseek-v4.1-flash-1214-uncensored-dealignai", requested: "none", wantThinking: false},
 		{model: "deepseek-v4.1-flash-1214-uncensored-dealignai", requested: "medium", wantEffort: "high", wantThinking: true},
 		{model: "deepseek-v4.1-flash-1214-uncensored-dealignai", requested: "max", wantEffort: "max", wantThinking: true},
 		{model: "glm-5.3-flash-uncensored-dealignai", requested: "none", wantEffort: "low", wantThinking: true},
@@ -394,22 +395,9 @@ func TestLaterChutesTEEModelsUseVerifiedWireMapping(t *testing.T) {
 		{model: "qwen4-35b-a3b", requested: "none", wantThinking: false},
 		{model: "qwen4-35b-a3b", requested: "medium", wantEffort: "high", wantThinking: true},
 		{model: "qwen4-35b-a3b", requested: "max", wantEffort: "xhigh", wantThinking: true},
+		{model: "inkling-2-mini", requested: "none", wantEffort: "minimal", wantThinking: true},
+		{model: "inkling-2-mini", requested: "xhigh", wantEffort: "max", wantThinking: true},
 	})
-	// Inkling 2 Mini always reasons and takes an effort without the template switch, so a request
-	// to stop reasoning gets its lowest effort.
-	for field, want := range map[string]string{
-		`"reasoning":{"effort":"none"}`:   "minimal",
-		`"reasoning":{"enabled":false}`:   "minimal",
-		`"reasoning":{"effort":"xhigh"}`:  "max",
-		`"reasoning":{"enabled":true}`:    "medium",
-		`"reasoning":{"max_tokens":1024}`: "",
-	} {
-		body, _, _ := providerBody(t, "/v1/chat/completions", chutesBodyForModel("inkling-2-mini", field))
-		encoded, _ := json.Marshal(body)
-		if got := rawString(body["reasoning_effort"]); (want != "" && got != want) || got == "" || strings.Contains(string(encoded), "chat_template_kwargs") || strings.Contains(string(encoded), `"reasoning":`) {
-			t.Errorf("inkling-2-mini with %s: reasoning_effort = %q, want %q without a template switch: %s", field, got, want, encoded)
-		}
-	}
 	// Ergo always reasons and takes no control, so none reaches it.
 	for _, field := range []string{`"reasoning":{"effort":"none"}`, `"reasoning":{"effort":"high"}`, `"reasoning":{"enabled":false}`} {
 		body, _, _ := providerBody(t, "/v1/chat/completions", chutesBodyForModel("deployment:chutes-ergo", field))
@@ -463,17 +451,6 @@ func assertChutesReasoningWire(t *testing.T, tests []chutesReasoningWireCase) {
 	}
 }
 
-func TestChutesReasoningPolicyRejectsUnreviewedControls(t *testing.T) {
-	// Each request passes without the control, so each refusal is the control's.
-	// The provider prefix keeps routing on Chutes, where other providers also
-	// serve GLM 5.2.
-	for _, model := range []string{"provider:chutes glm-5.2", "provider:chutes kimi-k3"} {
-		if err := validateResolvedChat(t, chutesBodyForModel(model, "")); err != nil {
-			t.Fatalf("the %s request without a reasoning control was refused: %v", model, err)
-		}
-	}
-}
-
 // A reasoning control that a Chutes model lacks reaches it as its nearest setting: a token budget
 // as an effort, and none as the lowest effort of a model that always reasons.
 func TestChutesReasoningControlsMapToTheNearestSetting(t *testing.T) {
@@ -482,6 +459,8 @@ func TestChutesReasoningControlsMapToTheNearestSetting(t *testing.T) {
 		{"provider:chutes glm-5.2", `"reasoning_max_tokens":100`, `"reasoning_effort":"high"`},
 		{"kimi-k3", `"reasoning_effort":"none"`, `"reasoning_effort":"low"`},
 		{"qwen3.8-27b", `"reasoning":{"enabled":true}`, `"reasoning_effort":"medium"`},
+		{"inkling-2-mini", `"reasoning":{"enabled":true}`, `"reasoning_effort":"medium"`},
+		{"inkling-2-mini", `"reasoning":{"enabled":false}`, `"reasoning_effort":"minimal"`},
 	} {
 		body, _, _ := providerBody(t, "/v1/chat/completions", chutesBodyForModel(test.model, test.field))
 		if encoded, _ := json.Marshal(body); !strings.Contains(string(encoded), test.want) {
