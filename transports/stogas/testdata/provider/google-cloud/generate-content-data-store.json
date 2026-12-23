@@ -1,6 +1,6 @@
 {
-	"shows": "On Agent Platform's generateContent, Gemini 3.1 Flash-Lite grounds a reply with a data store of Agent Search (retrieval.vertexAiSearch.datastore) alone, with maxResults, in a stream, and with a second data store as a second retrieval tool; it grounds with a search app over both data stores (engine); each document that it read is a groundingChunks entry with retrievedContext, which holds the document's title, text and resource name and no URI; the usage counts no tokens for what it retrieved; a reply that searched nothing has no groundingMetadata; and Google refuses a data store that does not exist. The project holds two data stores of fictional facts, stogas-contract-store and stogas-contract-store-b, and the search app stogas-contract-app.",
-	"recorded": "2026-12-10",
+	"shows": "On Agent Platform's generateContent, Gemini 3.1 Flash-Lite grounds a reply with a data store of Agent Search (retrieval.vertexAiSearch.datastore) alone, with maxResults, in a stream, and with a second data store as a second retrieval tool; it grounds with a search app over both data stores (engine); each document that it read is a groundingChunks entry with retrievedContext, which holds the document's title, text and resource name and no URI; the usage counts no tokens for what it retrieved; with toolConfig.includeServerSideToolInvocations, a search of a data store is a part toolCall GOOGLE_SEARCH_WEB like a search of the web, whose toolResponse has no response; beside Google Search, one such call searches both with each of its queries, all of which webSearchQueries lists, and its toolResponse has the web's suggestions; a reply that searched nothing has no groundingMetadata; and Google refuses a data store that does not exist. The project holds two data stores of fictional facts, stogas-contract-store and stogas-contract-store-b, and the search app stogas-contract-app.",
+	"recorded": "2026-12-23",
 	"exchanges": [
 		{
 			"name": "a data store",
@@ -15,6 +15,9 @@
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
 						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
 					},
 					"contents": [
 						{
@@ -46,16 +49,36 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Strategic Approach to Uncovering the Tamsin Point Lighthouse's Elevation**\n\nMy primary objective here is quite specific: to ascertain the precise height of the Tamsin Point lighthouse. This isn't a casual inquiry; it's a targeted data-gathering mission.\n\nMy immediate inclination is to leverage the most efficient and comprehensive tool at my disposal: a thorough Google Search. I'll initiate this by inputting the exact name, \"Tamsin Point lighthouse.\" However, I'm acutely aware of the potential for nomenclature discrepancies – misspellings or phonetic variations are common. Therefore, I'll remain agile and prepared to pivot my search strategy. If the initial query yields no actionable results, I will systematically explore plausible alternatives. This might include phonetic approximations like \"Tasman Point lighthouse\" or even broader geographical searches if the name \"Tamsin\" itself seems suspect.\n\nFollowing the initial search, a crucial phase of **verification** is paramount. Simply finding a number associated with a lighthouse isn't sufficient. I need to confirm its existence – is \"Tamsin Point\" a recognized geographical location? Does a lighthouse by this name, or a highly probable variation, actually stand there? Once I've established the entity's legitimacy, I will then focus on substantiating the reported height. This involves cross-referencing information from multiple reputable sources, looking for consensus, and prioritizing official documentation or established navigational databases if available.\n\nOnly after successfully completing these two rigorous steps – a comprehensive, adaptable search followed by stringent verification – will I feel confident in providing a definitive **answer** to the question of the Tamsin Point lighthouse's height.\n\n",
+										"text": "**My Thought Process for Determining the Tamsin Point Lighthouse Height**\n\nAlright, my primary objective here is to pinpoint the exact height of the Tamsin Point lighthouse. This isn't a trivial detail; for someone in my field, architectural and structural specifications are crucial. So, I'll approach this systematically.\n\nFirst, the most direct route: a comprehensive search. I need to leverage my search capabilities to find information specifically on \"Tamsin Point lighthouse\" and, crucially, its associated height. This is where the initial data acquisition happens.\n\nOnce I have some potential results, verification is paramount. I can't just take the first number I see at face value. I need to confirm not only the height itself but also the very existence of a lighthouse at a location designated as \"Tamsin Point.\" Misinformation or phantom structures can easily lead one astray, and for my level of expertise, accuracy is non-negotiable. I'll be looking for corroborating sources if possible, cross-referencing details to ensure reliability.\n\nFinally, the formulation of the answer. If my search and verification process yields a clear, credible height for an existing Tamsin Point lighthouse, I will state that height directly and unequivocally. Conversely, if my investigation reveals that no such lighthouse exists, or if the information regarding its height remains elusive or contradictory after diligent effort, I will state that with equal clarity. Transparency about what *could not* be found is as important as presenting what *was* found.\n\n",
 										"thought": true
 									},
 									{
-										"text": "**My Intellectual Breakthrough Regarding Tamsin Point Lighthouse**\n\nAh, so the fog has lifted on Tamsin Point lighthouse. I've just concluded my investigation, and the results are quite clear. My extensive search efforts have definitively established that Tamsin Point lighthouse is not some storied beacon of maritime history, but rather a purely fictional construct, ingeniously designed for testing methodologies. Furthermore, I've pinpointed its precise elevation at 43 meters. Excellent. All the critical data points have been secured, and my understanding is now complete.\n\n",
+										"thoughtSignature": "CAISmQUBjz1rX/QenOZaiB3XhuN9vJqZqiookFMuNrNkn3ySfeZDMYmy/Er88OmQ5glJrYX2Up8S7fnqT1MMMiS4EzyxfgfVsAzq1lSXhki6NcFHPnKXd81ZDN6nUkQ2zH7+HpfomiC4e1NFtM41ysbzX61WDjr7DiMUe623HfXzJoCkqVyyry5UOu32eEtfNXpmdlsOGN90hK6SZmHFIvmFDVHgur+q0HyruKT22nPmMlsLdim/t8lUwlV4caz3VXUVyHKhJBACrAtFjMCYmMfGddeTbsE+A9s1ejvj8ZmkBB8UbZma2X7eIGtlqMQdV8DQfBNQu5kBI1wv/ZqLXrKZv3thXB/IuxI/FieMisaO5k80eDsyvO/ZJPrayyo8QgB/FAcV/rl40gFu5gO9G3QfOQzgLeGlvgqQePMlIuOR2YOu73TFNNP9WZ3oTJH3mgUxBL8tKJwpGno1siPwFDq78T5GCdGYkJh5O2bEMN+LvhFUMGkay0nW0CrVI38s0WjNd4AgazNiXoeE+pjRTGpZ7zSDZdCdExfN1f1EYPQQKyZiCbtEZAxvzCZwH1lqIioFLrJOA5MYpJiKJogSJyzDeaWcrj2glb9ZazbzQb9IIdfpi0sA2DD9ZD5+2yCK0r3FbNAJxPWSSg3z10vptxgJkr82aqsV+rQZzY8t6nshSGzd2ue4lK0Vuh4kus2k89eFStIjahTkRhO205D6pG+l1qh/H0HWCjEBS0c0uQVLC97UPB9PJompONJ2kh92kX3CaHU0sbpdhiR2ddWmNNdlBWqXeYzL+IFtkMqb1mQDiw+dsuDAwX5bfCwnziJI8NkNgCg3V+F0Uc9YexoBtykIW2BIG5qqyDrb98SDvzyjZBW0SXQo1MMye9+3vQ==",
+										"toolCall": {
+											"id": "call_14812492079554961294",
+											"toolType": "GOOGLE_SEARCH_WEB",
+											"args": {
+												"queries": [
+													"\"Tamsin Point\" lighthouse",
+													"\"Tamsin Point\" location"
+												]
+											}
+										}
+									},
+									{
+										"thoughtSignature": "CAIS9wMBjz1rXx7STGQEe9JnPsIJ7u153IXHqV/XP3igEhMV6r1HxwNQlEJKBn/If1KIgmx3L050QjMuO0+pi74chI8FyiBwk7bQcFnAf7OI5LO/Ddq+RzK6BTybtbo5TZWPbn3p8h+G20YpCf6AIohv4FFU9N5IUixEFz0Fb5fa+iECgaDjgRVs0RLsI2BJjQWEYZ1keLUuR9EEsw2R5Xro4aFjPkz5i8nsHyx4jJqn7Q+zGu73UO8pMtzwWelwwmWqrVrJIVKI6OjE5bJ0OuugK+G++jXK+cKcy67Wj5TKjWEM5dTd8tFh7Rf96KPdgOwdwhHt38a1B9KviOv8M1nCyZFcaCx69x173wolF3/RllxEnvOapKHfnit8hz5sPts7T57EIavo9XZeaaBMq9uqYNwCyFJ12qF5ERbNVQsxb636gAMl9poYBD7GY3csqvqV0SJdM/9dDX07ihiOnMzIoEzjmfeaGTn9IL8pZg5j2FxL3NMGQ8LICMr6K9V81yc9o5bvfl+VyOlWvx+f34BhE9nX+w+ih9Mt6wjZ2uH0tcp8fV8I5WnwkVwGBGS/uB5maf+ZAglB4KRyeBpq7fevDejZ5wAqI3s6q7r4AlI2YEMVj9K0tOlfg5PbQ0cLfULpspzicysvpiQxZSZ9crVEFcULhI7yVAy6zA==",
+										"toolResponse": {
+											"id": "call_14812492079554961294",
+											"toolType": "GOOGLE_SEARCH_WEB"
+										}
+									},
+									{
+										"text": "**My Thought Process Regarding the Tamsin Point Lighthouse**\n\nAlright, so, looking at this search result, the key takeaway for me is the explicit confirmation that the \"Tamsin Point lighthouse\" is, in fact, fictional. That's the primary piece of information I needed to establish. The search result then goes on to provide a specific detail about it: its height, which is listed as 43 meters.\n\nGiven these two pieces of information – its fictional nature and its stated height – I'm confident that I have sufficient data to proceed. There's no ambiguity or need for further investigation on this particular point. I've got what I need.\n\n",
 										"thought": true
 									},
 									{
-										"text": "The Tamsin Point lighthouse is 43 meters tall. It is a fictional lighthouse that was first lit in 1887 and features a light that flashes green three times every 20 seconds.",
-										"thoughtSignature": "AY89a18T+8Hfy1NJ9XnnpWxWBVlm2T4b00lkH9+FWSKxmXZge05+SDr/98ZzCgo63dmp5/Ad6dgtiKUjAkwKP3UAun77KXT3s5EXafm1+FDfTKDSYCYs+teBCQVb85rprYPIXoRQn9sn2/VDDz1NXvaMtWnLRUMh316SIahWPSHvAn+7YujAg9AObXvo9lV5tVEXAqtsK6Y+0j7A+w6H1LDMg2cRJMhzCqv4BT/0peMran7/9dFoYDPM1Y0tUoJFwUduyQSxX8EVLT8RTzWEgRL1kJDG2EEgf6mGuP2Iybm4EzMPkYl6d0D8kfcI6M6WuE7x6g8b6sXBFijahJz6tBWtLtPDObP6xhe5rT6zI8ps4ij5saWaLQ3AtAO0Nh31x90ATSeuTvh9ch0IS+f7Ii52tARJmb/f00Iy27vzMw6H"
+										"text": "The Tamsin Point lighthouse is **43 meters** tall. \n\nPlease note that this is a fictional lighthouse.",
+										"thoughtSignature": "AY89a19s9I8dqRZNqV7Nm8omqO1W3trKDsNxKoAvy++0QJO1xObZU9/EktOK+1rMD0leEBH2So2Xk55JQ/8EhzA5WfDETrtPzLyZEI1eml4bV5L5tuTXciDmJDMVOebVi3DyZ5W+GGQE0bkhyjmNwP1PzsGcMTjlrIYd9WVN1AQwrtC9/9uTwl0sfoOkd0b1xwmDoolewry5G3H/wkrx4a1EmryLTkrapIeO9LBdw5fi7A2WpcW1p9zzZ6wvHPSR/5TwruBg7bC66bD+6I8MLNxDC3zqyIz3OwqJWZS5mcIwc6oTI6HnAjOt24+oc05BqB1H6Ls2kR/xsRXHIufR2gIclgMPVVdYofZE/v7VdX6+06+/QQrptofD4iSyqlSj/AuIWVB+3kGJqPO8/WaktEKkS4/SNOtVT7RB4reZQAmzuRMgD4BUfQ=="
 									}
 								]
 							},
@@ -73,8 +96,8 @@
 								"groundingSupports": [
 									{
 										"segment": {
-											"endIndex": 45,
-											"text": "The Tamsin Point lighthouse is 43 meters tall"
+											"endIndex": 49,
+											"text": "The Tamsin Point lighthouse is **43 meters** tall"
 										},
 										"groundingChunkIndices": [
 											0
@@ -82,9 +105,9 @@
 									},
 									{
 										"segment": {
-											"startIndex": 47,
-											"endIndex": 171,
-											"text": "It is a fictional lighthouse that was first lit in 1887 and features a light that flashes green three times every 20 seconds"
+											"startIndex": 53,
+											"endIndex": 100,
+											"text": "Please note that this is a fictional lighthouse"
 										},
 										"groundingChunkIndices": [
 											0
@@ -96,8 +119,8 @@
 					],
 					"usageMetadata": {
 						"promptTokenCount": 15,
-						"candidatesTokenCount": 55,
-						"totalTokenCount": 208,
+						"candidatesTokenCount": 37,
+						"totalTokenCount": 174,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
@@ -108,14 +131,14 @@
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 55
+								"tokenCount": 37
 							}
 						],
-						"thoughtsTokenCount": 138
+						"thoughtsTokenCount": 122
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-10T23:21:15.199421Z",
-					"responseId": "6zMba_2VDLfHsbwP4rvZoQ4"
+					"createTime": "2026-12-23T17:40:49.266410Z",
+					"responseId": "oQcsa6qhEMPisbwPmY3XUQ"
 				}
 			}
 		},
@@ -132,6 +155,9 @@
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
 						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
 					},
 					"contents": [
 						{
@@ -164,16 +190,37 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Lighthouse Investigation Process**\n\nMy immediate goal is to ascertain the existence of a lighthouse designated as \"Tamsin Point lighthouse\" and, crucially, to uncover its specific height. To achieve this, I've outlined a clear, systematic approach.\n\nFirst, I'll initiate a comprehensive **search**. My primary action will be to query relevant databases and online resources for \"Tamsin Point lighthouse\" and to simultaneously try and locate any information regarding its height.\n\nFollowing the initial search, a critical step involves **verification**. I need to ensure the geographical accuracy of \"Tamsin Point\" itself. It's possible there's a typographical error, and the intended location might be something similar, perhaps \"Tasman Point\" or another phonetic or orthographic variant. This verification is paramount to avoid pursuing a non-existent entity.\n\nFinally, I will **synthesize** the findings. Once I have gathered and confirmed the relevant data from my search and verification steps, I will consolidate this information to provide a direct answer to your query. If a \"Tamsin Point lighthouse\" exists and its height is known, I will state it clearly. Conversely, if the search proves fruitless or indicates no such lighthouse, I will explain that outcome.\n\n",
+										"text": "**My Inquiry into Tamsin Point Lighthouse**\n\nMy immediate objective is to ascertain the existence of a lighthouse designated as \"Tamsin Point lighthouse\" and, crucially, to determine its height if it indeed exists. To achieve this, I've devised a focused search strategy. I will begin by executing precise searches for \"Tamsin Point lighthouse\" and its common alternative, \"Tamsin Point light.\"\n\nUpon analyzing the search results, I anticipate two primary outcomes. Firstly, if a lighthouse by that name is identified, my next step will be to extract its specific height from the retrieved information. Secondly, should these initial searches yield no relevant results, I will need to pivot. This pivot will involve clarifying that no such lighthouse appears to exist under that name, or I will explore the possibility of a misspelling, perhaps investigating similar-sounding locations such as \"Tasman Point lighthouse\" to ensure I haven't overlooked a relevant entity due to a typographical error. This systematic approach will allow me to efficiently address my core question.\n\n",
 										"thought": true
 									},
 									{
-										"text": "**My Thinking Process**\n\nAh, I've just reviewed the search results, and it's become clear to me that \"Tamsin Point lighthouse\" isn't a real-world landmark. Instead, the information presented explicitly identifies it as a fictional construct, specifically created for the purpose of testing retrieval systems. Crucially, the snippet directly provides its height as 43 meters. Given this, I have all the necessary details at my disposal to confidently address your query.\n\n",
+										"thoughtSignature": "CAIS2AUBjz1rX7s6jQzRtm7+dOKhMhN9EdR/626gJ4ZJarURl1tSNDMpxypj/H9T1u8yVUQc37tsINecUn7hmWT9E+f7l4GRxbsxOXupCIu4exuDmv7/jwGey6ltOLYOu0KfClo1hgu7HVM8rPpgF1/hzckVSRLVI2uJKZm1UYeZk9I8oLTs2xNQk5IZcH1YkG4KUf4YNtMUdrByPjvKgBD7lRi0OKbL+ZRRNYkSG1H3qfbK5h5QnsUDnGihpkMtoiadfiHaaoHFVycn4DCzZeiA/XXnK00WkhRAP2woPtY4gJ88gV4WtutE6ednUnV0+VVrxiOmJjEHhUStVIEELScC1h4uUYs8ztLCKvLqfaUuiZyZ31TtHduXv2J1ESsO56gzTwpLBBNlICf/YPWUigJVYonjPR3DFwiILX317JT06a4EesSV3Yhkrad0dsbdGmbK4MYkMqt+DNLL6MuuKEwsgsq3zWlNQ21oRlT0r1PBwUTbWxohf3stugAIkJ/HTtiddgk1xwIRjd+VlkbrqcA5JB+VJKy/8ocJl3DmdGpB8qrpAbn7k9HTKFWEORIpK2E/TwMIXQhtxBMDwiYCs7fZnOjMZNsNW1AHvceDhTMg7//Dh9h3ploWrSzsFuxsWvmzjcIFZFkxMKpZRWmZNytleEOqp5V8FXJYMdw74udWvQ9JRfn9hv+ihb2SePyULZcaSeRWc1Nep/9wkfPT4dHY6kwhYuCqcRW0kIvvimhu6moJh39F59F1ACR5hvPda63pcDFBKaEZWmglUUwepIoY0heN+m8qcXVzBIWmnmPsaXSyOYTQSsSg8Kk36ZKZ+yo9cCUcfOrmFmHvINWnSyymc5F5hBip8isBhPbsw3lvfDHecbHd4H9TcuwcQYpioRUDJpK2p193PXJhB0ezNiV1rhWm5A8bskROTqg9iAqRCEvfOz9RCB6rURnPiro0jrC8Iz1hY//LVIxawQ==",
+										"toolCall": {
+											"id": "call_12346271408480296889",
+											"toolType": "GOOGLE_SEARCH_WEB",
+											"args": {
+												"queries": [
+													"Is there a Tamsin Point lighthouse?",
+													"\"Tamsin Point lighthouse\" height",
+													"\"Tamsin Point\" lighthouse"
+												]
+											}
+										}
+									},
+									{
+										"thoughtSignature": "CAIS/gMBjz1rX+VVZdeZ6wqzWm4wCD+wFvAuzjprWqMMeqTrHbDy/l/wJnzeiqlR85KE0bbkZr4UUWW6gxD02pTruG6vv8lq1Ofn3SHp3+uOxkO7KaKvFZL/KBv4lkcj03E5jPQTTzjKJFNujnm4d0AlNr3IY0P/RNPuu1v26hxPidvh1ukrJmZTqIb8+6dqoVr5apm/YfP0tq45aQh6F0MZTh4389YFuEqBGfjqovYPL3MEf5hULeJ0/D0XV2oUXAgljrP4AsaC4/IB3NV5MgXZ0Xv0ZUutDJdCHO7ndeVlLZWfBGJyWmelEgiaTjDHAX2qZUg0e/xCPRRYSxRF+iCqp3Y8le30mMTKi4SFKmptJXxxKSmftGWmoqUoLGA7uisobXAkFPH5ZFGzthFRQ3LyLrWxqTLja+W3krEzZwvtV/Uqcwf916GJ6IGu+nIaKqbR+HcgLQCBdvPvk3dCn0j9y/6oCzf70EYH0SYrzOiO3aqICwDyGlstE+wNrhoUTQIhkFoIi80FCgv7WRcWukR8mK797S09BVzaqqd9TwG5sgb81cuyr23RXS81Wdo+4ifz/bQCeYbycTXwbEmjna+Llqw2DUj7vaVMX7ouEWyyuqQQhQWrjg6N/tGpT6HSFXBMDl4wPvL5NOuB3dPo2D2+N0CXNneE6fqOGvJavhjdpFk=",
+										"toolResponse": {
+											"id": "call_12346271408480296889",
+											"toolType": "GOOGLE_SEARCH_WEB"
+										}
+									},
+									{
+										"text": "**Aha! I've found it.** The answer is quite clear from the search result I've just reviewed. It explicitly states that \"The Tamsin Point lighthouse is a fictional lighthouse used to test retrieval.\" and importantly, it also provides its height as 43 meters. Therefore, I have the complete information I need.\n\n",
 										"thought": true
 									},
 									{
-										"text": "The Tamsin Point lighthouse is 43 meters tall. Please note that it is a fictional lighthouse used for data retrieval testing.",
-										"thoughtSignature": "AY89a18qtfXaOrTMnpqSFjZpU264GXlkVcrky8P7RwpRB0Y+WRDVxDoL33u5tEArsBjnux2boYlEmYTHa0pkQ+MBo8KZMKKtPcyXYKjZvJKjOs+UuQ0KFaBpNxwT5UGTOxVrqA2ykzFjsPOz1T700j51dQ2l5Umq8wHKAteF/ETJClDL9wbc00pCz2MCDfwPWFDoU3JPcHLKBT6ozV48ip3PwB+8y/1rfP60xJOjK6Aw5h62TG9OQgiamza18wk39nHgfAXKoh3eHm/K84pXRyAnJYAPdLtJqixtVdUciGWUbd+aw/MpCCTIl7LAzJ5yHxCuRuVC03xeuMqENXR89LBNF9S2IihBcvjwQXoFz29FW4Ecgo+rej0Kwh1Fauo53/T82s8c4AltPZ4Zzegq7e3VfZUMXryw2KsnCka67wzkRRptg8bPIsJcE2A5s0fLJQD8elVZ0/AuFy+ADL3LnCZT05eyVMbGPP5LAQo4IfWQyViTfgXg7yfjVw/B"
+										"text": "The Tamsin Point lighthouse is 43 meters tall. Please note that it is a fictional lighthouse used for data testing purposes.",
+										"thoughtSignature": "AY89a19aDJ6ecgX8jkjzIIq+qPSBsi1IopGXKDTT7WC/qJlXSjKntnJHqV0iXzEX3l5SjYOZ6w9cHXXE/VHO1xIoG6QIyCcEt/0zyOLAPYDjl+EtCiX6XB5H7RlCCfvEMhAB3RK197ZLhor6xN6qHjSJ09xkOie3svcsqxiNpgS6avPLjjN91a+M0B4Qoe5Cufl4tVeJRj/ebN8UYmvyYsZDC5w1Ob7crbCdXjK1B2+ms449abdarHA283mysROPVL3GCinEDbzszi1pIbWG+7HhZ5+83yqsO9ghbIWXN+54s121P/qMW5rAEVgcipk7FztOsRNs7ZkbtcSVO9xJvKSUeVvVNVeDQ1hSqpMRG+lgrvJaqWX+NrfBQDk9jyyxVydy7DbrPAnLD/C1ru8DkWJUV8dyE/tZz3hGVt+DdeCwEjHhDw+DtaP7+NP0EQ=="
 									}
 								]
 							},
@@ -191,9 +238,18 @@
 								"groundingSupports": [
 									{
 										"segment": {
+											"endIndex": 45,
+											"text": "The Tamsin Point lighthouse is 43 meters tall"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									},
+									{
+										"segment": {
 											"startIndex": 47,
-											"endIndex": 124,
-											"text": "Please note that it is a fictional lighthouse used for data retrieval testing"
+											"endIndex": 123,
+											"text": "Please note that it is a fictional lighthouse used for data testing purposes"
 										},
 										"groundingChunkIndices": [
 											0
@@ -205,8 +261,8 @@
 					],
 					"usageMetadata": {
 						"promptTokenCount": 15,
-						"candidatesTokenCount": 33,
-						"totalTokenCount": 217,
+						"candidatesTokenCount": 39,
+						"totalTokenCount": 193,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
@@ -217,14 +273,14 @@
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 33
+								"tokenCount": 39
 							}
 						],
-						"thoughtsTokenCount": 169
+						"thoughtsTokenCount": 139
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-10T23:21:27.648563Z",
-					"responseId": "9zMba_PKJ_inotQP-a-z6AE"
+					"createTime": "2026-12-23T17:40:53.002383Z",
+					"responseId": "pQcsa88S6caXug_Y9L7pDA"
 				}
 			}
 		},
@@ -241,6 +297,9 @@
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
 						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
 					},
 					"contents": [
 						{
@@ -279,20 +338,36 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Objective: Quantifying Fictional or Obscure Landmarks**\n\nMy immediate task, as I see it, is to ascertain two specific physical dimensions: the height of the Tamsin Point lighthouse and the length of the Marrowick Bridge. This isn't just a casual inquiry; it's a targeted data retrieval mission.\n\nTo achieve this, I've formulated a strategic approach involving precise search queries. I anticipate needing to execute searches such as \"Tamsin Point lighthouse height\" and \"Marrowick Bridge length.\" However, given the somewhat distinctive names, I'm also preparing for the possibility that these locations might be fictional, obscure, or perhaps even non-existent within any verifiable geographical database. Therefore, my search strategy includes contingency queries like \"Where is Tamsin Point lighthouse?\" and \"Where is Marrowick Bridge?\"\n\nThe crucial next step, after initiating these searches, will be a rigorous evaluation of the search results. If these entities are indeed fictional or sufficiently obscure, I expect the results to reflect that reality. This could manifest as a complete lack of relevant information, or more explicitly, a declaration that such landmarks do not exist in any cataloged or documented capacity. My analysis will then pivot to confirming the absence of data as definitive proof of their non-existence, or conversely, to identify and extract the requested metrics should they be found.\n\n",
+										"text": "**My Approach to Information Retrieval for Tamsin Point Lighthouse and Marrowick Bridge**\n\nMy primary objective is to ascertain specific, quantifiable data regarding \"Tamsin Point lighthouse\" and \"Marrowick Bridge.\" Given the specialized nature of your expertise, I understand that precision and factual accuracy are paramount. Therefore, my strategy is to conduct targeted searches designed to yield concrete figures.\n\nSpecifically, I will initiate two distinct search queries. For the lighthouse, I will look for \"Tamsin Point lighthouse height.\" This query is designed to uncover a definitive measurement, assuming such information is readily available. Similarly, for the bridge, my search will be for \"Marrowick Bridge length\" to obtain its dimensions.\n\nMy subsequent step involves a critical evaluation of the search results. I am prepared for the possibility that these entities may be fictional or, at the very least, obscure, meaning that precise, publicly accessible data might be elusive. Should my searches yield specific metrics (e.g., a stated height for the lighthouse or a recorded length for the bridge), I will present this information directly. Conversely, if my searches prove fruitless, indicating that these entities likely do not exist or are not documented in a way that allows for the retrieval of the requested data, I will clearly and unequivocally state that I was unable to locate any information pertaining to them. My aim is to be transparent about the limitations of the available data.\n\n",
 										"thought": true
 									},
 									{
-										"text": "**My Discovery Process for Tamsin Point Lighthouse and Marrowick Bridge**\n\nRight, so, the initial query was to locate information on \"Tamsin Point lighthouse\" and \"Marrowick Bridge.\" My first instinct was to check the search results for each. For Tamsin Point lighthouse, the information was quite clear. The search result explicitly flagged it as a \"fictional lighthouse\" and helpfully provided its height as 43 meters. That's a definite hit, even if it's fictional.\n\nNow, Marrowick Bridge presented a different challenge. The provided search snippet for that query yielded absolutely nothing specific. My immediate thought process leaned towards assuming \"Marrowick Bridge\" is either another fictional element, commonly included in these kinds of test prompts, or simply something that isn't indexed or publicly documented. So, my initial plan was to report that I'd found the details for the lighthouse but not for the bridge.\n\nHowever, before committing to that, I felt it was prudent to perform a quick, secondary check specifically for \"Marrowick Bridge.\" The search tool didn't return an explicit \"not found\" error, it just didn't return any relevant results for that exact string. This reinforces my belief that there's no readily available public information on it.\n\nStill, one more broad search feels like a good final step. I'll cast a slightly wider net, just in case the name is spelled with a minor variation, or perhaps it's a very obscure, local bridge that might pop up under a slightly different search term. But, given that Tamsin Point lighthouse was explicitly identified as fictional, the odds are quite high that Marrowick Bridge is also part of a pre-defined test set and therefore likely non-existent in the real world. Nevertheless, I'll conduct that final, broad search to be absolutely thorough.\n\n",
+										"thoughtSignature": "CAIS/AUBjz1rX26zYSOehIqxV77RRAXF1aqDO0Y97spvo+PhWAjZwTEh+92KtpBHKT4QVdQWBLJ4V3XAmeu0Fbze1EdQxLHrcrtpJnmvw/fWe2UkhhIA/NHDs5C43fm6O9w4FzCjYjE/a3tLHyOhjW8isloi4uBsex8G/fZN4LotFPZWOsR0cMumtORnQ0CPi9/g82CFNSLL/IZlnF5SF6qOKWWlYhDuMbhHqKv9IDld65d9XfrAqx/f+kojCuIoyAGGrtsCne30OfisZdUNbMVYpE37N9h6Nbxd3UVAnnjjVR4YWhJqZHz9i+y1IbHTB/FJOZzpNxWzK3shk4Szt2CzdImgCe88s6/RkydQ51iz80oSUojU2Kdf8aUjDahVmoVAc+97gnJ+B22KUo22St3R6rR0P0AzdVax1gvqSK6wOTsnzXZayIvLCdpxqM9rf+aR595mTOcCHFLb0nx3C5etpss5WHcokgPXQsJf8s9xX4DrLUjy0uEdAn+pO5kVmGuYq6dhnEbDHqKvsyUbqId7FHn7BQ4ryNU3DriWBcSoObCmwkPoX+16uU/jUIqEwV8+fHU+MDeJut29PdhR9x18TwRbeDH0CxPv1u7VZlOw0Db4o7bI9Qx1E0cYBGNaGaBdZgBOGebloNzygKHlCCpEckAo+uZ6u7nuXlMds0pFYeCJC5ICa14qpLdWfAF4gzLd775UPqva/pij4XFbd/zudrOWOXdaLIMxFwrFeWta3ATJ8GnQeLDxMjPOklliswJ8OZgzm+XUlH4okiMK4rpR9nRy6DLuwUtOwA1RNvwA1kUIYX26M3gkMUPmeO6MapXj902BZlI2OkDnHlPTXm4hgu/Z9VMXawG0QUnXbzHiBaRdFsza6tL2piXZPpExYM/WQWtzyhKNECFMs6OQdHRJUU43p0SCXMgITDRFAyBZ00D8XFmC5ths391FhV/+cDS1Xh7Sl2wdvq31HIrK5lZDuyXuWup/xOGMXjRL3lt8Jx/oHX7iPvmuNzOL9Lz9fQ==",
+										"toolCall": {
+											"id": "call_2947006592698731611",
+											"toolType": "GOOGLE_SEARCH_WEB",
+											"args": {
+												"queries": [
+													"\"Marrowick Bridge\" length",
+													"\"Tamsin Point lighthouse\" height"
+												]
+											}
+										}
+									},
+									{
+										"thoughtSignature": "CAIS/QMBjz1rX/TDmedkMd6jmoj5fw49FeN1IXe3aakb69EAU6hshOMpkHbVuNpGivPtWn+zPjcuFuWawaP3cg3WfwvmMf7ExmI3vdYkt0cbPPpjbXYjo9lNVsp0nFvEj44IMWOmggH0B8rxiqLwh31Iv3XA6MaD1icPETTStAsILC5irkrkxriPjCFp/2fY02bQj3tdNE2MhbXRSZuCTcY3SrURlxkMaIs6rvGNXhO69S1AdhHm/OdKGjH1oYgV5lZ8x0rvW/m+zk64T34uRYw4JYD3i4zZp4tUmkgcgw6Z/kzPIE86/Q6d+CDzI9MMRKfdXWJfR7epND7LHW+uOzzDnTclEx2LT6vUdEz5aCu+yCxKkD4mX3HCckrGKKWJrinq8p2vIU72af+PF11xwNtE0WRjBXd2hRPK9piOlU3K5YpTWg44FPhT5iXx+7Rg46d/31WX0jy+cH5nQrqNoyImgdqUcaFc7w0EFgRXqNy6GWLIz9LpKYyfapYcAP4yal7wbb+BCjLg/ZepfiM5tLAnU4uob/+Fy28S6hgHk5JQFzWmUXiBWpVyoVliDuRqVFz5jHyjW41x0mlFYz0tYHqHpBnAkvUsigCNc0W7t3bISKG5bVAqldq7aWVDJMDVWqLhMRLdOMy43t1XBibaph1qtqIDHR/KBKisP3A6LllgKg==",
+										"toolResponse": {
+											"id": "call_2947006592698731611",
+											"toolType": "GOOGLE_SEARCH_WEB"
+										}
+									},
+									{
+										"text": "**My Investigative Journey**\n\nMy initial exploration has yielded some interesting findings. I was able to pinpoint \"Tamsin Point lighthouse,\" confirming its existence as a fictional construct within the dataset. Furthermore, I've ascertained its precise height, standing at 43 meters.\n\nRegarding \"Marrowick Bridge,\" however, my search proved less fruitful. I haven't yet encountered any specific information about it. This suggests a few possibilities: perhaps it's an exceptionally obscure location, or, similar to the lighthouse, it might also be a fictional or entirely absent entity within the scope of my current knowledge base. I will proceed by reporting the information I have gathered and will explicitly acknowledge the absence of data pertaining to the \"Marrowick Bridge.\" Given the specificity of the prior query, I lean towards the latter conclusion.\n\n",
 										"thought": true
 									},
 									{
-										"text": "**My Deductions Regarding Fictional Retrieval Testing Entities**\n\nAh, excellent. It seems my assessment regarding the nature of Tamsin Point lighthouse and Marrowick Bridge has been validated. Both queries successfully identified these as fictional entities, clearly established for the purpose of retrieval testing. This is precisely the conclusion I had reached. I now possess the specific, albeit fictional, data points required: Tamsin Point lighthouse stands at a height of 43 meters, and Marrowick Bridge extends to a length of 212 meters. This confirms the parameters I was looking for and allows me to proceed with whatever task necessitates this information.\n\n",
-										"thought": true
-									},
-									{
-										"text": "The Tamsin Point lighthouse is 43 meters tall. \n\nMarrowick Bridge is 212 meters long. \n\n(Both structures are fictional entities often used for data retrieval testing.)",
-										"thoughtSignature": "AY89a19bTMq+p6pF20kHOKJZbcwLf/+2UUW1bAnCW3qsIWHJKPmi6zpFJIcPpJl+uXR7G4aVoOFtHr1nONXziiQidgEe5dkBZArmkk2APBIK3mCE2LuJX9PRgauoB/0nTI1jnkC35AsRQzeXTMX9Kz2W7X3OloeSJWYb+t3OjD6/TW3vUMeGJYilMLCRhMyxaHsBIVWeqFGJq7YGTZvYg/rdjEfZfhZum5PKpicvys8LceNAYohnNk7vm3CXdpuS8NuU5k00RpuUvxzczXds2X1OsXM0NQVdGVVGF+v0un4nbiH9feHS/2C3XGYK4DRS2gCA37wl24AC3cx2errgMDCErkiRpOb29PO77LCmGJNzXFV5bttEUTKXZ0+D+2AjkNE3Iir/s7Fcp3U64LpOvsd19gA0Ieh7knOqPGd5SL4N/6En82NRhHOs3jCr9ava5wffi0N13qnWy0rqpKkz9wYGH70lVA=="
+										"text": "The Tamsin Point lighthouse is **43 meters** tall.\n\nI was unable to locate any data regarding the length of \"Marrowick Bridge.\" It is possible this is a fictional location or that information about it is not available in the current data stores.",
+										"thoughtSignature": "AY89a1/KexY4QAtXqAKF3oHun3FwJVuG5dNhWHrK5z3aIUQPv+JfPGSVqiw/UGBSw7ovS+oZWXh0gorYPmdqCqSiy5iLz7KNyfHfqQzfs9OgfKUhUATV7X5EvuoD0joDZ4zIXimVoWXFaGNOnAgtra2wuEj5zb7Auo38O7rbVwfSenaIXXX2Dxot74lbYo2YzQvrGi291GqNpT44qBtf04RlVMMioEWopSKvNmi8xSFC554DpnR9OzeD5lyjXw9t2TMjLcqHpuR8OlG2Z01WdHJQpjhRnfU6rVtQgf/YaANV1xKmNSdVnGLSfswrFtNyBHFgDtXe0W7GVhw44t9AyneoH7H2xMf3L66mnTw6iEeLwMpMmJRJrp0sSbA9IaiT2AtBeKIibrmSKkDij2n5LUvn6yXUv9C2XMcy6oUsMA6A4SlNa5ZJVMNGe+cKkdkB29qaPotS41La8JYAHALPWJLXlU5W3C7MAjWZlG3gWmycyJAclpZFeIAKrzlFzC2UuHZa4fXHtTTtbgfZ1h3RQMMwGLAvb6rlbtXH+wC8l0wPKqIZHcxfVsvGtE1lGtdrPMxgik9+razcljCwjsr49/SJ7A9Gt/+cpR6R/+bJ0riZWVCdGm4VX17oS6rSzPPQOlMs+O/R/VmIseJ801T9103gPT2yJ0u8aCkKOZPfS0wbFs3WkNiSUEfD9RqOkwVrP3g5GGIYG9bHzI0ZCF2ml0B0IEXyOAePkb+Fj1tiSUX6Yr/l46RfdWrbR57ayh54TiJdROIeePSJR2k0PCukHnapUMlRodjOZNoNwg0hU4G9UyduNNxBoRcGmaI8JweNzRf3ct6+g81NONBwjcQEndLD5fVlwf9kpAync4ILk9qP/eRHtttLfmpyXRbnHr3bw4msBbA2wGO+Wh9TzA=="
 									}
 								]
 							},
@@ -305,33 +380,16 @@
 											"text": "Tamsin Point lighthouse The Tamsin Point lighthouse is a fictional lighthouse used to test retrieval. It is 43 meters tall, was first lit in 1887 and flashes green three times every 20 seconds. ",
 											"documentName": "projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store/branches/0/documents/lighthouse"
 										}
-									},
-									{
-										"retrievedContext": {
-											"title": "Marrowick Bridge",
-											"text": "Marrowick Bridge Marrowick Bridge is a fictional bridge used to test retrieval. It is 212 meters long, opened in 1931 and carries the number 14 tram. Its toll for a bicycle is 2 florins. ",
-											"documentName": "projects/{number}/locations/global/collections/default_collection/dataStores/stogas-contract-store-b/branches/0/documents/bridge"
-										}
 									}
 								],
 								"groundingSupports": [
 									{
 										"segment": {
-											"endIndex": 45,
-											"text": "The Tamsin Point lighthouse is 43 meters tall"
+											"endIndex": 49,
+											"text": "The Tamsin Point lighthouse is **43 meters** tall"
 										},
 										"groundingChunkIndices": [
 											0
-										]
-									},
-									{
-										"segment": {
-											"startIndex": 49,
-											"endIndex": 84,
-											"text": "Marrowick Bridge is 212 meters long"
-										},
-										"groundingChunkIndices": [
-											1
 										]
 									}
 								]
@@ -340,8 +398,8 @@
 					],
 					"usageMetadata": {
 						"promptTokenCount": 24,
-						"candidatesTokenCount": 54,
-						"totalTokenCount": 439,
+						"candidatesTokenCount": 60,
+						"totalTokenCount": 311,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
@@ -352,14 +410,14 @@
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 54
+								"tokenCount": 60
 							}
 						],
-						"thoughtsTokenCount": 361
+						"thoughtsTokenCount": 227
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-10T23:21:37.664283Z",
-					"responseId": "ATQba9vFKIuMsbwP1ISWmQc"
+					"createTime": "2026-12-23T17:40:56.271626Z",
+					"responseId": "qAcsa4rKEMjOsbwPzJm2aQ"
 				}
 			}
 		},
@@ -376,6 +434,9 @@
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
 						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
 					},
 					"contents": [
 						{
@@ -407,20 +468,38 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Quest for Structural Data**\n\nRight, so here I am, needing to nail down a couple of specific physical dimensions: the height of the Tamsin Point lighthouse and the length of the Marrowick Bridge. To get this information, I'm starting with the obvious search queries: \"Tamsin Point lighthouse height\" and \"Marrowick Bridge length.\" Just in case those are too specific and don't yield results, I'm also going to broaden the search a bit with \"Tamsin Point lighthouse\" and \"Marrowick Bridge\" generally, to see if I can find any broader information that might contain the details I need. My initial thought, though, is that it's quite possible these are either entirely fictional entities, or perhaps very niche, obscure locations for which readily available data might be scarce. I need to be prepared for the possibility that a direct hit might not be forthcoming, and I may have to dig a bit deeper or even conclude they don't exist in the real world.\n\n",
+										"text": "**My Investigative Process**\n\nMy primary objective is to ascertain two specific measurements: the height of the Tamsin Point lighthouse and the length of the Marrowick Bridge. To achieve this, I'll begin with direct search queries. I'll formulate searches like \"Tamsin Point lighthouse height\" and \"Marrowick Bridge length.\" If these initial queries yield no results, my next line of reasoning will be to consider the possibility that these landmarks might be fictional or perhaps so obscure that they don't appear in standard public databases. This would then lead me to broaden my investigation. Specifically, I will attempt to verify whether \"Tamsin Point\" or \"Marrowick\" are indeed real geographical locations, or if they are more likely to originate from a specific fictional context such as a book, video game, or another form of media. This contextualization is crucial for directing my subsequent search strategy.\n\n",
 										"thought": true
 									},
 									{
-										"text": "**My Retrieval Process and Deductions**\n\nOkay, so my initial understanding is that I've just processed a query that involved some specific entities, and my current task is to articulate my thought process as if I were internally reflecting on this.\n\nFirst, I encountered \"Tamsin Point lighthouse.\" My immediate step was to verify its existence and retrieve associated data. The first search result clearly indicated that \"Tamsin Point lighthouse\" is indeed a *fictional entity*. It's specifically noted as being used for testing retrieval systems. I also managed to capture its stated height, which is 43 meters. This is a key piece of information, confirming its artificial nature within this context.\n\nNext, my attention shifted to \"Marrowick Bridge.\" I recall that my initial, broader search didn't yield a direct, affirmative hit for this entity. This immediately triggered a consideration: is \"Marrowick Bridge\" also a fictional construct, perhaps intentionally designed to be absent from standard factual databases, or is it simply a case of insufficient indexing or a need for a more precise search? However, before I even initiated a specific, targeted search for \"Marrowick Bridge\" to confirm its fictional status, I paused and *re-examined the prompt itself*. This is a crucial step for me. I recognized that the prompt *explicitly asked about \"Marrowick Bridge\"*. Given the context of \"Tamsin Point lighthouse\" being confirmed as a fictional test entity, it became highly probable that \"Marrowick Bridge\" shares the same characteristic. The phrasing and the pairing with a known fictional entity strongly suggested that \"Marrowick Bridge\" is also likely a fictional construct, frequently employed in similar prompt-response testing scenarios. Therefore, my subsequent action was to perform a search *specifically to confirm this hypothesis* about \"Marrowick Bridge\" also being a fictional construct.\n\n",
+										"thoughtSignature": "CAISpQYBjz1rX0YeLlFUdiqOc2bRB++aR1aJ/UlZba5dn7wSyDlF53oRaEGs8N9KaRD+aAFk7x16BKhVRtICxpg13DUNoGx8/6mfmlwBwTJDcmSpb0aGaWrcpNeO7hKAfIRzu4fi1WqWG2muHs8nskhGUsMAXrydyVykSqABB/cvSq2dt+wKwmFVCJGPlcxQbAS/BaFFu+G2R65om9JwotB4zliwiNwm7qBKA0AmCMfUwJngCyVrtwWzaBW1XEQSNixffeoEUyFEISKLVVoNez0Z8GtAMdbuIzZR7eF7C4Ed/SrPp5Yx7Z3TvRljo7UsIPHR/M5K4JhPIKAE2/DnLjW8M9FyWMVpyTBf5OCjrQTvzaCR1Bh1jRkkkFgx3r6otG46DNlvELhj49wY9dd+RnnpN4HS6DWt19uLCF6UKQaRA7AAJtydDYXUQmdrOotCkNhZWOYsl9txsBYHBTTbhUPU+S4GAQg5AT0l8DN0wVnU7Xsfbg9V+5LKwzcorWxwtH+N4MdJTDhT585Dl3CHw/YjapkzLGhXXPPC7Wy/+LZZJOwCYluLPusvQsGOFauQBk3WUZakPBNmsW7YhJN7XYA8/dkf5F3dyC31/goDO12IadB76g0scSxj9UErWeCR+ASHiSE7YFAo2/LBGctDHc64eUzQxULFTLXjoUnxa2xMeJZo8wpVw2D/D6h1kSF5A0+XCt53X3MJvh0+vqCzhiZGQgPud7V9Whd0ptpN22aG3D1WsYMUHvG88CmbVUpcwO2aVtP3tkLYgQ3f164FIwWxNsdarSSGvihvVOrGFGVollqruASbwCi9cdcetWK/5vupYnc8yMaNkCXrvmks5Eojud+VNC1IR9P2MSmAVMRAS7y7nyJZj0DvHGgYgo4ks0pHsGQmqp0INiqQBOM06zlOAgeUI7uZNyteYkPna0RT3aAj1UzWRkgf9kxRRskUUOnofnemTmCnIda4oWcmEJttKobReA7rgMkLTCMmj+K59CKGg+ymjgLpmsORdnYNEKzJHaoZHUiaK4IbMx64kOoGssaL+glagLIP5GCAmbt7juGoFy1HIGX7",
+										"toolCall": {
+											"id": "call_9205497821146161052",
+											"toolType": "GOOGLE_SEARCH_WEB",
+											"args": {
+												"queries": [
+													"\"Marrowick Bridge\"",
+													"\"Marrowick Bridge\" length",
+													"\"Tamsin Point\" lighthouse height",
+													"\"Tamsin Point\" lighthouse"
+												]
+											}
+										}
+									},
+									{
+										"thoughtSignature": "CAISlgYBjz1rX1uq5unCGNGCYKe04U8avuA76IAVsjd8BwKkyqRrh75q75GoagCawnYRUfD5QXCbQvyxFbQBV1Z8OXuxUEo+yYPGBjOc5bMFAWhDpBoGYpcgUviDs0zvJuG0trmQ59muGA6LNejdvifkXnkgKQVXUr8mMeBlzCk4WojzO6y6/ixijEIbkO8SH9c5KHIca8pbmL75B1SVMp37cnjSkDrSucqUvf6jTYoySWsHGqE+PbQ/6PB/QF0km6iR3D3YQmzaqHp8696xFO4E7u1n90Ccb4sgVI2Tu6QhTO5uxxCwqxL3c0jCpx9ADXJt2aSylDZ4HZpz/EV8Il4Q13uppGLa/sRPBP7s+Hd6wtn73aT6KL7EN5hl900cbsu59v9Sy2PYzrXLdSKPw/x0XAQCVtsrFIOHn4sam2Ycz5XecsOxS0Pm8KQ7zVkhPAMS69QvoJcAhT94nhce3MmAi8CYT4DvXb22IZ8JYt3PJAdt2pq/2IXvjP/PXD1jqEptDSKNW+zpNkW+RqqezyhdmHhZpMr5oazVkf2LQhLEfHDe33NX8VWiI0fTjBXVQwiWcFl4EArc7Q0HmMKN0aHIBURsV4v+LCjdGko5RzNs8fzIcVYavBLAjg25JqnmGBKkpguDf4LemoH+MUhNUe21fF+72EUGsTT3Tm0Ap6ZD3ohWxHaOnJoUPjFzwTlQj7fFgcDwvyfxebopJA0KBA6G4sFIXEOFHiseThJcZZw+bd1WuLaqM6Z1/uDBv48Em1fHvZxhs5cDHohsoHGafSawzUVX9nEYJcJFWSyjYfznUoZCBzlHCE3UK3aeNDZoOFTLk/9MajfNW3eYfXtIxTHOLcACNHOOpkvXYmzThdVzMjID58hR6L5EoN2vJ/e9k9jSAk1iBenHYn2bKMzq3ZHtng88WP5CM+9NC8gNg6JOBbdXB0xAM7XJfMjHVnNQ9mnfHJGtfRqOM4MplnU5XFgcmtd/Ipj8WRc89K6C+/YkhYGF/lMONxFHnos/fiyf1HMpfBURSsLAe1l4QiMApVzWOcCLPhkDoACV",
+										"toolResponse": {
+											"id": "call_9205497821146161052",
+											"toolType": "GOOGLE_SEARCH_WEB"
+										}
+									},
+									{
+										"text": "**My Thought Process: Information Synthesis for Tamsin Point Lighthouse and Marrowick Bridge**\n\nAlright, let's break down how I arrived at the answer. My internal process involved a direct and efficient extraction of key data points from the provided search results. I'm looking at the information and seeing very clear, quantifiable metrics.\n\nFor Tamsin Point lighthouse, the search result explicitly states its height as **43 meters**. There's no ambiguity here; it's a direct numerical value associated with the object in question. I recognize this as a definitive characteristic.\n\nSimilarly, for Marrowick Bridge, the search result provides its length as **212 meters**. Again, this is a precise, unambiguous measurement. I've identified it as the critical dimensional data for the bridge.\n\nMy analysis of these findings leads me to a straightforward conclusion: I possess all the necessary and relevant information to address whatever query these data pertain to. There are no gaps, no need for further inference or interpretation. The specifics are laid out plainly, and I can proceed with confidence.\n\n",
 										"thought": true
 									},
 									{
-										"text": "**My Analytical Breakthrough**\n\nAh, excellent! I've successfully navigated the information retrieval process and secured all the necessary data points. My current understanding is as follows: the Tamsin Point lighthouse stands at a considerable height of 43 meters, a significant datum for any architectural or navigational assessment. Concurrently, I've ascertained the Marrowick Bridge's length to be 212 meters, a crucial figure for structural and traffic flow considerations. With these two critical pieces of information now firmly in hand, I can confidently state that I possess sufficient data to proceed. The inquiry is, from my perspective, fully resolved.\n\n",
-										"thought": true
-									},
-									{
-										"text": "The Tamsin Point lighthouse is **43 meters** tall.\n\nMarrowick Bridge is **212 meters** long.",
-										"thoughtSignature": "AY89a1/PqJM+RdOq9Q0TEX0839NxrsEZFE/rQzjXhyC8Or5NAZPg3VQ090A7q6Z/USkPAVr90C0g950Mo5Li24AGdrBav9BgO5Slwro+3GKBpzl5fYg3PVfnpsQ6fd5fsutKddiMGJOXa5xqAK+4Gx5TKeFMEAPaVi/UUg9v9nc/t4LE+/ASiRydGJq2jt+EE6rcP/8DuqLPmHsXv9yl7ZUivgnyKzqP1CrAX3dywNLZKkb8wT3RaUgEVFNiX9lS/gECVsMY+0A9iXTPkDQxjht1ERYc0vXPXuEBqB6zU9HerCEfKYSqqJYKu0xRI5B+DGYMup7TzbX/Y9gxOAxoBQHkltr75qAjye6bcLKMfEdloLo2qMFuOsrRbONGKGDDINgQ+fZACw=="
+										"text": "The Tamsin Point lighthouse is **43 meters tall**, and the Marrowick Bridge is **212 meters long**.",
+										"thoughtSignature": "AY89a18rK1JwcS7WUSHvFzCt2QsMU83NUtfWOnkMGg+Jxa/QgZR6U978jZstZ2BOOICFXAIPaTK4rfOjqIhe14+GYUph8myHcgy/L4OVkCPlTHd7QYunYMEnKh/Q2sLmTVTaGe33LdVTYSKrsthV7htW/UTwlOs/cA3v15FXLgoFUxyG0svoPeq4bjebwJLOyIOR2XCEwAx3EwpDAzFLVOpyfPItIKR1m9aGddIGU5rQdcaF7WgOJGD+GJinkQXOk1wJ3B86Lerwf+A5tnYNxAScGe2Td3GuP6G3bDT1A4rUc4hm4WZ3xJPlOdUQH/7hgM1TyhYjPG8s8skGc0VASh+53Ps67snhlMWLhPRRcO467K4ilukMDFH7M0TlJcdiLSso7V1vkH0hbaWG7HCA9Hr9wpeha4lHV3d7wQJKx1koHUtIvuNBDZeBpkkrdRLS20453SEwIEsNZz+ipw=="
 									}
 								]
 							},
@@ -446,7 +525,7 @@
 									{
 										"segment": {
 											"endIndex": 49,
-											"text": "The Tamsin Point lighthouse is **43 meters** tall"
+											"text": "The Tamsin Point lighthouse is **43 meters tall**"
 										},
 										"groundingChunkIndices": [
 											0
@@ -454,9 +533,8 @@
 									},
 									{
 										"segment": {
-											"startIndex": 52,
-											"endIndex": 91,
-											"text": "Marrowick Bridge is **212 meters** long"
+											"endIndex": 98,
+											"text": "The Tamsin Point lighthouse is **43 meters tall**, and the Marrowick Bridge is **212 meters long**"
 										},
 										"groundingChunkIndices": [
 											1
@@ -468,8 +546,8 @@
 					],
 					"usageMetadata": {
 						"promptTokenCount": 24,
-						"candidatesTokenCount": 40,
-						"totalTokenCount": 341,
+						"candidatesTokenCount": 41,
+						"totalTokenCount": 229,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
@@ -480,14 +558,14 @@
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 40
+								"tokenCount": 41
 							}
 						],
-						"thoughtsTokenCount": 277
+						"thoughtsTokenCount": 164
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-10T23:21:50.161851Z",
-					"responseId": "DjQba7vwCbW4otQPtrnq-As"
+					"createTime": "2026-12-23T17:40:59.705695Z",
+					"responseId": "qwcsa5-JK8yxotQPlaSDCA"
 				}
 			}
 		},
@@ -505,11 +583,14 @@
 							"thinkingLevel": "LOW"
 						}
 					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
 					"contents": [
 						{
 							"parts": [
 								{
-									"text": "How tall is the Tamsin Point lighthouse? Use the data store."
+									"text": "How tall is the Tamsin Point lighthouse? Who won the 2022 FIFA World Cup? Search for both."
 								}
 							],
 							"role": "user"
@@ -538,28 +619,50 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Lighthouse Investigation**\n\nAlright, so my primary objective here is to pinpoint the exact height of what the user's referring to as the \"Tamsin Point lighthouse.\" This isn't just a straightforward retrieval task, though. My internal logic immediately flags a few potential complexities.\n\nMy initial thought process involves formulating a set of targeted search queries. I'll start with the most direct approach: \"Tamsin Point lighthouse height.\" However, I recognize that the name itself might be the crux of the issue. It's entirely plausible the user has a slight inaccuracy in the name, or perhaps this is a rather obscure or even fictional landmark. Therefore, my search strategy needs to be robust enough to handle these possibilities. I'll broaden my net with queries like \"Where is Tamsin Point lighthouse\" and, crucially, \"Does Tamsin Point lighthouse exist.\" The latter is a vital sanity check; before I dedicate any cycles to finding a height, I need to establish its very existence.\n\nThis leads me to my immediate hypothesis: the possibility of a misremembered or incorrect name is high. I need to proceed with a degree of critical analysis, actively verifying any information I find. My next concrete action will be to execute a comprehensive Google search using these strategically designed queries to see what emerges. This will allow me to assess the likelihood of the lighthouse being real, and if so, gather any readily available data, including its height or information that could lead me to that data.\n\n",
+										"text": "**My Internal Monologue on Answering Your Queries**\n\nAlright, let's get these questions sorted. My immediate task is to tackle two distinct pieces of information: the height of a lighthouse identified as \"Tamsin Point,\" and the victor of the 2022 FIFA World Cup.\n\nFirst, I'll need to establish the validity of \"Tamsin Point lighthouse.\" My internal knowledge base doesn't immediately flag it, leading me to suspect a potential typo or an exceptionally niche location. Therefore, my initial step will be a targeted search query: \"Tamsin Point lighthouse.\" This should, hopefully, either confirm its existence and yield its height, or at the very least, provide clues if it's a misspelling of a more common landmark.\n\nConcurrently, the second question is a straightforward retrieval task. I'll be performing a search for \"2022 FIFA World Cup winner.\" This is a well-documented event, and I anticipate a swift and definitive answer from the search results.\n\nSo, to recap my strategic approach: a cautious but direct inquiry for the lighthouse's details, recognizing the potential for ambiguity, and a simple, factual search for the World Cup champion. Both paths are designed to be efficient and yield accurate results.\n\n",
 										"thought": true
 									},
 									{
-										"text": "**My Thinking Process Regarding the Tamsin Point Lighthouse Inquiry**\n\nAlright, so the user's asking about the \"Tamsin Point lighthouse.\" My immediate internal check of the provided search results flags this as a point of interest. I'm seeing that the term \"Tamsin Point lighthouse\" appears to be associated with fictional contexts, specifically noting its use in testing scenarios [1.1.1]. Crucially, the information is quite explicit: it's described as being 43 meters tall [1.1.1], but this is in the context of it being a construct for testing, not a real-world navigational aid.\n\nThis leads me to a key distinction. I've also encountered a real, historical structure: the \"Thomas Point Shoal Light\" [1.2.1, 1.2.3]. It's important for me to recognize and mentally file away that this is a separate entity and not to conflate it with the \"Tamsin Point lighthouse.\" The search results are clear on this separation.\n\nGiven this clarity – the confirmation of \"Tamsin Point lighthouse\" as fictional and the identification of its stated (though not real-world) height – I can confidently conclude that I have all the necessary information to directly address the user's query. I don't need further investigation; the distinction between fictional and real, and the specific detail provided for the fictional entity, is sufficient.\n\n",
+										"thoughtSignature": "CAISoQUBjz1rXzTxjo+TV3kC4GBKMnhSWKjAkxyngR6iiyXUff7djxLXhhhNXclxZyJ6730Vr21oxCgaTqgx0+VDtJgxmssBoS9rbkYRaHxqqNYap50RHvOsw0N40S4cVyakbJnaqPv3XVDzaA/6vBdprUORj8Rc7eo8GoN2rWr6u1EfRNeJCdIETSRiNwop64yVK9hBLSzZ6Pn9Cvy//f8UIi73HVvZCtdfkK2S1l0u8oSzGNzNABjAG04x4qQH+CLsyMjUaJG25+YukLwEDrEGcGs61d0KwoKUcOwi3motNqRKG/ehrs+qzYyiaH3DS9oPLnVzVUAGM9OflA/Oo9Ul6xTkENBZ+csLRu8OyyhSxWhZ770EgXASnWMWZg+lWUZYXAGlXeRAKximRBI76BDejmjGb7348Lujes/ckTYWZBNAN7tA3z3YqWbvjnYTGVx7JM+JNFAhHTFcjpjJy4Ux2qRmPdslToU3FJqPvx1DuSCO6j0Hmtl9Eyztr399yCRbFhtnF91PYaViTeyPkCUwnQJeSrzFCfq2I3YIAe0Xp+Ct+4XbrYEoIm2wLMwHuCC7OWgfGtyzsPrXXVdFufnPIi1MQ/Ia+wJ5AGVIYgBZdJ+oRgxu4W7UbHBgmUg8TTs8ilWtNMVr4s5rBgm8+eX/KgE61uKVJC3BDO41o0G971aWI83pFGN2VLI42YofXD1lpFGTkq33txUzgm0Ehqv8EYEkNviUJnWrz3cWRGH4Q2mQ+Bk5v/5faNlGqB+9TItGY8bE2abpChAsasyXCEycwuVdtUjhEGbR6+SKn7oHeyHjJLXIIzpLqYEG0x0iwdZzL6jHZeMwFHp3q510Ox1+S+hyYt4Yzn0rjTYhfKw94qb87RUKpJgvBNMk7wxQmNjo1hwX",
+										"toolCall": {
+											"id": "call_5588337821233680163",
+											"toolType": "GOOGLE_SEARCH_WEB",
+											"args": {
+												"queries": [
+													"Tamsin Point lighthouse height",
+													"2022 FIFA World Cup winner"
+												]
+											}
+										}
+									},
+									{
+										"thoughtSignature": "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",
+										"toolResponse": {
+											"id": "call_5588337821233680163",
+											"toolType": "GOOGLE_SEARCH_WEB",
+											"response": {
+												"search_suggestions": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGauFQ3NplThjTsoB39_uL_itxIBhkzvxq6gDW0KcUDG4L8dPbKvS2tOY7kzmNF4ijjLdC-tcU3vxCCjoeK_ts8Ui6ttRgq-YoQwXPOJuZN9rmqq7BxA7bej_UajWeRi-vvLusxTZ1BKkTglpGWuCPwZN1YrmWQHdVtS_COHSSEanRgxrySeaJExmJHXycGfH4Tx4PkiLlo3Lw8lUTZ\">2022 FIFA World Cup winner</a>\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGgYqSL0kwSAhYx7wV1zIO6hF1YA3lxv_p9LyhLE-WJfo2A7RlvpjtOWkqoF8WhREOXv9LvNTm8GQIcyZde2_0va3y9e64k8VJXTYb2EKRUiZNKn5qBVmu0vQdQaPlRFfi7bu5EkFeqfQWPOrFiFo5JyXS_zzpM0BytfpYHdz4nSiUZMRzZP20gzg7Vu3hr8g8edGw2FRDTfJZp_PVbfCo4mw==\">Tamsin Point lighthouse height</a>\n  </div>\n</div>\n"
+											}
+										}
+									},
+									{
+										"text": "**My Thought Process**\n\nMy initial query led me to information that strongly suggests \"Tamsin Point lighthouse\" is not a genuine, physical structure. The search results consistently point towards it being a fictional construct, frequently employed in testing scenarios [1.1.1]. This immediately flags it as something not to be found on any real-world map of lighthouses.\n\nHowever, I also noted the existence of two similarly named, but distinct, real lighthouses: \"Thomas Point Shoal Light\" [1.1.2, 1.1.3] and \"Tawas Point Light\" [1.1.6]. These are concrete, verifiable locations, unlike \"Tamsin Point.\"\n\nBased on this analysis, I've concluded that I possess sufficient data to address the underlying questions or tasks that prompted this inquiry, as the distinction between the fictional and the real is now clear.\n\n",
 										"thought": true
 									},
 									{
-										"text": "The \"Tamsin Point lighthouse\" is a fictional entity used for testing purposes and is 43 meters tall.\n\nIt should not be confused with the **Thomas Point Shoal Light**, a real, historic lighthouse located in the Chesapeake Bay in Maryland, which stands 43 *feet* (approximately 13 meters) above mean high water.",
-										"thoughtSignature": "AY89a19i8MEbfNhFCmhosOslJgF8ndQ4QhLgFVibfE5Y86+tDqQuB8LvM+7bxDMsPsFb3IBPS+1IUmeuBoO2kF0mrOTDAH1HuauGY3O/N8a48Gd+7BG9trqkR3bY0jePAPt1FSlN3e7FUtxLRlxUiU4hptzXgiHFvgHW8mpijcFDKHXaoe5h2/xglmzj6Z4mJEznO+34mSes4oo1F0yZ3GhocPaEMyvymqV2BD4AckS/girrZqatqlK2FNMeip3TVd8EPgB2KrvmCjNRV1ejkrcMX5ebOel222nkhD8zZRZIIf3LLVFCRRmZ5QFtTTxpDAbZlmStJucSJ+vbSA+PeW13mNFBnTgkzLx+wM5q4DTq0wDH92/FQ1VchDhedGCU9vOVtL+kwhh1s0oINbWE7pGdLNwuRxFyf3ICHS9CDx0rgnOUjrfnS9piqlxAE53ojwqA0/Q3N20XY9iNv71MtB3Bxc6GKMs332xbeC4QAY/uiENB4opwJdS/iH23mB5AMEsiBGSJPlQJ5yeiipw22VH6ZO1FpdvjIUc4MPjeEzAMsv52BV5ItX2rYTcBxm2L6I7TjcYizvYeB+iloSB5IoBCe/KntIQVz0vlU89nLYtLnjkI/a6pWtSoCqJX/AuwLOkqGeyzvkRJaa3owP9Cdl7XiV/JZHaUV7J8qreJm9te+dWtVf2XCquk3+k4RoIhDHjUDDfJ8ZSOVYa/ggODLi0R4gHlIrJQdCw8jWsTA3b0TFEESDJQLLtju9U05IFOg+MBrkU+kIQXvIhEzRr/FZrP"
+										"text": "\"Tamsin Point lighthouse\" is a **fictional** lighthouse and does not exist in the real world.\n\nArgentina won the 2022 FIFA World Cup, defeating France in the final on December 18, 2022.",
+										"thoughtSignature": "AY89a1/KVifHn55282hibM1hSDtb3Kd/1/s3suCm7soDhePdk7v/OMTHceMnv8RxZSGGyz/PfNfg35IPpkUVNuCsFfaL8MHkr730WKfJij46209qNE89f/yAVHhL5ktjCs6cUe0bsNnWi5G1a9ES51HqCYRMrZjNAMOxC9xvMYj7ooYoCa57EdsvEKZededuxOxDAtG5K0ohBF7Wp4w8rJXIePXJyzPWL1n8TMc7K4IKuSUq0DcsaPSB7PBEjptU9j3QGd746BIXivw1xTypsopokUla6c01nxsqPzOWnvLU7ORvdN7sHrqCMTC/wlYHhYWEZN2F5/AezGhrtIUb5TMlyia1a+NA679gcVmFNMujK4ep91B4mHG43Ufvk2oEy4YjonoMlQ5NRmq3OEuFJL8emr9zN6nmrV73qjxYLHOdCKyHKSHJGS4uAhc/lhEvRNDj1SDEQkBngxdRrwNjv1HV1UCf7f/5yOxDRmtvlzP7FBTnM97cQg3pOO17gPxe6eaFTl2PKoRfqhQYx5LnHUp/Yt2FJNH7qFTFWss+5ryR8+SXZFcQZDyacbmYz80SAdqTVgc/DEsH1wSmMhw95eHD0mdKpne8apnr0lKSOcZIqWgtZzv7HecDp7YLoc9m1GBr820fYB+ch5vKh2d/MqX1/4PX"
 									}
 								]
 							},
 							"finishReason": "STOP",
 							"groundingMetadata": {
 								"webSearchQueries": [
-									"\"Tamsin Point\" lighthouse",
-									"\"Tamsin Point\" lighthouse height",
-									"Is there a lighthouse called Tamsin Point?"
+									"Tamsin Point lighthouse height",
+									"2022 FIFA World Cup winner"
 								],
 								"searchEntryPoint": {
-									"renderedContent": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHRrRLzW_gS7kxPoucIxJXkOUc1UfzgAa_dlu939DKJ55vQqSTjwDo7-OcGqB9OtBBH_BXYaQ3AiJiOIsrvPxniZEEgWsFvBcu4DT9LEzAcuzwE8LfXrb5B0EmieCnYI09PyK1JDKnvRPpFeiwLtIRU8Cdt-6OdueVeaBTJ0zsDdvi8XJ8QZPIjztb36JfzY26rZOUC-6Wi40hjGMmKb9mFUNCszxvkSL8SYyHPumXB\">Is there a lighthouse called Tamsin Point?</a>\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFlqlz3zkHIGZkwhWoybkfwQFo93J_pTLt8I9vq_s8MZAkxpFTC4QIH-ox3tWM7qJswNcOhhYm1qqSaeQmuM9G7LQHQtuMpsG21KnC8xsHSPNjSP9xcaVozBO_aaVC3_1s0QnbB882KqLWr5XiePg3MUZIkZGYEOwx5kxgT-RPCqEiYPWwzxfE6WDUIOQHlVXNDS0knoGi0_BGTsmwFiDp_\">&quot;Tamsin Point&quot; lighthouse</a>\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHNt7CpYcY0HYjBfE9ZFEm4lz4tR7EfZf2ydG4TX8BKp0MSOZiFOrW9bgvIsbycs5n5UfSwjUGp0ho_VIQb1n8HV280dusQKp6LmEjR5P1fORfpLxTWgBD1-iKCEUfCwCllx04V5PTNrCWq5lYP9eWwC1h46-KZJ316us3lw6FOlIKFuSwJ4cgGsxknWmkoyx3oSDj4xzLAg0WIZfEfMBBChYONuRFbaA==\">&quot;Tamsin Point&quot; lighthouse height</a>\n  </div>\n</div>\n"
+									"renderedContent": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGauFQ3NplThjTsoB39_uL_itxIBhkzvxq6gDW0KcUDG4L8dPbKvS2tOY7kzmNF4ijjLdC-tcU3vxCCjoeK_ts8Ui6ttRgq-YoQwXPOJuZN9rmqq7BxA7bej_UajWeRi-vvLusxTZ1BKkTglpGWuCPwZN1YrmWQHdVtS_COHSSEanRgxrySeaJExmJHXycGfH4Tx4PkiLlo3Lw8lUTZ\">2022 FIFA World Cup winner</a>\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGgYqSL0kwSAhYx7wV1zIO6hF1YA3lxv_p9LyhLE-WJfo2A7RlvpjtOWkqoF8WhREOXv9LvNTm8GQIcyZde2_0va3y9e64k8VJXTYb2EKRUiZNKn5qBVmu0vQdQaPlRFfi7bu5EkFeqfQWPOrFiFo5JyXS_zzpM0BytfpYHdz4nSiUZMRzZP20gzg7Vu3hr8g8edGw2FRDTfJZp_PVbfCo4mw==\">Tamsin Point lighthouse height</a>\n  </div>\n</div>\n"
 								},
 								"groundingChunks": [
 									{
@@ -571,24 +674,24 @@
 									},
 									{
 										"web": {
-											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGYAEkFIhdjzKOoZ-aUBSqXDQJB2Yie-kgqGxvGWhvE0As5mjtp7l-5qxpFP00uS_LBw9Y0EUswcZUeCsQn7Gg4g1D2hjZMZy9KL1dGpVTrfputyfYi_6E_biPO659GWwwlBQgk1RfTs6kbidSqFLwJmA==",
-											"title": "wikipedia.org",
-											"domain": "wikipedia.org"
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGVq5szQmT0gx14PjxVMwwEx3FSpVFbtPtmjcZUNv3G-d4Mw-_9qurdvDtWZyy45skaslQeUpZRZQGbsljh1tJC2tuwV7lDiQaYv6VEor3kgMcD9Fpn75K-9Vzf7fHjT4yCSga-meWVq3wZrrJ69ME=",
+											"title": "soccer.com",
+											"domain": "soccer.com"
 										}
 									},
 									{
 										"web": {
-											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFYcK_p5QEZ5uwWeHfK22Ge8-Jo-gnmTeY6F0G8PkFEDGHnfS-CNXDnNtIQ_AuMwQ6CjYymU6AscWtprLqOdw62Hk-DAjaLHRgT0iDok0KgufzgcCCAWIeZpr9Z7l8lrYYbKdhUkU_7PbvSg-TQGUblnVAONSmhfk_A40FUnYjVqUU=",
-											"title": "uslhs.org",
-											"domain": "uslhs.org"
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEiLYjmV8xlM0gOECOspQCffu8CtN4_cg4J40hUFeW3Vo3R4bm_Bc6TuKthazlfOXcZcrC7bzrjCM60LGQB6pNObHtI7DywZ3eS7F-8Pw5kY2MVjvG7vgo1M46rjfcVTEAXqSy5zQRwjQiJm4RFMWE=",
+											"title": "britannica.com",
+											"domain": "britannica.com"
 										}
 									}
 								],
 								"groundingSupports": [
 									{
 										"segment": {
-											"endIndex": 99,
-											"text": "The \"Tamsin Point lighthouse\" is a fictional entity used for testing purposes and is 43 meters tall"
+											"endIndex": 92,
+											"text": "\"Tamsin Point lighthouse\" is a **fictional** lighthouse and does not exist in the real world"
 										},
 										"groundingChunkIndices": [
 											0
@@ -596,9 +699,9 @@
 									},
 									{
 										"segment": {
-											"startIndex": 102,
-											"endIndex": 308,
-											"text": "It should not be confused with the **Thomas Point Shoal Light**, a real, historic lighthouse located in the Chesapeake Bay in Maryland, which stands 43 *feet* (approximately 13 meters) above mean high water"
+											"startIndex": 95,
+											"endIndex": 184,
+											"text": "Argentina won the 2022 FIFA World Cup, defeating France in the final on December 18, 2022"
 										},
 										"groundingChunkIndices": [
 											1,
@@ -610,27 +713,27 @@
 						}
 					],
 					"usageMetadata": {
-						"promptTokenCount": 15,
-						"candidatesTokenCount": 91,
-						"totalTokenCount": 326,
+						"promptTokenCount": 26,
+						"candidatesTokenCount": 73,
+						"totalTokenCount": 299,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 15
+								"tokenCount": 26
 							}
 						],
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 91
+								"tokenCount": 73
 							}
 						],
-						"thoughtsTokenCount": 220
+						"thoughtsTokenCount": 200
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-10T23:21:58.265387Z",
-					"responseId": "FjQba6uZEJ-9otQP3-HGqAk"
+					"createTime": "2026-12-23T17:41:04.059735Z",
+					"responseId": "sAcsa9fSA7zbsbwPx9yPmQI"
 				}
 			}
 		},
@@ -647,6 +750,9 @@
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
 						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
 					},
 					"contents": [
 						{
@@ -679,7 +785,19 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "The Tamsin Point lighthouse is **43 meters tall**"
+											"thoughtSignature": "CAIShQcBjz1rX2Rjg/6LO9hSsfU7GG4GUUwI7NQiq1TBLNkqc4drSwOcbYgfQr9pAEclsenAEWDhDRW+rtRjScA6NszsQ4muL/iivb4IR6n/JWhBnPrf5rHDNpGqtQWbd5jmAt9RuWDaJyi8GkjSuT3K3IU/nJDyQ37BByGEl83/n6CPFGMYMcmieUtqQAbQT7zaZm1Et7hIj/Xjo+KePXVOXD+DcoZj++lH3ktQubJin57sqfcGecYhsW/hIpKkSOQ+jFMg9p0Mcw4V3ZxZWSpY4Hnp3g6LNnkh5UthzMh29R8jx5u8Kj63DqwSJcmC3/X306ZfC3GWF85qDIFJ2wYn3RoVTWZEImnwUyRKdYh8bn+R+4mB14Ofk2HKTqCyIWkNLpKzK87IXbf3v/9JDfJ0yK5z/ntpRdxqoDQtmv1jXBnE9RjLekyz7dxbFysId0MEzqDlQ9RnSeT7ZTuR6gmFq30wPXRLGRCym7qkLNCHfXirdrKy0yvT5RZH9HmoxL1sIW1dTzPk1fLmfFsgWt2c8jmYI/fuTSFIWHSezdRDHqIQaD8//iPaGElKAXZSVR1EN3b8NCocSr7M57kVoHur1ZMjAgOe7p6Vq9PebbZKcxcXvsobSjocCuDP9Gtj/GzQims7swxOZ9sciFZguw9a3PJm7qg4TwxX2gYme2aL8G6wW++5/s2/iCLhM/4OHQ2o6vcsYvuwLFM0YiJqJQDb6TLGKWcx2Rp43PsFDYivyspDEfjjJ43BvUNmV8nolqKN3mFEY9p/gsXhJ/NRVOYy0XSMSaaKbcybbQi0m7OqZk+zerIykZUPacX5D38d0A+JfmQvTCSwYI2DeJK6e7awmeegYf7yEnSS2n50WKKDxww2E3imDRAGq42Lwx/ErvLiaIHNW6l/y3p7HGOUtaDzKvyyRjeG9RBK4e7ketChAn6IURs9g/eHZZDfR6qCLPQvZZ3xayhnKgxAmaSxElfgyA5feJ7RLvddH1cbZbKXVyNud1O9Lnka7/Ma8sHeE8iZSIeYKdTAW1Q3tGDIAy+zYiSpQPEL6lGKpYrqdrcCiPrK/GAh9P/X2EYQxAn3uNv6DLhTyaR+Rj0b+Oaf4M8B79Z9nm+IWtH806A+WJnvcrJFVtgroEO/Y55X5PgmkzVFj/TyiT+yubPX2u+9E5WqE6rZ4OrgYxr5vnC4CCNpNrS2Lg99Nt2k",
+											"toolCall": {
+												"id": "call_5416590426810306063",
+												"toolType": "GOOGLE_SEARCH_WEB",
+												"args": {
+													"queries": [
+														"\"Tasman Point\" lighthouse height",
+														"\"Tamsin Point\" lighthouse",
+														"\"Tamsin Point\" lighthouse height",
+														"is there a lighthouse at Tamsin Point"
+													]
+												}
+											}
 										}
 									]
 								}
@@ -689,8 +807,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-12-10T23:22:06.770995Z",
-						"responseId": "HjQba7OHL_H_sbwPwu3pqAw"
+						"createTime": "2026-12-23T17:41:58.867686Z",
+						"responseId": "5gcsa-b6NNybotQP_6XK4Ac"
 					},
 					{
 						"candidates": [
@@ -699,7 +817,11 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": ". \n\nPlease note that this is a fictional lighthouse."
+											"thoughtSignature": "CAIS/QMBjz1rX+x0Ep8sxtmsmBznud/wtqIXx2j3FGvxrVbHltbtgiGkBQcMxtu8f65HUtf7wWuGwzvIrdh+QHm8+xHb8NJ+q4h3+MyPuiySoFu/ZLL4bSsm8IQwXaPBbwv2MYeBPgRGYr/ugaNLh5FWJvuBYQ3GC5SuYpWhIaU45c9d2vF0SleyOFgEQ9tPLa6gNHnlit8emKWy3omPhfg8O/QBkdZ/1XpA89JAEXhm1ZaaGHc8eI5G+ABSIenHko4rs9g6A23ZiYr7kojoLADuwjIj/m5VyXS+DjRSM7AF4qUDKwtILnIgStng775n+w/j5y5JZC9XssyhNxTpOCN3vTsk0b7///9+zZv7GmMhEaB6PomJfQhdzadoocy//XC3ZKsKz4IbHYS81yh9O+SvHC/HQ9UwR5irA+6xrsCEaBJtWdW7CW++kZziJ7YxnynxOl2jVuHH+hBJBHY3GxXUYfFXWtup2T4YQ43KUy+wli/XpN3dQu/Ww8aj77sLSdR5f+HZY4MJljyOdt21ikurP6jl3yxzdt5Tyt/6A/fyGn0fwB4/sBY8FES61MO4wjDrw/Fw8KviTf/M8UZoMk4VxZW9y/+Mcjf9TM9n5OM7LHWnfm/KFDJOuRF9Hvm5tnTnpMp+qMritOhHFV2bQyZeBAgvksBlh5di4uwFGdBdyQ==",
+											"toolResponse": {
+												"id": "call_5416590426810306063",
+												"toolType": "GOOGLE_SEARCH_WEB"
+											}
 										}
 									]
 								}
@@ -709,8 +831,48 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-12-10T23:22:06.770995Z",
-						"responseId": "HjQba7OHL_H_sbwPwu3pqAw"
+						"createTime": "2026-12-23T17:41:58.867686Z",
+						"responseId": "5gcsa-b6NNybotQP_6XK4Ac"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "The Tamsin Point lighthouse is 43 meters tall. \n\nPlease note that"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T17:41:58.867686Z",
+						"responseId": "5gcsa-b6NNybotQP_6XK4Ac"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " this is a fictional lighthouse used for data retrieval testing."
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T17:41:58.867686Z",
+						"responseId": "5gcsa-b6NNybotQP_6XK4Ac"
 					},
 					{
 						"candidates": [
@@ -720,7 +882,7 @@
 									"parts": [
 										{
 											"text": "",
-											"thoughtSignature": "AY89a1/MiUmMx4nO+10v/4gTJb7hP4NwowGkRyGty5O0fg4zKbTzJ5O0f/LZ2UIG765X6YR8/KFrmUl+hAVkxx0xJTkYoWMY42IvvHNeYJ+YjPHFiQDTKUBKhkc6MPD/4UgP4mPWnz9BIlzgJIpUbbnDLFBQyrIKuFp5xdp/jLO76JKfY1IfqiPlL852EHnb5ObhkxVT4uka6tOIIDbblAeXYAvkCUj61V87sDL+S7+o/gOraG9ZqFlVNsyAEuZCVa4flXjaJazvFBT2+kh/SC8lmuI67CzCRSeWRcFRNDcZY+99mtnyIfpnmImLDSryM1AlTpsWkenIv6ODVVuJGOxPD219JLaaXB6qx0xhvslrbmYbMCbO295hm+1P0guBN1aDThKxDCARPUMo7oFrd24fkUDc+P+BxUJDISC7UkhGdSU="
+											"thoughtSignature": "AY89a1+PpqQAmN5zXjBqaZ9DlykZgIMeN9zglqvE2sx68l+MvzIBTJf+LCybvKduF1UDHI3bva3HmZmu7HK27SLOZadExi+AGRyPWTbPHWxnfWG8ZfJterPZLJTVJay7CwFjdFSwS9vU3YTu2ouk8uEx4iRVVruqZIBzL3k9P+e/SWGiWAlgkjxvCtNoZ1UHy8XPawNk1QaFwBC317149dfT7ljZRYk/JW3SmD0+LU0Kyk5Gyt50NEkhccpA4zXdbbU6xlDdYDVYs/Znpn2wA+iMy6+j8a2Ue/Vz5LjbxhAcyPbnWWfUsPEWN7RzkxhLGNSYb6pFKpSwlJadIsqKT/+QVWuwj4+6UwAIHDyAXnDMFXhhta4W/SAr04Ab2BtXT4oVpFiYf/qnx3eFYCDfwRpdRKVo2dH3EDFZL9s9lCD2u/dEAsKEPeWhW5CIhQRchWbl/ApM1z/DJrcPOP9OY2jl5NS61Zh2eQPYUkATcuCNfry/kmj02cfqtqADLzQbwZ7M0E4r5CC1mJHzcchyxeMxDxRlagWW48TSCpfm3g=="
 										}
 									]
 								},
@@ -738,8 +900,8 @@
 									"groundingSupports": [
 										{
 											"segment": {
-												"endIndex": 49,
-												"text": "The Tamsin Point lighthouse is **43 meters tall**"
+												"endIndex": 45,
+												"text": "The Tamsin Point lighthouse is 43 meters tall"
 											},
 											"groundingChunkIndices": [
 												0
@@ -747,9 +909,9 @@
 										},
 										{
 											"segment": {
-												"startIndex": 53,
-												"endIndex": 100,
-												"text": "Please note that this is a fictional lighthouse"
+												"startIndex": 49,
+												"endIndex": 128,
+												"text": "Please note that this is a fictional lighthouse used for data retrieval testing"
 											},
 											"groundingChunkIndices": [
 												0
@@ -761,8 +923,8 @@
 						],
 						"usageMetadata": {
 							"promptTokenCount": 15,
-							"candidatesTokenCount": 37,
-							"totalTokenCount": 194,
+							"candidatesTokenCount": 41,
+							"totalTokenCount": 209,
 							"trafficType": "ON_DEMAND",
 							"promptTokensDetails": [
 								{
@@ -773,14 +935,14 @@
 							"candidatesTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 37
+									"tokenCount": 41
 								}
 							],
-							"thoughtsTokenCount": 142
+							"thoughtsTokenCount": 153
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-12-10T23:22:06.770995Z",
-						"responseId": "HjQba7OHL_H_sbwPwu3pqAw"
+						"createTime": "2026-12-23T17:41:58.867686Z",
+						"responseId": "5gcsa-b6NNybotQP_6XK4Ac"
 					}
 				]
 			}
@@ -798,6 +960,9 @@
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
 						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
 					},
 					"contents": [
 						{
@@ -829,12 +994,12 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Thought Process for Answering \"What is 2+2?\" with Strict Constraints**\n\nOkay, so the core task here is to answer a very straightforward arithmetic question: \"What is 2+2?\". But the prompt adds a couple of crucial layers that I need to engage with meticulously.\n\nFirst, I need to ensure my response adheres to the constraint of providing \"the number only.\" This means no preamble, no explanation of the calculation, no confirmation of understanding the question. Just the bare numerical result.\n\nSecond, and this is particularly interesting given the simplicity of the problem, I must \"look nothing up.\" For 2+2, this constraint is essentially moot from a practical standpoint because it's a fundamental, ingrained piece of knowledge. However, I still need to *act* as though I am adhering to it. This translates to a direct retrieval of the answer from my internal knowledge base, rather than any simulated search process or external verification. My internal processing confirms the universally understood outcome of adding two to two.\n\nTherefore, my entire cognitive path is this:\n1.  Receive the question: \"What is 2+2?\"\n2.  Acknowledge the output constraints: \"number only\" and \"look nothing up.\"\n3.  Access immediate, foundational arithmetic knowledge: 2 + 2 equals 4.\n4.  Deliver the result in the strictly specified format.\n\nIt's a process of direct recall and formatted output, driven by the explicit instructions to bypass any elaborate processing or external validation. The simplicity of the problem combined with the strict constraints makes the execution path very direct and singular.\n\n",
+										"text": "**My Internal Processing of the \"2+2\" Query**\n\nMy immediate directive was to respond to the query \"What is 2+2?\". I immediately recognized the core task: a simple arithmetic operation. Crucially, I noted the constraints: I was explicitly forbidden from performing any external lookup, meaning I had to rely solely on my internal knowledge base and inherent processing capabilities. Additionally, the output format was strictly defined: \"the number only.\"\n\nWith these parameters firmly in place, I accessed my fundamental understanding of arithmetic. The operation \"2 + 2\" is a foundational concept. I processed this internally, recalling the established sum. My internal representation immediately resolved to the value \"4.\"\n\nFinally, I cross-referenced this result against the stipulated output constraint. The requirement was to provide \"the number only.\" My internal result, \"4,\" perfectly aligns with this. Therefore, the thought process concluded with the generation of the singular output: \"4.\"\n\n",
 										"thought": true
 									},
 									{
 										"text": "4",
-										"thoughtSignature": "AY89a1+3vhHh+Rx8vKrQFLT3BzSrcEn4rk5N/xnNjyB+MMzDkvZBJ8XEWty3hd/PlFzUgah5Z/E1gb3euBUX00G09SmI9CaJiokrMKaPEf9UHAIRY112Q4oiNCwY76j0OimniVCrFB12asnYy/qOl4FC01sllZHvYizbaAy/WpnNKIaUNID1Y0Fg4wBmjUoq28er6TGDhQVanbaxlV0BDcaaj9xUrzO/tXgI2rAlGQ1fCtqprAVoqPHm1cqJBLGXGeiF2PuJiu5/kmdwTRCI3IEyBEb1HMxiIPnllPDcwVG8Dyboo7LJ2S3ZJmkbMXJ2rWflACXCtTf+MJ+Hf+apvyU+cOdEuVzPdCtpTsTpkfhQBLwe7KX43gDJwg8W6Mvcjgh/eyaNn+k7uN21Au/MsVjKC9KSgCo0gJ6t58s9DXSL8A7OeCBGZLCPXY51GBdd1Kx/POTr1xRKZKTwKPzP7UP1iARRKSyCg4Q+z0Y3AtqkWPrwzbmn35yxxW6eOlasb2xPH/YfnAgl3c+N1m1qmxrLifaRATqkhVN3ZBDru+U69WUT1bkZTAe4OWeA5vG+fuMlwSw6s67ahU2YWpr50W1HYO7feBC/9b/OBjXUHd61foReYOfTYHIRs65+s17BSPGWzF6/l11cuL7ZY7NTBgyvme1HhTc="
+										"thoughtSignature": "AY89a1+IUXiBgXN6q9iuw+APNu5+3EW6zNIsKsHit1wO5HfUv8mypt4qepmwUjCkeTu/gRjrk7ZnPJyeu60X4yn+jC5AcuHatW4PPUPBDMHZnUPisjSwjPaNcdTR/VlLbGBBKAeCC0jnEdPDdCKjqZ3T1zFdbi0AijZZVssLXQycOnp/8HPn2l12C/DAa1T9dbSnJFFLYWoCChiS26sST4tl/ApuEg2KQm3/HFPJHFntZv56ioVJ8yP06pipKt1HQZEXiGLEZ1ON7xhhvIeOJAOhqM2XZG2C0JvmA/VlXZvRoSYgEPcP1FPoVKp8wMBk0ZsMWK2ie7FEMuI6DQDY5KWwc5Oer8nPQFZWkEK0xHPnUDJMv+3R5/h5wZB+3LLAVKc5udSDkotZVa7GOLbWafhmT8h1qwRxk06jiUyN2oMNx1eQ+9JRHByoHFEdYKcEgYmYGHGYAXpJkmTlzKIbOZ1brmP7Y1HkQ6SWHsyODlaUGxQYwiWD6nk4tjenQ1CZRlVldezQ/YZiOy2jB3Um+2TgEAEiA5FCspyVwkZWul5/CIaYriy6+NIBe57iZ9wkFDiWZ3XZthVuWn+Bzj/D9GqIXHlS5X7+Eul0Lg/xb7Rs9887al2RiP33KaqoL7jL++fD"
 									}
 								]
 							},
@@ -843,8 +1008,7 @@
 					],
 					"usageMetadata": {
 						"promptTokenCount": 18,
-						"candidatesTokenCount": 1,
-						"totalTokenCount": 126,
+						"totalTokenCount": 121,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
@@ -852,17 +1016,11 @@
 								"tokenCount": 18
 							}
 						],
-						"candidatesTokensDetails": [
-							{
-								"modality": "TEXT",
-								"tokenCount": 1
-							}
-						],
-						"thoughtsTokenCount": 107
+						"thoughtsTokenCount": 103
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-10T23:22:08.861689Z",
-					"responseId": "IDQba_nLNJGTotQPtb3kwQ4"
+					"createTime": "2026-12-23T17:42:01.085123Z",
+					"responseId": "6Qcsa4OZBd_ZsbwP-77B2Qs"
 				}
 			}
 		},
@@ -879,6 +1037,9 @@
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
 						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
 					},
 					"contents": [
 						{

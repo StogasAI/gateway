@@ -277,7 +277,7 @@ func (DefaultAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse
 	}
 	observeBifrostActualExecution(state, resp)
 	if bifrostErr == nil {
-		if kind := wholeOutput(resp); kind != noOutput {
+		if kind := max(wholeOutput(resp), state.unsentOutput); kind != noOutput {
 			state.observeProviderOutput(kind)
 			state.ProviderOutputObserved = true
 		}

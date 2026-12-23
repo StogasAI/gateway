@@ -350,10 +350,6 @@ func validateAnthropicResponsesPolicy(state *State) error {
 	if err := rejectAnthropicUnsupportedParameters(raw, "top_logprobs"); err != nil {
 		return err
 	}
-	// Each Claude block comes back whole in a reasoning item's encrypted content.
-	if err := validateResponsesInclude(raw["include"], "reasoning.encrypted_content"); err != nil {
-		return err
-	}
 	return validateResponsesToolPolicy(state, raw, func(tools []schemas.ResponsesTool) error {
 		if responsesHasHostedTool(tools) {
 			return validateAnthropicResponsesHostedToolCaps(state, raw, tools)

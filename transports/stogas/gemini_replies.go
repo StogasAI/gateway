@@ -6,32 +6,36 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/bytedance/sonic"
 	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/tidwall/gjson"
 )
 
 // Core leaves out of a reply of Gemini what its own tools called, the markup of Google's search
 // suggestions, which Google's terms have a client show beside a grounded answer, the sources of what
 // Gemini quotes, which they name as the attribution that a customer can owe, and which filter stopped it.
-// It also cites web pages alone, at Google's bytes. The gateway reads all of it from Gemini's own reply,
-// which core keeps beside its conversion (keepRawReply).
+// It writes the code that Gemini ran and what the code wrote into the answer, and it cites web pages alone,
+// at Google's bytes. The gateway reads all of it from Gemini's own reply, which core keeps beside its
+// conversion (keepRawReply).
 
 // geminiReply collects over a reply what core leaves out of it.
 type geminiReply struct {
-	details     geminiDetailIndexes
-	suggestions []string
-	// answer is the text that the client has so far, and blocks are the places in it of the code that Gemini
-	// ran and of what it printed, which Google does not count in the text. ran is the text of the last event,
-	// or nil when Gemini ran no code in it.
+	details geminiDetailIndexes
+	// suggestions are the markups of Google's search suggestions that came with the results of searches, and
+	// entryPoints those that came with the grounding.
+	suggestions, entryPoints []string
+	// early is what core gave of an event in the chunks before the one that has the event (read).
+	early schemas.ChatStreamResponseChoiceDelta
+	// answer is the text that the client has so far, and text is what the last event adds to it.
 	answer strings.Builder
-	blocks []geminiBlock
-	ran    *string
+	text   string
+	// calls are the calls of Gemini's own tools.
+	calls geminiHostedCalls
 	// sources is what Gemini grounded the answer in, and supports are the places that it grounds in
 	// them, each until the reply has named all of its sources.
 	sources  []*geminiprovider.GroundingChunk
@@ -40,9 +44,6 @@ type geminiReply struct {
 	// the whole ones that the client does not have yet.
 	quotes, quoted []geminiQuote
 	cited          map[geminiCitation]struct{}
-	// searches and places are the queries that Gemini's calls name for a search and for Google Maps, and
-	// listed are the ones that its grounding lists for a search.
-	searches, places, listed geminiQueries
 	// ownTools are the signed parts of Gemini's own tools, and called reports a function call.
 	ownTools []*geminiprovider.Part
 	called   bool
@@ -54,10 +55,12 @@ type geminiReply struct {
 }
 
 // read takes Gemini's own reply, or one event of its stream, from the extra fields of core's
-// conversion, where core leaves an event as its text and a whole reply as the value that it decoded.
-func (r *geminiReply) read(fields *schemas.BifrostResponseExtraFields) error {
+// conversion, where core leaves an event as its text and a whole reply as the value that it decoded. Core
+// can make several chunks of an event and leaves it on the last one, which then has all of its text. at is
+// when an event came, and zero for a whole reply.
+func (r *geminiReply) read(state *State, fields *schemas.BifrostResponseExtraFields, at time.Time) error {
 	raw := fields.RawResponse
-	fields.RawResponse, fields.RawResponseFormat, r.quoted, r.ran = nil, "", nil, nil
+	fields.RawResponse, fields.RawResponseFormat, r.quoted, r.text, r.calls.started = nil, "", nil, "", nil
 	if raw == nil {
 		return nil
 	}
@@ -82,38 +85,54 @@ func (r *geminiReply) read(fields *schemas.BifrostResponseExtraFields) error {
 	}
 	if grounding := candidate.GroundingMetadata; grounding != nil {
 		if grounding.SearchEntryPoint != nil {
-			r.suggest(grounding.SearchEntryPoint.RenderedContent)
-		}
-		for _, query := range grounding.WebSearchQueries {
-			r.listed.add(query)
+			suggest(&r.entryPoints, grounding.SearchEntryPoint.RenderedContent)
 		}
 		r.ground(grounding)
 	}
 	if candidate.Content == nil {
 		return nil
 	}
-	r.run(candidate.Content.Parts)
-	for _, part := range candidate.Content.Parts {
-		if part == nil || part.ToolCall == nil && part.ToolResponse == nil {
+	for index, part := range candidate.Content.Parts {
+		if part == nil {
 			continue
 		}
-		if call := part.ToolCall; call != nil {
-			switch {
-			case strings.HasPrefix(call.ToolType, "GOOGLE_SEARCH"):
-				r.searches.addAll(call.Args["queries"])
-			case call.ToolType == "GOOGLE_MAPS":
-				r.places.addAll(call.Args["queries"])
-			}
+		if part.Text != "" && !part.Thought {
+			r.text += part.Text
 		}
 		if part.ToolResponse != nil {
-			suggestions, _ := part.ToolResponse.Response["search_suggestions"].(string)
-			r.suggest(suggestions)
+			markup, _ := part.ToolResponse.Response["search_suggestions"].(string)
+			suggest(&r.suggestions, markup)
 		}
-		if len(part.ThoughtSignature) > 0 {
+		if (part.ToolCall != nil || part.ToolResponse != nil) && len(part.ThoughtSignature) > 0 {
 			r.ownTools = append(r.ownTools, part)
 		}
+		run := ""
+		if part.ExecutableCode != nil || part.CodeExecutionResult != nil {
+			run = geminiRunID(own, index)
+		}
+		r.calls.read(state, part, run, len(r.text), at)
+	}
+	if !event {
+		r.calls.close()
+	}
+	if candidate.FinishReason.Withholds() {
+		r.text, r.calls.started = "", nil
+	}
+	if len(r.calls.started) > 0 {
+		state.unsentOutput = answerOutput
 	}
 	return nil
+}
+
+// join keeps the reasoning and the calls of an event's chunk until the last one, which gets those of all.
+func (r *geminiReply) join(delta *schemas.ChatStreamResponseChoiceDelta, last bool) {
+	r.early.ReasoningDetails = append(r.early.ReasoningDetails, delta.ReasoningDetails...)
+	r.early.ToolCalls = append(r.early.ToolCalls, delta.ToolCalls...)
+	delta.ReasoningDetails, delta.ToolCalls = nil, nil
+	if last {
+		delta.ReasoningDetails, delta.ToolCalls = r.early.ReasoningDetails, r.early.ToolCalls
+		r.early = schemas.ChatStreamResponseChoiceDelta{}
+	}
 }
 
 // geminiBlockedPrompt is the end of a reply to a prompt that Google blocked, which has no candidate to state one.
@@ -135,14 +154,22 @@ func (r *geminiReply) end(event *geminiprovider.GenerateContentResponse) {
 	}
 }
 
+// finished reports a reply that Google did not stop, which therefore holds all that Gemini wrote and called.
+func (r *geminiReply) finished() bool {
+	switch r.finish {
+	case geminiprovider.FinishReasonStop, geminiprovider.FinishReasonMaxTokens, geminiprovider.FinishReasonContinuation:
+		return true
+	}
+	return false
+}
+
 // billed returns what Google AI Studio bills of the usage that a reply reported. A reply that Google
 // stopped costs the output of the events before its end alone, and nothing at all when its first event
 // ends it, but the input where the safety filters did. Google reports the rest too and says so only in
 // its documentation (https://aistudio.google.com/docs/billing). Google Cloud's price list charges every
 // answer with status 200 alike.
 func (r *geminiReply) billed(reported Signals) Signals {
-	switch r.finish {
-	case "", geminiprovider.FinishReasonStop, geminiprovider.FinishReasonMaxTokens, geminiprovider.FinishReasonContinuation:
+	if r.finish == "" || r.finished() {
 		return reported
 	}
 	if reported == nil || !r.begun && r.finish != geminiprovider.FinishReasonSafety {
@@ -205,73 +232,6 @@ func (r *geminiReply) quote(metadata gjson.Result) error {
 	return nil
 }
 
-// geminiBlock is a Markdown block of the answer (run), from its first byte to the one behind it.
-type geminiBlock struct{ start, end int }
-
-// run writes the text of an event in which Gemini ran code. The code and its output stand in the answer
-// as Markdown blocks. Core writes the code without the line break that ends a block, and the output as
-// text.
-func (r *geminiReply) run(parts []*geminiprovider.Part) {
-	var text strings.Builder
-	block := func(language, content string) {
-		start, before := r.answer.Len()+text.Len(), text.String()
-		if before == "" {
-			before = r.answer.String()
-		}
-		if before != "" && !strings.HasSuffix(before, "\n") {
-			text.WriteString("\n")
-		}
-		fence := "```"
-		for strings.Contains(content, fence) {
-			fence += "`"
-		}
-		text.WriteString(fence + language + "\n" + strings.TrimSuffix(content, "\n") + "\n" + fence + "\n")
-		r.blocks = append(r.blocks, geminiBlock{start, r.answer.Len() + text.Len()})
-	}
-	ran := false
-	for _, part := range parts {
-		switch {
-		case part == nil || part.Thought:
-		case part.ExecutableCode != nil:
-			ran = true
-			block(strings.ToLower(part.ExecutableCode.Language), part.ExecutableCode.Code)
-		case part.CodeExecutionResult != nil:
-			ran = true
-			output := part.CodeExecutionResult.Output
-			if outcome := part.CodeExecutionResult.Outcome; outcome != geminiprovider.OutcomeOK {
-				output = "Error: " + cmp.Or(strings.TrimLeft(output, "\n"), string(outcome))
-			}
-			if output != "" {
-				block("output", output)
-			}
-		default:
-			text.WriteString(part.Text)
-		}
-	}
-	if ran {
-		r.ran = schemas.Ptr(text.String())
-	}
-}
-
-// content returns the content of a whole reply as one string, as a stream gives it. Core makes a block
-// of each part of the text.
-func (r *geminiReply) content(content *schemas.ChatMessageContent) *schemas.ChatMessageContent {
-	if r.ran != nil {
-		return &schemas.ChatMessageContent{ContentStr: r.ran}
-	}
-	if content == nil || len(content.ContentBlocks) == 0 {
-		return content
-	}
-	var text strings.Builder
-	for _, block := range content.ContentBlocks {
-		if block.Type != schemas.ChatContentBlockTypeText || block.Text == nil {
-			return content
-		}
-		text.WriteString(*block.Text)
-	}
-	return &schemas.ChatMessageContent{ContentStr: schemas.Ptr(text.String())}
-}
-
 // ground takes the sources of an event and the places that it grounds in them. By Google's definition a
 // stream names each source once and counts on over its events, so one that names the first source again
 // names them all.
@@ -293,12 +253,8 @@ type geminiCitation struct {
 // place: what Gemini grounded it in, and what it quotes. Any source is one that Google's terms have a
 // client show, a web page, a place of Google Maps, or a document of a data store, which has a link when it
 // is a web page or a stored file, and only its resource name when it was written in.
-func (r *geminiReply) annotations(state *State, choice *schemas.BifrostResponseChoice) []schemas.ChatAssistantMessageAnnotation {
-	chatOutputText(choice, func(source textSource, text string, _ bool) {
-		if source.kind == chatContent {
-			r.answer.WriteString(text)
-		}
-	})
+func (r *geminiReply) annotations(state *State) []schemas.ChatAssistantMessageAnnotation {
+	r.answer.WriteString(r.text)
 	var annotations []schemas.ChatAssistantMessageAnnotation
 	cite := func(start, end int, source, title string) {
 		citation := geminiCitation{start, end, source}
@@ -366,7 +322,7 @@ const geminiSegmentSlack = 4
 // passage stands where Google counts it, or right before when its text does.
 func (r *geminiReply) place(startIndex, endIndex int, unit geminiUnit, text string) (start, end int) {
 	answer := r.answer.String()
-	from, to := r.byteAt(startIndex, unit, true), r.byteAt(endIndex, unit, false)
+	from, to := r.byteAt(startIndex, unit), r.byteAt(endIndex, unit)
 	if text != "" {
 		near := max(from-geminiSegmentSlack, 0)
 		if at := strings.Index(answer[near:], text); at >= 0 {
@@ -377,19 +333,10 @@ func (r *geminiReply) place(startIndex, endIndex int, unit geminiUnit, text stri
 	return start, start + utf8.RuneCountInString(answer[from:max(from, to)])
 }
 
-// byteAt returns the byte of the answer at which the character stands that holds an index of Gemini's own
-// text. The answer also holds the blocks of the code that Gemini ran. A passage starts behind a block that
-// stands at its index and ends before one.
-func (r *geminiReply) byteAt(index int, unit geminiUnit, start bool) int {
-	answer, blocks := r.answer.String(), r.blocks
+// byteAt returns the byte of the answer at which the character stands that holds an index in units.
+func (r *geminiReply) byteAt(index int, unit geminiUnit) int {
+	answer := r.answer.String()
 	for at, counted := 0, 0; at < len(answer); {
-		if len(blocks) > 0 && blocks[0].start == at {
-			if counted >= index && !start {
-				return at
-			}
-			at, blocks = blocks[0].end, blocks[1:]
-			continue
-		}
 		character, width := utf8.DecodeRuneInString(answer[at:])
 		size := width
 		if unit == geminiCodeUnits {
@@ -403,39 +350,16 @@ func (r *geminiReply) byteAt(index int, unit geminiUnit, start bool) int {
 	return len(answer)
 }
 
-func (r *geminiReply) suggest(markup string) {
-	if markup != "" && !slices.Contains(r.suggestions, markup) {
-		r.suggestions = append(r.suggestions, markup)
+// suggest adds the markup of search suggestions to a list, once.
+func suggest(suggestions *[]string, markup string) {
+	if markup != "" && !slices.Contains(*suggestions, markup) {
+		*suggestions = append(*suggestions, markup)
 	}
 }
 
-// geminiQueries are the queries that Google bills: each once in a reply, and no empty one.
-type geminiQueries map[string]struct{}
-
-func (q *geminiQueries) add(query string) {
-	if query = strings.TrimSpace(query); query == "" {
-		return
-	}
-	if *q == nil {
-		*q = geminiQueries{}
-	}
-	(*q)[query] = struct{}{}
-}
-
-// addAll takes the queries that the arguments of a call name.
-func (q *geminiQueries) addAll(queries any) {
-	list, _ := queries.([]any)
-	for _, query := range list {
-		text, _ := query.(string)
-		q.add(text)
-	}
-}
-
-// countSearches states in the usage the web searches that this reply ran, each of which Google bills.
-// The grounding of a reply lists them, but names an earlier step's again once the request sends its
-// calls back, so a request that asks for the calls counts those. Core counts one for a model whose name
-// states no version, such as Gemini Helium. Google calls a search of a data store by the name of a web
-// search, so a request without a web search ran none.
+// countSearches states in the usage the web searches that the reply ran, each of which Google bills. The
+// grounding of a reply lists them too, but it lists those of an earlier step again. Core counts one for a
+// model whose name states no version, such as Gemini Helium.
 func (r *geminiReply) countSearches(state *State, usage *schemas.BifrostLLMUsage) {
 	if usage == nil || len(geminiBuiltInTools(state)) == 0 {
 		return
@@ -444,19 +368,31 @@ func (r *geminiReply) countSearches(state *State, usage *schemas.BifrostLLMUsage
 	if usage.CompletionTokensDetails != nil {
 		details = *usage.CompletionTokensDetails
 	}
-	searches := 0
-	if hosted := state.Resolution.ReachedHostedTools(); slices.Contains(hosted, catalog.HostedToolWebSearch) ||
-		slices.Contains(hosted, catalog.HostedToolEnterpriseWebSearch) {
-		searches = len(r.listed)
-		if geminiAsksForCalls(state) {
-			searches = len(r.searches)
-		}
-	}
+	searches := len(r.calls.searches)
 	details.NumSearchQueries = &searches
 	usage.CompletionTokensDetails, usage.ToolUsage = &details, nil
 	if searches > 0 {
 		usage.ToolUsage = &schemas.ToolUsage{WebSearch: &schemas.WebSearchToolUsage{NumRequests: searches}}
 	}
+}
+
+// nameSources adds the pages that the reply is grounded in to its first web search, as core does. A stream
+// names them at its end, so there only the last event, which holds the whole reply, shows them on the search.
+func (r *geminiReply) nameSources(state *State) {
+	if r.calls.search == nil {
+		return
+	}
+	// The events that started and ended the search can still hold its message.
+	message, search := *r.calls.search.ResponsesToolMessage, *r.calls.search.Action.ResponsesWebSearchToolCallAction
+	for _, chunk := range r.sources {
+		if chunk != nil && chunk.Web != nil && geminiMayCite(state, chunk.Web.URI) {
+			search.Sources = append(search.Sources, schemas.ResponsesWebSearchToolCallActionSearchSource{
+				Type: "url", URL: chunk.Web.URI, Title: &chunk.Web.Title,
+			})
+		}
+	}
+	message.Action = &schemas.ResponsesToolMessageActionStruct{ResponsesWebSearchToolCallAction: &search}
+	r.calls.search.ResponsesToolMessage = &message
 }
 
 // ownToolDetails returns the reasoning details of a reply, or of a stream's delta, without the bare
@@ -489,10 +425,17 @@ func (r *geminiReply) ownToolDetails(details []schemas.ChatReasoningDetails, cal
 	return append(details, schemas.ChatReasoningDetails{ID: &id, Type: schemas.BifrostReasoningDetailsTypeEncrypted, Signature: &parts}), nil
 }
 
-// extraFields holds what the reply says that OpenAI's format has no field for, under core's names.
+// extraFields holds what the reply says that OpenAI's format has no field for, under core's names. Google
+// shows a search beside its result and again with the grounding, which in a whole reply leaves out all but the
+// last call and in a stream has other links. The grounding alone shows the searches of an earlier step, which
+// the answer still rests on.
 func (r *geminiReply) extraFields() map[string]any {
-	if len(r.suggestions) == 0 {
+	suggestions := r.suggestions
+	if len(suggestions) == 0 {
+		suggestions = r.entryPoints
+	}
+	if len(suggestions) == 0 {
 		return nil
 	}
-	return map[string]any{"search_suggestions": r.suggestions}
+	return map[string]any{"search_suggestions": suggestions}
 }

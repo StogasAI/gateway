@@ -6,6 +6,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
 // The request log times each tool call of the response on the gateway's clock and links a call
@@ -49,7 +50,8 @@ func (s *State) responsesLoggedToolCall(item providerResponsesItem) (string, boo
 		return "", true
 	case schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall, schemas.ResponsesMessageTypeFileSearchCall,
 		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeImageGenerationCall,
-		schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeMCPListTools:
+		schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeMCPListTools,
+		schemas.ResponsesMessageType(catalog.HostedToolGoogleMaps + "_call"), schemas.ResponsesMessageType(catalog.HostedToolVertexAISearch + "_call"):
 		return "", true
 	default:
 		return "", false
@@ -89,19 +91,26 @@ func (s *State) finishResponsesToolCall(item providerResponsesItem, at time.Time
 	}
 }
 
-// loggedToolCalls are the calls of a Chat or a Responses response, in output order.
+// loggedToolCalls are the calls of a Chat or a Responses response, in output order. Gemini's reply to a
+// Responses client has both kinds, and its function calls come last there.
 func (s *State) loggedToolCalls() []billing.ToolCallInput {
 	if s == nil {
 		return nil
 	}
 	var calls []billing.ToolCallInput
+	for _, call := range s.toolCalls {
+		calls = append(calls, billing.ToolCallInput{
+			Type: call.itemType, Name: call.name, Namespace: call.namespace, Server: call.server,
+			CallID: call.callID, StartedAt: call.startedAt, DoneAt: call.doneAt,
+		})
+	}
 	// A bridged deployment takes the tools of a namespace under flat names, and its calls name
 	// them so. The log names them as the client sees them: by namespace and name.
 	var aliases map[string]schemas.NamespaceToolAlias
 	if s.Resolution != nil {
 		aliases = s.Resolution.NamespaceToolAliases()
 	}
-	for index := range min(len(s.chatToolCalls), billing.MaxLoggedToolCalls) {
+	for index := range min(len(s.chatToolCalls), billing.MaxLoggedToolCalls-len(calls)) {
 		call, ok := s.chatToolCalls[uint16(index)]
 		if !ok {
 			break
@@ -117,12 +126,6 @@ func (s *State) loggedToolCalls() []billing.ToolCallInput {
 		calls = append(calls, billing.ToolCallInput{
 			Type: string(itemType), Name: name, Namespace: namespace,
 			CallID: call.id, StartedAt: call.startedAt, DoneAt: call.doneAt,
-		})
-	}
-	for _, call := range s.toolCalls {
-		calls = append(calls, billing.ToolCallInput{
-			Type: call.itemType, Name: call.name, Namespace: call.namespace, Server: call.server,
-			CallID: call.callID, StartedAt: call.startedAt, DoneAt: call.doneAt,
 		})
 	}
 	return calls

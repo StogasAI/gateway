@@ -1735,9 +1735,6 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"moderation", `{"model":"provider:openai gpt-5.5","input":"hi","moderation":{"model":"omni-moderation-latest","policy":{"output":{"mode":"block"}}}}`, "moderation is not supported; no request or response is moderated"},
 		{"anthropic cache control bad ttl", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","cache_control":{"type":"ephemeral","ttl":"24h"}}`, "cache_control.ttl must be 5m or 1h"},
 		{"anthropic message cache control unsupported", `{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","cache_control":{"type":"ephemeral"},"content":"hi"}]}`, "input[0].cache_control is not supported"},
-		{"anthropic responses include", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","include":["message.output_text.logprobs"]}`, "include[0] is not supported for the selected deployment"},
-		{"responses include unknown value", `{"model":"provider:openai gpt-5.5","input":"hi","include":["unknown_call.results"]}`, "include[0] is not supported for the selected deployment"},
-		{"responses duplicate include", `{"model":"provider:openai gpt-5.5","input":"hi","include":["reasoning.encrypted_content","reasoning.encrypted_content"]}`, "must not contain duplicate values"},
 		{"responses text unknown field", `{"model":"provider:openai gpt-5.5","input":"hi","text":{"future":true}}`, "text must contain only format and verbosity"},
 		{"responses text format unknown field", `{"model":"provider:openai gpt-5.5","input":"hi","text":{"format":{"type":"text","future":true}}}`, "supports only type"},
 		{"responses text format missing schema", `{"model":"provider:openai gpt-5.5","input":"hi","text":{"format":{"type":"json_schema","name":"answer"}}}`, "schema must be an object"},
@@ -3092,64 +3089,72 @@ func TestOpenAIChatWebSearchOptionsReachProviderWireRequest(t *testing.T) {
 	}
 }
 
-func TestResponsesPolicyPreservesAllowedOpenAIInclude(t *testing.T) {
-	includes := []string{
-		"web_search_call.action.sources",
-		"web_search_call.results",
-		"message.output_text.logprobs",
-		"reasoning.encrypted_content",
+// TestIncludeTakesWhatOpenAIDocuments sends each value of include that OpenAI documents, some of which SDKs add
+// by themselves, to a deployment of every kind. A provider that reads include gets the list as OpenAI, Azure
+// and Agent Platform took it, without the tools that the values name and with a value twice. A deployment
+// refuses only a value whose addition its reply would lack, and all refuse one that OpenAI does not document.
+func TestIncludeTakesWhatOpenAIDocuments(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "openai/include-values")
+	const logprobs, results = `"message.output_text.logprobs"`, `"web_search_call.results"`
+	for _, test := range []struct {
+		deployment, api, fields string
+		// logprobs and results say how the deployment refuses these values, the second beside a web search.
+		logprobs, results string
+	}{
+		{"openai-gpt-6-luna", "gpt-6-luna", `"reasoning":{"effort":"none"},`, "", ""},
+		{"azure-gpt-5.6-sol", "gpt-5.6-sol on Azure", `"reasoning":{"effort":"none"},`, "", "runs web_search"},
+		{"google-cloud-muse-ember-1.1", "muse on Agent Platform", "", "", "runs web_search"},
+		{"google-cloud-gemini-3.1-flash-lite", "", "", "include value message.output_text.logprobs is not supported", "include[1] is not supported for the selected deployment"},
+		{"aws-kimi-k3", "", "", "include value message.output_text.logprobs is not supported", "runs web_search"},
+		{"anthropic-claude-sonnet-5-5", "", "", "include[1] is not supported for the selected deployment", "include[1] is not supported for the selected deployment"},
+	} {
+		ask := func(include, rest string) string {
+			return `{"model":"` + test.deployment + `","input":"hi",` + test.fields + `"include":[` + include + `]` + rest + `}`
+		}
+		every := `"web_search_call.action.sources",` + results + `,"file_search_call.results","code_interpreter_call.outputs",` +
+			`"computer_call_output.output.image_url","message.input_image.image_url","reasoning.encrypted_content"`
+		for _, include := range []string{every, `"web_search_call.action.sources","web_search_call.action.sources"`, `"reasoning.encrypted_content","reasoning.encrypted_content"`} {
+			sent, _, _ := providerBody(t, "/v1/responses", ask(include, ""))
+			if test.api == "" {
+				if sent["include"] != nil {
+					t.Errorf("%s got the include %s", test.deployment, sent["include"])
+				}
+				continue
+			}
+			want := `[` + include + `]`
+			if !strings.Contains(include, "reasoning.encrypted_content") {
+				want = `[` + include + `,"reasoning.encrypted_content"]`
+			}
+			if string(sent["include"]) != want {
+				t.Errorf("%s got the include %s, want %s", test.deployment, sent["include"], want)
+			}
+		}
+		if test.api != "" {
+			var took struct{ Include []string }
+			if err := json.Unmarshal(answered(t, recorded, test.api+": every value", http.StatusOK).Request.Body, &took); err != nil {
+				t.Fatal(err)
+			}
+			if listed := strings.TrimSuffix(strings.Join(took.Include, ","), ",message.output_text.logprobs"); listed != strings.ReplaceAll(every, `"`, "") {
+				t.Errorf("%s took the include %q, want %s", test.api, listed, every)
+			}
+			answered(t, recorded, test.api+": a value twice", http.StatusOK)
+			answered(t, recorded, test.api+": an unknown value", http.StatusBadRequest)
+		}
+		for _, refused := range []struct{ include, rest, want string }{
+			{`"reasoning.encrypted_content",` + logprobs, "", test.logprobs},
+			{`"reasoning.encrypted_content",` + results, `,"tools":[{"type":"web_search"}]`, test.results},
+			{`"reasoning.encrypted_content","no.such_value"`, "", "include[1] is not supported"},
+		} {
+			err := requestCheckError(t, "/v1/responses", ask(refused.include, refused.rest))
+			if (err == nil) != (refused.want == "") || err != nil && !strings.Contains(err.Error(), refused.want) {
+				t.Errorf("%s with the include %s: %v, want %q", test.deployment, refused.include, err, refused.want)
+			}
+		}
 	}
-	body := `{"model":"provider:openai gpt-5.5","reasoning":{"effort":"none"},"input":"hi","include":["web_search_call.action.sources","web_search_call.results","message.output_text.logprobs","reasoning.encrypted_content"],"top_logprobs":21}`
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(body),
-	})
-	if err != nil {
-		t.Fatalf("ResolveRequest returned error: %v", err)
-	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
-		t.Fatalf("ValidateRequest returned error: %v", err)
-	}
-	if err := state.Adapter.SanitizeRequest(state); err != nil {
-		t.Fatalf("SanitizeRequest returned error: %v", err)
-	}
-	bifrostReq, err := resolution.ToBifrost(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline))
-	if err != nil {
-		t.Fatalf("ToBifrost returned error: %v", err)
-	}
-	if got := bifrostReq.ResponsesRequest.Params.Include; !slices.Equal(got, includes) {
-		t.Fatalf("expected Bifrost include %#v, got %#v", includes, got)
-	}
-	if bifrostReq.ResponsesRequest.Params.TopLogProbs == nil || *bifrostReq.ResponsesRequest.Params.TopLogProbs != 21 {
-		t.Fatalf("expected Bifrost top_logprobs=21, got %#v", bifrostReq.ResponsesRequest.Params.TopLogProbs)
-	}
-	wireRequest := openaiprovider.ToOpenAIResponsesRequest(
-		schemas.NewBifrostContext(context.Background(), schemas.NoDeadline),
-		bifrostReq.ResponsesRequest,
-	)
-	wireBytes, err := json.Marshal(wireRequest)
-	if err != nil {
-		t.Fatalf("marshal OpenAI Responses request: %v", err)
-	}
-	var wire map[string]json.RawMessage
-	if err := json.Unmarshal(wireBytes, &wire); err != nil {
-		t.Fatalf("unmarshal OpenAI wire request: %v", err)
-	}
-	var wireIncludes []string
-	if err := json.Unmarshal(wire["include"], &wireIncludes); err != nil {
-		t.Fatalf("wire include not preserved: body=%s err=%v", wireBytes, err)
-	}
-	if !slices.Equal(wireIncludes, includes) {
-		t.Fatalf("expected OpenAI wire include %#v, got %#v body=%s", includes, wireIncludes, wireBytes)
-	}
-	var wireTopLogProbs int
-	if err := json.Unmarshal(wire["top_logprobs"], &wireTopLogProbs); err != nil {
-		t.Fatalf("wire top_logprobs not preserved: body=%s err=%v", wireBytes, err)
-	}
-	if wireTopLogProbs != 21 {
-		t.Fatalf("expected OpenAI wire top_logprobs=21, got %d body=%s", wireTopLogProbs, wireBytes)
+	sent, _, _ := providerBody(t, "/v1/responses", `{"model":"openai-gpt-6-luna","input":"hi","reasoning":{"effort":"none"},"include":[`+logprobs+`],"top_logprobs":21}`)
+	if string(sent["include"]) != `[`+logprobs+`,"reasoning.encrypted_content"]` || string(sent["top_logprobs"]) != "21" {
+		t.Errorf("OpenAI got the include %s and top_logprobs %s", sent["include"], sent["top_logprobs"])
 	}
 }
 

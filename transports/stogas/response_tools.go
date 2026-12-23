@@ -656,7 +656,7 @@ func validateProviderResponsesOutputItemEvent(state *State, response *schemas.Bi
 		validateProviderResponsesCompletedStreamItem(state, prior, response.Item) != nil {
 		return ErrProviderResponseMalformed
 	}
-	fingerprint, err := providerResponsesCompletedItemFingerprint(response.Item)
+	fingerprint, err := providerResponsesCompletedItemFingerprint(state, response.Item)
 	if err != nil {
 		return ErrProviderResponseMalformed
 	}
@@ -840,12 +840,18 @@ func validateProviderResponsesTerminalItem(state *State, item *schemas.Responses
 		}
 	case schemas.ResponsesMessageTypeWebFetchCall:
 		if !stringInSet(*item.Status, "completed", "failed") || item.ResponsesToolMessage == nil || item.ResponsesToolMessage.Action == nil ||
-			item.ResponsesToolMessage.Action.ResponsesWebFetchToolCallAction == nil ||
-			item.ResponsesToolMessage.ResponsesWebFetchCall == nil {
+			item.ResponsesToolMessage.Action.ResponsesWebFetchToolCallAction == nil {
 			return ErrProviderResponseMalformed
 		}
 		actionURL := item.ResponsesToolMessage.Action.ResponsesWebFetchToolCallAction.URL
 		result := item.ResponsesToolMessage.ResponsesWebFetchCall
+		if result == nil {
+			// Google returns no page that Gemini read.
+			if !stateRunsGemini(state) {
+				return ErrProviderResponseMalformed
+			}
+			return nil
+		}
 		if result.ResultType == "web_fetch_result" && (result.URL == nil || *result.URL != actionURL) {
 			return ErrProviderResponseMalformed
 		}
@@ -932,7 +938,7 @@ func validateProviderResponsesCompletedStreamItem(state *State, streamItem provi
 		}
 	}
 	if streamItem.done {
-		fingerprint, err := providerResponsesCompletedItemFingerprint(finalItem)
+		fingerprint, err := providerResponsesCompletedItemFingerprint(state, finalItem)
 		if err != nil || streamItem.completedPayload == "" || fingerprint != streamItem.completedPayload {
 			return ErrProviderResponseMalformed
 		}
@@ -972,7 +978,7 @@ func validateProviderResponsesCompletedStreamItem(state *State, streamItem provi
 	return nil
 }
 
-func providerResponsesCompletedItemFingerprint(item *schemas.ResponsesMessage) (string, error) {
+func providerResponsesCompletedItemFingerprint(state *State, item *schemas.ResponsesMessage) (string, error) {
 	if item == nil {
 		return "", ErrProviderResponseMalformed
 	}
@@ -990,6 +996,13 @@ func providerResponsesCompletedItemFingerprint(item *schemas.ResponsesMessage) (
 		call, run, copyTool := *tool.ResponsesCodeInterpreterToolCall, *tool.ResponsesCodeExecutionCall, *tool
 		call.ContainerID, run.ContainerExpiresAt = "", nil
 		copyTool.ResponsesCodeInterpreterToolCall, copyTool.ResponsesCodeExecutionCall = &call, &run
+		copyItem.ResponsesToolMessage = &copyTool
+	}
+	if tool := item.ResponsesToolMessage; tool != nil && tool.Action != nil && tool.Action.ResponsesWebSearchToolCallAction != nil && stateRunsGemini(state) {
+		// So does Gemini the pages of a search (geminiReply.nameSources).
+		search, copyTool := *tool.Action.ResponsesWebSearchToolCallAction, *tool
+		search.Sources = nil
+		copyTool.Action = &schemas.ResponsesToolMessageActionStruct{ResponsesWebSearchToolCallAction: &search}
 		copyItem.ResponsesToolMessage = &copyTool
 	}
 	encoded, err := json.Marshal(&copyItem)
@@ -1689,16 +1702,18 @@ func validProviderShellOutputContent(output []schemas.ResponsesShellCallOutputCo
 }
 
 // validProviderCodeInterpreterCall checks a call of code interpreter: the code that the model wrote,
-// the container that ran it and, where include asks for them, the logs and images that it output.
+// the container that ran it, which Gemini has none of, and the logs and images that it output, for
+// which a request asks OpenAI with include.
 func validProviderCodeInterpreterCall(call *schemas.ResponsesCodeInterpreterToolCall) bool {
 	if call == nil || !validOptionalProviderText(call.Code, maxProviderResponseBodySize, true) ||
-		!validProviderResponseID(call.ContainerID) || len(call.Outputs) > maxProviderResponseItems {
+		call.ContainerID != "" && !validProviderResponseID(call.ContainerID) || len(call.Outputs) > maxProviderResponseItems {
 		return false
 	}
 	for _, output := range call.Outputs {
 		switch {
 		case output.ResponsesCodeInterpreterOutputLogs != nil:
-			if !validProviderText(output.Logs, maxProviderResponseBodySize, true) {
+			// A program can print any character.
+			if len(output.Logs) > maxProviderResponseBodySize || !utf8.ValidString(output.Logs) {
 				return false
 			}
 		case output.ResponsesCodeInterpreterOutputImage != nil:
@@ -2926,6 +2941,13 @@ func readProviderTools(resolution *catalog.ResolvedRequest) *providerToolSet {
 				if tools.types[name.kind] {
 					tools.web = append(tools.web, readProviderWebTool(name.kind, tool["filters"]))
 					tools.codeCalls = tools.codeCalls || catalog.WebToolLetsCodeCall(tool)
+				}
+				continue
+			case catalog.ResponsesToolTypeEnterpriseWebSearch:
+				// Its calls are web searches.
+				if tools.types[name.kind] {
+					tools.types[schemas.ResponsesToolTypeWebSearch] = true
+					tools.web = append(tools.web, providerWebTool{kind: schemas.ResponsesToolTypeWebSearch})
 				}
 				continue
 			case schemas.ResponsesToolTypeMCP:

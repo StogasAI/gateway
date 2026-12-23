@@ -730,8 +730,8 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 				return false
 			}
 		}
-		// Another provider's search that found nothing holds no result that shows whose it is.
-		if tool == HostedToolWebSearch && !strings.HasPrefix(*item.ID, "srvtoolu_") {
+		// Another provider's search or fetch without a result has nothing else that shows whose it is.
+		if tool != HostedToolCodeInterpreter && !strings.HasPrefix(*item.ID, "srvtoolu_") {
 			return false
 		}
 		_, result := anthropicprovider.ServerCallBlocks(item)
@@ -743,8 +743,10 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 		case HostedToolWebSearch:
 			return item.ID != nil && openAIWebSearchCallID(*item.ID)
 		case HostedToolCodeInterpreter:
-			// Claude's code execution names its own tool, and OpenAI's code interpreter names none.
-			return call.ResponsesCodeExecutionCall == nil || call.ResponsesCodeExecutionCall.ToolName == ""
+			// OpenAI refuses a run without its container (capture openai/container-replay), and Gemini's
+			// runs have none. Claude's code execution names its own tool.
+			return call.ResponsesCodeInterpreterToolCall != nil && call.ResponsesCodeInterpreterToolCall.ContainerID != "" &&
+				(call.ResponsesCodeExecutionCall == nil || call.ResponsesCodeExecutionCall.ToolName == "")
 		case HostedToolShell:
 			return true
 		}

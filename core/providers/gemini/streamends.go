@@ -60,6 +60,12 @@ func (s *chatStreamEnd) convert(event *GenerateContentResponse, state *GeminiStr
 	return chunks, nil
 }
 
+// Withholds reports whether Google stopped a reply for this reason, so that the converters give nothing of the event
+// that states it.
+func (reason FinishReason) Withholds() bool {
+	return isErrorFinishReason(reason)
+}
+
 // end returns the last chunk of the stream, or nil for a body that ended before the reply did.
 func (s *chatStreamEnd) end(usage schemas.BifrostLLMUsage) *schemas.BifrostChatResponse {
 	if s.last != nil {

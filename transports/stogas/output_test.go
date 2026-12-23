@@ -16,6 +16,7 @@ import (
 	"github.com/maximhq/bifrost/core/providers/gemini"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
 // outputStart is the position of the provider's event whose output is a stream's first chunk, of
@@ -42,8 +43,7 @@ const (
 func recordedOutputStart(t *testing.T, recorded providerExchange, form clientForm) outputStart {
 	t.Helper()
 	start := outputStart{never, never, never}
-	observe := func(event int, chunk *schemas.BifrostStreamChunk) {
-		kind := streamOutput(chunk)
+	note := func(event int, kind outputKind) {
 		if kind != noOutput && start.chunk == never {
 			start.chunk = event
 		}
@@ -54,6 +54,7 @@ func recordedOutputStart(t *testing.T, recorded providerExchange, form clientFor
 			start.answer = event
 		}
 	}
+	observe := func(event int, chunk *schemas.BifrostStreamChunk) { note(event, streamOutput(chunk)) }
 	decode := func(data []byte, into any) {
 		if err := sonic.Unmarshal(data, into); err != nil {
 			t.Fatalf("%s: decode %s: %v", recorded.Name, data, err)
@@ -94,14 +95,28 @@ func recordedOutputStart(t *testing.T, recorded providerExchange, form clientFor
 			sequence += len(chunks)
 		}
 	case strings.Contains(path, ":streamGenerateContent"):
+		// The gateway reads the calls of Gemini's own tools, which core leaves out, from the event itself.
+		request := geminiToolsRequest("hi", geminiClientTools(t, recorded), `,"stream":true`)
+		state, err := resolveGoogleState(t, geminiResponsesPath, strings.Replace(request, geminiToolsModel, recorded.model(t), 1))
+		if err != nil {
+			t.Fatalf("%s: %v", recorded.Name, err)
+		}
 		stream := gemini.NewGeminiStreamState()
 		for index, data := range recorded.Response.Events {
 			reply := &gemini.GenerateContentResponse{}
 			decode(data, reply)
-			chunks, err, _ := reply.ToBifrostChatCompletionStream(stream)
-			refused(err)
-			for _, chunk := range chunks {
-				observe(index, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk})
+			chunks, failed, _ := reply.ToBifrostChatCompletionStream(stream)
+			refused(failed)
+			for at, chunk := range chunks {
+				if at == len(chunks)-1 {
+					chunk.ExtraFields.RawResponse = string(data)
+				}
+				own := &schemas.BifrostStreamChunk{BifrostChatResponse: chunk}
+				if err := state.Adapter.IngestChunk(state, own); err != nil {
+					t.Fatalf("%s: %v", recorded.Name, err)
+				}
+				note(index, max(streamOutput(own), state.unsentOutput))
+				state.unsentOutput = noOutput
 			}
 		}
 	case strings.HasSuffix(path, "/chat/completions"):
@@ -122,6 +137,7 @@ func recordedOutputStart(t *testing.T, recorded providerExchange, form clientFor
 // event its output starts. The positions were read from the recorded events by hand, so a stream
 // recorded later fails here until someone reads where its output starts.
 func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
+	catalogtest.UseFallback(t)
 	want := map[string]outputStart{
 		// Claude names the tool in the event that starts a call, and its first text or input comes
 		// later, after an empty one.
@@ -230,21 +246,26 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"google-cloud/chat-completions-reasoning: zai-org/glm-5.2-maas stream":                      {1, 1, 109},
 		"chutes/stream-usage: deepseek-ai/DeepSeek-V4-Pro-0813":                                     {0, 0, 18},
 
-		// Gemini sends no chunk before its first text or thought.
+		// Gemini sends no event before its first text, thought or call, also of a tool of its own.
 		"google-cloud/generate-content-built-in-tools: Google Search in a stream":                          {0, 0, 0},
+		"google-cloud/generate-content-built-in-tools: URL context in a stream":                            {0, 0, 0},
 		"google-cloud/generate-content-cache-control: gemini-3.1-flash-lite: cache writes off in a stream": {0, 0, 0},
-		"google-cloud/generate-content-data-store: a data store in a stream":                               {0, 0, 0},
-		"google-cloud/generate-content-tool-combination: URL context beside a function in a stream":        {0, 0, 0},
-		"google-cloud/generate-content-grounding-tools: Web Grounding for Enterprise in a stream":          {0, 0, 0},
 		"google-cloud/generate-content-code-execution: a stream":                                           {0, 0, 0},
+		"google-cloud/generate-content-code-execution: fences in the code and its output":                  {0, 0, 0},
+		"google-cloud/generate-content-code-execution: a drawing in a stream":                              {0, 0, 0},
+		"google-cloud/generate-content-code-execution: an answer in JSON in a stream":                      {0, 0, 0},
 		"google-cloud/generate-content-code-sent-back: an answer that ran code, streamed":                  {0, 0, 0},
-		// Code that Gemini ran is part of the answer.
-		"google-cloud/generate-content-code-execution: fences in the code and its output": {0, 0, 0},
-		// A thought summary comes before the answer, and what Maps did before both. The output limit cut
-		// the reply with session_id while the model was still thinking.
-		"google-cloud/generate-content-grounding-tools: Grounding with Google Maps in a stream":   {0, 2, 3},
-		"google-cloud/generate-content-quotes: a quoted poem in a stream":                         {0, 0, 0},
-		"google-cloud/generate-content-quotes: quoted code after wide characters in a stream":     {0, 0, 0},
+		"google-cloud/generate-content-grounding-tools: Web Grounding for Enterprise in a stream":          {0, 0, 0},
+		"google-cloud/generate-content-quotes: a quoted poem in a stream":                                  {0, 0, 0},
+		"google-cloud/generate-content-quotes: quoted code after wide characters in a stream":              {0, 0, 0},
+		"google-cloud/generate-content-several-searches: one search after another in a stream":             {0, 0, 0},
+		"google-cloud/generate-content-tool-combination: URL context beside a function in a stream":        {0, 0, 0},
+		// A call of Google Maps or of a data store has no item that a client could get, so its reply
+		// starts with the text.
+		"google-cloud/generate-content-data-store: a data store in a stream":                    {2, 2, 2},
+		"google-cloud/generate-content-grounding-tools: Grounding with Google Maps in a stream": {2, 2, 2},
+		// A thought summary comes before the answer. The output limit cut the reply with session_id
+		// while the model was still thinking.
 		"google-cloud/generate-content-stream: stream with thought summaries":                     {0, 0, 1},
 		"google-cloud/generate-content-session-id: gemini-3.1-flash-lite: session_id in a stream": {0, 0, never},
 
@@ -336,6 +357,11 @@ func TestStreamStartingHoldsUntilOutputOrTheEnd(t *testing.T) {
 	sealed := &schemas.ResponsesMessage{
 		Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: &schemas.ResponsesReasoning{EncryptedContent: schemas.Ptr("sealed")},
 	}
+	gemini := func(parts string) *schemas.BifrostStreamChunk {
+		chunk := chat(delta(schemas.ChatStreamResponseChoiceDelta{}))
+		chunk.BifrostChatResponse.ExtraFields.RawResponse = geminiEvent(geminiCandidate("", parts))
+		return chunk
+	}
 	empty := &schemas.BifrostResponsesResponse{}
 	for name, chunk := range map[string]*schemas.BifrostStreamChunk{
 		"a response's start":    event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCreated, Response: empty}),
@@ -344,6 +370,7 @@ func TestStreamStartingHoldsUntilOutputOrTheEnd(t *testing.T) {
 		"Claude's empty update": event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeProviderRawEvent, ExtraFields: schemas.BifrostResponseExtraFields{RawResponse: `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}`}}),
 		"a role":                chat(delta(schemas.ChatStreamResponseChoiceDelta{Role: schemas.Ptr("assistant"), Content: schemas.Ptr("")})),
 		"no choice":             chat(),
+		"Gemini's empty text":   gemini(`{"text":""}`),
 	} {
 		if !StreamStarting(chunk) {
 			t.Errorf("%s ends the wait for output", name)
@@ -360,6 +387,7 @@ func TestStreamStartingHoldsUntilOutputOrTheEnd(t *testing.T) {
 		"a failed response":       event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFailed, Response: empty}),
 		"Chat text":               chat(delta(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Hi")})),
 		"a finish reason":         chat(schemas.BifrostResponseChoice{FinishReason: schemas.Ptr("length")}),
+		"Gemini's own tool":       gemini(`{"toolCall":{"toolType":"GOOGLE_SEARCH_WEB","args":{"queries":["a"]},"id":"call_1"}}`),
 	} {
 		if StreamStarting(chunk) {
 			t.Errorf("%s waits for output", name)

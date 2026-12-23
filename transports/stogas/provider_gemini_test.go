@@ -117,14 +117,17 @@ func sentToGoogle(t *testing.T, state *State) ([]byte, map[string][]string) {
 	return preparedProviderBody(t, ctx), headers
 }
 
-// geminiChatReply converts a recorded generateContent reply as core does.
+// geminiChatReply converts a recorded generateContent reply as core does, which keeps Google's own beside
+// its conversion.
 func geminiChatReply(t *testing.T, recorded providerExchange) *schemas.BifrostChatResponse {
 	t.Helper()
 	response := &geminiprovider.GenerateContentResponse{}
 	if err := sonic.Unmarshal(recorded.Response.Body, response); err != nil {
 		t.Fatalf("%s: %v", recorded.Name, err)
 	}
-	return response.ToBifrostChatResponse()
+	reply := response.ToBifrostChatResponse()
+	reply.ExtraFields.RawResponse = recorded.Response.Body
+	return reply
 }
 
 // geminiClientReply returns a recorded generateContent reply to a client's request as the client gets
@@ -196,6 +199,7 @@ func runGemini(t *testing.T, path, body string, answer http.HandlerFunc) (gemini
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatal(err)
 	}
+	state.RequestType = string(state.Resolution.RequestType)
 	calls := make(chan geminiCall, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		sent, _ := io.ReadAll(request.Body)
@@ -899,67 +903,31 @@ func TestGeminiSendsSignaturesBackAsGoogleTookThem(t *testing.T) {
 func TestGeminiStreamGivesSignaturesBack(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := exchange(t, providerCapture(t, "google-cloud/generate-content-stream"), "stream with thought summaries")
-	ask := `"messages":[{"role":"user","content":"What is 17*23? Answer with the number only."}],"max_completion_tokens":4000,"reasoning_effort":"medium"`
-	state, err := resolveGoogleState(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash",`+ask+`,"stream":true,"stream_options":{"include_usage":true}}`)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var thoughts, signature string
-	stream := geminiprovider.NewGeminiStreamState()
+	parts, _ := geminiRecordedReply(t, recorded)
+	for _, part := range parts {
+		if part.Thought {
+			thoughts += part.Text
+		}
+		if part.ThoughtSignature != "" {
+			signature = part.ThoughtSignature
+		}
+	}
+	ask := `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is 17*23? Answer with the number only."}],` +
+		`"max_completion_tokens":4000,"reasoning_effort":"medium","stream":true,"stream_options":{"include_usage":true}}`
 	var content, reasoning strings.Builder
 	details := map[int]schemas.ChatReasoningDetails{}
-	for _, event := range recorded.Response.Events {
-		var parts struct {
-			Candidates []struct {
-				Content struct {
-					Parts []struct {
-						Text             string `json:"text"`
-						Thought          bool   `json:"thought"`
-						ThoughtSignature string `json:"thoughtSignature"`
-					} `json:"parts"`
-				} `json:"content"`
-			} `json:"candidates"`
-		}
-		if err := json.Unmarshal(event, &parts); err != nil {
-			t.Fatal(err)
-		}
-		for _, part := range parts.Candidates[0].Content.Parts {
-			if part.Thought {
-				thoughts += part.Text
-			}
-			if part.ThoughtSignature != "" {
-				signature = part.ThoughtSignature
-			}
-		}
-		response := &geminiprovider.GenerateContentResponse{}
-		if err := sonic.Unmarshal(event, response); err != nil {
-			t.Fatal(err)
-		}
-		chunks, bifrostErr, _ := response.ToBifrostChatCompletionStream(stream)
-		if bifrostErr != nil {
-			t.Fatal(bifrostErr.Error.Message)
-		}
-		for _, chunk := range chunks {
-			if err := state.Adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk}); err != nil {
-				encoded, _ := json.Marshal(chunk)
-				t.Fatalf("%v: %s", err, encoded)
-			}
-			for _, choice := range chunk.Choices {
-				delta := choice.ChatStreamResponseChoice.Delta
-				if delta.Content != nil {
-					content.WriteString(*delta.Content)
+	for _, chunk := range callGemini(t, geminiChatPath, ask, recorded).chunks {
+		for _, choice := range chunk.BifrostChatResponse.Choices {
+			delta := choice.ChatStreamResponseChoice.Delta
+			content.WriteString(stringValue(delta.Content))
+			reasoning.WriteString(stringValue(delta.Reasoning))
+			// A client joins the parts of each detail by index.
+			for _, detail := range delta.ReasoningDetails {
+				if joined, ok := details[detail.Index]; ok && detail.Summary != nil {
+					detail.Summary = schemas.Ptr(*joined.Summary + *detail.Summary)
 				}
-				if delta.Reasoning != nil {
-					reasoning.WriteString(*delta.Reasoning)
-				}
-				// A client joins the parts of each detail by index.
-				for _, detail := range delta.ReasoningDetails {
-					joined, ok := details[detail.Index]
-					if ok && detail.Summary != nil {
-						detail.Summary = schemas.Ptr(*joined.Summary + *detail.Summary)
-					}
-					details[detail.Index] = detail
-				}
+				details[detail.Index] = detail
 			}
 		}
 	}
@@ -1354,121 +1322,5 @@ func TestGeminiMarksProvisionedThroughput(t *testing.T) {
 	}
 	if attempts := state.providerAttemptInputs(); len(attempts) != 1 || !attempts[0].ReservedCapacity {
 		t.Fatalf("the call record does not say that reserved capacity ran it: %+v", attempts)
-	}
-}
-
-// TestGeminiEndsAReplyCutAtItsSegmentAtLength gives a client a reply that Gemini ended at its output
-// segment, which holds fewer tokens than the request's limit, as a reply cut at its output limit, as
-// OpenRouter does: Google ends it with CONTINUATION, which only its v1beta1 API resumes. The
-// recorded reply cut at a limit of 64 stands in for one cut at a segment.
-func TestGeminiEndsAReplyCutAtItsSegmentAtLength(t *testing.T) {
-	catalogtest.UseFallback(t)
-	recorded := exchange(t, providerCapture(t, "google-cloud/generate-content-output-limit"), "gemini-3.8-flash: a limit of 64")
-	// A capture's writer puts a space after each colon.
-	cut := strings.Replace(string(recorded.Response.Body), `"finishReason": "MAX_TOKENS"`, `"finishReason": "CONTINUATION"`, 1)
-	if cut == string(recorded.Response.Body) {
-		t.Fatalf("the recorded reply ends without MAX_TOKENS: %s", recorded.Response.Body)
-	}
-	recorded.Response.Body = json.RawMessage(cut)
-	ask := `"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"How many prime numbers are there below 500? Check each candidate before you answer."}],"max_completion_tokens":2000,"reasoning_effort":"high"`
-	if reason := geminiClientReply(t, `{`+ask+`}`, recorded).Choices[0].FinishReason; reason == nil || *reason != "length" {
-		t.Fatalf("a reply got the reason %v", reason)
-	}
-
-	state, err := resolveGoogleState(t, geminiChatPath, `{`+ask+`,"stream":true,"stream_options":{"include_usage":true}}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	response := &geminiprovider.GenerateContentResponse{}
-	if err := sonic.Unmarshal(recorded.Response.Body, response); err != nil {
-		t.Fatal(err)
-	}
-	chunks, bifrostErr, _ := response.ToBifrostChatCompletionStream(geminiprovider.NewGeminiStreamState())
-	if bifrostErr != nil {
-		t.Fatal(bifrostErr.Error.Message)
-	}
-	var reason *string
-	for _, chunk := range chunks {
-		if err := state.Adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk}); err != nil {
-			t.Fatal(err)
-		}
-		for _, choice := range chunk.Choices {
-			if choice.FinishReason != nil {
-				reason = choice.FinishReason
-			}
-		}
-	}
-	if reason == nil || *reason != "length" {
-		t.Fatalf("a stream got the reason %v", reason)
-	}
-
-	state, err = resolveGoogleState(t, geminiResponsesPath, `{"model":"google-cloud-gemini-3.8-flash","input":"How many prime numbers are there below 500? Check each candidate before you answer.","max_output_tokens":2000,"reasoning":{"effort":"high"},"store":false}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reply := ingestBridgedReply(t, state, &schemas.BifrostResponse{ChatResponse: geminiChatReply(t, recorded)})
-	if reply.Status == nil || *reply.Status != schemas.ResponsesResponseStatusIncomplete ||
-		reply.IncompleteDetails == nil || reply.IncompleteDetails.Reason != "max_output_tokens" {
-		t.Fatalf("a Responses reply got the status %v and details %+v", reply.Status, reply.IncompleteDetails)
-	}
-}
-
-// TestGeminiEndsAReplyThatModelArmorBlockedAsFiltered gives a client a reply that the Model Armor
-// settings of the customer's project blocked as a filtered reply, as one that Google's own safety
-// filters blocked: Google ends it with MODEL_ARMOR and without content. The recorded reply's usage
-// stands in for the blocked reply's.
-func TestGeminiEndsAReplyThatModelArmorBlockedAsFiltered(t *testing.T) {
-	catalogtest.UseFallback(t)
-	recorded := exchange(t, providerCapture(t, "google-cloud/generate-content-output-limit"), "gemini-3.8-flash: a limit of 64")
-	var body map[string]any
-	if err := json.Unmarshal(recorded.Response.Body, &body); err != nil {
-		t.Fatal(err)
-	}
-	body["candidates"] = []any{map[string]any{"finishReason": "MODEL_ARMOR", "finishMessage": "The response was blocked by Model Armor."}}
-	blocked, err := json.Marshal(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	recorded.Response.Body = blocked
-	ask := `"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"How many prime numbers are there below 500?"}],"max_completion_tokens":2000`
-	if reason := geminiClientReply(t, `{`+ask+`}`, recorded).Choices[0].FinishReason; reason == nil || *reason != "content_filter" {
-		t.Fatalf("a reply got the reason %v", reason)
-	}
-
-	state, err := resolveGoogleState(t, geminiChatPath, `{`+ask+`,"stream":true,"stream_options":{"include_usage":true}}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	response := &geminiprovider.GenerateContentResponse{}
-	if err := sonic.Unmarshal(recorded.Response.Body, response); err != nil {
-		t.Fatal(err)
-	}
-	chunks, bifrostErr, _ := response.ToBifrostChatCompletionStream(geminiprovider.NewGeminiStreamState())
-	if bifrostErr != nil {
-		t.Fatal(bifrostErr.Error.Message)
-	}
-	var reason *string
-	for _, chunk := range chunks {
-		if err := state.Adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk}); err != nil {
-			t.Fatal(err)
-		}
-		for _, choice := range chunk.Choices {
-			if choice.FinishReason != nil {
-				reason = choice.FinishReason
-			}
-		}
-	}
-	if reason == nil || *reason != "content_filter" {
-		t.Fatalf("a stream got the reason %v", reason)
-	}
-
-	state, err = resolveGoogleState(t, geminiResponsesPath, `{"model":"google-cloud-gemini-3.8-flash","input":"How many prime numbers are there below 500?","max_output_tokens":2000,"store":false}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reply := ingestBridgedReply(t, state, &schemas.BifrostResponse{ChatResponse: geminiChatReply(t, recorded)})
-	if reply.Status == nil || *reply.Status != schemas.ResponsesResponseStatusIncomplete ||
-		reply.IncompleteDetails == nil || reply.IncompleteDetails.Reason != "content_filter" {
-		t.Fatalf("a Responses reply got the status %v and details %+v", reply.Status, reply.IncompleteDetails)
 	}
 }

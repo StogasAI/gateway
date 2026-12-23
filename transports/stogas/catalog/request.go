@@ -584,7 +584,6 @@ func (r *ResolvedRequest) CalledDataHandling(called func(HostedTool) bool) DataH
 	return r.Deployment.EffectiveDataHandling(r.accountOptions, tools, keeps, r.providerState.Network != "" && code || len(r.tools.newVersions) > 0)
 }
 
-// ProviderState is what the request keeps or reads in its provider account.
 // RequestedTier is the tier that the request's service_tier names, or "" when the request leaves
 // the tier to the model.
 func (r *ResolvedRequest) RequestedTier() string {
@@ -594,6 +593,7 @@ func (r *ResolvedRequest) RequestedTier() string {
 	return r.requestedTier
 }
 
+// ProviderState is what the request keeps or reads in its provider account.
 func (r *ResolvedRequest) ProviderState() ProviderState {
 	if r == nil {
 		return ProviderState{}

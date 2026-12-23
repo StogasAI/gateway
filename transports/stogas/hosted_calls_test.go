@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 )
 
@@ -71,6 +73,72 @@ func TestHostedCallsGoOnlyToTheProviderThatReadsThem(t *testing.T) {
 	body, _, _ = providerBody(t, "/v1/responses", strings.Replace(request, "provider:openai gpt-5.5", "azure-gpt-5.5-2026-04-23", 1))
 	if input := string(body["input"]); strings.Contains(input, "web_search_call") || strings.Contains(input, "web_fetch_call") {
 		t.Fatalf("Azure input = %s", input)
+	}
+}
+
+// TestEveryModelGoesOnFromEarlierHostedCalls sends a conversation with the searches, fetches, runs of code,
+// file searches and shell commands of several providers to each kind of model, with the tools and without
+// them. Each model gets the calls that it reads and none of the others, also where the gateway translates the
+// request to Chat Completions, which has no place for them. Gemini gets the runs of code as text.
+func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
+	catalogtest.UseFallback(t)
+	call := func(kind, id, fields string) string {
+		return `{"type":"` + kind + `","id":"` + id + `","status":"completed",` + fields + `}`
+	}
+	calls := map[string]string{
+		"openai-search": call("web_search_call", "ws_68f0c2a1b3d4e5f6", `"action":{"type":"search","query":"openai-search","queries":["openai-search"]}`),
+		"gemini-search": call("web_search_call", "ws_Ab1c_0", `"action":{"type":"search","query":"gemini-search","queries":["gemini-search"],"sources":[{"type":"url","url":"https://example.com/a","title":"A"}]}`),
+		"claude-search": strings.ReplaceAll(claudeSearchCall, "bifrost gateway", "claude-search"),
+		"gemini-fetch":  call("web_fetch_call", "wf_Ab1c_1", `"action":{"type":"fetch","url":"https://example.com/gemini-fetch"}`),
+		"failed-fetch": call("web_fetch_call", "wf_Ab1c_2", `"action":{"type":"fetch","url":"https://example.com/failed-fetch"},`+
+			`"web_fetch_result_type":"web_fetch_tool_result_error","web_fetch_error_code":"URL_RETRIEVAL_STATUS_ERROR"`),
+		"claude-fetch": strings.ReplaceAll(claudeFetchCall, "https://example.com/a", "https://example.com/claude-fetch"),
+		"openai-run":   call("code_interpreter_call", "ci_68f0c2a1b3d4e5f7", `"container_id":"cntr_1","code":"print('openai-run')","outputs":[{"type":"logs","logs":"openai-output"}]`),
+		"gemini-run":   call("code_interpreter_call", "ci_Ab1c_3", `"container_id":"","code":"print('gemini-run')","outputs":[{"type":"logs","logs":"gemini-output"},{"type":"image","url":"data:image/png;base64,iVBORw0KGgo="}]`),
+		"bare-run":     call("code_interpreter_call", "ci_Ab1c_4", `"container_id":"","code":null,"outputs":null`),
+		"files":        call("file_search_call", "fs_68f0c2a1b3d4e5f8", `"queries":["files"],"results":[{"file_id":"file-1","filename":"a.txt","score":0.9,"text":"found"}]`),
+		"shell": call("shell_call", "sh_68f0c2a1b3d4e5f9", `"call_id":"call_sh","action":{"commands":["echo shell"]},"environment":{"type":"container_reference","container_id":"cntr_1"}`) +
+			`,{"type":"shell_call_output","id":"sho_1","call_id":"call_sh","status":"completed","output":[{"stdout":"shell","stderr":"","outcome":{"type":"exit","exit_code":0}}]}`,
+	}
+	names := slices.Sorted(maps.Keys(calls))
+	var input []string
+	for _, name := range names {
+		input = append(input, calls[name])
+	}
+	runs, search := []string{"gemini-run", "openai-run"}, `{"type":"web_search"},{"type":"web_fetch"}`
+	for deployment, test := range map[string]struct {
+		// tools are those of the request, which change nothing about the calls that the model gets.
+		tools string
+		want  []string
+	}{
+		"openai-gpt-6-luna":                      {`{"type":"web_search"}`, []string{"files", "gemini-search", "openai-run", "openai-search", "shell"}},
+		"azure-gpt-5.6-sol":                      {geminiResponsesFunction, nil},
+		"anthropic-claude-sonnet-5-5":            {search, []string{"claude-fetch", "claude-search"}},
+		"google-cloud-gemini-3.1-flash-lite":     {search + "," + geminiCodeInterpreter, runs},
+		"google-ai-studio-gemini-3.1-flash-lite": {search + "," + geminiCodeInterpreter, runs},
+		"google-cloud-muse-ember-1.1":            {geminiResponsesFunction, nil},
+		"aws-kimi-k3":                            {geminiResponsesFunction, nil},
+	} {
+		t.Run(deployment, func(t *testing.T) {
+			conversation := hostedCallConversation(deployment, input...)
+			for _, request := range []string{conversation, strings.TrimSuffix(conversation, "}") + `,"tools":[` + test.tools + `]}`} {
+				body, _, _ := providerBody(t, "/v1/responses", request)
+				delete(body, "tools")
+				sent := encodeJSON(t, body)
+				var got []string
+				for _, name := range names {
+					if strings.Contains(sent, name) {
+						got = append(got, name)
+					}
+				}
+				if !slices.Equal(got, test.want) || !strings.Contains(sent, "It routes requests.") || !strings.Contains(sent, "Tell me more.") {
+					t.Errorf("the model gets %v, want %v and the rest of the conversation: %s", got, test.want, sent)
+				}
+				if strings.Contains(sent, "openai-output") != slices.Contains(got, "openai-run") || strings.Contains(sent, "gemini-output") != slices.Contains(got, "gemini-run") || strings.Contains(sent, "iVBOR") {
+					t.Errorf("the model gets other outputs of the runs: %s", sent)
+				}
+			}
+		})
 	}
 }
 

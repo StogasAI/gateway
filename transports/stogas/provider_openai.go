@@ -273,10 +273,6 @@ func validateOpenAIWireResponsesPolicy(state *State) error {
 		return nil
 	}
 	raw := state.Resolution.RawBody()
-	if err := validateResponsesInclude(raw["include"], "web_search_call.action.sources", "web_search_call.results",
-		"file_search_call.results", "code_interpreter_call.outputs", "message.output_text.logprobs", "reasoning.encrypted_content"); err != nil {
-		return err
-	}
 	// OpenAI's Responses have no stop sequences, which decide where the reply ends.
 	if rawJSONValueSet(raw["stop_sequences"]) {
 		return invalidRequest("stop_sequences is supported only for Claude")
@@ -386,25 +382,6 @@ func validateChatReasoningDisplay(raw map[string]json.RawMessage) error {
 	}
 	if display, _ := rawStringValue(value); display != "summarized" && display != "omitted" && display != "updates" {
 		return invalidRequest(name + " must be summarized, omitted or updates")
-	}
-	return nil
-}
-
-// validateResponsesInclude accepts the include values whose extras the deployment's replies carry.
-func validateResponsesInclude(raw json.RawMessage, supported ...string) error {
-	values, err := validateStringArray(raw, "include", 0)
-	if err != nil {
-		return err
-	}
-	seen := make(map[string]bool, len(values))
-	for index, value := range values {
-		if seen[value] {
-			return invalidRequest("include must not contain duplicate values")
-		}
-		seen[value] = true
-		if !stringInSet(value, supported...) {
-			return invalidRequest(fmt.Sprintf("include[%d] is not supported for the selected deployment", index))
-		}
 	}
 	return nil
 }

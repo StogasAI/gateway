@@ -166,6 +166,8 @@ func TestGeminiRepliesEndAsGoogleSays(t *testing.T) {
 		{"the output limit within the thoughts", ended("MAX_TOKENS"), "length | 9+4", "incomplete: max_output_tokens | 9+4"},
 		{"a language that Gemini does not speak", ended("LANGUAGE", word), "Hi | " + filtered + " | 9+4", "Hi | incomplete: " + filtered + " | 9+4"},
 		{"Model Armor", ended("MODEL_ARMOR", word), "Hi | " + filtered + " | 9+4", "Hi | incomplete: " + filtered + " | 9+4"},
+		{"Model Armor without content", []string{geminiEvent(`"candidates":[{"finishReason":"MODEL_ARMOR","finishMessage":"The response was blocked by Model Armor."}]`, geminiUsage)},
+			filtered + " | 9+4", "incomplete: " + filtered + " | 9+4"},
 		{"safety", ended("SAFETY"), filtered + " | 9+4", "incomplete: " + filtered + " | 9+4"},
 		{"recitation", ended("RECITATION"), filtered + " | 9+4", "incomplete: " + filtered + " | 9+4"},
 		{"a blocklist", ended("BLOCKLIST"), filtered + " | 9+4", "incomplete: " + filtered + " | 9+4"},
@@ -425,6 +427,7 @@ func TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays(t *testing.T) {
 		word  = `{"text":"Hi"}`
 		// The tokens charged as input, cached input, output and reasoning.
 		all, input, begun, nothing = "80 20 10 6", "80 20 0 0", "80 20 2 5", "0 0 0 0"
+		unknown                    = "an unspecified block reason"
 	)
 	for _, test := range []struct {
 		end string
@@ -451,10 +454,14 @@ func TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays(t *testing.T) {
 		{"TOO_MANY_TOOL_CALLS", nothing, begun},
 		{"MISSING_THOUGHT_SIGNATURE", nothing, begun},
 		{"a blocked prompt", nothing, ""},
+		{unknown, all, ""},
 	} {
 		ended := geminiEvent(geminiCandidate(test.end, word), last)
-		if test.end == "a blocked prompt" {
+		switch test.end {
+		case "a blocked prompt":
 			ended = geminiEvent(`"promptFeedback":{"blockReason":"SAFETY"}`, last)
+		case unknown:
+			ended = geminiEvent(`"promptFeedback":{"blockReason":"BLOCK_REASON_UNSPECIFIED"}`, last)
 		}
 		for name, run := range map[string]struct {
 			stream bool
@@ -468,8 +475,8 @@ func TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays(t *testing.T) {
 			"after unknown ones": {true, []string{geminiEvent(geminiCandidate("", word)), ended}, strings.Replace(test.later, begun, input, 1)},
 		} {
 			for provider, want := range map[string]string{"google-ai-studio": run.want, "google-cloud": all} {
-				if run.want == "" {
-					continue
+				if run.want == "" || test.end == unknown && !run.stream {
+					continue // The gateway refuses a whole reply that does not say why it ended.
 				}
 				t.Run(test.end+"/"+provider+"/"+name, func(t *testing.T) {
 					call, err := runGemini(t, geminiChatPath, geminiRequestWithTool(provider+"-gemini-3.8-flash", geminiChatPath, run.stream), geminiEvents(run.events...))
@@ -488,6 +495,17 @@ func TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays(t *testing.T) {
 					}
 				})
 			}
+		}
+		// A reply that reports no usage costs nothing that the gateway could name.
+		silent, err := runGemini(t, geminiChatPath, geminiRequestWithTool("google-ai-studio-gemini-3.8-flash", geminiChatPath, true), geminiEvents(geminiEvent(geminiCandidate(test.end, word))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := silent.state.Adapter.CalculateUpstreamCost(silent.state); err != nil {
+			t.Fatal(err)
+		}
+		if got := geminiCharged(silent.state); got != nothing {
+			t.Fatalf("%s without usage: charged %s", test.end, got)
 		}
 	}
 }
@@ -595,6 +613,8 @@ func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 		{"a passage that ends behind the text", []string{event("STOP", zurich, "citations", at(10, 900, a))}, []geminiCited{named("ist groß.", "a")}},
 		{"a passage of withheld text", []string{event("RECITATION", `{"text":""}`, "citations", at(3, 90, a))}, nil},
 		{"the same passage twice", []string{event("STOP", zurich, "citations", at(0, 6, a)+","+at(0, 6, a))}, []geminiCited{named("Zürich", "a")}},
+		{"one source of two passages", []string{event("STOP", zurich, "citations", at(0, 6, a)+","+at(10, 18, a))}, []geminiCited{named("Zürich", "a"), named("ist groß", "a")}},
+		{"two sources of one passage", []string{event("STOP", zurich, "citations", at(0, 6, a)+","+at(0, 6, b))}, []geminiCited{named("Zürich", "a"), named("Zürich", "b")}},
 		{"no passage", []string{event("STOP", zurich, "citations", "")}, nil},
 		{"null for the list", []string{geminiEvent(strings.TrimSuffix(geminiCandidate("STOP", zurich), "}]")+`,"citationMetadata":null}]`, geminiUsage)}, nil},
 		{"beside a call", []string{event("STOP", zurich+`,{"functionCall":{"id":"call_1","name":"look","args":{}}}`, "citations", at(0, 6, a))}, []geminiCited{named("Zürich", "a")}},
@@ -604,6 +624,10 @@ func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 			event("", `{"text":" groß"}`, "citations", at(10, 18, b)),
 			geminiEvent(geminiCandidate("STOP", `{"text":"."}`), geminiUsage),
 		}, []geminiCited{named("Zürich 𝕏 ist", "a"), named("ist groß", "b")}},
+		{"two passages from one place, of which one grows", []string{
+			event("", `{"text":"Zürich 𝕏"}`, "citations", at(0, 6, a)+","+at(0, 6, b)),
+			event("STOP", `{"text":" ist"}`, "citations", at(0, 13, a)),
+		}, []geminiCited{named("Zürich", "b"), named("Zürich 𝕏 ist", "a")}},
 		{"a passage that grows to the end", []string{
 			event("", `{"text":"Zürich 𝕏 ist"}`, "citationSources", at(13, 16, a)),
 			event("STOP", `{"text":" groß."}`, "citationSources", at(13, 22, a)),

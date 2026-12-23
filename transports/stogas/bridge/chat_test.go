@@ -28,8 +28,6 @@ func TestChatGapNamesWhatChatCompletionsCannotCarry(t *testing.T) {
 		{"stored response", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{PreviousResponseID: schemas.Ptr("resp_1")}}, "previous_response_id", "stored responses"},
 		{"tool call limit", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{MaxToolCalls: schemas.Ptr(2)}}, "max_tool_calls", "a limit on tool calls"},
 		{"automatic truncation", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Truncation: schemas.Ptr("auto")}}, "truncation", "automatic truncation"},
-		{"include", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Include: []string{schemas.ResponsesIncludeOutputTextLogProbs, responsesIncludeEncryptedReasoning, "web_search_call.results"}}},
-			"include[2]", "the web_search_call.results output"},
 		{"reasoning context", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Reasoning: &schemas.ResponsesParametersReasoning{Context: schemas.Ptr("all")}}},
 			"reasoning.context", "the reasoning context setting"},
 		{"hosted tool", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{function, {Type: schemas.ResponsesToolTypeWebSearch}}}},
@@ -114,7 +112,6 @@ func TestChatGapNamesWhatChatCompletionsCannotCarry(t *testing.T) {
 func TestChatGapAcceptsWhatChatCompletionsCarry(t *testing.T) {
 	request := schemas.BifrostResponsesRequest{
 		Params: &schemas.ResponsesParameters{
-			Include:    []string{schemas.ResponsesIncludeOutputTextLogProbs, responsesIncludeEncryptedReasoning},
 			Truncation: schemas.Ptr("disabled"),
 			Reasoning:  &schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high"), Summary: schemas.Ptr("auto"), Context: schemas.Ptr("auto")},
 			Tools: []schemas.ResponsesTool{{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("lookup")}, {Type: schemas.ResponsesToolTypeNamespace, Name: schemas.Ptr("crm"),

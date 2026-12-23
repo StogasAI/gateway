@@ -109,13 +109,13 @@ func (c *Capture) Metadata(body []byte) {
 }
 
 // describeGeneratedFiles replaces each file that a reply holds inline with its description, as
-// Input does for the files of a request: the result of each image generation call in a Responses
-// response, a stream event's item or its response, and a stream event's partial image, and the
-// images and audio of each choice of a Chat Completions response or chunk. It returns body itself
+// Input does for the files of a request: the files of each call in a Responses response
+// (describeCallFiles), a stream event's item or its response, and a stream event's partial image, and
+// the images and audio of each choice of a Chat Completions response or chunk. It returns body itself
 // when it holds none. The gateway encodes body, which spells each type and member name plainly.
 func describeGeneratedFiles(body []byte) ([]byte, error) {
-	chat := bytes.Contains(body, []byte(`"images"`)) || bytes.Contains(body, []byte(`"audio"`))
-	if !chat && !bytes.Contains(body, []byte("image_generation_call")) {
+	holds := func(part string) bool { return bytes.Contains(body, []byte(part)) }
+	if !holds(`"images"`) && !holds(`"audio"`) && !holds("image_generation_call") && !(holds("code_interpreter_call") && holds(`"data:`)) {
 		return body, nil
 	}
 	fields, err := rawjson.Object(body)
@@ -132,8 +132,8 @@ func describeGeneratedFiles(body []byte) ([]byte, error) {
 	// response.
 	for _, describe := range []func() (bool, error){
 		func() (bool, error) { return describeOutput(fields) },
-		func() (bool, error) { return describeChoices(fields) },
-		func() (bool, error) { return editMember(fields, "item", describeImageCall) },
+		func() (bool, error) { return editEach(fields, "choices", describeChoice) },
+		func() (bool, error) { return editMember(fields, "item", describeCallFiles) },
 		func() (bool, error) { return editMember(fields, "response", describeOutput) },
 	} {
 		described, err := describe()
@@ -148,122 +148,53 @@ func describeGeneratedFiles(body []byte) ([]byte, error) {
 	return sonic.Marshal(fields)
 }
 
-// describeOutput describes the image of each image generation call in a response's output.
 func describeOutput(response map[string]json.RawMessage) (bool, error) {
-	items, err := rawjson.Array(response["output"])
+	return editEach(response, "output", describeCallFiles)
+}
+
+// describeCallFiles describes the image of an image generation call, which a call that failed or that
+// max_tool_calls stopped has none of, and the images and files that a run of code wrote.
+func describeCallFiles(item map[string]json.RawMessage) (bool, error) {
+	switch stringField(item, "type") {
+	case "image_generation_call":
+		return describeImage(item, "result")
+	case "code_interpreter_call":
+		return editEach(item, "outputs", describeDataURL)
+	}
+	return false, nil
+}
+
+// describeChoice describes the files of a choice's message, or of a chunk's delta.
+func describeChoice(choice map[string]json.RawMessage) (bool, error) {
+	message, err := editMember(choice, "message", describeMessageFiles)
 	if err != nil {
-		return false, nil
+		return false, err
 	}
-	changed := false
-	for index, raw := range items {
-		item, err := rawjson.Object(raw)
-		if err != nil {
-			continue
-		}
-		described, err := describeImageCall(item)
-		if err != nil {
-			return false, err
-		}
-		if !described {
-			continue
-		}
-		if items[index], err = sonic.Marshal(item); err != nil {
-			return false, err
-		}
-		changed = true
-	}
-	if !changed {
-		return false, nil
-	}
-	response["output"], err = sonic.Marshal(items)
-	return err == nil, err
+	delta, err := editMember(choice, "delta", describeMessageFiles)
+	return message || delta, err
 }
 
-// describeImageCall describes the image of an image generation call. A call that failed or that
-// max_tool_calls stopped has none.
-func describeImageCall(item map[string]json.RawMessage) (bool, error) {
-	if stringField(item, "type") != "image_generation_call" {
-		return false, nil
-	}
-	return describeImage(item, "result")
-}
-
-// describeChoices describes the files of each choice's message, or of a chunk's delta.
-func describeChoices(response map[string]json.RawMessage) (bool, error) {
-	choices, err := rawjson.Array(response["choices"])
-	if err != nil {
-		return false, nil
-	}
-	changed := false
-	for index, raw := range choices {
-		choice, err := rawjson.Object(raw)
-		if err != nil {
-			continue
-		}
-		message, err := editMember(choice, "message", describeMessageFiles)
-		if err != nil {
-			return false, err
-		}
-		delta, err := editMember(choice, "delta", describeMessageFiles)
-		if err != nil {
-			return false, err
-		}
-		if !message && !delta {
-			continue
-		}
-		if choices[index], err = sonic.Marshal(choice); err != nil {
-			return false, err
-		}
-		changed = true
-	}
-	if !changed {
-		return false, nil
-	}
-	response["choices"], err = sonic.Marshal(choices)
-	return err == nil, err
-}
-
-// describeMessageFiles describes what a Chat Completions message holds inline: its audio, and each
-// generated image that is a data URL. An image at another URL stays as sent.
+// describeMessageFiles describes what a Chat Completions message holds inline: its audio and its
+// generated images.
 func describeMessageFiles(message map[string]json.RawMessage) (bool, error) {
-	changed, err := editMember(message, "audio", func(audio map[string]json.RawMessage) (bool, error) {
+	audio, err := editMember(message, "audio", func(audio map[string]json.RawMessage) (bool, error) {
 		return describeImage(audio, "data")
 	})
 	if err != nil {
 		return false, err
 	}
-	images, err := rawjson.Array(message["images"])
-	if err != nil {
-		return changed, nil
+	images, err := editEach(message, "images", func(image map[string]json.RawMessage) (bool, error) {
+		return editMember(image, "image_url", describeDataURL)
+	})
+	return audio || images, err
+}
+
+// describeDataURL describes the file of a data URL. A file at another URL stays as sent.
+func describeDataURL(source map[string]json.RawMessage) (bool, error) {
+	if !strings.HasPrefix(stringField(source, "url"), "data:") {
+		return false, nil
 	}
-	described := false
-	for index, raw := range images {
-		image, err := rawjson.Object(raw)
-		if err != nil {
-			continue
-		}
-		inline, err := editMember(image, "image_url", func(source map[string]json.RawMessage) (bool, error) {
-			if !strings.HasPrefix(stringField(source, "url"), "data:") {
-				return false, nil
-			}
-			return describeImage(source, "url")
-		})
-		if err != nil {
-			return false, err
-		}
-		if !inline {
-			continue
-		}
-		if images[index], err = sonic.Marshal(image); err != nil {
-			return false, err
-		}
-		described = true
-	}
-	if !described {
-		return changed, nil
-	}
-	message["images"], err = sonic.Marshal(images)
-	return err == nil, err
+	return describeImage(source, "url")
 }
 
 // describeImage replaces the inline file in fields[key], base64 or a data URL, with its description.
@@ -291,6 +222,37 @@ func editMember(fields map[string]json.RawMessage, key string, edit func(map[str
 		return false, err
 	}
 	fields[key], err = sonic.Marshal(object)
+	return err == nil, err
+}
+
+// editEach applies edit to each object of the array in fields[key], and re-encodes those that edit changed.
+func editEach(fields map[string]json.RawMessage, key string, edit func(map[string]json.RawMessage) (bool, error)) (bool, error) {
+	items, err := rawjson.Array(fields[key])
+	if err != nil {
+		return false, nil
+	}
+	changed := false
+	for index, raw := range items {
+		item, err := rawjson.Object(raw)
+		if err != nil {
+			continue
+		}
+		edited, err := edit(item)
+		if err != nil {
+			return false, err
+		}
+		if !edited {
+			continue
+		}
+		if items[index], err = sonic.Marshal(item); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	if !changed {
+		return false, nil
+	}
+	fields[key], err = sonic.Marshal(items)
 	return err == nil, err
 }
 

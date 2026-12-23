@@ -304,10 +304,14 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 
 // on is the state that the request keeps or reads at the deployment. Gemini runs code in a sandbox
 // that lasts for the request, so a container that the request makes without files, a network
-// policy or anything else at the provider keeps nothing there, and only a data store that the
-// request searches remains.
+// policy or anything else at the provider keeps nothing there. It gets an earlier run as text (codeRunText)
+// and no call of a hosted shell, so it reads no container that the input names either, and only a data
+// store that the request searches remains.
 func (s ProviderState) on(d Deployment) ProviderState {
-	if !d.runsGemini() || s.Network != "" || s.Reads != s.DataStore {
+	replayed := func(path string) bool {
+		return strings.HasPrefix(path, "input[") && strings.HasSuffix(path, ".container_id")
+	}
+	if !d.runsGemini() || s.Network != "" && !replayed(s.Network) || s.Reads != s.DataStore && !replayed(s.Reads) {
 		return s
 	}
 	for _, field := range s.Fields {

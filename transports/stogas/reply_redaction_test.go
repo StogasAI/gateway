@@ -318,13 +318,13 @@ func TestReplyRedactionLeavesOutASearchSuggestionThatShowsAMatch(t *testing.T) {
 		_, grounding := geminiRecordedReply(t, exchange(t, providerCapture(t, "google-cloud/generate-content-"+capture), name))
 		return grounding.SearchEntryPoint.RenderedContent
 	}
-	lighthouse := suggestion("data-store", "Google Search beside a data store")
+	moons := suggestion("several-searches", "one search after another in a stream")
 	football := suggestion("grounding-tools", "Web Grounding for Enterprise")
-	if strings.Count(lighthouse, "&quot;Tamsin Point&quot; lighthouse") != 2 || !strings.Contains(football, ">who won the 2022 FIFA World Cup<") {
+	if strings.Count(moons, "&quot;moons of Saturn&quot; &quot;most recently") != 1 || !strings.Contains(football, ">winner of 2022 FIFA World Cup<") {
 		t.Fatal("the recorded suggestions show other searches")
 	}
 	// Google writes the placeholder of a value that a redaction restores as any other text of a search.
-	restored := strings.ReplaceAll(lighthouse, "&quot;Tamsin Point&quot;", "&lt;CUSTOM_PII_1&gt;")
+	restored := strings.ReplaceAll(moons, "&quot;moons of Saturn&quot;", "&lt;CUSTOM_PII_1&gt;")
 	pattern := func(expression string, action redaction.Action, parts redaction.Parts) redaction.Options {
 		return redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: expression}}, Action: action, Parts: parts}
 	}
@@ -335,18 +335,18 @@ func TestReplyRedactionLeavesOutASearchSuggestionThatShowsAMatch(t *testing.T) {
 		summary           redaction.Summary
 		refused           bool
 	}{
-		{"replaced", pattern(`"Tamsin Point" lighthouse`, redaction.ActionReplace, responsePart),
-			[]string{lighthouse, football}, []string{football}, redaction.Summary{ItemsRedacted: 2}, false},
+		{"replaced", pattern(`"moons of Saturn" "most|confirmed moons`, redaction.ActionReplace, responsePart),
+			[]string{moons, football}, []string{football}, redaction.Summary{ItemsRedacted: 2}, false},
 		{"replaced in the only one", pattern(`FIFA`, redaction.ActionReplace, responsePart),
 			[]string{football}, []string{}, redaction.Summary{ItemsRedacted: 1}, false},
 		{"in what the page hides", pattern(`carousel|logo-light|grounding-api-redirect|4285F4`, redaction.ActionReplace, responsePart),
-			[]string{lighthouse, football}, []string{lighthouse, football}, redaction.Summary{}, false},
+			[]string{moons, football}, []string{moons, football}, redaction.Summary{}, false},
 		{"recorded", pattern(`FIFA`, redaction.ActionRecord, responsePart),
-			[]string{lighthouse, football}, []string{lighthouse, football}, redaction.Summary{ItemsRecorded: 1}, false},
-		{"restored", pattern(`"Tamsin Point"`, redaction.ActionRestore, 0),
+			[]string{moons, football}, []string{moons, football}, redaction.Summary{ItemsRecorded: 1}, false},
+		{"restored", pattern(`"moons of Saturn"`, redaction.ActionRestore, 0),
 			[]string{restored}, []string{restored}, redaction.Summary{}, false},
 		{"refused", pattern(`FIFA`, redaction.ActionRefuse, responsePart),
-			[]string{lighthouse, football}, nil, redaction.Summary{}, true},
+			[]string{moons, football}, nil, redaction.Summary{}, true},
 	} {
 		body, err := json.Marshal(map[string]any{"id": "resp_1", "output": []any{}, "provider_extra_fields": map[string]any{"search_suggestions": test.suggestions}})
 		if err != nil {
@@ -364,7 +364,7 @@ func TestReplyRedactionLeavesOutASearchSuggestionThatShowsAMatch(t *testing.T) {
 				return []byte(gjson.GetBytes(event, "response").Raw), err
 			},
 		} {
-			reply := replyRedactionOf(t, `Where is "Tamsin Point"?`, test.option)
+			reply := replyRedactionOf(t, `Who found the "moons of Saturn"?`, test.option)
 			changed, err := change(reply)
 			var refused *redaction.RefusedError
 			if errors.As(err, &refused) != test.refused || err != nil && !test.refused {

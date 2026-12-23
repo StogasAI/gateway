@@ -7,10 +7,11 @@ import (
 	"testing"
 )
 
-// An export describes each image that image generation made, as it describes the files of a
-// request: in a buffered response, and in a stream's partial images, done items and completed
-// response. A call that max_tool_calls stopped has no image, and other content stays as sent.
-func TestCapturedResponsesDescribeGeneratedImages(t *testing.T) {
+// An export describes each image that image generation made and each file that a run of code wrote, as it
+// describes the files of a request: in a buffered response, and in a stream's partial images, done
+// items and completed response. A call that max_tool_calls stopped has no image, and other content stays as
+// sent.
+func TestCapturedResponsesDescribeGeneratedFiles(t *testing.T) {
 	const (
 		image     = `{"size":5,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}`
 		generated = `{"id":"ig_1","type":"image_generation_call","status":"completed","output_format":"webp","result":"aGVsbG8=","revised_prompt":"A red circle"}`
@@ -42,6 +43,11 @@ func TestCapturedResponsesDescribeGeneratedImages(t *testing.T) {
 	const (
 		png   = `{"media_type":"image/png","size":5,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}`
 		links = `{"type":"image_url","image_url":{"url":"https://images.example/1.png"}}`
+		ran   = `{"type":"code_interpreter_call","id":"ci_1","status":"completed","container_id":"","code":"plot()","outputs":[` +
+			`{"type":"logs","logs":"data:image/png;base64,aGVsbG8="},{"type":"image","url":"data:image/png;base64,aGVsbG8="},{"type":"image","url":"https://images.example/1.png"}]}`
+		shown = `{"type":"code_interpreter_call","id":"ci_1","status":"completed","container_id":"","code":"plot()","outputs":[` +
+			`{"type":"logs","logs":"data:image/png;base64,aGVsbG8="},{"type":"image","url":` + png + `},{"type":"image","url":"https://images.example/1.png"}]}`
+		empty = `{"type":"code_interpreter_call","id":"ci_2","status":"completed","container_id":"","code":"url = \"data:\"","outputs":null}`
 	)
 	for _, test := range []struct{ body, want string }{
 		{`{"choices":[{"index":0,"message":{"role":"assistant","content":"Here.","images":[{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}},` + links + `],"audio":{"id":"audio_1","data":"aGVsbG8=","expires_at":1,"transcript":"hello"}}}]}`,
@@ -51,6 +57,9 @@ func TestCapturedResponsesDescribeGeneratedImages(t *testing.T) {
 		// A Responses event that names audio still has its generated image described.
 		{`{"type":"response.completed","response":{"audio":null,"output":[` + generated + `]}}`, `{"type":"response.completed","response":{"audio":null,"output":[` + described + `]}}`},
 		{`{"choices":[{"index":0,"delta":{"audio":{"transcript":"hel"}}}]}`, `{"choices":[{"index":0,"delta":{"audio":{"transcript":"hel"}}}]}`},
+		{`{"output":[` + ran + `,` + empty + `,` + generated + `]}`, `{"output":[` + shown + `,` + empty + `,` + described + `]}`},
+		{`{"type":"response.output_item.done","output_index":0,"item":` + ran + `}`, `{"type":"response.output_item.done","output_index":0,"item":` + shown + `}`},
+		{`{"type":"response.completed","response":{"output":[` + empty + `,` + ran + `]}}`, `{"type":"response.completed","response":{"output":[` + empty + `,` + shown + `]}}`},
 		{`{"choices":[{"index":0,"message":{"content":"\"images\" and \"audio\"","tool_calls":[{"function":{"name":"draw","arguments":"{\"images\":[\"aGVsbG8=\"]}"}}]}}]}`,
 			`{"choices":[{"index":0,"message":{"content":"\"images\" and \"audio\"","tool_calls":[{"function":{"name":"draw","arguments":"{\"images\":[\"aGVsbG8=\"]}"}}]}}]}`},
 	} {

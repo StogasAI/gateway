@@ -70,6 +70,9 @@ func validateCommonResponsesPolicy(state *State) error {
 			return err
 		}
 	}
+	if err := validateResponsesInclude(state, raw["include"]); err != nil {
+		return err
+	}
 	if err := validateJSONBool(raw, "store"); err != nil {
 		return err
 	}
@@ -1259,6 +1262,38 @@ func rejectUnsupportedResponsesToolKeys(object map[string]json.RawMessage, path 
 
 func responsesUsesAnthropicWire(state *State) bool {
 	return stateUsesClaudeWire(state)
+}
+
+// validateResponsesInclude checks include, whose values ask for more in a reply. OpenAI takes each of them
+// from a request without the tool that it names, and more than once (capture openai/include-values), and SDKs
+// send some of them by themselves, so a deployment refuses only a value whose addition its reply would lack.
+// Claude and Gemini always return the sources of a search and the output of code.
+func validateResponsesInclude(state *State, raw json.RawMessage) error {
+	values, err := validateStringArray(raw, "include", 0)
+	if err != nil {
+		return err
+	}
+	claude := responsesUsesAnthropicWire(state)
+	for index, value := range values {
+		lacks := false
+		switch value {
+		case "reasoning.encrypted_content", "web_search_call.action.sources", "file_search_call.results", "code_interpreter_call.outputs",
+			"computer_call_output.output.image_url", "message.input_image.image_url":
+		case schemas.ResponsesIncludeOutputTextLogProbs:
+			// The checks of Chat Completions decide on a translated request.
+			lacks = claude
+		case "web_search_call.results":
+			lacks = (claude || state.Resolution.Bridged()) && slices.ContainsFunc(state.Resolution.HostedTools(), func(tool catalog.HostedTool) bool {
+				return tool == catalog.HostedToolWebSearch || tool == catalog.HostedToolEnterpriseWebSearch
+			})
+		default:
+			return invalidRequest(fmt.Sprintf("include[%d] is not supported", index))
+		}
+		if lacks {
+			return invalidRequest(fmt.Sprintf("include[%d] is not supported for the selected deployment", index))
+		}
+	}
+	return nil
 }
 
 // messagesRequest reports a request that came in on the Messages route. Its Responses form holds

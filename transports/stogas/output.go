@@ -95,7 +95,8 @@ func (s *State) ObserveStreamOutput(chunk *schemas.BifrostStreamChunk, delivered
 // StreamStarting reports whether a chunk comes before the first output of a provider's stream and
 // does not end it.
 func StreamStarting(chunk *schemas.BifrostStreamChunk) bool {
-	return chunk != nil && chunk.BifrostError == nil && streamOutput(chunk) == noOutput && !endsStream(chunk)
+	return chunk != nil && chunk.BifrostError == nil && streamOutput(chunk) == noOutput && !endsStream(chunk) &&
+		(chunk.BifrostChatResponse == nil || !geminiCallsOwnTool(chunk.BifrostChatResponse))
 }
 
 func endsStream(chunk *schemas.BifrostStreamChunk) bool {

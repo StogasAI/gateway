@@ -1,0 +1,1019 @@
+{
+	"shows": "OpenAI's and Azure's Responses API and Agent Platform's for Muse Ember take every value of include that OpenAI documents in a request without the tool that the value belongs to, also twice in one list, and refuse a value that OpenAI does not document. Muse, which always reasons, takes all but message.output_text.logprobs.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "gpt-6-luna: every value",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 20,
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"include": [
+						"web_search_call.action.sources",
+						"web_search_call.results",
+						"file_search_call.results",
+						"code_interpreter_call.outputs",
+						"computer_call_output.output.image_url",
+						"message.input_image.image_url",
+						"reasoning.encrypted_content",
+						"message.output_text.logprobs"
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_042b2dff3169d70e016b2c0b6fba3c87d29b731787a2626db4",
+					"object": "response",
+					"created_at": 1798048623,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798048626,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 20,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_042b2dff3169d70e016b2c0b70660887d2ae39108d150328f5",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [
+										{
+											"bytes": [
+												79,
+												75
+											],
+											"logprob": 0,
+											"token": "OK",
+											"top_logprobs": []
+										}
+									],
+									"text": "OK"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 14
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna: a value twice",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 20,
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"include": [
+						"web_search_call.action.sources",
+						"web_search_call.action.sources"
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798048627,
+					"created_at": 1798048626,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_06a57d5ea304275f016b2c0b72935087d28ddebfb7eb50e05d",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 20,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_06a57d5ea304275f016b2c0b72be6487d2b9bbe016fa7bd24d",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 14
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna: an unknown value",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 20,
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"include": [
+						"no.such_value"
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value: 'no.such_value'. Supported values are: 'file_search_call.results', 'web_search_call.results', 'web_search_call.action.sources', 'message.input_image.image_url', 'computer_call_output.output.image_url', 'code_interpreter_call.outputs', 'reasoning.encrypted_content', and 'message.output_text.logprobs'.",
+						"type": "invalid_request_error",
+						"param": "include[0]",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol on Azure: every value",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 20,
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"include": [
+						"web_search_call.action.sources",
+						"web_search_call.results",
+						"file_search_call.results",
+						"code_interpreter_call.outputs",
+						"computer_call_output.output.image_url",
+						"message.input_image.image_url",
+						"reasoning.encrypted_content",
+						"message.output_text.logprobs"
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_05a1759454cdb510016b2c0b735d3087d1a7a5404e019c1d77",
+					"object": "response",
+					"created_at": 1798048627,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798048628,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 40,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 20,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_05a1759454cdb510016b2c0b74088487d1bd7d80f8d083390c",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [
+										{
+											"bytes": [
+												79,
+												75
+											],
+											"logprob": 0.000008,
+											"token": "OK",
+											"top_logprobs": []
+										},
+										{
+											"bytes": [
+												46
+											],
+											"logprob": -0.045712,
+											"token": ".",
+											"top_logprobs": []
+										}
+									],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol on Azure: a value twice",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 20,
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"include": [
+						"web_search_call.action.sources",
+						"web_search_call.action.sources"
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_05fc22006ba1b2fd016b2c0b746af887d1a9d7c8ba997e4e61",
+					"object": "response",
+					"created_at": 1798048628,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798048629,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 40,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 20,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_05fc22006ba1b2fd016b2c0b74fcf887d1838da1141a645d6d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol on Azure: an unknown value",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 20,
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"include": [
+						"no.such_value"
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value: 'no.such_value'. Supported values are: 'file_search_call.results', 'web_search_call.results', 'web_search_call.action.sources', 'message.input_image.image_url', 'computer_call_output.output.image_url', 'code_interpreter_call.outputs', 'reasoning.encrypted_content', and 'message.output_text.logprobs'.",
+						"type": "invalid_request_error",
+						"param": "include[0]",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: every value",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"web_search_call.action.sources",
+						"web_search_call.results",
+						"file_search_call.results",
+						"code_interpreter_call.outputs",
+						"computer_call_output.output.image_url",
+						"message.input_image.image_url",
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798048629,
+					"error": null,
+					"id": "resp_66606a82f0898649",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL1KETfrkVbakrAZ3k9LkSMmM_3Cvp9jmsoZ7fHMLjBkEmQqYgoUCgy2KJ5CRhu8tZKS-XsQnbry4wsSMAooepTDN7psnSoNyMumTwH9OL2t-IPFg4Cs6BtfYngTE-s21JCJywlT_RCx2bDHBxoYChCDPDbJ2xnKbwYLfg81ysNOEIaU9KsIkuebmtbmvB67FBjBmOWAk44Wfm6Ybm-bMEi2Z9_jrvTFnYY0-rvgx3mScaNkGR1qRmNSaz4fGR7Pnz1GENcBmR_2nIg2kqNRDS2qJOHOS1ZFad6Dy5q1ezBcM51ymIP5SJqhcuqGFC-oU8iWIFhmoxKamxrcQLPDptATdxMKehnNZmukUfJ9IdMAvcmRof2PSR_acSDgJKZ_Q9qyH7ZwnBmLNau_3ut1ER84W7_MqnOGub4T0YQGmguZXe_6Bs6hm6wFZjVk-lHRFEYuJAd9AY5np_1YAnE7P-_rBDpSMADGKBdxi3-Hy-J5JtCVJsxQDBwOpxk2sSrYW8ppen1tkqsggqsxkuFQPHXpHxGBIV6fxjEx7Ue51UJ2W3JXghILSGRy08SMuaaSloJfTy8IieRWu7hkAnOS65GjoDJAdFv1wbAMfqJZFf6FXGQaJNYn4ufU1Wn_35Y0ndAQHNVNp08g8SB3dKzg8uGe0fWBfbZKgYlAt1q7m93Zi27UmnQ1FHBgScOzqgOEt-na-899wpgDwD2BDTdkFzl5XtvsO5RrXycf_o4R9bhwTd1ubLARHXRkpxC3aQpq5fxaEdY_GONtXn4ggHrnRIKeOvbCXB-Ai0yjoNukGusOtN3_8umj2Pr-k25-EKYFyVmN449D34CAn70S6Omf1lnfeigaLCnVA_VLiVuKumvGRi9EqXaIddaSabwMJHKzK5UzvZne8sGM7pYdkIl6-yX_Hi-mxaen1CsO_2LYhn9FufYSRU6RQ8UyLaHEaSqzM3yvkycNBalI5-VhgVUduTTNlDn0-6hwEMGwW4GQT7TrNvMl--furG7Ws95vAqEOZOvu1YwlSJT28jgMcH-spvj4UJiBaSVSMmWO-qN13y0vhIe6e7SJ6ThIv0qKMBFhVaK5TPPjeqimO_kzUlsAR41agucgk7qdEBDHlILximncopQwN7IFQYOTZp8uTa3SVMpMlYfkEBuVp3LVGojR7WazgKdoN4F552xxTDBKirrA5K9khy7iTk8aeBU3Hmzrz4ZhhdX98KOcYR2CnFyodbKclTrq5TneAz6N-TJIIkEU-aA_AfoJfU_uz87xEDH_8q5LogvUzjK7xKNT6oxQkdVXnIL3OptisiIU66VnBlbHTdFpcsIUrZPyjjB_rdaULj5D17sy0koDa8_aNVYVxNwWnXAubeTSRAkrLWn7zCayenaG7I5FY4btMuo_mcjAF1b6I_W5MOXVi0BacJWu1AmrPCrrMQPr5V4e3PnRLm7RcZtgufhz4l8H-j-vdkDk1B2D2byYB4YRrmJfvIJIEhW3o4QgMLlGKcQhx6HLnK8tuRlYmkeIfi0v4KglmXR-obEZbiTwBpBdaAjR81-sdMvE1FuzHQfItY4a-5C2sBiiCnQ",
+							"id": "rs_66606a82f0898649:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_66606a82f0898649_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 11,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 170,
+						"output_tokens_details": {
+							"reasoning_tokens": 160
+						},
+						"total_tokens": 181
+					}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: log probabilities",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"message.output_text.logprobs"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_request",
+						"message": "`message.output_text.logprobs` cannot be included when `reasoning.effort` is `low`. logprobs is not supported with reasoning.",
+						"param": "logprobs",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a value twice",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"web_search_call.action.sources",
+						"web_search_call.action.sources"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798048660,
+					"error": null,
+					"id": "resp_00d3daccb9dca849",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL13Z_ea0KsP3xrDoO1mWdnnS9burz3B4Gpxto4vyvdvEmQqYgoUCgzobANDffgh3AZPr5EQgeDFpQkSMAooTl2Gue4UNMfDFgPs54QRWLq243vC4-7xzu8zWCB5-pOIEBynvtNA3xCa3KDNBBoYChDJi0jCPU_teOu9TtDZwW97EN7YqLsHdYWHimq0a2cNYTrLAHnNnWGas_xDer-z955apxBJ1_9cBj99f-iEv8rqidjPy1DufofOjr1b0TujMT7cUkhT5Mcu_-gEQnpptEENbT9rJsys2VXIGsmf-v_ZG5f5TGl-bS_r4ECijkxm0Kc-VXVbEPuhTb82xygo3xMA9eTmW33sSOLPbXbszk9Vn4TVWrDAqt3frz8acf874oYE5QEYglPkzaNhfJvdOXZg9lf1p_xUmlgLaljq_gXfwq0n3SIz0AYjq4Fi0TJPe_81l_FVu_j7yAs0VfgVy0OfqD8G2BQlLfKK7SSkmyCsXfPkexdk3LqZDl0XSZ0CZgCSmCbw78S3-JICQGGA0xvSBI5Hr_0fCKaPmv2WMyDFev-9Y99xMjASm1wKzNtkXbZMOrNYfseJrR_8_EYhUeARyqOV2azInMUVi8uFMRuSdlYuUpXxkSxAIPBvfcO2j0yAlYchEjAjCVVjn11w6vd01K2rf5wadeAW4zbaNFoFC1neMaw8paFxMu_VEcyDRAxmvtLZwiGjmrjeyReIlJkG2QYOMSr5IhfeOlN3rIQ3U1jkdw-tVJpBsSc9nVQK63TKxN8z_H2zT-Jyjzo53CsyTF0DASPxL3tWMQO5nGoGvMK5OuIn3r953TYwN0zkJAvxKm_-T7qP2uIGM5rrxhqIpaX1a_XDn5_jrT8U3MWmjnyoACkFlmgwVMtXbYjud3WhWHOPouW50n489fyyJqoNLyG0u7GsY0LkkDwQpW1-kg_HkxeZoOZSE9dPTn1kkRgT3qFAWWSRuU4B5_MN1q6u0iS61N097pvMZpFg9P2q-zmVnBM9flqxB_zv9NYzmome3PWW1lozGFNPjfZj0SEuqyXKsiVVNG1yfYtcDh5XM9DEgSvGqc8frZQwRq0OkVT1y2Zzg_U9MGONcPWh1z415N-o_mtKF20Ny-sMajpDiqWEDrXPN-5Aw_QDvwn7yE7FzHoeITpRozr44Jl1R6jTCpxKRUvWPZrEq7QlUuYpFZFZVg4eAsoSQHnT40934RhFv8u-JJ1jE4SWQaeDfjmeFQab_mhNspc-jjqBlQs7pnsiKxQwr06Tpf6i3OAIMd3iqAstL7h2P9fm1pcyTrAzOTSxGXAnzoKH5Gt3FocJiPcPk0ax-0PUte53bIiC3nNyumP9uy0XMuxWk9uzTr8WKIKjvrej1ObIpz8cC1r604Tpdt4FcqKeuhNO7525DzWTlAfTbu7Esc9MwIDBSKhul2NwTXGBxtBMb78JV_JIMiNO6ChNTwfGvs8GdW7fvaA5_6zTcK0yzP_FgZiQH5_nbGRv3zvBorK4Md73cjWVivxrrfr5vqn39YuS85iismv-rAuaJW-j3x9UftkWTSXiCPf6Rc6lNYhQXhqC4owZuXU",
+							"id": "rs_00d3daccb9dca849:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_00d3daccb9dca849_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 11,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 133,
+						"output_tokens_details": {
+							"reasoning_tokens": 123
+						},
+						"total_tokens": 144
+					}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: an unknown value",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"no.such_value"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_request",
+						"message": "`include[0]`: unknown variant `no.such_value`, expected one of `file_search_call.results`, `web_search_call.results`, `web_search_call.action.sources`, `message.input_image.image_url`, `computer_call_output.output.image_url`, `code_interpreter_call.outputs`, `reasoning.encrypted_content`, `message.output_text.logprobs`",
+						"param": "include[0]",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		}
+	]
+}

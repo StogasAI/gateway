@@ -70,6 +70,8 @@ const (
 	jsonContextReasoningDetails
 	jsonContextReasoningDetail
 	jsonContextSearchAction
+	// jsonContextRunOutputs holds what a run of code printed and the files that it wrote.
+	jsonContextRunOutputs
 	// jsonContextProviderResults holds search results or citations, which can have values that only
 	// their provider reads.
 	jsonContextProviderResults
@@ -510,6 +512,13 @@ func (r *Redactor) member(context jsonValueContext, key jsonKeyKind, source []by
 		return jsonContextGeneral, opening != '"' || kind == "text" || !r.reply && kind != "base64" && context != jsonContextReasoningDetail
 	case jsonKeyMedia:
 		return jsonContextGeneral, !r.reply && context != jsonContextContentBlock && context != jsonContextFile && context != jsonContextResponsesTool
+	case jsonKeyCallResult:
+		if _, kind, _ := objectRoleAndType(source, start); context == jsonContextResponsesInputItem && kind == "code_interpreter_call" {
+			return jsonContextRunOutputs, true
+		}
+	case jsonKeyURL:
+		// A file that code wrote is base64, and no provider gets it back.
+		return jsonContextGeneral, context != jsonContextRunOutputs || !bytes.HasPrefix(source[position:], []byte(`"data:`))
 	case jsonKeySchema:
 		if opening == '{' {
 			return jsonContextSchema, true
@@ -592,7 +601,7 @@ func (r *Redactor) walkJSONArray(source []byte, position int, allow bool, replac
 		childContext = jsonContextReplyEventChoice
 	case jsonContextMessagesContent:
 		childContext = jsonContextMessagesBlock
-	case jsonContextProviderResults, jsonContextWord, jsonContextSchema:
+	case jsonContextProviderResults, jsonContextRunOutputs, jsonContextWord, jsonContextSchema:
 		childContext = context
 	}
 	for {
@@ -987,6 +996,7 @@ const (
 	jsonKeySignature
 	jsonKeyData
 	jsonKeyMedia
+	jsonKeyURL
 	jsonKeyLogProbs
 	jsonKeySchema
 	jsonKeyAttributes
@@ -1043,6 +1053,8 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 		return jsonKeyFile
 	case "file_data", "file_url", "image_url", "input_audio", "audio_url", "input_image_mask", "images":
 		return jsonKeyMedia
+	case "url":
+		return jsonKeyURL
 	case "data":
 		return jsonKeyData
 	case "signature":

@@ -726,7 +726,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			// skill's archive, which none reads either.
 			if check := value.Config.InputCheck(); check != "" {
 				by := value.refusedBy(value.Config.InputCheckOrigin())
-				if held := variants.providerState.Reads; held != "" {
+				if held := template.providerState.Reads; held != "" {
 					keep(selection, refusalBy(heldInputCheckRefusal(held, check), by))
 					continue
 				}
@@ -807,8 +807,10 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			return nil, err
 		}
 	}
-	if held := variants.providerState.Reads; held != "" {
-		if err := heldStateAccounts(held, "content that one provider account holds", candidates.filtered, credentials); err != nil {
+	if readers := slices.DeleteFunc(slices.Clone(candidates.filtered), func(candidate *ResolvedRequest) bool {
+		return candidate.providerState.Reads == ""
+	}); len(readers) > 0 {
+		if err := heldStateAccounts(readers[0].providerState.Reads, "content that one provider account holds", readers, credentials); err != nil {
 			return nil, err
 		}
 	}

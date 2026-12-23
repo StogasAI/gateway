@@ -76,6 +76,22 @@ func exchange(t *testing.T, exchanges map[string]providerExchange, name string) 
 	return found
 }
 
+// model is the model that a recorded request names, Gemini's in the path and any other in the body.
+func (e providerExchange) model(t *testing.T) string {
+	t.Helper()
+	if _, named, inPath := strings.Cut(e.Request.Path, "/models/"); inPath {
+		model, _, _ := strings.Cut(named, ":")
+		return model
+	}
+	var request struct {
+		Model string `json:"model"`
+	}
+	if err := json.Unmarshal(e.Request.Body, &request); err != nil {
+		t.Fatalf("%s: %v", e.Name, err)
+	}
+	return request.Model
+}
+
 // responsesReply decodes a recorded Responses reply as core decodes it.
 func (e providerExchange) responsesReply(t *testing.T) *schemas.BifrostResponsesResponse {
 	t.Helper()
@@ -347,20 +363,10 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 				strings.HasPrefix(id, "google-cloud/chat-completions-grok") && !strings.Contains(took.Name, " tool_choice none, ") {
 				continue
 			}
-			// Gemini's requests name the model in the path, and the others in the body.
-			var request struct {
-				Model string `json:"model"`
-			}
-			if err := json.Unmarshal(took.Request.Body, &request); err != nil {
-				t.Fatal(err)
-			}
-			if _, model, inPath := strings.Cut(took.Request.Path, "/models/"); inPath {
-				request.Model, _, _ = strings.Cut(model, ":")
-			}
-			model := asked[request.Model]
+			model := asked[took.model(t)]
 			if model == nil {
 				model = &answers{}
-				asked[request.Model] = model
+				asked[took.model(t)] = model
 			}
 			switch {
 			case toolCallUnderNone(t, took):

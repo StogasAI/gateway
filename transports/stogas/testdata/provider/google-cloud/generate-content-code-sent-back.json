@@ -1,5 +1,5 @@
 {
-	"shows": "On Agent Platform's generateContent, Gemini 3.1 Flash-Lite signs the code that it ran, its answer, or both. It takes the turn back as one text that holds the code and its output as Markdown blocks, with the last signature on that text, also when that is the signature of the code.",
+	"shows": "On Agent Platform's generateContent, Gemini 3.1 Flash-Lite signs the code that it ran, its answer, or both. It takes the turn back with the code and its output as Markdown blocks in a text of their own, and with the last signature on the last text, also when that is the signature of the code. It takes the same texts in a request without code execution.",
 	"recorded": "2026-12-23",
 	"exchanges": [
 		{
@@ -24,6 +24,9 @@
 							"codeExecution": {}
 						}
 					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
 					"generationConfig": {
 						"maxOutputTokens": 2000,
 						"thinkingConfig": {
@@ -42,29 +45,34 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Thought Process for Summing the First 50 Prime Numbers**\n\nAlright, so my objective here is quite straightforward, but it requires a structured approach to ensure accuracy. My primary goal is to precisely calculate the sum of the initial fifty prime numbers. To achieve this, I've broken down the task into a few distinct phases.\n\nFirst, I need to clearly articulate what I intend to do. This isn't just about performing an action; it's about documenting the intent. I'll state my plan concisely, something along the lines of: \"I will write and execute a script designed to identify the first 50 prime numbers and subsequently compute their aggregate sum.\" This sets the stage and ensures clarity of purpose.\n\nFollowing that declaration, the core of the work begins: the computation itself. I recognize that manually identifying prime numbers, especially up to the 50th, would be prone to error and incredibly time-consuming. Therefore, the most efficient and reliable method is to leverage computational power. This means I will need to develop or utilize a Python script. The script will need to implement a robust primality test. My approach will involve iterating through numbers, starting from 2, and for each number, determining if it's prime. Once a prime is identified, I'll add it to a running list of primes. I'll continue this process until I have accumulated precisely 50 prime numbers. Concurrently, or in a subsequent step, I will sum these identified primes.\n\nFinally, once the script has successfully executed and the computation is complete, my last step is to present the definitive result. I will state the final calculated sum of those first 50 prime numbers, ensuring it's presented clearly and unambiguously.\n\n",
+										"text": "**My Thought Process for Summing the First 50 Prime Numbers**\n\nAlright, the user wants me to do three things, and I need to articulate this as my internal thought process. First, I need to clearly state what I'm going to do. Then, I'll actually perform the computational task – finding the sum of the first 50 prime numbers. Finally, I'll present the result of that computation.\n\nSo, for the initial statement, I'll keep it direct and professional, reflecting my expertise in handling these kinds of computational requests. I'll say something along the lines of: \"I will write and execute a Python script to identify the first 50 prime numbers and then calculate their total sum.\" This covers all the bases concisely.\n\nNow, to the execution phase. This requires a clear algorithm. I'll need a way to:\n1.  **Generate Numbers:** Start checking integers sequentially, beginning with 2.\n2.  **Check for Primality:** For each integer, I need to determine if it's prime. A standard approach is to check for divisibility by numbers from 2 up to the square root of the number in question. If it's divisible by any of these, it's not prime.\n3.  **Collect Primes:** I'll maintain a list and add each prime number I find.\n4.  **Count:** I'll keep a count of how many primes I've collected until I reach 50.\n5.  **Sum:** Once I have my list of 50 primes, I'll sum them up.\n\nLet's mentally walk through some of this.\n*   2 is prime. (List: [2], Count: 1)\n*   3 is prime. (List: [2, 3], Count: 2)\n*   4 is not prime (divisible by 2).\n*   5 is prime. (List: [2, 3, 5], Count: 3)\n*   6 is not prime (divisible by 2, 3).\n*   7 is prime. (List: [2, 3, 5, 7], Count: 4)\n... and so on, until I've accumulated 50 prime numbers.\n\nI'll use Python for this, as it's efficient and has clear syntax for such tasks. I'll define a function to check for primality and then loop, calling that function, until I've identified and stored the first 50 primes. Finally, I'll use the `sum()` function on the collected list.\n\nOnce that script runs and produces the numerical result, my final step will be to present that sum clearly. I expect the process to be straightforward and the result to be a specific integer value.\n\n",
 										"thought": true
 									},
 									{
-										"text": "I will write and execute a script to identify the first 50 prime numbers and calculate their total.\n\n"
+										"text": "I will generate a Python script to identify the first 50 prime numbers and calculate their sum.\n\n"
 									},
 									{
 										"executableCode": {
 											"language": "PYTHON",
-											"code": "def get_first_n_primes(n):\n    primes = []\n    num = 2\n    while len(primes) < n:\n        for i in range(2, int(num**0.5) + 1):\n            if num % i == 0:\n                break\n        else:\n            primes.append(num)\n        num += 1\n    return primes\n\nfirst_50_primes = get_first_n_primes(50)\ntotal_sum = sum(first_50_primes)\n\nprint(f\"Primes: {first_50_primes}\")\nprint(f\"Sum: {total_sum}\")",
-											"id": "call_10810812017088755796"
+											"code": "def get_primes(n):\n    primes = []\n    num = 2\n    while len(primes) < n:\n        for i in range(2, int(num**0.5) + 1):\n            if num % i == 0:\n                break\n        else:\n            primes.append(num)\n        num += 1\n    return primes\n\nfirst_50_primes = get_primes(50)\nsum_of_primes = sum(first_50_primes)\nprint(f\"The first 50 primes are: {first_50_primes}\")\nprint(f\"The sum is: {sum_of_primes}\")",
+											"id": "call_11098534535709124477"
 										},
-										"thoughtSignature": "AY89a19Spis6ASHvQO4OUKc/2POOLYy5x205yJkohizu76/Pcs2K3/rTj8sqQRyn8TS6IiuZnuyieQKOCvmh0eCLUZ7Bjx3ijaY7njIuAB4I4lBcpdqef+fzbMqZuxsZ1kLRevvXGButADZHZqqflfQbFXDu+o6p6sYQxPztJDkC5j5UDKX7cu2mWAZx97qL+fTlSNifFTY7h0I9X903dfP2nAFitTagvrEgutieMW8KzKrLt4Syuvs92//u3yJIT0p2OA5SL7r+bx63ImbTbtYSvPap+tIPAFrBNi8s5MrF/9yZGu2/G+FtDq7Khpf1ydQGC6USPW3YAqoJjsMe6fibplnn4xPr5Mn2MDz4wECO4CI0L53mofJ5Q6Vy1AD54S3mZRCideW7GYO64LXG07nUz373UMyhn2wkqmiALL3DP7IcIKf7sD21PzXgA1lmlPHP0B8b+Qo32E5q8xZx7Nju8o2cXOtrWHn806l/7Lxwr7Uhj+waW3uPnw+4NoXyzXo1otDEUwDxluPP2drXQMGzI069/WC1csksb3pIcsjwaZf4vnS57qWRRLFkMRJi8dol1JR5bap2s8RcuMJ0W1YNeQHQxBWs5IGC2PuNUciJy/NBLqueikPjfbfFo/5FxRS5Jsx/rXVGyqYvuB8zFZ8TusRN7VmfUAd4mXHAaWHRsusRQWUqA67xhJZRC4zyan9+5KHUXBUZDTz4rm1V+tN3zIf9Z8G20r8AkQIYYl84bv0gpqPEia6qcCPhhZ4GKv6ap7SN2S+xMxXSo8qKdVHGHzjKPdiJlVTCNBtxtqkIupVx5A1IVH+mxgL9V+f4"
+										"thoughtSignature": "AY89a1+AWfhentQwvgmfrt8nmvK4mqbceUILSw8pWOfMEY873qMeiyQR6vjJ95brefuj0su5JWQUbqC0mx4zE74cK+II1+BsAuHV74qTuWOyYEadMaFaE2NnW5uB4OI4Ylnh/Tgbj9GK2g0IZPenvIPiOV/Pad4mAoYWsYqa0P9/UKocSpeLowBxn41ghS5eEIKPy0AfNMDLf9ywqpQBbx08+7EjXhD2ttvwOYL1zE4buq0QSnQKvAjBYRDY20DGdE36iWzb0D9R3/kMfuHALY24KIgRIKQ5k96pI8YnW+hqg9J7nAlwYlfbewDZrz7y9PvWyXAk9oOra00wR42yJ+p8/hGJnt5Ui4t5B0kc0ym4v4twWaG5PZdkphg8OcOXFpNOnUJF+Br+MRklEctSmtiBJ2Kc0c6TlT+G4Wwoix39Cjx4+Fi3Qx58MdSlKMA7rBY6PjHMQWU3F9ssmjqXbediJwTNLGNQ1SSbTkCQjXc6+DIS5p50dMhBXoKqBsbH3huOy+6rrloWY7OESbJ6OpmzqavkjExLG8v0FSs6iDx83x4l+2uzOOeeiUOpM+S9RmqCGluemcIe3OlIcjwmT1IdQh4PuXB481JXuv64Yla69Ygvyk+jZh+vihagL0Iy60PYdyW8RXtNQkDrFTVUgJf6/GZ7iCP83Hb5Q4SsiOlb1o5wCvill3UGp+8naZAlzykJvlL0ITKpAYYVDLU6/31RgukR6YtmsdnqnKws9KHq4JZtT/98PMRZReBBCaqrEHUg0KsICVhtwhwGVD+n0dTZx842cVqQyH7C2v5Lru2KT6fcN1boop417VQtDin05Q=="
 									},
 									{
 										"codeExecutionResult": {
 											"outcome": "OUTCOME_OK",
-											"output": "Primes: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nSum: 5117\n",
-											"id": "call_10810812017088755796"
+											"output": "The first 50 primes are: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nThe sum is: 5117\n",
+											"id": "call_11098534535709124477"
 										}
 									},
 									{
-										"text": "The sum of the first 50 prime numbers is 5,117."
+										"text": "**My Thought Process on Calculating the Sum of the First 50 Prime Numbers**\n\nAh, success! The code has completed its execution without a hitch. I was tasked with a specific calculation: determining the sum of the first 50 prime numbers. Having meticulously developed and run the script, I can confidently confirm the result. The aggregate value of those initial 50 prime integers is precisely 5117. This figure represents the culmination of the computational effort, and I am now prepared to present it as my definitive answer.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The sum of the first 50 prime numbers is 5,117.",
+										"thoughtSignature": "AY89a18Srz+RfwzwbNtnKxhmOV2arHE+PVh+Ucrk7HAlNuVpaxnmTdi7qa4ugkhIEa6VABTt86O5tGT50EZQdzM9iQZ+guZUFsvoBcAnerC9+pq/5ZqgAiqe1spTSkdqinhvey32LJE1vD05fDVuDjnQje0qIYPktGFpvxJH2W8k7h3SI4OOF0zR63hulOt6rnFYH91Ji0u90kB+It2HeUog83qjo4l6n5ZWxqRVikJNSVvqx0ogL4SpaJ+W2MGxJl4XWNeGALkPxtZdvvkIN+774RxT3NQNMnCTQ+jmaUgwO2oKz20xO8rbCQE4GD8/wXeX9xBJMux7WKyEHHBKLm/DKAQGM+040n/wKz0Fo1kmaRAeD3icpA=="
 									}
 								]
 							},
@@ -73,8 +81,8 @@
 					],
 					"usageMetadata": {
 						"promptTokenCount": 31,
-						"candidatesTokenCount": 430,
-						"totalTokenCount": 1016,
+						"candidatesTokenCount": 440,
+						"totalTokenCount": 1071,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
@@ -85,21 +93,21 @@
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 430
+								"tokenCount": 440
 							}
 						],
 						"toolUsePromptTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 425
+								"tokenCount": 435
 							}
 						],
-						"toolUsePromptTokenCount": 425,
-						"thoughtsTokenCount": 130
+						"toolUsePromptTokenCount": 435,
+						"thoughtsTokenCount": 165
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-23T15:22:26.029663Z",
-					"responseId": "Mucra9_nAbnal7oPtqmb-Ag"
+					"createTime": "2026-12-23T17:37:34.024127Z",
+					"responseId": "3gYsa7-8Aa3vsbwPiMOEkAk"
 				}
 			}
 		},
@@ -122,8 +130,14 @@
 						{
 							"parts": [
 								{
-									"text": "I will write and execute a script to identify the first 50 prime numbers and calculate their total.\n\n```python\ndef get_first_n_primes(n):\n    primes = []\n    num = 2\n    while len(primes) < n:\n        for i in range(2, int(num**0.5) + 1):\n            if num % i == 0:\n                break\n        else:\n            primes.append(num)\n        num += 1\n    return primes\n\nfirst_50_primes = get_first_n_primes(50)\ntotal_sum = sum(first_50_primes)\n\nprint(f\"Primes: {first_50_primes}\")\nprint(f\"Sum: {total_sum}\")\n```\n```output\nPrimes: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nSum: 5117\n```\nThe sum of the first 50 prime numbers is 5,117.",
-									"thoughtSignature": "AY89a19Spis6ASHvQO4OUKc/2POOLYy5x205yJkohizu76/Pcs2K3/rTj8sqQRyn8TS6IiuZnuyieQKOCvmh0eCLUZ7Bjx3ijaY7njIuAB4I4lBcpdqef+fzbMqZuxsZ1kLRevvXGButADZHZqqflfQbFXDu+o6p6sYQxPztJDkC5j5UDKX7cu2mWAZx97qL+fTlSNifFTY7h0I9X903dfP2nAFitTagvrEgutieMW8KzKrLt4Syuvs92//u3yJIT0p2OA5SL7r+bx63ImbTbtYSvPap+tIPAFrBNi8s5MrF/9yZGu2/G+FtDq7Khpf1ydQGC6USPW3YAqoJjsMe6fibplnn4xPr5Mn2MDz4wECO4CI0L53mofJ5Q6Vy1AD54S3mZRCideW7GYO64LXG07nUz373UMyhn2wkqmiALL3DP7IcIKf7sD21PzXgA1lmlPHP0B8b+Qo32E5q8xZx7Nju8o2cXOtrWHn806l/7Lxwr7Uhj+waW3uPnw+4NoXyzXo1otDEUwDxluPP2drXQMGzI069/WC1csksb3pIcsjwaZf4vnS57qWRRLFkMRJi8dol1JR5bap2s8RcuMJ0W1YNeQHQxBWs5IGC2PuNUciJy/NBLqueikPjfbfFo/5FxRS5Jsx/rXVGyqYvuB8zFZ8TusRN7VmfUAd4mXHAaWHRsusRQWUqA67xhJZRC4zyan9+5KHUXBUZDTz4rm1V+tN3zIf9Z8G20r8AkQIYYl84bv0gpqPEia6qcCPhhZ4GKv6ap7SN2S+xMxXSo8qKdVHGHzjKPdiJlVTCNBtxtqkIupVx5A1IVH+mxgL9V+f4"
+									"text": "I will generate a Python script to identify the first 50 prime numbers and calculate their sum.\n\n"
+								},
+								{
+									"text": "```python\ndef get_primes(n):\n    primes = []\n    num = 2\n    while len(primes) < n:\n        for i in range(2, int(num**0.5) + 1):\n            if num % i == 0:\n                break\n        else:\n            primes.append(num)\n        num += 1\n    return primes\n\nfirst_50_primes = get_primes(50)\nsum_of_primes = sum(first_50_primes)\nprint(f\"The first 50 primes are: {first_50_primes}\")\nprint(f\"The sum is: {sum_of_primes}\")\n```\n\n```output\nThe first 50 primes are: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nThe sum is: 5117\n```"
+								},
+								{
+									"text": "The sum of the first 50 prime numbers is 5,117.",
+									"thoughtSignature": "AY89a18Srz+RfwzwbNtnKxhmOV2arHE+PVh+Ucrk7HAlNuVpaxnmTdi7qa4ugkhIEa6VABTt86O5tGT50EZQdzM9iQZ+guZUFsvoBcAnerC9+pq/5ZqgAiqe1spTSkdqinhvey32LJE1vD05fDVuDjnQje0qIYPktGFpvxJH2W8k7h3SI4OOF0zR63hulOt6rnFYH91Ji0u90kB+It2HeUog83qjo4l6n5ZWxqRVikJNSVvqx0ogL4SpaJ+W2MGxJl4XWNeGALkPxtZdvvkIN+774RxT3NQNMnCTQ+jmaUgwO2oKz20xO8rbCQE4GD8/wXeX9xBJMux7WKyEHHBKLm/DKAQGM+040n/wKz0Fo1kmaRAeD3icpA=="
 								}
 							],
 							"role": "model"
@@ -140,6 +154,104 @@
 					"tools": [
 						{
 							"codeExecution": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process**\n\nOkay, so the user wants me to identify the programming language of the code they just showed me. They've put a pretty tight constraint on it – just one word. My job here is to process that code snippet and distill its essence into a single, definitive label.\n\nLooking back at the code from the previous turn, I see `def get_primes(n):`. The `def` keyword, the function definition syntax, and the colon are all immediate, unmistakable hallmarks of Python. There's no ambiguity here. It’s not Java, it's not C++, it's not JavaScript, it's not anything else. It’s definitively Python. So, the single word that accurately answers their request, based on my expert understanding of programming language syntax, is straightforward.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Python",
+										"thoughtSignature": "AY89a18VylHgupHQh/IHrwyIhRg5e86jLWJxu+uZQaCKg56S/GIvkdHX1iGpZQEyLky2Nv01SR04j4yRPGoZP3efDVqo2blNdOonZqRjmdaMm3WxbLZz9w8ZNIkQRz/bFLzVA0QaXquxqOAN14r9r9FPghdysjhcHNoyCJRKrfrq5YiFWtNVcyNF1+DXwz9YrJopn4K7nk+g5D+NsCUup4EhyrCXjd4kbirHOwEkjtaHyQwFkkOC6s1yo6Qc59NlDG9gLDlgNbfIJPj94cUJeqGbqt2zovNvhB8t0lIigznGZrthtcxOnTxxk51dG05oQZrT9GLFYhy8hcOY5rKssSfdiBjM2A/jefIbniRs8p1bH3oC8TnQR2GHMdMSlCZ1FvEyD4b92qlxMDFrI5UriItrRvpSRZK+D0L4AXFTsj1SQPwe2p9u9NCC0lY6O3GaWeNAN3bvxR2k6a0/bzxW313t2/32HxoO0kspSvKv99QwA7m5KfY2WC2A52pnUlI4ug2ESVgCwHwXDNb/GnRNyMK1EduRUQwYtQZNiMF8LiQRBnwpdNTL+BrVsk3xyJj+jGWuojbmptq5WETMN1PE0b0/un8KY9BcOd8UTq5C5rq2Pt/E1P20P9ddKLfKXvO+3NurYw4aPMfeXd4N4pyJjocJ1nrBEtU6p/OJUw=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 484,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 571,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 484
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						],
+						"thoughtsTokenCount": 86
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T17:37:38.053728Z",
+					"responseId": "4gYsa-CjA8mSl7oP25zfwQY"
+				}
+			}
+		},
+		{
+			"name": "the whole answer back without the tool",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say in a few words what you will do. Then run code to compute the sum of the first 50 prime numbers. Then state the sum."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "I will generate a Python script to identify the first 50 prime numbers and calculate their sum.\n\n"
+								},
+								{
+									"text": "```python\ndef get_primes(n):\n    primes = []\n    num = 2\n    while len(primes) < n:\n        for i in range(2, int(num**0.5) + 1):\n            if num % i == 0:\n                break\n        else:\n            primes.append(num)\n        num += 1\n    return primes\n\nfirst_50_primes = get_primes(50)\nsum_of_primes = sum(first_50_primes)\nprint(f\"The first 50 primes are: {first_50_primes}\")\nprint(f\"The sum is: {sum_of_primes}\")\n```\n\n```output\nThe first 50 primes are: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nThe sum is: 5117\n```"
+								},
+								{
+									"text": "The sum of the first 50 prime numbers is 5,117.",
+									"thoughtSignature": "AY89a18Srz+RfwzwbNtnKxhmOV2arHE+PVh+Ucrk7HAlNuVpaxnmTdi7qa4ugkhIEa6VABTt86O5tGT50EZQdzM9iQZ+guZUFsvoBcAnerC9+pq/5ZqgAiqe1spTSkdqinhvey32LJE1vD05fDVuDjnQje0qIYPktGFpvxJH2W8k7h3SI4OOF0zR63hulOt6rnFYH91Ji0u90kB+It2HeUog83qjo4l6n5ZWxqRVikJNSVvqx0ogL4SpaJ+W2MGxJl4XWNeGALkPxtZdvvkIN+774RxT3NQNMnCTQ+jmaUgwO2oKz20xO8rbCQE4GD8/wXeX9xBJMux7WKyEHHBKLm/DKAQGM+040n/wKz0Fo1kmaRAeD3icpA=="
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"text": "In which language was the code? Answer in one word."
+								}
+							],
+							"role": "user"
 						}
 					],
 					"generationConfig": {
@@ -160,12 +272,12 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Inner Monologue on Identifying the Programming Language**\n\nAh, so the user, a keen expert no doubt, is probing me for the specific programming language behind that snippet I just presented. They've laid down a very direct constraint: a single word answer. My task, then, is to distill my recognition process into that singular, definitive output.\n\nMy first step, naturally, is to recall the exact syntax and structure of the code I just shared. I access that internal memory, the code fragment itself:\n\ndef get_first_n_primes(n):\n    ...\n\nImmediately, certain keywords and structural elements jump out at me. The `def` keyword is a strong indicator, denoting function definition. The colon `:` to introduce a code block is also characteristic. The indentation is crucial – Python's reliance on whitespace for scope is a hallmark. The way the function is named, `get_first_n_primes(n)`, using snake_case, is another very common Python convention.\n\nComparing this to my vast knowledge base of programming language syntaxes, this pattern is unequivocally aligned with Python. There's no ambiguity here; no other major language uses this specific combination of `def` for functions, colon and indentation for blocks, and snake_case naming conventions so prominently. It’s not C, C++, Java, JavaScript, Ruby, or Go. The syntax is distinctively, undeniably Python.\n\nTherefore, the single word that encapsulates my analysis, the unequivocal identification, is readily apparent. My thought process is complete, and I have the precise answer the user seeks.\n\n",
+										"text": "**My Thought Process on Identifying the Programming Language**\n\nAh, the user wants to know what language that last code snippet was written in. They've been quite clear: \"Answer in one word.\" This is straightforward enough, a direct query about the syntax and structure.\n\nMy immediate scan of the code reveals several tell-tale signs. The `def` keyword initiating a function definition, the indentation-based block structure (rather than braces, for example), and the use of `range()` for iteration all point overwhelmingly in one direction. I'm not seeing any `function` keywords, semicolons at the end of lines, or the characteristic syntax of languages like JavaScript, C++, or Java. The simplicity of the `print()` function call also fits.\n\nTherefore, the linguistic identifier for this particular programming construct is unequivocally *Python*.\n\n",
 										"thought": true
 									},
 									{
 										"text": "Python",
-										"thoughtSignature": "AY89a1+YBzDKHZSIQMwxSU8blnnKBSvuYHAFK3Lm5qXtrGmmNSE2+DfNA/arEagvrh8F+USFgXzW3mBsPui0a4PG3ptU+oefifrZcSAWBIxakTYiuPq1k70dJOUh4phoGt7twokLP5XJUcUFTKY6aXe738fyt+jymp4bXpUtJ92WS/59ny0g4Bm786IGQxZXpSgt+T1DjRBHV2CmvSF0JKdT3elG+c8jIuyrLqTds3SzJKGSgUtS8S+mpwcoS9OTpQCwMm+qdtHMFBSrYrHVT8hHqSYmr2s+bL5r52ymOL2ThmtsohuVfofuT23xDGDLljv/2k5VJ/0bh24tileRfrhOJhCKMdzjzqihJqlwD5nE/zAUG2NYkw1wibHbwxRqlDGugActaZ00oejnr9X2sQnnZb2Pr40rJzB6w1FtWnh4CHVOHdsd+yLdXcJYMIwUSqNrR9Mr13fc0g0sPfZqpRiMjIBloHMwoA2HsqUYn3yEKb/k/MDkj/1zI+e/aGdp8UgEEz9ekuDP248S4ychCeCL/5pBCy8t7KahQZlWZ2jmUNmQoMMjbvqyGpdOsavn11usAzRTaelG+Dg5ZWHrbxYz9j9gK1RYCjQ/zXAWT9LGcifnJOC999osAB6rr7EsnHEC8lNJGAHi2G8ABCrxftwwbTgpIKonMJkS781rWmOd0XtcH5RHbl0GyoCLJDPvu1vQVdyp32k5"
+										"thoughtSignature": "AY89a19ApzVpWo0EIcv4cSJXzU2AbJBKF6vQs9/UuyGG8tT/F5zveX3s4I13HqCzqKt8KiWg8qRXc1+tCnUje5nfIr+UblWdcC6ZbmAOsxTG3Ror88vbbVnDK+DpsXdR+B7MRLjxlc+7HA7TBQkDNWjr2Ptfo1txl53ngnrPxKUwSqMmP9u9Y6IAvjwaKmhJ0xkCRwjUbcGTYoD5BPIxb9ct5LJaUZ0kpgLRHCarKBVhkzW8qHqXITlCmVAhPsZ+u/PSEQsIMops5n7TzbyTIB0AcHQU7VzrhXQtYpFtowzcukgztjIYQXY8BYH+7sp62MgC8VD/RVYu+9Ax+YirZ7ZwVZBKpCIjhM5XUMFzXrn76N72i6vpEQOkFEHwlJP2FFKxACxzO7XYgrWAmVLP4uUPY44uT2GV5ie4dlWh4MVKHI/9ugueEBHUtU5U4SLb+g1xJSE0LraNs3Ne99r+d+N/COdpQQHgZdA1J0mBNA2pxoenDFgCzwy3IUWSdao9CUlVEp07SttIqCOWHeEKkfBhc/RkkD01uRrya0dtD7nxEM6YBuhfGV/MvboSWZfoIChSa7Cp8jSj7CLGrCSngPA8OKU9XDJWVFaetehW5ojXWiQErsvKx69QTpk1Kx3Hc8TVpdCyMf3c3rjS8MAPAhbBdOlysupPk1PoGprWugu4xO1pUlacBbgu7QzOVk7iFRWGUlYiNQ8c7Tds2pPFTLJj/Hs1QNMx7Nbaf/vPW2pAP+G4oQBoa96o1ejq+FvKIjQUMhgh7/PvD8mO2Zt9qMsckLUd"
 									}
 								]
 							},
@@ -173,20 +285,27 @@
 						}
 					],
 					"usageMetadata": {
-						"promptTokenCount": 476,
-						"totalTokenCount": 570,
+						"promptTokenCount": 484,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 592,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 476
+								"tokenCount": 484
 							}
 						],
-						"thoughtsTokenCount": 94
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						],
+						"thoughtsTokenCount": 107
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-23T15:22:29.586630Z",
-					"responseId": "Necra4bnI6WbotQPpOrGwAQ"
+					"createTime": "2026-12-23T17:37:39.628467Z",
+					"responseId": "4wYsa_OtJtmSotQPg5S6-Ac"
 				}
 			}
 		},
@@ -212,6 +331,9 @@
 							"codeExecution": {}
 						}
 					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
 					"generationConfig": {
 						"maxOutputTokens": 2000,
 						"thinkingConfig": {
@@ -231,7 +353,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "I will write"
+											"text": "I will calculate the sum of the first 50 prime numbers using Python code.\n\n"
 										}
 									]
 								}
@@ -241,28 +363,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-12-23T15:22:32.001347Z",
-						"responseId": "OOcra8MK8eSXug_PqJrhDw"
-					},
-					{
-						"candidates": [
-							{
-								"content": {
-									"role": "model",
-									"parts": [
-										{
-											"text": " and execute a Python script to identify the first 50 prime numbers and calculate their sum.\n\n"
-										}
-									]
-								}
-							}
-						],
-						"usageMetadata": {
-							"trafficType": "ON_DEMAND"
-						},
-						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-12-23T15:22:32.001347Z",
-						"responseId": "OOcra8MK8eSXug_PqJrhDw"
+						"createTime": "2026-12-23T17:37:41.386268Z",
+						"responseId": "5QYsa9zJF-C3otQP_eX-gAc"
 					},
 					{
 						"candidates": [
@@ -273,10 +375,10 @@
 										{
 											"executableCode": {
 												"language": "PYTHON",
-												"code": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nnum = 2\nwhile len(primes) < 50:\n    if is_prime(num):\n        primes.append(num)\n    num += 1\n\nprime_sum = sum(primes)\nprint(f\"The first 50 primes are: {primes}\")\nprint(f\"The sum is: {prime_sum}\")",
-												"id": "call_18070369734803044390"
+												"code": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nnum = 2\nwhile len(primes) < 50:\n    if is_prime(num):\n        primes.append(num)\n    num += 1\n\nprime_sum = sum(primes)\nprint(f\"The first 50 primes: {primes}\")\nprint(f\"The sum: {prime_sum}\")",
+												"id": "call_1440083511449521718"
 											},
-											"thoughtSignature": "AY89a1+lpQfdWKX09eDx+96XzQDIbKmSEszZvalEC9mrVvQwIBJOSoRPrwBz49jO5ah4sNbV9fQLkxce0hL71ghs+ZwcW41xYOutlYPVcI/rpA1gPAqYGmWADXIBrNDc/ssG7mcxU33t9QJ+74MqLG7bv5SHBWwKH3xYIOleQKuHkpmui4oh/s1GxL3FH/pb5w9gNeWBm31RoilMWR4p6kN9Vd7yvIE36vvO2FDNYHnLV/jRMC1o3IKDBY1PM6+N9qIpNjhLX98x9ID7xYSNRUhwH441PMmkQPMpT/TBTot0t9IRtSY2SBa4DOmWV//Msca5RYNYAQYP9IDsgnEbK/64ex90SS3RYwvMhwLfqBRl6wzECjTJBjz41390D57ARxf28gRF31RVlkzHhi3XchLHqbRb+pBr9l0shuMoyHdfKh/uj+KV8RP1cqNwt8ghKn/5a6rudFznVMYn696JDzmFxIEX7FfBeDdrg8DTEpo3NojAZcwfP3wtwSTJNoD2lCQu5hE+i6J+ojjRLTH/dielFFxBpzKhMyKxlasJrbmm6ktd0GGQ1jdkBflkCOEedKZLqNSvW+Lmo/LI2XCXXVQZyiifSZVRzPc3vPlGtFCveEQfv7RSfzY/7a4p8jUMM6fVPgGz4PN7gwlL3nTrxSemQ/gNQ5u15b7qHgQaK6D/ySh+oBP/1YbbkCqa3IosQ63xr9GqQTEkICPiQYz7E/VuJWpFkDrSUxBrhCvyYYukaMfUgvTKfcai/ccorJX27hEPewe1hIli+dowGkfK8CXbeWz5yDQgcFMICToHorX6L6YQh8u5l+Yj1LbZCvX4K2Nt2G5k02M2m+xcpRvnOwRYpA=="
+											"thoughtSignature": "AY89a19X+1kuOqkYBeyYHZy3Lqf75RWT3WlmE9zisYl/Y3Zf0KFCurHSqgulPoz3dypM350HLgYIHCiUR03Wvm1bQxwtLz8P+ZiLV0zoJToYSm2Oun26Oa4laMihAeXLE53vsT/Qc85x/C55jypbOe08I6135TSQ7NlNW70oBxmV+h8sQNvq4oCfgsz/RNRbL0ISt2Ev2+NxHeS0OAY6J+yqo3f7sA3RTInbqD9/Uzxy7FZJVZTz1SK3R2vaBLYnZyz73UUBl7KwgwBEyj0HjGCXQxbkWIchMLLosh5SdHGd+qbpDKDmByN1mBbv3gEdK5ODw9jv5krcscg7vAU/IwDk+pfuBqSJHLvmKsUQ+2HHKU2Rnc/7+lLgXmrHHUrCLPrQ6VaSZzjCUiCWyi7knD6/qMbSvdZxH0gSLzIh6ecYNvSqH4ZuuYR0WVGR2fzWMKMiN83T0DJzzMK7gmXV8VCwynF8AZvJ8Nz9kDbxP98SIIW3ESX9vGM/MKYwRvIpSp349hj1VHUYjwNcfkSdduYXcmGiaebrSvG7x589Do7MINHT6xBD4OK/HxT+Z14J7dY2a0nDoNg6zs0OVTW818cZAmqY2XOis5py+7iAD2Dld1GBeXb3rHkrjJA5a7nE5V0Btelukv7y/Ptghn1ob5cppq2AAWvV2ULh8ewJcQRnDhSviTNvo0WIdJBooqmFJhis1GyRFcRRMBkF5wmxhJaMh+wpVOgT4mA/gWB1noPmUMdSOlKOuUXA8xziHGMLgdontzCAiNtpyhpJ2v3Pr+5xbtL8E4OPfNU8sHy/wYJf8XysKmGXr8dwrWnkS4kDyBxjCxeZidJSY6nZVqtqNxT/ABWxz3zfIKCNCa9hSZ6SfMbd7kXaZFE+VMiTUD1bVAgu4sFgLMqVxw=="
 										}
 									]
 								}
@@ -286,8 +388,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-12-23T15:22:32.001347Z",
-						"responseId": "OOcra8MK8eSXug_PqJrhDw"
+						"createTime": "2026-12-23T17:37:41.386268Z",
+						"responseId": "5QYsa9zJF-C3otQP_eX-gAc"
 					},
 					{
 						"candidates": [
@@ -298,8 +400,8 @@
 										{
 											"codeExecutionResult": {
 												"outcome": "OUTCOME_OK",
-												"output": "The first 50 primes are: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nThe sum is: 5117\n",
-												"id": "call_18070369734803044390"
+												"output": "The first 50 primes: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nThe sum: 5117\n",
+												"id": "call_1440083511449521718"
 											}
 										}
 									]
@@ -310,8 +412,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-12-23T15:22:32.001347Z",
-						"responseId": "OOcra8MK8eSXug_PqJrhDw"
+						"createTime": "2026-12-23T17:37:41.386268Z",
+						"responseId": "5QYsa9zJF-C3otQP_eX-gAc"
 					},
 					{
 						"candidates": [
@@ -320,7 +422,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "The sum of the first 50 prime numbers is 5,"
+											"text": "The"
 										}
 									]
 								}
@@ -330,8 +432,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-12-23T15:22:32.001347Z",
-						"responseId": "OOcra8MK8eSXug_PqJrhDw"
+						"createTime": "2026-12-23T17:37:41.386268Z",
+						"responseId": "5QYsa9zJF-C3otQP_eX-gAc"
 					},
 					{
 						"candidates": [
@@ -340,7 +442,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "117."
+											"text": " sum of the first 50 prime numbers is 5,117"
 										}
 									]
 								}
@@ -350,8 +452,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-12-23T15:22:32.001347Z",
-						"responseId": "OOcra8MK8eSXug_PqJrhDw"
+						"createTime": "2026-12-23T17:37:41.386268Z",
+						"responseId": "5QYsa9zJF-C3otQP_eX-gAc"
 					},
 					{
 						"candidates": [
@@ -360,8 +462,27 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "",
-											"thoughtSignature": "AY89a1/nmL6w1ffw7aPHlCYH7ajEoNUvSiTcpP8UnZqdHwOrrUSNgoGmPt1q+/zOGppylgej0FrXT2k9R6lK37zOPc5z3K0DfaFyb1sAF9DTNTZIpLWu2pNowU/UV1c86JIRdrXPowIn1NQ6wqmgi56usizrmWVuMOgSXimuj23YTmoiAaiNAcDEWVGEcSkAWcXlF7JalBGKbH/Rfez9QYRvbvahkHJxfFjHmSUhwyvUZLQ+lYLjjytFJQYgqQpCgYpOTrdC9qduF5ZG4UxLn+T3skUmVwrI2R5X0SUUgSwsPQK21kbT2AejkcMTI/HkzMWHoWqhU6p57EK0tlLpN9IRRR0+KP2v7kY8A0G2AoDOjjq1HLA/JtukJfGQoypmDiV7ooboJZUxu/MED0tI47P2"
+											"text": "."
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T17:37:41.386268Z",
+						"responseId": "5QYsa9zJF-C3otQP_eX-gAc"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": ""
 										}
 									]
 								},
@@ -370,8 +491,8 @@
 						],
 						"usageMetadata": {
 							"promptTokenCount": 31,
-							"candidatesTokenCount": 428,
-							"totalTokenCount": 1030,
+							"candidatesTokenCount": 424,
+							"totalTokenCount": 1001,
 							"trafficType": "ON_DEMAND",
 							"promptTokensDetails": [
 								{
@@ -382,21 +503,21 @@
 							"candidatesTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 428
+									"tokenCount": 424
 								}
 							],
 							"toolUsePromptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 423
+									"tokenCount": 419
 								}
 							],
-							"toolUsePromptTokenCount": 423,
-							"thoughtsTokenCount": 148
+							"toolUsePromptTokenCount": 419,
+							"thoughtsTokenCount": 127
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-12-23T15:22:32.001347Z",
-						"responseId": "OOcra8MK8eSXug_PqJrhDw"
+						"createTime": "2026-12-23T17:37:41.386268Z",
+						"responseId": "5QYsa9zJF-C3otQP_eX-gAc"
 					}
 				]
 			}
@@ -420,11 +541,14 @@
 						{
 							"parts": [
 								{
-									"text": "I will write and execute a Python script to identify the first 50 prime numbers and calculate their sum.\n\n"
+									"text": "I will calculate the sum of the first 50 prime numbers using Python code.\n\n"
 								},
 								{
-									"text": "```python\ndef is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nnum = 2\nwhile len(primes) < 50:\n    if is_prime(num):\n        primes.append(num)\n    num += 1\n\nprime_sum = sum(primes)\nprint(f\"The first 50 primes are: {primes}\")\nprint(f\"The sum is: {prime_sum}\")\n```\n```output\nThe first 50 primes are: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nThe sum is: 5117\n```\nThe sum of the first 50 prime numbers is 5,117.",
-									"thoughtSignature": "AY89a1/nmL6w1ffw7aPHlCYH7ajEoNUvSiTcpP8UnZqdHwOrrUSNgoGmPt1q+/zOGppylgej0FrXT2k9R6lK37zOPc5z3K0DfaFyb1sAF9DTNTZIpLWu2pNowU/UV1c86JIRdrXPowIn1NQ6wqmgi56usizrmWVuMOgSXimuj23YTmoiAaiNAcDEWVGEcSkAWcXlF7JalBGKbH/Rfez9QYRvbvahkHJxfFjHmSUhwyvUZLQ+lYLjjytFJQYgqQpCgYpOTrdC9qduF5ZG4UxLn+T3skUmVwrI2R5X0SUUgSwsPQK21kbT2AejkcMTI/HkzMWHoWqhU6p57EK0tlLpN9IRRR0+KP2v7kY8A0G2AoDOjjq1HLA/JtukJfGQoypmDiV7ooboJZUxu/MED0tI47P2"
+									"text": "```python\ndef is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nnum = 2\nwhile len(primes) < 50:\n    if is_prime(num):\n        primes.append(num)\n    num += 1\n\nprime_sum = sum(primes)\nprint(f\"The first 50 primes: {primes}\")\nprint(f\"The sum: {prime_sum}\")\n```\n\n```output\nThe first 50 primes: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nThe sum: 5117\n```"
+								},
+								{
+									"text": "The sum of the first 50 prime numbers is 5,117.",
+									"thoughtSignature": "AY89a19X+1kuOqkYBeyYHZy3Lqf75RWT3WlmE9zisYl/Y3Zf0KFCurHSqgulPoz3dypM350HLgYIHCiUR03Wvm1bQxwtLz8P+ZiLV0zoJToYSm2Oun26Oa4laMihAeXLE53vsT/Qc85x/C55jypbOe08I6135TSQ7NlNW70oBxmV+h8sQNvq4oCfgsz/RNRbL0ISt2Ev2+NxHeS0OAY6J+yqo3f7sA3RTInbqD9/Uzxy7FZJVZTz1SK3R2vaBLYnZyz73UUBl7KwgwBEyj0HjGCXQxbkWIchMLLosh5SdHGd+qbpDKDmByN1mBbv3gEdK5ODw9jv5krcscg7vAU/IwDk+pfuBqSJHLvmKsUQ+2HHKU2Rnc/7+lLgXmrHHUrCLPrQ6VaSZzjCUiCWyi7knD6/qMbSvdZxH0gSLzIh6ecYNvSqH4ZuuYR0WVGR2fzWMKMiN83T0DJzzMK7gmXV8VCwynF8AZvJ8Nz9kDbxP98SIIW3ESX9vGM/MKYwRvIpSp349hj1VHUYjwNcfkSdduYXcmGiaebrSvG7x589Do7MINHT6xBD4OK/HxT+Z14J7dY2a0nDoNg6zs0OVTW818cZAmqY2XOis5py+7iAD2Dld1GBeXb3rHkrjJA5a7nE5V0Btelukv7y/Ptghn1ob5cppq2AAWvV2ULh8ewJcQRnDhSviTNvo0WIdJBooqmFJhis1GyRFcRRMBkF5wmxhJaMh+wpVOgT4mA/gWB1noPmUMdSOlKOuUXA8xziHGMLgdontzCAiNtpyhpJ2v3Pr+5xbtL8E4OPfNU8sHy/wYJf8XysKmGXr8dwrWnkS4kDyBxjCxeZidJSY6nZVqtqNxT/ABWxz3zfIKCNCa9hSZ6SfMbd7kXaZFE+VMiTUD1bVAgu4sFgLMqVxw=="
 								}
 							],
 							"role": "model"
@@ -441,6 +565,97 @@
 					"tools": [
 						{
 							"codeExecution": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process on Identifying the Programming Language**\n\nRight, so my primary objective here is to pinpoint the programming language used in our last exchange. The user's been quite direct, specifically asking for \"the programming language used in the previous turn.\" The crucial constraint is the response: \"one word.\"\n\nNow, I need to cast my mind back to what we were just discussing. I recall the user prompted me to \"run code.\" In response, I presented a code snippet. And how did I format that snippet? Ah yes, I explicitly labeled it with `python` at the beginning of the code block. Beyond that label, the syntax itself is unmistakably Pythonic – you've got the `def` keyword for function definition, the `range()` function for iteration, and the `print()` function for output. All very standard Python constructs.\n\nTherefore, synthesizing this information – the explicit label and the characteristic syntax – the answer is unequivocally clear. The language is Python. And since the user requested a single word, that's precisely what I'll provide.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Python",
+										"thoughtSignature": "AY89a1+Ts465et9JkpxOEr/1lxrQD/to/aSrRP/STW4GygZMZtoe/qioTJyVbfkvyjYh58OJUHQsZSjd2srSUrvR8YhKnXveYRuCevaK0LIxZrXI/NUZfqWud0o3m211GYN/CDP6eyzppL0Z5cujS+DzFbfHFmTtlgyMxwOSePS6UUq/iNGpHwizx1XYosadfyS5Ia5j42gacvSNpTtJrePpyYsOaLFXUPYIfMEbzthlJp6WCRUk1sLmd4lNyVYmr4ovxqZvHTe5G/XloSaBse8kglwQx0bBhm6dVIEcdsbEKKZ/1otClKgJjD0XY4yFhL0JizBt4PsiTwzJ0br+QLr1D8AB6MeGHe+WSOUlY3KBtlQ1npJwKYJ7IDOcw4ZG2k7I+ySkKxKWNlYPOIwzN09v2/djGaVEF44VyMtPHWs7Xz4O28Te3ztsG7WgD7DCcGNETfaAprNAvqvZDYodL3MGfitX4Z2R8A/KB9FBriUkGiGXxPsuAE8J2L5SpbOI2QoacmMLTRh2IE9xVa+DvLYxHxofg2vRlwCBOHFiPGZ0sxUfN0OZAbmZxTUq3BgPMQQh8MlcSa6kmu1GQVjGDCmtDnEnlJMz4fFuDOmOQhyDUvfGC+DEsbk8M7J3jun2g76ILgw192SiBtxZ9u7Hzt77yu9e2UTKCr7adMDSSb5mBnSCqWuaWEN/vaa2pSv9zHUOnEjkt4L7VwSgxItWPj064Q=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 465,
+						"totalTokenCount": 559,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 465
+							}
+						],
+						"thoughtsTokenCount": 94
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T17:37:42.955666Z",
+					"responseId": "5gYsa5KqOobXsbwPxM7v0Ac"
+				}
+			}
+		},
+		{
+			"name": "the streamed answer back without the tool",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say in a few words what you will do. Then run code to compute the sum of the first 50 prime numbers. Then state the sum."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "I will calculate the sum of the first 50 prime numbers using Python code.\n\n"
+								},
+								{
+									"text": "```python\ndef is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nnum = 2\nwhile len(primes) < 50:\n    if is_prime(num):\n        primes.append(num)\n    num += 1\n\nprime_sum = sum(primes)\nprint(f\"The first 50 primes: {primes}\")\nprint(f\"The sum: {prime_sum}\")\n```\n\n```output\nThe first 50 primes: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nThe sum: 5117\n```"
+								},
+								{
+									"text": "The sum of the first 50 prime numbers is 5,117.",
+									"thoughtSignature": "AY89a19X+1kuOqkYBeyYHZy3Lqf75RWT3WlmE9zisYl/Y3Zf0KFCurHSqgulPoz3dypM350HLgYIHCiUR03Wvm1bQxwtLz8P+ZiLV0zoJToYSm2Oun26Oa4laMihAeXLE53vsT/Qc85x/C55jypbOe08I6135TSQ7NlNW70oBxmV+h8sQNvq4oCfgsz/RNRbL0ISt2Ev2+NxHeS0OAY6J+yqo3f7sA3RTInbqD9/Uzxy7FZJVZTz1SK3R2vaBLYnZyz73UUBl7KwgwBEyj0HjGCXQxbkWIchMLLosh5SdHGd+qbpDKDmByN1mBbv3gEdK5ODw9jv5krcscg7vAU/IwDk+pfuBqSJHLvmKsUQ+2HHKU2Rnc/7+lLgXmrHHUrCLPrQ6VaSZzjCUiCWyi7knD6/qMbSvdZxH0gSLzIh6ecYNvSqH4ZuuYR0WVGR2fzWMKMiN83T0DJzzMK7gmXV8VCwynF8AZvJ8Nz9kDbxP98SIIW3ESX9vGM/MKYwRvIpSp349hj1VHUYjwNcfkSdduYXcmGiaebrSvG7x589Do7MINHT6xBD4OK/HxT+Z14J7dY2a0nDoNg6zs0OVTW818cZAmqY2XOis5py+7iAD2Dld1GBeXb3rHkrjJA5a7nE5V0Btelukv7y/Ptghn1ob5cppq2AAWvV2ULh8ewJcQRnDhSviTNvo0WIdJBooqmFJhis1GyRFcRRMBkF5wmxhJaMh+wpVOgT4mA/gWB1noPmUMdSOlKOuUXA8xziHGMLgdontzCAiNtpyhpJ2v3Pr+5xbtL8E4OPfNU8sHy/wYJf8XysKmGXr8dwrWnkS4kDyBxjCxeZidJSY6nZVqtqNxT/ABWxz3zfIKCNCa9hSZ6SfMbd7kXaZFE+VMiTUD1bVAgu4sFgLMqVxw=="
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"text": "In which language was the code? Answer in one word."
+								}
+							],
+							"role": "user"
 						}
 					],
 					"generationConfig": {
@@ -461,12 +676,12 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Thoughts on Identifying the Programming Language**\n\nMy primary objective was to discern the programming language utilized in our recent exchange. The user explicitly requested a single-word answer, which necessitated a concise and definitive identification. Upon reviewing the preceding turn, I observed a code snippet presented within a code block. This snippet began with the `def` keyword, followed by a function definition (`is_prime(n)`), and employed indentation to delineate code blocks. These syntactical elements are unequivocally characteristic of the Python programming language. Therefore, my thought process led directly to the conclusion that the language in question is Python.\n\n",
+										"text": "**My Thought Process**\n\nAh, a coding riddle! The user wants me to identify the programming language from the snippet provided in our last exchange, and they’ve specifically asked for a single word. My internal diagnostic routines immediately kicked in. I scanned the syntax: the `def` keyword for function definition, the `if` and `for` control flow structures, the use of indentation to define blocks, and the f-string formatting (`f\"...\"`) for output. All these are hallmarks of a particular language I'm intimately familiar with. It’s the elegance of its readability, its dynamic typing, and its widespread adoption in data science and scripting that make it so recognizable. Without a shadow of a doubt, the code I presented was written in… **Python**.\n\n",
 										"thought": true
 									},
 									{
 										"text": "Python",
-										"thoughtSignature": "AY89a19U/mfHZ62lHX3xjNkSnjBwEV9+rX5p2yZMPqjqSCyPvPu5VO8PgdivFMQWX6M4ropFORMabuZW5IBnKBVnOuIUBt3Yeo3cjqHh2a0MsCLMRWu2ou68xLPoj3GP3PPO3fXuYwxdtsXt9BRhZ1Yfc0pxMSJDy3WW5Z6iyX4xbTkgrPHuKCdwzFndX9X/lS2WNWdupSlgME4QZOrhJeL8ungK4XpXmpT9/fkqzyJtzvtd7a9l86R+pYCmA+y9RJ3+HFlsH/xut9w9IklljzbsrtCRrHgbJp1t3Esnt/GqaFEKjyKOTYuvPBeeU9Xl9YAdC0hH94cmWhkvubs4DOv+9xq7H/GfPlrCl9DNJ7wu8pv36UO/bdX5aRG4uvovx5yp+2+mxXmKXKmhnHdq1WtXM8/hdK5XvGzncEZUAlA3wYWm2bpRB3hTUfV83DKYKN1oFHqjXe3OrO4v0RRGSUieh7IzAd/X9lemf8xxRNyhlCNQtUp9d7qRQqvwflsph7ARqi3QZycQxbAuAkaAcn81ep9J13PJx1jQUoxAnCxAceoMgIJYaAAymXex2bp0WCDHLoO/L2FojN2/DgTwhcby1nRtvA5xegBQwlvVOXDzrZLLLmq0OYoBGJ6Fwzv1chV+nXkK6C6APrlZ9NKQNM8XGA8DIufMcdk="
+										"thoughtSignature": "AY89a18Pmu5wYaJ+WEmHWZiP2mXs499qV+8JQc/AA5eRWuu1FuDeZ8PhQVLLFvW6SnaZpkBqanW59FS2QhidsjPrr2DhiRhQca6vk4m54oJLN9tcro6lCQgvoTZSk8ZUVzRMcRvED//mOWckJui1LSJuKSaLXbuCoWc2PEKWo6t8YCrbuRdGrPxAw0a7e47XmUTMg0hmL64MlDLWaBDG7dA2v4Gyo9Vr/k0kA3b/JJWtL6X8pO13/dQ1fR6XHlVF7SvvPIcU0n3fa2DPJJwcFkLNXNvjNZnK5CdOEs7jordbpUsnox0uwvcJnGWxGGSj53Ym0WyOFIeUOVpgdq6WHxbIzByV5yMbMUySNVDgGQpH+UBpSoHEu8InPUUkmYjf2P1SiMFxwbl7hVUGpRt52FOYXGKbcUHKz1ONbiSLJLWJSmOgowHv13uFZVN5ZMZGtqCsqkIjwWfoIR0K5U0J506F//lT9Oi0W556ykcw0MH6l6xbak9YQX3zLae4wLLC7q6GJN+q3qtXMr6JR1jaQpDPz7dhafaIoW97D3CDE8QLUYjEdAF5eFlRlRCnZip5xW1301h3Rzsz4m+Z+2O/I6VnAv6ZwE4emg6q97FlVzERQyAx1VdIMT4VEKIKhCdFgj6dwYxkiA5LAU7D8N7JCA3P1r1ZRAw0AAt7ztrH4cDzW+8VX8nu8blh4ZsW0qZPaZy3E8XWQewaC5qHPZc+lF4DNjXLxlhfNhUByYL1G0zt9fk8kUwYTx8XnlWLPwGwzxffqA/bvtl+sTeG+aq8UIGdpUIMVa04"
 									}
 								]
 							},
@@ -474,14 +689,14 @@
 						}
 					],
 					"usageMetadata": {
-						"promptTokenCount": 475,
+						"promptTokenCount": 465,
 						"candidatesTokenCount": 1,
-						"totalTokenCount": 563,
+						"totalTokenCount": 581,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 475
+								"tokenCount": 465
 							}
 						],
 						"candidatesTokensDetails": [
@@ -490,11 +705,11 @@
 								"tokenCount": 1
 							}
 						],
-						"thoughtsTokenCount": 87
+						"thoughtsTokenCount": 115
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-23T15:22:33.929561Z",
-					"responseId": "Oecra5neOMmSl7oP25zfwQY"
+					"createTime": "2026-12-23T17:37:44.727667Z",
+					"responseId": "6AYsa_O0LPXQsbwPsKq50Ag"
 				}
 			}
 		}

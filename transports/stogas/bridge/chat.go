@@ -18,12 +18,6 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// responsesIncludeEncryptedReasoning is the include value that asks for reasoning in a form that
-// the client can send back. Chat Completions gives reasoning as text, which the reply carries
-// whole, or encrypted, which the reply carries as encrypted content, so a client that asks for
-// it, as Codex always does, gets reasoning that it can send back either way.
-const responsesIncludeEncryptedReasoning = "reasoning.encrypted_content"
-
 // Gap names a part of a request that the other interface cannot carry.
 type Gap struct {
 	// Param is the part's path in the request body, such as "tools[2].type".
@@ -80,11 +74,6 @@ func responsesParamsChatGap(p *schemas.ResponsesParameters) *Gap {
 		return &Gap{"max_tool_calls", "a limit on tool calls"}
 	case p.Truncation != nil && *p.Truncation != "disabled":
 		return &Gap{"truncation", "automatic truncation"}
-	}
-	for i, value := range p.Include {
-		if value != schemas.ResponsesIncludeOutputTextLogProbs && value != responsesIncludeEncryptedReasoning {
-			return &Gap{"include[" + strconv.Itoa(i) + "]", "the " + value + " output"}
-		}
 	}
 	// Chat Completions returns the model's reasoning text, never a summary of it, so the reply
 	// carries that text whatever summary the request asks for.
@@ -733,6 +722,12 @@ func (ids chatReplyIDs) item(kind schemas.ResponsesMessageType, index int) strin
 		prefix = "rs_"
 	case schemas.ResponsesMessageTypeFunctionCall:
 		prefix = "fc_"
+	case schemas.ResponsesMessageTypeWebSearchCall:
+		prefix = "ws_"
+	case schemas.ResponsesMessageTypeWebFetchCall:
+		prefix = "wf_"
+	case schemas.ResponsesMessageTypeCodeInterpreterCall:
+		prefix = "ci_"
 	}
 	return prefix + ids.base + "_" + strconv.Itoa(index)
 }
@@ -786,6 +781,23 @@ func (t replyText) block() schemas.ResponsesMessageContentBlock {
 		Text:                              schemas.Ptr(t.text),
 		ResponsesOutputMessageContentText: &schemas.ResponsesOutputMessageContentText{Annotations: annotations, LogProbs: logProbs},
 	}
+}
+
+// cut splits the text at a byte, where a hosted call stands. Each citation goes with the text that it starts in.
+func (t replyText) cut(at int) (before, after replyText) {
+	before, after = replyText{text: t.text[:at]}, replyText{text: t.text[at:]}
+	length := utf8.RuneCountInString(before.text)
+	for _, annotation := range t.annotations {
+		start, end := *annotation.StartIndex, *annotation.EndIndex
+		if start < length || after.text == "" {
+			annotation.EndIndex = schemas.Ptr(min(end, length))
+			before.annotations = append(before.annotations, annotation)
+			continue
+		}
+		annotation.StartIndex, annotation.EndIndex = schemas.Ptr(start-length), schemas.Ptr(end-length)
+		after.annotations = append(after.annotations, annotation)
+	}
+	return before, after
 }
 
 // replyReasoning is the reasoning of a converted reply: its text, its summaries and its encrypted
@@ -902,6 +914,22 @@ func replyCallItem(ids chatReplyIDs, index int, status string, callID, name, arg
 	}
 }
 
+// HostedCall is a call of a tool that the provider ran itself, for which a Chat Completions message has no
+// place.
+type HostedCall struct {
+	// At is the number of bytes before the call in the text of the reply, or of the stream's chunk.
+	At int
+	// Item is the call's output item without its ID. The caller can start it in a stream with the status
+	// in_progress. It then completes the item, status last, by the chunk with the finish reason.
+	Item *schemas.ResponsesMessage
+}
+
+func replyHostedItem(ids chatReplyIDs, index int, call *schemas.ResponsesMessage) schemas.ResponsesMessage {
+	item := *call
+	item.ID = schemas.Ptr(ids.item(*call.Type, index))
+	return item
+}
+
 // responsesAnnotations converts the URL citations of a Chat Completions message.
 func responsesAnnotations(annotations []schemas.ChatAssistantMessageAnnotation) []schemas.ResponsesOutputMessageContentTextAnnotation {
 	converted := make([]schemas.ResponsesOutputMessageContentTextAnnotation, 0, len(annotations))
@@ -942,11 +970,12 @@ func responsesLogProbs(logProbs *schemas.BifrostLogProbs) []schemas.ResponsesOut
 	return converted
 }
 
-// ResponsesReply converts a Chat Completions reply to Responses. Its output is the
-// reasoning, then a message with the text and refusal, then a function call for each tool call,
-// since a Chat Completions message keeps no order among them. A reply has one choice, as a
-// converted request never asks for more. A reply cut short leaves its last item incomplete.
-func ResponsesReply(chat *schemas.BifrostChatResponse) *schemas.BifrostResponsesResponse {
+// ResponsesReply converts a Chat Completions reply, and the calls that its provider ran, to Responses.
+// Its output is the reasoning, then a message with the text and refusal, which each hosted call splits
+// where it stands, then a function call for each tool call, since a Chat Completions message keeps no
+// order among them. A reply has one choice, as a converted request never asks for more. A reply cut
+// short leaves its last item incomplete, unless the provider ran it.
+func ResponsesReply(chat *schemas.BifrostChatResponse, hosted ...HostedCall) *schemas.BifrostResponsesResponse {
 	if chat == nil {
 		return nil
 	}
@@ -1001,7 +1030,18 @@ func ResponsesReply(chat *schemas.BifrostChatResponse) *schemas.BifrostResponses
 			output = append(output, reasoning.item(ids, len(output), itemStatus))
 		}
 	}
-	if texts := chatReplyTexts(message.Content, assistant, choice.LogProbs); len(texts) > 0 {
+	texts, at := chatReplyTexts(message.Content, assistant, choice.LogProbs), 0
+	for _, call := range hosted {
+		if call.At > at {
+			before, after := texts[0].cut(call.At - at)
+			if texts, at = texts[1:], call.At; after.text != "" {
+				texts = append([]replyText{after}, texts...)
+			}
+			output = append(output, replyMessageItem(ids, len(output), itemStatus, []replyText{before}))
+		}
+		output = append(output, replyHostedItem(ids, len(output), call.Item))
+	}
+	if len(texts) > 0 {
 		output = append(output, replyMessageItem(ids, len(output), itemStatus, texts))
 	}
 	for _, call := range assistant.ToolCalls {
@@ -1014,7 +1054,7 @@ func ResponsesReply(chat *schemas.BifrostChatResponse) *schemas.BifrostResponses
 		}
 		output = append(output, replyCallItem(ids, len(output), itemStatus, callID, name, call.Function.Arguments))
 	}
-	if status == schemas.ResponsesResponseStatusIncomplete {
+	if status == schemas.ResponsesResponseStatusIncomplete && (len(hosted) == 0 || len(texts)+len(assistant.ToolCalls) > 0) {
 		schemas.MarkTruncatedOutputItem(output)
 	}
 	response.Output = output
@@ -1127,9 +1167,10 @@ func textLogProbs(logProbs []schemas.ResponsesOutputMessageContentTextLogProb, t
 // its text in another, and a stream whose text and refusal alternate has more parts. A Chat
 // Completions message keeps no order between its text and its tool calls, which some providers
 // interleave, so the calls follow, whole, as a reply's do, when the provider gives the finish
-// reason, as text may still come before then. The chunk that gives the finish reason also yields
-// response.completed or response.incomplete, to which the caller adds the usage that later chunks
-// bring. A chunk that the conversion cannot represent yields an error event.
+// reason, as text may still come before then. A call that the provider runs opens its item where it stands
+// and ends it when the caller has completed it, also behind items that opened later. The chunk that gives
+// the finish reason also yields response.completed or response.incomplete, to which the caller adds the
+// usage that later chunks bring. A chunk that the conversion cannot represent yields an error event.
 type ResponsesStream struct {
 	ids          chatReplyIDs
 	started      bool
@@ -1148,6 +1189,8 @@ type ResponsesStream struct {
 	// call at each index.
 	calls  []*streamItem
 	callAt map[uint16]*streamItem
+	// hosted are the calls that the provider still runs.
+	hosted []*streamItem
 	// written is the number of characters of all text so far.
 	written int
 }
@@ -1169,10 +1212,13 @@ type streamItem struct {
 	callID      string
 	name        string
 	arguments   strings.Builder
+	// hosted is the item of a call that the provider runs.
+	hosted *schemas.ResponsesMessage
 }
 
-// Events returns the Responses events of a Chat Completions stream chunk.
-func (s *ResponsesStream) Events(chunk *schemas.BifrostChatResponse) []*schemas.BifrostResponsesStreamResponse {
+// Events returns the Responses events of a Chat Completions stream chunk and of the calls that the provider
+// started in it.
+func (s *ResponsesStream) Events(chunk *schemas.BifrostChatResponse, hosted ...HostedCall) []*schemas.BifrostResponsesStreamResponse {
 	if chunk == nil {
 		return nil
 	}
@@ -1229,9 +1275,10 @@ func (s *ResponsesStream) Events(chunk *schemas.BifrostChatResponse) []*schemas.
 			delta = choice.ChatStreamResponseChoice.Delta
 		}
 		if delta != nil {
-			if s.finished && streamDeltaWrites(delta) {
+			if s.finished && (streamDeltaWrites(delta) || len(hosted) > 0) {
 				return fail("the stream continues after its finish reason")
 			}
+			s.endHosted(emit)
 			// Citations that come without text belong to the message so far, which the delta's reasoning ends.
 			writes := delta.Content != nil && *delta.Content != ""
 			if len(delta.Annotations) > 0 && !writes {
@@ -1240,17 +1287,40 @@ func (s *ResponsesStream) Events(chunk *schemas.BifrostChatResponse) []*schemas.
 			refuses := delta.Refusal != nil && *delta.Refusal != ""
 			if (delta.Reasoning != nil && *delta.Reasoning != "") || len(delta.ReasoningDetails) > 0 {
 				status := schemas.ResponsesResponseStatusCompleted
-				if end, _, ended := chatReplyStatus(choice.FinishReason); ended && !writes && !refuses && len(s.calls)+len(delta.ToolCalls) == 0 {
+				if end, _, ended := chatReplyStatus(choice.FinishReason); ended && !writes && !refuses && len(s.calls)+len(delta.ToolCalls)+len(hosted) == 0 {
 					status = end
 				}
 				s.writeReasoning(delta.Reasoning, delta.ReasoningDetails, status, emit)
 			}
-			if writes {
-				logProbs := textLogProbs(responsesLogProbs(choice.LogProbs), *delta.Content, delta.Reasoning, delta.ReasoningDetails, len(delta.ToolCalls) > 0)
-				s.writeText(false, *delta.Content, logProbs, emit)
-				if len(delta.Annotations) > 0 {
-					s.writeAnnotations(responsesAnnotations(delta.Annotations), emit)
+			// A hosted call splits the chunk's text where it stands, and its citations as a reply's (replyText.cut).
+			at, cited := 0, responsesAnnotations(delta.Annotations)
+			writeTo := func(end int, logProbs []schemas.ResponsesOutputMessageContentTextLogProb) {
+				if end == at {
+					return
 				}
+				s.writeText(false, (*delta.Content)[at:end], logProbs, emit)
+				here := cited
+				if at = end; at < len(*delta.Content) {
+					here = nil
+					cited = slices.DeleteFunc(cited, func(citation schemas.ResponsesOutputMessageContentTextAnnotation) bool {
+						starts := *citation.StartIndex < s.written
+						if starts {
+							*citation.EndIndex = min(*citation.EndIndex, s.written)
+							here = append(here, citation)
+						}
+						return starts
+					})
+				}
+				if len(here) > 0 {
+					s.writeAnnotations(here, emit)
+				}
+			}
+			for _, call := range hosted {
+				writeTo(call.At, nil)
+				s.addHosted(call.Item, emit)
+			}
+			if writes {
+				writeTo(len(*delta.Content), textLogProbs(responsesLogProbs(choice.LogProbs), *delta.Content, delta.Reasoning, delta.ReasoningDetails, len(delta.ToolCalls) > 0))
 			}
 			if refuses {
 				s.writeText(true, *delta.Refusal, nil, emit)
@@ -1462,6 +1532,57 @@ func (s *ResponsesStream) addCall(call schemas.ChatAssistantMessageToolCall) {
 	item.arguments.WriteString(call.Function.Arguments)
 }
 
+// hostedCallEvents are the events in which a hosted call starts, runs and ends.
+var hostedCallEvents = map[schemas.ResponsesMessageType][3]schemas.ResponsesStreamResponseType{
+	schemas.ResponsesMessageTypeWebSearchCall: {schemas.ResponsesStreamResponseTypeWebSearchCallInProgress,
+		schemas.ResponsesStreamResponseTypeWebSearchCallSearching, schemas.ResponsesStreamResponseTypeWebSearchCallCompleted},
+	schemas.ResponsesMessageTypeWebFetchCall: {schemas.ResponsesStreamResponseTypeWebFetchCallInProgress,
+		schemas.ResponsesStreamResponseTypeWebFetchCallFetching, schemas.ResponsesStreamResponseTypeWebFetchCallCompleted},
+	schemas.ResponsesMessageTypeCodeInterpreterCall: {schemas.ResponsesStreamResponseTypeCodeInterpreterCallInProgress,
+		schemas.ResponsesStreamResponseTypeCodeInterpreterCallInterpreting, schemas.ResponsesStreamResponseTypeCodeInterpreterCallCompleted},
+}
+
+// addHosted opens the item of a call that the provider runs, behind the item that it interrupts. As OpenAI
+// streams a run of code, the code comes behind the item's start, and its outputs with the item's end.
+func (s *ResponsesStream) addHosted(call *schemas.ResponsesMessage, emit func(*schemas.BifrostResponsesStreamResponse)) {
+	s.end(s.open, schemas.ResponsesResponseStatusCompleted, emit)
+	item := &streamItem{kind: *call.Type, hosted: call}
+	s.place(item, "")
+	s.hosted = append(s.hosted, item)
+	added := s.final(item)
+	added.Status = schemas.Ptr(schemas.ResponsesResponseStatusInProgress)
+	run := added.ResponsesCodeInterpreterToolCall
+	if run != nil {
+		added.ResponsesToolMessage = &schemas.ResponsesToolMessage{ResponsesCodeInterpreterToolCall: &schemas.ResponsesCodeInterpreterToolCall{
+			Code: schemas.Ptr(""), ContainerID: run.ContainerID, Outputs: []schemas.ResponsesCodeInterpreterOutput{},
+		}}
+	}
+	emit(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: schemas.Ptr(item.index), Item: &added})
+	emit(item.event(hostedCallEvents[item.kind][0]))
+	if run != nil && run.Code != nil {
+		delta := item.event(schemas.ResponsesStreamResponseTypeCodeInterpreterCallCodeDelta)
+		delta.Delta = run.Code
+		emit(delta)
+		done := item.event(schemas.ResponsesStreamResponseTypeCodeInterpreterCallCodeDone)
+		done.Code = run.Code
+		emit(done)
+	}
+	emit(item.event(hostedCallEvents[item.kind][1]))
+	s.endHosted(emit)
+}
+
+// endHosted ends the items of the hosted calls that the caller has completed.
+func (s *ResponsesStream) endHosted(emit func(*schemas.BifrostResponsesStreamResponse)) {
+	s.hosted = slices.DeleteFunc(s.hosted, func(item *streamItem) bool {
+		status := *item.hosted.Status
+		if status == schemas.ResponsesResponseStatusInProgress {
+			return false
+		}
+		s.end(item, status, emit)
+		return true
+	})
+}
+
 // closePart sends a message part's text, then the part.
 func (s *ResponsesStream) closePart(item *streamItem, index int, emit func(*schemas.BifrostResponsesStreamResponse)) {
 	text := item.texts[index]
@@ -1480,8 +1601,8 @@ func (s *ResponsesStream) closePart(item *streamItem, index int, emit func(*sche
 	emit(partDone)
 }
 
-// end completes an open item with status: the text and the part that it has open, or the
-// call's arguments, then the item.
+// end completes an open item with status: the text and the part that it has open, the call's
+// arguments or the end of the hosted call's run, then the item.
 func (s *ResponsesStream) end(item *streamItem, status string, emit func(*schemas.BifrostResponsesStreamResponse)) {
 	if item == nil || item.done {
 		return
@@ -1514,6 +1635,11 @@ func (s *ResponsesStream) end(item *streamItem, status string, emit func(*schema
 		done := item.event(schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone)
 		done.Arguments = schemas.Ptr(item.arguments.String())
 		emit(done)
+	default:
+		// A run that the reply's end cut has no end of its own.
+		if status != schemas.ResponsesResponseStatusIncomplete {
+			emit(item.event(hostedCallEvents[item.kind][2]))
+		}
 	}
 	if s.open == item {
 		s.open = nil
@@ -1530,8 +1656,10 @@ func (s *ResponsesStream) final(item *streamItem) schemas.ResponsesMessage {
 		return item.reasoning.item(s.ids, item.index, item.status)
 	case schemas.ResponsesMessageTypeFunctionCall:
 		return replyCallItem(s.ids, item.index, item.status, item.callID, item.name, item.arguments.String())
-	default:
+	case schemas.ResponsesMessageTypeMessage:
 		return replyMessageItem(s.ids, item.index, item.status, item.texts)
+	default:
+		return replyHostedItem(s.ids, item.index, item.hosted)
 	}
 }
 

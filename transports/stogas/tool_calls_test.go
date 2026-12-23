@@ -3,6 +3,7 @@ package stogas
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -188,8 +189,9 @@ func TestRequestLogTimesChatToolCallsFromTheirDeltas(t *testing.T) {
 	}
 }
 
-// A response with more calls than a log keeps records the first of them, on both interfaces, and
-// the end of a call that the log left out changes nothing.
+// A response with more calls than a log keeps records the first of them, on both interfaces and in a reply
+// of Gemini's, whose own calls come before those of functions. The end of a call that the log left out changes
+// nothing.
 func TestRequestLogKeepsTheFirstToolCallsOfAResponse(t *testing.T) {
 	const made = billing.MaxLoggedToolCalls + 8
 	responses := &State{}
@@ -209,6 +211,22 @@ func TestRequestLogKeepsTheFirstToolCallsOfAResponse(t *testing.T) {
 		calls := state.loggedToolCalls()
 		if len(calls) != billing.MaxLoggedToolCalls || calls[0].CallID != "call_0" || calls[len(calls)-1].CallID != fmt.Sprintf("call_%d", billing.MaxLoggedToolCalls-1) {
 			t.Fatalf("%s: logged %d calls, want the first %d of %d in order", name, len(calls), billing.MaxLoggedToolCalls, made)
+		}
+	}
+	for _, searches := range []int{3, made} {
+		gemini := &State{chatToolCalls: chat.chatToolCalls}
+		for index := range searches {
+			gemini.observeResponsesToolCall(providerResponsesItem{id: strconv.Itoa(index), itemType: schemas.ResponsesMessageTypeWebSearchCall}, at)
+		}
+		kept, inOrder := min(searches, billing.MaxLoggedToolCalls), 0
+		calls := gemini.loggedToolCalls()
+		for index, call := range calls {
+			if index >= kept && call.CallID == fmt.Sprintf("call_%d", index-kept) || index < kept && call.Type == "web_search_call" {
+				inOrder++
+			}
+		}
+		if len(calls) != billing.MaxLoggedToolCalls || inOrder != len(calls) {
+			t.Fatalf("%d searches: logged %+v, want them before the functions", searches, calls)
 		}
 	}
 }

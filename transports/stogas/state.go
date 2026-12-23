@@ -594,12 +594,21 @@ func StateFrom(ctx *schemas.BifrostContext) (*State, bool) {
 	return state, ok && state != nil
 }
 
-// repliedWithEveryCall reports a whole reply whose items show each hosted tool call: a reply to a
-// Responses request, or to a Messages request, whose events core converts to the same items.
-// Gemini's built-in tools leave no item.
+// repliedWithEveryCall reports a whole reply that shows each hosted tool call: a reply to a Responses
+// request in its items, or to a Messages request, whose events core converts to the same items. Gemini's
+// reply shows them in parts of its own (geminiHostedCalls), but for one that Google stopped.
 func (s *State) repliedWithEveryCall() bool {
-	return s.Resolution != nil && s.Response != nil && s.BifrostError == nil &&
-		(s.RequestType == string(schemas.ResponsesRequest) || s.responsesStreamEnded) && !stateRunsGemini(s)
+	if s.Resolution == nil || s.Response == nil || s.BifrostError != nil {
+		return false
+	}
+	ended := s.responsesStreamEnded
+	if s.Resolution.RunsGeminiModel() {
+		if !s.gemini.finished() {
+			return false
+		}
+		ended = s.chatStreamFinished
+	}
+	return ended || s.RequestType == string(schemas.ResponsesRequest)
 }
 
 // recordHostedCall notes a hosted tool that the reply calls.

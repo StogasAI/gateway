@@ -1,6 +1,6 @@
 {
-	"shows": "On Agent Platform's generateContent, Gemini 3.1 Flash-Lite runs Google Search and lists each search in groundingMetadata.webSearchQueries, in a stream on the last event. It reads a page with URL context and runs code with code execution, and Google counts what those two give the model as toolUsePromptTokenCount, apart from promptTokenCount and within totalTokenCount, and counts no tokens for search results.",
-	"recorded": "2026-11-29",
+	"shows": "On Agent Platform's generateContent, Gemini 3.1 Flash-Lite answers a request with one of Google's own tools and toolConfig.includeServerSideToolInvocations with each call of the tool as a part toolCall, then its result with the same ID as a part toolResponse. A search names its queries, which groundingMetadata.webSearchQueries lists too, in a stream on the last event. URL context names each address as the call does, with whether Google could read it. A run of code has its own parts with the field and without it. Google counts what URL context and code give the model as toolUsePromptTokenCount, apart from promptTokenCount and within totalTokenCount, and counts no tokens for search results.",
+	"recorded": "2026-12-23",
 	"exchanges": [
 		{
 			"name": "Google Search",
@@ -15,6 +15,9 @@
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
 						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
 					},
 					"contents": [
 						{
@@ -42,12 +45,38 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Thought Process for Determining the 2022 FIFA World Cup Winner**\n\nRight, so the user wants to know the victor of the 2022 FIFA World Cup. This is a straightforward factual query.\n\nNow, my internal knowledge base *does* contain this information. However, I've been instructed to *always* perform a web search before answering factual questions. This is a critical constraint, ensuring my responses are up-to-date and verifiable, even for seemingly common knowledge.\n\nTherefore, my immediate next step is to formulate an effective search query to retrieve this specific piece of data. Something direct and unambiguous is best. I'll go with: \"who won the 2022 FIFA World Cup\".\n\nOnce I execute that search, I'll extract the relevant result to provide the answer.\n\n",
+										"text": "**My Thought Process for Determining the 2022 FIFA World Cup Winner**\n\nMy primary objective is to definitively ascertain which nation emerged victorious in the 2022 FIFA World Cup. To achieve this, I will initiate a targeted information retrieval process. Specifically, I plan to execute a search query utilizing the precise phrase \"who won the 2022 FIFA World Cup.\" Upon obtaining the relevant search result, my subsequent action will be to synthesize this information into a concise and unambiguous single-sentence response, clearly stating the identified winner.\n\n",
 										"thought": true
 									},
 									{
-										"text": "Argentina won the 2022 FIFA World Cup after defeating France in a penalty shoot-out following a 3–3 draw.",
-										"thoughtSignature": "AY89a19zK0psoPwSPUmaDaW8Xg++J9D8baBKabxtgEyrEzbIMfAqdXFQCDDM6Vd2K+3oauAq8kk3vF3C4ioUtJ7iBdwOA0iTUhE4gyjgf13FDfP6LU+BGKqdeMZh1kGomxLQOdd4O1epQhsYfIPcqmBY5bEE6/JlAo7ppAkfbHiAv/Gj"
+										"thoughtSignature": "CAIS5AMBjz1rX4KRsxu1mFHu1y+jvXLPCh4aKlnrDOUVdtm+2uo2bs6BVyY1mMAC2zfo2kv0LJEgfM9Tj35C0ah0JidsCQCfOmLZ3IukzKlXBMXhCiNDspzVIH+uOUJNuRDCq31Z7wduDMs8lKpU9hpNf8xir90aVqjAbbblOwOUIQ2fqvHXJmwr39ts9O0RZnqU9sWsc7F8RI7wpBPw+8At9ebKUxb6Ci1S0HvBl03AdLOwgCvWtYWrpKDpty7cik1eIc7OXmy6oO7EKwxaOgLW1gQSvITyg6ZVsF5Vtsxy36zEwrFe3ASthefdNNwilyaKZyd8iNHHB0T6QAPfMkzwDxKUlF1dUa772PDHWtpNeuhHx8TT/7k7KtaqZSo7Yq9+gWJol/MErb92uq8Onz3YHlEJLrem4KyY4DoN2H/ArUje0XTEAxRDS9q25O69Wset4k7ceXKs7Si17o0AqshiIWL3mhp3DtkA7ocendi2NhMEWTajfxn4FVbty32x+QeKakgiiuCsg4ZgTosJ4CasCTDNfPMUcIM4lzJhoAITwq1y1oygJ+P1Z2QFTklOEp/f3vKlVX7m1g6ySymUojlMEu99W0FheOJ7dy5QG2M26J4MKtjCzHeEImGEVwroCTyTR6Xf6RpZ",
+										"toolCall": {
+											"id": "call_8191724845132102628",
+											"toolType": "GOOGLE_SEARCH_WEB",
+											"args": {
+												"queries": [
+													"who won the 2022 FIFA World Cup"
+												]
+											}
+										}
+									},
+									{
+										"thoughtSignature": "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",
+										"toolResponse": {
+											"id": "call_8191724845132102628",
+											"toolType": "GOOGLE_SEARCH_WEB",
+											"response": {
+												"search_suggestions": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHys2-KcyBcQv1LqZXraE29v4QtpiICtXfcNIBlWohZROprxKQhffqmb8R1n0JQkP3UvGQpNCSL5jkLVBAo9pKqWR2QfK0dfcwl1LDJK52EI8icHku9aNDrXxu94qCZfviNxZZ30KVdzBaOxHvRm0-LY9gSv90L15BX4v89FTdPzuVMr2lq2r_8ZQmVLSMLMZLuOyk64-AiWiNd3xllUdpiaQA=\">who won the 2022 FIFA World Cup</a>\n  </div>\n</div>\n"
+											}
+										}
+									},
+									{
+										"text": "**My Thought Process**\n\nAlright, I've processed the information from the search results. It's quite clear-cut: Argentina emerged victorious in the 2022 FIFA World Cup, their triumph secured by defeating France in the final match. This is exactly what I needed to know, and I now have sufficient clarity to provide a concise, one-sentence answer to the user's request.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Argentina won the 2022 FIFA World Cup after defeating France in a penalty shootout following a 3–3 draw in the final.",
+										"thoughtSignature": "AY89a18wvEi7Uj3pbFp0Wywao1o+Gvg9OZILEI4cMVSgMLhNhMTPlEGUlvj/JbZ2fLea3VF8gJCmpkEA2eWTQ1wNqfRQp4pZT5tj6Gq7S04LOJSQ2f7A6jPdTjQI2Nita+SAbu/4w8YjzUWGzyvGsp393jSd9LUQYZ9V0Y/8culGwwPCIyK8T5Gx/COgOW94rTRVGajLMwTsvfSjTJyCVBcizgf1oP3OSK0lBGZGowzt5cK7CsNvhqHUOuMMg02OsAMjAuXv9B3rOLnd8jP9HjpOg0rWKmPsHh+TO3hG+6Z4C8ByQJqIqJPmUvNeqwtl4dsXRaONeSCrDIcYwcAg8tFFJ3owotocIG3x08Ce6eh5wn/oxmAjvRDK1g5RuDQ2fXYaveb3QVgqyuRdBL+yuKcCQO1eoI0u78oE6slD46AyE6JaviCnsFqEMBuhXnlbLs1waHB5"
 									}
 								]
 							},
@@ -57,29 +86,29 @@
 									"who won the 2022 FIFA World Cup"
 								],
 								"searchEntryPoint": {
-									"renderedContent": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGbZjgoI5AYnriesZQnzZb_E7UH_GIX6eZ06Mi6NMJ_fKgr5OyQOcLUa_0-4Lf5O71JzrrMbF-TD9fmUq0VCqDxuVnFcNe5O7mNQoU2Ae3JpNS-12C3xiEhcngRgd8C99xyeB5ky75vcvPoAmShasBal0i9DWOz6bZrIt1yPQ-x_LwBwUS_EstoxrEBpXZHOe1lHb6Z7lhAkCMAuahqm4e-heg=\">who won the 2022 FIFA World Cup</a>\n  </div>\n</div>\n"
+									"renderedContent": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHys2-KcyBcQv1LqZXraE29v4QtpiICtXfcNIBlWohZROprxKQhffqmb8R1n0JQkP3UvGQpNCSL5jkLVBAo9pKqWR2QfK0dfcwl1LDJK52EI8icHku9aNDrXxu94qCZfviNxZZ30KVdzBaOxHvRm0-LY9gSv90L15BX4v89FTdPzuVMr2lq2r_8ZQmVLSMLMZLuOyk64-AiWiNd3xllUdpiaQA=\">who won the 2022 FIFA World Cup</a>\n  </div>\n</div>\n"
 								},
 								"groundingChunks": [
 									{
 										"web": {
-											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQF55HyRk0XOnQvNR_6ITQ4KJ9hD__RDnmr2xF-kDvjjTqb7KyGH3zFSEn5vEBTu15T2nrAM35iZ6tYLMk6phDENODA3uMCqFPT5928RnuHP4XHbC7Olm_erixLvaAyhCQOog5NackNTs4nUNLY=",
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHksvXtpNqLNrnwDZZxT39nw4BN0TrmCzW3zpzKcP0m6plW-ip7eWdoCTd8Whwt1vREhlePaecmUSkHhV3L0GV61hdQSEGt8DWnRoYLQgM5OjEXMwjuT8iDb1Z16-mGPBdgUvPW_PAMo3Evgac=",
 											"title": "wikipedia.org",
 											"domain": "wikipedia.org"
 										}
 									},
 									{
 										"web": {
-											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHshVcF8sHRmaufkd6IivWRcFxU3vcUNsjri63AVgKzC5XER_lHO-Exq75B8PJX4ZMTIehfsabooT1bhjJKSXKnuVmwQ5zTYOVh2e3Y_BheK4nvEZsVymKeV2gACry3p4uDDWB3Q5_qA-htunL9Fb8DRiM=",
-											"title": "wikipedia.org",
-											"domain": "wikipedia.org"
+											"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHqknMSsfoFC_pAfhE8lke_qYKX9FK6HAGe694nchJVtDGHW5DrnygerhjCtXn0IYshJdJZh4oUKq34_VPyOIFA8MjWNZjl7MgAQ0j6LC-ScH7zM26pLHG1BrHiCLCVeGkmgBp3X1OuC-LKe8L5_ERN4GNZ4WrzNTqV",
+											"title": "cantravu.com",
+											"domain": "cantravu.com"
 										}
 									}
 								],
 								"groundingSupports": [
 									{
 										"segment": {
-											"endIndex": 106,
-											"text": "Argentina won the 2022 FIFA World Cup after defeating France in a penalty shoot-out following a 3–3 draw"
+											"endIndex": 119,
+											"text": "Argentina won the 2022 FIFA World Cup after defeating France in a penalty shootout following a 3–3 draw in the final."
 										},
 										"groundingChunkIndices": [
 											0,
@@ -92,8 +121,8 @@
 					],
 					"usageMetadata": {
 						"promptTokenCount": 22,
-						"candidatesTokenCount": 41,
-						"totalTokenCount": 171,
+						"candidatesTokenCount": 43,
+						"totalTokenCount": 155,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
@@ -104,14 +133,14 @@
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 41
+								"tokenCount": 43
 							}
 						],
-						"thoughtsTokenCount": 108
+						"thoughtsTokenCount": 90
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-11-29T16:42:17.375207Z",
-					"responseId": "6VUMa6fzFviml7oP2PzhoQg"
+					"createTime": "2026-12-23T17:33:49.719683Z",
+					"responseId": "_QUsa8P2K8yxotQPlaSDCA"
 				}
 			}
 		},
@@ -128,6 +157,9 @@
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
 						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
 					},
 					"contents": [
 						{
@@ -156,7 +188,16 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "Argentina won the 2022 FIFA World Cup after defeating France in the final on penalties"
+											"thoughtSignature": "CAIS2AUBjz1rX/o2tPhZinRS6hKvNDJAlZplSMSD/2B/jUzrvjuK+2bbuSmat5/dDQR+YTBg8qKcJSDg3awDW0RgJDrAkYO8tiR5D4PBMufPD7qQvYy+ccBbIsiHkn2uUW6rV+JDaDg3GU+r2V/SIJAj7oV6DoZeQHq0MJMgyynrPRa0W3RoXH82mXRT8012bgI7LnA5SXioNhuC7+O+dMnq9F7f7F86HJLyXFYbc5bF9uQsymDDT0QB8GFk2feC1Nkrn/XmDTJYNrLEavnLnFU9DY8KY1svt5Zgnx1F6UkmLvQOMM02aSJTa/ko4kn/SQavbXTi5gK7NGoM8GHlpf81lRyH4iIZogoiswgnGm7aNolGTfpXtp2GYk+X1F794qQYa4wJTHWXG/YqARkX9/VWfoulCiJntFot3UYwCfAfXm/zgbhdWntZuaw7fP9tTOFOj6Nvj6+x8HHZM9RErRIlRCc3+7YzKcm3T/PI3JDK5iSLd3ndzTQ8Lefz5lWQO0AO2ck+dToo1CXGtevUHuh/uILrVVqKhH4YHetNB0XHRIOsDqJQxo1le684QYB6rv1HIf7lc2sEjOVazbab083YACSkpLNAwNPpaPixgxF9f30Q1TiZ+Yq6o05vlW79fEek4E4JI42btzxrWszlmy8q6L+qOmNsY70pnt5tA72QMW0QEajoB6iR8PetIwFJ7JMtTnKpbxTRscu7T4+NQ9hY8MHUxr097rYinsP7uVbdMR4oxOLHO313IdKbTkcRZ8oQWv6P4pGXvfDzWk2oAidesddq9ZMqZp/0d86FT+l1nr1y2He92JNuTmLL6myYkrXLBP40ZuR8INave2q+jzjuh+E3drPTAnAKlUgAxgyCcOBFuFGXUlINcP0OApwe+gltIE+WV5jq8waDljguG68pLJP1Rwct5PAdPQ+SUBArnjLepwm/A89VQ3Pt4DvVpLqFS/jhNIenIuUDuQ==",
+											"toolCall": {
+												"id": "call_11816243051140724066",
+												"toolType": "GOOGLE_SEARCH_WEB",
+												"args": {
+													"queries": [
+														"who won the 2022 fifa world cup"
+													]
+												}
+											}
 										}
 									]
 								}
@@ -166,8 +207,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-11-29T16:42:20.309079Z",
-						"responseId": "7FUMa9fuEtrxsbwPh96W2Qc"
+						"createTime": "2026-12-23T17:35:12.846366Z",
+						"responseId": "UAYsa57UM5u9otQP152Q2AU"
 					},
 					{
 						"candidates": [
@@ -176,7 +217,14 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "."
+											"thoughtSignature": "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",
+											"toolResponse": {
+												"id": "call_11816243051140724066",
+												"toolType": "GOOGLE_SEARCH_WEB",
+												"response": {
+													"search_suggestions": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n    <a class=\"chip\" href=\"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFCkMyJE4SbEcoQzCWQtl3AExzAdhwtgBGZp_CGAXn84uBd1-xWtjHPicE59SLCIBCjqkSX0qr19BZn0Ta9p1KXl4bD7OANuefvy4YwcbM-DEmPyoLuZxbZC5k13EPjSOof_c3fuGmmbvn44eVbp_XQYUYIIL_x2MhiMAEwooely6jxiETvbvLZxTqabI8Y_uBaeI7upvB7XhTy59xFfQDpH84=\">who won the 2022 fifa world cup</a>\n  </div>\n</div>\n"
+												}
+											}
 										}
 									]
 								}
@@ -186,8 +234,48 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-11-29T16:42:20.309079Z",
-						"responseId": "7FUMa9fuEtrxsbwPh96W2Qc"
+						"createTime": "2026-12-23T17:35:12.846366Z",
+						"responseId": "UAYsa57UM5u9otQP152Q2AU"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "Argentina won the 2022 FIFA World Cup after defeating France in a penalty shootout following a 3-"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T17:35:12.846366Z",
+						"responseId": "UAYsa57UM5u9otQP152Q2AU"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "3 draw in the final."
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T17:35:12.846366Z",
+						"responseId": "UAYsa57UM5u9otQP152Q2AU"
 					},
 					{
 						"candidates": [
@@ -197,39 +285,39 @@
 									"parts": [
 										{
 											"text": "",
-											"thoughtSignature": "AY89a19DEKaBGh+GqRNoO27xy/KYqWJLVE46UHDEBF2UUgNnz7xEv9+jRn8PMZ66h65l9K4zv4o14aG1LToNHm1tb08Pgg4dFTNuazx+/HrPM+dWAZHbz722nIFKKWNv/YEMPAL7U/1hFjxZkMclEXvqK4XnRVeMCJ2lsu6oY2ojsqqGjrWlPDOZvxwq/0s1HzDMfnw1voafJeMN3X2UwfYOG1hEDUiwRkgOYT9vAI82HK01AT6xfVcZqyJ8WHpyD7hpkI5hec802E3eEPQhuHK88JAjuU7VS4aqi3+vjJojpz/GnMTIXTa2WRLaqBUSqgyz3qxxfOcZmgWInJZDa56QfayK2vr3ZO63UI/EWSoQygtW+9n8yLn5ZzjA77xOejnkWuT4lInTrJrGcZgeajeF7KM8u605XavzTToQm5Wm2U6atk79QO408OYOyfQqBbWPaRGOYDlb/at4u/rRp/BmscqAFvwpZDyf/BsIl/eMvMs7DYL5y7OrlUhbwKhu8wscmeXXgDNjwRFCf1Mu2Gjh9jaxA0yeOjz/J+DzYqX1mXhMXPyAOLh7Nz5wYO8rTTi9Ha939IircMerDA6qDX04GpPpfrfdhfpYYz9AyXyFMYc4PwopKsw0mcLuztoC61HAnjhhCPlf3EeBtUorithDChFieCozqUvZq6tvORSiwbuJf/aPcgnfK3wEkXLseZoaXyC6QgLxyQXd2Q9Bsf8VFbc0nxa7kMMlIF5xIRkSN6ec2aQh//RHuUTs3O9pjRPWfxkiXFfvnjVW5dAqQtx0HWOvqpNgxT4t6lKuohBLfNjTaq4fgt4m"
+											"thoughtSignature": "AY89a19++E80PMlYvgf/VbWLjjkOmfj7/vaIFRM1eBuVwUiEP+EiHTDKiLRqBKpcjqQK1MJ5+DZYP31k1TYdZuyXW3Qm50xj+/rLTlfz7l25zxam290qYqiOVsmWDE1dta/SrK82rhgXFfc9V19oK2JXoLii9Ha//+93gc27aNjXeSDPFR2S+fqZTZreBFGaOST2N1VkjpMPI+QijSLxoJQ3ur9EefGLsEgwXWQLQWWBqhzr53iqkJsH7CC6CKJWK+PxVKgRRiV+o5T8aJZSSdl/0DWQp9+MiPFc7Fk0u8r3GI82TQrH1dsE0bBfXtNONAl/Qs6KArk9rge/UHzw1maXWVaC6wZLK/jEzUKSTrG6wEK72cay58BlrJWD5arUr8J8OUxroxEqUKYTWsK1vMSpcobPH17T9UYG4IT5shcqqRQPgXT07rGRPC/Lu77lStQ703Y1e+xZO8Mw1sIhn3UOYufKaVCSrHbq3KScNkqEemptNfwP4wPK"
 										}
 									]
 								},
 								"finishReason": "STOP",
 								"groundingMetadata": {
 									"webSearchQueries": [
-										"who won the 2022 FIFA World Cup"
+										"who won the 2022 fifa world cup"
 									],
 									"searchEntryPoint": {
-										"renderedContent": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n<a class=\"chip\" href=\"https://www.google.com/search?q=who+won+the+2022+FIFA+World+Cup&client=app-vertex-grounding&safesearch=active\">who won the 2022 FIFA World Cup</a>\n  </div>\n</div>"
+										"renderedContent": "<style>\n.container {\n  align-items: center;\n  border-radius: 8px;\n  display: flex;\n  font-family: Google Sans, Roboto, sans-serif;\n  font-size: 14px;\n  line-height: 20px;\n  padding: 8px 12px;\n}\n.chip {\n  display: inline-block;\n  border: solid 1px;\n  border-radius: 16px;\n  min-width: 14px;\n  padding: 5px 16px;\n  text-align: center;\n  user-select: none;\n  margin: 0 8px;\n  -webkit-tap-highlight-color: transparent;\n}\n.carousel {\n  overflow: auto;\n  scrollbar-width: none;\n  white-space: nowrap;\n  margin-right: -12px;\n}\n.headline {\n  display: flex;\n  margin-right: 4px;\n}\n.gradient-container {\n  position: relative;\n}\n.gradient {\n  position: absolute;\n  transform: translate(3px, -9px);\n  height: 36px;\n  width: 9px;\n}\n@media (prefers-color-scheme: light) {\n  .container {\n    background-color: #fafafa;\n    box-shadow: 0 0 0 1px #0000000f;\n  }\n  .headline-label {\n    color: #1f1f1f;\n  }\n  .chip {\n    background-color: #ffffff;\n    border-color: #d2d2d2;\n    color: #5e5e5e;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #f2f2f2;\n  }\n  .chip:focus {\n    background-color: #f2f2f2;\n  }\n  .chip:active {\n    background-color: #d8d8d8;\n    border-color: #b6b6b6;\n  }\n  .logo-dark {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #fafafa 15%, #fafafa00 100%);\n  }\n}\n@media (prefers-color-scheme: dark) {\n  .container {\n    background-color: #1f1f1f;\n    box-shadow: 0 0 0 1px #ffffff26;\n  }\n  .headline-label {\n    color: #fff;\n  }\n  .chip {\n    background-color: #2c2c2c;\n    border-color: #3c4043;\n    color: #fff;\n    text-decoration: none;\n  }\n  .chip:hover {\n    background-color: #353536;\n  }\n  .chip:focus {\n    background-color: #353536;\n  }\n  .chip:active {\n    background-color: #464849;\n    border-color: #53575b;\n  }\n  .logo-light {\n    display: none;\n  }\n  .gradient {\n    background: linear-gradient(90deg, #1f1f1f 15%, #1f1f1f00 100%);\n  }\n}\n</style>\n<div class=\"container\">\n  <div class=\"headline\">\n    <svg class=\"logo-light\" width=\"18\" height=\"18\" viewBox=\"9 9 35 35\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M42.8622 27.0064C42.8622 25.7839 42.7525 24.6084 42.5487 23.4799H26.3109V30.1568H35.5897C35.1821 32.3041 33.9596 34.1222 32.1258 35.3448V39.6864H37.7213C40.9814 36.677 42.8622 32.2571 42.8622 27.0064V27.0064Z\" fill=\"#4285F4\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 43.8555C30.9659 43.8555 34.8687 42.3195 37.7213 39.6863L32.1258 35.3447C30.5898 36.3792 28.6306 37.0061 26.3109 37.0061C21.8282 37.0061 18.0195 33.9811 16.6559 29.906H10.9194V34.3573C13.7563 39.9841 19.5712 43.8555 26.3109 43.8555V43.8555Z\" fill=\"#34A853\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.6559 29.8904C16.3111 28.8559 16.1074 27.7588 16.1074 26.6146C16.1074 25.4704 16.3111 24.3733 16.6559 23.3388V18.8875H10.9194C9.74388 21.2072 9.06992 23.8247 9.06992 26.6146C9.06992 29.4045 9.74388 32.022 10.9194 34.3417L15.3864 30.8621L16.6559 29.8904V29.8904Z\" fill=\"#FBBC05\"/>\n      <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M26.3109 16.2386C28.85 16.2386 31.107 17.1164 32.9095 18.8091L37.8466 13.8719C34.853 11.082 30.9659 9.3736 26.3109 9.3736C19.5712 9.3736 13.7563 13.245 10.9194 18.8875L16.6559 23.3388C18.0195 19.2636 21.8282 16.2386 26.3109 16.2386V16.2386Z\" fill=\"#EA4335\"/>\n    </svg>\n    <svg class=\"logo-dark\" width=\"18\" height=\"18\" viewBox=\"0 0 48 48\" xmlns=\"http://www.w3.org/2000/svg\">\n      <circle cx=\"24\" cy=\"23\" fill=\"#FFF\" r=\"22\"/>\n      <path d=\"M33.76 34.26c2.75-2.56 4.49-6.37 4.49-11.26 0-.89-.08-1.84-.29-3H24.01v5.99h8.03c-.4 2.02-1.5 3.56-3.07 4.56v.75l3.91 2.97h.88z\" fill=\"#4285F4\"/>\n      <path d=\"M15.58 25.77A8.845 8.845 0 0 0 24 31.86c1.92 0 3.62-.46 4.97-1.31l4.79 3.71C31.14 36.7 27.65 38 24 38c-5.93 0-11.01-3.4-13.45-8.36l.17-1.01 4.06-2.85h.8z\" fill=\"#34A853\"/>\n      <path d=\"M15.59 20.21a8.864 8.864 0 0 0 0 5.58l-5.03 3.86c-.98-2-1.53-4.25-1.53-6.64 0-2.39.55-4.64 1.53-6.64l1-.22 3.81 2.98.22 1.08z\" fill=\"#FBBC05\"/>\n      <path d=\"M24 14.14c2.11 0 4.02.75 5.52 1.98l4.36-4.36C31.22 9.43 27.81 8 24 8c-5.93 0-11.01 3.4-13.45 8.36l5.03 3.85A8.86 8.86 0 0 1 24 14.14z\" fill=\"#EA4335\"/>\n    </svg>\n    <div class=\"gradient-container\"><div class=\"gradient\"></div></div>\n  </div>\n  <div class=\"carousel\">\n<a class=\"chip\" href=\"https://www.google.com/search?q=who+won+the+2022+fifa+world+cup&client=app-vertex-grounding&safesearch=active\">who won the 2022 fifa world cup</a>\n  </div>\n</div>"
 									},
 									"groundingChunks": [
 										{
 											"web": {
-												"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGrS-6Z_XF7hjpmbwZcQeUcS80bHa93zlwGo_vow_5QSP9BvGIr--_T_e_7TZN8U_Lf7sH1l747CqSKnEva5FECQ0zcwDU6LFWEl6f70sbjSI85g569LxTXiM64AY2SJmsVgt-uhevdfIgxdSo=",
-												"title": "wikipedia.org",
-												"domain": "wikipedia.org"
+												"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQH4apT4P7Oq2CDVOO19HMn0iSwFyvRy3_wBH88ZunvCGVBV0VGddyuv2iE6Kyee9DN_ziZXzYIzAmTr5aJ5ZUYKBgjFBMKRWqzlyBGfRULX8LEhQVvMLX8EvEs6cqIDdWwr-SKpIO1zliezOdXXdkPatPeSbpDbzouI",
+												"title": "cantravu.com",
+												"domain": "cantravu.com"
 											}
 										},
 										{
 											"web": {
-												"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGaQDAc7Ky0DNRLSXfKqTZoc34aJ8DWcSksfnVEVRILty6bRTkegIEIZs2Y5dN8BVAIyj3O0sd0HPdveSwcrWbYXoF7HuPmVEuZ0kse-oK9SjuicLjSh6HaONvU08ei9CAqEmeh2nj2u2hHSE7Ybh-X1L4wD5M=",
-												"title": "fandom.com",
-												"domain": "fandom.com"
+												"uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQGB2ge18hcMAXKPAt-QfQgkvxohTHxCOtp3vVq2upv7EwD270g1fnoLOBv-Eb-6WTwjjZUF-J_2yVpmUdKiJM7X17v8bXygK8tC4OpbCvxDZbfDE2pJL_LT3Jo6DqnkrsY49X52z8N_GJaHfU0=",
+												"title": "wikipedia.org",
+												"domain": "wikipedia.org"
 											}
 										}
 									],
 									"groundingSupports": [
 										{
 											"segment": {
-												"endIndex": 86,
-												"text": "Argentina won the 2022 FIFA World Cup after defeating France in the final on penalties"
+												"endIndex": 116,
+												"text": "Argentina won the 2022 FIFA World Cup after defeating France in a penalty shootout following a 3-3 draw in the final"
 											},
 											"groundingChunkIndices": [
 												0,
@@ -242,8 +330,8 @@
 						],
 						"usageMetadata": {
 							"promptTokenCount": 22,
-							"candidatesTokenCount": 33,
-							"totalTokenCount": 288,
+							"candidatesTokenCount": 42,
+							"totalTokenCount": 213,
 							"trafficType": "ON_DEMAND",
 							"promptTokensDetails": [
 								{
@@ -254,14 +342,14 @@
 							"candidatesTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 33
+									"tokenCount": 42
 								}
 							],
-							"thoughtsTokenCount": 233
+							"thoughtsTokenCount": 149
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"createTime": "2026-11-29T16:42:20.309079Z",
-						"responseId": "7FUMa9fuEtrxsbwPh96W2Qc"
+						"createTime": "2026-12-23T17:35:12.846366Z",
+						"responseId": "UAYsa57UM5u9otQP152Q2AU"
 					}
 				]
 			}
@@ -280,11 +368,14 @@
 							"thinkingLevel": "LOW"
 						}
 					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
 					"contents": [
 						{
 							"parts": [
 								{
-									"text": "What is the title of the page at https://example.com/ ? Read the page."
+									"text": "Read the pages https://example.com/ and https://example.com/missing-page together. What is the title of each? Say \"none\" for a page that you cannot read."
 								}
 							],
 							"role": "user"
@@ -306,81 +397,311 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Plan to Retrieve the Website Title**\n\nMy immediate objective is to obtain the title of the webpage located at the URL `https://example.com/`. To accomplish this, I've identified the most suitable tool for the task: the `google:browse` function. I'll be using this tool by invoking it with the specific URL, presented as a list: `google:browse(urls=['https://example.com/'])`. Upon receiving the output from this function, my next step will be to meticulously parse the returned content. Specifically, I'll be looking for the `<title>` tag within the HTML, as this element conventionally holds the webpage's title.\n\n",
+										"text": "**My Thought Process for Title Extraction**\n\nMy primary objective is to retrieve the titles from two specific URLs: `https://example.com/` and `https://example.com/missing-page`. I understand that robust error handling is crucial here; if a page is inaccessible for any reason – be it a network error, a non-existent page, or any other form of failure – I must gracefully report \"none\" for its title.\n\nTo achieve this, I will first employ the `google_browse` tool. This is my chosen method for fetching the raw content from each of the specified URLs. It's a reliable way to get the HTML or other content associated with each web address.\n\nOnce I have the content for `https://example.com/`, I will proceed to analyze it. Given that this is a well-known example URL, I anticipate a straightforward retrieval and expect to be able to easily parse its HTML to extract the relevant title tag.\n\nFor `https://example.com/missing-page`, my expectation is that this URL is intentionally designed to be inaccessible or non-existent. Therefore, when `google_browse` attempts to access it, I anticipate an error response. My subsequent analysis step for this URL will involve detecting this error condition. If such an error is detected, as per my instructions, I will explicitly state \"none\" as the title for this particular page.\n\nThe overall strategy, therefore, is a two-step process: fetch content using `google_browse` for both URLs, and then apply targeted analysis to extract titles from successful fetches, or default to \"none\" for any failed fetches.\n\n",
 										"thought": true
 									},
 									{
-										"text": "**My Thought Process on the \"Example Domain\" Search Result**\n\nAh, excellent. The search result has presented me with precisely what I need. The very first piece of information, the title of the page, is clearly stated as \"Example Domain.\" This is sufficient for my purposes. I don't need to delve any further into the content of the page itself, nor do I need to analyze any other metadata. The task, as I understand it, was to identify the core subject or designation of the resource, and \"Example Domain\" unequivocally provides that. My objective has been met with this initial piece of data.\n\n",
+										"thoughtSignature": "CAIS5gUBjz1rXyHkx/BjQZ8N3mCX6jZO1oS326GABuemKRmSJPsV5ggQapJ52dSTE8H6ZruYlgVFS2dNjzLmbn5ARYibh6DVuzRFHKYKFCmfTly/m1rBXNtOgUn/iQxgPEhcbsZn3pmf0VoxJn9NtbljPpEsjTkNAFc2he1ZtAV5RAXpTza9bphxopeMzlg84v0P1cZK3UZfvst4BApHPMh0XGDKlfDniAeQ+mfBTxo3tqzTkCIxIxFIOsG/4k+k4eYhs89+l0LS2I5XKMewbNOejzrI2Un1sIYvCQrLhoy+96X2wCGLX1rVA7x7uNoUGtgGQKW3nq2ZHS0zy/WxRNvLkbOM7G8LYJ8KmxwTu/JE5T6tXxFsJ97F822B2Msqd4lHBCTr9dR1tMBhdDkIkKqnG79hFUgSo7x+XeZGBatMEFp5v6hmekjHFf0DBPRnuuLhwGJ4jI9HgUd/Jfs5AkCdy1F4IR2IUvHnt6njZpX7KZUJqTOo71zi8RDYnYCPiy8r4skwWqd28QNolzHOOvRaf83sNOP2NXosQ32vY3V9z+Ahy4RhaNAHdcBlk2qWv/KUKI6fdO1aUW8dZsssahCNM2I8Jr2iSqQ6GMazaB60bG1KiBkenCyCbf1H0cta1YUgMURjdnKkmDkN7P/+zZRJAqLOuZs89r0Y+yU8kOjd/tvHlZcfQg2HwTvef2QeWA54G8g0zyReZfmboJm3PqyY6FBkBR/2qHSbGH9FB7AH5XRfNVZVg1tOoH6NVQaB7m21CqKs5T+eItGM0U0U1WcIKORQXzTFIdeg7RXddISdguI2AOAjjp6egSLoP7EBdg+yvh5wD31FtXzJ1v4O2bspXcW2SDEL/QOFM6D2vBxZnoZHedo5T02G/xOgOj7ctF9la9HIx2ACENCjAkpkSLr0vY1y040wZwTfTgFRihwIjM5XNBzkJ2fKxQo7MotGFXi2cIPso6aQbaYb56u6L5s9yrhikJgXUOJ5",
+										"toolCall": {
+											"id": "call_6383279516031087711",
+											"toolType": "URL_CONTEXT",
+											"args": {
+												"urls": [
+													"https://example.com/missing-page",
+													"https://example.com/"
+												]
+											}
+										}
+									},
+									{
+										"thoughtSignature": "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",
+										"toolResponse": {
+											"id": "call_6383279516031087711",
+											"toolType": "URL_CONTEXT",
+											"response": {
+												"url_metadata": [
+													{
+														"url_retrieval_status": "URL_RETRIEVAL_STATUS_SUCCESS",
+														"retrieved_url": "https://example.com/"
+													},
+													{
+														"url_retrieval_status": "URL_RETRIEVAL_STATUS_ERROR",
+														"retrieved_url": "https://example.com/missing-page"
+													}
+												]
+											}
+										}
+									},
+									{
+										"text": "**My Thought Process:**\n\nOkay, I've just completed a couple of steps, and I need to consolidate my findings and articulate them clearly, as you, an expert in this domain, would expect.\n\nFirst, I accessed the provided URL, `https://example.com/`. The browse tool executed successfully, and crucially, it returned the title of that page as \"Example Domain.\" This is a straightforward, positive outcome, indicating that the resource was accessible and its primary identifier, the title, was correctly extracted.\n\nNext, I attempted to access `https://example.com/missing-page`. This operation, however, did not yield the expected content. Instead, the browse tool encountered an error, specifically reporting that it could not access the site. This is a critical piece of information. I recall from your instructions that if I cannot read a page – meaning I receive an error or some other indication of inaccessibility – I am to report \"none\" for that particular entry.\n\nTherefore, considering both the successful retrieval and the subsequent inaccessible page, my summary needs to reflect these distinct outcomes. I have successfully obtained information from the first URL, and for the second, due to the encountered error, I must state \"none\" as per the explicit directive.\n\n",
 										"thought": true
 									},
 									{
-										"text": "The title of the page at https://example.com/ is **Example Domain**.",
-										"thoughtSignature": "AY89a1/q6I3VVR1/8j27bmfLooMDstX79SiKHAaYkaZVuWt1qaIHs24gWjoi+qGVQ01tcd4w2lv+XoFLWIzJ//jEYbiCY8yVgukCB5wEXpzhxwv0pnzb99drb4alZX8mHzzg7OuphL+CyGZJv9OnsN+/r0XuQiyGJC7oj0TjjftU1ifmvDHQlDVOrJp2WMOCEg7l70myPWytZc/Kie3Ce6VTVUXUcYWPsfq1Gxlnlo1lHLj6GJQEz0QPsGzaOd4RJsRXkYNAYokPX2RL/q2t5/mW8YHoex73N441LrAomqJ1puSMG8l0PLSKlu/PR91xmg=="
+										"text": "The titles are:\n\n*   **https://example.com/**: Example Domain\n*   **https://example.com/missing-page**: none",
+										"thoughtSignature": "AY89a18CDMDSTNx18W5P5D2vcNbggRJrJCW3/PTNH2cpJ2P7pQu3h1/4sPQ589DdGLkmGIrwf0Bp7fJAL9o6xJIpJa2NUbOLB8oe82erWZvJD4/aPNY+yqfF7ewEdAqyyAhMikumJlY/KHdkga16oYyoBpxWPPX8eNAXY7LrMox4HsMzEXZDZo0Egrf5J/usVv7uQLAsZt6kyoX42S/iZ9yZTDj/oIKAmZPeMRUrD3KlY2XLSWzqY3rji80XzCILaevNkzcqlfsflIloC129UaqqPhWyeFxff32RzMnk4PNKf6htou18+HIIqOvfokPqv6VMcVQwn8i/ElxdMGC0WdAF0S4nVEO/VUmqh2YJysAi/PbN5wlnZADZ+6abV5286ia2Wr41z9wXUn05hSk7W9/gfWBplEk36tfTnzHwbFnYogGDRS17TtfaKh89Atpx9Go7FQgaDxtdJn3Zcri2KXGwNuKOgO0EeSSD0yK+jyWkzB/HhZtSVjVWJvCl9HM6zFmsDQojy8dnMqjMNsf+L/BRCjHZpK8E7Ck1zDaV66LaGCKZjhQVburn8LjfjJLyH1UZLAptIulhGp26e+a9tQul6GhY/FHbgSSQouK2lH2Igg=="
 									}
 								]
 							},
 							"finishReason": "STOP",
-							"groundingMetadata": {
-								"groundingChunks": [
-									{
-										"web": {
-											"uri": "https://example.com/",
-											"title": "Example Domain"
-										}
-									}
-								],
-								"groundingSupports": [
-									{
-										"segment": {
-											"endIndex": 67,
-											"text": "The title of the page at https://example.com/ is **Example Domain**"
-										},
-										"groundingChunkIndices": [
-											0
-										]
-									}
-								]
-							},
 							"urlContextMetadata": {
 								"urlMetadata": [
 									{
 										"retrievedUrl": "https://example.com/",
 										"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_SUCCESS"
+									},
+									{
+										"retrievedUrl": "https://example.com/missing-page",
+										"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_ERROR"
 									}
 								]
 							}
 						}
 					],
 					"usageMetadata": {
-						"promptTokenCount": 19,
-						"candidatesTokenCount": 22,
-						"totalTokenCount": 444,
+						"promptTokenCount": 40,
+						"candidatesTokenCount": 32,
+						"totalTokenCount": 687,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 19
+								"tokenCount": 40
 							}
 						],
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 22
+								"tokenCount": 32
 							}
 						],
 						"toolUsePromptTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 277
+								"tokenCount": 423
 							}
 						],
-						"toolUsePromptTokenCount": 277,
-						"thoughtsTokenCount": 126
+						"toolUsePromptTokenCount": 423,
+						"thoughtsTokenCount": 192
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-11-29T16:42:22.604795Z",
-					"responseId": "7lUMa_v0JIDBsbwP0rCMkQQ"
+					"createTime": "2026-12-23T17:35:14.762690Z",
+					"responseId": "UgYsa8LGLsbgsbwP8trS4A8"
 				}
+			}
+		},
+		{
+			"name": "URL context in a stream",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Read the pages https://example.com/ and https://example.com/missing-page together. What is the title of each? Say \"none\" for a page that you cannot read."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"urlContext": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"thoughtSignature": "CAIS+wUBjz1rX+mkkUHTzT4WjQjVktjjlRnY4Jgr5uEwAxkXslimofOIHtt2DET4T1Y+WzUTWPifcWxSzMI5+5cxiL/awz5kzkpvoamG9I//I5rSwqhO6NsU6om0vgijGTEXvbtr105bzdRhYhC8rtNM4atubPg6wSp59XWamg+18x4AOHCzCHFl8xVmMFDKDTKOJvpgH9ZkUmobHuSGypNj1pXSnH5mbVSYlYiHIIW4zYxitAigxOg7i9+z7cOflpFVAeyXEi5MJCmeD1NsxZNtHd9D9Vzr1lyC+U5nW2AmK1cu1v6LNzX1btS1HRMXNleztQweC1+5JyyMdx1NJemj6ncld7mUioQYoZbY0QNiFttoldMmWKA5DFUgTAn3695BGxafhX4ZYvjdumRY4HJMaESvz/X5qg+c3QPOLZIXz486veiounrDFs2LYH+YhXw09C+hn8vDoAoX0rYWobGiR79toA0Wl+754mZ+GUj+kECE9aEzLrxDUz33g7O51x/NCOM9wHFzmk2n/or0ly2PehNctqzvBREX21nmhjnHgS2HagIb71riG5Z2M3i7SJq0bNfhQ3ITdn2Ceta/ywqhhsKuodhZcpyb2Bg8s58t8dxWw70HLuxBDWExCiqLnRiPz6QFLqKkPGVt/2L96nERl1CsVHepJyn0k2uBYID6qcQIAiCkeV0m39Dlgs62MI+FG9L3ryxGuDKxQ27rYmPhyiEHU0s9JYF6XVMZ2R4zSb+9sZqhvgJknxdMCXzrQBXWzdNTqpYrYxumG+afq2yzPXT+csNFNl0iQf2SfyxBdRdpJM+0K0YmNNjd2BagUcf1tgqPtCmy0Tt7blJll4ZpytGJcwz3396xFqdDXSlVKBrGymvhYZghwVvr5hwkAbQlrbegW1JNu4jVgLhdsjPwN9PLWbw8cVPns66eRhuuCIIr52knHlUWz+V27X63juYAWBNDdPk/8cg3bIpgOh35ghXlQncfibD0ihN2K3hlLCDFB7juZ1HgVhabtyKr",
+											"toolCall": {
+												"id": "call_6982985718620213580",
+												"toolType": "URL_CONTEXT",
+												"args": {
+													"urls": [
+														"https://example.com/",
+														"https://example.com/missing-page"
+													]
+												}
+											}
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T17:35:18.851096Z",
+						"responseId": "VgYsa5j5M9mSotQPg5S6-Ac"
+					},
+					{
+						"candidates": [
+							{
+								"urlContextMetadata": {
+									"urlMetadata": [
+										{
+											"retrievedUrl": "https://example.com/missing-page",
+											"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_ERROR"
+										},
+										{
+											"retrievedUrl": "https://example.com/",
+											"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_SUCCESS"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T17:35:18.851096Z",
+						"responseId": "VgYsa5j5M9mSotQPg5S6-Ac"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"thoughtSignature": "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",
+											"toolResponse": {
+												"id": "call_6982985718620213580",
+												"toolType": "URL_CONTEXT",
+												"response": {
+													"url_metadata": [
+														{
+															"url_retrieval_status": "URL_RETRIEVAL_STATUS_ERROR",
+															"retrieved_url": "https://example.com/missing-page"
+														},
+														{
+															"retrieved_url": "https://example.com/",
+															"url_retrieval_status": "URL_RETRIEVAL_STATUS_SUCCESS"
+														}
+													]
+												}
+											}
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T17:35:18.851096Z",
+						"responseId": "VgYsa5j5M9mSotQPg5S6-Ac"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "The title of each page is as follows:\n\n*   **https://example.com/**: Example Domain\n*   **https"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T17:35:18.851096Z",
+						"responseId": "VgYsa5j5M9mSotQPg5S6-Ac"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "://example.com/missing-page**: none"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T17:35:18.851096Z",
+						"responseId": "VgYsa5j5M9mSotQPg5S6-Ac"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "AY89a18JDjMnB7KfHsrm4xzPoCMsUawjXCfWvImzOzFtNEVsHHEbh5DulorhDgTUqhtHHXjITfMoAm2xvZbFT6dBuK784kzLs5EGUKpjF+S9rpbQ9wfAL4OeJZMbkdcE1a/HxWkrj8S+9mZqibDMWV6Xzb6KzBKgLst+7q/x62N5/0hv7h9AISD3JwHxjusmngCN27sT9Pg/puYP9ExOeGfMSLhH6U63BjS2mQcI+Cc1EJH0uH5zY2sbKojOJAJi5Wwr5iGXmXDyPrZy3MSEhzVCh61gWqa4fKy/kmXOe8x6S0Gs8bL2L6t1Grc6/wuF9ZuPKvYO84KcPArYCGkIvPznHjja3EP5pqVMtjeHeN3CYtUwlLp+6eQpby9meNIpAWQHAkxqf/MJf/58x7lIsMVK9NwgBs/IGf7r5aduEAt9OcS5Advvmh12U2xiRvSXrEnYMxsVcADruyz8+fHEexzCejhR4Lc7qsIb6P92SBHvmo4pl32hio4nloYW1Xt/ggti7DA8kJifQP1TcZWj6w+Ggb30hMJsFQ6B1O5rtJnaVANeDnx0Wq70gLGdUGO71SNK1YVbIjcNONQJdm+0QsC70F0b2JVKfoEdaAFc5tJf1FmCR6bbKZb8qeAQR4xT1M1YdqqjS0wKDdP6RUckR4BIb/CL92tdxTVm0Rlkw2NnjaZo/gtRajcn7z3HDIqoBZo1CCpFYDNdB8Ua2vWfHoRoIrsOk81tlDn9MOfOeR/kmne5VmyYVdubI6OR4FBuy8W9WvTFHiR/sgphDNVAu2ZfYM1HPqm4lbNA5nLtsnKIkZuy/uae/2A8SGjbUrf64emNqbidLzWA9HPQkCwS3UphIkbp6lWM+5VcmLj4EmrMyBWxFLjGCAXk0iCSBrfjmEsOSGqAFcahF/4MjJsAYXrusuBHQA86+pz3fFeZRvvPSWncoHYuNpW+lWdag5xwCBuGThalMet6K6qrrJpSQYr6bXR0ynPbPSQvqDFQ3Zc6laMHWe2QyCm6WcFVmu9sQU901SvXBt5wBjQRTjWXuql55Q+9+5YXl1wwPaFODCrPYauptD3KPbSQQpsFL1MJyIZMvlYc4FEHNay7B2VPmxMdcaQt9IPNAsgxjUjGFf9wjPoiF1FQHFjuPZp1AFm07WF6yv4evUnppO7IJ2fQqcjkNBSIGae9WBM2qdNKI/FZDxWLj8nonZFXQCcDH20mm18kByrypAj46UlVICWeCHkMIb43NM7GUUZnkDDQgaoemkrI/PT6KYj15X7XZLynBcujPJYTkZI7cyTjdKyYOBDbRGYKjvha2iylgSRkcii9HVw4CcdBmxiR0RmARfXz"
+										}
+									]
+								},
+								"finishReason": "STOP"
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 40,
+							"candidatesTokenCount": 37,
+							"totalTokenCount": 800,
+							"trafficType": "ON_DEMAND",
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 40
+								}
+							],
+							"candidatesTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 37
+								}
+							],
+							"toolUsePromptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 422
+								}
+							],
+							"toolUsePromptTokenCount": 422,
+							"thoughtsTokenCount": 301
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T17:35:18.851096Z",
+						"responseId": "VgYsa5j5M9mSotQPg5S6-Ac"
+					}
+				]
 			}
 		},
 		{
@@ -396,6 +717,9 @@
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
 						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
 					},
 					"contents": [
 						{
@@ -423,26 +747,31 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Computational Journey to Summing the First 50 Primes**\n\nAlright, so the task at hand is quite specific: I need to find the sum of the first 50 prime numbers. This isn't just a theoretical exercise; the prompt explicitly requires me to run code to achieve this. Once the computation is complete, I then need to present the final result.\n\nTo tackle this, my mind immediately went to how I'd generate prime numbers. The most straightforward approach that comes to mind is an iterative process. I'll start by checking integers sequentially, beginning with 2, then 3, 4, and so on. For each integer, I'll need a method to determine if it's actually a prime number. This means I'll be looking for a primality test.\n\n",
+										"text": "**My Computational Journey to Summing the First 50 Primes**\n\nAlright, so the task before me is quite specific: I need to calculate the sum of the initial 50 prime numbers. This isn't a simple arithmetic series, so I know I'm going to need a programmatic approach to ensure accuracy and efficiency. My immediate thought is that I'll need a robust method to identify prime numbers, and then a mechanism to iterate through them until I've identified and collected exactly 50. Finally, a straightforward summation operation will give me the answer.\n\nFirst, the cornerstone of this problem is prime number generation. I'll employ a standard primality test. For any given number, I'll check its divisibility by all integers from 2 up to the square root of that number. If it's not divisible by any of these, it's prime. This is a computationally efficient enough approach for the scale of numbers I'll be dealing with in the first 50 primes.\n\nWith a primality test in hand, my next step is to systematically find these primes. I'll start at 2, the first prime, and then iterate through subsequent integers (3, 4, 5, and so on). For each integer, I'll apply my primality test. If the number passes the test, I'll add it to a list or a running count of primes found. I'll continue this process, incrementing my counter for each prime identified, until that counter reaches 50.\n\nOnce I have my collection of the first 50 prime numbers, the final stage is simple addition. I'll iterate through the collected list of primes and accumulate their values into a single sum. The result of this summation will be the final answer I'm looking for. I'll be using Python for this endeavor, as its clear syntax and built-in mathematical capabilities make it well-suited for this kind of task.\n\nMy prediction is that this process will yield a precise and reliable sum, free from the potential for human error in manual calculation. The code will be structured to be readable and maintainable, reflecting a systematic and logical progression from problem definition to solution.\n\n",
 										"thought": true
 									},
 									{
 										"executableCode": {
 											"language": "PYTHON",
-											"code": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nnum = 2\nwhile len(primes) < 50:\n    if is_prime(num):\n        primes.append(num)\n    num += 1\n\nsum_primes = sum(primes)\nprint(f\"The first 50 prime numbers are: {primes}\")\nprint(f\"The sum of the first 50 prime numbers is: {sum_primes}\")",
-											"id": "call_3559738711889504238"
+											"code": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nnum = 2\nwhile len(primes) < 50:\n    if is_prime(num):\n        primes.append(num)\n    num += 1\n\nsum_primes = sum(primes)\nprint(f\"Primes: {primes}\")\nprint(f\"Sum: {sum_primes}\")",
+											"id": "call_18174645617792345904"
 										},
-										"thoughtSignature": "AY89a1+97OpQZjP5RPS1RLswRVUsgB0+Ny2eDZRpnwQh91ak/5uxGJzrA5Nt7Pm5z1mM1ieP6c7X/AwVZTS3tyLJVkYHoJol9fH7weqjsdVtlQ3kTW00PwhnbvxI7NgQh/ZpvHhxNY4rKbsT6CslNPV2a4RZzzm2uT7KNAPyix6pYm7sLz3MMv7LO8cp4NynqQgfb2Z69thygc602bTcelfo9kPqnJyxcLcbh551osYP6IOZ+KBRor1quKLyAfaqYF4REaODFHkpsAPBiuJXRS42OE+omCVJxlQhYwVcZBUNYNvysQV/DfLcD7/2KHk4NO2QdsFE/FN83k7mmok/O9AvdYditYE0nZJnn/jkcPOFgnVMSkENaD2DvzE2NlywBuWVmNw3xP4vVBNARJhhBh9rQfABPkBlC4YHD8kCfR53NEyKa8zeQRd1dYnR4doOhKSU1UXilgJw8e0NcwOHf79fLXvT+jT5AchS1dyjZ0kst3G3QAUBu+U87yNuogt1Ek6Hg4GttZHBuhdfKfJVT3CE/v1ke6m82arf4ddn4xwxSaaN3DUzehMIC+QtIPEqL+hIDZmOTzwX1RBo/gY3v+fbL22B7QjnN/GGbVECwFwPWWIXCiLNjhk+rIzzUV+JOIksX2k3dBufR77+afqSxlGkHBJdtAT8pLV8hyso6/+ENpjgxFLeBtA2ABWePglzqqVlJUBxWYdiEdw2YA=="
+										"thoughtSignature": "AY89a1/cwXEkvHOgLbq8o4/3k3NeTLujAHs/QBEqmOtXzEZ8n6NSb4om/KPUghDOHaIbUrrPYA0F0YZJZzgQn2DnhUnNEQWoDKfiUEGc33oJixIiqxzlpacdkVcKHX/xTLZMMC9sF8enLMsY4Dm5CR+Rk4xgy40uUhXBRIpcVuag5MqWjfVTPCeWmmBap2zIbg5WdCqmWhXyFieMfoIWn4FR75GzX/fBsGzVdMfiXQK1XFr6t5cQRUM0Kjsf/Hh4taB0VaGay28FhWz9jQV2c3RaI6SvmZFx4TECE1xGetuig9kmFhauoYnF6F6hdW7m608pGyGtMMIb5eX6VbEm4AwcOlJNRrZCpn/o6cBeuHZwYBUZSf/3uGeYennCuXRxTDxhnszAAEQXaPU+hatcfCEGbwtHH27jhhtT0iggLOFiLlzyTTZJjp7pWwJ9jBPB6MO0GQrmXr4FLuodHb4brgbpbN191BOkjkFyUbNOJUxRplp/Anaf1kT5CXBc7STrGHOzT23WI+lsVqgdOBW1u2eXA4cew3e9Q/X7QUoWjOGuw0GEk3RebwlLpmzBBg02BsXO0LSltxXMBThEg5cJZF9KtLGDxCBbJ5Y4tQn8LZE6/FyH+geLnbztcTbjRFClqAgeNO9bsvz6BCUg3f4XzGuMRKY8fypjYK5LxhR9feDPGsHWLlBPz5RxxLdF5VsG+IRVCCsuW6jXO74="
 									},
 									{
 										"codeExecutionResult": {
 											"outcome": "OUTCOME_OK",
-											"output": "The first 50 prime numbers are: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nThe sum of the first 50 prime numbers is: 5117\n",
-											"id": "call_3559738711889504238"
+											"output": "Primes: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nSum: 5117\n",
+											"id": "call_18174645617792345904"
 										}
 									},
 									{
-										"text": "The sum of the first 50 prime numbers is **5,117**."
+										"text": "**My Code Execution and Prime Number Calculation**\n\nMy program ran without a hitch! I've successfully identified the first 50 prime numbers. My calculation shows their sum to be 5117. With this result in hand, I'm now ready to present the answer.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The sum of the first 50 prime numbers is **5,117**.",
+										"thoughtSignature": "AY89a1+QC4nmN+rcedfHhOBLBCMEOFARbpcnCpRDFlylctlMVoEYJPDjDtR8gmJUq2NE8N+BPsrB8Lm4piyNstyqbENpjjqyOOdtVDC9uucBTeButQvQAK0ah0sT6f4401kSQ1TPY80Np7NTMJEeGLrRu+LEmgznsGtfnvng0XUph+1TNJuAQSGGMx+v/Y+wmuBr1uXfxNG07jvdzFQoLUURT02iC3fMdbPGzNAj+/o1Bdebb1PACeL3vaaW99aWYmNo56P01Fs4+oFlBTongQckVbSOykV8czpXAxMt/s52aiLG/tlc7ox/FvYgei2d0kBxxvvc7ligFTta+rT68j49JqYJTtaUOOX0pu68dPtf2+ajV39Bniu9uNfUm3Es"
 									}
 								]
 							},
@@ -451,8 +780,8 @@
 					],
 					"usageMetadata": {
 						"promptTokenCount": 19,
-						"candidatesTokenCount": 446,
-						"totalTokenCount": 1006,
+						"candidatesTokenCount": 414,
+						"totalTokenCount": 971,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
@@ -463,21 +792,21 @@
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 446
+								"tokenCount": 414
 							}
 						],
 						"toolUsePromptTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 429
+								"tokenCount": 397
 							}
 						],
-						"toolUsePromptTokenCount": 429,
-						"thoughtsTokenCount": 112
+						"toolUsePromptTokenCount": 397,
+						"thoughtsTokenCount": 141
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-11-29T16:42:25.381692Z",
-					"responseId": "8VUMa_ylF5-aotQPyOvFmAM"
+					"createTime": "2026-12-23T17:35:20.967561Z",
+					"responseId": "WAYsa4mHO4bkl7oPz4Oi8Qs"
 				}
 			}
 		}

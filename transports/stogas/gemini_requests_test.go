@@ -851,6 +851,9 @@ func TestGeminiGetsTheChoiceOfFunctions(t *testing.T) {
 	const (
 		chat      = `"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"open"}},{"type":"function","function":{"name":"close"}}]`
 		responses = `"input":"hi","tools":[{"type":"function","name":"open","strict":false},{"type":"function","name":"close","strict":false}]`
+		// One strict function holds the calls of all to their schemas.
+		strict = `"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"open"}},` +
+			`{"type":"function","function":{"name":"close","strict":true,"parameters":{"type":"object","properties":{},"additionalProperties":false}}}]`
 	)
 	for _, test := range []struct {
 		client, functions, config string
@@ -862,6 +865,9 @@ func TestGeminiGetsTheChoiceOfFunctions(t *testing.T) {
 		{chat + `,"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{"name":"close"}}]}}`, "close", `{"mode":"AUTO"}`},
 		{chat + `,"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"required","tools":[{"type":"function","function":{"name":"close"}},{"type":"function","function":{"name":"open"}}]}}`,
 			"open close", `{"mode":"ANY"}`},
+		{strict, "open close", `{"mode":"VALIDATED"}`},
+		{strict + `,"tool_choice":"auto"`, "open close", `{"mode":"VALIDATED"}`},
+		{strict + `,"tool_choice":"required"`, "open close", `{"mode":"ANY"}`},
 		{responses, "open close", ``},
 		{responses + `,"tool_choice":"auto"`, "open close", `{"mode":"AUTO"}`},
 		{responses + `,"tool_choice":"required"`, "open close", `{"mode":"ANY"}`},
@@ -907,6 +913,13 @@ func TestGeminiGetsSamplingFieldsThatItReads(t *testing.T) {
 		delete(generation, "thinkingConfig")
 		if got, _ := json.Marshal(generation); !sameJSON(t, got, []byte(want)) {
 			t.Errorf("%s gets %s, want %s", model, got, want)
+		}
+	}
+	// Google's seed has 32 bits, so a longer one goes as its lower half.
+	for seed, want := range map[string]string{"7": "7", "-5": "-5", "2147483647": "2147483647", "2147483648": "-2147483648", "123456789012": "-1097262572"} {
+		sent := googleBody(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],"seed":`+seed+`}`)
+		if got := gjson.GetBytes(sent, "generationConfig.seed").Raw; got != want {
+			t.Errorf("the seed %s goes as %s, want %s", seed, got, want)
 		}
 	}
 }

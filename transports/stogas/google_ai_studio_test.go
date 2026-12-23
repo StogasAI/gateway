@@ -348,25 +348,28 @@ func TestGeminiGetsASchemaAsTheClientWroteIt(t *testing.T) {
 	}
 }
 
-// TestGeminiIsBilledEachSearchThatItLists counts the queries that the grounding of a reply lists, each once,
-// for Gemini Helium too, whose name does not show that Google bills it by the query. A stream lists them
-// on its last event, or some of them earlier.
-func TestGeminiIsBilledEachSearchThatItLists(t *testing.T) {
+// TestGeminiIsBilledEachSearchThatItRuns counts the queries of the search calls of a reply, each once, for
+// Gemini Helium too, whose name does not show that Google bills it by the query. A query that only the
+// grounding lists ran in an earlier step, which paid for it.
+func TestGeminiIsBilledEachSearchThatItRuns(t *testing.T) {
 	catalogtest.UseFallback(t)
-	listed := func(queries string) string { return `,"groundingMetadata":{"webSearchQueries":[` + queries + `]}` }
-	event := func(model, text, finish, rest string) string {
-		return `{"candidates":[{"content":{"role":"model","parts":[{"text":"` + text + `"}]}` + finish + rest + `}],` + geminiUsage + `,"modelVersion":"` + model + `","responseId":"r1"}`
+	search := func(queries string) string {
+		return `{"toolCall":{"toolType":"GOOGLE_SEARCH_WEB","args":{"queries":[` + queries + `]},"id":"s"},"thoughtSignature":"c2ln"},`
 	}
-	const stop = `,"finishReason":"STOP"`
+	const text, stop = `{"text":"Hi."}`, `,"finishReason":"STOP","groundingMetadata":{"webSearchQueries":["a","z"]}`
 	for _, model := range []string{"gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash"} {
+		event := func(parts, rest string) string {
+			return `{"candidates":[{"content":{"role":"model","parts":[` + parts + `]}` + rest + `}],` + geminiUsage + `,"modelVersion":"` + model + `","responseId":"r1"}`
+		}
 		for name, test := range map[string]struct {
 			events []string
 			billed string
 		}{
-			"three queries": {[]string{event(model, "Hi.", stop, listed(`"a","b"," a ","","c"`))}, "3"},
-			"none":          {[]string{event(model, "Hi.", stop, listed(``))}, ""},
-			"no grounding":  {[]string{event(model, "Hi.", stop, "")}, ""},
-			"in two events": {[]string{event(model, "Hi", "", listed(`"a"`)), event(model, ".", stop, listed(`"a","b"`))}, "2"},
+			"three queries":         {[]string{event(search(`"a","b"," a ","","c"`)+text, stop)}, "3"},
+			"two calls":             {[]string{event(search(`"a"`)+search(`"a","b"`)+text, stop)}, "2"},
+			"two calls in events":   {[]string{event(search(`"a"`)+text, ""), event(search(`"a","b"`)+text, stop)}, "2"},
+			"a call without any":    {[]string{event(search("")+text, stop)}, ""},
+			"only in the grounding": {[]string{event(text, stop)}, ""},
 		} {
 			for _, stream := range []string{"", `,"stream":true`} {
 				if stream == "" && len(test.events) > 1 {

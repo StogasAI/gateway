@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/bytedance/sonic"
 	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
@@ -30,8 +31,7 @@ func (a GeminiAdapter) ValidateRequest(state *State) error {
 	if err := a.OpenAIAdapter.ValidateRequest(state); err != nil {
 		return err
 	}
-	wire := wireState(state).Resolution
-	raw := wire.RawBody()
+	raw := wireState(state).Resolution.RawBody()
 	// Every Gemini model refuses log probabilities
 	// (capture google-cloud/generate-content-request-fields).
 	var logprobs bool
@@ -39,49 +39,32 @@ func (a GeminiAdapter) ValidateRequest(state *State) error {
 	_ = sonic.Unmarshal(raw["logprobs"], &logprobs)
 	_ = sonic.Unmarshal(raw["top_logprobs"], &topLogprobs)
 	if logprobs || topLogprobs > 0 {
-		return invalidRequest("logprobs is not supported for Gemini")
+		return invalidRequest(logProbsField(state.Resolution.RawBody()) + " is not supported for Gemini")
 	}
-	// Google lists the searches of both tools in one field and names no tool for them
-	// (capture google-cloud/generate-content-grounding-tools), so no reply says what each cost.
+	// Google calls a search of either by one name (capture google-cloud/generate-content-tool-combination),
+	// so no reply says what each cost.
 	if hosted := state.Resolution.HostedTools(); slices.Contains(hosted, catalog.HostedToolWebSearch) &&
 		slices.Contains(hosted, catalog.HostedToolEnterpriseWebSearch) {
 		return invalidRequest("Use web_search or enterprise_web_search, not both, for Gemini")
 	}
-	// Gemini declares functions only, and core leaves any other tool out.
-	for _, tool := range wire.RawTools() {
-		if rawString(tool["type"]) != string(schemas.ChatToolTypeFunction) {
-			return invalidRequest("Only function tools are supported for Gemini")
-		}
-	}
 	return nil
 }
 
+// ValidateRawResponsesToolType checks the options of a hosted tool. The translation to Chat Completions has
+// refused every other tool than a function by now, but for Claude's code execution, which it reads as the
+// code interpreter that it is not.
 func (GeminiAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
-	toolType := catalog.CanonicalResponsesToolType(rawString(tool["type"]))
-	switch toolType {
-	case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeNamespace:
-		// Anthropic's client tools read as functions, which only Claude takes.
-		if _, anthropicTool := catalog.AnthropicClientToolName(rawString(tool["type"])); !anthropicTool {
-			return nil
-		}
-	}
 	if err := hostedToolOffered(state, tool); err != nil {
 		return err
 	}
 	if hosted, ok := catalog.HostedToolOf(tool); ok {
-		if _, runs := catalog.GeminiBuiltInTool(hosted); runs {
-			return validateGeminiBuiltInTool(hosted, tool)
-		}
+		return validateGeminiBuiltInTool(hosted, tool)
 	}
-	supported := "function and namespace tools"
-	if state != nil && state.Resolution != nil {
-		for _, hosted := range catalog.HostedTools {
-			if _, offered := state.Resolution.Deployment.HostedTools[hosted]; offered {
-				supported += ", " + string(hosted)
-			}
-		}
+	toolType := rawString(tool["type"])
+	if catalog.CanonicalResponsesToolType(toolType) == schemas.ResponsesToolTypeCodeInterpreter {
+		return invalidRequest(toolType + " is not supported for Gemini, which runs code with code_interpreter")
 	}
-	return invalidRequest("The tools that Gemini supports here are " + supported)
+	return nil
 }
 
 // validateGeminiBuiltInTool refuses the options of a hosted tool, because Google Search, URL
@@ -195,11 +178,9 @@ func geminiBuiltInTools(state *State) []string {
 	return names
 }
 
-// geminiSearchMeter is the meter of the searches that a reply lists. Google lists the searches of
-// Google Search and of Web Grounding for Enterprise in one field, so a request takes one of the
-// two (ValidateRequest), and that one bills them.
+// geminiSearchMeter is the meter of a request's web searches.
 func geminiSearchMeter(state *State) string {
-	if slices.Contains(state.Resolution.ReachedHostedTools(), catalog.HostedToolEnterpriseWebSearch) {
+	if geminiWebSearchTool(state) == catalog.HostedToolEnterpriseWebSearch {
 		return catalog.MeterGoogleEnterpriseWebSearchCalls
 	}
 	return catalog.MeterGoogleSearchCalls
@@ -266,15 +247,11 @@ func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 	if state == nil {
 		return nil
 	}
-	var meters []billing.MeterEstimate
-	if searches := actualWebSearchCalls(state); searches > 0 {
-		meters = billing.AppendCallMeterCost(nil, effectivePricingForState(state), geminiSearchMeter(state), searches, false)
-	}
-	if queries := len(state.gemini.places); queries > 0 {
-		meters = billing.AppendCallMeterCost(meters, effectivePricingForState(state), catalog.MeterGoogleMapsCalls, queries, false)
-	}
+	pricing := effectivePricingForState(state)
+	meters := billing.AppendCallMeterCost(nil, pricing, geminiSearchMeter(state), actualWebSearchCalls(state), false)
+	meters = billing.AppendCallMeterCost(meters, pricing, catalog.MeterGoogleMapsCalls, len(state.gemini.calls.places), false)
 	if geminiGroundsWithDataStore(state) && hasMeasuredUsage(state.Signals) {
-		meters = billing.AppendCallMeterCost(meters, effectivePricingForState(state), catalog.MeterGoogleVertexAISearchCalls, 1, false)
+		meters = billing.AppendCallMeterCost(meters, pricing, catalog.MeterGoogleVertexAISearchCalls, 1, false)
 	}
 	billed := state.Signals
 	if state.Resolution != nil && state.Resolution.Provider == catalog.ProviderGoogleAIStudio {
@@ -291,40 +268,38 @@ func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 // IngestResponse and IngestChunk give a reply the form in which a client sends Gemini's reasoning
 // back (geminiReasoning), each tool call its name, ID and arguments (geminiCalls), and
 // a reply that Gemini cut at its output segment the reason length. They also read what core leaves out of
-// a reply (geminiReply).
+// a reply or changes in it (geminiReply).
 func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
 	if state != nil && resp != nil && resp.ChatResponse != nil {
-		if err := state.gemini.read(&resp.ChatResponse.ExtraFields); err != nil {
+		if err := state.gemini.read(state, &resp.ChatResponse.ExtraFields, time.Time{}); err != nil {
 			return err
 		}
 		for index := range resp.ChatResponse.Choices {
 			choice := &resp.ChatResponse.Choices[index]
 			choice.FinishReason = geminiFinishReason(choice.FinishReason)
 			if reply := choice.ChatNonStreamResponseChoice; reply != nil && reply.Message != nil {
-				assistant := reply.Message.ChatAssistantMessage
-				if content := reply.Message.Content; assistant == nil && content != nil && content.ContentStr == nil && content.ContentBlocks == nil {
-					// Core gives no content to a reply that Google blocked, where OpenAI and a stream give an
-					// empty text, nor to one without a candidate, which it ends as a finished reply although
-					// nothing says why it ended.
-					content.ContentStr = schemas.Ptr("")
-					if choice.FinishReason != nil && *choice.FinishReason == string(schemas.BifrostFinishReasonStop) {
-						choice.FinishReason = nil
-					}
-				}
-				reply.Message.Content = state.gemini.content(reply.Message.Content)
-				annotations := state.gemini.annotations(state, choice)
-				if assistant == nil && len(annotations) > 0 {
-					assistant = &schemas.ChatAssistantMessage{}
-					reply.Message.ChatAssistantMessage = assistant
-				}
+				message := reply.Message
+				assistant := message.ChatAssistantMessage
 				if assistant == nil {
-					continue
+					assistant = &schemas.ChatAssistantMessage{}
+					message.ChatAssistantMessage = assistant
+				}
+				if content := message.Content; content != nil && content.ContentStr == nil && len(content.ContentBlocks)+len(assistant.ToolCalls) == 0 &&
+					choice.FinishReason != nil && *choice.FinishReason == string(schemas.BifrostFinishReasonStop) {
+					// Core ends a reply without a candidate as a finished one, although nothing says why it ended.
+					choice.FinishReason = nil
+				}
+				// As in OpenAI's replies, only calls stand without content.
+				message.Content = &schemas.ChatMessageContent{}
+				if text := state.gemini.text; text != "" || len(assistant.ToolCalls) == 0 {
+					message.Content.ContentStr = &text
 				}
 				details, err := state.gemini.ownToolDetails(assistant.ReasoningDetails, len(assistant.ToolCalls) > 0, true)
 				if err != nil {
 					return err
 				}
-				assistant.Annotations = annotations
+				assistant.Annotations = state.gemini.annotations(state)
+				state.gemini.nameSources(state)
 				assistant.Reasoning, assistant.ReasoningDetails = geminiReasoning(state.Resolution, details, true)
 				geminiCalls(assistant.ToolCalls)
 			}
@@ -336,17 +311,24 @@ func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostRespons
 
 func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
 	if state != nil && chunk != nil && chunk.BifrostChatResponse != nil {
-		if err := state.gemini.read(&chunk.BifrostChatResponse.ExtraFields); err != nil {
+		whole := chunk.BifrostChatResponse.ExtraFields.RawResponse != nil
+		if err := state.gemini.read(state, &chunk.BifrostChatResponse.ExtraFields, time.Now()); err != nil {
 			return err
 		}
 		for index := range chunk.BifrostChatResponse.Choices {
 			choice := &chunk.BifrostChatResponse.Choices[index]
 			choice.FinishReason = geminiFinishReason(choice.FinishReason)
 			if stream := choice.ChatStreamResponseChoice; stream != nil && stream.Delta != nil {
-				if state.gemini.ran != nil {
-					stream.Delta.Content = state.gemini.ran
+				state.gemini.join(stream.Delta, whole || choice.FinishReason != nil)
+				if choice.FinishReason != nil {
+					state.gemini.calls.close()
+					state.gemini.nameSources(state)
 				}
-				stream.Delta.Annotations = state.gemini.annotations(state, choice)
+				stream.Delta.Content, stream.Delta.Audio = nil, nil
+				if text := state.gemini.text; text != "" {
+					stream.Delta.Content = &text
+				}
+				stream.Delta.Annotations = state.gemini.annotations(state)
 				details, err := state.gemini.ownToolDetails(stream.Delta.ReasoningDetails, len(stream.Delta.ToolCalls) > 0, choice.FinishReason != nil)
 				if err != nil {
 					return err
@@ -387,8 +369,8 @@ func (indexes *geminiDetailIndexes) number(details []schemas.ChatReasoningDetail
 			indexes.thought = schemas.Ptr(take())
 		}
 		detail.Index = *indexes.thought
-		if last := len(numbered) - 1; last >= 0 && numbered[last].Index == detail.Index {
-			numbered[last].Summary = schemas.Ptr(*numbered[last].Summary + *detail.Summary)
+		if at := slices.IndexFunc(numbered, func(other schemas.ChatReasoningDetails) bool { return other.Index == detail.Index }); at >= 0 {
+			numbered[at].Summary = schemas.Ptr(*numbered[at].Summary + *detail.Summary)
 			continue
 		}
 		numbered = append(numbered, detail)
@@ -494,7 +476,12 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 	state, _ := StateFrom(ctx)
 	ownTools := geminiBuiltInTools(state)
 	keepRawReply(ctx)
-	if geminiAsksForCalls(state) {
+	// Google names the calls of Gemini's own tools only to a request that asks. They say what ran and with
+	// which queries, which Google bills. Each comes with a signature that holds what the tool found, which the
+	// step after a function's result sends back. Without it, Gemini searches again or answers from memory, and
+	// Google AI Studio refuses the two kinds of tool together (capture
+	// google-cloud/generate-content-tool-combination).
+	if len(ownTools) > 0 {
 		params.IncludeServerSideToolInvocations = schemas.Ptr(true)
 	}
 	// Gemini's seed has 32 bits and OpenAI's 64, of which the lower ones still give equal requests an

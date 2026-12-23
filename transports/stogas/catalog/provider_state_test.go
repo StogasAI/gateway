@@ -149,49 +149,10 @@ func TestRoutingRefusesProviderStateWhereNoDeploymentKeepsIt(t *testing.T) {
 	}
 }
 
-// Gemini runs code in a sandbox that lasts for the request, so code execution that brings nothing
-// of the account keeps and reads nothing there: Stogas's credentials serve it and a policy that
-// refuses stored content allows it.
-func TestGeminiCodeExecutionKeepsNothing(t *testing.T) {
-	var whole map[string]any
-	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
-		t.Fatal(err)
-	}
-	deployment := whole["graph"].(map[string]any)["deployments"].(map[string]any)["google-cloud-gemini-3.8-flash"].(map[string]any)
-	route := deployment["routes"].(map[string]any)["google-cloud-agent-platform-generate-content"].(map[string]any)
-	route["hostedTools"] = map[string]any{"code_interpreter": map[string]any{"dataHandling": map[string]any{}}}
-	changed, err := json.Marshal(whole)
-	if err != nil {
-		t.Fatal(err)
-	}
-	snap, err := snapshotFromCatalogBytes(changed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Stogas serves the deployment with its own account too, so its credentials reach it.
-	snap.graph.Deployments["google-cloud-gemini-3.8-flash"].StogasManaged = true
-	restoreActiveCatalog(t)
-	active.Store(snap)
-	for _, text := range []string{`{}`, `{"routing":{"filter":"!request.store"}}`} {
-		resolved, err := ResolveRequest(RequestInput{
-			Body:   []byte(`{"model":"gemini-3.8-flash","input":"Compute 2^100","tools":[{"type":"code_interpreter","container":{"type":"auto"}}]}`),
-			Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, text),
-			AvailableCredentials: map[string][]int{string(ProviderGoogleCloud): {0}},
-			CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialManaged },
-		})
-		if err != nil {
-			t.Fatalf("%s: %v", text, err)
-		}
-		if state := resolved.ProviderState(); len(state.Fields) > 0 || state.Keeps {
-			t.Fatalf("%s: provider state %+v", text, state)
-		}
-	}
-}
-
-// Agent Search reads documents in the customer's own Google Cloud project, which the gateway never
-// sees. Only Gemini searches them, only through a customer's credential and only where one
-// credential can serve the request, and a policy that checks every input refuses them.
-func TestGeminiSearchesDataStoresOnlyThroughCustomerAccounts(t *testing.T) {
+// loadGeminiToolsCatalog loads the test catalog with Gemini 3.8 Flash on a route that runs code and searches
+// data stores.
+func loadGeminiToolsCatalog(t *testing.T) {
+	t.Helper()
 	var whole map[string]any
 	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
 		t.Fatal(err)
@@ -217,6 +178,34 @@ func TestGeminiSearchesDataStoresOnlyThroughCustomerAccounts(t *testing.T) {
 	snap.graph.Deployments["google-cloud-gemini-3.8-flash"].StogasManaged = true
 	restoreActiveCatalog(t)
 	active.Store(snap)
+}
+
+// Gemini runs code in a sandbox that lasts for the request, so code execution that brings nothing
+// of the account keeps and reads nothing there: Stogas's credentials serve it and a policy that
+// refuses stored content allows it.
+func TestGeminiCodeExecutionKeepsNothing(t *testing.T) {
+	loadGeminiToolsCatalog(t)
+	for _, text := range []string{`{}`, `{"routing":{"filter":"!request.store"}}`} {
+		resolved, err := ResolveRequest(RequestInput{
+			Body:   []byte(`{"model":"gemini-3.8-flash","input":"Compute 2^100","tools":[{"type":"code_interpreter","container":{"type":"auto"}}]}`),
+			Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, text),
+			AvailableCredentials: map[string][]int{string(ProviderGoogleCloud): {0}},
+			CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialManaged },
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
+		if state := resolved.ProviderState(); len(state.Fields) > 0 || state.Keeps {
+			t.Fatalf("%s: provider state %+v", text, state)
+		}
+	}
+}
+
+// Agent Search reads documents in the customer's own Google Cloud project, which the gateway never
+// sees. Only Gemini searches them, only through a customer's credential and only where one
+// credential can serve the request, and a policy that checks every input refuses them.
+func TestGeminiSearchesDataStoresOnlyThroughCustomerAccounts(t *testing.T) {
+	loadGeminiToolsCatalog(t)
 	const (
 		store  = `{"type":"vertex_ai_search","datastore":"projects/p/locations/global/collections/default_collection/dataStores/a"}`
 		app    = `{"type":"vertex_ai_search","engine":"projects/p/locations/global/collections/default_collection/engines/b"}`
@@ -288,6 +277,62 @@ func TestGeminiSearchesDataStoresOnlyThroughCustomerAccounts(t *testing.T) {
 			// Google bills no tokens for what it retrieved, so the hold covers only the input.
 			if resolved.InputTokenLimit() == resolved.Deployment.MaxInputTokens {
 				t.Fatalf("the hold covers the whole input limit %d", resolved.InputTokenLimit())
+			}
+		})
+	}
+}
+
+// A conversation that ran code in OpenAI's container can go on with Gemini, which gets the run as text and
+// reads nothing in the account for it: any of its credentials serves the request, a policy that refuses
+// stored content allows it, and one that checks input reads the code. The container binds only OpenAI's
+// deployments to one account.
+func TestGeminiGoesOnFromARunInAContainer(t *testing.T) {
+	loadGeminiToolsCatalog(t)
+	const either = `{"routing":{"models":{"allow":["gemini-3.8-flash","gpt-5.6-sol"]},"sort":[{"by":"deployment.id"}]}}`
+	for _, tc := range []struct {
+		name, model, tools, code, policy string
+		google, openai                   []int
+		reads, wantErr                   string
+	}{
+		{name: "two credentials", model: "gemini-3.8-flash", google: []int{0, 1}},
+		{name: "beside a data store", model: "gemini-3.8-flash", google: []int{0}, reads: "tools[1].datastore",
+			tools: `,{"type":"vertex_ai_search","datastore":"projects/p/locations/global/collections/default_collection/dataStores/a"}`},
+		{name: "a policy that refuses stored content", model: "gemini-3.8-flash", google: []int{0}, policy: `{"routing":{"filter":"!request.store && !request.storedInput"}}`},
+		{name: "a policy that checks input", model: "gemini-3.8-flash", google: []int{0}, policy: `{"input":{"asciiOnly":true}}`},
+		{name: "a policy that finds a character in the code", model: "gemini-3.8-flash", google: []int{0}, policy: `{"input":{"asciiOnly":true}}`, code: "é",
+			wantErr: "ASCII"},
+		{name: "Gemini or OpenAI's model with one account", policy: either, google: []int{0, 1}, openai: []int{0}},
+		{name: "Gemini or OpenAI's model with two accounts", policy: either, google: []int{0}, openai: []int{0, 1},
+			wantErr: "input[1].container_id names content that one provider account holds, and this request can use 2 credentials; use a key with one credential for this model"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := policyConfig(1)
+			if tc.policy != "" {
+				config = composedPolicy(t, tc.policy)
+			}
+			model := ""
+			if tc.model != "" {
+				model = `"model":"` + tc.model + `",`
+			}
+			resolved, err := ResolveRequest(RequestInput{
+				Body: []byte(`{` + model + `"tools":[{"type":"code_interpreter","container":{"type":"auto"}}` + tc.tools + `],"input":[{"role":"user","content":"Compute 2^100"},` +
+					`{"type":"code_interpreter_call","id":"ci_1","status":"completed","container_id":"cntr_1","code":"print(2 ** 100) # ` + tc.code + `","outputs":[{"type":"logs","logs":"1"}]},` +
+					`{"role":"user","content":"Why?"}]}`),
+				Method: "POST", Path: "/v1/responses", Policy: config,
+				AvailableCredentials: map[string][]int{string(ProviderGoogleCloud): tc.google, "openai": tc.openai},
+				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
+			})
+			if tc.wantErr != "" {
+				if public := PublicError(err); public.StatusCode != 400 || !strings.Contains(public.Message, tc.wantErr) {
+					t.Fatalf("want %q: %+v", tc.wantErr, public)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if state := resolved.ProviderState(); resolved.Provider != ProviderGoogleCloud || state.Reads != tc.reads || state.Keeps || state.Container != "" || state.Network != "" || (tc.reads == "") != (len(state.Fields) == 0) {
+				t.Fatalf("provider state %+v at %s, want reads %q", state, resolved.Provider, tc.reads)
 			}
 		})
 	}

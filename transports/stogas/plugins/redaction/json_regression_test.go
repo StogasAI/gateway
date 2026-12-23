@@ -542,3 +542,33 @@ func TestAttachmentValuesAreNotRedacted(t *testing.T) {
 		}
 	}
 }
+
+// The files that a run of code wrote are data URLs too, in a reply and in a request that sends the run back.
+// The code, what it printed, a file at another address and a data URL in any other place are text.
+func TestFilesOfARunOfCodeAreNotRedacted(t *testing.T) {
+	t.Parallel()
+	const (
+		file = `{"type":"image","url":"data:image/png;base64,alice@corp.io"}`
+		run  = `{"type":"code_interpreter_call","id":"ci_1","status":"completed","container_id":"","code":"mail('alice@corp.io')",` +
+			`"outputs":[{"type":"logs","logs":"Sent to alice@corp.io"},` + file + `,{"type":"image","url":"https://example.com/alice@corp.io"}]}`
+		cited = `{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Sent.","annotations":[{"type":"url_citation","url":"data:text/plain,alice@corp.io"}]}]}`
+	)
+	fields := map[string]json.RawMessage{"input": json.RawMessage(`[` + run + `,` + cited + `]`)}
+	if err := newTestRedactor().RedactRequestFields(fields, SurfaceResponses, nil); err != nil {
+		t.Fatal(err)
+	}
+	policy := partsPolicy(t, Options{Patterns: emails, Parts: PartsOf(PartResponse)})
+	reply, err := NewReply(policy, nil).RedactReply([]byte(`{"output":[`+run+`,`+cited+`]}`), ReplyResponses, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event, err := NewReply(policy, nil).RedactReply([]byte(`{"type":"response.output_item.done","output_index":0,"item":`+run+`}`), ReplyResponsesEvent, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for place, got := range map[string]string{"request": string(fields["input"]), "reply": string(reply), "event": string(event)} {
+		if !strings.Contains(got, file) || strings.Count(got, "alice@corp.io") != 1 {
+			t.Errorf("%s: %s", place, got)
+		}
+	}
+}

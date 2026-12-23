@@ -196,6 +196,14 @@ func TestOpenAIContainerReplyChecks(t *testing.T) {
 		t.Fatal("output of no call of the reply passed")
 	}
 
+	// Code prints any character.
+	ran, ranRequest := hostedToolExchange(t, "code-interpreter", "a run")
+	reply = ran.responsesReply(t)
+	reply.Output[0].ResponsesCodeInterpreterToolCall.Outputs[0].Logs = "a\x00b\x1b[0m"
+	if err := ingestHostedToolReply(customerFileSearchState(t, ranRequest), reply); err != nil {
+		t.Fatalf("a run that prints control characters: %v", err)
+	}
+
 	// A file citation of a container belongs to a reply whose request lets the model run code.
 	written, writtenRequest := hostedToolExchange(t, "code-interpreter", "a file that the code writes")
 	for choice, allowed := range map[string]bool{"auto": true, "none": false} {

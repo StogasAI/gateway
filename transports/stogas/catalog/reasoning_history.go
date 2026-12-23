@@ -653,6 +653,10 @@ func clientTurnItem(item *schemas.ResponsesMessage) bool {
 // provider.
 func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, shells map[string]bool) (schemas.ResponsesMessage, bool, bool) {
 	if tool, hosted := hostedCallTool(&item, shells); hosted {
+		if tool == HostedToolCodeInterpreter && r.Deployment.runsGemini() {
+			run, ran := codeRunText(&item)
+			return run, ran, true
+		}
 		keep := r.readsHostedCall(&item, tool)
 		return item, keep, !keep
 	}
@@ -711,6 +715,39 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 	}
 	item.ResponsesReasoning = &reasoning
 	return item, true, true
+}
+
+// codeRunText is an earlier run of code as a message of the model, with the code and its output as blocks of
+// Markdown, or false for a run of which the client kept neither. Gemini reads a run from text with the tool
+// and without it (capture google-cloud/generate-content-code-sent-back), and another model's run like its own.
+func codeRunText(item *schemas.ResponsesMessage) (schemas.ResponsesMessage, bool) {
+	var blocks []string
+	block := func(language, text string) {
+		if strings.TrimSpace(text) == "" {
+			return
+		}
+		fence := "```"
+		for strings.Contains(text, fence) {
+			fence += "`"
+		}
+		blocks = append(blocks, fence+language+"\n"+strings.TrimSuffix(text, "\n")+"\n"+fence)
+	}
+	if call := item.ResponsesToolMessage; call != nil && call.ResponsesCodeInterpreterToolCall != nil {
+		run := call.ResponsesCodeInterpreterToolCall
+		if run.Code != nil {
+			block("python", *run.Code)
+		}
+		for _, output := range run.Outputs {
+			if output.ResponsesCodeInterpreterOutputLogs != nil {
+				block("output", output.Logs)
+			}
+		}
+	}
+	return schemas.ResponsesMessage{
+		Type:    schemas.Ptr(schemas.ResponsesMessageTypeMessage),
+		Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant),
+		Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr(strings.Join(blocks, "\n\n"))},
+	}, len(blocks) > 0
 }
 
 // emptyAssistantMessage reports whether an item is an assistant message without a compaction whose
