@@ -1,11 +1,14 @@
 package stogas
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -164,6 +167,11 @@ func TestProviderUnaryChatResponseShape(t *testing.T) {
 		"wrong role": func(response *schemas.BifrostChatResponse) {
 			response.Choices[0].ChatNonStreamResponseChoice.Message.Role = schemas.ChatMessageRoleUser
 		},
+		"a source without a search": func(response *schemas.BifrostChatResponse) {
+			response.Choices[0].ChatNonStreamResponseChoice.Message.ChatAssistantMessage = &schemas.ChatAssistantMessage{Annotations: []schemas.ChatAssistantMessageAnnotation{{
+				Type: "url_citation", URLCitation: schemas.ChatAssistantMessageAnnotationCitation{URL: schemas.Ptr("https://example.com/"), Title: "Example"},
+			}}}
+		},
 		"missing finish reason": func(response *schemas.BifrostChatResponse) { response.Choices[0].FinishReason = nil },
 		"blank finish reason":   func(response *schemas.BifrostChatResponse) { response.Choices[0].FinishReason = schemas.Ptr(" \t") },
 		"request cache control echoed in output": func(response *schemas.BifrostChatResponse) {
@@ -284,18 +292,43 @@ func TestProviderChatStreamNormalizesSyntheticUsageChoiceAfterForwardedFinish(t 
 	}
 }
 
-func TestProviderChatStreamAcceptsOmittedAssistantRole(t *testing.T) {
-	state := chatResponseValidationState()
-	first := validChatProviderChunk("chatcmpl_stream", false)
-	first.Choices[0].ChatStreamResponseChoice.Delta.Role = nil
-	first.Choices[0].ChatStreamResponseChoice.Delta.Content = schemas.Ptr("hello")
-	if err := validateProviderChatResponse(state, first, true); err != nil {
-		t.Fatalf("Bifrost-normalized content chunk without a role was rejected: %v", err)
+// OpenAI's SDKs put a reply together from chunks that all have its ID and its time, and of which only the
+// first states the role. Providers differ in what they send.
+func TestChunksHaveOneIDOneTimeAndOneRole(t *testing.T) {
+	type sent struct {
+		id      string
+		created int
+		role    bool
 	}
-	terminal := validChatProviderChunk("chatcmpl_stream", true)
-	terminal.Usage = &schemas.BifrostLLMUsage{PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}
-	if err := validateProviderChatResponse(state, terminal, true); err != nil {
-		t.Fatalf("terminal chunk after an omitted role was rejected: %v", err)
+	for name, chunks := range map[string][]sent{
+		"as OpenAI sends them":        {{"chatcmpl_1", 10, true}, {"chatcmpl_1", 10, false}, {"chatcmpl_1", 10, false}},
+		"another ID and time in each": {{"chatcmpl_1", 10, true}, {"chatcmpl_2", 11, false}, {"chatcmpl_3", 9, false}},
+		"no time":                     {{"chatcmpl_1", 0, true}, {"chatcmpl_1", 0, false}, {"chatcmpl_1", 0, false}},
+		"the role in each":            {{"chatcmpl_1", 10, true}, {"chatcmpl_1", 10, true}, {"chatcmpl_1", 10, true}},
+		"no role":                     {{"chatcmpl_1", 10, false}, {"chatcmpl_1", 10, false}, {"chatcmpl_1", 10, false}},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			state, created, role := chatResponseValidationState(), cmp.Or(chunks[0].created, int(time.Now().Unix())), `"assistant"`
+			for index, one := range chunks {
+				chunk := validChatProviderChunk(one.id, index == len(chunks)-1)
+				chunk.Created = one.created
+				delta := chunk.Choices[0].ChatStreamResponseChoice.Delta
+				if delta.Role = nil; one.role {
+					delta.Role = schemas.Ptr("assistant")
+				}
+				if err := validateProviderChatResponse(state, chunk, true); err != nil {
+					t.Fatalf("%s: chunk %d was refused: %v", name, index, err)
+				}
+				if chunk.ID != "chatcmpl_1" || chunk.Created != created {
+					t.Errorf("%s: chunk %d has the ID %q and the time %d", name, index, chunk.ID, chunk.Created)
+				}
+				if got := encodeJSON(t, delta.Role); got != role {
+					t.Errorf("%s: chunk %d states the role %s, want %s", name, index, got, role)
+				}
+				role = "null"
+				time.Sleep(time.Minute)
+			}
+		})
 	}
 }
 
@@ -342,12 +375,6 @@ func TestProviderChatStreamRejectsMalformedTransitions(t *testing.T) {
 			response := validChatProviderChunk("chatcmpl_stream", false)
 			response.Choices[0].ChatStreamResponseChoice.Delta.Role = schemas.Ptr(string(schemas.ChatMessageRoleUser))
 			return validateProviderChatResponse(state, response, true)
-		},
-		"duplicate role": func(state *State) error {
-			if err := validateProviderChatResponse(state, validChatProviderChunk("chatcmpl_stream", false), true); err != nil {
-				return err
-			}
-			return validateProviderChatResponse(state, validChatProviderChunk("chatcmpl_stream", false), true)
 		},
 	}
 	for name, run := range tests {
@@ -428,7 +455,17 @@ func TestProviderChatToolCallsMustMatchAuthorizedRequest(t *testing.T) {
 			if err := validateProviderChatResponse(resolvedChatValidationState(t, requiredRequest), validUnaryChatProviderResponse(), false); !errors.Is(err, ErrProviderResponseMalformed) {
 				t.Fatalf("required tool choice error = %v, want malformed provider response", err)
 			}
+			cut := validUnaryChatProviderResponse()
+			cut.Choices[0].FinishReason = schemas.Ptr("length")
+			if err := validateProviderChatResponse(resolvedChatValidationState(t, requiredRequest), cut, false); err != nil {
+				t.Fatalf("reply that the output limit cut before its call was rejected: %v", err)
+			}
 		})
+	}
+	announced := validUnaryChatProviderResponse()
+	announced.Choices[0].FinishReason = schemas.Ptr("tool_calls")
+	if err := validateProviderChatResponse(resolvedChatValidationState(t, request), announced, false); !errors.Is(err, ErrProviderResponseMalformed) {
+		t.Fatalf("reply that ends for calls and holds none: %v, want malformed provider response", err)
 	}
 
 	// Azure DeepSeek ignores false; failing its reply would bill the tokens

@@ -2268,6 +2268,7 @@ func TestWriteSSEStreamEmitsFinalConfidentialProof(t *testing.T) {
 			BifrostChatResponse: &schemas.BifrostChatResponse{
 				ID:          "chatcmpl_stream_proof",
 				Object:      "chat.completion.chunk",
+				Created:     1_798_000_000,
 				Model:       state.Resolution.Model,
 				ServiceTier: &serviceTier,
 				Choices: []schemas.BifrostResponseChoice{{
@@ -2301,7 +2302,7 @@ func TestWriteSSEStreamEmitsFinalConfidentialProof(t *testing.T) {
 	var envelope map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(chunk), &envelope); err != nil || !strings.HasSuffix(body, "data: "+chunk+"\n\ndata: [DONE]\n\n") ||
 		string(envelope["id"]) != `"chatcmpl_stream_proof"` || string(envelope["object"]) != `"chat.completion.chunk"` ||
-		string(envelope["choices"]) != "[]" || len(envelope) != 5 {
+		string(envelope["created"]) != "1798000000" || string(envelope["choices"]) != "[]" || len(envelope) != 6 {
 		t.Fatalf("expected the receipt chunk right before [DONE], got %q", body)
 	}
 
@@ -2309,8 +2310,8 @@ func TestWriteSSEStreamEmitsFinalConfidentialProof(t *testing.T) {
 	if err := json.Unmarshal(proofJSON, &proofObject); err != nil {
 		t.Fatalf("failed to parse the stogas object: %v", err)
 	}
-	// Go's zero created and empty system_fingerprint set nothing, and null fields are left out.
-	completion := []byte(`{"id":"chatcmpl_stream_proof","object":"chat.completion","model":"gpt-5.5-2026-04-23","service_tier":"standard",` +
+	// An empty system_fingerprint sets nothing, and null fields are left out.
+	completion := []byte(`{"id":"chatcmpl_stream_proof","object":"chat.completion","created":1798000000,"model":"gpt-5.5-2026-04-23","service_tier":"standard",` +
 		`"choices":[{"index":0,"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}]}`)
 	if !prooftest.VerifyReceipt(publicKey, proofObject, boot, ctx.body, completion) ||
 		!prooftest.VerifyDigests(publicKey, proofObject, boot, prooftest.Digest(ctx.body, "encryption_keys"), streamDigest(t, body)) {

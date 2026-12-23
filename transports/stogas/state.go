@@ -114,7 +114,9 @@ type State struct {
 	ActualModel             string
 	providerStreamBytes     int
 	chatStreamObserved      bool
-	chatStreamRoleSeen      bool
+	chatStreamID            string
+	chatStreamCreated       int
+	chatStreamRoleSent      bool
 	chatStreamFinished      bool
 	chatStreamUsageEnded    bool
 	responsesStreamSeen     bool

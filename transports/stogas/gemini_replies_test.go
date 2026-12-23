@@ -321,6 +321,58 @@ func TestGeminiStreamsKeepTheirEvents(t *testing.T) {
 	}
 }
 
+// TestGeminiRepliesHaveOpenAIsFields reads each field of a Chat Completions reply. As from OpenAI, only calls
+// stand beside a null content, each chunk of a stream holds only what it adds, and the usage counts searches
+// only for a request that offers one. A reply that Google withheld is empty text.
+func TestGeminiRepliesHaveOpenAIsFields(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const text, call = `{"text":"Hi"}`, `{"functionCall":{"id":"call_1","name":"look","args":{"at":"sky"}}}`
+	const called = `"tool_calls":[{"index":0,"type":"function","id":"call_1","function":{"name":"look","arguments":"{\"at\":\"sky\"}"}}]`
+	for name, test := range map[string]struct {
+		events  []string
+		message string
+		deltas  []string
+	}{
+		"text": {[]string{geminiEvent(geminiCandidate("STOP", text), geminiUsage)},
+			`"content":"Hi"`, []string{`{"role":"assistant","content":"Hi"}`, `{}`}},
+		"text in two events": {[]string{geminiEvent(geminiCandidate("", text)), geminiEvent(geminiCandidate("STOP", text), geminiUsage)},
+			"", []string{`{"role":"assistant","content":"Hi"}`, `{"content":"Hi"}`, `{}`}},
+		"a call": {[]string{geminiEvent(geminiCandidate("STOP", call), geminiUsage)},
+			`"content":null,` + called, []string{`{"role":"assistant",` + called + `}`, `{}`}},
+		"text and a call": {[]string{geminiEvent(geminiCandidate("STOP", text, call), geminiUsage)},
+			`"content":"Hi",` + called, []string{`{"role":"assistant","content":"Hi",` + called + `}`, `{}`}},
+		"withheld": {[]string{geminiEvent(geminiCandidate("SAFETY"), geminiUsage)},
+			`"content":""`, []string{`{"role":"assistant"}`, `{}`}},
+	} {
+		for _, stream := range []bool{false, true} {
+			if !stream && test.message == "" {
+				continue
+			}
+			reply, err := runGemini(t, geminiChatPath, geminiRequestWithTool("google-ai-studio-gemini-3.8-flash", geminiChatPath, stream), geminiEvents(test.events...))
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			want, got, usage := test.deltas, []string(nil), (*schemas.BifrostLLMUsage)(nil)
+			if stream {
+				for _, chunk := range reply.chunks {
+					got = append(got, encodeJSON(t, chunk.BifrostChatResponse.Choices[0].ChatStreamResponseChoice.Delta))
+					usage = chunk.BifrostChatResponse.Usage
+				}
+			} else {
+				want = []string{`{"role":"assistant","refusal":null,` + test.message + `}`}
+				got = []string{encodeJSON(t, reply.reply.ChatResponse.Choices[0].ChatNonStreamResponseChoice.Message)}
+				usage = reply.reply.ChatResponse.Usage
+			}
+			if !slices.EqualFunc(got, want, func(got, want string) bool { return sameJSON(t, []byte(got), []byte(want)) }) {
+				t.Errorf("%s, streamed %v: the client got %s, want %s", name, stream, got, want)
+			}
+			if got := encodeJSON(t, usage); got != `{"prompt_tokens":9,"completion_tokens":4,"total_tokens":13}` {
+				t.Errorf("%s, streamed %v: the client got the usage %s", name, stream, got)
+			}
+		}
+	}
+}
+
 // TestGeminiErrorsInsideAStream reads the error that Google sends after a stream began, which has the code
 // and the status of an answer's error and charges what the stream had reported.
 func TestGeminiErrorsInsideAStream(t *testing.T) {
@@ -456,7 +508,7 @@ func TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays(t *testing.T) {
 		{"a blocked prompt", nothing, ""},
 		{unknown, all, ""},
 	} {
-		ended := geminiEvent(geminiCandidate(test.end, word), last)
+		ended, apart := geminiEvent(geminiCandidate(test.end, word), last), []string{geminiEvent(geminiCandidate("", word), first), geminiEvent(geminiCandidate(test.end, word)), geminiEvent(last)}
 		switch test.end {
 		case "a blocked prompt":
 			ended = geminiEvent(`"promptFeedback":{"blockReason":"SAFETY"}`, last)
@@ -473,6 +525,7 @@ func TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays(t *testing.T) {
 			"after another":      {true, []string{geminiEvent(geminiCandidate("", word), first), ended}, test.later},
 			"after two":          {true, []string{geminiEvent(geminiCandidate("", word)), geminiEvent(geminiCandidate("", word), first), ended}, test.later},
 			"after unknown ones": {true, []string{geminiEvent(geminiCandidate("", word)), ended}, strings.Replace(test.later, begun, input, 1)},
+			"before its usage":   {true, apart, test.later},
 		} {
 			for provider, want := range map[string]string{"google-ai-studio": run.want, "google-cloud": all} {
 				if run.want == "" || test.end == unknown && !run.stream {
@@ -483,9 +536,12 @@ func TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if call.failure != nil && name == "after unknown ones" {
+					switch {
+					case call.failure != nil && name == "after unknown ones":
 						// Nothing tells what a failed stream had cost before its end.
 						want = map[string]string{"google-ai-studio": nothing, "google-cloud": all}[provider]
+					case call.failure != nil && name == "before its usage":
+						want = begun // The gateway reads no more of a stream that failed.
 					}
 					if err := call.state.Adapter.CalculateUpstreamCost(call.state); err != nil {
 						t.Fatal(err)
@@ -628,6 +684,10 @@ func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 			event("", `{"text":"Zürich 𝕏"}`, "citations", at(0, 6, a)+","+at(0, 6, b)),
 			event("STOP", `{"text":" ist"}`, "citations", at(0, 13, a)),
 		}, []geminiCited{named("Zürich", "b"), named("Zürich 𝕏 ist", "a")}},
+		{"another passage of the same source", []string{
+			event("", `{"text":"Zürich 𝕏"}`, "citations", at(0, 6, a)),
+			event("STOP", `{"text":" ist"}`, "citations", at(10, 13, a)),
+		}, []geminiCited{named("Zürich", "a"), named("ist", "a")}},
 		{"a passage that grows to the end", []string{
 			event("", `{"text":"Zürich 𝕏 ist"}`, "citationSources", at(13, 16, a)),
 			event("STOP", `{"text":" groß."}`, "citationSources", at(13, 22, a)),

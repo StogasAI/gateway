@@ -1,8 +1,10 @@
 package stogas
 
 import (
+	"cmp"
 	"encoding/json"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
@@ -38,6 +40,11 @@ func validateProviderChatResponse(state *State, response *schemas.BifrostChatRes
 	}
 	if streaming {
 		state.chatStreamObserved = true
+		// Every chunk has the ID and the time of its reply, and OpenAI's Go SDK drops one with another ID.
+		// Claude and Google's Developer API state no time.
+		state.chatStreamID = cmp.Or(state.chatStreamID, response.ID)
+		state.chatStreamCreated = cmp.Or(state.chatStreamCreated, response.Created, int(time.Now().Unix()))
+		response.ID, response.Created = state.chatStreamID, state.chatStreamCreated
 		// Bifrost can forward a provider chunk that contains both content and a
 		// finish reason, then emit its accumulated usage in one synthetic empty
 		// choice. Normalize only that exact carrier to OpenAI's zero-choice usage
@@ -66,14 +73,15 @@ func validateProviderChatResponse(state *State, response *schemas.BifrostChatRes
 			return ErrProviderResponseMalformed
 		}
 		delta := choice.ChatStreamResponseChoice.Delta
-		if delta.Role != nil {
-			if state.chatStreamRoleSeen || *delta.Role != string(schemas.ChatMessageRoleAssistant) {
-				return ErrProviderResponseMalformed
-			}
-			state.chatStreamRoleSeen = true
-		}
 		if err := validateProviderChatDelta(state, delta); err != nil {
 			return err
+		}
+		// Of OpenAI's SDKs, Node's fails a stream that states no role, such as that of a reply which Gemini
+		// withheld, and Python's joins a repeated one to "assistantassistant".
+		delta.Role = nil
+		if !state.chatStreamRoleSent {
+			delta.Role = schemas.Ptr(string(schemas.ChatMessageRoleAssistant))
+			state.chatStreamRoleSent = true
 		}
 		if choice.FinishReason != nil {
 			if strings.TrimSpace(*choice.FinishReason) == "" {
