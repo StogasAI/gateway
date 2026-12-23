@@ -612,9 +612,10 @@ func (o HostedToolOffer) RunsMCPToolListing() bool {
 // ClaudeWebToolVersions lists the versions of Claude's web search and web fetch that the gateway
 // sends, oldest first. The first is the basic version, which the unversioned name gets. A request
 // never runs another version than the one it names, so a version outside the list is refused.
-// Reviewed 2026-12-04:
-// https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool#tool-versions and
-// https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool
+// Reviewed 2026-12-23:
+// https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool#:~:text=Three%20versions%20of%20the%20web%20search%20tool%20are%20available
+// and
+// https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool#:~:text=The%20latest%20web%20fetch%20tool%20version,web_fetch_20260318
 var ClaudeWebToolVersions = map[HostedTool][]string{
 	HostedToolWebSearch: {"web_search_20250305", "web_search_20260209", "web_search_20260318"},
 	HostedToolWebFetch:  {"web_fetch_20250910", "web_fetch_20260209", "web_fetch_20260309", "web_fetch_20260318"},

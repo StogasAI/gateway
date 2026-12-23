@@ -305,7 +305,7 @@ func readText(message string, depth int) said {
 
 // readDetails reads what the details of an error add: Anthropic's error_code, a validation error,
 // or one of Google's details, which name a reason, a field or a wait
-// (https://docs.cloud.google.com/apis/design/errors#error_details).
+// (https://google.aip.dev/193#statusdetails).
 func readDetails(details gjson.Result, depth int) said {
 	if !details.IsArray() {
 		return said{code: identifier(details.Get("error_code").Str)}
