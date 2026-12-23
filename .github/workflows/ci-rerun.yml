@@ -1,11 +1,10 @@
 name: Rerun CI after a runner failure
 
-# GitHub sometimes starts no runner for a job ("The job was not acquired by Runner of type hosted
-# even after multiple attempts") or loses the runner during one. This runs such jobs of the CI run
-# of main's newest commit again: twice at once and then every hour for a day, because a shortage
-# can last for hours, as on December 22, 2026. The job waits by itself, because GitHub skips most
-# starts of an hourly schedule. A job that failed or was cancelled any other way stops it, because
-# a test failure needs a person.
+# GitHub sometimes starts no runner for a job or loses the runner during one. This runs such jobs
+# of the CI run of main's newest commit again: twice at once and then every hour for a day,
+# because a shortage can last for hours, as on December 22, 2026. The job waits by itself, because
+# GitHub skips most starts of an hourly schedule. A job that failed or was cancelled any other way
+# stops it, because a test failure needs a person.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] reads the finished run's ID and commit, checks out nothing
     workflows: [CI]
@@ -14,20 +13,14 @@ on:
 
 permissions: {}
 
-# The next run that finishes ends the wait for this one.
-concurrency:
-  group: ci-rerun
-  cancel-in-progress: true
-
 jobs:
   rerun:
     if: >-
       github.event.workflow_run.event == 'push' &&
       (github.event.workflow_run.conclusion == 'failure' ||
-      github.event.workflow_run.conclusion == 'cancelled') &&
-      github.event.workflow_run.run_attempt < 27
+      github.event.workflow_run.conclusion == 'cancelled')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       actions: write
       checks: read
@@ -40,33 +33,50 @@ jobs:
           RUN: ${{ github.event.workflow_run.id }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           COMMIT: ${{ github.event.workflow_run.head_sha }}
+          PUSHED: ${{ github.event.workflow_run.created_at }}
           # GitHub's messages for a job that got no runner or lost it.
-          RUNNER_FAILED: was not acquired by Runner|lost communication with the server|runner has received a shutdown signal|runner encountered an error while running your job
+          RUNNER_FAILED: was not acquired by Runner|GitHub Actions has encountered an internal error|lost communication with the server|runner has received a shutdown signal|runner encountered an error while running your job
         run: |
+          # GitHub's API can fail in the same incident, so each question repeats until its answer.
+          ask() {
+            local answer
+            until answer=$(gh api "$@"); do sleep 1m; done
+            echo "$answer"
+          }
           # A newer commit's run replaces this one, and a person can have run it again.
           stop_if_replaced() {
-            newest=$(gh api "repos/$REPOSITORY/commits/main" --jq .sha)
-            attempt=$(gh api "repos/$REPOSITORY/actions/runs/$RUN" --jq .run_attempt)
+            newest=$(ask "repos/$REPOSITORY/commits/main" --jq .sha)
+            attempt=$(ask "repos/$REPOSITORY/actions/runs/$RUN" --jq .run_attempt)
             if [ "$newest" != "$COMMIT" ] || [ "$attempt" != "$ATTEMPT" ]; then
               echo "Replaced by attempt $attempt or by $newest"
               exit 0
             fi
           }
           stop_if_replaced
-          mapfile -t jobs < <(gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN/jobs?filter=latest&per_page=100" \
+          jobs=$(ask --paginate "repos/$REPOSITORY/actions/runs/$RUN/jobs?filter=latest&per_page=100" \
             --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
-          if [ "${#jobs[@]}" -eq 0 ]; then
+          if [ -z "$jobs" ]; then
             exit 0
           fi
-          for job in "${jobs[@]}"; do
-            if ! gh api "repos/$REPOSITORY/check-runs/$job/annotations" --jq '.[].message' | grep -qE "$RUNNER_FAILED"; then
+          for job in $jobs; do
+            messages=$(ask "repos/$REPOSITORY/check-runs/$job/annotations" --jq '.[].message')
+            if ! grep -qE "$RUNNER_FAILED" <<<"$messages"; then
               echo "Job $job did not pass for another reason"
               exit 0
             fi
           done
-          if [ "$ATTEMPT" -gt 2 ]; then
-            # A job then waits for a runner for up to 15 minutes, which makes an hour.
-            sleep 45m
-            stop_if_replaced
+          if [ "$(date +%s)" -gt "$(date -d "$PUSHED + 1 day" +%s)" ]; then
+            echo "GitHub's runners have failed for a day"
+            exit 0
           fi
-          gh run rerun "$RUN" --failed --repo "$REPOSITORY"
+          if [ "$ATTEMPT" -gt 2 ]; then
+            # GitHub gives up on a job after 15 minutes or more, which makes an hour.
+            for _ in {1..9}; do
+              sleep 5m
+              stop_if_replaced
+            done
+          fi
+          until gh run rerun "$RUN" --failed --repo "$REPOSITORY"; do
+            sleep 1m
+            stop_if_replaced
+          done
