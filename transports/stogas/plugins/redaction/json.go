@@ -664,11 +664,6 @@ func (r *Redactor) redactSearchSuggestions(source []byte, start int, replacement
 	kept := make([]string, 0, len(suggestions))
 	for _, suggestion := range suggestions {
 		matches, err := r.find(shownText(suggestion))
-		if refused := (*RefusedError)(nil); errors.As(err, &refused) {
-			r.items++
-			*replacements = append(*replacements, jsonReplacement{start: start, end: end, items: 1, refused: refused})
-			return end, nil
-		}
 		if err != nil {
 			return end, err
 		}

@@ -28,13 +28,17 @@ func hostedItem(kind schemas.ResponsesMessageType, status string) *schemas.Respo
 }
 
 // hostedItems shows the output of a reply: the text of each message with what its citations mark, each call by
-// its kind or its name, and the status of an item that is not completed.
+// its kind or its name, and the status of an item that is not completed. Each item has an ID of its kind.
 func hostedItems(t *testing.T, output []schemas.ResponsesMessage) string {
 	t.Helper()
+	prefixes := map[schemas.ResponsesMessageType]string{
+		schemas.ResponsesMessageTypeMessage: "msg_", schemas.ResponsesMessageTypeFunctionCall: "fc_", schemas.ResponsesMessageTypeWebSearchCall: "ws_",
+		schemas.ResponsesMessageTypeWebFetchCall: "wf_", schemas.ResponsesMessageTypeCodeInterpreterCall: "ci_",
+	}
 	var items []string
 	for index, item := range output {
-		if !strings.HasSuffix(*item.ID, "_"+strconv.Itoa(index)) {
-			t.Fatalf("item %d has the ID %s", index, *item.ID)
+		if want := prefixes[*item.Type] + "c_" + strconv.Itoa(index); *item.ID != want {
+			t.Fatalf("item %d has the ID %s, want %s", index, *item.ID, want)
 		}
 		shown := strings.TrimSuffix(string(*item.Type), "_call")
 		switch *item.Type {
@@ -247,6 +251,7 @@ func wholeEvents(t *testing.T, events []*schemas.BifrostResponsesStreamResponse)
 // TestStreamShowsHostedCallsAsTheyRun gives the events of each kind of call as OpenAI and Claude's items have
 // them, from its start to its end, while the text goes on beside it. Code comes behind the start of its item
 // and its output with the end. A call that failed or was cut ends with that status, and one without code has none.
+// A call whose result the same chunk holds starts and ends before the text goes on.
 func TestStreamShowsHostedCallsAsTheyRun(t *testing.T) {
 	text := func(content string, finish *string) *schemas.BifrostChatResponse {
 		return &schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{FinishReason: finish,
@@ -257,22 +262,29 @@ func TestStreamShowsHostedCallsAsTheyRun(t *testing.T) {
 		kind         schemas.ResponsesMessageType
 		withoutCode  bool
 		want         string
+		// ended reports a call that ran before the stream shows it.
+		ended bool
 	}{
+		{"a search that has run", "completed", schemas.ResponsesMessageTypeWebSearchCall, false, "0 output_item.added in_progress, 0 web_search_call.in_progress, 0 web_search_call.searching, " +
+			"0 web_search_call.completed, 0 output_item.done completed / 1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / 1 output_text.delta Hi", true},
 		{"a search", "completed", schemas.ResponsesMessageTypeWebSearchCall, false, "0 output_item.added in_progress, 0 web_search_call.in_progress, 0 web_search_call.searching / " +
-			"1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / 0 web_search_call.completed, 0 output_item.done completed, 1 output_text.delta Hi"},
+			"1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / 0 web_search_call.completed, 0 output_item.done completed, 1 output_text.delta Hi", false},
 		{"a failed fetch", "failed", schemas.ResponsesMessageTypeWebFetchCall, false, "0 output_item.added in_progress, 0 web_fetch_call.in_progress, 0 web_fetch_call.fetching / " +
-			"1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / 0 web_fetch_call.completed, 0 output_item.done failed, 1 output_text.delta Hi"},
+			"1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / 0 web_fetch_call.completed, 0 output_item.done failed, 1 output_text.delta Hi", false},
 		{"a run", "completed", schemas.ResponsesMessageTypeCodeInterpreterCall, false, `0 output_item.added in_progress code "" and 0 outputs, 0 code_interpreter_call.in_progress, 0 code_interpreter_call_code.delta print(1), ` +
 			"0 code_interpreter_call_code.done print(1), 0 code_interpreter_call.interpreting / 1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / " +
-			`0 code_interpreter_call.completed, 0 output_item.done completed code "print(1)" and 1 outputs, 1 output_text.delta Hi`},
+			`0 code_interpreter_call.completed, 0 output_item.done completed code "print(1)" and 1 outputs, 1 output_text.delta Hi`, false},
 		{"a cut run", "incomplete", schemas.ResponsesMessageTypeCodeInterpreterCall, false, `0 output_item.added in_progress code "" and 0 outputs, 0 code_interpreter_call.in_progress, 0 code_interpreter_call_code.delta print(1), ` +
 			"0 code_interpreter_call_code.done print(1), 0 code_interpreter_call.interpreting / 1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / " +
-			`0 output_item.done incomplete code "print(1)" and 1 outputs, 1 output_text.delta Hi`},
+			`0 output_item.done incomplete code "print(1)" and 1 outputs, 1 output_text.delta Hi`, false},
 		{"a run without its code", "completed", schemas.ResponsesMessageTypeCodeInterpreterCall, true, `0 output_item.added in_progress code "" and 0 outputs, 0 code_interpreter_call.in_progress, 0 code_interpreter_call.interpreting / ` +
-			"1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / 0 code_interpreter_call.completed, 0 output_item.done completed code \"\" and 1 outputs, 1 output_text.delta Hi"},
+			"1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / 0 code_interpreter_call.completed, 0 output_item.done completed code \"\" and 1 outputs, 1 output_text.delta Hi", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			call := hostedItem(test.kind, schemas.ResponsesResponseStatusInProgress)
+			if test.ended {
+				call.Status = &test.status
+			}
 			if test.withoutCode {
 				call.ResponsesCodeInterpreterToolCall.Code = nil
 			}

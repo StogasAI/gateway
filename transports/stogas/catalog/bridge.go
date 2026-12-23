@@ -334,13 +334,12 @@ func commentaryBeforeCalls(input []schemas.ResponsesMessage) {
 	}
 }
 
-// joinedToolOutputs returns a Responses input whose tool outputs of text parts alone are each one text.
-// Core sends them as one text too, with a line end between two parts, as Meta's models read them, while
-// OpenAI's models and Grok read nothing between them (capture openai/tool-result-text-parts). A part with a
-// prompt cache breakpoint keeps its output in parts, as in core.
-func joinedToolOutputs(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
-	copied := false
-	for index, item := range input {
+// joinToolOutputs makes one text of each tool output that holds text parts alone. Core sends them as one
+// text too, with a line end between two parts, as Meta's models read them, while OpenAI's models and Grok
+// read nothing between them (capture openai/tool-result-text-parts). A part with a prompt cache breakpoint
+// keeps its output in parts, as in core.
+func joinToolOutputs(input []schemas.ResponsesMessage) {
+	for _, item := range input {
 		if item.ResponsesToolMessage == nil || item.Output == nil || len(item.Output.ResponsesFunctionToolCallOutputBlocks) < 2 {
 			continue
 		}
@@ -353,14 +352,8 @@ func joinedToolOutputs(input []schemas.ResponsesMessage) []schemas.ResponsesMess
 		}) {
 			continue
 		}
-		if !copied {
-			input, copied = slices.Clone(input), true
-		}
-		tool := *item.ResponsesToolMessage
-		tool.Output = &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: schemas.Ptr(text.String())}
-		input[index].ResponsesToolMessage = &tool
+		item.Output = &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: new(text.String())}
 	}
-	return input
 }
 
 // conversionGapError refuses a request with a part that the interface that its provider takes

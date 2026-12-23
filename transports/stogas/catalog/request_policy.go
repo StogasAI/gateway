@@ -1249,8 +1249,8 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	}
 	v.updates.hold(stay, &beside)
 	if value.Config.MediaTypes() != nil {
-		options.Check = func(path, url string, mediaType inputfiles.MediaType) error {
-			return value.mediaTypeRefusal(path, checkedMediaType(*selection.deployment, url, mediaType), nil)
+		options.Check = func(path string, mediaType inputfiles.MediaType) error {
+			return value.mediaTypeRefusal(path, checkedMediaType(*selection.deployment, mediaType), nil)
 		}
 	}
 	files, err := inputfiles.Process(fields, v.route == RouteResponses, options)

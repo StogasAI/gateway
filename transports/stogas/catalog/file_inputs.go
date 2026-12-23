@@ -400,8 +400,8 @@ func remoteURL(url string) bool {
 // says: for Gemini, a web page that the request calls an image as text and an MP3 as audio, and for
 // Meta's Muse models a PDF at an image URL (captures google-cloud/generate-content-files,
 // google-ai-studio/count-tokens-files and google-cloud/responses-files).
-func checkedMediaType(deployment Deployment, url string, shown inputfiles.MediaType) inputfiles.MediaType {
-	if (remoteURL(url) || shown.Value == "") && cloudFetchesURLs(deployment) {
+func checkedMediaType(deployment Deployment, shown inputfiles.MediaType) inputfiles.MediaType {
+	if shown.Value == "" && cloudFetchesURLs(deployment) {
 		return inputfiles.MediaType{}
 	}
 	return shown
@@ -445,8 +445,7 @@ func newAttachmentPair(selection routingSelection, value RequestPolicy) attachme
 
 // typeRefusal reports why the pair's policy refuses an attachment's media type, or nil.
 func (p attachmentPair) typeRefusal(attachment Attachment) error {
-	mediaType := checkedMediaType(*p.selection.deployment, attachment.URL, attachment.mediaType)
-	return p.policy.mediaTypeRefusal(attachment.Path, mediaType, attachment.mediaTypeErr)
+	return p.policy.mediaTypeRefusal(attachment.Path, checkedMediaType(*p.selection.deployment, attachment.mediaType), attachment.mediaTypeErr)
 }
 
 // refusal reports why the pair cannot read an attachment, as the preparation of the pair would

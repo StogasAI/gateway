@@ -99,6 +99,8 @@ func TestPortableSchemas(t *testing.T) {
 		{"a choice of what properties declare", `{"anyOf":[{"required":["a"]},{"required":["b"]}],"properties":{"a":{},"b":{}}}`, ``},
 		{"schemas that narrow another", `{"allOf":[{"required":["a"]}],"if":{"required":["a"]},"then":{"required":["b"]},"else":{"required":["c"]},"not":{"required":["a"]},"dependentSchemas":{"a":{"required":["b"]}},"patternProperties":{"^x":{"required":["b"]}},"contains":{"required":["a"]},"propertyNames":{"required":["a"]},"unevaluatedItems":{"required":["a"]},"unevaluatedProperties":{"required":["a"]}}`, ``},
 		{"a tuple in one of those", `{"allOf":[{"items":[{}]}],"then":{"properties":{"a":{"items":[{}]}}}}`, `{"allOf":[{"prefixItems":[{}]}],"then":{"properties":{"a":{"prefixItems":[{}]}}}}`},
+		{"a pattern behind the properties", `{"required":["a"],"properties":{"b":{}},"patternProperties":{"^x":{"items":[{}]}}}`,
+			`{"required":["a"],"properties":{"b":{},"a":{}},"patternProperties":{"^x":{"prefixItems":[{}]}}}`},
 		{"properties named as keywords", `{"properties":{"required":{"type":"array"},"items":{"type":"array"},"properties":{"type":"string"}},"required":["items"]}`, ``},
 		{"data that looks like a schema", `{"properties":{"a":{"enum":[{"required":["b"]}],"default":{"items":[1]},"const":{"required":["b"]},"examples":[{"items":[1]}],"x-form":{"items":[1]}}}}`, ``},
 		{"required that is no list", `{"required":true,"properties":{"a":{"required":"a"}}}`, ``},

@@ -96,7 +96,7 @@ func (r *geminiReply) read(state *State, fields *schemas.BifrostResponseExtraFie
 		if part == nil {
 			continue
 		}
-		if part.Text != "" && !part.Thought {
+		if !part.Thought {
 			r.text += part.Text
 		}
 		if part.ToolResponse != nil {
@@ -406,7 +406,7 @@ func (r *geminiReply) ownToolDetails(details []schemas.ChatReasoningDetails, cal
 		return details, nil
 	}
 	details = slices.DeleteFunc(details, func(detail schemas.ChatReasoningDetails) bool {
-		return detail.ID == nil && detail.Signature != nil && slices.ContainsFunc(r.ownTools, func(part *geminiprovider.Part) bool {
+		return detail.Signature != nil && slices.ContainsFunc(r.ownTools, func(part *geminiprovider.Part) bool {
 			return *detail.Signature == base64.StdEncoding.EncodeToString(part.ThoughtSignature)
 		})
 	})

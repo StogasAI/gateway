@@ -54,6 +54,9 @@ func TestRequestLogFindsTheResultsOfTheLatestTurn(t *testing.T) {
 	const approvalRequest = `{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"ask","arguments":"{}"}`
 	const approval = `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`
 	const unasked = `{"type":"function_call_output","name":"check_inbox","output":"x"}`
+	const reasoning = `{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"from another provider"}`
+	const search = `{"type":"tool_search_call","call_id":"s1","execution":"client","arguments":{"query":"x"}}`
+	const found = `{"type":"tool_search_output","call_id":"s1","execution":"client","tools":[{"type":"function","name":"find"}]}`
 	for name, test := range map[string]struct {
 		input string
 		want  []string
@@ -77,6 +80,10 @@ func TestRequestLogFindsTheResultsOfTheLatestTurn(t *testing.T) {
 		"an output without a call":                               {`[` + unasked + `]`, nil},
 		"an output without a call between a call and its result": {`[` + user + "," + call("c1") + "," + unasked + "," + output("c1") + `]`, []string{"c1"}},
 		"an output without a call after a result":                {`[` + user + "," + call("c1") + "," + output("c1") + "," + unasked + `]`, []string{"c1"}},
+		"an output without a call between turns":                 {`[` + user + "," + call("c1") + "," + output("c1") + "," + unasked + "," + call("c2") + "," + output("c2") + `]`, []string{"c2"}},
+		"reasoning between turns":                                {`[` + user + "," + call("c1") + "," + output("c1") + "," + reasoning + "," + call("c2") + "," + output("c2") + `]`, []string{"c2"}},
+		"reasoning between results":                              {`[` + user + "," + call("c1") + "," + call("c2") + "," + output("c1") + "," + reasoning + "," + output("c2") + `]`, []string{"c1", "c2"}},
+		"a search of the client's tools":                         {`[` + user + "," + search + "," + found + `]`, []string{"s1"}},
 	} {
 		t.Run("responses "+name, func(t *testing.T) {
 			state := resolvedResponseValidationState(t, `{"model":"provider:openai gpt-5.5",`+responsesTools+`,"input":`+test.input+`}`)

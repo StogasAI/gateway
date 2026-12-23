@@ -271,7 +271,8 @@ func TestAllowedToolsReachEachModelAsItTakesThem(t *testing.T) {
 
 // Beside functions, a list names a custom tool of OpenAI's models, which get it as sent, and one of
 // Claude's web tools by its type. Claude's tool_choice names no MCP server, so a list keeps every
-// server from Claude, with the lists of its tools, which Claude refuses without the server.
+// server from Claude, with the lists of its tools, which Claude refuses without the server. The name of a
+// function names no namespace.
 func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const custom = `{"model":"route:openai-chat-completions gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"look"}},` +
@@ -284,8 +285,8 @@ func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 	if want := `{"type":"allowed_tools","mode":"required","tools":[{"type":"custom","name":"note"}]}`; !sameJSON(t, fields["tool_choice"], []byte(want)) {
 		t.Errorf("Azure gets %s, want %s", fields["tool_choice"], want)
 	}
-
 	const claude = `{"model":"anthropic-claude-haiku-5-5","tools":[{"type":"function","name":"look","parameters":{"type":"object","properties":{"city":{"type":"string"}}}},{"type":"web_search_20250305"},{"type":"web_fetch_20250910"},` +
+		`{"type":"namespace","name":"look","description":"Maps.","tools":[{"type":"function","name":"up","parameters":{"type":"object","properties":{}}}]},` +
 		`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"never"}],` +
 		`"input":[{"role":"user","content":"hi"},{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki","tools":[{"name":"read","input_schema":{"type":"object"}}]},` +
 		`{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"read","arguments":"{}","output":"1 Overview","status":"completed"},` +
@@ -313,6 +314,22 @@ func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 		if want := "text mcp_tool_use mcp_tool_result text text"; strings.Join(blocks, " ") != want || !slices.Equal(claudeMCPBetas(ctx), []string{anthropicprovider.AnthropicMCPClientBetaHeader}) {
 			t.Errorf("%s: Claude gets the blocks %v under %v, want %s", test.allowed, blocks, claudeMCPBetas(ctx), want)
 		}
+	}
+	for _, other := range []string{`{"type":"code_interpreter"}`, `{"type":"mcp","server_label":"wiki"}`, `{"type":"computer_20251124"}`} {
+		err := requestCheckError(t, "/v1/responses", claude+other+`]}}`)
+		if want := "tool_choice can select only function, web_search and web_fetch tools on Claude"; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", other, err, want)
+		}
+	}
+}
+
+// Another model that takes custom tools gets those that a list names, without the list.
+func TestAllowedCustomToolReachesAModelThatTakesNoList(t *testing.T) {
+	fields, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"azure-grok-4.7-v1","messages":[{"role":"user","content":"hi"}],`+
+		`"tools":[{"type":"function","function":{"name":"look"}},{"type":"custom","custom":{"name":"note"}},{"type":"custom","custom":{"name":"draw"}}],`+
+		`"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"required","tools":[{"type":"custom","custom":{"name":"note"}}]}}}`)
+	if string(fields["tool_choice"]) != `"required"` || !sameJSON(t, fields["tools"], []byte(`[{"type":"custom","custom":{"name":"note"}}]`)) {
+		t.Errorf("Grok gets the tools %s with %s", fields["tools"], fields["tool_choice"])
 	}
 }
 

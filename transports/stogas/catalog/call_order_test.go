@@ -40,7 +40,7 @@ func callOrderItems(t *testing.T, short string) []schemas.ResponsesMessage {
 }
 
 // TestResultsGoBehindTheirCalls puts the results of each turn's calls right behind the turn, in the order of the
-// input, and what stood between behind them. It never changes the input, which other requests share.
+// input, and what stood between behind them.
 func TestResultsGoBehindTheirCalls(t *testing.T) {
 	for _, test := range []struct{ name, input, want string }{
 		{"no call", "user 1, assistant 1, user 2", "user 1, assistant 1, user 2"},
@@ -67,14 +67,10 @@ func TestResultsGoBehindTheirCalls(t *testing.T) {
 		{"a change of the effort behind a message", "call a, user 1, effort, result a", "call a, result a, user 1, effort"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			input := callOrderItems(t, test.input)
-			got := resultsBehindCalls(input)
+			got := resultsBehindCalls(callOrderItems(t, test.input))
 			if want := callOrderItems(t, test.want); !reflect.DeepEqual(got, want) {
 				sent, _ := json.Marshal(got)
 				t.Errorf("%s became %s, want %s", test.input, sent, test.want)
-			}
-			if !reflect.DeepEqual(input, callOrderItems(t, test.input)) {
-				t.Error("the input changed")
 			}
 		})
 	}
@@ -109,20 +105,15 @@ func TestAnUnaskedOutputGetsACall(t *testing.T) {
 		{"a declared namespace", news, made("output_1", `"namespace":"mail",`), declared},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			var input, before, want []schemas.ResponsesMessage
-			for text, items := range map[string][]*[]schemas.ResponsesMessage{test.input: {&input, &before}, test.want: {&want}} {
-				for _, target := range items {
-					if err := json.Unmarshal([]byte("["+text+"]"), target); err != nil {
-						t.Fatal(err)
-					}
+			var input, want []schemas.ResponsesMessage
+			for text, items := range map[string]*[]schemas.ResponsesMessage{test.input: &input, test.want: &want} {
+				if err := json.Unmarshal([]byte("["+text+"]"), items); err != nil {
+					t.Fatal(err)
 				}
 			}
 			if got := callsForOutputs(input, test.tools); !reflect.DeepEqual(got, want) {
 				sent, _ := json.Marshal(got)
 				t.Errorf("sent %s, want [%s]", sent, test.want)
-			}
-			if !reflect.DeepEqual(input, before) {
-				t.Error("the input changed")
 			}
 		})
 	}

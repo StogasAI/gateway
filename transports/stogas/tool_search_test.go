@@ -359,6 +359,8 @@ func TestToolSearchRequestChecks(t *testing.T) {
 		{"a search on an unknown side", request(`{"type":"tool_search","execution":"browser"}`, ""), "tools[0].execution must be server or client"},
 		{"a search with an unknown field", request(`{"type":"tool_search","limit":3}`, ""), "tools[0].limit is not supported"},
 		{"a client search and its output", request(clientSearch, output(loaded)), ""},
+		{"a loaded function whose parameters are no object", request(clientSearch, output(`[{"type":"function","name":"find","parameters":[]}]`)),
+			"input[2].tools[0].parameters must be an object"},
 		{"an unanswered client search", request(clientSearch, `,`+clientCall), "tool_search tool calls require one matching output in the same stateless input"},
 		{"a message before the output", request(clientSearch, `,`+clientCall+`,{"role":"user","content":"again"},{"type":"tool_search_output","call_id":"call_1","execution":"client","tools":`+loaded+`}`), ""},
 		{"a function output for a search", request(clientSearch, `,`+clientCall+`,{"type":"function_call_output","call_id":"call_1","output":"x"}`), "input[2].call_id selects a different client tool type"},

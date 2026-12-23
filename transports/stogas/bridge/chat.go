@@ -1311,9 +1311,7 @@ func (s *ResponsesStream) Events(chunk *schemas.BifrostChatResponse, hosted ...H
 						return starts
 					})
 				}
-				if len(here) > 0 {
-					s.writeAnnotations(here, emit)
-				}
+				s.writeAnnotations(here, emit)
 			}
 			for _, call := range hosted {
 				writeTo(call.At, nil)

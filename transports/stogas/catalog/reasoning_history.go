@@ -574,9 +574,8 @@ func (r *ResolvedRequest) InputLeftOut() bool {
 // and core sends only the thinking that starts a turn (leaveOutLaterThinking), so for Claude a
 // reasoning item that follows a left-out item of its turn goes too: a search that Codex sends back
 // without its results would otherwise leave the thinking after it at the start of the turn, where
-// Claude refuses it (capture anthropic/search-left-out). Other requests of the same input share
-// its items, so it never changes them. A left-out tool list is the exception: Claude does not bind
-// the thinking after it to the list (capture anthropic/mcp-tool-listing).
+// Claude refuses it (capture anthropic/search-left-out). A left-out tool list is the exception:
+// Claude does not bind the thinking after it to the list (capture anthropic/mcp-tool-listing).
 func (r *ResolvedRequest) readableResponsesInput(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
 	var kept []schemas.ResponsesMessage
 	shells := hostedShellCalls(input)
@@ -776,7 +775,6 @@ func emptyAssistantMessage(item *schemas.ResponsesMessage) bool {
 // readableChatMessages is the messages with only the reasoning history that the deployment takes
 // back. An assistant message that says nothing, as a model's empty reply, or that held only reasoning that
 // the deployment leaves out, goes too, since some providers refuse one (capture openai/blank-messages).
-// Other requests of the same body share the messages, so it never changes them.
 func (r *ResolvedRequest) readableChatMessages(messages []openaiprovider.OpenAIMessage) []openaiprovider.OpenAIMessage {
 	var kept []openaiprovider.OpenAIMessage
 	for index, message := range messages {

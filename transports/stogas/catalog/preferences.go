@@ -519,60 +519,38 @@ func withoutResponsesPreferences(request *openaiprovider.OpenAIResponsesRequest)
 // keepCarriedContent leaves out of the messages what the deployment has no place for and no need
 // of, and writes the rest in the form that the deployment takes: message names, prompt cache marks,
 // the annotations and log probabilities of an earlier reply, an earlier refusal, and the IDs and
-// arguments of tool calls that the deployment does not take. Other requests of the same body share
-// the messages, so it never changes them.
+// arguments of tool calls that the deployment does not take.
 func (r *ResolvedRequest) keepCarriedContent() {
 	claude := UsesClaudeWire(r.Provider, r.Deployment.ModelID)
 	calls, marks := r.callForms(claude), r.takenCacheMarks()
 	switch {
 	case r.chat != nil:
-		var kept []openaiprovider.OpenAIMessage
-		for index, message := range r.chat.Messages {
-			carried, changed := r.carriedChatMessage(message, claude, calls, marks)
-			if changed && kept == nil {
-				kept = append(make([]openaiprovider.OpenAIMessage, 0, len(r.chat.Messages)), r.chat.Messages[:index]...)
-			}
-			if kept != nil {
-				kept = append(kept, carried)
-			}
+		for index := range r.chat.Messages {
+			r.carryChatMessage(&r.chat.Messages[index], claude, calls, marks)
 		}
-		if kept != nil {
-			r.chat.Messages = kept
-		}
-	case r.responses != nil && r.responses.Input.OpenAIResponsesRequestInputArray != nil:
-		input := r.responses.Input.OpenAIResponsesRequestInputArray
-		var kept []schemas.ResponsesMessage
-		for index, item := range input {
-			carried, changed := r.carriedResponsesItem(item, claude, calls, marks)
-			if changed && kept == nil {
-				kept = append(make([]schemas.ResponsesMessage, 0, len(input)), input[:index]...)
-			}
-			if kept != nil {
-				kept = append(kept, carried)
-			}
-		}
-		if kept != nil {
-			r.responses.Input.OpenAIResponsesRequestInputArray = kept
+	case r.responses != nil:
+		for index := range r.responses.Input.OpenAIResponsesRequestInputArray {
+			r.carryResponsesItem(&r.responses.Input.OpenAIResponsesRequestInputArray[index], claude, calls, marks)
 		}
 	}
 }
 
 // callForms is how the deployment takes the tool calls of a conversation. Each function returns the
-// form that it takes and whether that differs, and is nil where the deployment takes every form.
+// form that it takes, and is nil where the deployment takes every form.
 type callForms struct {
 	// id is for the ID of a call, or of a call that a result answers.
-	id func(id string, result bool) (string, bool)
+	id func(id string, result bool) string
 	// arguments is for the arguments of a function call or of an MCP server's.
-	arguments func(arguments string) (string, bool)
+	arguments func(arguments string) string
 }
 
 func (r *ResolvedRequest) callForms(claude bool) callForms {
 	forms := callForms{}
 	switch {
 	case claude:
-		forms.id = func(id string, _ bool) (string, bool) { return claudeToolCallID(id) }
+		forms.id = func(id string, _ bool) string { return claudeToolCallID(id) }
 	case r.runsMistralModel():
-		forms.id = func(id string, _ bool) (string, bool) { return mistralToolCallID(id) }
+		forms.id = func(id string, _ bool) string { return mistralToolCallID(id) }
 	case r.RunsMetaModel():
 		forms.id = distinctCallIDs()
 	}
@@ -599,70 +577,50 @@ func (r *ResolvedRequest) runsModelOf(authorID string) bool {
 	return ok && model.AuthorID == authorID
 }
 
-// carriedChatMessage returns a message as the deployment gets it and whether it differs.
-func (r *ResolvedRequest) carriedChatMessage(message openaiprovider.OpenAIMessage, claude bool, calls callForms, marks takenCacheMarks) (openaiprovider.OpenAIMessage, bool) {
-	changed := false
+// carryChatMessage puts a message in the form that the deployment gets.
+func (r *ResolvedRequest) carryChatMessage(message *openaiprovider.OpenAIMessage, claude bool, calls callForms, marks takenCacheMarks) {
 	// A name tells OpenAI's models who speaks. Claude, Gemini and OpenAI's Responses have no place
 	// for it, as Anthropic's own OpenAI-compatible endpoint ignores it, and Azure refuses it for
 	// Mistral's models outside a tool message
 	// (testdata/provider/azure/other-model-formats-request-fields.json).
-	if message.Name != nil && (claude || r.RunsGeminiModel() || r.WireRoute() != RouteChat || r.Provider == schemas.Azure &&
-		r.Deployment.Upstream.ModelFormat == "Mistral AI" && message.Role != schemas.ChatMessageRoleTool) {
-		message.Name, changed = nil, true
+	if claude || r.RunsGeminiModel() || r.WireRoute() != RouteChat || r.Provider == schemas.Azure &&
+		r.Deployment.Upstream.ModelFormat == "Mistral AI" && message.Role != schemas.ChatMessageRoleTool {
+		message.Name = nil
 	}
-	if content := message.Content; content != nil {
-		if blocks, differs := r.carriedChatBlocks(content.ContentBlocks, marks); differs {
-			message.Content, changed = &schemas.ChatMessageContent{ContentStr: content.ContentStr, ContentBlocks: blocks}, true
+	if message.Content != nil {
+		for index := range message.Content.ContentBlocks {
+			block := &message.Content.ContentBlocks[index]
+			block.CacheControl, block.PromptCacheBreakpoint = r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
 		}
 	}
 	if tool := message.ChatToolMessage; calls.id != nil && tool != nil && tool.ToolCallID != nil {
-		if id, mapped := calls.id(*tool.ToolCallID, true); mapped {
-			copied := *tool
-			copied.ToolCallID = &id
-			message.ChatToolMessage, changed = &copied, true
-		}
+		tool.ToolCallID = new(calls.id(*tool.ToolCallID, true))
 	}
 	assistant := message.OpenAIChatAssistantMessage
 	if assistant == nil {
-		return message, changed
+		return
 	}
-	copied := *assistant
 	// Only OpenAI's models take back the citations of an earlier reply, which no model reads.
-	if len(copied.Annotations) > 0 && !r.usesOpenAIWire() {
-		copied.Annotations, changed = nil, true
+	if !r.usesOpenAIWire() {
+		assistant.Annotations = nil
 	}
 	// Claude and Gemini have no refusal field, so an earlier refusal is the text that the assistant
 	// wrote.
-	if copied.Refusal != nil && r.refusalAsText(claude) {
-		if chatMessageWithoutText(message.Content) && strings.TrimSpace(*copied.Refusal) != "" {
-			message.Content = &schemas.ChatMessageContent{ContentStr: copied.Refusal}
+	if refusal := assistant.Refusal; refusal != nil && r.refusalAsText(claude) {
+		if chatMessageWithoutText(message.Content) && strings.TrimSpace(*refusal) != "" {
+			message.Content = &schemas.ChatMessageContent{ContentStr: refusal}
 		}
-		copied.Refusal, changed = nil, true
+		assistant.Refusal = nil
 	}
-	for index, call := range assistant.ToolCalls {
-		differs := false
+	for index := range assistant.ToolCalls {
+		call := &assistant.ToolCalls[index]
 		if calls.id != nil && call.ID != nil {
-			if id, mapped := calls.id(*call.ID, false); mapped {
-				call.ID, differs = &id, true
-			}
+			call.ID = new(calls.id(*call.ID, false))
 		}
 		if calls.arguments != nil && call.Custom == nil {
-			if arguments, written := calls.arguments(call.Function.Arguments); written {
-				call.Function.Arguments, differs = arguments, true
-			}
+			call.Function.Arguments = calls.arguments(call.Function.Arguments)
 		}
-		if !differs {
-			continue
-		}
-		if &copied.ToolCalls[0] == &assistant.ToolCalls[0] {
-			copied.ToolCalls = slices.Clone(assistant.ToolCalls)
-		}
-		copied.ToolCalls[index], changed = call, true
 	}
-	if changed {
-		message.OpenAIChatAssistantMessage = &copied
-	}
-	return message, changed
 }
 
 // refusalAsText reports whether the deployment gets an earlier refusal as the text that the
@@ -685,153 +643,97 @@ func chatMessageWithoutText(content *schemas.ChatMessageContent) bool {
 	})
 }
 
-// carriedChatBlocks returns content blocks with the prompt cache marks that the deployment gets, and
-// whether they differ.
-func (r *ResolvedRequest) carriedChatBlocks(blocks []schemas.ChatContentBlock, marks takenCacheMarks) ([]schemas.ChatContentBlock, bool) {
-	changed := false
-	for index, block := range blocks {
-		control, breakpoint, differs := r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
-		if !differs {
-			continue
-		}
-		if !changed {
-			blocks, changed = slices.Clone(blocks), true
-		}
-		blocks[index].CacheControl, blocks[index].PromptCacheBreakpoint = control, breakpoint
-	}
-	return blocks, changed
-}
-
-// carriedCacheMarks returns the prompt cache marks of a content block as the deployment gets them,
-// and whether they differ. A breakpoint keeps no ttl that the deployment does not take. Chat
-// Completions takes none, which OpenAI, Azure and Bedrock refuse (captures
-// openai/prompt-cache-lifetimes and aws/chat-completions-prompt-caching), and Responses takes 12
-// hours only where the deployment writes them. A breakpoint without its ttl lasts as long as the
-// request's lifetime, which keepCarriedPromptCacheTTL leaves at 12 hours only where it is taken.
-func (r *ResolvedRequest) carriedCacheMarks(control *schemas.CacheControl, breakpoint *schemas.PromptCacheBreakpoint, taken takenCacheMarks) (*schemas.CacheControl, *schemas.PromptCacheBreakpoint, bool) {
-	differs := false
-	if control != nil && !taken.cacheControl {
-		control, differs = nil, true
+// carriedCacheMarks returns the prompt cache marks of a content block as the deployment gets them. A
+// breakpoint keeps no ttl that the deployment does not take. Chat Completions takes none, which
+// OpenAI, Azure and Bedrock refuse (captures openai/prompt-cache-lifetimes and
+// aws/chat-completions-prompt-caching), and Responses takes 12 hours only where the deployment writes
+// them. A breakpoint without its ttl lasts as long as the request's lifetime, which
+// keepCarriedPromptCacheTTL leaves at 12 hours only where it is taken.
+func (r *ResolvedRequest) carriedCacheMarks(control *schemas.CacheControl, breakpoint *schemas.PromptCacheBreakpoint, taken takenCacheMarks) (*schemas.CacheControl, *schemas.PromptCacheBreakpoint) {
+	if !taken.cacheControl {
+		control = nil
 	}
 	switch {
 	case breakpoint == nil:
 	case !taken.breakpoint:
-		breakpoint, differs = nil, true
+		breakpoint = nil
 	case breakpoint.TTL != nil && (r.WireRoute() == RouteChat || *breakpoint.TTL == PromptCacheTTL12h && !r.WritesLongPromptCache()):
-		breakpoint, differs = &schemas.PromptCacheBreakpoint{Mode: breakpoint.Mode}, true
+		breakpoint = &schemas.PromptCacheBreakpoint{Mode: breakpoint.Mode}
 	}
-	return control, breakpoint, differs
+	return control, breakpoint
 }
 
-// carriedResponsesItem returns an input item as the deployment gets it and whether it differs.
-func (r *ResolvedRequest) carriedResponsesItem(item schemas.ResponsesMessage, claude bool, calls callForms, marks takenCacheMarks) (schemas.ResponsesMessage, bool) {
-	changed := false
-	if content := item.Content; content != nil {
-		if blocks, differs := r.carriedResponsesBlocks(content.ContentBlocks, r.refusalAsText(claude), marks); differs {
-			item.Content, changed = &schemas.ResponsesMessageContent{ContentStr: content.ContentStr, ContentBlocks: blocks}, true
-		}
+// carryResponsesItem puts an input item in the form that the deployment gets.
+func (r *ResolvedRequest) carryResponsesItem(item *schemas.ResponsesMessage, claude bool, calls callForms, marks takenCacheMarks) {
+	if item.Content != nil {
+		r.carryResponsesBlocks(item.Content.ContentBlocks, r.refusalAsText(claude), marks)
 	}
 	tool := item.ResponsesToolMessage
 	if tool == nil {
-		return item, changed
+		return
 	}
-	copied := *tool
-	toolChanged := false
-	if calls.id != nil && copied.CallID != nil {
-		if id, mapped := calls.id(*copied.CallID, clientTurnItem(&item)); mapped {
-			copied.CallID, toolChanged = &id, true
-		}
+	if calls.id != nil && tool.CallID != nil {
+		tool.CallID = new(calls.id(*tool.CallID, clientTurnItem(item)))
 	}
-	if calls.arguments != nil && copied.Arguments != nil && item.Type != nil &&
+	if calls.arguments != nil && tool.Arguments != nil && item.Type != nil &&
 		(*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeMCPCall) {
-		if arguments, written := calls.arguments(*copied.Arguments); written {
-			copied.Arguments, toolChanged = &arguments, true
-		}
+		tool.Arguments = new(calls.arguments(*tool.Arguments))
 	}
-	if output := copied.Output; output != nil {
-		if blocks, differs := r.carriedResponsesBlocks(output.ResponsesFunctionToolCallOutputBlocks, r.refusalAsText(claude), marks); differs {
-			without := *output
-			without.ResponsesFunctionToolCallOutputBlocks = blocks
-			copied.Output, toolChanged = &without, true
-		}
+	if tool.Output != nil {
+		r.carryResponsesBlocks(tool.Output.ResponsesFunctionToolCallOutputBlocks, r.refusalAsText(claude), marks)
 	}
-	if toolChanged {
-		item.ResponsesToolMessage = &copied
-	}
-	return item, changed || toolChanged
 }
 
-// carriedResponsesBlocks returns content blocks as the deployment gets them and whether they
-// differ: with the prompt cache marks that the deployment takes (carriedCacheMarks), with file
-// citations only for OpenAI's own Responses API, the only one that takes back a citation of a file
-// that its account searched or keeps in a container, with a file's detail except behind Chat
-// Completions, where only Gemini's interface has one, and where refusals become text (refusalAsText)
-// without the log probabilities of an earlier reply and with an earlier refusal as the text that the
-// assistant wrote.
-func (r *ResolvedRequest) carriedResponsesBlocks(blocks []schemas.ResponsesMessageContentBlock, asText bool, marks takenCacheMarks) ([]schemas.ResponsesMessageContentBlock, bool) {
-	dropFileCitations := !r.takesResponsesControls()
+// carryResponsesBlocks puts content blocks in the form that the deployment gets: with the prompt
+// cache marks that it takes (carriedCacheMarks), with file citations only for OpenAI's own Responses
+// API, the only one that takes back a citation of a file that its account searched or keeps in a
+// container, with a file's detail except behind Chat Completions, where only Gemini's interface has
+// one, and where refusals become text (refusalAsText) without the log probabilities of an earlier
+// reply and with an earlier refusal as the text that the assistant wrote.
+func (r *ResolvedRequest) carryResponsesBlocks(blocks []schemas.ResponsesMessageContentBlock, asText bool, marks takenCacheMarks) {
 	dropFileDetail := r.WireRoute() == RouteChat && !r.RunsGeminiModel()
-	differs := func(block schemas.ResponsesMessageContentBlock) bool {
-		text := block.ResponsesOutputMessageContentText
-		_, _, marked := r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
-		return marked || dropFileDetail && hasFileDetail(block) ||
-			dropFileCitations && text != nil && slices.ContainsFunc(text.Annotations, isFileCitation) ||
-			asText && (block.Type == schemas.ResponsesOutputMessageContentTypeRefusal || text != nil && len(text.LogProbs) > 0)
-	}
-	if !slices.ContainsFunc(blocks, differs) {
-		return blocks, false
-	}
-	blocks = slices.Clone(blocks)
 	for index := range blocks {
 		block := &blocks[index]
-		block.CacheControl, block.PromptCacheBreakpoint, _ = r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
-		if dropFileDetail && hasFileDetail(*block) {
+		block.CacheControl, block.PromptCacheBreakpoint = r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
+		// Core reads a file's detail into the struct of an image's.
+		if dropFileDetail && block.Type == schemas.ResponsesInputMessageContentBlockTypeFile {
 			block.ResponsesInputMessageContentBlockImage = nil
 		}
-		if text := block.ResponsesOutputMessageContentText; dropFileCitations && text != nil && slices.ContainsFunc(text.Annotations, isFileCitation) {
-			without := *text
-			without.Annotations = slices.DeleteFunc(slices.Clone(text.Annotations), isFileCitation)
-			block.ResponsesOutputMessageContentText = &without
+		text := block.ResponsesOutputMessageContentText
+		if text != nil && !r.takesResponsesControls() {
+			text.Annotations = slices.DeleteFunc(text.Annotations, isFileCitation)
 		}
 		if !asText {
 			continue
 		}
-		if block.Type == schemas.ResponsesOutputMessageContentTypeRefusal && block.ResponsesOutputMessageContentRefusal != nil {
-			block.Type, block.Text = schemas.ResponsesOutputMessageContentTypeText, &block.ResponsesOutputMessageContentRefusal.Refusal
+		if text != nil {
+			text.LogProbs = nil
+		}
+		if refusal := block.ResponsesOutputMessageContentRefusal; refusal != nil && block.Type == schemas.ResponsesOutputMessageContentTypeRefusal {
+			block.Type, block.Text = schemas.ResponsesOutputMessageContentTypeText, &refusal.Refusal
 			block.ResponsesOutputMessageContentRefusal = nil
 			block.ResponsesOutputMessageContentText = &schemas.ResponsesOutputMessageContentText{Annotations: []schemas.ResponsesOutputMessageContentTextAnnotation{}}
 		}
-		if text := block.ResponsesOutputMessageContentText; text != nil && len(text.LogProbs) > 0 {
-			block.ResponsesOutputMessageContentText = &schemas.ResponsesOutputMessageContentText{Annotations: text.Annotations}
-		}
 	}
-	return blocks, true
-}
-
-// hasFileDetail reports whether a file states its detail, which core reads into the struct of an image's.
-func hasFileDetail(block schemas.ResponsesMessageContentBlock) bool {
-	return block.Type == schemas.ResponsesInputMessageContentBlockTypeFile && block.ResponsesInputMessageContentBlockImage != nil
 }
 
 func isFileCitation(annotation schemas.ResponsesOutputMessageContentTextAnnotation) bool {
 	return annotation.Type == "file_citation" || annotation.Type == "container_file_citation"
 }
 
-// claudeToolCallID returns the ID under which Claude takes a tool call whose ID holds characters
-// outside Claude's alphabet of letters, digits, "_" and "-", and reports whether it differs. An ID
-// only pairs a call with its result inside one request, and other providers write theirs with
-// other characters, as Kimi's "functions.name:0", so a conversation that moves to Claude keeps its
-// calls under a hash of each ID. The same ID always gets the same hash, which keeps Claude's
-// cached prefix across turns, and two IDs never share one, as they can when each foreign
-// character becomes "_", which is how LiteLLM writes them.
-func claudeToolCallID(id string) (string, bool) {
+// claudeToolCallID returns the ID under which Claude takes a tool call, a hash of an ID that holds
+// characters outside Claude's alphabet of letters, digits, "_" and "-". An ID only pairs a call with
+// its result inside one request, and other providers write theirs with other characters, as Kimi's
+// "functions.name:0", so a conversation that moves to Claude keeps its calls. The same ID always gets
+// the same hash, which keeps Claude's cached prefix across turns, and two IDs never share one, as
+// they can when each foreign character becomes "_", which is how LiteLLM writes them.
+func claudeToolCallID(id string) string {
 	for index := 0; index < len(id); index++ {
-		if c := id[index]; isAlphanumeric(c) || c == '_' || c == '-' {
-			continue
+		if c := id[index]; !isAlphanumeric(c) && c != '_' && c != '-' {
+			return hashedCallID(id)
 		}
-		return hashedCallID(id), true
 	}
-	return id, false
+	return id
 }
 
 func hashedCallID(text string) string {
@@ -842,18 +744,18 @@ func hashedCallID(text string) string {
 // distinctCallIDs gives each call of a conversation an ID of its own, which Meta's models want and others do
 // not (capture openai/repeated-call-ids). The request's checks have matched each call with one result, so
 // the calls and the results with one ID pair up in their order.
-func distinctCallIDs() func(string, bool) (string, bool) {
+func distinctCallIDs() func(string, bool) string {
 	type side struct {
 		id     string
 		result bool
 	}
 	seen := map[side]int{}
-	return func(id string, result bool) (string, bool) {
+	return func(id string, result bool) string {
 		seen[side{id, result}]++
 		if count := seen[side{id, result}]; count > 1 {
-			return hashedCallID(id + " " + strconv.Itoa(count)), true
+			return hashedCallID(id + " " + strconv.Itoa(count))
 		}
-		return id, false
+		return id
 	}
 }
 
@@ -872,21 +774,21 @@ const (
 // (https://platform.claude.com/docs/en/agents-and-tools/tool-use/fine-grained-tool-streaming). So does an
 // object that the provider refuses, because it nests deeper than depth or holds a number that a double
 // cannot, under a key that does not call it invalid.
-func objectArguments(depth int) func(text string) (string, bool) {
-	return func(text string) (string, bool) {
+func objectArguments(depth int) func(text string) string {
+	return func(text string) string {
 		valid, readable := readObject(text, depth)
 		if readable {
-			return text, false
+			return text
 		}
 		if trimmed := strings.TrimSpace(text); trimmed == "" || trimmed == "null" {
-			return "{}", true
+			return "{}"
 		}
 		key := "INVALID_JSON"
 		if valid {
 			key = "JSON"
 		}
-		object, err := sonic.MarshalString(map[string]string{key: text})
-		return object, err == nil
+		object, _ := sonic.MarshalString(map[string]string{key: text}) // A text always encodes.
+		return object
 	}
 }
 
@@ -913,20 +815,20 @@ func readObject(text string, depth int) (valid, readable bool) {
 }
 
 // mistralToolCallID returns the ID under which a model by Mistral AI takes a tool call, nine
-// letters and digits, and reports whether it differs. Mistral's chat format takes no other ID, and
+// letters and digits. Mistral's chat format takes no other ID, and
 // providers refuse a conversation that holds one: Azure refuses any other ID, and Bedrock refuses
 // one whose last nine characters, which it keeps, are not letters and digits (captures
 // azure/mistral-tool-call-ids and aws/chat-completions-in-region-tool-call-ids). Other IDs map to
 // nine characters of their hash, as claudeToolCallID maps them, where keeping their first or last
 // nine letters and digits, as opencode and vLLM do, gives Kimi's "functions.get_weather:0" and
 // "functions.get_weather:1" one ID.
-func mistralToolCallID(id string) (string, bool) {
+func mistralToolCallID(id string) string {
 	valid := len(id) == 9
 	for index := 0; valid && index < len(id); index++ {
 		valid = isAlphanumeric(id[index])
 	}
 	if valid {
-		return id, false
+		return id
 	}
 	sum := sha256.Sum256([]byte(id))
 	value := binary.BigEndian.Uint64(sum[:8])
@@ -935,7 +837,7 @@ func mistralToolCallID(id string) (string, bool) {
 		mapped[index] = alphanumeric[value%uint64(len(alphanumeric))]
 		value /= uint64(len(alphanumeric))
 	}
-	return string(mapped), true
+	return string(mapped)
 }
 
 const alphanumeric = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"

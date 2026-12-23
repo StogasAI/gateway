@@ -28,7 +28,6 @@ type callOrder struct {
 }
 
 // resultsBehindCalls is the input in that order. The request's checks have matched each call with one result.
-// Other requests share the items of the input, so it never changes them.
 func resultsBehindCalls(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
 	if !slices.ContainsFunc(input, func(item schemas.ResponsesMessage) bool { return clientCallID(&item) != "" }) {
 		return input
@@ -108,8 +107,7 @@ func (r *ResolvedRequest) takesUnaskedOutputs() bool {
 
 // callsForOutputs puts a call without arguments before each function output that answers none, such as a
 // message that Codex passes on from another of its threads, and takes the function's name off the output. The
-// text so stays the result of a tool, which models trust less than a message of the user. Other requests
-// share the items of the input, so it never changes them.
+// text so stays the result of a tool, which models trust less than a message of the user.
 func callsForOutputs(input []schemas.ResponsesMessage, tools []schemas.ResponsesTool) []schemas.ResponsesMessage {
 	var written []schemas.ResponsesMessage
 	var taken map[string]bool
@@ -134,13 +132,12 @@ func callsForOutputs(input []schemas.ResponsesMessage, tools []schemas.Responses
 			made++
 		}
 		id := "output_" + strconv.Itoa(made)
-		output := *item.ResponsesToolMessage
+		output := item.ResponsesToolMessage
 		call := schemas.ResponsesToolMessage{CallID: &id, Name: output.Name, Arguments: new("{}")}
 		if output.Namespace != nil && bridge.NamespacedCallDeclared(tools, *output.Namespace, output.Name) {
 			call.Namespace = output.Namespace
 		}
 		output.CallID, output.Name, output.Namespace = &id, nil, nil
-		item.ResponsesToolMessage = &output
 		written = append(written, schemas.ResponsesMessage{
 			Type: new(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &call,
 		}, item)

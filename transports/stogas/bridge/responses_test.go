@@ -220,6 +220,30 @@ func TestResponsesItemsConvertsTheConversation(t *testing.T) {
 	]`)
 }
 
+// A tool message answers the last call with its ID. OpenAI takes an output only of the call's kind, and agents
+// use an ID again in a later turn.
+func TestResponsesItemsAnswerTheLastCallOfAnID(t *testing.T) {
+	var messages []schemas.ChatMessage
+	if err := json.Unmarshal([]byte(`[
+		{"role": "assistant", "content": null, "tool_calls": [{"id": "call_1", "type": "custom", "custom": {"name": "note", "input": "a"}}]},
+		{"role": "tool", "tool_call_id": "call_1", "content": "one"},
+		{"role": "assistant", "content": null, "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "look", "arguments": "{}"}}]},
+		{"role": "tool", "tool_call_id": "call_1", "content": "two"},
+		{"role": "assistant", "content": null, "tool_calls": [{"id": "call_1", "type": "custom", "custom": {"name": "note", "input": "b"}}]},
+		{"role": "tool", "tool_call_id": "call_1", "content": "three"}
+	]`), &messages); err != nil {
+		t.Fatal(err)
+	}
+	jsonEqual(t, ResponsesRequest(&schemas.BifrostChatRequest{Input: messages}).Input, `[
+		{"type": "custom_tool_call", "call_id": "call_1", "name": "note", "input": "a"},
+		{"type": "custom_tool_call_output", "call_id": "call_1", "output": "one"},
+		{"type": "function_call", "call_id": "call_1", "name": "look", "arguments": "{}"},
+		{"type": "function_call_output", "call_id": "call_1", "output": "two"},
+		{"type": "custom_tool_call", "call_id": "call_1", "name": "note", "input": "b"},
+		{"type": "custom_tool_call_output", "call_id": "call_1", "output": "three"}
+	]`)
+}
+
 // Reasoning details give one item for each run that one item holds, as OpenAI pairs encrypted
 // reasoning with the ID of its item.
 func TestResponsesItemsGroupsReasoningDetails(t *testing.T) {

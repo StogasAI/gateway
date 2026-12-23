@@ -50,6 +50,10 @@ func TestGoogleAIStudioGetsEachCallInTheCustomersName(t *testing.T) {
 			t.Errorf("%s %s: the body says something of the client: %s", test.path, test.client, sent)
 		}
 	}
+	call, err := runGemini(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}]}`, geminiEvents(geminiEvent(geminiCandidate("STOP", `{"text":"Hi."}`), geminiUsage)))
+	if name := call.headers.Values(googleClientHeader); err != nil || name != nil {
+		t.Errorf("Agent Platform, which does not ask for the name, got %q, %v", name, err)
+	}
 }
 
 // TestGoogleAIStudioSendsWhatGoogleCounted prepares clients' requests in OpenAI's fields for Gemini 4,
@@ -218,8 +222,7 @@ func TestGoogleAIStudioSettlesAtTheTierThatRan(t *testing.T) {
 
 // TestGoogleAIStudioGetsTheEndUserAsALabel gives the Developer API the client's identifier of an end user
 // as the label that its guide names for a gateway, in the form that a label can have, beside the
-// request's own labels. Agent Platform has no such label, so its body says nothing of a user
-// (TestGeminiSendsWhatGoogleTook).
+// request's own labels. Google Cloud gets none (TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude).
 func TestGoogleAIStudioGetsTheEndUserAsALabel(t *testing.T) {
 	catalogtest.UseFallback(t)
 	hash := func(identifier string) string {

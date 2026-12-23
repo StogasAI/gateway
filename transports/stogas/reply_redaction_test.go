@@ -339,6 +339,8 @@ func TestReplyRedactionLeavesOutASearchSuggestionThatShowsAMatch(t *testing.T) {
 			[]string{moons, football}, []string{football}, redaction.Summary{ItemsRedacted: 2}, false},
 		{"replaced in the only one", pattern(`FIFA`, redaction.ActionReplace, responsePart),
 			[]string{football}, []string{}, redaction.Summary{ItemsRedacted: 1}, false},
+		{"after the styles", pattern(`FIFA`, redaction.ActionReplace, responsePart),
+			[]string{"<style>.chip{}</style>FIFA"}, []string{}, redaction.Summary{ItemsRedacted: 1}, false},
 		{"in what the page hides", pattern(`carousel|logo-light|grounding-api-redirect|4285F4`, redaction.ActionReplace, responsePart),
 			[]string{moons, football}, []string{moons, football}, redaction.Summary{}, false},
 		{"recorded", pattern(`FIFA`, redaction.ActionRecord, responsePart),

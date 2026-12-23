@@ -64,6 +64,56 @@ func TestImagesHoldOneImageAndPreserveProviderPayload(t *testing.T) {
 	}
 }
 
+// TestMalformedAttachmentsAreRefused refuses an attachment that no provider can read, or that belongs to the other
+// interface, with the part and what is wrong with it, whichever model the request goes to.
+func TestMalformedAttachmentsAreRefused(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const (
+		one = " requires exactly one inline payload, URL or provider file ID"
+		url = " requires an HTTP(S) URL or base64 data URL"
+	)
+	for path, tests := range map[string]map[string]string{
+		"/v1/chat/completions": {
+			`{"type":"image_url"}`: " image_url must be an object",
+			`{"type":"image_url","image_url":"https://example.com/a.png"}`:                            " image_url must be an object",
+			`{"type":"image_url","image_url":{"detail":"high"}}`:                                      one,
+			`{"type":"image_url","image_url":{"url":""}}`:                                             one,
+			`{"type":"image_url","image_url":{"url":"https://example.com/a.png","file_id":"file-1"}}`: one,
+			`{"type":"image_url","image_url":{"file_id":"file-1"}}`:                                   ".image_url.file_id is not supported",
+			`{"type":"image_url","image_url":{"url":"https://example.com/a.png","format":"png"}}`:     ".image_url.format is not supported",
+			`{"type":"image_url","image_url":{"url":"iVBORw0KGgo="}}`:                                 url,
+			`{"type":"image_url","image_url":{"url":"file:///tmp/a.png"}}`:                            url,
+			`{"type":"image_url","image_url":{"url":"https:///a.png"}}`:                               url,
+			`{"type":"image_url","image_url":{"url":"https://exa mple.com/a.png"}}`:                   url,
+			`{"type":"file","file":"a.pdf"}`:                                                          " file must be an object",
+			`{"type":"file","file":{"filename":"a.pdf"}}`:                                             one,
+			`{"type":"input_audio","input_audio":"AAAA"}`:                                             " input_audio must be an object",
+		},
+		"/v1/responses": {
+			`{"type":"input_image"}`: one,
+			`{"type":"input_image","image_url":{"url":"https://example.com/a.png"}}`:      one,
+			`{"type":"input_image","image_url":"ftp://example.com/a.png"}`:                url,
+			`{"type":"input_image","image_url":"https://example.com/a.png","width":10}`:   ".width is not supported",
+			`{"type":"input_file","filename":"a.pdf"}`:                                    one,
+			`{"type":"input_file","file":{"file_data":"JVBERi0xLjQK"}}`:                   one,
+			`{"type":"input_file","file_url":"data:application/pdf;base64,JVBERi0xLjQK"}`: " inline files must use file_data",
+		},
+	} {
+		for part, want := range tests {
+			body, place := `"messages":[{"role":"user","content":[`+part+`]}]}`, "messages[0].content[0]"
+			if path == "/v1/responses" {
+				body, place = `"input":[{"role":"user","content":[`+part+`]}]}`, "input[0].content[0]"
+			}
+			for _, model := range []string{"openai-gpt-6-luna", "anthropic-claude-haiku-5-5", "google-cloud-gemini-3.8-flash"} {
+				err := requestCheckError(t, path, `{"model":"`+model+`",`+body)
+				if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Message != place+want {
+					t.Errorf("%s, %s: %v, want %q", model, part, err, place+want)
+				}
+			}
+		}
+	}
+}
+
 func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 	for _, route := range []string{"chat/completions", "responses"} {
 		for _, tc := range []struct {

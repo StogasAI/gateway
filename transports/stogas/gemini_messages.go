@@ -37,21 +37,18 @@ type geminiToolResult struct {
 // Gemini's own tools through core's conversion. The ID of a client's call has at most 64 bytes.
 var ownToolsMark = strings.Repeat("own-tools", 8)
 
-// readGeminiMessages takes apart the messages of a request. Other requests of the same body share
-// them, so it changes only copies.
+// readGeminiMessages takes apart the messages of a request.
 func readGeminiMessages(request *schemas.BifrostChatRequest, deployment catalog.Deployment) (geminiMessages, error) {
-	readable := *request
-	readable.Input = slices.Clone(request.Input)
-	messages := geminiMessages{request: &readable, deployment: deployment}
+	messages, input := geminiMessages{request: request, deployment: deployment}, request.Input
 	// OpenAI answers system messages alone, and Gemini only a user's turn, which the last one becomes
 	// (capture google-cloud/generate-content-conversations).
-	if last := len(readable.Input) - 1; last >= 0 && !slices.ContainsFunc(readable.Input, func(message schemas.ChatMessage) bool {
+	if last := len(input) - 1; last >= 0 && !slices.ContainsFunc(input, func(message schemas.ChatMessage) bool {
 		return message.Role != schemas.ChatMessageRoleSystem && message.Role != schemas.ChatMessageRoleDeveloper
 	}) {
-		readable.Input[last].Role = schemas.ChatMessageRoleUser
+		input[last].Role = schemas.ChatMessageRoleUser
 	}
-	for index := range readable.Input {
-		message := &readable.Input[index]
+	for index := range input {
+		message := &input[index]
 		switch message.Role {
 		case schemas.ChatMessageRoleUser:
 			messages.attached = append(messages.attached, attachmentBlocks(message.Content)...)
@@ -62,11 +59,7 @@ func readGeminiMessages(request *schemas.BifrostChatRequest, deployment catalog.
 				message.Content = &schemas.ChatMessageContent{ContentStr: schemas.Ptr(" ")}
 			}
 		case schemas.ChatMessageRoleTool:
-			attached := attachmentBlocks(message.Content)
-			if len(attached) > 0 {
-				message.Content = withoutAttachments(message.Content)
-			}
-			messages.results = append(messages.results, geminiToolResult{textOf(message.Content), attached})
+			messages.results = append(messages.results, geminiToolResult{textOf(message.Content), attachmentBlocks(message.Content)})
 		case schemas.ChatMessageRoleAssistant:
 			assistant, ownTools, err := geminiAssistantMessage(message.ChatAssistantMessage)
 			if err != nil {
@@ -90,7 +83,7 @@ func geminiRequest(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequ
 	if err != nil {
 		return nil, err
 	}
-	converted, err := geminiprovider.ToGeminiChatCompletionRequest(ctx, messages.request)
+	converted, err := geminiprovider.ToGeminiChatCompletionRequest(ctx, request)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +96,6 @@ func geminiRequest(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequ
 				attached = append(attached, part)
 			case part.FunctionCall != nil && part.FunctionCall.ID == ownToolsMark && len(messages.ownTools) > 0:
 				content.Parts = slices.Replace(content.Parts, place, place+1, messages.ownTools[0]...)
-				place += len(messages.ownTools[0]) - 1
 				messages.ownTools = messages.ownTools[1:]
 			// Core writes one function response for each tool message, in order.
 			case part.FunctionResponse != nil && len(messages.results) > 0:
@@ -181,7 +173,7 @@ func geminiFunctionName(name string) string {
 
 // clientFunctionName is the client's name for a function that Gemini calls.
 func clientFunctionName(name string) string {
-	if own, ok := strings.CutPrefix(name, "_"); ok && geminiFunctionName(own) == name {
+	if own := strings.TrimPrefix(name, "_"); geminiFunctionName(own) == name {
 		return own
 	}
 	return name
@@ -286,14 +278,6 @@ func attachmentBlocks(content *schemas.ChatMessageContent) []schemas.ChatContent
 	return attached
 }
 
-func withoutAttachments(content *schemas.ChatMessageContent) *schemas.ChatMessageContent {
-	text := slices.DeleteFunc(slices.Clone(content.ContentBlocks), attachmentBlock)
-	if len(text) == 0 {
-		return &schemas.ChatMessageContent{ContentStr: schemas.Ptr("")}
-	}
-	return &schemas.ChatMessageContent{ContentBlocks: text}
-}
-
 // withFiles gives each file of a message the form in which Gemini reads it. A file that the message names by
 // an ID at Google gets its URI, and an image there becomes a file, because core states JPEG for an image
 // whose URL has no extension, and Google knows the type of a file in its own Files API. Every other file
@@ -303,8 +287,8 @@ func (m *geminiMessages) withFiles(content *schemas.ChatMessageContent) *schemas
 	if content == nil {
 		return nil
 	}
-	var blocks []schemas.ChatContentBlock
-	for index, block := range content.ContentBlocks {
+	blocks := slices.Clone(content.ContentBlocks)
+	for index, block := range blocks {
 		file := schemas.ChatInputFile{}
 		switch {
 		case block.File != nil:
@@ -327,15 +311,9 @@ func (m *geminiMessages) withFiles(content *schemas.ChatMessageContent) *schemas
 		if mediaType = catalog.GeminiFileType(m.deployment, mediaType, stringValue(file.FileURL), stringValue(file.Filename)); mediaType != "" {
 			file.FileType = &mediaType
 		}
-		if blocks == nil {
-			blocks = slices.Clone(content.ContentBlocks)
-		}
 		blocks[index].File, blocks[index].ImageURLStruct = &file, nil
 	}
-	if blocks == nil {
-		return content
-	}
-	return &schemas.ChatMessageContent{ContentBlocks: blocks}
+	return &schemas.ChatMessageContent{ContentStr: content.ContentStr, ContentBlocks: blocks}
 }
 
 // resolveMedia gives the part of each image and file the resolution that its detail asks for (capture

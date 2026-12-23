@@ -322,7 +322,7 @@ func TestPrepareProviderRequestSendsEndUserIDsOnlyToCustomerAccountsAndAppliesSt
 // TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude sends a request's labels where Google
 // takes them for the customer's own account: Gemini's body and the X-Vertex-AI-Labels header of
 // Claude on Agent Platform. Google refuses labels for its other models, and a managed credential
-// never sends them.
+// never sends them. The client's end user is no label there, because Google's bills would show it.
 func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 	catalogtest.UseFallback(t)
 	_, customer := customerOpenAICredential(t)
@@ -354,7 +354,7 @@ func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 			for _, own := range []bool{true, false} {
 				name := fmt.Sprintf("%s %s customer=%v", path, tc.deployment, own)
 				resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path,
-					Body: []byte(`{` + input + `"labels":{"team":"research","cost-center":"cc-1234","gone":null},"model":"` + tc.deployment + `"}`)})
+					Body: []byte(`{` + input + `"user":"user-1","labels":{"team":"research","cost-center":"cc-1234","gone":null},"model":"` + tc.deployment + `"}`)})
 				if err != nil {
 					t.Fatalf("%s: %v", name, err)
 				}
@@ -376,12 +376,7 @@ func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 				if err := PrepareProviderRequest(ctx, state, request); err != nil {
 					t.Fatalf("%s: %v", name, err)
 				}
-				var wire []byte
-				if request.ChatRequest != nil {
-					wire = preparedProviderBody(t, ctx)
-				} else {
-					wire = preparedProviderBody(t, ctx)
-				}
+				wire := preparedProviderBody(t, ctx)
 				sent := providerutils.GetJSONField(wire, "labels")
 				if want := own && tc.body; sent.Exists() != want || want && !sameJSON(t, []byte(sent.Raw), []byte(labels)) {
 					t.Errorf("%s: body labels %s, want them %v: %s", name, sent.Raw, want, wire)
@@ -1434,5 +1429,109 @@ func TestClaudeWebSearchCarriesTheRegion(t *testing.T) {
 				t.Fatalf("tools on the wire: %s", body)
 			}
 		})
+	}
+}
+
+// TestEachAttemptGetsWhatItsModelWouldGetAlone sends requests from every kind of deployment on to every other,
+// which gets the body that it gets as the first. Azure's attempts are prepared twice where the hold of the
+// credential chooses another target (BindHeldAccount), and get the same body again.
+func TestEachAttemptGetsWhatItsModelWouldGetAlone(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const (
+		functions = `{"type":"function","function":{"name":"get_weather"}},{"type":"function","function":{"name":"list"}},` +
+			`{"type":"function","function":{"name":"look","parameters":{"properties":{"city":{"type":"string"},"pair":{"items":[{"type":"string"}]}},"required":["city","day"]}}}`
+		png   = `data:image/png;base64,iVBORw0KGgo=`
+		file  = `"filename":"a.pdf","file_data":"data:application/pdf;base64,JVBERi0xLjQK"`
+		cache = `"cache_control":{"type":"ephemeral"}`
+	)
+	everyKind := []string{
+		"google-cloud-gemini-3.8-flash", "anthropic-claude-haiku-5-5", "google-cloud-muse-ember-1.1", "openai-gpt-5.6-luna",
+		"google-ai-studio-gemini-3.8-flash", "google-cloud-grok-4.7", "azure-gpt-5.6-sol", "google-cloud-gpt-oss-120b",
+		"azure-mistral-large-4-v1", "google-cloud-deepseek-v4.1-flash-1017", "azure-kimi-k3.1-pro", "azure-claude-haiku-5-5-v2",
+	}
+	readsFiles := []string{
+		"google-cloud-gemini-3.8-flash", "anthropic-claude-haiku-5-5", "openai-gpt-5.6-luna", "google-ai-studio-gemini-3.8-flash",
+		"azure-gpt-5.6-sol", "azure-claude-haiku-5-5-v2",
+	}
+	for _, test := range []struct {
+		name, path, body string
+		deployments      []string
+	}{
+		{"a tool loop on Chat Completions", "/v1/chat/completions", `{"messages":[{"role":"developer","content":"Be brief."},` +
+			`{"role":"user","content":[{"type":"text","text":"hi"},{"type":"text","text":""}]},` +
+			`{"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function","function":{"name":"get_weather","arguments":"{\"id\":12345678901234567890}"}},` +
+			`{"id":"call_2","type":"function","function":{"name":"look","arguments":"{"}}]},` +
+			`{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"{\"z\":1,"},{"type":"text","text":"\"a\":2}"}]},` +
+			`{"role":"tool","tool_call_id":"call_2","content":""},{"role":"assistant","content":""},{"role":"user","content":"And now?"}],"tools":[` + functions + `],` +
+			`"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{"name":"look"}},{"type":"function","function":{"name":"get_weather"}}]}},` +
+			`"max_completion_tokens":2000}`, everyKind},
+		{"a tool loop on Responses", "/v1/responses", `{"instructions":"Be brief.","input":[{"role":"developer","content":"Be kind."},` +
+			`{"role":"user","content":[{"type":"input_text","text":"hi"},{"type":"input_text","text":""}]},` +
+			`{"type":"web_search_call","id":"ws_1","status":"completed","action":{"type":"search","query":"weather","queries":["weather"]}},` +
+			`{"type":"code_interpreter_call","id":"ci_1","status":"completed","code":"print(1)","container_id":"","outputs":[{"type":"logs","logs":"1\n"}]},` +
+			`{"type":"function_call","call_id":"call_1","name":"get_weather","arguments":"{\"id\":12345678901234567890}"},{"type":"function_call","call_id":"call_2","name":"look","arguments":"{"},` +
+			`{"type":"function_call_output","call_id":"call_2","output":""},` +
+			`{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_text","text":"{\"z\":1,"},{"type":"input_text","text":"\"a\":2}"}]},` +
+			`{"type":"function_call_output","name":"check_inbox","output":"nobody asked"},{"role":"assistant","content":""},{"role":"user","content":"And now?"}],` +
+			`"tools":[{"type":"function","name":"get_weather"},{"type":"function","name":"look","parameters":{"properties":{"city":{"type":"string"},"pair":{"items":[{"type":"string"}]}},"required":["city","day"]}},` +
+			`{"type":"namespace","name":"functions","description":"","tools":[{"type":"function","name":"save"}]},{"type":"namespace","name":"files","description":"Files","tools":[{"type":"function","name":"look"}]}],` +
+			`"max_output_tokens":2000}`, everyKind},
+		{"attachments on Chat Completions", "/v1/chat/completions", `{"messages":[{"role":"user","content":[{"type":"text","text":"Compare them."},{"type":"image_url","image_url":{"url":"` + png + `","detail":"high"},` + cache + `},{"type":"file","file":{` + file + `},` + cache + `}]},` +
+			`{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"list","arguments":"{}"}}]},` +
+			`{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"Here."},{"type":"image_url","image_url":{"url":"` + png + `"}},{"type":"file","file":{` + file + `}}]}],` +
+			`"tools":[` + functions + `],"max_completion_tokens":2000}`, readsFiles},
+		{"attachments on Responses", "/v1/responses", `{"input":[{"role":"user","content":[{"type":"input_text","text":"Compare them."},{"type":"input_image","image_url":"` + png + `","detail":"high",` + cache + `},{"type":"input_file",` + file + `,"detail":"high",` + cache + `}]},` +
+			`{"type":"function_call","call_id":"call_1","name":"list","arguments":"{}"},` +
+			`{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_text","text":"Here."},{"type":"input_image","image_url":"` + png + `"},{"type":"input_file",` + file + `,"detail":"low"}]}],` +
+			`"tools":[{"type":"function","name":"list"}],"max_output_tokens":2000}`, readsFiles},
+	} {
+		// sent is what each deployment gets when the request goes to them in this order.
+		sent := func(order ...string) []string {
+			t.Helper()
+			list, bodies, reached := encodeJSON(t, order), []string{}, []string{}
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
+				Method: "POST", Path: test.path, Body: []byte(test.body),
+				AvailableCredentials: map[string][]int{"openai": {0}, "azure": {0}, "anthropic": {0}, "google-cloud": {0}, "google-ai-studio": {0}},
+				Policy:               organizationPolicy(t, `{"routing":{"fallbacks":2,"deployments":{"allow":`+list+`},"sort":[{"deployments":`+list+`}]}}`),
+			})
+			if err != nil {
+				t.Fatalf("%s to %s: %v", test.name, order, err)
+			}
+			for ; resolution != nil; resolution, _ = resolution.NextPair(nil, catalog.DeploymentFailure) {
+				_, ctx, state := attemptBody(t, resolution)
+				body := string(preparedProviderBody(t, ctx))
+				if resolution.Provider == schemas.Azure {
+					request, err := resolution.ToBifrost(ctx)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := PrepareProviderRequest(ctx, state, request); err != nil {
+						t.Fatal(err)
+					}
+					if again := string(preparedProviderBody(t, ctx)); again != body {
+						t.Errorf("%s: %s first gets\n%s\nand then\n%s", test.name, resolution.Deployment.ID, body, again)
+					}
+				}
+				bodies, reached = append(bodies, body), append(reached, resolution.Deployment.ID)
+			}
+			if !slices.Equal(reached, order) {
+				t.Fatalf("%s went to %v, want %v", test.name, reached, order)
+			}
+			return bodies
+		}
+		alone := map[string]string{}
+		for _, id := range test.deployments {
+			alone[id] = sent(id)[0]
+		}
+		for index, first := range test.deployments {
+			for later := range slices.Chunk(slices.Concat(test.deployments[index+1:], test.deployments[:index]), 2) {
+				order := append([]string{first}, later...)
+				for place, body := range sent(order...) {
+					if id := order[place]; body != alone[id] {
+						t.Errorf("%s: after %v %s gets\n%s\nand alone\n%s", test.name, order[:place], id, body, alone[id])
+					}
+				}
+			}
+		}
 	}
 }

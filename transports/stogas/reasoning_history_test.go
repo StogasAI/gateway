@@ -60,6 +60,12 @@ func providerBodyOf(t *testing.T, input catalog.RequestInput) (map[string]json.R
 	if err != nil {
 		t.Fatal(err)
 	}
+	return attemptBody(t, resolution)
+}
+
+// attemptBody is providerBody for one attempt of a request.
+func attemptBody(t *testing.T, resolution *catalog.ResolvedRequest) (map[string]json.RawMessage, *schemas.BifrostContext, *State) {
+	t.Helper()
 	state := testPair(resolution)
 	if err := state.Adapter.ValidateRequest(state); err != nil {
 		t.Fatal(err)

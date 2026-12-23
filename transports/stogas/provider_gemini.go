@@ -319,7 +319,7 @@ func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 			choice := &chunk.BifrostChatResponse.Choices[index]
 			choice.FinishReason = geminiFinishReason(choice.FinishReason)
 			if stream := choice.ChatStreamResponseChoice; stream != nil && stream.Delta != nil {
-				state.gemini.join(stream.Delta, whole || choice.FinishReason != nil)
+				state.gemini.join(stream.Delta, whole)
 				if choice.FinishReason != nil {
 					state.gemini.calls.close()
 					state.gemini.nameSources(state)

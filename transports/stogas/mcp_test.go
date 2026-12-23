@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tidwall/gjson"
+
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -483,7 +485,7 @@ func TestProviderResponsesStreamFollowsRemoteMCPLifecycles(t *testing.T) {
 		fragments   []string
 		done, final string
 	}{
-		"done differs from the deltas":  {[]string{`{"q":"x"}`}, `{"q":"y"}`, `{"q":"y"}`},
+		"done differs from the deltas":  {[]string{`{"q":"x"}`}, `{"q":"y"}`, `{"q":"x"}`},
 		"final differs from the deltas": {[]string{`{"q":"x"}`}, `{"q":"x"}`, `{"q":"y"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -932,7 +934,8 @@ func TestClaudeGetsNoToolListOfAnUndeclaredServer(t *testing.T) {
 // Claude takes the earlier calls of an MCP server without the server only under a version of its
 // connector (capture anthropic/mcp-calls-without-server). A request on either interface names one
 // where its client names none that the hosting runs, also when a list of allowed tools leaves the
-// server out.
+// server out, and with the server the newest that the hosting runs, whose replies list its tools as OpenAI's
+// do. Arguments that the output limit cut reach Claude in an object, as those of a function do.
 func TestClaudeReadsEarlierMCPCallsWithoutTheirServer(t *testing.T) {
 	capture := providerCapture(t, "anthropic/mcp-calls-without-server")
 	const older, newer = anthropicprovider.AnthropicMCPClientBetaHeader, catalog.ClaudeMCPToolListingVersion
@@ -943,9 +946,10 @@ func TestClaudeReadsEarlierMCPCallsWithoutTheirServer(t *testing.T) {
 	}
 	client := exchange(t, capture, "no version").Request.Body
 	const history = `"input":[{"role":"user","content":"Which pages does the wiki have?"},` +
-		`{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"read","arguments":"{}","output":"1 Overview","status":"completed"},` +
+		`{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"read","arguments":"{\"page\":","output":"1 Overview","status":"completed"},` +
 		`{"role":"assistant","content":"One page."},{"role":"user","content":"Thanks"}]`
 	const look = `{"type":"function","name":"look","parameters":{"type":"object","properties":{}}}`
+	const server = `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never"}`
 	for _, deploymentID := range claudeMCPDeployments {
 		lists := slices.Contains(claudeMCPListingDeployments, deploymentID)
 		for beta, want := range map[string]string{"": older, older: older, newer: older} {
@@ -957,13 +961,17 @@ func TestClaudeReadsEarlierMCPCallsWithoutTheirServer(t *testing.T) {
 				t.Errorf("%s: a Messages request with %q reaches Claude under %v, want %s", deploymentID, beta, betas, want)
 			}
 		}
+		if _, ctx, _ := providerBody(t, "/v1/responses", `{"model":"`+deploymentID+`","tools":[`+server+`],`+history+`}`); lists && !slices.Equal(claudeMCPBetas(ctx), []string{newer}) {
+			t.Errorf("%s: a request with the server reaches Claude under %v, want %s", deploymentID, claudeMCPBetas(ctx), newer)
+		}
 		for name, tools := range map[string]string{
 			"no tools": `"tools":[]`,
-			"a server that a list leaves out": `"tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never"},` + look + `],` +
+			"a server that a list leaves out": `"tools":[` + server + `,` + look + `],` +
 				`"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"look"}]}`,
 		} {
 			fields, ctx, _ := providerBody(t, "/v1/responses", `{"model":"`+deploymentID+`",`+tools+`,`+history+`}`)
-			if betas := claudeMCPBetas(ctx); !slices.Equal(betas, []string{older}) || fields["mcp_servers"] != nil || !strings.Contains(string(fields["messages"]), `"mcp_tool_use"`) {
+			arguments := gjson.GetBytes(fields["messages"], `1.content.#(type=="mcp_tool_use").input.INVALID_JSON`).Str
+			if betas := claudeMCPBetas(ctx); !slices.Equal(betas, []string{older}) || fields["mcp_servers"] != nil || arguments != `{"page":` {
 				t.Errorf("%s, %s: Claude gets %s under %v", deploymentID, name, fields["messages"], betas)
 			}
 		}

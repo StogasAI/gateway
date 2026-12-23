@@ -39,35 +39,27 @@ func chatAllowedTools(params *schemas.ChatParameters) {
 }
 
 // responsesAllowedTools leaves a Responses request with the tools that its allowed_tools names. An
-// entry names a function or a custom tool by its name, a remote MCP server by its label, and any
-// other tool by its type. None names a tool of a namespace, except of functions, whose tools the
-// request already holds as top-level tools.
+// entry names a function or a custom tool by its name, and any other tool by its type. None names a remote
+// MCP server, which the checks refuse for these models, or a tool of a namespace, except of functions,
+// whose tools the request already holds as top-level tools.
 func responsesAllowedTools(params *schemas.ResponsesParameters) {
 	if params == nil || params.ToolChoice == nil || params.ToolChoice.ResponsesToolChoiceStruct == nil ||
 		params.ToolChoice.ResponsesToolChoiceStruct.Type != schemas.ResponsesToolChoiceTypeAllowedTools {
 		return
 	}
 	choice := params.ToolChoice.ResponsesToolChoiceStruct
-	names, servers, types := map[string]bool{}, map[string]bool{}, map[schemas.ResponsesToolType]bool{}
+	names, types := map[string]bool{}, map[schemas.ResponsesToolType]bool{}
 	for _, tool := range choice.Tools {
-		switch {
-		case tool.ServerLabel != nil:
-			servers[*tool.ServerLabel] = true
-		case tool.Name != nil:
+		if tool.Name != nil {
 			names[*tool.Name] = true
-		default:
+		} else {
 			types[schemas.CanonicalResponsesToolType(tool.Type)] = true
 		}
 	}
 	var kept []schemas.ResponsesTool
 	for _, tool := range params.Tools {
-		switch {
-		case tool.Type == schemas.ResponsesToolTypeNamespace:
-		case tool.Type == schemas.ResponsesToolTypeMCP:
-			if tool.ResponsesToolMCP != nil && servers[tool.ResponsesToolMCP.ServerLabel] {
-				kept = append(kept, tool)
-			}
-		case types[tool.Type], tool.Name != nil && names[*tool.Name]:
+		// A namespace can have the name of a function outside it.
+		if types[tool.Type] || tool.Name != nil && names[*tool.Name] && tool.Type != schemas.ResponsesToolTypeNamespace {
 			kept = append(kept, tool)
 		}
 	}

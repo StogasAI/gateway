@@ -687,15 +687,16 @@ func TestStreamToolCallQuirks(t *testing.T) {
 	}
 }
 
-// A reply and its stream give each reasoning ID its own item, as OpenAI pairs encrypted reasoning
+// A reply and its stream give each reasoning ID one item of its own, as OpenAI pairs encrypted reasoning
 // with the ID of its item, and leave a reply incomplete that ended for a reason that Responses has no
 // word for.
 func TestReplyAndStreamAgree(t *testing.T) {
 	details := []schemas.ChatReasoningDetails{
 		{ID: schemas.Ptr("rs_a"), Type: schemas.BifrostReasoningDetailsTypeText, Text: schemas.Ptr("one")},
 		{ID: schemas.Ptr("rs_b"), Type: schemas.BifrostReasoningDetailsTypeEncrypted, Data: schemas.Ptr("ENC_B")},
+		{ID: schemas.Ptr("rs_b"), Type: schemas.BifrostReasoningDetailsTypeText, Text: schemas.Ptr("two")},
 	}
-	want := []string{"rs_a one ", "rs_b  ENC_B"}
+	want := []string{"rs_a one ", "rs_b two ENC_B"}
 	reasoning := func(output []schemas.ResponsesMessage) []string {
 		var items []string
 		for _, item := range output {
@@ -719,7 +720,7 @@ func TestReplyAndStreamAgree(t *testing.T) {
 	if got := reasoning(ResponsesReply(reply).Output); !reflect.DeepEqual(got, want) {
 		t.Fatalf("reply reasoning items = %q", got)
 	}
-	for _, chunks := range [][][]schemas.ChatReasoningDetails{{details[:1], details[1:]}, {details}} {
+	for _, chunks := range [][][]schemas.ChatReasoningDetails{{details[:1], details[1:2], details[2:]}, {details[:1], details[1:]}, {details}} {
 		var state ResponsesStream
 		var events []*schemas.BifrostResponsesStreamResponse
 		for _, chunk := range chunks {
@@ -803,6 +804,10 @@ func TestReasoningWithoutIDs(t *testing.T) {
 			[]piece{{text: ""}, {details: details(signed("A")), refusal: "No"}},
 			[]string{"reasoning  A completed", "message No incomplete"},
 			[]string{"reasoning  A completed", "message No incomplete"}},
+		{"a cut refusal behind signed thoughts", "length", piece{details: details(thought("one"), signed("A")), refusal: "No"},
+			[]piece{{details: details(thought("one"), signed("A")), refusal: "No"}},
+			[]string{"reasoning one A completed", "message No incomplete"},
+			[]string{"reasoning one A completed", "message No incomplete"}},
 		{"cut thoughts", "length", piece{details: details(thought("one"), signed("A"))},
 			[]piece{{details: details(thought("one"))}, {details: details(signed("A"))}},
 			[]string{"reasoning one A incomplete"}, []string{"reasoning one A incomplete"}},

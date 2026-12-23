@@ -162,6 +162,7 @@ func TestEveryModelTakesBackTheArgumentsOfACall(t *testing.T) {
 	for api, model := range conversationModels {
 		t.Run(api, func(t *testing.T) { gets(t, api, model) })
 	}
+	t.Run("claude on Azure", func(t *testing.T) { gets(t, "claude", "azure-claude-haiku-5-5-v2") })
 	t.Run("openai", func(t *testing.T) {
 		var forms []string
 		for form := range objects {
@@ -230,6 +231,7 @@ func TestEveryModelTakesBackArgumentsThatItsProviderRefuses(t *testing.T) {
 	for api, model := range conversationModels {
 		t.Run(api, func(t *testing.T) { gets(t, api, model) })
 	}
+	t.Run("claude on Azure", func(t *testing.T) { gets(t, "claude", "azure-claude-haiku-5-5-v2") })
 	t.Run("openai", func(t *testing.T) { openAITakesAsSent(t, recorded, forms) })
 
 	// Anthropic counts the levels of the whole request, of which it takes 127.

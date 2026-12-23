@@ -84,6 +84,8 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 		{name: "a video part of Responses", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_video","video_url":` + video + `}`, want: gemini[1], textOnly: true},
 		{name: "a linked video for a model that reads none", part: `{"type":"video_url","video_url":{"url":"https://example.com/a"}}`, wantErr: "messages[0].content[1] video input is not supported by any deployment that this request can use"},
 		{name: "a linked video of Responses for Claude", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_video","video_url":"https://example.com/a"}`, wantErr: "input[0].content[1] video input is not supported by any deployment that this request can use"},
+		{name: "an image by its ID at a provider, for Claude", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_image","file_id":"file-1"}`, wantErr: "input[0].content[1] image file IDs are not supported by any deployment that this request can use"},
+		{name: "a file whose type stands beside it, for GPT", part: `{"type":"file","file":{"filename":"a","file_type":"application/pdf","file_data":"JVBERi0xLjcK"}}`, wantErr: "messages[0].content[1] file_type is not supported by any deployment that this request can use; name the media type in a base64 data URL"},
 		{name: "a file URL that names a video, for Claude", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_file","file_url":"https://example.com/a.mp4"}`, wantErr: "input[0].content[1] video input is not supported by any deployment that this request can use"},
 		{name: "a video part with an option that the gateway does not carry", model: "gemini-3.8-flash", order: gemini, part: `{"type":"video_url","video_url":{"url":` + video + `,"processing":"agentic"}}`, wantErr: "messages[0].content[1].video_url.processing is not supported"},
 		{name: "a video for Claude", model: "claude-fable-5-1", order: claude, part: chatFile(video), wantErr: "messages[0].content[1] video input is not supported by any deployment that this request can use"},
@@ -136,9 +138,9 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 			if tc.extraction != nil {
 				config.Plugins = &policy.Plugins{TextExtraction: tc.extraction}
 			}
-			messages := `"messages":[{"role":"user","content":[{"type":"text","text":"read this"},` + tc.part + `]}]`
+			messages, part := `"messages":[{"role":"user","content":[{"type":"text","text":"read this"},`+tc.part+`]}]`, "messages[0].content[1]"
 			if path == "/v1/responses" {
-				messages = `"input":[{"role":"user","content":[{"type":"input_text","text":"read this"},` + tc.part + `]}]`
+				messages, part = `"input":[{"role":"user","content":[{"type":"input_text","text":"read this"},`+tc.part+`]}]`, "input[0].content[1]"
 			}
 			var checked []schemas.ModelProvider
 			resolved, err := ResolveRequest(RequestInput{
@@ -149,8 +151,8 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 				},
 			})
 			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || PublicError(err).StatusCode != 400 {
-					t.Fatalf("want an error with %q: resolved=%v error=%v", tc.wantErr, resolved, err)
+				if public := PublicError(err); err == nil || !strings.Contains(err.Error(), tc.wantErr) || public.StatusCode != 400 || !strings.HasPrefix(public.Param, part) {
+					t.Fatalf("want an error with %q about %s: resolved=%v error=%v about %s", tc.wantErr, part, resolved, err, public.Param)
 				}
 				return
 			}

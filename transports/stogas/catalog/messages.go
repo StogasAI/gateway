@@ -578,8 +578,6 @@ func (r *ResolvedRequest) carryMessagesSystemTurns(request *openaiprovider.OpenA
 		request.Input.OpenAIResponsesRequestInputArray, request.Reasoning = hoisted.Input, hoisted.Params.Reasoning
 		return nil
 	}
-	// Other deployments share the items.
-	input = slices.Clone(input)
 	for index := range input {
 		config := input[index].OutputConfig
 		if config == nil || config.Effort == nil {
@@ -591,7 +589,6 @@ func (r *ResolvedRequest) carryMessagesSystemTurns(request *openaiprovider.OpenA
 		}
 		input[index].OutputConfig = &schemas.ResponsesMessageOutputConfig{Effort: selected.Effort}
 	}
-	request.Input.OpenAIResponsesRequestInputArray = input
 	return nil
 }
 

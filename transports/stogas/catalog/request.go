@@ -789,7 +789,7 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 			body.Params.PromptCacheKey = nil
 		}
 		if r.WireRoute() == RouteResponses && !UsesClaudeWire(r.Provider, r.Deployment.ModelID) && !r.RunsMetaModel() {
-			body.Input = joinedToolOutputs(body.Input)
+			joinToolOutputs(body.Input)
 		}
 		if tier := body.Params.ServiceTier; r.StandardOnly && tier != nil && *tier == schemas.BifrostServiceTierAuto {
 			body.Params.ServiceTier = new(schemas.BifrostServiceTierDefault)
@@ -820,8 +820,7 @@ func (r *ResolvedRequest) CoreProvider() schemas.ModelProvider {
 // OpenAI, on Azure in a model format that was measured to keep one cache for each key, one of
 // OpenAI's models on Google Cloud, or one of Meta's Muse models, whose requests with one key Meta
 // sends to the servers that hold their prefix (capture google-cloud/responses-caching). Claude
-// caches only what a request marks, and no other provider documents a key. ToBifrost leaves the key
-// out of a copy of the parameters, which can belong to the typed request that other pairs share.
+// caches only what a request marks, and no other provider documents a key.
 func (r *ResolvedRequest) takesPromptCacheKey() bool {
 	if !r.Deployment.Capabilities.ImplicitPromptCaching {
 		return false

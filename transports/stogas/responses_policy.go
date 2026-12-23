@@ -1494,7 +1494,7 @@ func (t selectableTools) validate(state *State, selector map[string]json.RawMess
 		if err := rejectUnsupportedResponsesToolKeys(selector, path, "type"); err != nil {
 			return err
 		}
-		if !t.types[toolType] || !t.declared[strings.TrimSpace(rawType)] {
+		if !t.declared[strings.TrimSpace(rawType)] {
 			return invalidRequest(path + " selects an undeclared hosted tool version")
 		}
 		return nil
