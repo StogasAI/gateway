@@ -3,6 +3,7 @@
 models:
   authorId: dealignai
   name: GLM-5.3 Flash Uncensored
+  groupIds: [glm-5.3-flash-uncensored]
   contextWindowTokens: 1048576
   maxOutputTokens: 131072
   inputModalities: [text, image]

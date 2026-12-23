@@ -310,8 +310,15 @@ func (s *snapshot) selectTerm(sel *modelSelection, kind, value, term string) err
 			if err := index.gone(normalized); err != nil {
 				return err
 			}
-			if _, group := index.groups[normalized]; group {
-				return invalidModel("%s is a group. Write group:%s to select among its models.", value, value)
+			if group, ok := index.groups[normalized]; ok {
+				terms := "group:" + value
+				// An author that the field names stays, unless the group holds none of its models.
+				if slices.ContainsFunc(index.models["group:"+group], func(modelID string) bool {
+					return s.graph.Models[modelID].AuthorID == sel.author
+				}) {
+					terms = "author:" + sel.author + " " + terms
+				}
+				return invalidModel("%s is a group. Write %s to select among its models.", value, terms)
 			}
 			if kind != "" {
 				return unknownModel(kind, value)

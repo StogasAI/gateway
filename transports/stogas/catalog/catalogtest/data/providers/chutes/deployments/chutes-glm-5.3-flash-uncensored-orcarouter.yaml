@@ -1,0 +1,17 @@
+# Invented for the tests: another publisher's weights of a model that a first one edited too, older
+# and cheaper than the first's, so that a group's order tells the newest from the cheapest.
+deployments:
+  modelId: glm-5.3-flash-uncensored-orcarouter
+  routeIds: [chutes-chat-completions-tee]
+  upstream:
+    model: orcarouter/GLM-5.3-Flash-Uncensored-TEE
+    chuteId: 5a1f7c0e-2b34-5d61-8f90-6c7d1e2a3b4c
+    gpuCount: 8
+  weightPrecision: fp8
+  pricing:
+    input_tokens:
+      per_mill_tokens: '0.11'
+    cached_input_tokens:
+      per_mill_tokens: '0.05'
+    output_tokens:
+      per_mill_tokens: '0.44'

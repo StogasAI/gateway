@@ -612,6 +612,7 @@ func TestModelFieldTerms(t *testing.T) {
 		"glm-5.3-flash-uncensored-dealignai":           {"chutes"},
 		"dealignai/GLM-5.3-Flash-UNCENSORED":           {"chutes"},
 		"dealignai/glm-5.3-flash-uncensored-dealignai": {"chutes"},
+		"group:GLM_5.3_Flash-Uncensored":               {"chutes"},
 	} {
 		if got := providers(field); !slices.Equal(got, want) {
 			t.Errorf("%s: providers %v, want %v", field, got, want)
@@ -629,13 +630,15 @@ func TestModelFieldTerms(t *testing.T) {
 		}
 	}
 	for field, want := range map[string]string{
-		"anthropic/gpt-5.5-2026-04-23":                 "gpt-5.5-2026-04-23 is a model by openai, not by anthropic.",
-		"openai/openai/gpt-5.5-2026-04-23":             `Write "openai/openai/gpt-5.5-2026-04-23" as author/model`,
-		"chutes/glm-5.2":                               "chutes is not an author. To choose a provider, write provider:chutes glm-5.2.",
-		"azure":                                        "azure is a provider. Write provider:azure",
-		"gpt-5.5-latest":                               "The catalog has no model or deployment gpt-5.5-latest.",
-		"glm-5.3-flash-uncensored":                     "The catalog has no model or deployment glm-5.3-flash-uncensored.",
-		"z-ai/glm-5.3-flash-uncensored":                "The catalog has no model or deployment glm-5.3-flash-uncensored.",
+		"anthropic/gpt-5.5-2026-04-23":             "gpt-5.5-2026-04-23 is a model by openai, not by anthropic.",
+		"openai/openai/gpt-5.5-2026-04-23":         `Write "openai/openai/gpt-5.5-2026-04-23" as author/model`,
+		"chutes/glm-5.2":                           "chutes is not an author. To choose a provider, write provider:chutes glm-5.2.",
+		"azure":                                    "azure is a provider. Write provider:azure",
+		"gpt-5.5-latest":                           "The catalog has no model or deployment gpt-5.5-latest.",
+		"glm-5.3-flash-uncensored":                 "glm-5.3-flash-uncensored is a group. Write group:glm-5.3-flash-uncensored to select among its models.",
+		"dealignai/deepseek-v4.1-flash-uncensored": "deepseek-v4.1-flash-uncensored is a group. Write author:dealignai group:deepseek-v4.1-flash-uncensored to select among its models.",
+		// The author of the original published none of these.
+		"z-ai/glm-5.3-flash-uncensored":                "glm-5.3-flash-uncensored is a group. Write group:glm-5.3-flash-uncensored to select among its models.",
 		"vendor:openai":                                `Unknown term "vendor:openai"`,
 		"provider:":                                    `Write "provider:" as kind:ID`,
 		":gpt-5.6-sol":                                 `Write ":gpt-5.6-sol" as kind:ID`,
@@ -662,6 +665,44 @@ func TestModelFieldTerms(t *testing.T) {
 	snap.index.retired["glm-4-9-uncensored-dealignai"] = "2026-01-15"
 	if _, err := snap.parseModelSelection("dealignai/GLM-4.9-Uncensored"); err != modelRetired("2026-01-15") {
 		t.Errorf("a retired model by its author and name: %v", err)
+	}
+}
+
+// A group can gather the weights that several publishers made of one model. A request for it takes
+// any of them in the policy's order, and a policy that allows the original's family allows none.
+func TestGroupOfSeveralPublishers(t *testing.T) {
+	loadTestCatalog(t)
+	const (
+		group = "group:glm-5.3-flash-uncensored"
+		// The publisher that released last sells at the higher price.
+		newest, cheapest = "chutes-glm-5.3-flash-uncensored-dealignai#0", "chutes-glm-5.3-flash-uncensored-orcarouter#0"
+		byAge, byPrice   = `"sort":[{"by":"model.releaseDate","direction":"desc"}]`, `"sort":[{"by":"blendedPrice(3, 1)"}]`
+	)
+	for _, test := range []struct {
+		name, model, routing string
+		want                 []string
+	}{
+		{"the newest", group, byAge, []string{newest, cheapest}},
+		{"the cheapest", group, byPrice, []string{cheapest, newest}},
+		{"one publisher's", "author:dealignai " + group, byPrice, []string{newest}},
+		{"every publisher's, for a key that runs nothing else", "", byPrice + `,"filter":"'glm-5.3-flash-uncensored' in model.groupIds"`, []string{cheapest, newest}},
+		{"none, for a key that runs the original's family", group, byPrice + `,"filter":"'glm' in model.groupIds"`, nil},
+		{"none, for a key that refuses such weights", group, byPrice + `,"filter":"!model.refusalsRemoved"`, nil},
+		{"none of the original's author", "author:z-ai " + group, byPrice, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			input := RequestInput{
+				Policy:               composedPolicy(t, `{"routing":{"fallbacks":2,`+test.routing+`}}`),
+				AvailableCredentials: map[string][]int{"chutes": {0}},
+			}
+			simulation := SimulateRouting(input, RouteChat, test.model, "", "", nil, nil)
+			if got := describePairs(simulation.Pairs); !slices.Equal(got, test.want) {
+				t.Fatalf("pairs %v, want %v (error %v)", got, test.want, simulation.Err)
+			}
+			if code := PublicError(simulation.Err).Code; test.want == nil && code != ErrModelUnavailable.Code {
+				t.Fatalf("error %v, want the code %s", simulation.Err, ErrModelUnavailable.Code)
+			}
+		})
 	}
 }
 

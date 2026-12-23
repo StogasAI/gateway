@@ -2,6 +2,7 @@
 models:
   authorId: coder3101
   name: Gemma 4 31B IT Heretic
+  groupIds: [gemma-4-31b-uncensored]
   contextWindowTokens: 262144
   maxOutputTokens: 65536
   inputModalities: [text, image, video]
