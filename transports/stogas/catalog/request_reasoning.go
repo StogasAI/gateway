@@ -254,10 +254,24 @@ func normalizeResponsesReasoning(reasoning *schemas.ResponsesParametersReasoning
 		return err
 	}
 	if normalized.Enabled != nil {
-		normalized.Effort = bridge.ResponsesEffort(*normalized.Enabled)
+		normalized.Effort = deployment.switchEffort(*normalized.Enabled)
 	}
 	reasoning.Effort = normalized.Effort
 	reasoning.MaxTokens = normalized.MaxTokens
+	return nil
+}
+
+// switchEffort is the effort that turns reasoning on or off on a wire that carries it only as an
+// effort: none for off, and for on nothing, which leaves the model's default. A model that does not
+// reason by default starts at high, because Bedrock's models with only a switch reason at high and
+// at no other effort (capture aws/chat-completions-in-region-reasoning).
+func (d Deployment) switchEffort(on bool) *string {
+	switch {
+	case !on:
+		return schemas.Ptr("none")
+	case d.ReasoningDefault != nil && *d.ReasoningDefault == "none":
+		return schemas.Ptr("high")
+	}
 	return nil
 }
 

@@ -83,6 +83,29 @@ var compiledRouteContracts = map[string]struct {
 		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"responses"},
 	},
+	"aws-bedrock-responses": {
+		providerID: "aws",
+		api:        "responses",
+		accepted:   []string{"chat_completions", "responses"},
+		translated: []string{"chat_completions"},
+	},
+	"aws-bedrock-mantle-messages": {
+		providerID: "aws",
+		api:        "messages",
+		accepted:   []string{"chat_completions", "responses", "messages"},
+	},
+	"aws-bedrock-mantle-chat-completions": {
+		providerID: "aws",
+		api:        "chat_completions",
+		accepted:   []string{"chat_completions", "responses"},
+		translated: []string{"responses"},
+	},
+	"aws-bedrock-mantle-responses": {
+		providerID: "aws",
+		api:        "responses",
+		accepted:   []string{"chat_completions", "responses"},
+		translated: []string{"chat_completions"},
+	},
 	"aws-claude-platform-messages": {
 		providerID: "aws",
 		api:        "messages",
@@ -1448,10 +1471,15 @@ func validateAzureUpstreamSelector(deploymentID string, deployment *compiledDepl
 // behind the cloud's sign-in and billing, in place of the cloud's own company, and whether the
 // route serves Claude, over Anthropic's Messages API, or other models: Gemini in its own format on
 // Google Cloud, and the rest in OpenAI's, on Chat Completions or, for Meta's Muse models and
-// OpenAI's GPT models on Google Cloud, on Responses. Each product has its own endpoint and sign-in.
+// OpenAI's GPT models on Google Cloud and Grok and Gemma on Bedrock, on Responses. Each product has
+// its own endpoint and sign-in.
 var cloudRoutes = map[string]struct{ anthropicRuns, claude bool }{
 	"aws-bedrock-chat-completions":                 {anthropicRuns: false, claude: false},
+	"aws-bedrock-mantle-chat-completions":          {anthropicRuns: false, claude: false},
+	"aws-bedrock-mantle-messages":                  {anthropicRuns: false, claude: true},
+	"aws-bedrock-mantle-responses":                 {anthropicRuns: false, claude: false},
 	"aws-bedrock-messages":                         {anthropicRuns: false, claude: true},
+	"aws-bedrock-responses":                        {anthropicRuns: false, claude: false},
 	"aws-claude-platform-messages":                 {anthropicRuns: true, claude: true},
 	"google-cloud-agent-platform-chat-completions": {anthropicRuns: false, claude: false},
 	"google-cloud-agent-platform-generate-content": {anthropicRuns: false, claude: false},
@@ -1489,7 +1517,8 @@ func GoogleRegion(location string) bool {
 // as global, a multi-region or a single region, or Anthropic's inference geography, which is
 // global or us, and which Anthropic's models before Claude 4.6 do not take. A Bedrock deployment
 // that keeps each request in its Region names no profile and lists those Regions, each a source
-// Region of its geography, or the one Region that it names in place of a geography.
+// Region of its geography, or the one Region that it names in place of a geography. bedrock-mantle
+// has no profiles, so each deployment there lists its Regions.
 func validateCloudSelector(deploymentID, providerID, company string, deployment *compiledDeployment) error {
 	selector, hosting := deployment.Upstream, deployment.Hosting
 	if hosting != company && hosting != CompanyAnthropic {
@@ -1529,7 +1558,8 @@ func validateCloudSelector(deploymentID, providerID, company string, deployment 
 	}
 	for routeID := range deployment.Routes {
 		route, ok := cloudRoutes[routeID]
-		if !ok || route.anthropicRuns != (hosting == CompanyAnthropic) || route.claude != claude {
+		if !ok || route.anthropicRuns != (hosting == CompanyAnthropic) || route.claude != claude ||
+			bedrockRoutes[routeID].mantle && selector.Regions == nil {
 			return fmt.Errorf("deployment %s cannot use route %s", deploymentID, routeID)
 		}
 	}

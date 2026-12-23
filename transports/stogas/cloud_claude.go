@@ -277,15 +277,13 @@ func newCloudRequest(provider schemas.ModelProvider, organizationID, secret stri
 			return cloudRequest{}, billing.ErrByok
 		}
 		request := cloudRequest{headers: map[string]string{}}
-		service := "bedrock"
+		var service string
 		switch deployment.Hosting {
 		case hostingAmazon:
-			// Bedrock takes Claude on its Messages API and other models on its Chat Completions API.
-			path := "/openai/v1/chat/completions"
-			if catalog.UsesClaudeWire(provider, deployment.ModelID) {
-				path = "/anthropic/v1/messages"
+			var ok bool
+			if request.url, service, ok = deployment.BedrockEndpoint(credential.Region); !ok {
+				return cloudRequest{}, billing.ErrByokTarget
 			}
-			request.url = "https://bedrock-runtime." + credential.Region + ".amazonaws.com" + path
 		case hostingAnthropic:
 			if credential.WorkspaceID == "" {
 				return cloudRequest{}, billing.ErrByokTarget

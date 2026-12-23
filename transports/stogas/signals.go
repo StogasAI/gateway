@@ -600,11 +600,11 @@ func validateActualResponseModel(state *State, model string) error {
 		}
 		return nil
 	}
-	expected := strings.TrimSpace(resolution.ReportedModel())
+	expected := resolution.BareModel(strings.TrimSpace(resolution.ReportedModel()))
 	if expected == "" {
 		return nil
 	}
-	if !providerModelMatchesSelected(expected, strings.TrimPrefix(model, resolution.ReportedPublisher())) || (state.ActualModel != "" && state.ActualModel != model) {
+	if !providerModelMatchesSelected(expected, resolution.BareModel(model)) || (state.ActualModel != "" && state.ActualModel != model) {
 		return ErrProviderExecutionMismatch
 	}
 	return nil

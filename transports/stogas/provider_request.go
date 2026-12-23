@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
@@ -85,18 +86,16 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 			responses.Params.ParallelToolCalls = new(false)
 		}
 		applyRequiredResponsesOutputLimit(ctx, resolution, responses)
-		// Every interface takes the tools of the namespace functions as top-level tools. Anthropic's
-		// has no namespaces, and Meta's Muse models on Google Cloud take them but return a call to
-		// one under the name namespace.name, which no client tool can have (capture
-		// google-cloud/responses-tools). Their tools get flat names, which core turns back into the
-		// namespace and name in the reply through the map that the request carries.
 		anthropicWire := usesAnthropicWireFormat(ctx, resolution.CoreProvider(), resolution.Model)
 		var offered billing.OfferedTools
 		if responses.Params != nil {
 			offered.AddResponsesTools(responses.Params.Tools)
 		}
+		// Every interface takes the tools of the namespace functions as top-level tools. Core turns
+		// flat names back into the namespace and name in the reply through the map that the request
+		// carries.
 		var err error
-		if anthropicWire || resolution.RunsMetaModel() {
+		if resolution.FlattensNamespaces() {
 			responses, err = catalog.FlattenNamespaces(ctx, responses)
 		} else {
 			responses, err = catalog.UnwrapDefaultNamespace(responses)
@@ -279,9 +278,9 @@ func sanitizeChatProviderFields(ctx *schemas.BifrostContext, request *schemas.Bi
 	}
 }
 
-// sanitizeResponsesProviderFields sends the request's store value to every model on OpenAI's and
-// Azure's Responses API, which stores responses unless a request turns it off, and metadata only
-// with a request that stores, which it labels.
+// sanitizeResponsesProviderFields sends the request's store value to every Responses API, which
+// stores a reply unless a request turns it off, and metadata only with a request that stores, which
+// it labels. Claude's Messages API has neither.
 func sanitizeResponsesProviderFields(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest, customerAccount, otherFormat, store bool) {
 	if request.Params == nil {
 		request.Params = &schemas.ResponsesParameters{}
@@ -291,12 +290,9 @@ func sanitizeResponsesProviderFields(ctx *schemas.BifrostContext, request *schem
 	}
 	request.Params.User, request.Params.SafetyIdentifier = providerEndUserIDs(ctx, request.Provider, request.Model, customerAccount, otherFormat, request.Params.User, request.Params.SafetyIdentifier)
 	request.Params.Store = nil
-	// Meta's Responses API stores a reply by default, as OpenAI's does. Google takes store false for
-	// Meta's models and refuses true (capture google-cloud/responses-fields). It stores a reply of
-	// OpenAI's models unless the request turns it off, and the gateway keeps no state there.
-	if request.Provider == schemas.OpenAI || request.Provider == catalog.CoreProviderGoogleCloudMetaResponses ||
-		request.Provider == catalog.CoreProviderGoogleCloudOpenAIResponses ||
-		request.Provider == schemas.Azure && !schemas.IsAnthropicModelFamily(ctx, request.Model) {
+	// The gateway keeps state only on OpenAI and Azure, so store is false elsewhere. Google takes
+	// that for Meta's models and refuses true (capture google-cloud/responses-fields).
+	if !usesAnthropicWireFormat(ctx, request.Provider, request.Model) {
 		request.Params.Store = schemas.Ptr(store)
 	}
 }
@@ -307,9 +303,8 @@ func sanitizeResponsesProviderFields(ctx *schemas.BifrostContext, request *schem
 // them: on our managed accounts, a client could name another customer's users.
 // Anthropic's one field, metadata.user_id, is filled by core from user, so
 // safety_identifier takes it when both are set. Meta documents both for its Muse models, Google
-// serves OpenAI's Responses API for OpenAI's models, Chutes
-// documents no such field, Azure's other model formats refuse them, and Bedrock's Chat Completions
-// API documents neither.
+// serves OpenAI's Responses API for OpenAI's models, Chutes documents no such field, Azure's other
+// model formats refuse them, and Bedrock documents neither on Chat Completions or Responses.
 func providerEndUserIDs(ctx *schemas.BifrostContext, provider schemas.ModelProvider, model string, customerAccount, otherFormat bool, user, safetyIdentifier *string) (*string, *string) {
 	switch {
 	case !customerAccount:
@@ -382,7 +377,7 @@ func otherModelFormat(resolution *catalog.ResolvedRequest) bool {
 		}
 		return true
 	case catalog.ProviderAWS:
-		return resolution.CoreProvider() == catalog.CoreProviderAWSChatCompletions
+		return resolution.CoreProvider() != catalog.ProviderAWS
 	case catalog.ProviderGoogleCloud:
 		return resolution.CoreProvider() == catalog.CoreProviderGoogleCloudChatCompletions
 	}
@@ -681,6 +676,8 @@ func responsesProviderBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 		return restoreStrictTools(body, hosting, strict)
 	case schemas.OpenAI, catalog.CoreProviderGoogleCloudMetaResponses, catalog.CoreProviderGoogleCloudOpenAIResponses:
 		return prepareOpenAIResponsesBody(ctx, request, streaming)
+	case catalog.CoreProviderAWSResponses:
+		return prepareBedrockResponsesBody(ctx, request, streaming)
 	case schemas.Azure:
 		if schemas.IsAnthropicModelFamily(ctx, request.Model) {
 			claude := *request
@@ -951,6 +948,48 @@ func prepareOpenAIResponsesBody(ctx *schemas.BifrostContext, request *schemas.Bi
 		return nil, bifrostErr
 	}
 	return keepLongUser(body, request.Params.User)
+}
+
+// prepareBedrockResponsesBody writes the body for Bedrock's Responses API by core's rules for it: for
+// most models Bedrock refuses a summary other than auto, which core then asks for. Grok takes each
+// summary, so it gets the one that the client named. Core writes null for an effort or a summary that a
+// request leaves out, and AWS documents only leaving it out.
+func prepareBedrockResponsesBody(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
+	ctx.SetValue(schemas.BifrostContextKeyBaseProviderType, schemas.BedrockMantle)
+	// As in prepareOpenAIChatBody.
+	defer ctx.ClearValue(schemas.BifrostContextKeyBaseProviderType)
+	body, bifrostErr := prepareOpenAIResponsesBody(ctx, withReasoningIDs(request), streaming)
+	if bifrostErr != nil {
+		return nil, bifrostErr
+	}
+	var err error
+	gjson.GetBytes(body, "reasoning").ForEach(func(name, value gjson.Result) bool {
+		switch field := "reasoning." + name.String(); {
+		case value.Type == gjson.Null:
+			body, err = providerutils.DeleteJSONField(body, field)
+		case field == "reasoning.summary" && schemas.IsGrokModel(request.Model):
+			body, err = providerutils.SetJSONField(body, field, *request.Params.Reasoning.Summary)
+		}
+		return err == nil
+	})
+	if err != nil {
+		return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
+	}
+	return body, nil
+}
+
+// withReasoningIDs gives each reasoning item an ID. Bedrock refuses one without and takes any, and a
+// client can drop the ID that came with the reasoning, because OpenAI takes it back without.
+func withReasoningIDs(request *schemas.BifrostResponsesRequest) *schemas.BifrostResponsesRequest {
+	named := *request
+	named.Input = slices.Clone(request.Input)
+	for index := range named.Input {
+		item := &named.Input[index]
+		if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeReasoning && (item.ID == nil || *item.ID == "") {
+			item.ID = new("rs_" + strconv.Itoa(index))
+		}
+	}
+	return &named
 }
 
 func requestTypeForChat(streaming bool) schemas.RequestType {

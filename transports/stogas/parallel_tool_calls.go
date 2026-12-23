@@ -15,8 +15,8 @@ import (
 // as Kimi K3 does on Bedrock (capture aws/chat-completions-tools), Gemini has no such setting, and
 // Gemma 4 on Chutes repeats a named call (capture chutes/tool-choice). So the gateway delivers only
 // the first tool call of each Chat Completions reply, as vLLM does for the models that it serves,
-// and every deployment can serve the request. A reply in another interface comes from a model that
-// keeps to the field itself.
+// and of each reply of Bedrock's Responses API (bedrockReply), and every deployment can serve the
+// request. A reply in another interface comes from a model that keeps to the field itself.
 
 // namesClientTool reports whether tool_choice names one function or custom tool, which only the
 // client runs.

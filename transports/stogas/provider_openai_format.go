@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	bedrockprovider "github.com/maximhq/bifrost/core/providers/bedrock"
@@ -16,59 +17,65 @@ type OpenAIFormatAdapter struct {
 	OpenAIAdapter
 }
 
-// awsDroppedFields are the fields that Bedrock's Chat Completions API answers 200 without applying
-// for the models that it serves through an inference profile (capture
-// aws/chat-completions-request-fields). Each one decides what the reply reports, so a deployment
-// that drops it cannot serve the request. Bedrock applies both for the models that run only in the
-// Region of each request (capture aws/chat-completions-in-region-fields). Routing leaves out an AWS
-// deployment whose record states no logit_bias, and every AWS deployment for web_search_options,
-// because none has search prices.
-var awsDroppedFields = []string{"logprobs", "top_logprobs"}
-
+// ValidateRequest refuses a request for log probabilities where Bedrock returns none, because the
+// client would read a reply without them. Its Chat Completions API answers 200 without them for the
+// models that it serves through an inference profile (capture aws/chat-completions-request-fields),
+// and returns them for the models that run in the Region of each request (capture
+// aws/chat-completions-in-region-fields). AWS documents none on its Responses API. Routing leaves out
+// an AWS deployment whose record states no logit_bias, and every AWS deployment for
+// web_search_options, because none has search prices.
 func (a OpenAIFormatAdapter) ValidateRequest(state *State) error {
 	if err := a.OpenAIAdapter.ValidateRequest(state); err != nil {
 		return err
 	}
-	if state.Resolution.Provider != catalog.ProviderAWS || state.Resolution.Deployment.Upstream.Regions != nil {
+	resolution := state.Resolution
+	if resolution.Provider != catalog.ProviderAWS ||
+		resolution.CoreProvider() == catalog.CoreProviderAWSChatCompletions && resolution.Deployment.Upstream.Regions != nil {
 		return nil
 	}
-	raw := wireState(state).Resolution.RawBody()
-	for _, name := range awsDroppedFields {
-		if rawJSONValueSet(raw[name]) {
-			return invalidRequest(name + " is not supported for the selected AWS deployment")
-		}
+	if field := logProbsField(resolution.RawBody()); field != "" {
+		return invalidRequest(field + " is not supported for the selected AWS deployment")
 	}
 	return nil
 }
 
-// SanitizeRequest sends reasoning off as reasoning_effort none, the one reasoning control of the
-// format, as Fireworks documents for the models it serves. Reasoning on leaves the model's default,
-// except on Bedrock, which turns on the reasoning of a model with only a switch at high and at no
-// other effort (capture aws/chat-completions-in-region-reasoning). Google Cloud refuses none and
-// turns reasoning on and off through each open model's chat template, and Meta's Muse models always
-// reason.
+// logProbsField names what asks for log probabilities in a request on either interface, or "".
+func logProbsField(raw map[string]json.RawMessage) string {
+	for _, name := range []string{"logprobs", "top_logprobs"} {
+		if rawJSONValueSet(raw[name]) {
+			return name
+		}
+	}
+	var include []string
+	if json.Unmarshal(raw["include"], &include) == nil && slices.Contains(include, schemas.ResponsesIncludeOutputTextLogProbs) {
+		return "include value " + schemas.ResponsesIncludeOutputTextLogProbs
+	}
+	return ""
+}
+
+// SanitizeRequest sends a reasoning switch as an effort, the one reasoning control of the format, as
+// Fireworks documents for the models that it serves. Google Cloud refuses the effort none and turns
+// reasoning on and off through each open model's chat template.
 func (a OpenAIFormatAdapter) SanitizeRequest(state *State) error {
 	if err := a.DefaultAdapter.SanitizeRequest(state); err != nil {
 		return err
 	}
-	switch state.Resolution.Provider {
-	case catalog.ProviderAWS:
-		state.Resolution.SendReasoningSwitchAsEffort("high")
-	case catalog.ProviderGoogleCloud:
-		if state.Resolution.CoreProvider() == catalog.CoreProviderGoogleCloudChatCompletions {
-			state.Resolution.SendReasoningSwitchToTemplate()
-		}
-	default:
-		state.Resolution.SendReasoningSwitchAsEffort("")
+	if state.Resolution.CoreProvider() == catalog.CoreProviderGoogleCloudChatCompletions {
+		state.Resolution.SendReasoningSwitchToTemplate()
+	} else {
+		state.Resolution.SendReasoningSwitchAsEffort()
 	}
 	return nil
 }
 
-// IngestResponse and IngestChunk give a reply of Bedrock's Chat Completions API the form of every
-// other provider's (bedrockReasoning). DeepSeek V3.2 there also leaves the opening tag of its tool
-// call markup at the end of the text before a call, which core's filter removes, holding back a
-// stream's text while it can still be that tag.
+// IngestResponse and IngestChunk give a reply of Bedrock the form of every other provider's
+// (bedrockReply, bedrockReasoning). On Chat Completions, DeepSeek V3.2 also leaves the opening tag of
+// its tool call markup at the end of the text before a call, which core's filter removes, holding
+// back a stream's text while it can still be that tag.
 func (a OpenAIFormatAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
+	if bedrockResponses(state) && resp != nil && resp.ResponsesResponse != nil {
+		state.bedrockReply.correct(state, resp.ResponsesResponse)
+	}
 	if bedrockChat(state) && resp != nil && resp.ChatResponse != nil {
 		dsml := bedrockprovider.IsDSMLLeakModel(nil, state.Resolution.Deployment.Upstream.Model)
 		for index := range resp.ChatResponse.Choices {
@@ -103,6 +110,9 @@ func (a OpenAIFormatAdapter) IngestResponse(state *State, resp *schemas.BifrostR
 }
 
 func (a OpenAIFormatAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
+	if bedrockResponses(state) && chunk != nil && chunk.BifrostResponsesStreamResponse != nil {
+		state.bedrockReply.correctEvent(state, chunk.BifrostResponsesStreamResponse)
+	}
 	if bedrockChat(state) && chunk != nil && chunk.BifrostChatResponse != nil {
 		for index := range chunk.BifrostChatResponse.Choices {
 			stream := chunk.BifrostChatResponse.Choices[index].ChatStreamResponseChoice
@@ -131,7 +141,7 @@ func (a OpenAIFormatAdapter) IngestChunk(state *State, chunk *schemas.BifrostStr
 
 // bedrockChat reports whether a request runs on Bedrock's Chat Completions API.
 func bedrockChat(state *State) bool {
-	return state != nil && state.Resolution != nil && state.Resolution.Provider == catalog.ProviderAWS
+	return state != nil && state.Resolution != nil && state.Resolution.CoreProvider() == catalog.CoreProviderAWSChatCompletions
 }
 
 // Bedrock's Chat Completions API writes the reasoning of a model that has no reasoning field of
@@ -167,13 +177,12 @@ func bedrockReasoningText(reasoning string) (*string, []schemas.ChatReasoningDet
 
 func (OpenAIFormatAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
 	toolType := catalog.CanonicalResponsesToolType(rawString(tool["type"]))
-	// Google Cloud refuses custom tools for Meta's Muse models (capture google-cloud/responses-tools).
-	meta := state != nil && state.Resolution.RunsMetaModel()
+	custom := takesCustomTools(state)
 	switch toolType {
 	case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom, schemas.ResponsesToolTypeNamespace:
 		// Anthropic's client tools read as functions, which only Claude takes.
 		_, anthropicTool := catalog.AnthropicClientToolName(rawString(tool["type"]))
-		if !anthropicTool && !(meta && toolType == schemas.ResponsesToolTypeCustom) {
+		if !anthropicTool && (custom || toolType != schemas.ResponsesToolTypeCustom) {
 			return nil
 		}
 	}
@@ -188,13 +197,14 @@ func (OpenAIFormatAdapter) ValidateRawResponsesToolType(state *State, tool map[s
 	if toolType == schemas.ResponsesToolTypeToolSearch && responsesToolSearchSupported(state) {
 		return nil
 	}
-	if meta {
-		return invalidRequest("Only function and namespace tools are supported for Meta's models on Google Cloud")
+	supported := "function and namespace"
+	switch {
+	case responsesToolSearchSupported(state):
+		supported = "function, custom, namespace, tool_search, and remote MCP"
+	case custom:
+		supported = "function, custom, and namespace"
 	}
-	if responsesToolSearchSupported(state) {
-		return invalidRequest("Only function, custom, namespace, tool_search, and remote MCP tools are supported for " + providerName(state) + " deployments")
-	}
-	return invalidRequest("Only function, custom, and namespace tools are supported for " + providerName(state) + " deployments")
+	return invalidRequest("Only " + supported + " tools are supported for " + providerName(state) + " deployments")
 }
 
 // providerName is the name of the deployment's provider in a message.

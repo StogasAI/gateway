@@ -673,7 +673,7 @@ func TestAGatewayHasAProviderForEachRouteOfTheCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, chutes := without[catalog.ProviderChutes]; chutes || len(without) != 10 || len(with) != 11 {
+	if _, chutes := without[catalog.ProviderChutes]; chutes || len(without) != 11 || len(with) != 12 {
 		t.Fatalf("%d providers without Chutes, %d with it", len(without), len(with))
 	}
 	for name, provider := range with {

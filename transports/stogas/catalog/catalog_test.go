@@ -1937,6 +1937,40 @@ func TestSnapshotValidationKeepsBedrockRegionsToTheirPlace(t *testing.T) {
 	}
 }
 
+// bedrock-mantle runs no inference profile, so a deployment there lists its Regions, and each route
+// of AWS serves either Claude or the other models, and either Amazon's hosting or Anthropic's.
+func TestCloudSelectorsKeepAWSRoutesApart(t *testing.T) {
+	const claude, gemma = "anthropic.claude-opus-5-5", "google.gemma-4-31b"
+	for _, test := range []struct {
+		route, hosting, model, upstream, geo string
+		regions                              []string
+		served                               bool
+	}{
+		{"aws-bedrock-mantle-messages", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, true},
+		{"aws-bedrock-messages", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, true},
+		{"aws-bedrock-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, true},
+		{"aws-bedrock-mantle-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, false},
+		{"aws-bedrock-mantle-chat-completions", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, false},
+		{"aws-bedrock-mantle-responses", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, false},
+		{"aws-bedrock-mantle-messages", "anthropic", "claude-opus-5-5", "claude-opus-5-5", "us", nil, false},
+		{"aws-claude-platform-messages", "anthropic", "claude-opus-5-5", "claude-opus-5-5", "us", nil, true},
+		{"aws-claude-platform-messages", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, false},
+		{"aws-bedrock-mantle-responses", "amazon", "gemma-4-31b", gemma, "us", []string{"us-east-1", "us-west-2"}, true},
+		{"aws-bedrock-mantle-chat-completions", "amazon", "gemma-4-31b", gemma, "us", []string{"us-east-1"}, true},
+		{"aws-bedrock-mantle-messages", "amazon", "gemma-4-31b", gemma, "us", []string{"us-east-1"}, false},
+		{"aws-bedrock-responses", "amazon", "grok-4.7", "us.xai.grok-4.7", "us", nil, true},
+		{"aws-bedrock-mantle-responses", "amazon", "grok-4.7", "us.xai.grok-4.7", "us", nil, false},
+	} {
+		err := validateCloudSelector("test", "aws", "amazon", &compiledDeployment{
+			Hosting: test.hosting, ModelID: test.model, Routes: map[string]compiledDeploymentRoute{test.route: {}},
+			Upstream: compiledUpstream{InferenceGeo: test.geo, Model: test.upstream, Regions: test.regions},
+		})
+		if test.served && err != nil || !test.served && (err == nil || err.Error() != "deployment test cannot use route "+test.route) {
+			t.Errorf("%s in %s on %s: %v", test.upstream, test.geo, test.route, err)
+		}
+	}
+}
+
 func TestSnapshotValidationRequiresBoundedInputCeiling(t *testing.T) {
 	for _, limit := range []any{nil, 0, -1, 1050001} {
 		t.Run(fmt.Sprint(limit), func(t *testing.T) {

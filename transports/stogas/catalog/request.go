@@ -795,10 +795,14 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 }
 
 // CoreProvider is the core provider that runs the request: Provider, or for a cloud route that
-// serves models other than Claude in another format, the core provider named after that route.
+// serves models other than Claude in another format, the core provider of that format on the cloud,
+// which has the name of a route.
 func (r *ResolvedRequest) CoreProvider() schemas.ModelProvider {
+	if route, ok := bedrockRoutes[r.Deployment.RouteID]; ok {
+		return route.core
+	}
 	switch core := schemas.ModelProvider(r.Deployment.RouteID); core {
-	case CoreProviderAWSChatCompletions, CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions,
+	case CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions,
 		CoreProviderGoogleCloudMetaResponses, CoreProviderGoogleCloudOpenAIResponses:
 		return core
 	}
@@ -1096,9 +1100,6 @@ func (r *ResolvedRequest) SetWireModel(model string) error {
 // ReportedModel is the model that the provider must report serving: the catalog's upstream
 // model, also once the wire names a customer's deployment. Agent Platform reports Meta's models
 // under their publisher, as meta/muse-spark-1.3 (capture google-cloud/responses-reasoning).
-// Bedrock's Messages API reports Claude by the model behind the inference profile, as
-// anthropic.claude-haiku-4-5-20251001-v1:0 for us.anthropic.claude-haiku-4-5-20251001-v1:0
-// (capture aws/automatic-prompt-caching), while its Chat Completions API repeats the profile.
 func (r *ResolvedRequest) ReportedModel() string {
 	if r == nil {
 		return ""
@@ -1109,20 +1110,24 @@ func (r *ResolvedRequest) ReportedModel() string {
 	if r.RunsMetaModel() {
 		return "meta/" + r.Model
 	}
-	if r.Deployment.Hosting == CompanyAmazon && UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
-		return strings.TrimPrefix(r.Model, r.Deployment.Upstream.InferenceGeo+".")
-	}
 	return r.Model
 }
 
-// ReportedPublisher is the publisher prefix that a reply may carry before the reported model.
-// Agent Platform reports Meta's models under their publisher, and no reply of OpenAI's models
-// there has been recorded, so theirs may arrive as gpt-6.3-astra or as openai/gpt-6.3-astra.
-func (r *ResolvedRequest) ReportedPublisher() string {
-	if r.RunsOpenAIOnGoogleCloud() {
-		return "openai/"
+// BareModel is a model's name, as we send it or as a reply reports it, without the prefixes that a
+// provider's APIs repeat in some replies and leave out of others. No reply of OpenAI's models on Agent
+// Platform has been recorded, so theirs may arrive as gpt-6.3-astra or as openai/gpt-6.3-astra. On
+// Bedrock, Chat Completions repeats the geography of the inference profile, while the Messages API
+// leaves it out, as anthropic.claude-haiku-4-5-20251001-v1:0 for
+// us.anthropic.claude-haiku-4-5-20251001-v1:0 (capture aws/automatic-prompt-caching), and at
+// bedrock-mantle the publisher too, as claude-opus-5-5 for anthropic.claude-opus-5-5.
+func (r *ResolvedRequest) BareModel(name string) string {
+	switch {
+	case r.RunsOpenAIOnGoogleCloud():
+		return strings.TrimPrefix(name, "openai/")
+	case r.Deployment.Hosting == CompanyAmazon:
+		return strings.TrimPrefix(strings.TrimPrefix(name, r.Deployment.Upstream.InferenceGeo+"."), "anthropic.")
 	}
-	return ""
+	return name
 }
 
 func (r *ResolvedRequest) HasWebSearchOptions() bool {
@@ -2806,19 +2811,14 @@ func (r *ResolvedRequest) MayReason() bool {
 }
 
 // SendReasoningSwitchAsEffort sends a binary reasoning control as an effort, for a wire format that
-// carries reasoning only as an effort: off as "none", and on as the effort given, or as nothing,
-// which leaves the model's default, when none is given.
-func (r *ResolvedRequest) SendReasoningSwitchAsEffort(on string) {
-	enabled, ok := r.ReasoningEnabled()
-	if !ok || enabled && on == "" {
-		return
+// carries reasoning only as an effort (Deployment.switchEffort).
+func (r *ResolvedRequest) SendReasoningSwitchAsEffort() {
+	if enabled, ok := r.ReasoningEnabled(); ok {
+		if effort := r.Deployment.switchEffort(enabled); effort != nil {
+			r.chat.ChatParameters.Reasoning.Effort = effort
+			r.chat.ChatParameters.Reasoning.Enabled = nil
+		}
 	}
-	effort := "none"
-	if enabled {
-		effort = on
-	}
-	r.chat.ChatParameters.Reasoning.Effort = &effort
-	r.chat.ChatParameters.Reasoning.Enabled = nil
 }
 
 // SendReasoningSwitchToTemplate turns reasoning on or off through the chat template of an open

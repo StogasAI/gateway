@@ -229,6 +229,16 @@ func FlattenNamespaces(ctx *schemas.BifrostContext, request *schemas.BifrostResp
 	return request, namespaceToolsError(bifrostErr)
 }
 
+// FlattensNamespaces reports whether the deployment gets the tools of namespaces on Responses under
+// flat names (FlattenNamespaces). Anthropic's interface has no namespaces. Meta's Muse models on
+// Google Cloud take them but return a call to one under the name namespace.name, which no client
+// tool can have (capture google-cloud/responses-tools). Bedrock documents only function tools for
+// the models on its Responses API, and keeps some namespaces, such as web, for itself.
+func (r *ResolvedRequest) FlattensNamespaces() bool {
+	return r != nil && (UsesClaudeWire(r.Provider, r.Deployment.ModelID) || r.RunsMetaModel() ||
+		r.CoreProvider() == CoreProviderAWSResponses)
+}
+
 func namespaceToolsError(bifrostErr *schemas.BifrostError) error {
 	if bifrostErr == nil {
 		return nil
@@ -256,6 +266,7 @@ func (r *ResolvedRequest) translateToResponses() error {
 	if r.chat == nil {
 		return ErrUnsupportedRequest
 	}
+	r.SendReasoningSwitchAsEffort()
 	chat := r.chat.ToBifrostChatRequest(nil)
 	if err := conversionGapError(bridge.ResponsesGap(chat), "Responses"); err != nil {
 		return err

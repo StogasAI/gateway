@@ -28,17 +28,17 @@ const (
 	// GeminiReasoning is Gemini's thought signatures, each of a function call or of the text of a
 	// reply, which only the provider account that produced them takes back (BindGeminiSignature).
 	GeminiReasoning
-	// MetaReasoning is the encrypted reasoning of Meta's Muse models, which only the model and the
-	// provider account that produced it take back (BindEncryptedReasoning).
-	MetaReasoning
+	// ModelReasoning is the encrypted reasoning of Meta's Muse models, and of Grok on Bedrock, which
+	// only the model and the provider account that produced it take back (BindEncryptedReasoning).
+	ModelReasoning
 )
 
 // ReadsReasoning reports whether the deployment takes back reasoning history of the format. The
 // gateway leaves out the history that the deployment does not take back, as Anthropic leaves out
 // thinking that the current model cannot read, so that a conversation can move to another model or
-// account. Of OpenAI's and Meta's encrypted reasoning and Gemini's signatures, it takes back only
-// what its own account produced, and of Meta's only what its own model produced
-// (BindEncryptedReasoning, BindGeminiSignature).
+// account. Of encrypted reasoning and Gemini's signatures, it takes back only what its own account
+// produced, and of Meta's and Grok's only what its own model produced (BindEncryptedReasoning,
+// BindGeminiSignature).
 func (r *ResolvedRequest) ReadsReasoning(format ReasoningFormat) bool {
 	if r == nil {
 		return false
@@ -54,8 +54,8 @@ func (r *ResolvedRequest) ReadsReasoning(format ReasoningFormat) bool {
 		// read, as Flash-Lite models do with those of other models
 		// (testdata/provider/google-cloud/generate-content-thought-signatures.json).
 		return r.RunsGeminiModel()
-	case MetaReasoning:
-		return r.RunsMetaModel()
+	case ModelReasoning:
+		return r.RunsMetaModel() || r.runsBedrockGrok()
 	case PlainReasoning:
 		// The other models return reasoning as text, and Azure's and Chutes' take it back after an
 		// answer and beside a tool call (testdata/provider/azure/open-model-reasoning-history.json,
@@ -66,11 +66,20 @@ func (r *ResolvedRequest) ReadsReasoning(format ReasoningFormat) bool {
 		// (testdata/provider/azure/other-model-formats-request-fields.json) and return none to take
 		// back. Gemini continues from its signatures, and core sends it no reasoning text. Meta's Muse
 		// models refuse reasoning that is not their own encrypted reasoning
-		// (testdata/provider/google-cloud/responses-reasoning.json).
+		// (testdata/provider/google-cloud/responses-reasoning.json). Bedrock's Responses API gets
+		// none: Grok continues from its encrypted reasoning, and AWS says to leave out what Gemma
+		// thought in earlier turns, which can degrade its answers.
 		return !UsesClaudeWire(r.Provider, r.Deployment.ModelID) && !r.RunsOpenAIModel() && !r.RunsGeminiModel() &&
-			!r.RunsMetaModel() && !(r.Provider == schemas.Azure && r.Deployment.Upstream.ModelFormat == "Mistral AI")
+			!r.RunsMetaModel() && r.CoreProvider() != CoreProviderAWSResponses &&
+			!(r.Provider == schemas.Azure && r.Deployment.Upstream.ModelFormat == "Mistral AI")
 	}
 	return false
+}
+
+// runsBedrockGrok reports whether the request runs Grok on Bedrock's Responses API, which returns
+// its reasoning encrypted.
+func (r *ResolvedRequest) runsBedrockGrok() bool {
+	return r.CoreProvider() == CoreProviderAWSResponses && r.runsModelOf("spacex")
 }
 
 // encryptedReasoningPrefix starts OpenAI's encrypted reasoning as the gateway returns it: the
@@ -84,13 +93,15 @@ const encryptedReasoningPrefix = "openai:"
 // a model on another one continues without it.
 const geminiSignaturePrefix = "gemini:"
 
-// metaReasoningPrefix starts the encrypted reasoning of Meta's Muse models in the same form, whose
-// account tag also names the model (boundAccount): each Muse model refused the reasoning of the
-// others with invalid_reasoning_replay (capture google-cloud/responses-reasoning).
-const metaReasoningPrefix = "meta:"
+// modelReasoningPrefix starts encrypted reasoning that belongs to one model of an account in the
+// same form, whose account tag also names the model (boundAccount). Each of Meta's Muse models
+// refused the reasoning of the others with invalid_reasoning_replay (capture
+// google-cloud/responses-reasoning), and Bedrock refuses reasoning that "was created for a different
+// account or model".
+const modelReasoningPrefix = "model:"
 
 // boundFormats are the formats of reasoning that the gateway binds.
-var boundFormats = [...]ReasoningFormat{EncryptedReasoning, GeminiReasoning, MetaReasoning}
+var boundFormats = [...]ReasoningFormat{EncryptedReasoning, GeminiReasoning, ModelReasoning}
 
 // boundReasoningPrefix is the prefix of the reasoning of a format that the gateway binds.
 func boundReasoningPrefix(format ReasoningFormat) string {
@@ -99,8 +110,8 @@ func boundReasoningPrefix(format ReasoningFormat) string {
 		return encryptedReasoningPrefix
 	case GeminiReasoning:
 		return geminiSignaturePrefix
-	case MetaReasoning:
-		return metaReasoningPrefix
+	case ModelReasoning:
+		return modelReasoningPrefix
 	}
 	return ""
 }
@@ -121,9 +132,9 @@ func boundReasoning(content string) bool {
 }
 
 // boundAccount is the account that reasoning of a bound format names: the pair's account, and for
-// Meta's reasoning also the upstream model, which alone takes it back.
+// reasoning that belongs to one model also the upstream model, which alone takes it back.
 func (r *ResolvedRequest) boundAccount(format ReasoningFormat) string {
-	if format == MetaReasoning && r.accountTag != "" {
+	if format == ModelReasoning && r.accountTag != "" {
 		return r.accountTag + "." + r.Deployment.Upstream.Model
 	}
 	return r.accountTag
@@ -132,7 +143,7 @@ func (r *ResolvedRequest) boundAccount(format ReasoningFormat) string {
 // encryptedFormat is the format of the encrypted reasoning that the deployment returns in a
 // Responses reply, or 0 for none that the gateway binds: Claude's blocks bind themselves.
 func (r *ResolvedRequest) encryptedFormat() ReasoningFormat {
-	for _, format := range [...]ReasoningFormat{EncryptedReasoning, MetaReasoning} {
+	for _, format := range [...]ReasoningFormat{EncryptedReasoning, ModelReasoning} {
 		if r.ReadsReasoning(format) {
 			return format
 		}
@@ -164,9 +175,9 @@ func (r *ResolvedRequest) RebindAccount(tag string) bool {
 }
 
 // BindEncryptedReasoning returns encrypted reasoning that the deployment returned, bound to the
-// account that produced it, and Meta's also to the model, so that a later request sends it only to
-// that account and model (KeepReadableHistory). Without an account, it returns the content as it
-// is, which no deployment takes back.
+// account that produced it, and Meta's and Grok's also to the model, so that a later request sends
+// it only to that account and model (KeepReadableHistory). Without an account, it returns the
+// content as it is, which no deployment takes back.
 func (r *ResolvedRequest) BindEncryptedReasoning(content string) string {
 	if r == nil || r.accountTag == "" || content == "" || boundReasoning(content) {
 		return content
@@ -254,8 +265,8 @@ func (r *ResolvedRequest) OwnCompaction(content string) (string, bool) {
 
 // OpenRouter names the provider whose reasoning an entry holds in its format: Claude's is
 // openRouterClaudeFormat, and an absent format or "unknown" names none. The gateway's own replies
-// carry no format, and its markers, the account binding of OpenAI's and Meta's encrypted reasoning
-// and of Gemini's signatures and the Claude block in encrypted content, decide before any format.
+// carry no format, and its markers, the account binding of encrypted reasoning and of Gemini's
+// signatures and the Claude block in encrypted content, decide before any format.
 const openRouterClaudeFormat = "anthropic-claude-v1"
 
 // otherProviderFormat reports whether an OpenRouter format names a provider other than Claude, such
@@ -267,8 +278,8 @@ func otherProviderFormat(format string) bool {
 // chatReasoningDetailFormat is the format of a Chat Completions reasoning detail. Claude's thinking
 // is signed text and its redacted thinking is encrypted data without an ID. OpenAI's encrypted
 // reasoning keeps the ID of its item or the account that BindEncryptedReasoning bound it to, so a
-// client can drop the ID, which OpenAI takes it back without. Meta's encrypted reasoning keeps the
-// account and model, and Gemini's signatures the account, that the gateway bound them to.
+// client can drop the ID, which OpenAI takes it back without. Meta's and Grok's encrypted reasoning
+// keeps the account and model, and Gemini's signatures the account, that the gateway bound them to.
 // OpenRouter's format overrides the shape: its Claude data may carry an ID, and another provider's
 // data may lack one. Text without a signature is plain. Signed or encrypted reasoning of another
 // provider's format, and a detail of another type, have no format, and no deployment takes them
@@ -308,16 +319,17 @@ func chatReasoningDetailFormat(detail schemas.ChatReasoningDetails) ReasoningFor
 }
 
 // responsesReasoningFormat is the format of a Responses reasoning item. Its encrypted content holds
-// a Claude block, Gemini's signature, or OpenAI's or Meta's encrypted reasoning, and an item
-// without it holds plain reasoning text in its content. An item with neither has no format, and no deployment takes it back: a
-// summary is what a client shows, not reasoning that a model continues from.
+// a Claude block, Gemini's signature, or the encrypted reasoning of OpenAI's or Meta's models or of
+// Grok, and an item without it holds plain reasoning text in its content. An item with neither has no
+// format, and no deployment takes it back: a summary is what a client shows, not reasoning that a
+// model continues from.
 func responsesReasoningFormat(item *schemas.ResponsesMessage) ReasoningFormat {
 	if reasoning := item.ResponsesReasoning; reasoning != nil && reasoning.EncryptedContent != nil && *reasoning.EncryptedContent != "" {
 		switch content := *reasoning.EncryptedContent; {
 		case strings.HasPrefix(content, geminiSignaturePrefix):
 			return GeminiReasoning
-		case strings.HasPrefix(content, metaReasoningPrefix):
-			return MetaReasoning
+		case strings.HasPrefix(content, modelReasoningPrefix):
+			return ModelReasoning
 		case anthropicprovider.HoldsThinkingBlock(content):
 			return ClaudeReasoning
 		}

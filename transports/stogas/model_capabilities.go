@@ -73,8 +73,20 @@ var modelCapabilities = schemas.ModelCapabilities{
 // AWS, Google Cloud and Azure fewer models that keep a later system message than Anthropic documents.
 var claudeCapabilities sync.Map // catalog.ClaudeFeatures to *schemas.ModelCapabilities
 
-func resolveModelCapabilities(_ schemas.ModelProvider, model string) *schemas.ModelCapabilities {
+// bedrockResponsesCapabilities is the record of the models on Bedrock's Responses API
+// (prepareBedrockResponsesBody). They get developer messages as system messages, as every other
+// author's model does on Chat Completions (systemForDeveloper): Gemma has no developer role.
+var bedrockResponsesCapabilities = func() schemas.ModelCapabilities {
+	capabilities := modelCapabilities
+	capabilities.SupportsDeveloperRole = schemas.Ptr(false)
+	return capabilities
+}()
+
+func resolveModelCapabilities(provider schemas.ModelProvider, model string) *schemas.ModelCapabilities {
 	if !schemas.IsAnthropicModel(model) {
+		if provider == schemas.BedrockMantle {
+			return &bedrockResponsesCapabilities
+		}
 		return &modelCapabilities
 	}
 	features := catalog.ClaudeFeaturesOf(model)

@@ -2283,13 +2283,8 @@ func validateResponsesToolCallInput(state *State, item map[string]json.RawMessag
 	namespace := responsesCallNamespace(item)
 	// The flattened tools keep no namespace, so a call to an undeclared one would lose its own
 	// (PrepareProviderRequest).
-	if namespace != "" && !responsesNamespaceDeclares(state, namespace, name) {
-		switch {
-		case responsesUsesAnthropicWire(state):
-			return invalidRequest(path + ".name must name a tool in namespace " + namespace + " in tools for Anthropic-format deployments")
-		case state.Resolution.RunsMetaModel():
-			return invalidRequest(path + ".name must name a tool in namespace " + namespace + " in tools for Meta's models on Google Cloud")
-		}
+	if namespace != "" && state != nil && state.Resolution.FlattensNamespaces() && !responsesNamespaceDeclares(state, namespace, name) {
+		return invalidRequest(path + ".name must name a tool in namespace " + namespace + " in tools for the selected deployment")
 	}
 	payload, err := requiredInputString(item, payloadField, path, true)
 	if err != nil {

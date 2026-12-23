@@ -184,6 +184,8 @@ type State struct {
 	// bedrockDSML holds back a stream's text from Bedrock while it can still be the tool call tag
 	// that DeepSeek V3.2 leaves there.
 	bedrockDSML *bedrockprovider.DSMLStreamFilter
+	// bedrockReply is what the gateway changed in a reply of Bedrock's Responses API.
+	bedrockReply bedrockReply
 }
 
 // ResponseError preserves an upstream failure when final Stogas processing also

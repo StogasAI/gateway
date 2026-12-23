@@ -16,6 +16,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
 )
 
 // awsChatDeployments names the catalog deployment of each inference profile or model ID that the
@@ -76,6 +77,7 @@ func resolveAWSState(t *testing.T, path, body string) (*State, error) {
 		t.Fatalf("provider = %q, want AWS", resolution.Provider)
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	_, state.PreparedCredential = customerOpenAICredential(t)
 	if err := state.Adapter.ValidateRequest(state); err != nil {
 		return nil, err
 	}
@@ -89,15 +91,14 @@ func awsCustomerChatBody(t *testing.T, body string) []byte {
 	return awsCustomerBody(t, "/v1/chat/completions", body)
 }
 
-// awsCustomerBody is awsCustomerChatBody for a request of either interface, which reaches Bedrock
-// as Chat Completions.
+// awsCustomerBody is awsCustomerChatBody for a request of either interface, which reaches Bedrock in
+// the format of the deployment's route.
 func awsCustomerBody(t *testing.T, path, body string) []byte {
 	t.Helper()
 	state, err := resolveAWSState(t, path, body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, state.PreparedCredential = customerOpenAICredential(t)
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.WireRequestType())
 	request, err := state.Resolution.ToBifrost(ctx)
@@ -523,6 +524,49 @@ func TestAWSChatTakesTheFilesThatBedrockReads(t *testing.T) {
 	}
 	if !sameChatJSON(t, sent.Messages[2], tookMessages.Messages[2]) {
 		t.Fatalf("the Responses tool output reached Bedrock as %s, and Bedrock took %s", sent.Messages[2], tookMessages.Messages[2])
+	}
+}
+
+// TestAWSChatLeavesFilesInS3ToBedrock sends a file that a request names by its S3 URL, the one kind of
+// file ID that Bedrock takes (capture aws/chat-completions-files), as the client wrote it, with or
+// without a filename. Only the customer's own credential may read a bucket. Any other file ID, and an
+// S3 URL for what Bedrock does not read from one, reaches no deployment.
+func TestAWSChatLeavesFilesInS3ToBedrock(t *testing.T) {
+	catalogtest.UseFallback(t)
+	for _, file := range []string{`"file_id":"s3://reports/q3.pdf"`, `"file_id":"s3://reports/q3","filename":"q3.pdf"`} {
+		want := `[{"role":"user","content":[{"type":"file","file":{` + file + `}}]}]`
+		for path, body := range map[string]string{
+			"/v1/chat/completions": `{"model":"aws-kimi-k3","messages":` + want + `}`,
+			"/v1/responses":        `{"model":"aws-kimi-k3","input":[{"role":"user","content":[{"type":"input_file",` + file + `}]}]}`,
+		} {
+			if sent := gjson.GetBytes(awsCustomerBody(t, path, body), "messages").Raw; !sameChatJSON(t, []byte(sent), []byte(want)) {
+				t.Errorf("%s sends %s, want %s", path, sent, want)
+			}
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: path, Body: []byte(body)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			if err := state.Adapter.ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "is a provider file ID, which only a BYOK credential can read") {
+				t.Errorf("%s without a customer's credential gives %v", path, err)
+			}
+		}
+	}
+	for _, test := range []struct{ deployment, part, want string }{
+		{"aws-kimi-k3", `{"type":"input_file","file_id":"file-1","filename":"q3.pdf"}`, "file IDs are not supported"},
+		{"aws-kimi-k3", `{"type":"input_file","file_id":"gs://reports/q3.pdf","filename":"q3.pdf"}`, "file IDs are not supported"},
+		{"aws-kimi-k3", `{"type":"input_file","file_url":"s3://reports/q3.pdf"}`, "file URLs are not supported"},
+		{"aws-kimi-k3", `{"type":"input_image","file_id":"s3://reports/q3.png"}`, "image file IDs are not supported"},
+		{"aws-kimi-k3", `{"type":"input_image","image_url":"s3://reports/q3.png"}`, "URLs are not supported"},
+		{bedrockGrok, `{"type":"input_image","file_id":"s3://reports/q3.png"}`, "file IDs are not supported"},
+		{bedrockGrok, `{"type":"input_file","file_id":"s3://reports/q3.pdf"}`, "documents are not supported"},
+		{"aws-mistral-large-2512-us", `{"type":"input_file","file_id":"s3://reports/q3.pdf"}`, "documents are not supported"},
+		{"aws-claude-fable-5-1", `{"type":"input_file","file_id":"s3://reports/q3.pdf"}`, "file IDs are not supported"},
+	} {
+		body := `{"model":"` + test.deployment + `","input":[{"role":"user","content":[` + test.part + `]}]}`
+		if _, err := resolveAWSState(t, "/v1/responses", body); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s with %s gives %v, want %q", test.deployment, test.part, err, test.want)
+		}
 	}
 }
 

@@ -58,6 +58,7 @@ func newProviders(config Config, chutes *chutese2ee.Transport) (providers, error
 		{schemas.Azure, schemas.Azure, ""},
 		{catalog.ProviderAWS, schemas.Anthropic, noBaseURL},
 		{catalog.CoreProviderAWSChatCompletions, schemas.OpenAI, noBaseURL},
+		{catalog.CoreProviderAWSResponses, schemas.OpenAI, noBaseURL},
 		{catalog.ProviderGoogleCloud, schemas.Anthropic, noBaseURL},
 		{catalog.CoreProviderGoogleCloudGenerateContent, schemas.Gemini, noBaseURL},
 		{catalog.CoreProviderGoogleCloudChatCompletions, schemas.OpenAI, noBaseURL},

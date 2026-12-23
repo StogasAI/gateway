@@ -191,7 +191,7 @@ func validateProviderResponsesStream(state *State, response *schemas.BifrostResp
 	}
 	discardUnexposedResponsesStreamFields(response)
 	completeClaudeReply(state, response.Response)
-	unlisted := claudeEventWithoutResponsesForm(state, response.Type)
+	unlisted := eventWithoutResponsesForm(state, response.Type)
 	if !unlisted && !validResponsesStreamType(response.Type) || response.SequenceNumber != state.responsesNextSequence || state.responsesStreamEnded {
 		return ErrProviderResponseMalformed
 	}
@@ -273,12 +273,15 @@ func validateProviderResponsesStream(state *State, response *schemas.BifrostResp
 	return nil
 }
 
-// claudeEventWithoutResponsesForm reports a chunk for one of Claude's events that a Responses client
-// has no event for: a ping, the results of a safeguard, or, in a Messages stream, whose client gets
-// Claude's own events, any event that core makes no other chunk of.
-func claudeEventWithoutResponsesForm(state *State, kind schemas.ResponsesStreamResponseType) bool {
+// eventWithoutResponsesForm reports a chunk that a Responses client gets no event for: a ping of
+// Claude's or in place of a dropped tool call's event (bedrockReply), the results of one of Claude's
+// safeguards, or, in a Messages stream, whose client gets Claude's own events, any event that core
+// makes no other chunk of.
+func eventWithoutResponsesForm(state *State, kind schemas.ResponsesStreamResponseType) bool {
 	switch kind {
-	case schemas.ResponsesStreamResponseTypePing, schemas.ResponsesStreamResponseTypeSafeguardsUpdate:
+	case schemas.ResponsesStreamResponseTypePing:
+		return responsesUsesAnthropicWire(state) || state.droppedToolCalls
+	case schemas.ResponsesStreamResponseTypeSafeguardsUpdate:
 		return responsesUsesAnthropicWire(state)
 	case schemas.ResponsesStreamResponseTypeProviderRawEvent:
 		return messagesRequest(state)

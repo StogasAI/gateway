@@ -215,7 +215,7 @@ func TestMuseTakesBackOnlyItsOwnReasoning(t *testing.T) {
 			if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: reply}, nil); err != nil {
 				t.Fatal(err)
 			}
-			if bound := museReasoning(reply); upstream == "" || bound != "meta:"+testAccount+"."+muse.model+":"+upstream {
+			if bound := museReasoning(reply); upstream == "" || bound != "model:"+testAccount+"."+muse.model+":"+upstream {
 				t.Fatalf("the reply returned the reasoning %.60q", bound)
 			}
 			returned, err := sonic.Marshal(reply.Output)
@@ -386,7 +386,7 @@ func TestMuseTakesBackItsReasoningThroughChatCompletions(t *testing.T) {
 			message := chat.Choices[0].ChatNonStreamResponseChoice.Message
 			if message.ChatAssistantMessage == nil || len(message.ChatAssistantMessage.ReasoningDetails) != 1 ||
 				message.ChatAssistantMessage.ReasoningDetails[0].Data == nil ||
-				*message.ChatAssistantMessage.ReasoningDetails[0].Data != "meta:"+testAccount+"."+muse.model+":"+upstream {
+				*message.ChatAssistantMessage.ReasoningDetails[0].Data != "model:"+testAccount+"."+muse.model+":"+upstream {
 				t.Fatalf("the reply returned the reasoning details %#v", message.ChatAssistantMessage)
 			}
 			calls := message.ChatAssistantMessage.ToolCalls

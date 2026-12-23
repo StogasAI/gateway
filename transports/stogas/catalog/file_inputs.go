@@ -127,18 +127,21 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 		return attachmentRefusal(attachment.Path, " "+modality+" input is not supported by "+subject)
 	}
 	// A Claude file ID names a file in the Files API of Anthropic's own platform, which Claude that
-	// a cloud hosts, on Azure too, lacks. Agent Platform has no Files API for its other models either:
-	// core leaves a file ID out of a Gemini body, and Google refuses one for Meta's Muse models
-	// (capture google-cloud/responses-files).
-	if attachment.ID != "" && (claude && deployment.Hosting != CompanyAnthropic || provider == ProviderGoogleCloud && !claude) {
+	// a cloud hosts, on Azure too, lacks. Agent Platform and Bedrock have no Files API for their other
+	// models either: core leaves a file ID out of a Gemini body, Google refuses one for Meta's Muse
+	// models (capture google-cloud/responses-files), and Bedrock takes only the S3 URL of a file in its
+	// place (capture aws/chat-completions-files).
+	bedrockFile := provider == ProviderAWS && !claude && (attachment.Kind == "file" || attachment.Kind == "input_file")
+	inS3 := bedrockFile && strings.HasPrefix(attachment.ID, "s3://")
+	if attachment.ID != "" && !inS3 && (claude && deployment.Hosting != CompanyAnthropic || CloudRunsModel(provider, deployment)) {
 		return attachmentRefusal(attachment.Path, " file IDs are not supported by "+subject)
 	}
 	if CloudRunsModel(provider, deployment) && !cloudFetchesURLs(deployment) && remoteURL(attachment.URL) {
 		return attachmentRefusal(attachment.Path, " URLs are not supported by "+subject+"; send the content inline")
 	}
-	// Bedrock's Chat Completions API reads a file's type from its filename alone, and refuses a file
-	// whose name has no extension that it lists (capture aws/chat-completions-files).
-	if provider == ProviderAWS && !claude && (attachment.Kind == "file" || attachment.Kind == "input_file") &&
+	// Bedrock's Chat Completions API reads the type of a file in the request from its filename alone,
+	// and refuses one whose name has no extension that it lists (capture aws/chat-completions-files).
+	if bedrockFile && !inS3 &&
 		!slices.Contains(deployment.DocumentFormats.Extensions, strings.ToLower(filepath.Ext(attachment.Filename))) {
 		return attachmentRefusal(attachment.Path, " needs a filename whose extension "+subject+" reads, such as .pdf")
 	}

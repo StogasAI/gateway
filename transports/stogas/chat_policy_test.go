@@ -1817,7 +1817,7 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"functions namespace repeats a top-level tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"find"},{"type":"namespace","name":"functions","description":"","tools":[{"type":"function","name":"find"}]}]}`, "tools[1].tools[0].name duplicates another client tool"},
 		{"tool choice names a namespace tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"function","name":"find"}]}],"tool_choice":{"type":"function","name":"find"}}`, "tool_choice selects an unknown function tool"},
 		{"anthropic namespace custom tool", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"custom","name":"note"}]}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
-		{"anthropic call to an undeclared namespace", `{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"function_call","call_id":"call_1","namespace":"erp","name":"find","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"none"}],"tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"function","name":"find"}]}]}`, "input[0].name must name a tool in namespace erp in tools for Anthropic-format deployments"},
+		{"anthropic call to an undeclared namespace", `{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"function_call","call_id":"call_1","namespace":"erp","name":"find","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"none"}],"tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"function","name":"find"}]}]}`, "input[0].name must name a tool in namespace erp in tools for the selected deployment"},
 		{"openai memory", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"memory"}]}`, "memory is not supported"},
 		{"openai programmatic tool calling", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"programmatic_tool_calling"}]}`, "Only function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, remote MCP, and priced hosted web search tools are supported"},
 		{"bedrock remote mcp", `{"model":"aws-claude-haiku-5-5","input":"hi","tools":[{"type":"mcp","server_label":"remote","server_url":"https://example.com/mcp","allowed_tools":["search"],"require_approval":"never"}]}`, "No deployment for this request runs mcp. Remove the tool or choose another model."},
@@ -2109,11 +2109,14 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 			meta := routeID == string(catalog.CoreProviderGoogleCloudMetaResponses)
 			gpt := routeID == string(catalog.CoreProviderGoogleCloudOpenAIResponses)
 			gemini := provider == catalog.ProviderGoogleCloud && !cloudClaude && !openModel && !meta && !gpt
-			// Bedrock's Chat Completions API and Google Cloud's APIs for Gemini, open models, Meta's
-			// models and OpenAI's, which serve the models of other authors, have core providers of
-			// their own.
+			bedrockResponses := routeID == "aws-bedrock-responses" || routeID == "aws-bedrock-mantle-responses"
+			// Bedrock's Chat Completions and Responses APIs and Google Cloud's APIs for Gemini, open
+			// models, Meta's models and OpenAI's, which serve the models of other authors, have core
+			// providers of their own.
 			coreProvider := provider
 			switch {
+			case bedrockResponses:
+				coreProvider = catalog.CoreProviderAWSResponses
 			case provider == catalog.ProviderAWS && !cloudClaude:
 				coreProvider = catalog.CoreProviderAWSChatCompletions
 			case gemini:
@@ -2367,7 +2370,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 							wireEffort = wire.OutputConfig.Effort
 						case (provider == schemas.OpenAI || provider == schemas.Azure || provider == catalog.ProviderAWS || openModel) && wireInterface == "chat_completions":
 							wireEffort = wire.ReasoningEffort
-						case provider == schemas.OpenAI || provider == schemas.Azure || meta || gpt:
+						case provider == schemas.OpenAI || provider == schemas.Azure || bedrockResponses || meta || gpt:
 							wireEffort = wire.Reasoning.Effort
 						case gemini:
 							wireEffort, wantEffort = wire.GenerationConfig.ThinkingConfig.ThinkingLevel, strings.ToUpper(effort)

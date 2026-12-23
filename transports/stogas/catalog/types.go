@@ -28,6 +28,9 @@ const (
 	// for each provider, so this one runs those requests while billing, routing and the adapter
 	// keep ProviderAWS.
 	CoreProviderAWSChatCompletions schemas.ModelProvider = "aws-bedrock-chat-completions"
+	// CoreProviderAWSResponses sends the models of other authors that return their reasoning only on
+	// Bedrock's Responses API, Grok and Gemma, to that API in OpenAI's format.
+	CoreProviderAWSResponses schemas.ModelProvider = "aws-bedrock-responses"
 	// CoreProviderGoogleCloudGenerateContent sends a Google Cloud deployment of Gemini to Agent
 	// Platform's generateContent API through core's Gemini provider, as
 	// CoreProviderAWSChatCompletions does for AWS.
@@ -48,7 +51,7 @@ const (
 // CatalogProvider is the catalog provider that a core provider runs requests for.
 func CatalogProvider(core schemas.ModelProvider) schemas.ModelProvider {
 	switch core {
-	case CoreProviderAWSChatCompletions:
+	case CoreProviderAWSChatCompletions, CoreProviderAWSResponses:
 		return ProviderAWS
 	case CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions, CoreProviderGoogleCloudMetaResponses,
 		CoreProviderGoogleCloudOpenAIResponses:

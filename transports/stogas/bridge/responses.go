@@ -267,9 +267,11 @@ func responsesParameters(p *schemas.ChatParameters) *schemas.ResponsesParameters
 		if summary == nil && r.Display != nil && *r.Display == "summarized" {
 			summary = schemas.Ptr("auto")
 		}
+		// Responses has no switch: none turns reasoning off, and a request without an effort leaves
+		// the model's default.
 		effort := r.Effort
-		if effort == nil && r.Enabled != nil {
-			effort = ResponsesEffort(*r.Enabled)
+		if effort == nil && r.Enabled != nil && !*r.Enabled {
+			effort = schemas.Ptr("none")
 		}
 		if effort != nil || r.MaxTokens != nil || summary != nil || r.Mode != nil || r.Type != nil || r.BlockBinding != nil {
 			params.Reasoning = &schemas.ResponsesParametersReasoning{Effort: effort, MaxTokens: r.MaxTokens, Summary: summary, Mode: r.Mode, Type: r.Type, BlockBinding: r.BlockBinding}
@@ -283,15 +285,6 @@ func responsesParameters(p *schemas.ChatParameters) *schemas.ResponsesParameters
 	}
 	params.ToolChoice = responsesToolChoice(p.ToolChoice)
 	return params
-}
-
-// ResponsesEffort is the effort that says what a reasoning switch does, because Responses has no
-// switch: none turns reasoning off, and a request without an effort leaves it on.
-func ResponsesEffort(enabled bool) *string {
-	if enabled {
-		return nil
-	}
-	return schemas.Ptr("none")
 }
 
 // responsesTool converts a function or custom tool, and adds what chatTool does.

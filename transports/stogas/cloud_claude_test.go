@@ -139,7 +139,7 @@ func resolveCloudRequest(t *testing.T, path, deploymentID, extra string) (*State
 	}
 	// The model is the deployment ID without its provider, its offering or geography and its
 	// numbered Azure version.
-	model := strings.TrimPrefix(deploymentID, provider+"-")
+	model := awsRegionPart.ReplaceAllString(strings.TrimPrefix(deploymentID, provider+"-"), "")
 	for _, suffix := range []string{"-anthropic-hosted", "-us-east5", "-us", "-eu", "-jp", "-au", "-in", "-ca"} {
 		model = strings.TrimSuffix(model, suffix)
 	}
@@ -162,6 +162,9 @@ func resolveCloudRequest(t *testing.T, path, deploymentID, extra string) (*State
 	}
 	return NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider)), nil
 }
+
+// awsRegionPart is the Region that the ID of a deployment in one AWS Region names after the model.
+var awsRegionPart = regexp.MustCompile(`-[a-z]{2}-[a-z]+-[1-9]$`)
 
 // azureVersionPart is the numbered Azure version that an Azure deployment ID names after the model.
 var azureVersionPart = regexp.MustCompile(`-v[1-9][0-9]*$`)
@@ -405,6 +408,46 @@ func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 		{
 			name: "Bedrock with an API key", provider: catalog.ProviderAWS, secret: awsAPIKeySecret(t, "us-east-1", ""),
 			deployment: "aws-claude-fable-5-1-us", url: "https://bedrock-runtime.us-east-1.amazonaws.com/anthropic/v1/messages",
+			headers: map[string]string{}, auth: map[string]string{"Authorization": "Bearer customer-api-key"},
+		},
+		{
+			name: "Bedrock in one Region", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "eu-west-2", ""),
+			deployment: "aws-claude-opus-5-5-eu-west-2", url: "https://bedrock-runtime.eu-west-2.amazonaws.com/anthropic/v1/messages",
+			headers: map[string]string{}, sigV4: "bedrock",
+		},
+		{
+			name: "an open model on Bedrock", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "ap-south-1", ""),
+			deployment: "aws-kimi-k3-in", url: "https://bedrock-runtime.ap-south-1.amazonaws.com/openai/v1/chat/completions",
+			headers: map[string]string{}, sigV4: "bedrock",
+		},
+		{
+			name: "Grok on Bedrock", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "us-east-2", ""),
+			deployment: "aws-grok-4.7-us", streaming: true, url: "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1/responses",
+			headers: map[string]string{}, sigV4: "bedrock",
+		},
+		{
+			name: "Claude at bedrock-mantle", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "eu-north-1", ""),
+			deployment: "aws-claude-opus-5-eu-north-1", url: "https://bedrock-mantle.eu-north-1.api.aws/anthropic/v1/messages",
+			headers: map[string]string{}, sigV4: "bedrock-mantle",
+		},
+		{
+			name: "Claude at bedrock-mantle with an API key", provider: catalog.ProviderAWS, secret: awsAPIKeySecret(t, "us-east-1", ""),
+			deployment: "aws-claude-opus-5-5-us-east-1", streaming: true, url: "https://bedrock-mantle.us-east-1.api.aws/anthropic/v1/messages",
+			headers: map[string]string{}, auth: map[string]string{"Authorization": "Bearer customer-api-key"},
+		},
+		{
+			name: "an open model at bedrock-mantle", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "eu-west-2", ""),
+			deployment: "aws-mistral-large-2512-eu-west-2", url: "https://bedrock-mantle.eu-west-2.api.aws/v1/chat/completions",
+			headers: map[string]string{}, sigV4: "bedrock-mantle",
+		},
+		{
+			name: "Grok at bedrock-mantle", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "us-west-2", ""),
+			deployment: "aws-grok-4.6-us-west-2", url: "https://bedrock-mantle.us-west-2.api.aws/openai/v1/responses",
+			headers: map[string]string{}, sigV4: "bedrock-mantle",
+		},
+		{
+			name: "Gemma at bedrock-mantle with an API key", provider: catalog.ProviderAWS, secret: awsAPIKeySecret(t, "eu-central-1", ""),
+			deployment: "aws-gemma-4-31b-eu-central-1", url: "https://bedrock-mantle.eu-central-1.api.aws/openai/v1/responses",
 			headers: map[string]string{}, auth: map[string]string{"Authorization": "Bearer customer-api-key"},
 		},
 		{
