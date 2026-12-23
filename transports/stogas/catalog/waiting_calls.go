@@ -22,12 +22,17 @@ import (
 type waitingCalls struct {
 	// runs holds the tool of each call that Claude runs for this request, by the call's ID.
 	runs map[string]HostedTool
-	// lost holds the IDs of calls without a result that Claude no longer runs, and of results that
-	// Claude cannot take back or whose call the input does not hold before them.
+	// lost holds the IDs of calls without a result that Claude no longer runs, of results that Claude
+	// cannot take back or whose call the input does not hold before them, and of other providers' calls.
 	lost map[string]bool
 	// approved reports an MCP call that an approval approves, which OpenAI runs.
 	approved bool
 }
+
+// claudeCallID starts the ID of each hosted call that Claude makes, but for those of MCP servers. Claude
+// takes no call with another ID back, and no MCP call's matters to it (capture
+// anthropic/call-ids-of-other-providers).
+const claudeCallID = "srvtoolu_"
 
 // readWaitingCalls reads a Responses input once, in order.
 func readWaitingCalls(input json.RawMessage) waitingCalls {
@@ -86,7 +91,10 @@ func readWaitingCalls(input json.RawMessage) waitingCalls {
 				answered = false
 			}
 			switch {
-			case !hosted || !call || result:
+			case !hosted || !call:
+			case tool != HostedToolMCP && !strings.HasPrefix(id, claudeCallID):
+				calls.lost[id] = true
+			case result:
 			case item.Status == nil || *item.Status == "in_progress":
 				calls.runs[id] = tool
 			default:
@@ -156,8 +164,8 @@ func (r *ResolvedRequest) CallableToolTypes() []string {
 	return types
 }
 
-// claudeLost reports whether Claude takes back neither the call nor the result with this ID: the
-// call runs no more, or Claude gets no declaration of its tool.
+// claudeLost reports whether Claude takes back neither the call nor the result with this ID: the call runs
+// no more, Claude gets no declaration of its tool, or another provider made it.
 func (r *ResolvedRequest) claudeLost(id string) bool {
 	if r.tools.waiting == nil {
 		return false

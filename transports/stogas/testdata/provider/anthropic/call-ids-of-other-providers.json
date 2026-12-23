@@ -1,0 +1,276 @@
+{
+	"shows": "Claude refuses an earlier search, fetch or run of code whose ID does not start with srvtoolu_, and takes a call of an MCP server with OpenAI's ID back.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "a search with OpenAI's ID",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "ws_68f0c2a1b3d4e5f6",
+									"name": "web_search",
+									"input": {
+										"query": "Paris"
+									}
+								},
+								{
+									"type": "web_search_tool_result",
+									"tool_use_id": "ws_68f0c2a1b3d4e5f6",
+									"content": []
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0.server_tool_use.id: String should match pattern '^srvtoolu_[a-zA-Z0-9_]+$'"
+					},
+					"request_id": "req_011CiKEDQ2HuEGNCG54C621W"
+				}
+			}
+		},
+		{
+			"name": "a fetch with the ID that a gateway gives Gemini's",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "wf_Ab1c_1",
+									"name": "web_fetch",
+									"input": {
+										"url": "https://example.com"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "wf_Ab1c_1",
+									"content": {
+										"type": "web_fetch_tool_result_error",
+										"error_code": "url_not_accessible"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0.server_tool_use.id: String should match pattern '^srvtoolu_[a-zA-Z0-9_]+$'"
+					},
+					"request_id": "req_011CiKEDQdFt8GVrbgYspDDZ"
+				}
+			}
+		},
+		{
+			"name": "a run of code with OpenAI's ID",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "ci_68f0c2a1b3d4e5f7",
+									"name": "code_execution",
+									"input": {
+										"code": "print(1)"
+									}
+								},
+								{
+									"type": "code_execution_tool_result",
+									"tool_use_id": "ci_68f0c2a1b3d4e5f7",
+									"content": {
+										"type": "code_execution_result",
+										"stdout": "1",
+										"stderr": "",
+										"return_code": 0,
+										"content": []
+									}
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0.server_tool_use.id: String should match pattern '^srvtoolu_[a-zA-Z0-9_]+$'"
+					},
+					"request_id": "req_011CiKEDR4oHyzWTpruGdiwf"
+				}
+			}
+		},
+		{
+			"name": "a call of an MCP server with OpenAI's ID",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_use",
+									"id": "mcp_68f0c2a1b3d4e5f8",
+									"name": "read_wiki_structure",
+									"server_name": "wiki",
+									"input": {
+										"repoName": "openai/tiktoken"
+									}
+								},
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcp_68f0c2a1b3d4e5f8",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "1 Overview"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiKEDRbYnFRPZS6SgnBJp",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSuQUKEwgkGAI4AUIIdGhpbmtpbmfgAQESDOF2/5hNLJzYDrZbdhoMkVbHyTFre/z2lNbmIjBvtELZaunw3pOGfMicTfEW7dqToaSycFcCC8XP33/PMKE2IBFXM+C5aI7facUbZhEq0wQVM1p1uO5nT3ZW0JDkJcZZy26SVlMw6KruSjKUZcWc6yqrc38WZmNhf+CcC1NdO5D/jm/OI7TXIHIHRHzryFaI5RsWgBVgxebj+uYWUvOpuoBsFSC1v1d0AuOrIJ9OSUfKnaywG2k0URcFv1ZEbW4s1Sk5V8UpD/IwrvqeAmxSTLnWSowSxLU8dUw8QuIV23W5tKqmVKtOnLe3HXIdki95G5ab8cOjnK5+i5NG382dO0rJX7z9kb8DxJT/ctbMorcBoxxT16otYGxd0lXIrEeme6nysrHj+wIx8yz/o9+74VkOeAVu0ZY+Le/CuRVZJkn9dylS/jhhlLcvSyQyNcXVeY+6MNZgHHTIVL7DKI/OKSvzMsG5IswmrmyHGz6ZpbWyVs4F9ax0fY15856vwXFgZ33Bao0tbwYPOWX2Ne9AVPC80TFuvulC9gBekJys8+/WHHub0s0syq0qbBiIxsleAQ0WOU6YZA9VQQmYJRW++FfDBvypSXJZ6mkQkjw/Pw8wM43VCrwMCzGlYwFAIwKf1C/0VLtg5Q959dnUiR8NfmJqr3+PLS1FahalAcFVDh5TRX9V873wq1O0n7np3w6Cw/hxkw9ks5Jh6hOxuHEL9aI1CMnTJERTqc0zrQUreLi4W1TEnHqes+KFAbSBhB2GHOUGLQAz2a/mi86pfHeopBzTwAqfaiQNmhtulInvZ4x/aTYKVcDJ1VcAc/90XoILYPgL3cL5C5vh2YLaiAZw6Wi4yQoE02weusUL/VGa7L43xTxtCF+BI25fXfldzAexXPO1GAE="
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 101,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 20,
+						"output_tokens_details": {
+							"thinking_tokens": 20
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

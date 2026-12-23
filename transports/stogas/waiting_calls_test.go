@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tidwall/gjson"
+
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
@@ -356,12 +358,17 @@ func TestAllowedToolsLeaveOutTheWaitingCallsOfOtherTools(t *testing.T) {
 	const look = `{"type":"function","name":"look"}`
 	const search = `{"type":"web_search_call","id":"srvtoolu_1","status":"in_progress","action":{"type":"search","query":"Paris"}}`
 	const code = `{"type":"code_interpreter_call","id":"srvtoolu_1","call_id":"srvtoolu_1","status":"in_progress","code":"1","code_execution_tool_name":"code_execution"}`
+	const fetch = `{"type":"web_fetch_call","id":"srvtoolu_1","status":"in_progress","action":{"type":"fetch","url":"https://example.com"}}`
+	const both = `{"type":"web_search_20260209"},{"type":"web_fetch_20250910"}`
 	for _, test := range []struct {
 		name, tool, call, allowed string
 		runs                      bool
 	}{
 		{"a search that the list names", `{"type":"web_search_20250305"}`, search, `{"type":"web_search_20250305"}`, true},
 		{"a search that it leaves out", `{"type":"web_search_20250305"}`, search, look, false},
+		{"a search beside a fetch that the list names", both, search, `{"type":"web_fetch_20250910"}`, false},
+		{"a fetch that the list names", both, fetch, `{"type":"web_fetch_20250910"}`, true},
+		{"a fetch beside a search that the list names", both, fetch, `{"type":"web_search_20260209"}`, false},
 		{"code of a web tool that the list names", `{"type":"web_search_20260209"}`, code, `{"type":"web_search_20260209"}`, true},
 		{"code of one that it leaves out", `{"type":"web_search_20260209"}`, code, look, false},
 		{"a call of an MCP server", `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never"}`,
@@ -378,8 +385,41 @@ func TestAllowedToolsLeaveOutTheWaitingCallsOfOtherTools(t *testing.T) {
 		if sent := messages[1].Content; len(sent) != 1+len(state.Resolution.WaitingCalls()) || sent[0].Type != "tool_use" || test.runs != (len(sent) == 2) {
 			t.Errorf("%s: Claude gets the blocks %v for %v", test.name, sent, state.Resolution.WaitingCalls())
 		}
-		if searches := heldMeters(t, body)["web_search_calls"]; test.runs != (searches != "") {
+		// The model can also search by itself where the list names the search.
+		searches := heldMeters(t, body)["web_search_calls"]
+		if want := strings.Contains(test.allowed, "web_search"); want != (searches != "") {
 			t.Errorf("%s holds %q searches", test.name, searches)
+		}
+	}
+}
+
+// TestClaudeRunsNoCallOfAnotherProvider sends calls that another provider left unfinished, as a cut stream does,
+// where a call of Claude's own waits for the client's results. Claude refuses the ID of each but an MCP server's,
+// so it gets only the server's, and the gateway expects no result of the others.
+func TestClaudeRunsNoCallOfAnotherProvider(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "anthropic/call-ids-of-other-providers")
+	for name, fields := range map[string]string{
+		"a search with OpenAI's ID":                         `"type":"web_search_call","status":"in_progress","action":{"type":"search","query":"Paris"}`,
+		"a fetch with the ID that a gateway gives Gemini's": `"type":"web_fetch_call","status":"in_progress","action":{"type":"fetch","url":"https://example.com"}`,
+		"a run of code with OpenAI's ID":                    `"type":"code_interpreter_call","status":"in_progress","code":"print(1)","container_id":"cntr_1","outputs":null`,
+		"a call of an MCP server with OpenAI's ID":          `"type":"mcp_call","status":"completed","server_label":"wiki","name":"read_wiki_structure","arguments":"{}","output":"1 Overview"`,
+	} {
+		took := exchange(t, recorded, name)
+		id := gjson.GetBytes(took.Request.Body, "messages.1.content.0.id").String()
+		body := `{"model":"anthropic-claude-haiku-5-5","max_output_tokens":64,"tool_choice":"none","tools":[{"type":"web_search_20260209"},{"type":"web_fetch_20250910"},` +
+			`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never"},{"type":"function","name":"look","parameters":{"type":"object","properties":{}}}],` +
+			`"input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"toolu_1","name":"look","arguments":"{}"},{"id":"` + id + `",` + fields + `},` +
+			`{"type":"function_call_output","call_id":"toolu_1","output":"18 C"}]}`
+		sent, _, state := providerBody(t, "/v1/responses", body)
+		if got := strings.Contains(string(sent["messages"]), id); got != (took.Response.Status == 200) || !strings.Contains(string(sent["messages"]), "18 C") {
+			t.Errorf("%s: Claude answered %d and gets %s", name, took.Response.Status, sent["messages"])
+		}
+		if waiting := state.Resolution.WaitingCalls(); len(waiting) > 0 {
+			t.Errorf("%s: the gateway waits for %v", name, waiting)
+		}
+		if held := heldMeters(t, body)["web_search_calls"]; held != "" {
+			t.Errorf("%s holds %q searches", name, held)
 		}
 	}
 }

@@ -730,10 +730,6 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 				return false
 			}
 		}
-		// Another provider's search or fetch without a result has nothing else that shows whose it is.
-		if tool != HostedToolCodeInterpreter && !strings.HasPrefix(*item.ID, "srvtoolu_") {
-			return false
-		}
 		_, result := anthropicprovider.ServerCallBlocks(item)
 		return !result || claudeReadsResult(call, tool)
 	case r.RunsOpenAIModel() && r.WireRoute() == RouteResponses:
