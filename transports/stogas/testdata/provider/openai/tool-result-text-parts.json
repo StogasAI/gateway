@@ -1,0 +1,2745 @@
+{
+	"shows": "OpenAI and Azure on both interfaces, and Grok 4.7 on Azure, count a tool result given in text parts as one text with nothing between the parts. Meta's Muse Ember counts it as one with a line end between them.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "OpenAI chat: parts",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"id": "call_1",
+									"type": "function",
+									"function": {
+										"name": "list_words",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call_1",
+							"content": [
+								{
+									"type": "text",
+									"text": "cat"
+								},
+								{
+									"type": "text",
+									"text": "dog"
+								},
+								{
+									"type": "text",
+									"text": "sun"
+								},
+								{
+									"type": "text",
+									"text": "red"
+								},
+								{
+									"type": "text",
+									"text": "six"
+								},
+								{
+									"type": "text",
+									"text": "map"
+								},
+								{
+									"type": "text",
+									"text": "ice"
+								},
+								{
+									"type": "text",
+									"text": "oak"
+								},
+								{
+									"type": "text",
+									"text": "pin"
+								},
+								{
+									"type": "text",
+									"text": "fox"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "list_words",
+								"description": "Lists words.",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyIj8iRRirjj5RzjG6Jm2lyJYDfob",
+					"object": "chat.completion",
+					"created": 1798040374,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "hi",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 158,
+						"completion_tokens": 4,
+						"total_tokens": 162,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "OpenAI chat: joined",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"id": "call_1",
+									"type": "function",
+									"function": {
+										"name": "list_words",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call_1",
+							"content": "catdogsunredsixmapiceoakpinfox"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "list_words",
+								"description": "Lists words.",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyIj97GGka5yzDf5VZf72pxTWsNgp",
+					"object": "chat.completion",
+					"created": 1798040375,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "hi",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 158,
+						"completion_tokens": 4,
+						"total_tokens": 162,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "OpenAI chat: lines",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"id": "call_1",
+									"type": "function",
+									"function": {
+										"name": "list_words",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call_1",
+							"content": "cat\ndog\nsun\nred\nsix\nmap\nice\noak\npin\nfox"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "list_words",
+								"description": "Lists words.",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyIjA2bIx7xvfAUo0CnA30kCqTCfk",
+					"object": "chat.completion",
+					"created": 1798040376,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "hi",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 166,
+						"completion_tokens": 4,
+						"total_tokens": 170,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "OpenAI responses: parts",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"input": [
+						{
+							"type": "message",
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "list_words",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": [
+								{
+									"type": "input_text",
+									"text": "cat"
+								},
+								{
+									"type": "input_text",
+									"text": "dog"
+								},
+								{
+									"type": "input_text",
+									"text": "sun"
+								},
+								{
+									"type": "input_text",
+									"text": "red"
+								},
+								{
+									"type": "input_text",
+									"text": "six"
+								},
+								{
+									"type": "input_text",
+									"text": "map"
+								},
+								{
+									"type": "input_text",
+									"text": "ice"
+								},
+								{
+									"type": "input_text",
+									"text": "oak"
+								},
+								{
+									"type": "input_text",
+									"text": "pin"
+								},
+								{
+									"type": "input_text",
+									"text": "fox"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "list_words",
+							"description": "Lists words.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798040377,
+					"created_at": 1798040377,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_08db3f8ea20f4d1d016b2beb38fa1087d2ab030796fdef9524",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "hi",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_08db3f8ea20f4d1d016b2beb39227487d29ee57724c3b65cc1",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Lists words.",
+							"name": "list_words",
+							"output_schema": null,
+							"parameters": {
+								"properties": {},
+								"type": "object"
+							},
+							"strict": false,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 77,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 82
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "OpenAI responses: joined",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"input": [
+						{
+							"type": "message",
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "list_words",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "catdogsunredsixmapiceoakpinfox"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "list_words",
+							"description": "Lists words.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798040377,
+					"created_at": 1798040377,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0534288d7aaf190c016b2beb39524487d2861a2e1ff972225f",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "hi",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0534288d7aaf190c016b2beb398b3487d2ae2d06b89b97d46c",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Lists words.",
+							"name": "list_words",
+							"output_schema": null,
+							"parameters": {
+								"properties": {},
+								"type": "object"
+							},
+							"strict": false,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 77,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 82
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "OpenAI responses: lines",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"input": [
+						{
+							"type": "message",
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "list_words",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "cat\ndog\nsun\nred\nsix\nmap\nice\noak\npin\nfox"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "list_words",
+							"description": "Lists words.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798040378,
+					"created_at": 1798040377,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0c957776d84c8449016b2beb39c57c87d29eb002b6ba6879a5",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "hi",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0c957776d84c8449016b2beb39f87087d2be96ea8e46e3e642",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Lists words.",
+							"name": "list_words",
+							"output_schema": null,
+							"parameters": {
+								"properties": {},
+								"type": "object"
+							},
+							"strict": false,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 85,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 90
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "Azure chat: parts",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"id": "call_1",
+									"type": "function",
+									"function": {
+										"name": "list_words",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call_1",
+							"content": [
+								{
+									"type": "text",
+									"text": "cat"
+								},
+								{
+									"type": "text",
+									"text": "dog"
+								},
+								{
+									"type": "text",
+									"text": "sun"
+								},
+								{
+									"type": "text",
+									"text": "red"
+								},
+								{
+									"type": "text",
+									"text": "six"
+								},
+								{
+									"type": "text",
+									"text": "map"
+								},
+								{
+									"type": "text",
+									"text": "ice"
+								},
+								{
+									"type": "text",
+									"text": "oak"
+								},
+								{
+									"type": "text",
+									"text": "pin"
+								},
+								{
+									"type": "text",
+									"text": "fox"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "list_words",
+								"description": "Lists words.",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "Hi.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798040378,
+					"id": "chatcmpl-EyIjCwVPAeco1C9EThsGdOgh4lU94",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261218110417-286d9ef3-prefill-r10-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 158,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 163
+					}
+				}
+			}
+		},
+		{
+			"name": "Azure chat: joined",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"id": "call_1",
+									"type": "function",
+									"function": {
+										"name": "list_words",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call_1",
+							"content": "catdogsunredsixmapiceoakpinfox"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "list_words",
+								"description": "Lists words.",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "Hi.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798040379,
+					"id": "chatcmpl-EyIjDokW5ZrTfDUoimtqJ0wk79e9q",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261218110417-286d9ef3-prefill-r10-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 158,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 163
+					}
+				}
+			}
+		},
+		{
+			"name": "Azure chat: lines",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"id": "call_1",
+									"type": "function",
+									"function": {
+										"name": "list_words",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call_1",
+							"content": "cat\ndog\nsun\nred\nsix\nmap\nice\noak\npin\nfox"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "list_words",
+								"description": "Lists words.",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "Hi.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798040380,
+					"id": "chatcmpl-EyIjEIqG0eJ3bNfa2NV5zlbT6WEgV",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261218110417-286d9ef3-prefill-r9-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 166,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 171
+					}
+				}
+			}
+		},
+		{
+			"name": "Azure responses: parts",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"input": [
+						{
+							"type": "message",
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "list_words",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": [
+								{
+									"type": "input_text",
+									"text": "cat"
+								},
+								{
+									"type": "input_text",
+									"text": "dog"
+								},
+								{
+									"type": "input_text",
+									"text": "sun"
+								},
+								{
+									"type": "input_text",
+									"text": "red"
+								},
+								{
+									"type": "input_text",
+									"text": "six"
+								},
+								{
+									"type": "input_text",
+									"text": "map"
+								},
+								{
+									"type": "input_text",
+									"text": "ice"
+								},
+								{
+									"type": "input_text",
+									"text": "oak"
+								},
+								{
+									"type": "input_text",
+									"text": "pin"
+								},
+								{
+									"type": "input_text",
+									"text": "fox"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "list_words",
+							"description": "Lists words.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0d1889174a285750016b2beb3e65f487d1a0199b6a64b35e57",
+					"object": "response",
+					"created_at": 1798040382,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798040383,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 123,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0d1889174a285750016b2beb3f3a0887d19b1772a40c0df3a2",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Lists words.",
+							"name": "list_words",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 77,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 83
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "Azure responses: joined",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"input": [
+						{
+							"type": "message",
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "list_words",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "catdogsunredsixmapiceoakpinfox"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "list_words",
+							"description": "Lists words.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_05a3b9f992d19acb016b2beb3fb74087d1b11f025deb8caba6",
+					"object": "response",
+					"created_at": 1798040383,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798040384,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 123,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_05a3b9f992d19acb016b2beb40553087d1b12f258e6635362d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Lists words.",
+							"name": "list_words",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 77,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 83
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "Azure responses: lines",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"input": [
+						{
+							"type": "message",
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "list_words",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "cat\ndog\nsun\nred\nsix\nmap\nice\noak\npin\nfox"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "list_words",
+							"description": "Lists words.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0da8211f5714a748016b2beb40b39887d1b9f0c05f5c1ca75f",
+					"object": "response",
+					"created_at": 1798040384,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798040385,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 141,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0da8211f5714a748016b2beb41613487d1a893d2185281c133",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Lists words.",
+							"name": "list_words",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 85,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 91
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "Grok on Azure: parts",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.7",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"id": "call_1",
+									"type": "function",
+									"function": {
+										"name": "list_words",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call_1",
+							"content": [
+								{
+									"type": "text",
+									"text": "cat"
+								},
+								{
+									"type": "text",
+									"text": "dog"
+								},
+								{
+									"type": "text",
+									"text": "sun"
+								},
+								{
+									"type": "text",
+									"text": "red"
+								},
+								{
+									"type": "text",
+									"text": "six"
+								},
+								{
+									"type": "text",
+									"text": "map"
+								},
+								{
+									"type": "text",
+									"text": "ice"
+								},
+								{
+									"type": "text",
+									"text": "oak"
+								},
+								{
+									"type": "text",
+									"text": "pin"
+								},
+								{
+									"type": "text",
+									"text": "fox"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "list_words",
+								"description": "Lists words.",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ad803cba-cea7-4091-a05f-05b947890941",
+					"model": "grok-4.7",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Hi."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 95,
+						"completion_tokens": 2,
+						"total_tokens": 141,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 95,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 44,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798040387,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "Grok on Azure: joined",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.7",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"id": "call_1",
+									"type": "function",
+									"function": {
+										"name": "list_words",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call_1",
+							"content": "catdogsunredsixmapiceoakpinfox"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "list_words",
+								"description": "Lists words.",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "fef94e30-8ffd-4206-9381-a27421456d0a",
+					"model": "grok-4.7",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "hi"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 95,
+						"completion_tokens": 1,
+						"total_tokens": 167,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 95,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 71,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798040388,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "Grok on Azure: lines",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.7",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"id": "call_1",
+									"type": "function",
+									"function": {
+										"name": "list_words",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call_1",
+							"content": "cat\ndog\nsun\nred\nsix\nmap\nice\noak\npin\nfox"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "list_words",
+								"description": "Lists words.",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "d9efe02a-47fa-4ec8-8405-efcd27fd4716",
+					"model": "grok-4.7",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Hi"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 103,
+						"completion_tokens": 1,
+						"total_tokens": 104,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 54,
+							"audio_tokens": 0,
+							"text_tokens": 103,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798040389,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "Muse Ember: parts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"type": "message",
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "list_words",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": [
+								{
+									"type": "input_text",
+									"text": "cat"
+								},
+								{
+									"type": "input_text",
+									"text": "dog"
+								},
+								{
+									"type": "input_text",
+									"text": "sun"
+								},
+								{
+									"type": "input_text",
+									"text": "red"
+								},
+								{
+									"type": "input_text",
+									"text": "six"
+								},
+								{
+									"type": "input_text",
+									"text": "map"
+								},
+								{
+									"type": "input_text",
+									"text": "ice"
+								},
+								{
+									"type": "input_text",
+									"text": "oak"
+								},
+								{
+									"type": "input_text",
+									"text": "pin"
+								},
+								{
+									"type": "input_text",
+									"text": "fox"
+								}
+							]
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"tools": [
+						{
+							"type": "function",
+							"name": "list_words",
+							"description": "Lists words.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798040390,
+					"error": null,
+					"id": "resp_ec0ef3e01c30307f",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL2bP7hU80t3-38xGZsJclGuCcH4mJP8m1n3OUIRDgCfEmQqYgoUCgw7QHfWMdDak6_DZjcQsL3uxgkSMAooSqPcDlBpP4-DkUxLLIpZ2jc1Syl1tmdj2Qnff9nujJtvAjK2DWwPORCx1p7dCxoYChD2CEHZuQAM-QYPoXgzRhGVENvvraEJLKLbjvPv1yeoZMobyVB-axLhMpOLasSn_ro4gAEwYk3P6yFrMoZUNRDFYQNSwtMsceQUGqe5CokqIZyGvA-bKsb9DwuFO7g4doZ6FVoCNA5b4odJ8GDNOBgWM2Acwcm3rAlHQh4cLQgdVEwsVgPI-r_n_NY6-ukMbYULwThqouXUu_XttdAa4sTpJ0Sar5_ks58AlcFC9d8ar17JWxVpLB0g22m9Y4TAIUMf6PsI6mfJeBr-gJjc6JZlhKrCN7vgvH5pl4CRqUbU9LzZaJ9aPF0BvHdiJXvcEMnCYIojEjIm_BkbboC2IYkN_9I--AMYEWSs0P4FijjMqh2-gvA9iqVn2NLgHPw8EyGEVtGBPfNujB6ymabnY-78tmA7b8cPONbHRZWwJhR4awwQrK4k2tAtOLYi9Jusg0dcsK0ZAKJOhikK7_2if2EPnDpiJsCJczng5_fyvKyua_9lM3DqWh81Pldg7qPDueHqwZjzgCBtWMb7cB1ntwk-LgAyXtDHRP1nvXmyPIxMrt4u3Z_Pjgt90pqFeU1kOqNxkDt8CXVTqnILOlseHb635ZvKP8DjhQVL8xGyM7aO51MVCL8SfXserox943ryJb5Fz4I0Jp2D9Yu1fEijj8W_gxwO-yUqWwpq3G19EVxKk5Czm0HDQ_VFPxw5-gJNAEQVQ9mEYVOphzBRNZ6ZBJ314Y1sYBnqB5udM9O1mydo5OhGyrlJiIxYeWe6b3BWyezFUxXabGpz3RDiC5Cw87ZbRy4i0vqbWUDo9GMtNh_hXby5ex49lBXKkcwQarXqKCHAayzVv5VE3r9dfatJvphj79ZCPR2mXdT67eb1TEqPosl6t7i7NGHmfYKZUXW9y1ovlXDJEBwpHszWk1K5Vct_eoOKjWwlJZv6L7l3HW8HV6CGgbvtRMedKocsyBp1irtrD-VPPYM82kYxJ3PsLhAzp8M9kMCgoEKFPvBUHC1FdfcOHEFzd1ZKJ_DbgnLL1E7G1NHVaUVFv4FrgEDpQ3a5lk0okzLQoMgsjAp7jh6MdM3c7I8ow6mlnVqXMx6eeXxRTJzCCS9iCwlh-ioD1JSBvgYUTmyq1p92cydYz6n4nLurzAs4xdiqPyUcT2KC2rq7wD6DAZUigSexmyJsPdIUXD1J9Au_MDvFlbTxBs-s5aYy1OyL1UF12sDymLP-Rzacsn-s_XBv0yYgshtgCXIeMKmC0nmaLRMjTH2Rw74I-BJCe1uJIzxdpM0kpIPfVVRZboYwlGHoVee2Lan2KQhWUNT0OvD_NLE_IatDa7u3luIix8Ux7JIVeBTmKo2-TPt6G10IOjJCpNUrNwCgR2GFzsQsloDjq-NyIFVCxmnZukVkFkMAieZ6DU93o9AL9ZgB18WHyn5Nf981-o1XZYrrFdU",
+							"id": "rs_ec0ef3e01c30307f:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi!",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_ec0ef3e01c30307f_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Lists words.",
+							"name": "list_words",
+							"parameters": {
+								"properties": {},
+								"type": "object"
+							},
+							"strict": false,
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 528,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 145,
+						"output_tokens_details": {
+							"reasoning_tokens": 134
+						},
+						"total_tokens": 673
+					}
+				}
+			}
+		},
+		{
+			"name": "Muse Ember: joined",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"type": "message",
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "list_words",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "catdogsunredsixmapiceoakpinfox"
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"tools": [
+						{
+							"type": "function",
+							"name": "list_words",
+							"description": "Lists words.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798040391,
+					"error": null,
+					"id": "resp_0ec0aaad0fe38fc9",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL2qcR-guMOFjnB8Go9uYhXC5sYERB24Fu7ySiGhOnhkEmQqYgoUCgyFBL1kxf-1BZy8kJsQi4aohgQSMAoo9REBTVr6Rh0-RJpGhKU2z51RfSPwVK2Bw0iDhJrbTlb8FcUy8kYkaBCYv4KsDhoYChDmqaPXW5fhvEpujU876czTEM3DgOMCvncBudjdxU1eisAo4AOSarEGBjdswuLEvmD5iZ4xupGGR95sstfTKl6yU1I-K6Chuba27CQdMcmw1TLvhYH2kRe5ce_gsAIDk7ZnbBsh8M9vc2okHjlkOaixXTSAC0IM-bdv_5cG3UQ563ZWaU8vlFZZHuYJEK5JnMZo1OrO-XdZvSWgK9DRI8XThSU15QblTTr5abyQ7NxGYhS66RDKxFykHXBih1bDYmOeYAXcPhsXQS2y0kqlvNRv65TLE0kv1MMu_e2V2gE2U9khqbva8PACg_bkeCTAecHURRaEce-GQWmbjsZhsgOtFxD9zSnKsbfd0P2osaZgC1QvI3mmBDkzjcMvH_0VGVtdYwbH25h3p1ErXKh8FC7MocxooISwbZRyljYPv-yu-SKlGyZmmS01JyPhgvdLq86LJ5Aq7BME5bgvOCBdU9XLd0iSDVfp-asKIwQkjiEELfVo63GAIUrUF80eS_yVxlbucCdvSgfP9nM44RCQP0jA5HFSpufmAJIZuawt4gOMAhnYBBFK7GW7rp6AtRhUKOc0XxCJVE6RZWOaUDOrCxhw3S6wm5Kfc1rr0Jl-ThUpEMj1gY6iJbyIwohE87DiwDzWxRoOxRKoWkdVZkc7hEuXXxa4jWvj3ijjcEupC8ge3SUNwChEcUAjvUbVlvBu6Jw7ARqPOyZlEA9tifmXyZb74YDMfx7skpcOIfW3b-mSapNYxQkJUWnKW3BxYMX9uMrK4Rko644UqkNpWfBXMMgZJh2AZk-9BtFFhIcEV9JO26bAGWULEHocJZMZJWKQnGju-SSs_sQN7vzwMG7bHFATAEGae2KLNZkbXx25zFZ2l-TIH21FDl1j_FMUaRQYlUXRUN7JnG9IaMOsGn-38VtSlvUzavirH4EFtOB6PuMrBSZy3OeF_UXRql5di5y8MFss0wPhk7XOzllEtupk48DiY5Z69A6clX7kEVJ0ozjX7eeCy-tivKTUpYD40oyHLIHqijoudaAt4WgW7HhSsRXU7zJV7EwO2DrcxqGQi46rqeTBHBqti6_d68Znh1wNNcUD7MKoJ-ABUOekHqViKOQjUjgfxfhACso6jmBOUXoqpAABLsI8JR0IpUmeNxLxx28nO2jAH_pKHb-VA-s87oXQTJpApq81kJOTDVQ6frr-AIbp71OuyhJS4oWYPeCZVf0uppJJ1G2bOpmm8L1jsyTUbjAu8OsbN5bh-kj9Y5jZs2j5IaODLnEM4uj5bJ4LlAeO8wwJ4J7eepqo65pLV5F7SDOrad5y9aRUT2S_zIKgKSCORZCN51jKsB5gdrERR-xpO1CkF3gBoxeOCRGu_LfM4-cuwJjgHqZHgPoS8M_S1QONrZV-MsXLqriGrdJM9wUpLkHvCX0pbJ5L6OGdVX__U8Y",
+							"id": "rs_0ec0aaad0fe38fc9:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "hi",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0ec0aaad0fe38fc9_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Lists words.",
+							"name": "list_words",
+							"parameters": {
+								"properties": {},
+								"type": "object"
+							},
+							"strict": false,
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 520,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 184,
+						"output_tokens_details": {
+							"reasoning_tokens": 174
+						},
+						"total_tokens": 704
+					}
+				}
+			}
+		},
+		{
+			"name": "Muse Ember: lines",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"type": "message",
+							"role": "user",
+							"content": "Call the tool, then say hi."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "list_words",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "cat\ndog\nsun\nred\nsix\nmap\nice\noak\npin\nfox"
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"tools": [
+						{
+							"type": "function",
+							"name": "list_words",
+							"description": "Lists words.",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							},
+							"strict": false
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798040391,
+					"error": null,
+					"id": "resp_ea897f535576f18b",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL2Npko2AQVnUFx-zAHwzSu1uN88irnnwuWlWnRFG_9LEmMqYQoUCgzmPfZ7ONaDhw8uRAQQ9a_wjQwSMAooPp1ybugYpyWA4BOzT_Dp02OQ0Pos6nMlIS6C2PXMojAkc6w41YfhUxCJ3LKaAhoXChAu-lejC7cd1cP9c3QtisP1ELCFxQERRl1lH_hwdUBVb1_eDV1D5c6qrfpPuzWCQIPLNA19ZyWJYDrzMvZKV__hXuDeV-AjEYDPmmF9b9rk09KGzLl36tDTzpqrFk5aNCV15ecRa1ajDSties6BrwOiC3R92vYC6LdhEKWY-DhVzVl-CTgEFDRYARaeZbK9jdjcqXauX352MaQg0Fb3VJUciPg4GS9iHKKr7uZ_xMFLC9bFb9GaGMPDx-iZ5DfOW-JOZZiMVfOZhfEaGqwTRZU2qzmMWJt8OAcZebtOStu9xkze5vebCUziHrR9nLU73CX_G-FkfagMIGSHmABL_59rZHFMU0EvcphgogosjDywv7jVF4b63sMOYUgo9H4RgjyW-49Pb5TW4b8kvCVAKM6S37_No3kL28rvywx5hPrl5TOxikeE4cC2dxKF7V0MuhD4a1mw5CTuhtv6yTiSQdbVWSylAc5DSKJQFHUlrkmPi-hVilJ6VdG0bH02WdHxglkmaW-a82cSR6xsa95xQfVFf6HvlrAy-csSoBA5wNW4sJzAJWcgVPLiv3cZKDw9lpnTnK3wqqPGtVXkOM3OwIszU_DpRUfbbe8pYkuicHvnt0gqAojp5uQUjuabdR-gE1DVueV6mk_1PEme35x9bBtKNPhfiyiYlIOfGyTmTFqwtDHacGzfI-NgKkl9R1ccNynGk-KvEH6b3PZPy-8K8frGaOJFKVUcjLu1JBa0tF2KsbY",
+							"id": "rs_ea897f535576f18b:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_ea897f535576f18b_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Lists words.",
+							"name": "list_words",
+							"parameters": {
+								"properties": {},
+								"type": "object"
+							},
+							"strict": false,
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 528,
+						"input_tokens_details": {
+							"cached_tokens": 116
+						},
+						"output_tokens": 115,
+						"output_tokens_details": {
+							"reasoning_tokens": 105
+						},
+						"total_tokens": 643
+					}
+				}
+			}
+		}
+	]
+}

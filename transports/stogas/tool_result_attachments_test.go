@@ -397,6 +397,81 @@ func TestFilesKeepTheirDetail(t *testing.T) {
 	}
 }
 
+// TestTextPartsOfAToolResultReachEachModelAsItReadsThem sends a tool result in text parts on both
+// interfaces. OpenAI's models get them as one text with nothing between the parts and Meta's with a line
+// end, as each counted the recorded parts by itself. Parts with an image or a prompt cache breakpoint
+// among them stay parts, and Chat Completions and Claude get them as the client sent them.
+func TestTextPartsOfAToolResultReachEachModelAsItReadsThem(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "openai/tool-result-text-parts")
+	output := func(took providerExchange) json.RawMessage {
+		var body struct {
+			Input []struct {
+				Output json.RawMessage `json:"output"`
+			} `json:"input"`
+		}
+		if err := json.Unmarshal(took.Request.Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.Input[len(body.Input)-1].Output
+	}
+	tokens := func(took providerExchange) int {
+		var body struct {
+			Usage struct {
+				InputTokens int `json:"input_tokens"`
+			} `json:"usage"`
+		}
+		if err := json.Unmarshal(took.Response.Body, &body); err != nil || body.Usage.InputTokens == 0 {
+			t.Fatalf("%s: no input tokens (%v)", took.Name, err)
+		}
+		return body.Usage.InputTokens
+	}
+	request := func(path, model string, parts json.RawMessage) string {
+		tools := `"tools":[{"type":"function","name":"look","parameters":{"type":"object","properties":{}}}]`
+		if path == geminiResponsesPath {
+			return `{"model":"` + model + `","input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"call_1","name":"look","arguments":"{}"},` +
+				`{"type":"function_call_output","call_id":"call_1","output":` + string(parts) + `}],` + tools + `}`
+		}
+		chat := strings.NewReplacer(`"input_text"`, `"text"`, `"input_image"`, `"image_url"`, `"image_url":"https://example.com/a.png"`, `"image_url":{"url":"https://example.com/a.png"}`)
+		return `{"model":"` + model + `","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"look","arguments":"{}"}}]},` +
+			`{"role":"tool","tool_call_id":"call_1","content":` + chat.Replace(string(parts)) + `}],"tools":[{"type":"function","function":{"name":"look","parameters":{"type":"object","properties":{}}}}]}`
+	}
+	for _, test := range []struct{ model, recorded, form string }{
+		{"openai-gpt-5.6-sol", "OpenAI responses", "joined"},
+		{"azure-gpt-5.6-sol", "Azure responses", "joined"},
+		{"google-cloud-muse-ember-1.1", "Muse Ember", "lines"},
+	} {
+		parts, want := exchange(t, recorded, test.recorded+": parts"), exchange(t, recorded, test.recorded+": "+test.form)
+		if tokens(parts) != tokens(want) {
+			t.Fatalf("%s counted %d tokens for the parts and %d for the one text", test.recorded, tokens(parts), tokens(want))
+		}
+		for _, path := range []string{geminiChatPath, geminiResponsesPath} {
+			body, _, _ := providerBody(t, path, request(path, test.model, output(parts)))
+			var sent []struct {
+				Output json.RawMessage `json:"output"`
+			}
+			if err := json.Unmarshal(body["input"], &sent); err != nil || len(sent) == 0 || !sameJSON(t, sent[len(sent)-1].Output, output(want)) {
+				t.Errorf("%s on %s gets %s, want %s", test.model, path, body["input"], output(want))
+			}
+		}
+	}
+	const (
+		mixed  = `[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"},{"type":"input_image","image_url":"https://example.com/a.png"}]`
+		marked = `[{"type":"input_text","text":"a","prompt_cache_breakpoint":{"mode":"explicit"}},{"type":"input_text","text":"b"}]`
+	)
+	for _, test := range []struct{ name, model, parts, want string }{
+		{"an image among them", "openai-gpt-5.6-sol", mixed, `"output":[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"},{"type":"input_image"`},
+		{"a prompt cache breakpoint", "openai-gpt-5.6-sol", marked, `"output":[{"type":"input_text","text":"a","prompt_cache_breakpoint":{"mode":"explicit"}},{"type":"input_text","text":"b"}]`},
+		{"an open model", "azure-deepseek-v4-flash-0423", `[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"}]`, `"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]`},
+		{"Claude", "anthropic-claude-sonnet-4-6", `[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"}]`, `"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]`},
+	} {
+		body, _, _ := providerBody(t, geminiResponsesPath, request(geminiResponsesPath, test.model, json.RawMessage(test.parts)))
+		if sent := string(body["input"]) + string(body["messages"]); !strings.Contains(sent, test.want) {
+			t.Errorf("%s: the model gets %s, want %s", test.name, sent, test.want)
+		}
+	}
+}
+
 // A tool result's attachment gets the policy checks of one in a user message: text extraction
 // turns a text file into text that redaction reads, and an image under redaction is refused.
 func TestToolResultAttachmentsGetThePolicyChecksOfUserMessages(t *testing.T) {

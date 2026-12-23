@@ -276,7 +276,6 @@ func (r *ResolvedRequest) translateToResponses() error {
 		return err
 	}
 	converted := bridge.ResponsesRequest(chat)
-	textToolOutputs(converted.Input)
 	if r.RunsMetaModel() {
 		commentaryBeforeCalls(converted.Input)
 	}
@@ -335,27 +334,33 @@ func commentaryBeforeCalls(input []schemas.ResponsesMessage) {
 	}
 }
 
-// textToolOutputs gives each tool output whose parts are all text as their text in order, which
-// every Responses deployment takes. An output with an image or a file keeps its parts, and only a
-// deployment that takes them in a tool result gets it (Capabilities.ToolResultImages and
-// ToolResultDocuments).
-func textToolOutputs(input []schemas.ResponsesMessage) {
-	for _, item := range input {
-		tool := item.ResponsesToolMessage
-		if tool == nil || tool.Output == nil || tool.Output.ResponsesFunctionToolCallOutputBlocks == nil {
-			continue
-		}
-		blocks := tool.Output.ResponsesFunctionToolCallOutputBlocks
-		if slices.ContainsFunc(blocks, func(block schemas.ResponsesMessageContentBlock) bool { return block.Text == nil }) {
+// joinedToolOutputs returns a Responses input whose tool outputs of text parts alone are each one text.
+// Core sends them as one text too, with a line end between two parts, as Meta's models read them, while
+// OpenAI's models and Grok read nothing between them (capture openai/tool-result-text-parts). A part with a
+// prompt cache breakpoint keeps its output in parts, as in core.
+func joinedToolOutputs(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
+	copied := false
+	for index, item := range input {
+		if item.ResponsesToolMessage == nil || item.Output == nil || len(item.Output.ResponsesFunctionToolCallOutputBlocks) < 2 {
 			continue
 		}
 		var text strings.Builder
-		for _, block := range blocks {
-			text.WriteString(*block.Text)
+		if slices.ContainsFunc(item.Output.ResponsesFunctionToolCallOutputBlocks, func(block schemas.ResponsesMessageContentBlock) bool {
+			if block.Text != nil {
+				text.WriteString(*block.Text)
+			}
+			return block.Text == nil || block.PromptCacheBreakpoint != nil
+		}) {
+			continue
 		}
-		tool.Output.ResponsesToolCallOutputStr = schemas.Ptr(text.String())
-		tool.Output.ResponsesFunctionToolCallOutputBlocks = nil
+		if !copied {
+			input, copied = slices.Clone(input), true
+		}
+		tool := *item.ResponsesToolMessage
+		tool.Output = &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: schemas.Ptr(text.String())}
+		input[index].ResponsesToolMessage = &tool
 	}
+	return input
 }
 
 // conversionGapError refuses a request with a part that the interface that its provider takes

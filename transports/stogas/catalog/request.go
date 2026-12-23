@@ -788,6 +788,9 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 		if !r.takesPromptCacheKey() {
 			body.Params.PromptCacheKey = nil
 		}
+		if r.WireRoute() == RouteResponses && !UsesClaudeWire(r.Provider, r.Deployment.ModelID) && !r.RunsMetaModel() {
+			body.Input = joinedToolOutputs(body.Input)
+		}
 		if tier := body.Params.ServiceTier; r.StandardOnly && tier != nil && *tier == schemas.BifrostServiceTierAuto {
 			body.Params.ServiceTier = new(schemas.BifrostServiceTierDefault)
 		}
