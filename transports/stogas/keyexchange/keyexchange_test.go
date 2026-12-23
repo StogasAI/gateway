@@ -39,7 +39,7 @@ func TestRequirePostQuantumKeepsTheConfigurationsOwnRules(t *testing.T) {
 }
 
 // A server without a hybrid must have P-384: one that has only 256-bit curves is refused, and one
-// that prefers X25519 is moved to P-384, as Bedrock's runtime is.
+// that prefers X25519 is moved to P-384, as Azure's hosts are.
 func TestRequireHybridOrP384(t *testing.T) {
 	for name, tc := range map[string]struct {
 		offered []tls.CurveID

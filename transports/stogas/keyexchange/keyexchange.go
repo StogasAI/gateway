@@ -13,6 +13,11 @@ var (
 	// Go ignores a list's order: it sends its own first choice's key share and the server decides.
 	PostQuantum = []tls.CurveID{tls.SecP384r1MLKEM1024, tls.X25519MLKEM768, tls.SecP256r1MLKEM768}
 
+	// Strongest is the hybrid with the largest parameters, and the only one without a 256-bit
+	// curve. A server that has several can select a weaker one whenever a client offers it, as AWS
+	// and PlanetScale do, so this one has to be the only offer.
+	Strongest = []tls.CurveID{tls.SecP384r1MLKEM1024}
+
 	// HybridOrP384 are the groups for a server that may offer no post-quantum hybrid: a hybrid
 	// where it has one, and otherwise P-384, never a 256-bit curve alone. A client offers only its
 	// listed groups, so a connection has one of these or fails.

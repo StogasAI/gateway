@@ -3,11 +3,18 @@ package billing
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -33,6 +40,78 @@ func TestValidateDatabaseSchemaRequiresSchema(t *testing.T) {
 	if err := ValidateDatabaseSchema("  "); err == nil {
 		t.Fatal("ValidateDatabaseSchema returned nil error for an empty schema")
 	}
+}
+
+// Both pools use the strongest hybrid of a server that would select a weaker one, as PlanetScale
+// does, and take the weaker one of a server that has nothing stronger, but never a classical curve.
+func TestDatabaseConnectionsUseTheStrongestHybridOfTheServer(t *testing.T) {
+	certified := httptest.NewTLSServer(http.NotFoundHandler())
+	defer certified.Close()
+	root := filepath.Join(t.TempDir(), "root.pem")
+	if err := os.WriteFile(root, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certified.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		groups []tls.CurveID
+		want   tls.CurveID
+	}{
+		"selects a weaker one":  {[]tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024, tls.X25519}, tls.SecP384r1MLKEM1024},
+		"has only a weaker one": {[]tls.CurveID{tls.X25519MLKEM768, tls.X25519}, tls.X25519MLKEM768},
+		"has none":              {[]tls.CurveID{tls.CurveP384, tls.X25519}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+			answering := new(atomic.Bool)
+			answering.Store(true)
+			go acceptPostgres(tlsPostgres{listener, &tls.Config{Certificates: certified.TLS.Certificates, CurvePreferences: tc.groups}}, answering)
+			db, err := NewGatewayDB(t.Context(), "postgres://unused:unused@"+listener.Addr().String()+"/unused?sslmode=verify-full&sslrootcert="+root, "schema")
+			if tc.want == 0 {
+				if err == nil {
+					db.Close()
+					t.Fatal("a server without a hybrid was accepted")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			for _, pool := range []*pgxpool.Pool{db.pool, db.settlement} {
+				conn, err := pool.Acquire(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if used := conn.Conn().PgConn().Conn().(*tls.Conn).ConnectionState().CurveID; used != tc.want {
+					t.Errorf("a connection uses %v", used)
+				}
+				conn.Release()
+			}
+		})
+	}
+}
+
+// tlsPostgres accepts each client's request for TLS, which comes before a startup message.
+type tlsPostgres struct {
+	net.Listener
+	config *tls.Config
+}
+
+func (l tlsPostgres) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := io.ReadFull(conn, make([]byte, 8)); err != nil {
+		return nil, err
+	}
+	if _, err := conn.Write([]byte("S")); err != nil {
+		return nil, err
+	}
+	return tls.Server(conn, l.config), nil
 }
 
 // Only a statement that left the gateway can have created a hold, so only that

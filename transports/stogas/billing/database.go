@@ -77,17 +77,7 @@ func NewGatewayDB(ctx context.Context, databaseURL string, databaseSchema string
 		return nil, fmt.Errorf("parse postgres config: %w", err)
 	}
 	if poolConfig.ConnConfig.TLSConfig != nil {
-		poolConfig.ConnConfig.TLSConfig = keyexchange.RequirePostQuantum(poolConfig.ConnConfig.TLSConfig)
-		// A TLS-configured connection must never retry through plaintext or classical TLS.
-		fallbacks := poolConfig.ConnConfig.Fallbacks[:0]
-		for _, fallback := range poolConfig.ConnConfig.Fallbacks {
-			if fallback.TLSConfig == nil {
-				continue
-			}
-			fallback.TLSConfig = keyexchange.RequirePostQuantum(fallback.TLSConfig)
-			fallbacks = append(fallbacks, fallback)
-		}
-		poolConfig.ConnConfig.Fallbacks = fallbacks
+		requireHybrids(&poolConfig.ConnConfig.Config)
 	}
 	poolConfig.MaxConns, poolConfig.MinConns = poolConns, poolConns
 	poolConfig.HealthCheckPeriod = poolHealthCheckPeriod
@@ -113,6 +103,27 @@ func NewGatewayDB(ctx context.Context, databaseURL string, databaseSchema string
 		return nil, err
 	}
 	return &GatewayDB{pool: pool, settlement: settlement, schemaName: schemaName}, nil
+}
+
+// requireHybrids makes every attempt to connect use a post-quantum hybrid, never plaintext or
+// classical TLS. PlanetScale selects a weaker hybrid whenever a client offers it, so each host is
+// first offered the strongest alone.
+func requireHybrids(config *pgconn.Config) {
+	hosts := append([]*pgconn.FallbackConfig{{Host: config.Host, Port: config.Port, TLSConfig: config.TLSConfig}}, config.Fallbacks...)
+	var attempts []*pgconn.FallbackConfig
+	for _, host := range hosts {
+		if host.TLSConfig == nil {
+			continue
+		}
+		hybrid := keyexchange.RequirePostQuantum(host.TLSConfig)
+		strongest := hybrid.Clone()
+		strongest.CurvePreferences = keyexchange.Strongest
+		attempts = append(attempts,
+			&pgconn.FallbackConfig{Host: host.Host, Port: host.Port, TLSConfig: strongest},
+			&pgconn.FallbackConfig{Host: host.Host, Port: host.Port, TLSConfig: hybrid},
+		)
+	}
+	config.TLSConfig, config.Fallbacks = attempts[0].TLSConfig, attempts[1:]
 }
 
 func openPool(ctx context.Context, config *pgxpool.Config) (*pgxpool.Pool, error) {

@@ -91,8 +91,9 @@ func (t *providerTransport) RoundTrip(_ *fasthttp.HostClient, request *fasthttp.
 	return false, t.clients.For(ctx).Do(request, response)
 }
 
-// providerConnectTimeout bounds the name lookup and the TCP connection of a call, which nothing else
-// ends before the request's own deadline. It leaves time for three repeats of a lost first packet.
+// providerConnectTimeout bounds the name lookup and the TCP connection of a call, and then its TLS
+// handshake, which nothing else ends before the request's own deadline. It leaves time for three
+// repeats of a lost first packet.
 const providerConnectTimeout = 10 * time.Second
 
 // newProviderClients builds the clients that send the calls of every provider. A confidential
@@ -105,9 +106,22 @@ func newProviderClients(tlsConfig *tls.Config, confidential, allowPrivateNetwork
 		return providerio.Clients{PostQuantum: client, HybridOrP384: client}
 	}
 	return providerio.Clients{
-		PostQuantum:  newProviderClient(keyexchange.RequirePostQuantum(tlsConfig), allowPrivateNetwork),
-		HybridOrP384: newProviderClient(keyexchange.RequireHybridOrP384(tlsConfig), allowPrivateNetwork),
+		PostQuantum:  preferStrongestHybrid(newProviderClient(keyexchange.RequirePostQuantum(tlsConfig), allowPrivateNetwork)),
+		HybridOrP384: preferStrongestHybrid(newProviderClient(keyexchange.RequireHybridOrP384(tlsConfig), allowPrivateNetwork)),
 	}
+}
+
+// preferStrongestHybrid makes client open its TLS connections with the strongest hybrid that each
+// host takes.
+func preferStrongestHybrid(client *fasthttp.Client) *fasthttp.Client {
+	dialer := keyexchange.NewDialer(client.Dial, client.TLSConfig, providerConnectTimeout)
+	client.ConfigureClient = func(host *fasthttp.HostClient) error {
+		if host.IsTLS {
+			host.Dial = dialer.Dial
+		}
+		return nil
+	}
+	return client
 }
 
 // ProviderConnections is how many connections a client opens to one host, core's own limit. A

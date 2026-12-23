@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -92,6 +93,38 @@ func TestAConfidentialGatewayRefusesAKeyExchangeBelowTheRoutesRule(t *testing.T)
 					t.Fatalf("a refused key exchange = %v, want a call that was not sent", err)
 				}
 			})
+		}
+	}
+}
+
+// A confidential gateway moves its calls to the strongest hybrid of a host that selects a weaker one
+// while it is offered, on both kinds of route.
+func TestAConfidentialGatewayUsesTheStrongestHybridOfAHost(t *testing.T) {
+	url, trusted := keyExchangeServer(t, []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024}, func(w http.ResponseWriter, request *http.Request) {
+		w.Header().Set("Connection", "close")
+		_, _ = io.WriteString(w, request.TLS.CurveID.String())
+	})
+	transport := &providerTransport{newProviderClients(trusted, true, true)}
+	for _, postQuantum := range []bool{true, false} {
+		ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
+		providerio.SetKeyExchange(ctx, postQuantum)
+		call := func() string {
+			request, response := fasthttp.AcquireRequest(), fasthttp.AcquireResponse()
+			defer fasthttp.ReleaseRequest(request)
+			defer fasthttp.ReleaseResponse(response)
+			request.SetRequestURI(url)
+			if err := sendThrough(ctx, transport, request, response); err != nil {
+				t.Fatal(err)
+			}
+			return string(response.Body())
+		}
+		if first := call(); first != tls.X25519MLKEM768.String() {
+			t.Fatalf("the first call uses %s, so this host shows nothing", first)
+		}
+		for deadline := time.Now().Add(10 * time.Second); call() != tls.SecP384r1MLKEM1024.String(); time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("the calls never moved to the strongest hybrid")
+			}
 		}
 	}
 }
