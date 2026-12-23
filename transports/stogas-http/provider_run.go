@@ -262,17 +262,18 @@ func (r *providerRun) screen(resolution *catalog.ResolvedRequest) error {
 	if ended := r.waitError(); ended != nil {
 		return ended
 	}
-	var refusal screening.Refusal
-	switch {
-	case errors.As(err, &refusal):
-		message := "A screening service refused this request"
-		if refusal.Reason != "" {
-			message += ": " + refusal.Reason
+	if refusal := (screening.Refusal{}); errors.As(err, &refusal) {
+		public := catalog.APIError{StatusCode: http.StatusBadRequest, Code: "screening_refused", Type: catalog.ErrorTypeInvalidRequest, Message: "A screening service refused this request"}
+		switch {
+		case !refusal.Answered:
+			public = catalog.APIError{StatusCode: http.StatusServiceUnavailable, Code: "screening_unavailable", Type: "service_unavailable", Message: "A screening service that your policy requires did not answer. Try again."}
+		case refusal.Reason != "":
+			public.Message += ": " + refusal.Reason
 		}
-		return screeningFailure{catalog.APIError{StatusCode: http.StatusBadRequest, Code: "screening_refused", Type: catalog.ErrorTypeInvalidRequest, Message: message}}
-	case errors.Is(err, screening.ErrUnavailable):
-		return screeningFailure{catalog.APIError{StatusCode: http.StatusServiceUnavailable, Code: "screening_unavailable", Type: "service_unavailable", Message: "A screening service that your policy requires did not answer. Try again."}}
-	case errors.Is(err, webhookclient.ErrMemory):
+		public.RefusedBy = resolution.RefusedBy(refusal.Service)
+		return screeningFailure{public}
+	}
+	if errors.Is(err, webhookclient.ErrMemory) {
 		return errRequestMemoryCapacity
 	}
 	return err
@@ -876,8 +877,7 @@ func (r *providerRun) end() (*schemas.BifrostError, *schemas.BifrostContext) {
 		return r.last, r.lastCtx
 	}
 	if r.state.ProcessingError == nil && !cancelledLocally(r.local) {
-		response := r.failure()
-		r.state.ProcessingError, r.state.RefusedLimit = gatewayFailure(response), response.limit
+		r.state.ProcessingError = gatewayFailure(r.failure())
 	}
 	return nil, nil
 }
@@ -900,7 +900,7 @@ func endsWait(err error) bool {
 // gatewayFailure records a response of the gateway's own as the request's
 // gateway error.
 func gatewayFailure(response errorResponse) *schemas.BifrostError {
-	return outcome.Raise(&outcome.Error{Outcome: outcome.Unknown, Answer: outcome.Answer{Status: response.status, Code: response.code()}})
+	return outcome.Raise(outcome.Error{Outcome: outcome.Unknown, Answer: outcome.Answer{Status: response.status, Code: response.code()}}.Because(response.refusedBy))
 }
 
 // runFailure is a failure that the caller can get when no pair serves the

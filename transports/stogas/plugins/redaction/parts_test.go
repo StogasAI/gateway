@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -191,6 +192,79 @@ func TestTheStrictestActionWinsWherePartsOverlap(t *testing.T) {
 	}
 	if !strings.Contains(string(fields["messages"]), "a@corp.io") || redactor.Summary().ItemsRedacted != 0 {
 		t.Fatalf("a refused request changed: %s %+v", fields["messages"], redactor.Summary())
+	}
+}
+
+// A refusal gives back the settings of the redactions that found the value: those that refuse it in
+// the part that holds it, and none that another part, action or detector keeps out of it.
+func TestARefusalNamesTheRedactionsThatFoundTheValue(t *testing.T) {
+	t.Parallel()
+	phones := []Pattern{PatternPhoneNumber}
+	refuse := func(options Options) Options { options.Action = ActionRefuse; return options }
+	patterns := func(expressions ...string) (list []CustomPattern) {
+		for _, expression := range expressions {
+			list = append(list, CustomPattern{Expression: expression})
+		}
+		return list
+	}
+	terms := func(texts ...string) (list []Literal) {
+		for _, text := range texts {
+			list = append(list, Literal{Text: text})
+		}
+		return list
+	}
+	settings := func(numbers ...byte) (list [][32]byte) {
+		for _, number := range numbers {
+			list = append(list, [32]byte{number})
+		}
+		return list
+	}
+	const mail, call = "a@corp.io", "+44 20 7123 4567"
+	var refused *RefusedError
+	for _, test := range []struct {
+		name, role, text string
+		// redactions get their number, from 1 on, as their settings.
+		redactions []Options
+		want       [][32]byte
+	}{
+		{"one redaction", "user", mail, []Options{refuse(Options{Patterns: emails})}, settings(1)},
+		{"the kind of value decides", "user", call, []Options{refuse(Options{Patterns: emails}), refuse(Options{Patterns: phones})}, settings(2)},
+		{"the first value of the text decides", "user", mail + " " + call, []Options{refuse(Options{Patterns: phones}), refuse(Options{Patterns: emails})}, settings(2)},
+		{"two that share a detector", "user", mail, []Options{refuse(Options{Patterns: phones}), refuse(Options{Patterns: append(phones, emails...)}), refuse(Options{Patterns: emails})}, settings(2, 3)},
+		{"a pattern beside another", "user", "K-12", []Options{refuse(Options{CustomPatterns: patterns(`S-\d+`)}), refuse(Options{CustomPatterns: patterns(`K-\d+`)})}, settings(2)},
+		{"one pattern of two redactions", "user", "K-12", []Options{refuse(Options{CustomPatterns: patterns(`K-\d+`)}), refuse(Options{Patterns: emails}), refuse(Options{CustomPatterns: patterns(`S-\d+`, `K-\d+`)})}, settings(1, 3)},
+		{"two patterns that find one value", "user", "K-12", []Options{refuse(Options{CustomPatterns: patterns(`K-\d+`)}), refuse(Options{CustomPatterns: patterns(`K-12`)})}, settings(1)},
+		{"the more specific of two that overlap", "user", "7 a@corp.io", []Options{refuse(Options{CustomPatterns: patterns(`7 a`)}), refuse(Options{Patterns: emails})}, settings(2)},
+		{"terms beside patterns", "user", "Zephyr", []Options{refuse(Options{CustomPatterns: patterns(`K-\d+`)}), refuse(Options{Literals: terms("Kestrel")}), refuse(Options{Literals: terms("Osprey", "Zephyr"), Patterns: emails})}, settings(3)},
+		{"a pattern beside terms", "user", "K-12", []Options{refuse(Options{Literals: terms("Kestrel")}), refuse(Options{CustomPatterns: patterns(`K-\d+`), Literals: terms("Zephyr")})}, settings(2)},
+		{"the part that holds the value", "tool", mail, []Options{refuse(Options{Patterns: emails, Parts: PartsOf(PartUser)}), refuse(Options{Patterns: emails, Parts: PartsOf(PartToolResults)})}, settings(2)},
+		{"one that replaces", "user", mail + " " + call, []Options{{Patterns: emails}, refuse(Options{Patterns: phones})}, settings(2)},
+		{"one that records", "user", mail, []Options{{Patterns: emails, Action: ActionRecord}, refuse(Options{Patterns: emails})}, settings(2)},
+	} {
+		for i := range test.redactions {
+			test.redactions[i].Settings = [32]byte{byte(i + 1)}
+		}
+		body := `{"messages":[{"role":"user","content":"hi"},{"role":"` + test.role + `","tool_call_id":"c","content":"` + test.text + `"}]}`
+		if _, _, err := redactFields(t, partsPolicy(t, test.redactions...), SurfaceChat, body); !errors.As(err, &refused) || !slices.Equal(refused.Settings, test.want) {
+			t.Errorf("%s: %v names %v, want %v", test.name, err, refused.Settings, test.want)
+		}
+	}
+
+	// A combination that combines again keeps the settings of each redaction in it, and an identifier
+	// and a reply name those that read them.
+	inner := partsPolicy(t, refuse(Options{Patterns: emails, Settings: [32]byte{1}}), refuse(Options{Patterns: phones, Settings: [32]byte{2}}))
+	outer, err := CombinePolicies([]*Policy{inner, mustCompilePolicy(t, refuse(Options{Patterns: emails, Parts: PartsOf(PartUser, PartResponse), Settings: [32]byte{3}}))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := redactFields(t, outer, SurfaceChat, `{"messages":[{"role":"user","content":"`+mail+`"}]}`); !errors.As(err, &refused) || !slices.Equal(refused.Settings, settings(1, 3)) {
+		t.Errorf("combined twice: %v names %v", err, refused.Settings)
+	}
+	if err := NewWithPolicy(outer).RedactIdentifiers(map[string]json.RawMessage{"user": json.RawMessage(`"` + mail + `"`)}); !errors.As(err, &refused) || !slices.Equal(refused.Settings, settings(1, 3)) {
+		t.Errorf("identifier: %v names %v", err, refused.Settings)
+	}
+	if _, err := NewReply(outer, nil).RedactReply([]byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"`+mail+`"}}]}`), ReplyChat, nil); !errors.As(err, &refused) || !slices.Equal(refused.Settings, settings(3)) {
+		t.Errorf("reply: %v names %v", err, refused.Settings)
 	}
 }
 

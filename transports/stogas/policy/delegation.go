@@ -335,6 +335,15 @@ func (d *Delegation) Permission(owner Scope, target Scope, id string) Permission
 	return permission
 }
 
+// excepts reports whether the delegation makes an exception for one resource.
+func (d *Delegation) excepts(scope Scope, id string) bool {
+	if d == nil {
+		return false
+	}
+	_, found := d.rule(scope).exception(id)
+	return found
+}
+
 func (r *DelegationRule) exception(id string) (Permission, bool) {
 	if r == nil || id == "" {
 		return 0, false

@@ -174,7 +174,7 @@ func TestOpenedPluginsCountWithTheirOwnPolicy(t *testing.T) {
 	}
 	// The key's policy opens eight destinations of its own beside the
 	// organization's eight.
-	config.ActiveEncryptedPlugins = []EncryptedPlugins{{policy: 1}}
+	config.ActiveEncryptedPlugins = []EncryptedPlugins{{origin: Origin{Source: 1}}}
 	active, err := config.WithOpened([]*Plugins{export("key", 8)})
 	if err != nil {
 		t.Fatalf("each policy kept to its own destinations: %v", err)
@@ -184,7 +184,7 @@ func TestOpenedPluginsCountWithTheirOwnPolicy(t *testing.T) {
 	}
 	// One more destination in the organization's own encrypted rule passes
 	// the organization's bound.
-	config.ActiveEncryptedPlugins = []EncryptedPlugins{{policy: 0}}
+	config.ActiveEncryptedPlugins = []EncryptedPlugins{{origin: Origin{Source: 0}}}
 	var sections *SectionsError
 	if _, err := config.WithOpened([]*Plugins{export("organization", 1)}); !errors.As(err, &sections) || sections.Scope != OrganizationScope || sections.Origin.Source != 0 {
 		t.Fatalf("a policy opened a ninth destination: %v", err)

@@ -245,7 +245,7 @@ func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys cus
 	if err != nil {
 		return nil, err
 	}
-	return &policy.ActivePlugins{Redaction: combined, TextExtraction: active.TextExtraction(), Export: exports, Screening: screenings}, nil
+	return &policy.ActivePlugins{Config: active, Redaction: combined, Export: exports, Screening: screenings}, nil
 }
 
 func conditionalReferenceBytes(source *sharedPolicySource) int64 {

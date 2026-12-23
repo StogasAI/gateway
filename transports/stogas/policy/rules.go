@@ -203,7 +203,7 @@ func (c *Config) activate(matched []byte) (*Config, error) {
 	for index, entry := range c.sources {
 		for _, rule := range entry.Value.Rules {
 			if rule.ReportOnly {
-				reports = append(reports, ReportOnlyRule{Scope: entry.Scope, ID: entry.ID, Name: rule.Name, When: rule.When, Config: rule.Value.Config})
+				reports = append(reports, ReportOnlyRule{Origin: Origin{Source: index, Rule: rule.Name}, When: rule.When, Config: rule.Value.Config})
 				continue
 			}
 			if !next() {
@@ -230,7 +230,7 @@ func (c *Config) activate(matched []byte) (*Config, error) {
 		// same plugin, as its readable plugins do.
 		if document := entry.Value.encryptedPlugins; document != nil {
 			if units := out.allowedSettings(entry.Value) & document.EncryptedUnits(); units != 0 {
-				opaque = append(opaque, EncryptedPlugins{Document: document, Units: units, policy: policyPosition(entry, i)})
+				opaque = append(opaque, EncryptedPlugins{Document: document, Units: units, origin: entryOrigin(entry, i)})
 			}
 		}
 	}
@@ -258,12 +258,10 @@ func yieldDefaults(rules []ScopedSource) {
 	}
 }
 
-// ReportOnlyRule is a report-only rule of an activated candidate's policies: the policy that holds it, by
-// scope and ID, its name, its condition and its settings, which never join the request's.
+// ReportOnlyRule is a report-only rule of an activated candidate's policies, with its condition and
+// its settings, which never join the request's.
 type ReportOnlyRule struct {
-	Scope  Scope
-	ID     string
-	Name   string
+	Origin Origin
 	When   *CELExpression
 	Config *Config
 }

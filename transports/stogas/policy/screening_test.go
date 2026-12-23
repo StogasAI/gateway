@@ -119,7 +119,7 @@ func TestServicesBoundEachPolicy(t *testing.T) {
 	}
 	// Only a gateway reads what a policy encrypts, so it counts that when a request opens it.
 	opened := &Plugins{Screening: &screeningconfig.Config{Services: []screeningconfig.Service{{URL: "https://sealed.example/"}}}}
-	combined.ActiveEncryptedPlugins = []EncryptedPlugins{{policy: 1}}
+	combined.ActiveEncryptedPlugins = []EncryptedPlugins{{origin: Origin{Source: 1}}}
 	active, err := combined.WithOpened([]*Plugins{opened})
 	if err != nil {
 		t.Fatalf("the key's policy kept to its own services: %v", err)
@@ -127,7 +127,7 @@ func TestServicesBoundEachPolicy(t *testing.T) {
 	if services, err := active.ScreeningConfig(); err != nil || len(services.Services) != 10 {
 		t.Fatalf("an opened service was lost: %v, %v", services, err)
 	}
-	combined.ActiveEncryptedPlugins = []EncryptedPlugins{{policy: 0}}
+	combined.ActiveEncryptedPlugins = []EncryptedPlugins{{origin: Origin{Source: 0}}}
 	if _, err := combined.WithOpened([]*Plugins{opened}); !errors.As(err, &sections) || sections.Scope != OrganizationScope {
 		t.Fatalf("the organization's policy opened a ninth service: %v", err)
 	}

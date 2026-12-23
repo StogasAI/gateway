@@ -25,11 +25,11 @@ func replyGrowth(memory *requestMemoryLease) func(int) error {
 	}
 }
 
-func replyRedactionFailure(err error) *schemas.BifrostError {
+func replyRedactionFailure(state *stogas.State, err error) *schemas.BifrostError {
 	if errors.Is(err, errReplyMemory) {
 		return streamMemoryCapacityError()
 	}
-	return stogas.ReplyRedactionError(err)
+	return stogas.ReplyRedactionError(state.Resolution, err)
 }
 
 // unaryReplyPayload is the response of a request that is no stream, as the caller gets it: the
@@ -64,7 +64,7 @@ func unaryReplyPayload(state *stogas.State, memory *requestMemoryLease, reply *s
 	changed, err := redaction.Response(encoded)
 	if err != nil {
 		clear(encoded)
-		failure := replyRedactionFailure(err)
+		failure := replyRedactionFailure(state, err)
 		retainResponseFailure(state, failure)
 		return nil, failure
 	}

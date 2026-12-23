@@ -3,6 +3,8 @@ package billing
 import (
 	"errors"
 	"testing"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 func TestPolicyDenialsKeepTheirScopeAndHTTPMeaning(t *testing.T) {
@@ -22,7 +24,7 @@ func TestPolicyDenialsKeepTheirScopeAndHTTPMeaning(t *testing.T) {
 	} {
 		t.Run(test.code, func(t *testing.T) {
 			var public *RequestError
-			if !errors.As(authorizationResultError(test.code, nil, RefusedLimit{}), &public) || public.Code != test.code || public.StatusCode() != test.status {
+			if !errors.As(authorizationResultError(test.code, nil, RefusedBy{}), &public) || public.Code != test.code || public.StatusCode() != test.status {
 				t.Fatalf("policy denial lost its public meaning: %#v", public)
 			}
 			if got := NormalizeStogasErrorCode(public.Code, public.StatusCode()); got != test.code {
@@ -30,36 +32,51 @@ func TestPolicyDenialsKeepTheirScopeAndHTTPMeaning(t *testing.T) {
 			}
 		})
 	}
-	if authorizationResultError("private_scope_spend_limit", nil, RefusedLimit{}) != nil || NormalizeStogasErrorCode("private_scope_spend_limit", 500) != "internal_error" {
+	if authorizationResultError("private_scope_spend_limit", nil, RefusedBy{}) != nil || NormalizeStogasErrorCode("private_scope_spend_limit", 500) != "internal_error" {
 		t.Fatal("an unrecognized scope entered the public error vocabulary")
 	}
 	// Another pair can serve a request whose Azure deployment is out of service.
-	if !PairRefused(authorizationResultError("byok_target_unavailable", nil, RefusedLimit{})) {
+	if !PairRefused(authorizationResultError("byok_target_unavailable", nil, RefusedBy{})) {
 		t.Fatal("an Azure target out of service stopped the request")
 	}
 }
 
-// A refusal names its limit, because a scope can have several limits of one kind.
-func TestLimitRefusalsNameTheirLimit(t *testing.T) {
+// A refusal names its limit, because a scope can have several limits of one kind, and the policy of
+// that limit, because a request can have several policies of one scope. The message leaves the
+// policy to the record.
+func TestRefusalsNameTheirPolicyAndLimit(t *testing.T) {
+	id, name := "01a2a036-6561-77c1-98e0-c7bf45db905e", func(text string) *string { return &text }
 	for _, test := range []struct {
-		result  string
-		limit   RefusedLimit
-		message string
+		result      string
+		limit, each *string
+		scope       policy.Scope
+		message     string
 	}{
-		{"role_token_limit", RefusedLimit{Name: "daily"}, `Role token limit "daily" exceeded`},
-		{"key_rate_limited", RefusedLimit{Name: "rpm"}, `API key request rate limit "rpm" exceeded`},
-		{"member_concurrency_limit", RefusedLimit{Name: "parallel"}, `Member concurrent-request limit "parallel" exceeded`},
-		{"folder_spend_limit", RefusedLimit{Name: "monthly"}, `Folder spend limit "monthly" exceeded`},
-		{"role_spend_limit", RefusedLimit{Name: "monthly", Each: "member"}, `Role spend limit "monthly" for each member exceeded`},
-		{"organization_token_limit", RefusedLimit{Name: "daily", Each: "folder"}, `Organization token limit "daily" for each folder exceeded`},
+		{"role_token_limit", name("daily"), nil, policy.RoleScope, `Role token limit "daily" exceeded`},
+		{"key_rate_limited", name("rpm"), nil, policy.KeyScope, `API key request rate limit "rpm" exceeded`},
+		{"member_concurrency_limit", name("parallel"), nil, policy.MemberScope, `Member concurrent-request limit "parallel" exceeded`},
+		{"credential_token_limit", name("daily"), nil, policy.CredentialScope, `Credential token limit "daily" exceeded`},
+		{"folder_spend_limit", name("monthly"), nil, policy.FolderScope, `Folder spend limit "monthly" exceeded`},
+		{"role_spend_limit", name("monthly"), name("member"), policy.RoleScope, `Role spend limit "monthly" for each member exceeded`},
+		{"organization_token_limit", name("daily"), name("folder"), policy.OrganizationScope, `Organization token limit "daily" for each folder exceeded`},
+		{"folder_disabled", nil, nil, policy.FolderScope, "Folder is disabled"},
+		{"folder_expired", nil, nil, policy.FolderScope, "Folder is expired"},
+		{"key_disabled", nil, nil, policy.KeyScope, "API key is disabled"},
 	} {
 		wait := int64(1000)
-		err := authorizationResultError(test.result, &wait, test.limit)
-		var limited *LimitError
+		err := authorizationResultError(test.result, &wait, refusedBy(test.result, &id, test.limit, test.each))
+		want := RefusedBy{Policy: PolicyName{test.scope, id}, Limit: derefString(test.limit), Each: derefString(test.each)}
+		var refusal *PolicyRefusal
 		var public *RequestError
-		if !errors.As(err, &limited) || limited.Limit != test.limit || !errors.As(err, &public) ||
-			public.Message != test.message || public.Code != test.result || !PairRefused(err) {
+		if !errors.As(err, &refusal) || refusal.By != want || !errors.As(err, &public) ||
+			public.Message != test.message || public.Code != test.result {
 			t.Fatalf("%s = %v", test.result, err)
+		}
+		if test.limit == nil {
+			continue
+		}
+		if !PairRefused(err) {
+			t.Fatalf("%s is not a refusal of its pair", test.result)
 		}
 		// The shared refusal keeps its message for the requests of other limits.
 		if policyResultErrors[test.result].Message == test.message {

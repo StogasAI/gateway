@@ -13,6 +13,7 @@ import (
 
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
@@ -278,8 +279,8 @@ func credentialSpread(candidates []*ResolvedRequest, credentials map[*ResolvedRe
 
 // inputCheckRefusal refuses the attachment at path, which setting, input.asciiOnly or
 // plugins.redaction, cannot check, since it reads only text.
-func inputCheckRefusal(path, setting string) error {
-	return attachmentRefusal(path, " is an attachment, which "+setting+" cannot check")
+func (p RequestPolicy) inputCheckRefusal(path, setting string) error {
+	return refusalBy(attachmentRefusal(path, " is an attachment, which "+setting+" cannot check"), p.refusedBy(p.Config.InputCheckOrigin()))
 }
 
 // textExtractionHint ends the refusal of an inline text file, Office file or PDF that a pair
@@ -335,28 +336,29 @@ func checkedMediaType(provider schemas.ModelProvider, deployment Deployment, url
 	return shown
 }
 
-// mediaTypeRefusal refuses the attachment at path when the policy's input.mediaTypes refuse
-// its type, or cannot tell it, or nil.
-func mediaTypeRefusal(types *policy.MediaTypes, path string, mediaType inputfiles.MediaType, resolveErr error) error {
+// mediaTypeRefusal refuses the attachment at path when input.mediaTypes of the policies refuse its
+// type, or cannot tell it, or nil.
+func (p RequestPolicy) mediaTypeRefusal(path string, mediaType inputfiles.MediaType, resolveErr error) error {
+	types := p.Config.MediaTypes()
+	reason := " is " + mediaType.Value + ", which input.mediaTypes refuses"
 	switch {
 	case types == nil:
 		return nil
 	case resolveErr != nil:
-		return attachmentRefusal(path, " "+resolveErr.Error())
+		reason, mediaType = " "+resolveErr.Error(), inputfiles.MediaType{}
 	case !types.Refuses(mediaType.Class, mediaType.Value):
 		return nil
 	case mediaType.Value == "":
-		return attachmentRefusal(path, " has no media type that input.mediaTypes can check; send it inline with its media type")
+		reason = " has no media type that input.mediaTypes can check; send it inline with its media type"
 	}
-	return attachmentRefusal(path, " is "+mediaType.Value+", which input.mediaTypes refuses")
+	return refusalBy(attachmentRefusal(path, reason), p.refusedBy(p.Config.MediaTypesOrigin(mediaType.Class, mediaType.Value)))
 }
 
 // attachmentPair is what routing knows, before any plugin is opened, about how a pair reads
 // attachments.
 type attachmentPair struct {
 	selection routingSelection
-	// mediaTypes are the policy's input.mediaTypes.
-	mediaTypes *policy.MediaTypes
+	policy    RequestPolicy
 	// extraction gives the mode of each inline file. The pair reads a file whose mode is not
 	// off whatever its deployment reads, as a file or as text. Text extraction is never
 	// encrypted.
@@ -366,14 +368,14 @@ type attachmentPair struct {
 	check string
 }
 
-func newAttachmentPair(selection routingSelection, config *policy.Config) attachmentPair {
-	return attachmentPair{selection: selection, mediaTypes: config.MediaTypes(), extraction: config.TextExtraction(), check: config.InputCheck()}
+func newAttachmentPair(selection routingSelection, value RequestPolicy) attachmentPair {
+	return attachmentPair{selection: selection, policy: value, extraction: value.Config.TextExtraction(), check: value.Config.InputCheck()}
 }
 
 // typeRefusal reports why the pair's policy refuses an attachment's media type, or nil.
 func (p attachmentPair) typeRefusal(attachment Attachment) error {
 	mediaType := checkedMediaType(p.selection.provider, *p.selection.deployment, attachment.URL, attachment.mediaType)
-	return mediaTypeRefusal(p.mediaTypes, attachment.Path, mediaType, attachment.mediaTypeErr)
+	return p.policy.mediaTypeRefusal(attachment.Path, mediaType, attachment.mediaTypeErr)
 }
 
 // refusal reports why the pair cannot read an attachment, as the preparation of the pair would
@@ -389,7 +391,7 @@ func (p attachmentPair) refusal(attachment Attachment, subject string) error {
 		return err
 	}
 	if p.check != "" {
-		return inputCheckRefusal(attachment.Path, p.check)
+		return p.policy.inputCheckRefusal(attachment.Path, p.check)
 	}
 	return nil
 }
@@ -416,11 +418,13 @@ func deploymentReads(attachments []Attachment, selection routingSelection) bool 
 	return true
 }
 
-// attachmentReason is a refusal that pairs give an attachment, with their deployments.
+// attachmentReason is a refusal that pairs give an attachment, with their deployments, and with the
+// policy that decided for each pair.
 type attachmentReason struct {
 	pair        attachmentPair
 	message     string
 	deployments []string
+	by          []billing.RefusedBy
 }
 
 // attachmentsRefusal explains why none of the pairs reads the request's attachments: the first
@@ -439,12 +443,13 @@ func attachmentsRefusal(attachments []Attachment, pairs []attachmentPair) error 
 				read = true
 				continue
 			}
-			message := PublicError(err).Message
-			i := slices.IndexFunc(reasons, func(reason attachmentReason) bool { return reason.message == message })
+			refusal := PublicError(err)
+			i := slices.IndexFunc(reasons, func(reason attachmentReason) bool { return reason.message == refusal.Message })
 			if i < 0 {
 				i = len(reasons)
-				reasons = append(reasons, attachmentReason{pair: pair, message: message})
+				reasons = append(reasons, attachmentReason{pair: pair, message: refusal.Message})
 			}
+			reasons[i].by = append(reasons[i].by, refusal.RefusedBy)
 			if id := pair.selection.deployment.ID; !slices.Contains(reasons[i].deployments, id) {
 				reasons[i].deployments = append(reasons[i].deployments, id)
 			}
@@ -467,12 +472,15 @@ func attachmentsRefusal(attachments []Attachment, pairs []attachmentPair) error 
 // deployments that give it, so that the refusal holds for every pair.
 func unreadAttachment(attachment Attachment, reasons []attachmentReason) error {
 	refusal := PublicError(reasons[0].pair.refusal(attachment, routingSubject))
+	var by []billing.RefusedBy
+	messages := make([]string, len(reasons))
+	for i, reason := range reasons {
+		by = append(by, reason.by...)
+		slices.Sort(reason.deployments)
+		messages[i] = PublicError(reason.pair.refusal(attachment, namedIDs(reason.deployments))).Message
+	}
+	refusal.RefusedBy = together(by)
 	if len(reasons) > 1 {
-		messages := make([]string, len(reasons))
-		for i, reason := range reasons {
-			slices.Sort(reason.deployments)
-			messages[i] = PublicError(reason.pair.refusal(attachment, namedIDs(reason.deployments))).Message
-		}
 		refusal.Message = strings.Join(messages, ". ")
 	}
 	// Text extraction makes an inline text file, Office file or PDF readable to every pair whose

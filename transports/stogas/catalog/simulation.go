@@ -143,7 +143,7 @@ func SimulateRouting(input RequestInput, route Route, model, tier, mode string, 
 	result.Fallbacks, result.FallbackOrder = plan.slots-1, cmp.Or(plan.order, policy.FallbackOrderFailure)
 	for _, choice := range plan.choices {
 		pair := SimulatedPair{Provider: choice.candidate.Provider, Deployment: choice.candidate.Deployment, Credential: choice.index, Reached: trace.reached[choice]}
-		if config := choice.candidate.policy; config != nil {
+		if config := choice.candidate.policy.Config; config != nil {
 			pair.Retries = config.Routing.Retries
 			if pair.Reached {
 				pair.ReplacedDefaults = config.ReplacedDefaults()
@@ -151,7 +151,7 @@ func SimulateRouting(input RequestInput, route Route, model, tier, mode string, 
 		}
 		result.Pairs = append(result.Pairs, pair)
 	}
-	if config := plan.choices[0].candidate.policy; config != nil {
+	if config := plan.choices[0].candidate.policy.Config; config != nil {
 		if origin, ok := config.FallbacksOrigin(); ok {
 			result.FallbacksOrigin = &origin
 		}

@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -81,6 +80,18 @@ func testMessage(t *testing.T, body string) *Message {
 	return message
 }
 
+// noAnswer refuses for a service that must allow a request and gave no answer.
+var noAnswer = Refusal{}
+
+// by returns the refusal with the service that it names, or another want as it is.
+func by(service screeningconfig.Service, want error) error {
+	if refusal, ok := want.(Refusal); ok {
+		refusal.Service = service.Identity()
+		return refusal
+	}
+	return want
+}
+
 const chat = `{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"Hello"}]}`
 
 // Every service must allow a request. A no always refuses it, and where a service gives no answer
@@ -99,26 +110,26 @@ func TestWhatAnAnswerDecides(t *testing.T) {
 	}{
 		{"yes", 200, `{"allowed":true}`, nil, true},
 		{"yes with another success", 202, `{"allowed":true,"reason":"fine","score":0.1}`, nil, true},
-		{"no", 200, `{"allowed":false}`, Refusal{}, false},
-		{"no with a reason", 200, `{"allowed":false,"reason":"It names a customer."}`, Refusal{"It names a customer."}, false},
-		{"no with a reason that is no text", 200, `{"allowed":false,"reason":{"code":7}}`, Refusal{}, false},
-		{"no as 403", 403, `{"allowed":false,"reason":"Blocked"}`, Refusal{"Blocked"}, false},
-		{"no as 500", 500, `{"allowed":false}`, Refusal{}, false},
-		{"yes as 500", 500, `{"allowed":true}`, ErrUnavailable, true},
-		{"yes after a redirect", 307, `{"allowed":true}`, ErrUnavailable, true},
-		{"an error page", 502, `<html>Bad gateway</html>`, ErrUnavailable, true},
-		{"nothing", 204, ``, ErrUnavailable, true},
-		{"no boolean", 200, `{"allowed":"true"}`, ErrUnavailable, true},
-		{"null", 200, `{"allowed":null}`, ErrUnavailable, true},
-		{"another answer", 200, `{"verdict":true}`, ErrUnavailable, true},
-		{"a bare boolean", 200, `true`, ErrUnavailable, true},
-		{"an unfinished answer", 200, `{"allowed":true`, ErrUnavailable, true},
-		{"a yes after a no", 200, `{"allowed":false,"reason":"Blocked","allowed":true}`, Refusal{"Blocked"}, false},
-		{"a no after a yes", 200, `{"allowed":true,"allowed":false}`, Refusal{}, false},
+		{"no", 200, `{"allowed":false}`, Refusal{Answered: true}, false},
+		{"no with a reason", 200, `{"allowed":false,"reason":"It names a customer."}`, Refusal{Answered: true, Reason: "It names a customer."}, false},
+		{"no with a reason that is no text", 200, `{"allowed":false,"reason":{"code":7}}`, Refusal{Answered: true}, false},
+		{"no as 403", 403, `{"allowed":false,"reason":"Blocked"}`, Refusal{Answered: true, Reason: "Blocked"}, false},
+		{"no as 500", 500, `{"allowed":false}`, Refusal{Answered: true}, false},
+		{"yes as 500", 500, `{"allowed":true}`, noAnswer, true},
+		{"yes after a redirect", 307, `{"allowed":true}`, noAnswer, true},
+		{"an error page", 502, `<html>Bad gateway</html>`, noAnswer, true},
+		{"nothing", 204, ``, noAnswer, true},
+		{"no boolean", 200, `{"allowed":"true"}`, noAnswer, true},
+		{"null", 200, `{"allowed":null}`, noAnswer, true},
+		{"another answer", 200, `{"verdict":true}`, noAnswer, true},
+		{"a bare boolean", 200, `true`, noAnswer, true},
+		{"an unfinished answer", 200, `{"allowed":true`, noAnswer, true},
+		{"a yes after a no", 200, `{"allowed":false,"reason":"Blocked","allowed":true}`, Refusal{Answered: true, Reason: "Blocked"}, false},
+		{"a no after a yes", 200, `{"allowed":true,"allowed":false}`, Refusal{Answered: true}, false},
 		{"a yes twice", 200, `{"allowed":true,"allowed":true}`, nil, true},
-		{"a yes with more after it", 200, `{"allowed":true} {"allowed":true}`, ErrUnavailable, true},
-		{"a no with more after it", 200, `{"allowed":false}x`, ErrUnavailable, true},
-		{"an answer over the limit", 200, `{"allowed":true,"note":"` + strings.Repeat("x", webhookclient.AnswerLimit) + `"}`, ErrUnavailable, true},
+		{"a yes with more after it", 200, `{"allowed":true} {"allowed":true}`, noAnswer, true},
+		{"a no with more after it", 200, `{"allowed":false}x`, noAnswer, true},
+		{"an answer over the limit", 200, `{"allowed":true,"note":"` + strings.Repeat("x", webhookclient.AnswerLimit) + `"}`, noAnswer, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			url := service(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -130,13 +141,13 @@ func TestWhatAnAnswerDecides(t *testing.T) {
 				if onFailure == screeningconfig.FailureAllow && tc.passes {
 					want = nil
 				}
-				run := &Run{}
-				err := run.Ask(t.Context(), client, []screeningconfig.Service{{URL: url, OnFailure: onFailure}}, testMessage(t, chat))
-				if err != want {
-					t.Errorf("on failure %q: %v, want %v", onFailure, err, want)
+				run, asked := &Run{}, screeningconfig.Service{URL: url, OnFailure: onFailure}
+				err := run.Ask(t.Context(), client, []screeningconfig.Service{asked}, testMessage(t, chat))
+				if want = by(asked, want); err != want {
+					t.Errorf("on failure %q: %#v, want %#v", onFailure, err, want)
 				}
 				unanswered := uint32(0)
-				if tc.want == ErrUnavailable {
+				if tc.want == noAnswer {
 					unanswered = 1
 				}
 				if metrics := run.Metrics(); metrics == nil || metrics.Asked != 1 || metrics.Unanswered != unanswered {
@@ -176,7 +187,7 @@ func TestServicesThatCannotBeReached(t *testing.T) {
 			t.Parallel()
 			at := time.Now()
 			services := []screeningconfig.Service{{URL: tc.url, TimeoutSeconds: new(1)}}
-			if err := (&Run{}).Ask(t.Context(), tc.client, services, testMessage(t, chat)); err != ErrUnavailable {
+			if err := (&Run{}).Ask(t.Context(), tc.client, services, testMessage(t, chat)); err != by(services[0], noAnswer) {
 				t.Errorf("required: %v", err)
 			}
 			if took := time.Since(at); took > 5*time.Second {
@@ -213,9 +224,9 @@ func TestServicesAreAskedTogether(t *testing.T) {
 	asked, ended := make(chan struct{}), make(chan struct{})
 	slow := service(t, func(_ http.ResponseWriter, r *http.Request) { close(asked); <-r.Context().Done(); close(ended) })
 	refuses := service(t, func(w http.ResponseWriter, _ *http.Request) { <-asked; io.WriteString(w, `{"allowed":false}`) })
-	err := (&Run{}).Ask(t.Context(), client, []screeningconfig.Service{{URL: slow, TimeoutSeconds: new(30)}, {URL: refuses}}, testMessage(t, chat))
-	if !errors.As(err, &Refusal{}) {
-		t.Fatalf("a refusal waited for the other service: %v", err)
+	services := []screeningconfig.Service{{URL: slow, TimeoutSeconds: new(30)}, {URL: refuses}}
+	if err := (&Run{}).Ask(t.Context(), client, services, testMessage(t, chat)); err != by(services[1], Refusal{Answered: true}) {
+		t.Fatalf("a refusal waited for the other service: %#v", err)
 	}
 	select {
 	case <-ended:
@@ -269,22 +280,22 @@ func TestAnswersLastForTheRequest(t *testing.T) {
 		first, second int32
 	}{
 		{"yes", screeningconfig.Service{URL: counted(`{"allowed":true}`)}, nil, 1, 2},
-		{"no", screeningconfig.Service{URL: counted(`{"allowed":false,"reason":"No."}`)}, Refusal{"No."}, 1, 2},
-		{"no answer", screeningconfig.Service{URL: counted(``)}, ErrUnavailable, 1, 2},
+		{"no", screeningconfig.Service{URL: counted(`{"allowed":false,"reason":"No."}`)}, Refusal{Answered: true, Reason: "No."}, 1, 2},
+		{"no answer", screeningconfig.Service{URL: counted(``)}, noAnswer, 1, 2},
 		{"a service that gets no content", screeningconfig.Service{URL: counted(`{"allowed":true}`), Content: screeningconfig.ContentNone}, nil, 1, 1},
 	} {
 		calls.Store(0)
 		run := &Run{}
 		for range 3 {
-			if err := run.Ask(t.Context(), client, []screeningconfig.Service{tc.service}, testMessage(t, chat)); err != tc.want {
-				t.Fatalf("%s: %v, want %v", tc.name, err, tc.want)
+			if err := run.Ask(t.Context(), client, []screeningconfig.Service{tc.service}, testMessage(t, chat)); err != by(tc.service, tc.want) {
+				t.Fatalf("%s: %#v, want %#v", tc.name, err, tc.want)
 			}
 		}
 		if calls.Load() != tc.first {
 			t.Errorf("%s: %d calls for one body", tc.name, calls.Load())
 		}
-		if err := run.Ask(t.Context(), client, []screeningconfig.Service{tc.service}, testMessage(t, other)); err != tc.want {
-			t.Fatalf("%s: %v, want %v", tc.name, err, tc.want)
+		if err := run.Ask(t.Context(), client, []screeningconfig.Service{tc.service}, testMessage(t, other)); err != by(tc.service, tc.want) {
+			t.Fatalf("%s: %#v, want %#v", tc.name, err, tc.want)
 		}
 		if calls.Load() != tc.second || run.Metrics().Asked != uint32(tc.second) {
 			t.Errorf("%s: %d calls for two bodies, metrics %+v", tc.name, calls.Load(), run.Metrics())
@@ -292,7 +303,7 @@ func TestAnswersLastForTheRequest(t *testing.T) {
 		// The same URL with another setting is a check of its own.
 		stricter := tc.service
 		stricter.TimeoutSeconds = new(9)
-		if err := run.Ask(t.Context(), client, []screeningconfig.Service{stricter}, testMessage(t, other)); err != tc.want || calls.Load() != tc.second+1 {
+		if err := run.Ask(t.Context(), client, []screeningconfig.Service{stricter}, testMessage(t, other)); err != by(stricter, tc.want) || calls.Load() != tc.second+1 {
 			t.Errorf("%s: another setting took the other check's answer: %v", tc.name, err)
 		}
 	}
@@ -422,7 +433,7 @@ func TestNothingReadsTheRequestOnceTheQuestionEnds(t *testing.T) {
 			t.Fatal(err)
 		}
 		services := []screeningconfig.Service{{URL: refuses.URL}, {URL: slow.URL}, {URL: slow.URL + "/signed", SigningSecret: "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}
-		if err := (&Run{}).Ask(t.Context(), client, services, message); !errors.As(err, &Refusal{}) {
+		if err := (&Run{}).Ask(t.Context(), client, services, message); err != by(services[0], Refusal{Answered: true}) {
 			t.Fatal(err)
 		}
 		clear(text)

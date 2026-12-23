@@ -43,6 +43,12 @@ func marshalPayload(payload any) ([]byte, error) {
 }
 
 func (s *Server) writeError(ctx *requestContext, statusCode int, payload any) {
+	s.writeRefusal(ctx, statusCode, payload, stogasbilling.RefusedBy{})
+}
+
+// writeRefusal writes an error that the policy in by decided, if one did. Only the request record
+// names it.
+func (s *Server) writeRefusal(ctx *requestContext, statusCode int, payload any, by stogasbilling.RefusedBy) {
 	code := ""
 	if body, ok := payload.(map[string]any); ok {
 		if detail, ok := body["error"].(map[string]any); ok {
@@ -65,7 +71,7 @@ func (s *Server) writeError(ctx *requestContext, statusCode int, payload any) {
 	if len(ctx.writer.Header().Get("X-Request-ID")) == 0 {
 		_, _ = inferenceRequestID(ctx)
 	}
-	s.recordAdmissionRejection(ctx, statusCode, stogasbilling.NormalizeStogasErrorCode(code, statusCode), stogasbilling.RefusedLimit{}, nil)
+	s.recordAdmissionRejection(ctx, statusCode, stogasbilling.NormalizeStogasErrorCode(code, statusCode), by, nil)
 	messages := isMessagesRequest(ctx.request)
 	if body, ok := payload.(map[string]any); ok && messages {
 		payload = anthropicError(statusCode, body, ctx.requestID)
@@ -106,8 +112,8 @@ type errorResponse struct {
 	status     int
 	payload    map[string]any
 	retryAfter string
-	// limit names the policy limit that refused the request, if one did.
-	limit stogasbilling.RefusedLimit
+	// refusedBy names the policy that refused the request, if one did.
+	refusedBy stogasbilling.RefusedBy
 	// final tells SDK clients not to retry, and retry to retry a status that
 	// they do not retry by themselves.
 	final, retry bool
@@ -168,7 +174,7 @@ func (s *Server) writeErrorResponse(ctx *requestContext, response errorResponse)
 	case response.retry:
 		ctx.writer.Header().Set("X-Should-Retry", "true")
 	}
-	s.writeError(ctx, response.status, response.payload)
+	s.writeRefusal(ctx, response.status, response.payload, response.refusedBy)
 }
 
 // localErrorResponse answers a request that ended before any provider call
@@ -200,7 +206,7 @@ func catalogErrorResponse(err error) errorResponse {
 	if apiErr.Param != "" {
 		param = apiErr.Param
 	}
-	response := errorResponse{status: apiErr.StatusCode, payload: map[string]any{
+	response := errorResponse{status: apiErr.StatusCode, refusedBy: apiErr.RefusedBy, payload: map[string]any{
 		"error": map[string]any{"message": apiErr.Message, "type": apiErr.Type, "code": stogasbilling.NormalizeStogasErrorCode(apiErr.Code, apiErr.StatusCode), "param": param},
 	}}
 	// A pair's refusal can carry its credential's wait, which billingErrorResponse's rule passes on.
@@ -214,15 +220,19 @@ func catalogErrorResponse(err error) errorResponse {
 	return response
 }
 
+// refusedBy returns the policy that decided a billing refusal, if one did.
+func refusedBy(err error) stogasbilling.RefusedBy {
+	if refusal := (*stogasbilling.PolicyRefusal)(nil); errors.As(err, &refusal) {
+		return refusal.By
+	}
+	return stogasbilling.RefusedBy{}
+}
+
 func billingErrorResponse(err error) errorResponse {
 	apiErr := stogas.PublicBillingErrorFor(err)
-	response := errorResponse{status: apiErr.StatusCode, payload: map[string]any{
+	response := errorResponse{status: apiErr.StatusCode, refusedBy: refusedBy(err), payload: map[string]any{
 		"error": map[string]any{"message": apiErr.Message, "type": apiErr.Type, "code": apiErr.Code, "param": nil},
 	}}
-	var limited *stogasbilling.LimitError
-	if errors.As(err, &limited) {
-		response.limit = limited.Limit
-	}
 	var retry interface{ RetryAfter() time.Duration }
 	if errors.As(err, &retry) {
 		response.retryAfter = spreadRetryAfter(retry.RetryAfter())

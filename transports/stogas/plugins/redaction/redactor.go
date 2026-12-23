@@ -119,6 +119,9 @@ type match struct {
 	priority uint8
 	// restore marks a match that only restoring detectors found.
 	restore bool
+	// detector is what found the match in the scanned policy: 0 for a built-in detector, or the
+	// position of a custom pattern, from 1 on, or of a list of terms after the patterns.
+	detector uint16
 }
 
 // matchList holds the matches of one text. err is why it takes no more: the request has no work or
@@ -127,6 +130,8 @@ type matchList struct {
 	redactor *Redactor
 	all      []match
 	err      error
+	// detector is what the matches that are added next come from (match.detector).
+	detector uint16
 	// growing marks the text of a stream, which has not ended. No match that its next pieces can add,
 	// change or remove starts before open, so each detector reports what it cannot decide yet.
 	growing bool
@@ -149,7 +154,7 @@ func (l *matchList) add(start, end int, entity Entity, priority uint8) {
 			return
 		}
 	}
-	l.all = append(l.all, match{start: start, end: end, entity: entity, priority: priority})
+	l.all = append(l.all, match{start: start, end: end, entity: entity, priority: priority, detector: l.detector})
 }
 
 // shift moves the matches from first on, which were found in a part of the text that starts at offset.
@@ -176,6 +181,8 @@ type Summary struct {
 type RefusedError struct {
 	Entity Entity
 	Field  string
+	// Settings names each redaction that has the detector that found the value (Options.Settings).
+	Settings [][32]byte
 }
 
 func (e *RefusedError) Error() string {
@@ -491,10 +498,11 @@ func (r *Redactor) reads() bool {
 func (r *Redactor) find(source []byte) ([]match, error) {
 	r.textBytes += uint64(len(source))
 	text := r.newScan(source)
-	if refused, err := r.scan(r.policy.at(r.part, ActionRefuse), text); err != nil {
+	refusing := r.policy.at(r.part, ActionRefuse)
+	if refused, err := r.scan(refusing, text); err != nil {
 		return nil, err
 	} else if len(refused) > 0 {
-		return nil, &RefusedError{Entity: refused[0].entity}
+		return nil, &RefusedError{Entity: refused[0].entity, Settings: refusing.finders(refused[0])}
 	}
 	matches, err := r.scan(r.policy.at(r.part, ActionReplace), text)
 	if err != nil {
@@ -577,7 +585,8 @@ func (r *Redactor) scan(policy *Policy, source *scanText) ([]match, error) {
 	}
 	// Each requirement scans the original text. A combined alternation would
 	// hide overlapping matches from another scope before interval merging.
-	for _, expression := range policy.custom {
+	for i, expression := range policy.custom {
+		found.detector = uint16(1 + i)
 		var err error
 		if r.view != nil && !expression.readsQuotes {
 			err = r.scanCustomValues(found, expression)
@@ -600,7 +609,8 @@ func (r *Redactor) scan(policy *Policy, source *scanText) ([]match, error) {
 	if neededRun > 0 {
 		longestRun = longestASCIIWordRun(source.terms.text, neededRun)
 	}
-	for _, matcher := range policy.literals {
+	for i, matcher := range policy.literals {
+		found.detector = uint16(1 + len(policy.custom) + i)
 		if matcher.minWordRun > longestRun && !source.growing {
 			continue
 		}
@@ -703,7 +713,7 @@ func normalizeMatches(matches []match) []match {
 	slices.SortFunc(matches, func(a, b match) int {
 		return cmp.Or(
 			cmp.Compare(a.start, b.start), cmp.Compare(b.priority, a.priority),
-			cmp.Compare(b.end, a.end), cmp.Compare(a.entity, b.entity),
+			cmp.Compare(b.end, a.end), cmp.Compare(a.entity, b.entity), cmp.Compare(a.detector, b.detector),
 		)
 	})
 
@@ -721,8 +731,7 @@ func normalizeMatches(matches []match) []match {
 			current.end = candidate.end
 		}
 		if candidate.priority > current.priority {
-			current.entity = candidate.entity
-			current.priority = candidate.priority
+			current.entity, current.priority, current.detector = candidate.entity, candidate.priority, candidate.detector
 		}
 	}
 	return out

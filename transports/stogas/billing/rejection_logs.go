@@ -42,11 +42,10 @@ type RejectionInput struct {
 	RequestType    string
 	// Interface is the interface that the client called, where RequestType names another
 	// (EventInput.Interface).
-	Interface  string
-	Code       string
-	StatusCode int
-	// Limit names the policy limit that refused the request, if one did.
-	Limit          RefusedLimit
+	Interface      string
+	Code           string
+	StatusCode     int
+	RefusedBy      RefusedBy
 	CreatedAt      time.Time
 	NodeID         string
 	GatewayVersion string
@@ -74,7 +73,7 @@ type rejectionLogKey struct {
 	keyID, requestInterface, code, transport, keyExchange, clientCountry string
 	// A group's row names one member and one way of proving the key.
 	member, authentication, workloadIdentity string
-	limit                                    RefusedLimit
+	refusedBy                                RefusedBy
 	stream                                   bool
 	status                                   int
 	window                                   int64
@@ -156,7 +155,7 @@ func NewRejectionEvent(input RejectionInput) RequestEvent {
 		EncryptionKeyIDs:        encryptionKeyIDs(input.EncryptionKeyIDs),
 		MissingEncryptionKeyIDs: encryptionKeyIDs(input.MissingEncryptionKeyIDs),
 		ReportOnlyRefusals:      []ReportOnlyRefusal{},
-		GatewayError:            &EventError{NormalizeStogasErrorCode(input.Code, input.StatusCode), input.StatusCode, input.Limit},
+		GatewayError:            &EventError{NormalizeStogasErrorCode(input.Code, input.StatusCode), input.StatusCode, input.RefusedBy},
 		ProviderAttempts:        []ProviderAttempt{},
 		Usage: RequestUsage{Meters: EventMeters{}, UpstreamCostUSD: ZeroChargeUSD, BilledCostUSD: ZeroChargeUSD,
 			CacheReadSavingsUSD: &zero, CacheWriteOverheadUSD: &zero},
@@ -237,7 +236,7 @@ func (s *Service) recordRejection(input RejectionInput, export *RejectionExport)
 	key := rejectionLogKey{
 		input.Claims.KeyID, requestInterface, input.Code, input.Transport, input.KeyExchange, input.ClientCountry,
 		input.Token.member(input.Claims), input.Token.Authentication(), input.Token.workloadIdentity(),
-		input.Limit, stream, input.StatusCode, at.Truncate(rejectionLogWindow).Unix(), versions, roots,
+		input.RefusedBy, stream, input.StatusCode, at.Truncate(rejectionLogWindow).Unix(), versions, roots,
 	}
 	stamp := RecordTime(at)
 	group := b.groups[key]

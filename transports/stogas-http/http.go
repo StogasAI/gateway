@@ -390,7 +390,7 @@ func (s *Server) failRun(ctx *requestContext, run *providerRun, respond bool) {
 			// The rejection is recorded before the response, and its export
 			// leaves with the request record that holds the rejection.
 			if respond && response != nil {
-				s.recordAdmissionRejection(ctx, recorded.status, recorded.code(), recorded.limit, stogas.HoldRejectedExport(run.state))
+				s.recordAdmissionRejection(ctx, recorded.status, recorded.code(), recorded.refusedBy, stogas.HoldRejectedExport(run.state))
 			} else {
 				run.state.Export.Discard()
 			}
@@ -794,7 +794,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					var changed []byte
 					if changed, err = reply.Event(event.responses, encoded); err != nil {
 						clear(encoded)
-						failStream(replyRedactionFailure(err))
+						failStream(replyRedactionFailure(state, err))
 						ingestTail()
 						return
 					}
@@ -890,7 +890,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				err = reply.Check(event.responses, encoded)
 				clear(encoded)
 				if err != nil {
-					return replyRedactionFailure(err)
+					return replyRedactionFailure(state, err)
 				}
 				if inferenceStreamResponseLimitExceeded(responseBytes+heldBytes, size) {
 					return stogas.UpstreamProtocolError(stogas.ErrProviderResponseTooLarge)
@@ -914,7 +914,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				ready += rest
 			}
 			if err != nil {
-				failStream(replyRedactionFailure(err))
+				failStream(replyRedactionFailure(state, err))
 				ingestTail()
 				return
 			}

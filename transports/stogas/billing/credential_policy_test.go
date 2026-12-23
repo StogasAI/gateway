@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -189,6 +190,61 @@ func TestSameProviderCredentialPolicyIsolationAndSharing(t *testing.T) {
 	cache.remove("other-key")
 	if cache.bytes != 0 || len(cache.credentials) != 0 {
 		t.Fatal("credential alternatives survived final eviction")
+	}
+}
+
+// Credentials, and keys of any organization, with equal policies share one compiled configuration, so
+// only their own versions name their resources. A credential that is disabled or has expired refuses
+// in its own name before its policy counts.
+func TestEqualPoliciesKeepTheirOwnNames(t *testing.T) {
+	var cache keyConfigCache
+	defer cache.close()
+	refuses := json.RawMessage(`{"access":{"countries":{"allow":["US"]}}}`)
+	credentials := map[string][]json.RawMessage{"openai": {refuses, refuses}}
+	snapshots := map[string]*KeyConfigSnapshot{}
+	for _, organization := range []string{"one", "other"} {
+		snapshots[organization] = cache.put(organization, credentialPolicySnapshot(t, &cache, organization, refuses, credentials), time.Now())
+	}
+	one, other := snapshots["one"], snapshots["other"]
+	var shared *policy.Config
+	for organization, snapshot := range snapshots {
+		for index := range 2 {
+			selected, err := snapshot.PolicyForCredential("openai", index, nil, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if shared == nil {
+				shared = selected.Config
+			}
+			want := []string{organization, fmt.Sprintf("credential-openai-%d", index), "key"}
+			var got []string
+			for _, version := range *selected.Versions {
+				got = append(got, version.ID)
+			}
+			if selected.Config != shared || !slices.Equal(got, want) {
+				t.Errorf("%s with credential %d: shared %t, versions %q, want %q", organization, index, selected.Config == shared, got, want)
+			}
+		}
+	}
+	if one.Config != other.Config {
+		t.Error("keys with equal policies compile twice")
+	}
+	now := time.Now()
+	record := &one.Credentials["openai"][1].Credential.Policy
+	for code, change := range map[string]func(){
+		"credential_expired":  func() { record.ExpiresAt = &now },
+		"credential_disabled": func() { record.Enabled, record.ExpiresAt = false, nil },
+	} {
+		record.Enabled = true
+		change()
+		var refusal *PolicyRefusal
+		want := RefusedBy{Policy: PolicyName{policy.CredentialScope, "credential-openai-1"}}
+		if _, err := one.PolicyForCredential("openai", 1, nil, now); !errors.As(err, &refusal) || refusal.Code != code || refusal.By != want {
+			t.Errorf("%s: %+v, want %+v", code, err, want)
+		}
+		if _, err := one.PolicyForCredential("openai", 0, nil, now); err != nil {
+			t.Errorf("%s of another credential: %v", code, err)
+		}
 	}
 }
 

@@ -519,7 +519,7 @@ func TestRequestReachesABoundedNumberOfDeployments(t *testing.T) {
 			t.Fatalf("%q with %q: %v", fields, routing, err)
 		}
 	}
-	if _, err := resolve(`,"model":"author:openai provider:openai","service_tier":"flex"`, `,"models":{"allow":["openai-more"]}`); err != ErrServiceTierUnavailable {
+	if _, err := resolve(`,"model":"author:openai provider:openai","service_tier":"flex"`, `,"models":{"allow":["openai-more"]}`); PublicError(err).Code != ErrServiceTierUnavailable.Code {
 		t.Fatalf("a tier that the model lacks: %v", err)
 	}
 	for _, routing := range []string{`,"models":{"allow":["no-such-model"]}`, `,"filter":"model.id == 'no-such-model' && deployment.contextWindowTokens > 1000"`} {

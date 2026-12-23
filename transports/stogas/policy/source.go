@@ -179,8 +179,8 @@ var receiverHeaders = []string{"plugins/export/destinations/headers", "plugins/s
 type EncryptedPlugins struct {
 	Document *SourceDocument
 	Units    Permission
-	// policy is the position of the policy that holds them.
-	policy int
+	// origin locates the policy and the rule that hold them.
+	origin Origin
 }
 
 // EncryptionKeyIDs names the roots that open the applied plugins.
@@ -1044,7 +1044,8 @@ type Resource struct {
 type ScopedSource struct {
 	Scope Scope
 	// ID names the resource, which decides the rules of the policies above it
-	// that list resources; a chain that names no resources skips none.
+	// that list resources; a chain that names no resources skips none. A composed
+	// source has none, because keys with equal policies share composed settings.
 	ID    string
 	Value *Source
 	// Activation adds a matched rule's settings with the rule's name and the
@@ -1063,31 +1064,28 @@ type Origin struct {
 	Limit  string
 }
 
-// before orders origins as the chain does. A policy's own settings stand before its rules, and
+// compare orders origins as the chain does. A policy's own settings stand before its rules, and
 // rules stand by name.
-func (o Origin) before(other Origin) bool {
-	return cmp.Or(cmp.Compare(o.Source, other.Source), strings.Compare(o.Rule, other.Rule)) < 0
+func (o Origin) compare(other Origin) int {
+	return cmp.Or(cmp.Compare(o.Source, other.Source), strings.Compare(o.Rule, other.Rule))
 }
+
+func (o Origin) before(other Origin) bool { return o.compare(other) < 0 }
 
 // OriginScope is the scope of the policy at origin.
 func (c *Config) OriginScope(origin Origin) Scope {
 	return c.sources[origin.Source].Scope
 }
 
-func (c *Config) origin(index int) Origin {
-	if entry := c.sources[index]; entry.rule != "" {
+func (c *Config) origin(index int) Origin { return entryOrigin(c.sources[index], index) }
+
+// entryOrigin locates the composed entry at index: the policy itself, or the policy of a rule's
+// settings with the rule.
+func entryOrigin(entry ScopedSource, index int) Origin {
+	if entry.rule != "" {
 		return Origin{Source: entry.policy, Rule: entry.rule}
 	}
 	return Origin{Source: index}
-}
-
-// policyPosition is the position of the policy that holds the composed entry
-// at index: the entry itself, or the policy of a rule's settings.
-func policyPosition(entry ScopedSource, index int) int {
-	if entry.rule != "" {
-		return entry.policy
-	}
-	return index
 }
 
 // WorkLimitOrigin locates the policy whose expressions used up their
@@ -1114,6 +1112,20 @@ func (c *Config) allowedSettings(source *Source) Permission {
 	return requestPermissions
 }
 
+// first locates the first policy or rule in the chain's order that may set one of units and that
+// matches, which gets those of units that it may set.
+func (c *Config) first(units Permission, matches func(source *Source, units Permission) bool) (Origin, bool) {
+	var first Origin
+	found := false
+	for i, entry := range c.sources {
+		origin, allowed := c.origin(i), c.allowedSettings(entry.Value)&units
+		if allowed != 0 && (!found || origin.before(first)) && matches(entry.Value, allowed) {
+			first, found = origin, true
+		}
+	}
+	return first, found
+}
+
 // FilterOrigin locates the composed routing filter at index.
 func (c *Config) FilterOrigin(index int) (Origin, bool) {
 	for i, entry := range c.sources {
@@ -1132,12 +1144,7 @@ func (c *Config) FilterOrigin(index int) (Origin, bool) {
 // DenyOrigin locates the first policy whose schedule refuses a request at
 // now.
 func (c *Config) DenyOrigin(now time.Time) (Origin, bool) {
-	for i, entry := range c.sources {
-		if c.allowedSettings(entry.Value)&permissionSchedule != 0 && entry.Value.Config.Access.schedule().refuses(now) {
-			return c.origin(i), true
-		}
-	}
-	return Origin{}, false
+	return c.first(permissionSchedule, func(source *Source, _ Permission) bool { return source.Config.Access.schedule().refuses(now) })
 }
 
 // ListsOrigin locates the first policy whose routing lists exclude a
@@ -1145,37 +1152,41 @@ func (c *Config) DenyOrigin(now time.Time) (Origin, bool) {
 // it.
 func (c *Config) ListsOrigin(names *Names, authorID, modelID, deploymentID, routeID, providerID string) (Origin, bool) {
 	ids := [len(routingLists)]string{authorID, modelID, deploymentID, routeID, providerID}
-	for i, entry := range c.sources {
-		allowed := c.allowedSettings(entry.Value)
+	return c.first(routingListUnits, func(source *Source, units Permission) bool {
 		for kind, list := range routingLists {
-			if allowed&list.permission != 0 && !(*list.lists(&entry.Value.Config.Routing)).admitsNamed(list.noun, names, ids[kind]) {
-				return c.origin(i), true
+			if units&list.permission != 0 && !(*list.lists(&source.Config.Routing)).admitsNamed(list.noun, names, ids[kind]) {
+				return true
 			}
 		}
-	}
-	return Origin{}, false
+		return false
+	})
 }
 
 // FallbacksOrigin locates the policy that sets the composed fallback count.
 func (c *Config) FallbacksOrigin() (Origin, bool) {
-	for i, entry := range c.sources {
-		if c.allowedSettings(entry.Value)&entry.Value.settings&permissionFallbacks != 0 &&
-			entry.Value.Config.Routing.Fallbacks == c.Routing.Fallbacks {
-			return c.origin(i), true
-		}
-	}
-	return Origin{}, false
+	return c.first(permissionFallbacks, func(source *Source, units Permission) bool {
+		return source.settings&units != 0 && source.Config.Routing.Fallbacks == c.Routing.Fallbacks
+	})
 }
 
 // MissingEncryptionKeysOrigin locates the broadest policy that fails a request for a missing
 // key of this pair.
 func (c *Config) MissingEncryptionKeysOrigin() (Origin, bool) {
-	for i, entry := range c.sources {
-		if c.allowedSettings(entry.Value)&entry.Value.settings&permissionMissingEncryptionKeys != 0 && entry.Value.Config.Routing.FailsMissingKeys() {
-			return c.origin(i), true
-		}
-	}
-	return Origin{}, false
+	return c.first(permissionMissingEncryptionKeys, func(source *Source, _ Permission) bool { return source.Config.Routing.FailsMissingKeys() })
+}
+
+// MediaTypesOrigin locates the first policy whose input.mediaTypes refuses a media type.
+func (c *Config) MediaTypesOrigin(class, value string) (Origin, bool) {
+	return c.first(permissionMediaTypes, func(source *Source, _ Permission) bool {
+		return source.Config.Input != nil && source.Config.Input.MediaTypes.Refuses(class, value)
+	})
+}
+
+// ASCIIOrigin locates the first policy that sets input.asciiOnly.
+func (c *Config) ASCIIOrigin() (Origin, bool) {
+	return c.first(permissionASCIIOnly, func(source *Source, _ Permission) bool {
+		return source.Config.Input != nil && source.Config.Input.ASCIIOnly
+	})
 }
 
 // FallbackOrderOrigin locates the policy, or the matched rule, that sets the composed fallback
@@ -1198,7 +1209,7 @@ func (c *Config) fallbackOrderSource(sources []ScopedSource) int {
 		if c.allowedSettings(entry.Value)&entry.Value.settings&permissionFallbackOrder == 0 {
 			continue
 		}
-		if position := policyPosition(entry, index); found < 0 || position < policy || position == policy && entry.rule != "" {
+		if position := entryOrigin(entry, index).Source; found < 0 || position < policy || position == policy && entry.rule != "" {
 			found, policy = index, position
 		}
 	}
@@ -1290,11 +1301,17 @@ func (c *Config) RequiredSorts() int { return c.requiredSorts }
 // ChainDigest names the settings that a chain composes: each policy's scope
 // and content and, after them, the rules and limits that the chain skips.
 // Keys with equal policies share composed settings unless a rule or limit lists a
-// resource of only some of them.
+// resource of only some of them, or a parent's exception for a resource decides
+// what its policy may let requests set, which the resource's ID then names.
 func ChainDigest(sources []ScopedSource) string {
 	values := make([][]string, len(sources))
 	for i, source := range sources {
 		values[i] = []string{string(source.Scope), source.Value.Digest}
+		if source.Value.delegatesRequests() && slices.ContainsFunc(sources[:i], func(parent ScopedSource) bool {
+			return parent.Value.Delegation.excepts(source.Scope, source.ID)
+		}) {
+			values[i] = append(values[i], source.ID)
+		}
 		if !source.Value.targets {
 			continue
 		}
@@ -1327,6 +1344,7 @@ func ComposeSources(chain []ScopedSource) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	out.RequestPermission = requestPermission(chain)
 	for i, entry := range sources {
 		if entry.Value != chain[i].Value {
 			out.copiedBytes += int64(unsafe.Sizeof(*entry.Value)) + int64(cap(entry.Value.Rules))*int64(unsafe.Sizeof(Rule{})) +
@@ -1343,17 +1361,56 @@ func composeApplied(sources []ScopedSource) (*Config, error) {
 		return nil, err
 	}
 	out.sources = append([]ScopedSource{}, sources...)
-	for _, entry := range sources {
+	for i, entry := range sources {
+		out.sources[i].ID = ""
 		out.conditional = out.conditional || len(entry.Value.Rules)+len(entry.Value.Limits) > 0 || entry.Value.encryptedPlugins != nil
 	}
 	return out, nil
+}
+
+// requestPermission is what a chain lets a request's own policy set: the sections that every policy
+// with delegation.requests lists and that one of them may set itself. A section that a parent
+// withholds from a key's policy then stays withheld from the key's requests.
+func requestPermission(chain []ScopedSource) RequestPermission {
+	listed, granted := requestPermissions, Permission(0)
+	for i, entry := range chain {
+		if !entry.Value.delegatesRequests() {
+			continue
+		}
+		own := Permission(*entry.Value.Delegation.Requests)
+		listed &= own
+		if entry.Scope != OrganizationScope {
+			for _, parent := range chain[:i] {
+				own &= parent.Value.Delegation.Permission(parent.Scope, entry.Scope, entry.ID)
+			}
+		}
+		granted |= own
+	}
+	return RequestPermission(listed & granted)
+}
+
+// delegatesRequests reports whether the policy says what requests may set.
+func (s *Source) delegatesRequests() bool { return s.Delegation != nil && s.Delegation.Requests != nil }
+
+// RequestOrigin locates the first policy whose delegation.requests leaves out a section that the
+// request sets. None does when the policies above withhold it from the only policy that lists it.
+func (c *Config) RequestOrigin(request *Request) (Origin, bool) {
+	if c == nil {
+		return Origin{}, false
+	}
+	for i, entry := range c.sources {
+		if entry.Value.delegatesRequests() && request.sections&^Permission(*entry.Value.Delegation.Requests) != 0 {
+			return c.origin(i), true
+		}
+	}
+	return Origin{}, false
 }
 
 func composeSettings(sources []ScopedSource) (*Config, error) {
 	if len(sources) == 0 || sources[0].Scope != OrganizationScope {
 		return nil, configError("organization source is required")
 	}
-	out := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, RequestPermission: RequestPermission(requestPermissions), Routing: Routing{Fallbacks: DefaultFallbacks}}
+	out := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks}}
 	if sources[0].Value == nil {
 		return nil, configError("organization source is required")
 	}
@@ -1362,9 +1419,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			out.requiredSettings |= entry.Value.settings
 		}
 	}
-	// A request may set a section that every policy with delegation.requests
-	// lists and that one of them gives.
-	var requestGrants Permission
 	var filters []*CELExpression
 	// Required orderings apply from the broadest scope to the request, then
 	// defaults from the request to the broadest scope.
@@ -1375,7 +1429,8 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	var retries, fallbacks *int
 	// A pair fails a request without its keys when any policy that sets the choice says so.
 	var missingKeys string
-	seenPlugins := map[*Plugins]bool{}
+	// seenPlugins gives the position in out.PluginSources of a section that several policies share.
+	seenPlugins := map[*Plugins]int{}
 	seenPeriods := map[string]bool{}
 	var networks []*Networks
 	var countries, transportLists, keyExchangeLists, authenticationLists, issuerLists []*Lists
@@ -1436,21 +1491,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		}
 		config := source.Config
 		allowed := out.allowedSettings(source)
-		if source.Delegation != nil && source.Delegation.Requests != nil {
-			out.RequestPermission &= *source.Delegation.Requests
-			// A policy gives requests only the sections that its parents let it
-			// edit, so a section withheld from a key stays withheld from the key's
-			// requests.
-			held := Permission(*source.Delegation.Requests)
-			if scope != OrganizationScope {
-				for _, parent := range sources[:index] {
-					if parent.Value != nil {
-						held &= parent.Value.Delegation.Permission(parent.Scope, scope, entry.ID)
-					}
-				}
-			}
-			requestGrants |= held
-		}
 		if in := config.Input; in != nil {
 			if allowed&permissionASCIIOnly != 0 && in.ASCIIOnly {
 				out.Input = out.Input.combine(&Input{ASCIIOnly: true})
@@ -1537,13 +1577,16 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			filters = append(filters, q.Filters...)
 		}
 		// A default yields only the plugins that a requirement sets.
-		if plugins := config.Plugins.only(allowed & pluginUnits); plugins != nil && !seenPlugins[plugins] {
-			out.PluginSources = append(out.PluginSources, plugins)
-			out.pluginPolicies = append(out.pluginPolicies, policyPosition(entry, index))
-			seenPlugins[plugins] = true
+		if plugins := config.Plugins.only(allowed & pluginUnits); plugins != nil {
+			origin := entryOrigin(entry, index)
+			if at, seen := seenPlugins[plugins]; !seen {
+				seenPlugins[plugins] = len(out.PluginSources)
+				out.PluginSources, out.pluginOrigins = append(out.PluginSources, plugins), append(out.pluginOrigins, origin)
+			} else if origin.before(out.pluginOrigins[at]) {
+				out.pluginOrigins[at] = origin
+			}
 		}
 	}
-	out.RequestPermission &= RequestPermission(requestGrants)
 	for kind, list := range routingLists {
 		combined := combineLists(catalogLists[kind])
 		// Each policy's names resolve on their own, so two policies can name

@@ -1,11 +1,13 @@
 package billing
 
 import (
+	"encoding/json"
 	"maps"
 	"strconv"
 	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // RequestError holds only reviewed public text. Wrapped errors can retain private
@@ -19,32 +21,66 @@ type RequestError struct {
 func (e *RequestError) Error() string   { return e.Message }
 func (e *RequestError) StatusCode() int { return e.statusCode }
 
-// RefusedLimit names the policy limit that refused a request, and whether it
-// counts each folder, member or key on its own.
-type RefusedLimit struct {
-	Name string `json:"limit,omitempty"`
-	Each string `json:"each,omitempty"`
+// RefusedBy names what refused a request: the resource whose policy, state or expiry did, and the
+// rule or the limit in that policy. An error code names only a scope, and a request can have several
+// policies of one scope: the folder of its key with those above it, and each role of its member. The
+// fields are empty when no single policy decided. Each is what the limit counts on its own.
+type RefusedBy struct {
+	Policy PolicyName `json:"policy,omitzero"`
+	Rule   string     `json:"rule,omitempty"`
+	Limit  string     `json:"limit,omitempty"`
+	Each   string     `json:"each,omitempty"`
 }
 
-// LimitError is a policy limit's refusal. Its message names the limit, which
-// the error code cannot: a scope can have several limits of one kind.
-type LimitError struct {
-	*RequestError
-	Limit RefusedLimit
+// Error lets a failure of the gateway's own keep the policy behind it as its cause (outcome.Error).
+func (RefusedBy) Error() string { return "a policy refused the request" }
+
+// PolicyName is the scope of a policy and the ID of the resource that holds it. As in
+// LoggedPolicyVersion, the request's own policy has a null ID.
+type PolicyName struct {
+	Scope policy.Scope
+	ID    string
 }
 
-func (e *LimitError) Unwrap() error { return e.RequestError }
-
-// limitError names limit in refusal's message, as in `Folder token limit
-// "daily" for each member exceeded`.
-func limitError(refusal *RequestError, limit RefusedLimit) *LimitError {
-	name := ` "` + limit.Name + `"`
-	if limit.Each != "" {
-		name += " for each " + limit.Each
+func (n PolicyName) MarshalJSON() ([]byte, error) {
+	var id *string
+	if n.Scope != policy.RequestScope {
+		id = &n.ID
 	}
-	named := *refusal
-	named.Message = strings.TrimSuffix(refusal.Message, " exceeded") + name + " exceeded"
-	return &LimitError{&named, limit}
+	return json.Marshal(struct {
+		Scope policy.Scope `json:"scope"`
+		ID    *string      `json:"id"`
+	}{n.Scope, id})
+}
+
+// PolicyRefusal is a refusal that one resource decided.
+type PolicyRefusal struct {
+	*RequestError
+	By RefusedBy
+}
+
+func (e *PolicyRefusal) Unwrap() error { return e.RequestError }
+
+// policyRefusal says who refused. Its message names the limit, which the error code cannot, as in
+// `Folder token limit "daily" for each member exceeded`: a scope can have several limits of one
+// kind. The policy's ID is for the request record alone, because a caller may not read which
+// policies its key has.
+func policyRefusal(refusal *RequestError, by RefusedBy) *PolicyRefusal {
+	if by.Limit != "" {
+		name := ` "` + by.Limit + `"`
+		if by.Each != "" {
+			name += " for each " + by.Each
+		}
+		named := *refusal
+		named.Message = strings.TrimSuffix(refusal.Message, " exceeded") + name + " exceeded"
+		refusal = &named
+	}
+	return &PolicyRefusal{refusal, by}
+}
+
+// credentialRefusal refuses a request on a credential for its state, which result names.
+func credentialRefusal(result, id string) error {
+	return policyRefusal(policyResultErrors[result], refusedBy(result, &id, nil, nil))
 }
 
 var (

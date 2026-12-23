@@ -331,8 +331,9 @@ func TestPrepareCredentialDecryptsLocallyAndBindsTheSnapshot(t *testing.T) {
 	if len(snapshot.AvailableCredentials()["openai"]) == 0 {
 		t.Fatal("credential failure silently changed initial provider eligibility")
 	}
-	if _, err := service.PrepareCredential(snapshot, "openai", 0, nil); !errors.Is(err, policyResultErrors["credential_disabled"]) {
-		t.Fatal("disabled credential prepared")
+	var refusal *PolicyRefusal
+	if _, err := service.PrepareCredential(snapshot, "openai", 0, nil); !errors.As(err, &refusal) || refusal.Code != "credential_disabled" || refusal.By != (RefusedBy{Policy: PolicyName{policy.CredentialScope, id}}) {
+		t.Fatalf("a disabled credential prepares with %+v", err)
 	}
 	credential.Enabled = true
 	credential.EncryptedSecret = "invalid"

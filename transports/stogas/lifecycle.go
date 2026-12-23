@@ -417,10 +417,14 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 			status = *state.ProcessingError.StatusCode
 		}
 		code := ""
-		if state.ProcessingError.Error != nil && state.ProcessingError.Error.Code != nil {
-			code = *state.ProcessingError.Error.Code
+		var by gatewaybilling.RefusedBy
+		if field := state.ProcessingError.Error; field != nil {
+			if field.Code != nil {
+				code = *field.Code
+			}
+			errors.As(field.Error, &by)
 		}
-		event.GatewayError = &gatewaybilling.EventError{Code: gatewaybilling.NormalizeStogasErrorCode(code, status), Status: status, RefusedLimit: state.RefusedLimit}
+		event.GatewayError = &gatewaybilling.EventError{Code: gatewaybilling.NormalizeStogasErrorCode(code, status), Status: status, RefusedBy: by}
 	}
 	// A failure of the gateway's own can interrupt a provider's stream before its outcome is known.
 	// The record keeps the provider's status, and claims no success.

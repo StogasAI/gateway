@@ -75,6 +75,12 @@ func (e Error) After(wait time.Duration) *Error {
 	return &e
 }
 
+// Because gives the error the cause that errors.As finds.
+func (e Error) Because(cause error) *Error {
+	e.cause = cause
+	return &e
+}
+
 // Error names the failure for operators. A client reads Answer.
 func (e *Error) Error() string { return e.Answer.Code }
 

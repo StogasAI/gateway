@@ -76,8 +76,8 @@ type Config struct {
 	affinityOrigin         *Origin
 	RequiredEncryptionKeys []string   `json:"-"`
 	PluginSources          []*Plugins `json:"-"`
-	// pluginPolicies holds, for each plugin section, the position of its policy.
-	pluginPolicies    []int
+	// pluginOrigins locates the policy or the rule of each plugin section.
+	pluginOrigins     []Origin
 	Access            *Access           `json:"access"`
 	Input             *Input            `json:"input,omitempty"`
 	Timeouts          *Timeouts         `json:"timeouts,omitempty"`
@@ -638,14 +638,14 @@ func (r *Redaction) scope() (redaction.Parts, redaction.Action, error) {
 	return parts, action, nil
 }
 
-// ChangesRequest reports whether the redaction has a detector that replaces, restores or refuses
-// matches in a part of the request. One that only records them changes nothing.
-func (r *Redaction) ChangesRequest() bool {
+// Changes reports whether the redaction has a detector that replaces, restores or refuses matches
+// in one of parts. One that only records them changes nothing.
+func (r *Redaction) Changes(parts redaction.Parts) bool {
 	if r == nil || len(r.Presets) == 0 && len(r.CustomPatterns) == 0 && len(r.Literals) == 0 {
 		return false
 	}
-	parts, action, err := r.scope()
-	return err == nil && parts&redaction.RequestParts != 0 && action != redaction.ActionRecord
+	read, action, err := r.scope()
+	return err == nil && read&parts != 0 && action != redaction.ActionRecord
 }
 
 // pluginUnits are the plugins that combine on their own: a required plugin

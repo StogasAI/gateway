@@ -195,11 +195,12 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, betas []
 	if err := run.accountPolicyMemory(); err != nil {
 		return refuseLocally(err)
 	}
-	if keyConfig.Config.DeniedAt(startedAt.UTC()) {
-		return refuseLocally(catalog.ErrScheduleDenied)
+	saved := catalog.RequestPolicy{Config: keyConfig.Config, Versions: keyConfig.Versions}
+	if refusal, refused := saved.ScheduleRefusal(startedAt.UTC()); refused {
+		return refuseLocally(refusal)
 	}
 	arrival := s.arrival(ctx, credential)
-	if refusal, refused := catalog.AccessRefusal(keyConfig.Config, arrival); refused {
+	if refusal, refused := saved.AccessRefusal(arrival); refused {
 		return refuseLocally(refusal)
 	}
 	// The plan's root check covers every pair the request may try, so its
@@ -220,6 +221,7 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, betas []
 		Path:                 ctx.request.URL.Path,
 		Arrival:              arrival,
 		Policy:               keyConfig.Config,
+		PolicyVersions:       keyConfig.Versions,
 		AvailableCredentials: keyConfig.AvailableCredentials(),
 		OrderSeed:            seed,
 		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, seed func() uint64) []int {
@@ -303,7 +305,7 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, betas []
 			if err != nil {
 				return catalog.RequestPolicy{}, publicCatalogError(err)
 			}
-			return catalog.RequestPolicy{Config: selected.Config, LoadActivePlugins: func(config *policy.Config) (*policy.ActivePlugins, error) {
+			return catalog.RequestPolicy{Config: selected.Config, Versions: selected.Versions, LoadActivePlugins: func(config *policy.Config) (*policy.ActivePlugins, error) {
 				compiled, err := keyConfig.ActivePlugins(config, credential.EncryptionKeys)
 				if err != nil {
 					return nil, publicCatalogError(err)

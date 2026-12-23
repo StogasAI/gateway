@@ -37,7 +37,7 @@ const keyConfigArguments = `
   $7::uuid
 `
 
-const keyConfigColumns = "result, key_id, policy_sources, key_claims, credentials_generation, credentials, credential_sources, encryption_keys"
+const keyConfigColumns = "result, key_id, policy_sources, key_claims, credentials_generation, credentials, credential_sources, encryption_keys, refusing_id"
 
 type PolicyVersion struct {
 	Scope    policy.Scope `json:"scope"`
@@ -204,6 +204,8 @@ type keyConfigRow struct {
 	Credentials           map[string][]CredentialSelection
 	CredentialSources     []json.RawMessage
 	EncryptionKeys        map[string]string
+	// RefusingID is the resource that is disabled or expired, with such a result.
+	RefusingID *string
 }
 
 // ConfigForAPIKey reads a key's settings, which recent limits to an age of recentKeyConfig. A
@@ -365,12 +367,13 @@ func (s *Service) fetchKeyConfig(
 		&row.Credentials,
 		&row.CredentialSources,
 		&row.EncryptionKeys,
+		&row.RefusingID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrGatewayUnavailable, err)
 	}
 	s.noteUnknownKey(row.Result, expectedKeyID)
-	if resultErr := authorizationResultError(row.Result, nil, RefusedLimit{}); resultErr != nil {
+	if resultErr := authorizationResultError(row.Result, nil, refusedBy(row.Result, row.RefusingID, nil, nil)); resultErr != nil {
 		if row.Claims != nil && row.Claims.KeyID == expectedKeyID {
 			snapshot := &KeyConfigSnapshot{Claims: row.Claims}
 			s.keyConfigs.put(cacheKey, snapshot, time.Now())

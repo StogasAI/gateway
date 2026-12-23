@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
@@ -332,7 +333,7 @@ func TestReportOnlyRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 			input := RequestInput{
 				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}`), Method: "POST", Path: "/v1/chat/completions",
 				Arrival: policy.Arrival{Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1, Authentication: policy.AuthenticationSecret},
-				Policy:  compose(test.rule), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
+				Policy:  compose(test.rule), PolicyVersions: &billing.PolicyVersions{{ID: "org"}}, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
 					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
 				},
@@ -443,13 +444,18 @@ func TestReportOnlyRulesInWorstCases(t *testing.T) {
 			if test.folder != "" {
 				chain = append(chain, policy.ScopedSource{Scope: policy.FolderScope, ID: "folder", Value: source(test.folder)})
 			}
-			config, err := policy.ComposeSources(append(chain, policy.ScopedSource{Scope: policy.KeyScope, ID: key, Value: source(`{}`)}))
+			chain = append(chain, policy.ScopedSource{Scope: policy.KeyScope, ID: key, Value: source(`{}`)})
+			versions := make(billing.PolicyVersions, len(chain))
+			for i, place := range chain {
+				versions[i].ID = place.ID
+			}
+			config, err := policy.ComposeSources(chain)
 			if err != nil {
 				t.Fatal(err)
 			}
 			resolved, err := ResolveRequest(RequestInput{
 				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}` + test.body), Method: "POST", Path: "/v1/chat/completions",
-				Arrival: policy.Arrival{Transport: policy.TransportHTTPS}, Policy: config, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
+				Arrival: policy.Arrival{Transport: policy.TransportHTTPS}, Policy: config, PolicyVersions: &versions, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
 					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
 				},
@@ -903,6 +909,7 @@ func TestPoliciesCanFailRequestsWithoutTheirKeys(t *testing.T) {
 		}
 		return config
 	}
+	versions := billing.PolicyVersions{{ID: "org"}, {ID: "credential"}}
 	fails := `{"routing":{"fallbacks":1,"missingEncryptionKeys":"fail",` + sort + `}}`
 	skips := `{"routing":{"fallbacks":1,` + sort + `}}`
 	for _, test := range []struct {
@@ -934,9 +941,9 @@ func TestPoliciesCanFailRequestsWithoutTheirKeys(t *testing.T) {
 				},
 				CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 					if index == test.strict {
-						return RequestPolicy{Config: compose(test.policy, `{"routing":{"missingEncryptionKeys":"fail"}}`)}, nil
+						return RequestPolicy{Config: compose(test.policy, `{"routing":{"missingEncryptionKeys":"fail"}}`), Versions: &versions}, nil
 					}
-					return RequestPolicy{Config: config}, nil
+					return RequestPolicy{Config: config, Versions: &versions}, nil
 				},
 				CheckRoots: func(pairs []PlannedPair, _ bool) error {
 					var labels []string
@@ -955,6 +962,9 @@ func TestPoliciesCanFailRequestsWithoutTheirKeys(t *testing.T) {
 			prepared := 0
 			input.CheckCandidate = func(schemas.ModelProvider, int, Deployment) error { prepared++; return nil }
 			resolved, err := ResolveRequest(input)
+			if got := PublicError(err).RefusedBy.Policy.ID; test.want < 0 && got != versions[test.origin].ID {
+				t.Fatalf("the refusal names %q, want %q", got, versions[test.origin].ID)
+			}
 			var missing *customerkey.MissingError
 			switch {
 			case test.want >= 0 && (err != nil || resolved.CredentialIndex != test.want):
@@ -1110,7 +1120,7 @@ func TestSharedPolicyGroupsPreserveInterleavedCredentialPreference(t *testing.T)
 				if err != nil || resolved.CredentialIndex != 2 || !reflect.DeepEqual(attempts, []int{0, 1, 2}) || !reflect.DeepEqual(transformed, []int{2}) {
 					t.Fatalf("selection=%v attempts=%v transformations=%v error=%v", resolved, attempts, transformed, err)
 				}
-				if resolved.policy != nil {
+				if resolved.policy.Config != nil {
 					t.Fatal("inference retained the full policy graph")
 				}
 				if next, err := resolved.NextPair(nil, AccountFailure); next != nil || err == nil {

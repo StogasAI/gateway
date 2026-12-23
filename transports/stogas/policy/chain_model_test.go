@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 )
@@ -442,11 +444,78 @@ func checkChain(t testing.TB, chain []modelPolicy, config *Config, request model
 		}
 	}
 	for _, report := range active.ReportOnlyRules {
-		reports = append(reports, report.ID+" "+report.Name)
+		reports = append(reports, chain[report.Origin.Source].id+" "+report.Origin.Rule)
 	}
 	if !slices.Equal(sorts, want.sorts) || active.Routing.Affinity != want.affinity || active.Routing.FallbackOrder != want.fallbackOrder || !slices.Equal(reports, want.reports) {
 		t.Fatalf("%+v: sort %q affinity %q order %q reports %q, want %+v\n%s", request, sorts, active.Routing.Affinity, active.Routing.FallbackOrder, reports, want, describeChain(chain))
 	}
+}
+
+// checkOrigins compares the policy or the rule that each refusal names with the model: the first of
+// the chain whose settings refuse alone, where a policy's own settings stand before its rules. It
+// returns how many refusals it compared.
+func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Config, parts []modelPart, plain func([]ScopedSource) *Config) int {
+	t.Helper()
+	at := func(part modelPart) Origin { return Origin{Source: part.policy, Rule: part.rule} }
+	alone := make(map[Origin]*Config, len(parts))
+	var filters []Origin
+	for _, part := range parts {
+		alone[at(part)] = plain([]ScopedSource{{Scope: OrganizationScope, Value: compileModel(t, nested(part.settings))}})
+		if part.settings["routing.filter"] != nil {
+			filters = append(filters, at(part))
+		}
+	}
+	parts = slices.Clone(parts)
+	slices.SortFunc(parts, func(a, b modelPart) int { return cmp.Or(cmp.Compare(a.policy, b.policy), cmp.Compare(a.rule, b.rule)) })
+	refusals := 0
+	check := func(name string, refuses func(*Config) bool, origin func() (Origin, bool)) {
+		t.Helper()
+		got, found := origin()
+		first := slices.IndexFunc(parts, func(part modelPart) bool { return refuses(alone[at(part)]) })
+		if found != refuses(active) || found != (first >= 0) || found && got != at(parts[first]) {
+			t.Fatalf("%s: refused %t by %+v (%t), want the part at %d of %+v\n%s", name, refuses(active), got, found, first, parts, describeChain(chain))
+		}
+		if found {
+			refusals++
+		}
+	}
+	pick := func(values ...string) string { return values[rng.IntN(len(values))] }
+	now := time.Date(2026, 1, 1+rng.IntN(7), rng.IntN(24), rng.IntN(60), 0, 0, time.UTC)
+	class, kind, _ := strings.Cut(pick("/", "image/", "image/png", "image/gif", "application/pdf", "text/plain"), "/")
+	if kind != "" {
+		kind = class + "/" + kind
+	}
+	author, model, deployment := pick("openai", "anthropic", "xai"), pick("gpt-5.5", "gpt-5.6-sol", "gpt-6-luna"), pick("openai-gpt-5.5", "azure-gpt-5.6-sol", "other")
+	route, provider := pick("openai-chat-completions", "openai-responses", "other"), pick("openai", "azure", "aws")
+	arrival := Arrival{Client: Client{Address: netip.MustParseAddr(pick("10.1.2.3", "10.1.9.1", "10.9.0.1", "192.168.1.1", "172.16.0.1")), Country: pick("US", "DE", "FR", "JP", "")},
+		Transport: pick(transports...), KeyExchange: pick(keyExchanges...), Authentication: pick(AuthenticationSecret, AuthenticationWorkload, AuthenticationDashboard),
+		WorkloadIssuer: pick("https://a.example", "https://b.example", "https://c.example")}
+	list, _ := active.Refuses(arrival)
+	setting := active.InputCheck()
+	check("access at "+fmt.Sprintf("%+v", arrival), func(c *Config) bool { refusing, _ := c.Access.refuses(arrival, list); return refusing != 0 },
+		func() (Origin, bool) { return active.AccessOrigin(arrival, list) })
+	check("schedule at "+now.String(), func(c *Config) bool { return c.DeniedAt(now) }, func() (Origin, bool) { return active.DenyOrigin(now) })
+	check("ASCII", func(c *Config) bool { return c.Input != nil && c.Input.ASCIIOnly }, active.ASCIIOrigin)
+	check("input check", func(c *Config) bool { return setting != "" && c.InputCheck() == setting }, active.InputCheckOrigin)
+	check("media type "+class+" "+kind, func(c *Config) bool { return c.MediaTypes().Refuses(class, kind) }, func() (Origin, bool) { return active.MediaTypesOrigin(class, kind) })
+	check("missing keys", func(c *Config) bool { return c.Routing.FailsMissingKeys() }, active.MissingEncryptionKeysOrigin)
+	check("lists", func(c *Config) bool { return !c.Routing.Admits(nil, author, model, deployment, route, provider) },
+		func() (Origin, bool) { return active.ListsOrigin(nil, author, model, deployment, route, provider) })
+	for index, want := range filters {
+		if got, found := active.FilterOrigin(index); !found || got != want {
+			t.Fatalf("filter %d of %+v, want %+v\n%s", index, got, want, describeChain(chain))
+		}
+	}
+	var plugins []RefusingPlugin
+	for _, part := range parts {
+		for _, plugin := range alone[at(part)].RefusingPlugins() {
+			plugins = append(plugins, RefusingPlugin{plugin.Settings, at(part)})
+		}
+	}
+	if got := active.RefusingPlugins(); !slices.Equal(got, plugins) {
+		t.Fatalf("refusing plugins %+v, want %+v\n%s", got, plugins, describeChain(chain))
+	}
+	return refusals + len(filters) + len(plugins)
 }
 
 func plainChain(t testing.TB) func([]ScopedSource) *Config {
@@ -503,6 +572,11 @@ func TestEveryChainCombinesAsTheModelSays(t *testing.T) {
 					config := composeModel(t, chain)
 					for _, request := range modelRequests {
 						checkChain(t, chain, config, request, plainChain(t))
+						active, err := config.Activate(request.values())
+						if err != nil {
+							t.Fatal(err)
+						}
+						counts[group]["named refusal"] += checkOrigins(t, rng, chain, active, modelOutcome(chain, request).parts, plainChain(t))
 					}
 					checkInspection(t, chain)
 				}
@@ -516,7 +590,7 @@ func TestEveryChainCombinesAsTheModelSays(t *testing.T) {
 		}
 	}
 	// Each kind of place occurred often enough to say something.
-	for _, place := range []string{"required", "default", "reportOnly", "include", "exclude", "limit", "conditional limit", "service key", "member key", "request", "credential", "four folders", "three roles", "encrypted", "every key of a kind"} {
+	for _, place := range []string{"named refusal", "required", "default", "reportOnly", "include", "exclude", "limit", "conditional limit", "service key", "member key", "request", "credential", "four folders", "three roles", "encrypted", "every key of a kind"} {
 		if seen[place] < 20 {
 			t.Errorf("only %d chains with %s", seen[place], place)
 		}

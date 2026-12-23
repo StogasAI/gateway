@@ -398,6 +398,7 @@ func keyRoutingInput(config *billing.KeyConfigSnapshot, now time.Time, chains ma
 	}
 	return catalog.RequestInput{
 		Policy:               config.Config,
+		PolicyVersions:       config.Versions,
 		AvailableCredentials: available,
 		CredentialTarget:     stogas.CredentialTarget(config),
 		CredentialAccess: func(provider schemas.ModelProvider, index int) *policy.ModelAccess {
@@ -419,7 +420,7 @@ func keyRoutingInput(config *billing.KeyConfigSnapshot, now time.Time, chains ma
 			if chains != nil {
 				chains[simulationCandidate{provider, index}] = selected.Versions
 			}
-			return catalog.RequestPolicy{Config: selected.Config}, nil
+			return catalog.RequestPolicy{Config: selected.Config, Versions: selected.Versions}, nil
 		},
 	}
 }
@@ -427,7 +428,7 @@ func keyRoutingInput(config *billing.KeyConfigSnapshot, now time.Time, chains ma
 // publicCatalogError gives routing a billing error with the public error that requests get.
 func publicCatalogError(err error) error {
 	public := stogas.PublicBillingErrorFor(err)
-	return errors.Join(err, catalog.APIError{Code: public.Code, StatusCode: public.StatusCode, Type: public.Type, Message: public.Message})
+	return errors.Join(err, catalog.APIError{Code: public.Code, StatusCode: public.StatusCode, Type: public.Type, Message: public.Message, RefusedBy: refusedBy(err)})
 }
 
 // originFor names the policy that holds a setting. A key's viewer may not

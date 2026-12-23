@@ -19,6 +19,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 func TestValidateDatabaseSchemaRejectsMalformedSchema(t *testing.T) {
@@ -480,7 +482,7 @@ var dropConnection = &pgproto3.ErrorResponse{}
 type fakeRow struct {
 	result  string
 	waitMS  int64
-	limit   RefusedLimit
+	refused RefusedBy
 	columns map[string]string
 }
 
@@ -490,15 +492,15 @@ func limitRows(statement fakeStatement) []fakeRow {
 	rows := make([]fakeRow, len(statement.products))
 	for index, product := range statement.products {
 		wait, _ := strconv.ParseInt(product[strings.LastIndexByte(product, '-')+1:], 10, 64)
-		rows[index] = fakeRow{result: "key_rate_limited", waitMS: wait, limit: RefusedLimit{Name: "rpm", Each: "key"}}
+		rows[index] = fakeRow{result: "key_rate_limited", waitMS: wait, refused: RefusedBy{Policy: PolicyName{policy.KeyScope, "key"}, Limit: "rpm", Each: "key"}}
 	}
 	return rows
 }
 
 func retriesAfter(err error, milliseconds int) bool {
 	var retry interface{ RetryAfter() time.Duration }
-	var limited *LimitError
-	return errors.As(err, &limited) && limited.Code == "key_rate_limited" && limited.Limit == RefusedLimit{Name: "rpm", Each: "key"} &&
+	var limited *PolicyRefusal
+	return errors.As(err, &limited) && limited.Code == "key_rate_limited" && limited.By == RefusedBy{Policy: PolicyName{policy.KeyScope, "key"}, Limit: "rpm", Each: "key"} &&
 		errors.As(err, &retry) && retry.RetryAfter() == time.Duration(milliseconds)*time.Millisecond
 }
 
@@ -666,10 +668,12 @@ func servePostgres(conn net.Conn, answer func(fakeStatement) ([]fakeRow, *pgprot
 						}
 					case name == "wait_ms" && row.waitMS >= 0:
 						values[column] = fakeInt8(row.waitMS, format)
-					case name == "limit_name" && row.limit.Name != "":
-						values[column] = []byte(row.limit.Name)
-					case name == "limit_each" && row.limit.Each != "":
-						values[column] = []byte(row.limit.Each)
+					case name == "limit_name" && row.refused.Limit != "":
+						values[column] = []byte(row.refused.Limit)
+					case name == "limit_each" && row.refused.Each != "":
+						values[column] = []byte(row.refused.Each)
+					case name == "refusing_id" && row.refused.Policy.ID != "":
+						values[column] = []byte(row.refused.Policy.ID)
 					}
 				}
 				backend.Send(&pgproto3.DataRow{Values: values})

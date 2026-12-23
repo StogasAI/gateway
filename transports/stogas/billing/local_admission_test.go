@@ -549,7 +549,7 @@ func TestOrganizationQueueLetsWaitingAuthorizationsLeave(t *testing.T) {
 }
 
 func TestStaleConfigurationIsServiceUnavailable(t *testing.T) {
-	err := authorizationResultError("config_stale", nil, RefusedLimit{})
+	err := authorizationResultError("config_stale", nil, RefusedBy{})
 	if !strings.Contains(err.Error(), ErrAPIKeyConfigStale.Error()) || ErrorStatus(err) != 503 {
 		t.Fatalf("stale configuration error = %v, status = %d", err, ErrorStatus(err))
 	}
@@ -572,7 +572,7 @@ func TestSharedPolicyDeclinesPreserveScopeStatus(t *testing.T) {
 		{"organization_spend_limit", 402, "Organization spend limit exceeded"},
 		{"folder_spend_limit", 402, "Folder spend limit exceeded"},
 	} {
-		err := authorizationResultError(item.result, nil, RefusedLimit{})
+		err := authorizationResultError(item.result, nil, RefusedBy{})
 		if ErrorStatus(err) != item.status || err.Error() != item.message {
 			t.Fatalf("decline = %v, status = %d", err, ErrorStatus(err))
 		}

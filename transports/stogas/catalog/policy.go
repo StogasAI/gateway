@@ -136,8 +136,10 @@ type routingQuery struct {
 	// credentials holds the credentials of each provider, or is nil for a request that any serves.
 	credentials map[string][]int
 	policy      *policy.Config
-	budget      *policy.CELBudget
-	trace       *routingTrace
+	// versions names the resources of policy (RequestPolicy.Versions).
+	versions *billing.PolicyVersions
+	budget   *policy.CELBudget
+	trace    *routingTrace
 }
 
 // selection reads the query's model field in the request's catalog state.
@@ -202,19 +204,20 @@ func (q routingQuery) reaches(other variant) bool {
 
 // routedOut names the policies whose lists and filters rule out deployments that the query would
 // reach without them.
-func (q routingQuery) routedOut() []routingOrigin {
+func (q routingQuery) routedOut() []billing.RefusedBy {
 	snap, selection, err := q.selection()
 	if err != nil || q.policy == nil {
 		return nil
 	}
 	open := q
 	open.policy, open.trace = nil, nil
-	var origins []routingOrigin
+	var refusals []billing.RefusedBy
+	value := RequestPolicy{Config: q.policy, Versions: q.versions}
 	filters := make(map[string]int)
 	for routeNode, id := range snap.candidates(open, selection) {
 		modelID := snap.graph.Deployments[id].ModelID
 		if origin, ok := q.policy.ListsOrigin(snap.index.policyNames, snap.graph.Models[modelID].AuthorID, modelID, id, routeNode.ID, routeNode.ProviderID); ok {
-			origins = appendRoutingOrigin(origins, q.policy, &origin)
+			refusals = appendRefusal(refusals, value.refusedBy(origin, ok))
 			continue
 		}
 		filter, found := filters[modelID]
@@ -222,11 +225,11 @@ func (q routingQuery) routedOut() []routingOrigin {
 			filter = q.refusingFilter(snap, modelID)
 			filters[modelID] = filter
 		}
-		if origin, ok := q.policy.FilterOrigin(filter); filter >= 0 && ok {
-			origins = appendRoutingOrigin(origins, q.policy, &origin)
+		if filter >= 0 {
+			refusals = appendRefusal(refusals, value.refusedBy(q.policy.FilterOrigin(filter)))
 		}
 	}
-	return origins
+	return refusals
 }
 
 // Strict provider choices are eligibility filters. Ordering is applied after
@@ -307,17 +310,20 @@ type WorkLimitError struct {
 
 func (e *WorkLimitError) Unwrap() error { return e.APIError }
 
-// policyEvaluationError makes an evaluation failure of config a public error.
+// policyEvaluationError makes an evaluation failure of value's policies a public error.
 // A work limit names the policy to simplify, unless that is the policy of a
-// credential that config does not hold.
-func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair) error {
+// credential that value does not hold.
+func policyEvaluationError(err error, value RequestPolicy, pair *PlannedPair) error {
 	public := APIError{StatusCode: 400, Type: ErrorTypeInvalidRequest, Code: "invalid_request", Message: err.Error()}
+	if unknown := (*policy.UnknownConditionError)(nil); value.Config != nil && errors.As(err, &unknown) {
+		public.RefusedBy = value.refusedBy(unknown.Origin, true)
+	}
 	var limit *policy.WorkLimitError
 	if !errors.As(err, &limit) {
 		return public
 	}
 	public.Code = "policy_work_limit_exceeded"
-	origin, scope, named := config.WorkLimitOrigin(err)
+	origin, scope, named := value.Config.WorkLimitOrigin(err)
 	switch {
 	case !named:
 		public.Message = "The policies of this key and its credentials exceeded their limit of 3,900,000 work units together. Simplify the credential policies, or assign fewer credentials that have their own."
@@ -327,7 +333,15 @@ func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair) 
 	default:
 		public.Message = fmt.Sprintf("The %s policy exceeded its limit of 100,000 work units. Simplify its expressions.", scope)
 	}
+	public.RefusedBy = value.refusedBy(origin, true)
 	return &WorkLimitError{APIError: public, Origin: origin, Pair: pair}
+}
+
+// reportOnlyRefusal is a report-only rule that would have removed a candidate, with the code of the
+// refusal.
+type reportOnlyRefusal struct {
+	origin policy.Origin
+	code   string
 }
 
 // reportOnlyRefusals returns the report-only rules of a candidate's policies that would have removed it,
@@ -338,7 +352,7 @@ func policyEvaluationError(err error, config *policy.Config, pair *PlannedPair) 
 // or that uses up what is left of its policy's allowance, would have refused the request, as a
 // required rule's does. The expressions that then cannot run list nothing, so the record names
 // the rule to change.
-func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, selection routingSelection, input RequestInput) (refusals, failures []billing.ReportOnlyRefusal) {
+func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, selection routingSelection, input RequestInput) (refusals, failures []reportOnlyRefusal) {
 	reported := *values
 	reported.context.Budget = budget
 	// A policy that is saved at two scopes gives each of its rules twice, and
@@ -357,7 +371,7 @@ func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyVal
 		if outcome.code == "" {
 			continue
 		}
-		refusal := billing.ReportOnlyRefusal{Scope: rule.Scope, ID: rule.ID, Rule: rule.Name, Code: outcome.code}
+		refusal := reportOnlyRefusal{rule.Origin, outcome.code}
 		refusals = append(refusals, refusal)
 		if outcome.failed {
 			failures = append(failures, refusal)
@@ -406,7 +420,7 @@ func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection 
 	if config.DeniedAt(input.now) {
 		return ErrScheduleDenied.Code, false
 	}
-	if refusal, refused := AccessRefusal(config, input.Arrival); refused {
+	if refusal, refused := (RequestPolicy{Config: config}).AccessRefusal(input.Arrival); refused {
 		return refusal.Code, false
 	}
 	return "", false
@@ -414,36 +428,49 @@ func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection 
 
 // evaluationCode is the code of the refusal that an expression failure gives a request.
 func evaluationCode(err error) string {
-	return PublicError(policyEvaluationError(err, nil, nil)).Code
+	return PublicError(policyEvaluationError(err, RequestPolicy{}, nil)).Code
 }
 
 // reportOnlyRefused returns the report-only rules that would have refused the request. The first are
 // those whose expression failed for any candidate, which refuses a request whatever its other
 // candidates do. The others would have removed every candidate that the request's own policies
 // left: a rule that only some candidates' policies hold, such as a credential's, leaves the others
-// to serve. Each of those keeps the refusal of the first candidate, and the first
-// billing.MaxReportOnlyRefusals are kept.
-func reportOnlyRefused(candidates []*ResolvedRequest) []billing.ReportOnlyRefusal {
+// to serve. Credentials with equal policies share a candidate, which names the first one's policy, so
+// a rule of that policy leaves the others too. Each of those keeps the refusal of the first
+// candidate, and the first billing.MaxReportOnlyRefusals are kept.
+func reportOnlyRefused(candidates []*ResolvedRequest, credentials map[*ResolvedRequest][]int) []billing.ReportOnlyRefusal {
 	if len(candidates) == 0 {
 		return nil
 	}
 	var refused []billing.ReportOnlyRefusal
+	named := func(candidate *ResolvedRequest, refusals []reportOnlyRefusal) []billing.ReportOnlyRefusal {
+		list := make([]billing.ReportOnlyRefusal, len(refusals))
+		for i, refusal := range refusals {
+			by := candidate.policy.refusedBy(refusal.origin, true)
+			list[i] = billing.ReportOnlyRefusal{Scope: by.Policy.Scope, ID: by.Policy.ID, Rule: by.Rule, Code: refusal.code}
+		}
+		return list
+	}
 	holds := func(list []billing.ReportOnlyRefusal, refusal billing.ReportOnlyRefusal) bool {
 		return slices.ContainsFunc(list, func(other billing.ReportOnlyRefusal) bool {
 			return other.Scope == refusal.Scope && other.ID == refusal.ID && other.Rule == refusal.Rule
 		})
 	}
 	for _, candidate := range candidates {
-		for _, failure := range candidate.reportOnlyFailures {
+		for _, failure := range named(candidate, candidate.reportOnlyFailures) {
 			if !holds(refused, failure) && len(refused) < billing.MaxReportOnlyRefusals {
 				refused = append(refused, failure)
 			}
 		}
 	}
-	for _, refusal := range candidates[0].reportOnlyRefusals {
+	lists := make([][]billing.ReportOnlyRefusal, len(candidates))
+	for i, candidate := range candidates {
+		lists[i] = named(candidate, candidate.reportOnlyRefusals)
+	}
+	for _, refusal := range lists[0] {
 		every := !holds(refused, refusal)
-		for _, candidate := range candidates[1:] {
-			every = every && holds(candidate.reportOnlyRefusals, refusal)
+		for i, candidate := range candidates {
+			every = every && holds(lists[i], refusal) && (refusal.Scope != policy.CredentialScope || len(credentials[candidate]) == 1)
 		}
 		if every && len(refused) < billing.MaxReportOnlyRefusals {
 			refused = append(refused, refusal)
@@ -452,53 +479,67 @@ func reportOnlyRefused(candidates []*ResolvedRequest) []billing.ReportOnlyRefusa
 	return refused
 }
 
-// routingOrigin names a policy, and the rule in it, whose routing lists or filters removed a pair.
-type routingOrigin struct {
-	scope policy.Scope
-	rule  string
+// appendRefusal adds the policy that refused a pair, once.
+func appendRefusal(refusals []billing.RefusedBy, by billing.RefusedBy) []billing.RefusedBy {
+	if by == (billing.RefusedBy{}) || slices.Contains(refusals, by) {
+		return refusals
+	}
+	return append(refusals, by)
 }
 
-func appendRoutingOrigin(origins []routingOrigin, config *policy.Config, origin *policy.Origin) []routingOrigin {
-	if origin == nil {
-		return origins
+// together names what refused every one of a request's pairs: the policy with its rule, the policy
+// alone when several of its settings did, or nothing when several policies did or a pair left for
+// another reason, which an empty refusal stands for.
+func together(refusals []billing.RefusedBy) billing.RefusedBy {
+	if len(refusals) == 0 {
+		return billing.RefusedBy{}
 	}
-	entry := routingOrigin{config.OriginScope(*origin), origin.Rule}
-	if slices.Contains(origins, entry) {
-		return origins
+	by := refusals[0]
+	for _, other := range refusals[1:] {
+		switch {
+		case other.Policy != by.Policy:
+			return billing.RefusedBy{}
+		case other != by:
+			by = billing.RefusedBy{Policy: by.Policy}
+		}
 	}
-	return append(origins, entry)
+	return by
 }
 
 // routingRefusal is the error for a request whose every pair the routing lists or filters of
-// policies removed. It names them, so the client knows that a policy, not the model or a
-// credential, left nothing. Key readers see these policies' routing in plain text, rule names
-// included, so naming them reveals nothing new.
-func routingRefusal(origins []routingOrigin) APIError {
+// policies removed. It names their scopes and a rule that did it alone, so the client knows that a
+// policy, not the model or a credential, left nothing. Key readers see these policies' routing in
+// plain text, rule names included, so naming them reveals nothing new. The record names the policy
+// that did it alone.
+func routingRefusal(refusals []billing.RefusedBy) APIError {
 	public := ErrModelUnavailable
-	if len(origins) == 1 && origins[0].rule != "" {
-		public.Message = fmt.Sprintf("Rule %q of the %s policy leaves no deployment for this request. Change the request or the rule.", origins[0].rule, origins[0].scope)
+	public.RefusedBy = together(refusals)
+	if rule := public.RefusedBy.Rule; rule != "" {
+		public.Message = fmt.Sprintf("Rule %q of the %s policy leaves no deployment for this request. Change the request or the rule.", rule, public.RefusedBy.Policy.Scope)
 		return public
 	}
 	// Scopes read in the order that they compose, from the organization's policy to the request's.
 	order := []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.RoleScope, policy.MemberScope, policy.CredentialScope, policy.KeyScope, policy.RequestScope}
 	var scopes []string
 	for _, scope := range order {
-		if slices.ContainsFunc(origins, func(origin routingOrigin) bool { return origin.scope == scope }) {
+		if slices.ContainsFunc(refusals, func(by billing.RefusedBy) bool { return by.Policy.Scope == scope }) {
 			scopes = append(scopes, string(scope))
 		}
 	}
-	for _, origin := range origins {
-		if !slices.Contains(scopes, string(origin.scope)) {
-			scopes = append(scopes, string(origin.scope))
-		}
-	}
-	if len(scopes) == 1 {
+	if public.RefusedBy != (billing.RefusedBy{}) {
 		public.Message = fmt.Sprintf("The routing lists and filters of the %s policy leave no deployment for this request. Change the request or the policy.", scopes[0])
 		return public
 	}
-	named := strings.Join(scopes[:len(scopes)-1], ", ") + " and " + scopes[len(scopes)-1]
-	public.Message = fmt.Sprintf("The routing lists and filters of the %s policies leave no deployment for this request. Change the request or the policies.", named)
+	public.Message = fmt.Sprintf("The routing lists and filters of the %s policies leave no deployment for this request. Change the request or the policies.", enumerated(scopes))
 	return public
+}
+
+// enumerated lists names in a sentence.
+func enumerated(names []string) string {
+	if last := len(names) - 1; last > 0 {
+		return strings.Join(names[:last], ", ") + " and " + names[last]
+	}
+	return strings.Join(names, "")
 }
 
 type routingCandidates struct {
@@ -513,13 +554,13 @@ type routingCandidates struct {
 
 // policyFilterFailure returns the index of the first routing filter that
 // removes a candidate, or -1, and whether that filter read only stated facts.
-func policyFilterFailure(config *policy.Config, values *resolvedPolicyValues, pair *PlannedPair) (int, bool, error) {
-	if config == nil || config.Routing.Query == nil {
+func policyFilterFailure(value RequestPolicy, values *resolvedPolicyValues, pair *PlannedPair) (int, bool, error) {
+	if value.Config == nil || value.Config.Routing.Query == nil {
 		return -1, true, nil
 	}
-	index, known, err := config.Routing.Query.FirstFailure(values)
+	index, known, err := value.Config.Routing.Query.FirstFailure(values)
 	if err != nil {
-		return index, known, policyEvaluationError(err, config, pair)
+		return index, known, policyEvaluationError(err, value, pair)
 	}
 	return index, known, nil
 }
@@ -547,7 +588,7 @@ func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedR
 	}
 	var query *policy.Query
 	required := 0
-	if config := filtered[0].policy; config != nil {
+	if config := filtered[0].policy.Config; config != nil {
 		query, required = config.Routing.Query, config.RequiredSorts()
 	}
 	if len(preference.Order) > 0 {

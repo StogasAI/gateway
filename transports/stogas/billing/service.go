@@ -67,7 +67,7 @@ const authorizeHoldArguments = `
   $28::uuid
 `
 
-const authorizeHoldColumns = "result, hold_id, user_id, key_id, member_folder_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_each, byok_fee_bps"
+const authorizeHoldColumns = "result, hold_id, user_id, key_id, member_folder_id, organization_id, authorized_billed_cost_usd, created_at, expires_at, upstream_byok, upstream_byok_binding, config_current, wait_ms, requests_per_second, limit_name, limit_each, refusing_id, byok_fee_bps"
 
 const closeRequestArguments = `
   $1::uuid,
@@ -97,6 +97,8 @@ type authorizeRow struct {
 	// LimitName and LimitEach name the policy limit that refused the request, and what it counts on
 	// its own.
 	LimitName, LimitEach *string
+	// RefusingID is the resource whose limit, state or expiry refused the request.
+	RefusingID *string
 	// ByokFeeBPS is the organization's BYOK fee in basis points, with an authorized request.
 	ByokFeeBPS *int32
 }
@@ -105,7 +107,7 @@ func (r *authorizeRow) fields() []any {
 	return []any{
 		&r.Result, &r.HoldID, &r.UserID, &r.KeyID, &r.MemberFolderID, &r.OrganizationID, &r.AuthorizedBilledCostUSD,
 		&r.CreatedAt, &r.ExpiresAt, &r.UpstreamByok, &r.UpstreamByokBinding, &r.ConfigCurrent, &r.WaitMS,
-		&r.RequestsPerSecond, &r.LimitName, &r.LimitEach, &r.ByokFeeBPS,
+		&r.RequestsPerSecond, &r.LimitName, &r.LimitEach, &r.RefusingID, &r.ByokFeeBPS,
 	}
 }
 
@@ -649,7 +651,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 	s.organizationRates.learn(snapshot.Claims.OrganizationID, row.RequestsPerSecond)
 
 	s.noteUnknownKey(row.Result, snapshot.Claims.KeyID)
-	if resultErr := authorizationResultError(row.Result, row.WaitMS, RefusedLimit{derefString(row.LimitName), derefString(row.LimitEach)}); resultErr != nil {
+	if resultErr := authorizationResultError(row.Result, row.WaitMS, refusedBy(row.Result, row.RefusingID, row.LimitName, row.LimitEach)); resultErr != nil {
 		if !row.ConfigCurrent && derefString(row.KeyID) == snapshot.Claims.KeyID {
 			s.confirmKeyConfig(apiKeyHash, token, snapshot, false, started)
 		}
@@ -731,11 +733,21 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 	}
 }
 
-func authorizationResultError(result string, waitMS *int64, limit RefusedLimit) error {
+// refusedBy names the resource that a result refused a request for. The result starts with the
+// resource's scope.
+func refusedBy(result string, id, limit, each *string) RefusedBy {
+	if id == nil {
+		return RefusedBy{}
+	}
+	scope, _, _ := strings.Cut(result, "_")
+	return RefusedBy{Policy: PolicyName{policy.Scope(scope), *id}, Limit: derefString(limit), Each: derefString(each)}
+}
+
+func authorizationResultError(result string, waitMS *int64, by RefusedBy) error {
 	if refusal := databaseRefusals[result]; refusal != nil {
 		var err error = refusal
-		if limit.Name != "" {
-			err = limitError(refusal, limit)
+		if by != (RefusedBy{}) {
+			err = policyRefusal(refusal, by)
 		}
 		if refusal.statusCode == 429 && waitMS != nil {
 			// A reset can be up to 1,000 years away, past the longest Duration.

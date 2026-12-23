@@ -2,6 +2,7 @@ package policy
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
@@ -11,11 +12,11 @@ import (
 
 // ActivePlugins contains the request's selected and decrypted plugin settings.
 type ActivePlugins struct {
+	// Config is the request's configuration with the plugins that its keys opened (WithOpened).
+	Config    *Config
 	Redaction *redaction.Policy
-	// TextExtraction gives each file its text extraction mode.
-	TextExtraction TextExtraction
-	Export         *exportconfig.Config
-	Screening      *screeningconfig.Config
+	Export    *exportconfig.Config
+	Screening *screeningconfig.Config
 }
 
 // TextExtraction returns the text extraction settings of the policy's plugins as one set, which
@@ -89,7 +90,7 @@ func (c *Config) InputCheck() string {
 		return "input.asciiOnly"
 	}
 	for _, part := range c.pluginParts() {
-		if part != nil && part.Redaction.ChangesRequest() {
+		if part != nil && part.Redaction.Changes(redaction.RequestParts) {
 			return "plugins.redaction"
 		}
 	}
@@ -99,6 +100,65 @@ func (c *Config) InputCheck() string {
 		}
 	}
 	return ""
+}
+
+// InputCheckOrigin locates the first policy that holds the setting that InputCheck names.
+func (c *Config) InputCheckOrigin() (Origin, bool) {
+	if c.Input != nil && c.Input.ASCIIOnly {
+		return c.ASCIIOrigin()
+	}
+	first, found := c.RedactionOrigin(redaction.RequestParts)
+	for _, plugins := range c.ActiveEncryptedPlugins {
+		if plugins.Units&permissionRedaction != 0 && (!found || plugins.origin.before(first)) {
+			first, found = plugins.origin, true
+		}
+	}
+	return first, found
+}
+
+// RedactionOrigin locates the first policy whose readable plugins.redaction changes or refuses text
+// in one of parts.
+func (c *Config) RedactionOrigin(parts redaction.Parts) (Origin, bool) {
+	var first Origin
+	found := false
+	if c == nil {
+		return first, found
+	}
+	for i, plugins := range c.PluginSources {
+		if origin := c.pluginOrigins[i]; plugins.Redaction.Changes(parts) && (!found || origin.before(first)) {
+			first, found = origin, true
+		}
+	}
+	return first, found
+}
+
+// RefusingPlugin is a plugin's setting that refuses a request for what the plugin finds: a redaction
+// that refuses its matches, or a screening service. Settings is the digest of the setting. A
+// refusal carries it in place of the policy, because equal settings of several policies share one
+// matcher and one question.
+type RefusingPlugin struct {
+	Settings [32]byte
+	Origin   Origin
+}
+
+// RefusingPlugins lists the settings of the plugins that can refuse a request, in the chain's order.
+func (c *Config) RefusingPlugins() []RefusingPlugin {
+	if c == nil {
+		return nil
+	}
+	var refusing []RefusingPlugin
+	for i, plugins := range c.PluginSources {
+		if plugins.Redaction != nil && RedactionActions[plugins.Redaction.Action] == redaction.ActionRefuse {
+			refusing = append(refusing, RefusingPlugin{plugins.RedactionDigest(), c.pluginOrigins[i]})
+		}
+		if plugins.Screening != nil {
+			for _, service := range plugins.Screening.Services {
+				refusing = append(refusing, RefusingPlugin{service.Identity(), c.pluginOrigins[i]})
+			}
+		}
+	}
+	slices.SortStableFunc(refusing, func(a, b RefusingPlugin) int { return a.Origin.compare(b.Origin) })
+	return refusing
 }
 
 // ExportConfig retains independent destinations from every applicable source.
@@ -226,34 +286,28 @@ func (s *Source) checkSections() error {
 func (c *Config) WithOpened(opened []*Plugins) (*Config, error) {
 	out := *c
 	out.PluginSources = append([]*Plugins{}, c.PluginSources...)
-	out.pluginPolicies = append([]int{}, c.pluginPolicies...)
-	if len(out.PluginSources) != len(out.pluginPolicies) {
-		// A configuration that no chain composed is one policy.
-		out.pluginPolicies = make([]int, len(out.PluginSources))
-	}
-	if len(out.PluginSources) == 0 && c.Plugins != nil {
-		out.PluginSources, out.pluginPolicies = []*Plugins{c.Plugins}, []int{0}
-	}
+	out.pluginOrigins = append([]Origin{}, c.pluginOrigins...)
 	checked := map[int]bool{}
 	for i, plugins := range opened {
-		position := c.ActiveEncryptedPlugins[i].policy
+		origin := c.ActiveEncryptedPlugins[i].origin
 		out.PluginSources = append(out.PluginSources, plugins)
-		out.pluginPolicies = append(out.pluginPolicies, position)
-		checked[position] = false
+		out.pluginOrigins = append(out.pluginOrigins, origin)
+		checked[origin.Source] = false
 	}
-	for i, position := range out.pluginPolicies {
+	for i, origin := range out.pluginOrigins {
+		position := origin.Source
 		if done, opened := checked[position]; done || !opened {
 			continue
 		}
 		checked[position] = true
 		var sections []*Plugins
 		for j := i; j < len(out.PluginSources); j++ {
-			if out.pluginPolicies[j] == position {
+			if out.pluginOrigins[j].Source == position {
 				sections = append(sections, out.PluginSources[j])
 			}
 		}
 		if err := CheckSections(sections); err != nil {
-			if failed := (*SectionsError)(nil); errors.As(err, &failed) && position < len(c.sources) {
+			if failed := (*SectionsError)(nil); errors.As(err, &failed) {
 				failed.Origin, failed.Scope = Origin{Source: position}, c.sources[position].Scope
 			}
 			return nil, err

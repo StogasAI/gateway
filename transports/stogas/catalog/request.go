@@ -82,6 +82,18 @@ type APIError struct {
 	Message    string
 	// Param names the request field that caused the error, when known.
 	Param string
+	// RefusedBy names the policy that refused the request, if one alone did.
+	RefusedBy billing.RefusedBy
+}
+
+// refusalBy gives a refusal the policy that decided it.
+func refusalBy(err error, by billing.RefusedBy) error {
+	public := PublicError(err)
+	public.RefusedBy = by
+	if _, plain := err.(APIError); plain {
+		return public
+	}
+	return errors.Join(public, err)
 }
 
 // unknownParameter refuses a top-level field outside the route's contract,
@@ -94,10 +106,21 @@ func (e APIError) Error() string {
 	return e.Message
 }
 
+// ScheduleRefusal returns the refusal that the access schedules of the policies give a request at
+// now, or false when they admit it.
+func (p RequestPolicy) ScheduleRefusal(now time.Time) (APIError, bool) {
+	if !p.Config.DeniedAt(now) {
+		return APIError{}, false
+	}
+	denied := ErrScheduleDenied
+	denied.RefusedBy = p.refusedBy(p.Config.DenyOrigin(now))
+	return denied, true
+}
+
 // AccessRefusal returns the refusal that the access lists of the policies give an arrival, or
 // false when they admit it. The message names what the gateway saw.
-func AccessRefusal(config *policy.Config, arrival policy.Arrival) (APIError, bool) {
-	list, refusal := config.Refuses(arrival)
+func (p RequestPolicy) AccessRefusal(arrival policy.Arrival) (APIError, bool) {
+	list, refusal := p.Config.Refuses(arrival)
 	var denied APIError
 	switch list {
 	case 0:
@@ -120,6 +143,7 @@ func AccessRefusal(config *policy.Config, arrival policy.Arrival) (APIError, boo
 		denied = APIError{Code: "workload_issuer_denied", Message: "Request is not allowed with a workload identity of the issuer " + arrival.WorkloadIssuer}
 	}
 	denied.StatusCode, denied.Type = http.StatusForbidden, "permission_denied"
+	denied.RefusedBy = p.refusedBy(p.Config.AccessOrigin(arrival, list))
 	return denied, true
 }
 
@@ -212,8 +236,10 @@ type RequestInput struct {
 	Method    string
 	Path      string
 	// Arrival is how the request reached the gateway and proved its key.
-	Arrival             policy.Arrival
-	Policy              *policy.Config
+	Arrival policy.Arrival
+	Policy  *policy.Config
+	// PolicyVersions names the resources of Policy (RequestPolicy.Versions).
+	PolicyVersions      *billing.PolicyVersions
 	RedactionPolicy     *redaction.Policy
 	LoadRedactionPolicy func() (*redaction.Policy, error)
 	CredentialPolicy    func(schemas.ModelProvider, int) (RequestPolicy, error)
@@ -303,10 +329,55 @@ type PlannedPair struct {
 // RequestPolicy is an immutable policy prepared from the key's cached sources.
 // The selected policy transforms input exactly once, after routing finishes.
 type RequestPolicy struct {
-	Config              *policy.Config
+	Config *policy.Config
+	// Versions names the resource of each saved policy of Config, by its position. Config names
+	// none, because keys with equal policies share it.
+	Versions            *billing.PolicyVersions
 	RedactionPolicy     *redaction.Policy
 	LoadRedactionPolicy func() (*redaction.Policy, error)
 	LoadActivePlugins   func(*policy.Config) (*policy.ActivePlugins, error)
+}
+
+// refusedBy names the policy at origin with the rule or the limit in it, or nothing when no policy
+// was found.
+func (p RequestPolicy) refusedBy(origin policy.Origin, found bool) billing.RefusedBy {
+	if !found {
+		return billing.RefusedBy{}
+	}
+	by := billing.RefusedBy{Policy: billing.PolicyName{Scope: p.Config.OriginScope(origin)}, Rule: origin.Rule, Limit: origin.Limit}
+	// The request's own policy stands after the saved ones and has no ID.
+	if p.Versions != nil && origin.Source < len(*p.Versions) {
+		by.Policy.ID = (*p.Versions)[origin.Source].ID
+	}
+	return by
+}
+
+// refuser is a plugin's setting that can refuse the request or its reply (policy.RefusingPlugin),
+// with the policy that holds it.
+type refuser struct {
+	settings [32]byte
+	by       billing.RefusedBy
+}
+
+// refusers lists such settings in the order of their policies.
+type refusers []refuser
+
+func (p RequestPolicy) refusers() refusers {
+	var list refusers
+	for _, plugin := range p.Config.RefusingPlugins() {
+		list = append(list, refuser{plugin.Settings, p.refusedBy(plugin.Origin, true)})
+	}
+	return list
+}
+
+// first names the first policy that holds one of the settings.
+func (r refusers) first(settings ...[32]byte) billing.RefusedBy {
+	for _, refuser := range r {
+		if slices.Contains(settings, refuser.settings) {
+			return refuser.by
+		}
+	}
+	return billing.RefusedBy{}
 }
 
 type ResolvedRequest struct {
@@ -396,16 +467,19 @@ type ResolvedRequest struct {
 	// namespaceAliases maps each name that a bridged request's flattened namespace tools take on
 	// Chat Completions to the namespace and name that a call to it returns with.
 	namespaceAliases map[string]schemas.NamespaceToolAlias
-	policy           *policy.Config
-	activeLimits     []policy.LimitMatch
-	retries          int
-	policyTimeouts   *policy.Timeouts
-	padding          policy.Padding
-	promptCaching    string
-	plan             *requestPlan
+	// policy is the candidate's activated policy, and refusers its plugins that can refuse the
+	// request or its reply.
+	policy         RequestPolicy
+	refusers       refusers
+	activeLimits   []policy.LimitMatch
+	retries        int
+	policyTimeouts *policy.Timeouts
+	padding        policy.Padding
+	promptCaching  string
+	plan           *requestPlan
 	// reportOnlyRefusals are the report-only rules of the candidate's policies that would have removed
 	// it, and reportOnlyFailures those of them whose expression failed.
-	reportOnlyRefusals, reportOnlyFailures []billing.ReportOnlyRefusal
+	reportOnlyRefusals, reportOnlyFailures []reportOnlyRefusal
 }
 
 // CredentialManaged is the kind of Stogas's own credentials, and CredentialStored the kind of a
@@ -533,6 +607,15 @@ func (r *ResolvedRequest) ActiveLimits() []policy.LimitMatch {
 	return r.activeLimits
 }
 
+// RefusedBy names the first of the pair's policies that holds one of the plugin settings that
+// refused the request or its reply (policy.RefusingPlugin).
+func (r *ResolvedRequest) RefusedBy(settings ...[32]byte) billing.RefusedBy {
+	if r == nil {
+		return billing.RefusedBy{}
+	}
+	return r.refusers.first(settings...)
+}
+
 // Inference retains the names of the selected limits, not the source graph, plugin
 // dictionaries or unused credential policies that were needed for selection.
 func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
@@ -554,7 +637,7 @@ func (r *ResolvedRequest) retainVariant(variant *requestBodyVariant, config *pol
 	r.replyRedaction, r.restored = variant.redaction, variant.restored
 	r.inputLanguage, r.inputHidden = variant.language, variant.hidden
 	r.clock = input.clock
-	r.ExportConfig, r.ScreeningConfig = variant.exports, variant.screenings
+	r.ExportConfig, r.ScreeningConfig, r.refusers = variant.exports, variant.screenings, variant.refusers
 	r.retainPolicyDecision(config)
 	r.policyTime, r.policyBudget = input.now, input.policyBudget
 	r.policyBodyBytes = input.bodyBytes
@@ -827,18 +910,12 @@ func (r *ResolvedRequest) Padding() policy.Padding {
 	if r == nil {
 		return policy.Padding{}
 	}
-	if r.policy != nil {
-		return r.policy.Padding()
-	}
 	return r.padding
 }
 
 func (r *ResolvedRequest) RequestTimeouts() *policy.Timeouts {
 	if r == nil {
 		return nil
-	}
-	if r.policy != nil {
-		return r.policy.Timeouts
 	}
 	return r.policyTimeouts
 }
@@ -1424,7 +1501,11 @@ func requestPolicyError(err error) error {
 		return nil
 	}
 	if errors.Is(err, policy.ErrRequestPolicyDenied) {
-		return APIError{StatusCode: http.StatusForbidden, Type: ErrorTypeInvalidRequest, Message: err.Error(), Param: "policy"}
+		message := "The policies of this API key do not allow request policies."
+		if denied := (*policy.RequestDeniedError)(nil); errors.As(err, &denied) {
+			message = "The policies of this API key do not let a request policy set " + enumerated(denied.Sections) + "."
+		}
+		return APIError{StatusCode: http.StatusForbidden, Type: ErrorTypeInvalidRequest, Message: message, Param: "policy"}
 	}
 	message := err.Error()
 	if detail, ok := strings.CutPrefix(message, policy.ErrInvalidConfig.Error()+": "); ok && errors.Is(err, policy.ErrInvalidConfig) {
@@ -1548,7 +1629,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	}
 	query := routingQuery{
 		now: input.now, state: input.state, route: selectionRoute, model: base.Model, variant: base.variant, throughResponses: throughResponses,
-		credentials: input.AvailableCredentials, policy: input.Policy, budget: input.policyBudget, trace: input.trace,
+		credentials: input.AvailableCredentials, policy: input.Policy, versions: input.PolicyVersions, budget: input.policyBudget, trace: input.trace,
 	}
 	selections, requested, err := query.selections()
 	if err != nil {
@@ -1559,12 +1640,14 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		// model's other variants to find which field to name, and otherwise name the policies
 		// whose lists removed the deployments.
 		err := base.variant.unavailable(query.reaches)
-		if errors.Is(err, ErrModelUnavailable) {
-			if routedOut := query.routedOut(); len(routedOut) > 0 {
-				return nil, routingRefusal(routedOut)
-			}
+		routedOut := query.routedOut()
+		switch {
+		case len(routedOut) == 0:
+			return nil, err
+		case errors.Is(err, ErrModelUnavailable):
+			return nil, routingRefusal(routedOut)
 		}
-		return nil, err
+		return nil, refusalBy(err, together(routedOut))
 	}
 	selections, err = filterProviderSelections(input.state, selections, providerPreference)
 	if err != nil {
@@ -1599,11 +1682,11 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		return nil, err
 	}
 	variants := &requestVariants{
-		base: RequestPolicy{Config: input.Policy, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
+		base: RequestPolicy{Config: input.Policy, Versions: input.PolicyVersions, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
 		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
 		attachments: requestAttachments(rawData, route), tools: tools.hosted, facts: tools.facts, providerState: providerState, updates: updates,
-		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates), tier: base.variant.tier,
+		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates), routedOut: query.routedOut, tier: base.variant.tier,
 	}
 	return planRequest(input, route, requested, providerPreference, variants)
 }
@@ -1757,12 +1840,12 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 	return plan.take(nil, AccountFailure)
 }
 
-func piiRedactionError(err error) error {
-	if errors.Is(err, redaction.ErrNonASCII) {
-		return APIError{Code: "input_ascii_required", StatusCode: 400, Type: "invalid_request_error", Message: "Policy requires ASCII input text"}
-	}
+// piiRedactionError answers a request whose text a redaction refused or could not read. refusers are
+// those of its policies.
+func piiRedactionError(err error, refusers refusers) error {
 	if refused := (*redaction.RefusedError)(nil); errors.As(err, &refused) {
-		refusal := APIError{Code: "redaction_refused", StatusCode: 400, Type: "invalid_request_error", Message: "Policy refuses input text that matches " + refused.Placeholder()}
+		refusal := APIError{Code: "redaction_refused", StatusCode: 400, Type: "invalid_request_error", Message: "Policy refuses input text that matches " + refused.Placeholder(),
+			RefusedBy: refusers.first(refused.Settings...)}
 		if refused.Field != "" {
 			refusal.Param, refusal.Message = refused.Field, "Policy refuses a value of "+refused.Field+" that matches "+refused.Placeholder()
 		}

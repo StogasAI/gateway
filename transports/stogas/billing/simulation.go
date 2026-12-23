@@ -22,11 +22,11 @@ func (s *Service) SimulationConfig(ctx context.Context, credential *TokenCredent
 	row := keyConfigRow{}
 	if err := s.queryForTool(ctx, s.keyConfigQuery,
 		[]any{nil, credential.KeyID, credential.ActorUserID, credential.SessionID, nil, "view", nil},
-		&row.Result, &row.KeyID, &row.Sources, &row.Claims, &row.CredentialsGeneration, &row.Credentials, &row.CredentialSources, &row.EncryptionKeys,
+		&row.Result, &row.KeyID, &row.Sources, &row.Claims, &row.CredentialsGeneration, &row.Credentials, &row.CredentialSources, &row.EncryptionKeys, &row.RefusingID,
 	); err != nil {
 		return nil, false, err
 	}
-	if err := authorizationResultError(row.Result, nil, RefusedLimit{}); err != nil {
+	if err := authorizationResultError(row.Result, nil, refusedBy(row.Result, row.RefusingID, nil, nil)); err != nil {
 		return nil, false, err
 	}
 	if row.Result != "ok" || row.KeyID == nil || *row.KeyID != credential.KeyID || row.Claims == nil {

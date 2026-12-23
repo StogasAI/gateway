@@ -30,6 +30,7 @@ func CompileRedaction(config *Config) (*redaction.Policy, error) {
 		if options.Parts, options.Action, err = config.Plugins.Redaction.scope(); err != nil {
 			return nil, err
 		}
+		options.Settings = config.Plugins.RedactionDigest()
 		literals = config.Plugins.Redaction.Literals
 		for _, preset := range config.Plugins.Redaction.Presets {
 			patterns = append(patterns, redaction.Pattern(preset))

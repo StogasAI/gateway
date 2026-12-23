@@ -44,9 +44,9 @@ type jsonReplacement struct {
 	value []byte
 	items uint32
 	// restored counts the placeholders of the string that got their values back, and refused
-	// is the kind of value that a refusing redaction found in it.
+	// says what a refusing redaction found in it.
 	restored uint32
-	refused  Entity
+	refused  *RefusedError
 }
 
 // jsonValueContext says where in a request or a response a value stands, which decides what its
@@ -183,10 +183,10 @@ func (r *Redactor) redactJSONContext(source []byte, context jsonValueContext) ([
 	// A refusal counts only once the walk has passed every marker of protected replay, as an
 	// ASCII violation does.
 	for _, replacement := range replacements {
-		if replacement.refused != 0 {
+		if replacement.refused != nil {
 			r.items = baseItems
 			r.input = baseInput
-			return nil, false, &RefusedError{Entity: replacement.refused}
+			return nil, false, replacement.refused
 		}
 	}
 	if r.asciiOnly {
@@ -690,7 +690,7 @@ func (r *Redactor) redactJSONText(source []byte, start, end int, form jsonForm, 
 	if refused := (*RefusedError)(nil); errors.As(err, &refused) {
 		// The end of the walk reports the refusal, unless protected replay holds its text.
 		r.items++
-		*replacements = append(*replacements, jsonReplacement{start: start, end: end, items: 1, refused: refused.Entity})
+		*replacements = append(*replacements, jsonReplacement{start: start, end: end, items: 1, refused: refused})
 		return nil
 	}
 	if err != nil {

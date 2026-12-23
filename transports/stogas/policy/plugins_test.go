@@ -276,6 +276,51 @@ func TestInputCheckNamesTheSettingThatReadsAllInputText(t *testing.T) {
 	}
 }
 
+// The gateway keeps one value for the equal plugin sections of several policies, which joins a
+// request once. The first of these policies stands for it, whether a rule holds its section or not.
+func TestASharedPluginSectionNamesTheFirstPolicy(t *testing.T) {
+	const section = `"plugins":{"redaction":{"presets":["email_address"],"action":"refuse"}}`
+	for _, tc := range []struct {
+		name, organization, key string
+		want                    Origin
+	}{
+		{"two policies", `{` + section + `}`, `{` + section + `}`, Origin{}},
+		{"a rule and a policy below it", `{"rules":{"mail":{` + section + `}}}`, `{` + section + `}`, Origin{Rule: "mail"}},
+		{"a policy and a rule below it", `{` + section + `}`, `{"rules":{"mail":{` + section + `}}}`, Origin{}},
+		{"a policy and its own rule", `{}`, `{` + section + `,"rules":{"mail":{` + section + `}}}`, Origin{Source: 1}},
+		{"two rules", `{"rules":{"a":{` + section + `},"b":{` + section + `}}}`, `{}`, Origin{Rule: "a"}},
+	} {
+		sources := []ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, tc.organization)}, {Scope: KeyScope, Value: ruleSource(t, tc.key)}}
+		var shared *Plugins
+		share := func(config *Config) {
+			if config.Plugins == nil {
+				return
+			}
+			if shared == nil {
+				shared = config.Plugins
+			}
+			config.Plugins = shared
+		}
+		for _, source := range sources {
+			share(source.Value.Config)
+			for _, rule := range source.Value.Rules {
+				share(rule.Value.Config)
+			}
+		}
+		combined, err := ComposeSources(sources)
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, err := combined.Activate(ruleValues{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := active.RefusingPlugins(); len(active.PluginSources) != 1 || len(got) != 1 || got[0].Origin != tc.want {
+			t.Errorf("%s: %+v of %d sections, want %+v", tc.name, got, len(active.PluginSources), tc.want)
+		}
+	}
+}
+
 // A redaction names the parts that it reads and what a match does. Equal settings have one
 // spelling, so that equal redactions share a matcher, and redactions that differ in either
 // stay apart when the policies of a request combine.

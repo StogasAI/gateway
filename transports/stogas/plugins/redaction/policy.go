@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"regexp/syntax"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -116,6 +117,9 @@ type Options struct {
 	Parts Parts
 	// Action is what a match does.
 	Action Action
+	// Settings names the settings behind these options, which a refusal gives back
+	// (RefusedError.Settings).
+	Settings [32]byte
 }
 
 // Policy is immutable after compilation and can be shared by concurrent
@@ -133,6 +137,10 @@ type Policy struct {
 	parts  Parts
 	action Action
 	cells  *policyCells
+	// settings are those of a policy that CompilePolicy made, and members the policies that a
+	// combination of them holds.
+	settings [32]byte
+	members  []*Policy
 }
 
 // policyCells holds the detectors of each part and action, with those of
@@ -333,6 +341,7 @@ func CompilePolicy(options Options) (*Policy, error) {
 	}
 	return &Policy{
 		entities: enabled, custom: custom, minimumBytes: minimumBytes, literals: matchers, parts: parts, action: action,
+		settings: options.Settings,
 	}, nil
 }
 
@@ -589,6 +598,37 @@ func CombinePolicies(policies []*Policy) (*Policy, error) {
 	return out, nil
 }
 
+// each returns the policies that p combines, or p alone.
+func (p *Policy) each() []*Policy {
+	if p.members == nil {
+		return []*Policy{p}
+	}
+	return p.members
+}
+
+// finders returns the settings of the policies in p whose own detectors found a match.
+func (p *Policy) finders(found match) [][32]byte {
+	var settings [][32]byte
+	for _, member := range p.each() {
+		if p.finds(member, found) {
+			settings = append(settings, member.settings)
+		}
+	}
+	return settings
+}
+
+// finds reports whether a member of p has the detector of p that found the match.
+func (p *Policy) finds(member *Policy, found match) bool {
+	switch at := int(found.detector) - 1; {
+	case at < 0:
+		return member.entities.has(found.entity)
+	case at < len(p.custom):
+		return slices.ContainsFunc(member.custom, func(own *customMatcher) bool { return own.expression == p.custom[at].expression })
+	default:
+		return slices.Contains(member.literals, p.literals[at-len(p.custom)])
+	}
+}
+
 // unionOf returns the detectors of every policy together.
 func unionOf(policies []*Policy) *Policy {
 	out := &Policy{minimumBytes: maxInt()}
@@ -598,6 +638,7 @@ func unionOf(policies []*Policy) *Policy {
 		if p == nil {
 			continue
 		}
+		out.members = append(out.members, p.each()...)
 		out.entities |= p.entities
 		out.minimumBytes = min(out.minimumBytes, p.minimumBytes)
 		for _, custom := range p.custom {

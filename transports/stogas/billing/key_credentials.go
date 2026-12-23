@@ -354,7 +354,7 @@ func (s *Service) PrepareCredential(snapshot *KeyConfigSnapshot, provider string
 			return nil, ErrByok
 		}
 		if !credential.Enabled {
-			return nil, policyResultErrors["credential_disabled"]
+			return nil, credentialRefusal("credential_disabled", selection.ID)
 		}
 		if selection.Mode == "stored" {
 			prepared.Secret, err = s.byok.decrypt(credential.EncryptedSecret, credential.ID, credential.OrganizationID, provider)
@@ -704,10 +704,10 @@ func (s *KeyConfigSnapshot) selectionPolicy(selection CredentialSelection, now t
 	}
 	record := selection.Credential.Policy
 	if record.expired(now) {
-		return nil, policyResultErrors["credential_expired"]
+		return nil, credentialRefusal("credential_expired", selection.ID)
 	}
 	if !record.Enabled {
-		return nil, policyResultErrors["credential_disabled"]
+		return nil, credentialRefusal("credential_disabled", selection.ID)
 	}
 	c := s.owner
 	if c == nil || s.Claims == nil || s.Versions == nil || len(s.sourceRefs) != len(*s.Versions) {

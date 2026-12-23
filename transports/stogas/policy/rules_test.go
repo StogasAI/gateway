@@ -936,7 +936,7 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 		if active.Access != nil || active.Routing.Query != nil || active.Routing.HasLists() {
 			t.Fatalf("%s: a report-only rule changed the settings: %+v", body, active)
 		}
-		if len(active.ReportOnlyRules) != 1 || active.ReportOnlyRules[0].Name != "trial" || active.ReportOnlyRules[0].ID != "org" {
+		if len(active.ReportOnlyRules) != 1 || active.ReportOnlyRules[0].Origin != (Origin{Rule: "trial"}) {
 			t.Fatalf("%s: report-only rules %+v", body, active.ReportOnlyRules)
 		}
 	}

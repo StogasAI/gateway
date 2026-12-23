@@ -34,13 +34,22 @@ const (
 	maxReasonBytes = 500
 )
 
-// ErrUnavailable is a service that must allow a request and gave no answer.
-var ErrUnavailable = errors.New("a screening service gave no answer")
+// Refusal is a service's no, or the lack of an answer from one that must allow the request.
+type Refusal struct {
+	// Service is the identity of the service (screeningconfig.Service).
+	Service [32]byte
+	// Answered is false for a service that gave no answer.
+	Answered bool
+	// Reason is what the service tells the caller, or empty.
+	Reason string
+}
 
-// Refusal is a service's no. Reason is what it tells the caller, or empty.
-type Refusal struct{ Reason string }
-
-func (r Refusal) Error() string { return "a screening service refused the request" }
+func (r Refusal) Error() string {
+	if !r.Answered {
+		return "a screening service gave no answer"
+	}
+	return "a screening service refused the request"
+}
 
 // Facts are what every service gets about a request, with the names and values of its request
 // record. Model is the catalog's ID of the model that the request goes to.
@@ -159,13 +168,10 @@ type answer struct {
 
 // verdict is what the answer means for the request.
 func (a answer) verdict(service screeningconfig.Service) error {
-	switch {
-	case a.decided && !a.allowed:
-		return Refusal{Reason: a.reason}
-	case !a.decided && !service.AllowsFailure():
-		return ErrUnavailable
+	if a.decided && a.allowed || !a.decided && service.AllowsFailure() {
+		return nil
 	}
-	return nil
+	return Refusal{Service: service.Identity(), Answered: a.decided, Reason: a.reason}
 }
 
 // Run asks the services of one request, for each pair that it may go to. It keeps every answer, so
@@ -187,10 +193,10 @@ func (r *Run) Metrics() *plugins.ScreeningMetrics {
 }
 
 // Ask asks every service at once and returns nil when all of them allow the request. The first
-// answer that decides against it ends the question. A refusal is a Refusal, and a service that must
-// allow the request and gives no answer is ErrUnavailable. When ctx ends first, the error is the
-// context's. webhookclient.ErrMemory is the gateway's own lack of memory, which lets no request
-// pass unchecked.
+// answer that decides against it ends the question with a Refusal, as does a service that must allow
+// the request and gives no answer. When ctx ends first, the error is the context's.
+// webhookclient.ErrMemory is the gateway's own lack of memory, which lets no request pass
+// unchecked.
 func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, services []screeningconfig.Service, message *Message) error {
 	if len(services) == 0 {
 		return nil

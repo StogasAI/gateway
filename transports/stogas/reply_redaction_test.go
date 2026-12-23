@@ -9,11 +9,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -238,18 +241,40 @@ func TestReplyRedactionChangesAStreamedShellOutput(t *testing.T) {
 	}
 }
 
-// A reply that a redaction refuses gives no chunk before its end, where the refusal names the kind
-// of value.
+// A reply that a redaction refuses gives no chunk before its end. The failure names the kind of
+// value, and the record the first policy that refuses it.
 func TestReplyRedactionRefusesAStreamedReply(t *testing.T) {
 	t.Parallel()
-	_, err := streamReply(replyRedactionOf(t, "hello", refusePhones), []*schemas.BifrostStreamChunk{chatText(0, "Call +44 20 "), chatText(0, "7123 4567")})
-	var refused *redaction.RefusedError
-	if !errors.As(err, &refused) {
-		t.Fatalf("err=%v", err)
+	redacts := func(preset, action string) string {
+		return `"plugins":{"redaction":{"presets":["` + preset + `"],"parts":["response"],"action":"` + action + `"}}`
 	}
-	failure := ReplyRedactionError(err)
+	sources := []policy.ScopedSource{{Scope: policy.OrganizationScope}, {Scope: policy.FolderScope}, {Scope: policy.FolderScope}, {Scope: policy.KeyScope}}
+	versions := billing.PolicyVersions{{ID: "organization"}, {ID: "outer"}, {ID: "inner"}, {ID: "key"}}
+	for i, settings := range []string{redacts("email_address", "refuse"), redacts("phone_number", "record"), `"rules":{"calls":{` + redacts("phone_number", "refuse") + `}}`, redacts("phone_number", "refuse")} {
+		var err error
+		if sources[i].Value, err = policy.CompileSource([]byte("{" + settings + "}")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config, err := policy.ComposeSources(sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Policy: config, PolicyVersions: &versions,
+		Body: []byte(`{"model":"anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &State{Pair: Pair{Resolution: resolution, Authorization: &billing.Authorization{AuthorizedBilledCostUSD: mustMoney("0")}}, UpstreamCostUSD: "0", StartedAt: time.Now()}
+	_, err = streamReply(NewReplyRedaction(state, nil), []*schemas.BifrostStreamChunk{chatText(0, "Call +44 20 "), chatText(0, "7123 4567")})
+	failure := ReplyRedactionError(resolution, err)
 	if *failure.StatusCode != 400 || *failure.Error.Code != "redaction_refused" || failure.Error.Message != "Policy refuses a response that matches <PHONE_NUMBER>" {
 		t.Fatalf("failure=%+v %+v", failure, failure.Error)
+	}
+	state.ProcessingError = failure
+	want := billing.EventError{Code: "redaction_refused", Status: 400, RefusedBy: billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.FolderScope, ID: "inner"}, Rule: "calls"}}
+	if event := PrepareFinalState(state); event == nil || event.GatewayError == nil || *event.GatewayError != want {
+		t.Fatalf("event=%+v, want %+v", event, want)
 	}
 }
 
@@ -950,7 +975,7 @@ func TestReplyRedactionErrors(t *testing.T) {
 	for name, err := range map[string]error{
 		"work": redaction.ErrWorkLimit, "nesting": redaction.ErrNestingLimit, "other": errors.New("broken"), "size": ErrProviderResponseTooLarge,
 	} {
-		failure := ReplyRedactionError(fmt.Errorf("wrapped: %w", err))
+		failure := ReplyRedactionError(nil, fmt.Errorf("wrapped: %w", err))
 		got[name] = fmt.Sprintf("%d %s", *failure.StatusCode, *failure.Error.Code)
 	}
 	want := map[string]string{

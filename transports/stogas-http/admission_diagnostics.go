@@ -49,7 +49,7 @@ func (s *Server) recordAdmission(ctx *requestContext) {
 // Fixed counters retain neither identities nor client/provider-controlled labels.
 // The request log sends the export with the row that holds the rejection, and
 // discards it when no row does.
-func (s *Server) recordAdmissionRejection(ctx *requestContext, status int, code string, limit billing.RefusedLimit, export billing.RejectionExport) {
+func (s *Server) recordAdmissionRejection(ctx *requestContext, status int, code string, by billing.RefusedBy, export billing.RejectionExport) {
 	defer func() {
 		if export != nil {
 			export.Discard()
@@ -107,7 +107,7 @@ func (s *Server) recordAdmissionRejection(ctx *requestContext, status int, code 
 	s.runtime.Billing().RecordRejection(billing.RejectionInput{
 		PolicyVersions: ctx.policyVersions, Claims: claims, RequestID: requestID, RequestType: requestType,
 		Interface: route.Interface(), Code: code,
-		StatusCode: status, Limit: limit, CreatedAt: startedAt, NodeID: s.nodeID(), GatewayVersion: stogas.GatewayVersion,
+		StatusCode: status, RefusedBy: by, CreatedAt: startedAt, NodeID: s.nodeID(), GatewayVersion: stogas.GatewayVersion,
 		Transport: ctx.transport(), KeyExchange: ctx.keyExchange(), ClientCountry: s.client(ctx).RecordedCountry(),
 		Token:            ctx.tokenCredential,
 		EncryptionKeyIDs: ctx.encryptionKeyIDs, MissingEncryptionKeyIDs: ctx.missingEncryptionKeyIDs, TraceID: traceID,

@@ -2,6 +2,7 @@ package policy
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -9,7 +10,18 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 )
 
+// ErrRequestPolicyDenied is a request policy that the saved policies do not allow.
 var ErrRequestPolicyDenied = errors.New("request policy is not permitted by this API key")
+
+// RequestDeniedError is ErrRequestPolicyDenied with the sections that the saved policies do not let
+// the request set.
+type RequestDeniedError struct{ Sections []string }
+
+func (e *RequestDeniedError) Error() string {
+	return ErrRequestPolicyDenied.Error() + ": " + strings.Join(e.Sections, ", ")
+}
+
+func (e *RequestDeniedError) Unwrap() error { return ErrRequestPolicyDenied }
 
 // Request is compiled once, then applied to each candidate's immutable saved
 // policy. An encrypted request policy is decrypted only after a candidate's
@@ -70,8 +82,11 @@ func ApplyRequest(parent *Config, request *Request) (*Config, error) {
 	if request == nil {
 		return parent, nil
 	}
-	if parent == nil || request.sections&^Permission(parent.RequestPermission) != 0 {
+	if parent == nil {
 		return nil, ErrRequestPolicyDenied
+	}
+	if denied := request.sections &^ Permission(parent.RequestPermission); denied != 0 {
+		return nil, &RequestDeniedError{denied.sectionNames()}
 	}
 	request.permitted.Store(true)
 	// Its encrypted settings opened only with keys that the request sent under

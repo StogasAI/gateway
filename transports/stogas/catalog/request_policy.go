@@ -27,6 +27,7 @@ import (
 type requestBodyVariant struct {
 	exports    *exportconfig.Config
 	screenings *screeningconfig.Config
+	refusers   refusers
 	fields     map[string]json.RawMessage
 	chat       *openaiprovider.OpenAIChatRequest
 	responses  *openaiprovider.OpenAIResponsesRequest
@@ -90,6 +91,8 @@ type requestVariants struct {
 	facts *requestFacts
 	// ruledOut are the deployments that the request's parameters or hosted tools ruled out.
 	ruledOut []ruledOut
+	// routedOut names the policies that ruled deployments out before the plan (routingQuery.routedOut).
+	routedOut func() []billing.RefusedBy
 	// language is the language of the client's newest user message that holds prose, which every
 	// pair whose policy classifies languages records, and languageTime how long finding it took.
 	languageOnce sync.Once
@@ -478,7 +481,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	// accounts hold none of the options that it requires. missingOptions names those options for
 	// a request that no credential is left for.
 	var missingOptions []string
-	var routedOut []routingOrigin
+	var routedOut []billing.RefusedBy
 	// A pair that needs an encryption key the request did not send cannot
 	// serve it, so it leaves before it takes a place among the deployment's
 	// pairs, as a pair that a filter excludes does. Its candidate stays
@@ -489,10 +492,13 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	// Report-only rules spend a budget of their own, so they never change what the request's policies
 	// decide.
 	var reportBudget *policy.CELBudget
-	skips := func(selection routingSelection, index int, config *policy.Config) bool {
+	// failedBy is the policy that fails the request for the first of them.
+	var failedBy billing.RefusedBy
+	skips := func(selection routingSelection, index int, value RequestPolicy) bool {
 		if input.CheckRoots == nil {
 			return false
 		}
+		config := value.Config
 		pair := PlannedPair{Provider: selection.provider, Credential: index, Policy: config}
 		// Any other failure, such as a key that does not open its content,
 		// stays with the pair and fails the request when the plan reaches it.
@@ -503,8 +509,12 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		skipped = append(skipped, pair)
 		removed := RemovedCandidate{Reason: RemovedEncryptionKey, Labels: missing.Labels}
 		if config != nil && config.Routing.FailsMissingKeys() {
+			origin, found := config.MissingEncryptionKeysOrigin()
+			if len(failing) == 0 {
+				failedBy = value.refusedBy(origin, found)
+			}
 			failing = append(failing, pair)
-			if origin, ok := config.MissingEncryptionKeysOrigin(); ok && trace != nil {
+			if found {
 				removed.Origin = &origin
 			}
 		}
@@ -546,7 +556,14 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			config *policy.Config
 			facts  candidateFacts
 		}
-		groups := make(map[pairGroup]*ResolvedRequest)
+		// candidateGroup is what the first credential of a group found: its candidate, or none when its
+		// policies removed it. again then repeats why for each other credential, whose own policy has
+		// the same settings.
+		type candidateGroup struct {
+			candidate *ResolvedRequest
+			again     func(RequestPolicy)
+		}
+		groups := make(map[pairGroup]*candidateGroup)
 		byFacts := make(map[candidateFacts]*factsCandidate)
 		for _, place := range places {
 			index, kind := pool.indexes[place], pool.kinds[place]
@@ -589,9 +606,9 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				continue
 			}
 			original := value.Config
-			group := pairGroup{original, candidateFacts{kind, optionsKey(options), storage}}
-			existing, found := groups[group]
-			facts := byFacts[group.facts]
+			key := pairGroup{original, candidateFacts{kind, optionsKey(options), storage}}
+			group, found := groups[key]
+			facts := byFacts[key.facts]
 			if !found && facts != nil && facts.retained == maxPairs {
 				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedPairLimit})
 				continue
@@ -602,17 +619,24 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				if storage != "" {
 					facts.request.Deployment.DataHandling.StorageLocation = storage
 				}
-				facts.values = newResolvedPolicyValues(&facts.request, group.facts.key())
-				byFacts[group.facts] = facts
+				facts.values = newResolvedPolicyValues(&facts.request, key.facts.key())
+				byFacts[key.facts] = facts
 			}
 			values := facts.values
 			if found {
+				existing := group.candidate
+				if existing != nil {
+					value.Config = existing.policy.Config
+				}
 				switch {
 				case existing == nil:
+					if group.again != nil {
+						group.again(value)
+					}
 					trace.removeGrouped(selection, index, original)
-				case skips(selection, index, existing.policy):
+				case skips(selection, index, value):
 				case pending[existing] != nil:
-					existing.CredentialIndex = index
+					existing.CredentialIndex, existing.policy = index, value
 					candidates.add(existing, pending[existing])
 					delete(pending, existing)
 					credentials[existing] = []int{place}
@@ -624,16 +648,28 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				}
 				continue
 			}
-			groups[group] = nil
+			group = &candidateGroup{}
+			groups[key] = group
+			// routed records the setting of the policies' routing that removes the pair.
+			routed := func(value RequestPolicy, origin *policy.Origin) {
+				if origin == nil {
+					return
+				}
+				group.again = func(other RequestPolicy) {
+					other.Config = value.Config
+					routedOut = appendRefusal(routedOut, other.refusedBy(*origin, true))
+				}
+				group.again(value)
+			}
 			// An undecided condition or a deny period from a matched rule
 			// excludes only this candidate, as an unmatched filter does.
 			pair := &PlannedPair{Provider: selection.provider, Credential: index}
-			listed := func(config *policy.Config) bool {
-				if policyAllowsSelection(config, selection) {
+			listed := func(value RequestPolicy) bool {
+				if policyAllowsSelection(value.Config, selection) {
 					return true
 				}
-				origin := listsOrigin(config, *selection.deployment)
-				routedOut = appendRoutingOrigin(routedOut, config, origin)
+				origin := listsOrigin(value.Config, *selection.deployment)
+				routed(value, origin)
 				if trace != nil {
 					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedLists, Origin: origin})
 				}
@@ -642,24 +678,25 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			// Rules only narrow a policy's lists, so a candidate that the
 			// lists leave out stays out whatever its rules match, and their
 			// conditions need not run for it.
-			if !listed(original) {
+			if !listed(value) {
 				continue
 			}
+			saved := value
 			value.Config, err = value.Config.Activate(values)
 			if errors.Is(err, policy.ErrUnknownCondition) {
-				keep(selection, policyEvaluationError(err, original, pair))
+				keep(selection, policyEvaluationError(err, saved, pair))
 				if unknown := (*policy.UnknownConditionError)(nil); trace != nil && errors.As(err, &unknown) {
 					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedCondition, Origin: &unknown.Origin, Expression: unknown.Condition})
 				}
 				continue
 			}
 			if err != nil {
-				return nil, policyEvaluationError(err, original, pair)
+				return nil, policyEvaluationError(err, saved, pair)
 			}
-			if !listed(value.Config) {
+			if !listed(value) {
 				continue
 			}
-			failed, known, err := policyFilterFailure(value.Config, values, pair)
+			failed, known, err := policyFilterFailure(value, values, pair)
 			if err != nil {
 				return nil, err
 			}
@@ -668,7 +705,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				if found, ok := value.Config.FilterOrigin(failed); ok {
 					origin = &found
 				}
-				routedOut = appendRoutingOrigin(routedOut, value.Config, origin)
+				routed(value, origin)
 				if trace != nil {
 					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedFilter, Expression: value.Config.Routing.Query.Filters[failed].Source, Unknown: !known, Origin: origin})
 				}
@@ -676,27 +713,32 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			}
 			// A simulation sends no messages, so no pair leaves here without a record.
 			if len(variants.attachments) > 0 {
-				if pair := newAttachmentPair(selection, value.Config); !pair.reads(variants.attachments) {
+				if pair := newAttachmentPair(selection, value); !pair.reads(variants.attachments) {
 					attachmentPairs = append(attachmentPairs, pair)
+					group.again = func(other RequestPolicy) {
+						pair.policy.Versions = other.Versions
+						attachmentPairs = append(attachmentPairs, pair)
+					}
 					continue
 				}
 			}
 			// Nor does it send provider state, whose held content no input check reads, or an inline
 			// skill's archive, which none reads either.
 			if check := value.Config.InputCheck(); check != "" {
+				by := value.refusedBy(value.Config.InputCheckOrigin())
 				if held := variants.providerState.Reads; held != "" {
-					keep(selection, heldInputCheckRefusal(held, check))
+					keep(selection, refusalBy(heldInputCheckRefusal(held, check), by))
 					continue
 				}
 				if archive := variants.facts.archive; archive != "" {
-					keep(selection, attachmentRefusal(archive, " is an inline skill, whose archive "+check+" cannot check"))
+					keep(selection, refusalBy(attachmentRefusal(archive, " is an inline skill, whose archive "+check+" cannot check"), by))
 					continue
 				}
 			}
 			// A deny period removes only a pair that could otherwise serve the request, so a client
 			// that waits for it to end is not refused for another reason afterwards.
-			if value.Config.DeniedAt(input.now) {
-				keep(selection, ErrScheduleDenied)
+			if refusal, refused := value.ScheduleRefusal(input.now); refused {
+				keep(selection, refusal)
 				if trace != nil {
 					origin, _ := value.Config.DenyOrigin(input.now)
 					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedSchedule, Origin: &origin})
@@ -706,13 +748,13 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			// A simulation runs from a dashboard and not from the client that sends the request,
 			// so access lists admit it.
 			if trace == nil {
-				if refusal, refused := AccessRefusal(value.Config, input.Arrival); refused {
+				if refusal, refused := value.AccessRefusal(input.Arrival); refused {
 					keep(selection, refusal)
 					continue
 				}
 			}
 			candidate := facts.request
-			candidate.CredentialIndex, candidate.policy = index, value.Config
+			candidate.CredentialIndex, candidate.policy = index, value
 			// A simulation shows how a request routes, which report-only rules never change.
 			if value.Config != nil && len(value.Config.ReportOnlyRules) > 0 && trace == nil {
 				if reportBudget == nil {
@@ -720,8 +762,8 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 				}
 				candidate.reportOnlyRefusals, candidate.reportOnlyFailures = reportOnlyRefusals(value.Config.ReportOnlyRules, values, reportBudget, selection, input)
 			}
-			groups[group] = &candidate
-			if skips(selection, index, value.Config) {
+			group.candidate = &candidate
+			if skips(selection, index, value) {
 				pending[&candidate] = values
 				continue
 			}
@@ -738,7 +780,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		if origin, ok := failing[0].Policy.MissingEncryptionKeysOrigin(); ok && trace != nil {
 			return nil, &MissingKeysError{error: err, Pair: failing[0], Origin: origin}
 		}
-		return nil, err
+		return nil, refusalBy(err, failedBy)
 	}
 	// Sending the keys would let a skipped pair serve, so the request names
 	// them when nothing else remains.
@@ -794,6 +836,9 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		return nil, ErrByokTargetUnavailable
 	}
 	if len(candidates.filtered) == 0 && len(routedOut) > 0 {
+		for _, by := range variants.routedOut() {
+			routedOut = appendRefusal(routedOut, by)
+		}
 		return nil, routingRefusal(routedOut)
 	}
 	ordered, ties, err := candidates.finish(preference)
@@ -802,8 +847,8 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	}
 	// The fallback count and order cannot differ between candidates, so any one carries them.
 	input.OrderSeed = nil // The order is drawn, and the seed reads the client's body.
-	plan := &requestPlan{input: input, variants: variants, slots: 1 + policy.DefaultFallbacks, reports: reportOnlyRefused(candidates.filtered)}
-	if config := candidates.filtered[0].policy; config != nil {
+	plan := &requestPlan{input: input, variants: variants, slots: 1 + policy.DefaultFallbacks, reports: reportOnlyRefused(candidates.filtered, credentials)}
+	if config := candidates.filtered[0].policy.Config; config != nil {
 		plan.slots, plan.order = 1+config.Routing.Fallbacks, config.Routing.FallbackOrder
 	}
 	// The pairs come in routing order: the sort orders the deployments, and a deployment's
@@ -878,7 +923,7 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		var pairs []PlannedPair
 		for _, choice := range choices {
 			if reached[choice] {
-				pairs = append(pairs, PlannedPair{Provider: choice.candidate.Provider, Credential: choice.index, Policy: choice.candidate.policy})
+				pairs = append(pairs, PlannedPair{Provider: choice.candidate.Provider, Credential: choice.index, Policy: choice.candidate.policy.Config})
 			}
 		}
 		if err := input.CheckRoots(pairs, true); err != nil {
@@ -937,7 +982,7 @@ func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest,
 			}
 		}
 		value, _ := p.variants.policyFor(candidate.Provider, choice.index)
-		value.Config = candidate.policy
+		value.Config = candidate.policy.Config
 		selection := routingSelection{provider: candidate.Provider, deployment: &candidate.Deployment, credential: choice.index}
 		p.variants.selections = []routingSelection{selection}
 		resolved, err := p.resolve(selection, value)
@@ -1019,9 +1064,14 @@ func (v *requestVariants) applyRequest(value RequestPolicy) (RequestPolicy, erro
 		value.Config = applied.value.Config
 		return value, applied.err
 	}
-	var err error
-	value.Config, err = policy.ApplyRequest(value.Config, v.requestPolicy)
-	err = requestPolicyError(err)
+	applied, err := policy.ApplyRequest(original, v.requestPolicy)
+	switch {
+	case errors.Is(err, policy.ErrRequestPolicyDenied):
+		err = refusalBy(requestPolicyError(err), value.refusedBy(original.RequestOrigin(v.requestPolicy)))
+	default:
+		err = requestPolicyError(err)
+	}
+	value.Config = applied
 	if v.applied == nil {
 		v.applied = make(map[*policy.Config]requestPolicyResult)
 	}
@@ -1108,18 +1158,18 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	}
 	compiled := value.RedactionPolicy
 	extraction := value.Config.TextExtraction()
+	// opened are the policies with the plugins that the request's keys open.
+	opened := value
 	if value.LoadActivePlugins != nil {
-		var err error
-		var active *policy.ActivePlugins
-		active, err = value.LoadActivePlugins(value.Config)
-		if err == nil {
-			compiled = active.Redaction
-			extraction = active.TextExtraction
-			exports, screenings = active.Export, active.Screening
+		active, err := value.LoadActivePlugins(value.Config)
+		if sections := (*policy.SectionsError)(nil); errors.As(err, &sections) && sections.Scope != "" {
+			err = refusalBy(err, value.refusedBy(sections.Origin, true))
 		}
 		if err != nil {
 			return nil, err
 		}
+		compiled, opened.Config = active.Redaction, active.Config
+		exports, screenings = active.Export, active.Screening
 	} else if value.Config.Activated() {
 		var err error
 		compiled, err = policy.CompileRedaction(value.Config)
@@ -1196,9 +1246,9 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		return nil, err
 	}
 	v.updates.hold(stay, &beside)
-	if types := value.Config.MediaTypes(); types != nil {
+	if value.Config.MediaTypes() != nil {
 		options.Check = func(path, url string, mediaType inputfiles.MediaType) error {
-			return mediaTypeRefusal(types, path, checkedMediaType(selection.provider, *selection.deployment, url, mediaType), nil)
+			return value.mediaTypeRefusal(path, checkedMediaType(selection.provider, *selection.deployment, url, mediaType), nil)
 		}
 	}
 	files, err := inputfiles.Process(fields, v.route == RouteResponses, options)
@@ -1218,7 +1268,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		return nil, errors.Join(err, public)
 	}
 	if files.Opaque != "" && check != "" {
-		refusal := PublicError(inputCheckRefusal(files.Opaque, check))
+		refusal := PublicError(value.inputCheckRefusal(files.Opaque, check))
 		if i := slices.IndexFunc(v.files, func(file Attachment) bool { return file.Path == files.Opaque }); i >= 0 {
 			refusal.Message += textExtractionHint(v.files[i].extractable, extraction)
 		}
@@ -1227,25 +1277,31 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	// Log probabilities repeat the reply token by token, so they would give back what a
 	// redaction of the response replaces.
 	if compiled.ChangesResponse() && requestsLogProbs(fields) {
-		return nil, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "logprobs", Message: "Log probabilities are unavailable while a policy redacts responses"}
+		return nil, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "logprobs", Message: "Log probabilities are unavailable while a policy redacts responses",
+			RefusedBy: opened.refusedBy(opened.Config.RedactionOrigin(redaction.PartsOf(redaction.PartResponse)))}
 	}
+	refusers := opened.refusers()
 	if asciiOnly {
-		if err := redaction.ValidateASCII(fields, surface); err != nil {
-			return nil, piiRedactionError(err)
+		switch err := redaction.ValidateASCII(fields, surface); {
+		case errors.Is(err, redaction.ErrNonASCII):
+			return nil, APIError{Code: "input_ascii_required", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Policy requires ASCII input text",
+				RefusedBy: value.refusedBy(value.Config.ASCIIOrigin())}
+		case err != nil:
+			return nil, piiRedactionError(err, refusers)
 		}
 	}
 	if err := v.step(); err != nil {
 		return nil, err
 	}
 	if err := redactor.RedactRequestFields(fields, surface, reserveExpansion); err != nil {
-		return nil, piiRedactionError(err)
+		return nil, piiRedactionError(err, refusers)
 	}
 	if err := redactor.RedactIdentifiers(fields); err != nil {
-		return nil, piiRedactionError(err)
+		return nil, piiRedactionError(err, refusers)
 	}
 	metadata, relabeled, err := v.storedMetadata(redactor, *selection.deployment, fields["metadata"])
 	if err != nil {
-		return nil, piiRedactionError(err)
+		return nil, piiRedactionError(err, refusers)
 	}
 	if err := v.step(); err != nil {
 		return nil, err
@@ -1256,7 +1312,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 			return nil, err
 		}
 	}
-	variant := &requestBodyVariant{exports: exports, screenings: screenings, fields: fields, summary: redactor.Summary(), textBytes: redactor.InputTextBytes(), stay: stay}
+	variant := &requestBodyVariant{exports: exports, screenings: screenings, refusers: refusers, fields: fields, summary: redactor.Summary(), textBytes: redactor.InputTextBytes(), stay: stay}
 	variant.restored = restored
 	if compiled.ReadsResponse() {
 		variant.redaction = compiled

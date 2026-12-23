@@ -238,26 +238,42 @@ const (
 // arrival, or 0 when they all admit it. For a network or a country it also
 // returns why.
 func (c *Config) Refuses(arrival Arrival) (Permission, Refusal) {
-	if c == nil || c.Access == nil {
+	if c == nil {
 		return 0, Admitted
 	}
-	a := c.Access
-	if a.Networks != nil {
+	return c.Access.refuses(arrival, accessUnits)
+}
+
+// AccessOrigin locates the first policy whose list, which Refuses returned, refuses the arrival.
+func (c *Config) AccessOrigin(arrival Arrival, list Permission) (Origin, bool) {
+	return c.first(list, func(source *Source, units Permission) bool {
+		refusing, _ := source.Config.Access.refuses(arrival, units)
+		return refusing != 0
+	})
+}
+
+// refuses returns the first of lists that refuses the arrival, as Refuses does.
+func (a *Access) refuses(arrival Arrival, lists Permission) (Permission, Refusal) {
+	if a == nil {
+		return 0, Admitted
+	}
+	if lists&permissionNetworks != 0 && a.Networks != nil {
 		if refusal := a.Networks.refusal(arrival.Client); refusal != Admitted {
 			return permissionNetworks, refusal
 		}
 	}
 	switch {
-	case !a.Countries.admits(arrival.Client.Country):
+	case lists&permissionCountries != 0 && !a.Countries.admits(arrival.Client.Country):
 		return permissionCountries, RefusedCountry
-	case !a.Transports.admits(arrival.Transport):
+	case lists&permissionTransports != 0 && !a.Transports.admits(arrival.Transport):
 		return permissionTransports, Admitted
-	case !a.KeyExchanges.admits(arrival.KeyExchange):
+	case lists&permissionKeyExchanges != 0 && !a.KeyExchanges.admits(arrival.KeyExchange):
 		return permissionKeyExchanges, Admitted
-	case !a.Authentication.admits(arrival.Authentication):
+	case lists&permissionAuthentication != 0 && !a.Authentication.admits(arrival.Authentication):
 		return permissionAuthentication, Admitted
 	// Only a workload identity has an issuer.
-	case arrival.Authentication == AuthenticationWorkload && !a.WorkloadIssuers.admits(arrival.WorkloadIssuer):
+	case lists&permissionWorkloadIssuers != 0 && arrival.Authentication == AuthenticationWorkload &&
+		!a.WorkloadIssuers.admits(arrival.WorkloadIssuer):
 		return permissionWorkloadIssuers, Admitted
 	}
 	return 0, Admitted

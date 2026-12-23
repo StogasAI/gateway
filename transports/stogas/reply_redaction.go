@@ -659,14 +659,14 @@ func (r *ReplyRedaction) record() {
 
 // ReplyRedactionError is the failure of a request whose reply its redaction could not change
 // or refused. The provider served the request, so its usage is billed.
-func ReplyRedactionError(err error) *schemas.BifrostError {
+func ReplyRedactionError(resolution *catalog.ResolvedRequest, err error) *schemas.BifrostError {
 	var refused *redaction.RefusedError
 	switch {
 	case errors.As(err, &refused):
-		return outcome.Raise(&outcome.Error{Outcome: outcome.Unknown, Answer: outcome.Answer{
+		return outcome.Raise(outcome.Error{Outcome: outcome.Unknown, Answer: outcome.Answer{
 			Status: http.StatusBadRequest, Type: catalog.ErrorTypeInvalidRequest, Code: "redaction_refused",
 			Message: "Policy refuses a response that matches " + refused.Placeholder(),
-		}})
+		}}.Because(resolution.RefusedBy(refused.Settings...)))
 	case errors.Is(err, ErrProviderResponseTooLarge):
 		return UpstreamProtocolError(err)
 	case errors.Is(err, redaction.ErrWorkLimit), errors.Is(err, redaction.ErrNestingLimit):
