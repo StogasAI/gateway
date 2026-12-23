@@ -44,14 +44,14 @@ func (s *Service) NodeID() string { return s.nodeID }
 // LogRowLeaf hashes one request log row for its signed batch.
 func (s *Service) LogRowLeaf(row []byte) ([64]byte, error) { return verifier.LogRowLeaf(row) }
 
-// SignLogBatch signs one batch of this boot's request log rows. It fails once the
-// runtime has closed and erased the key.
-func (s *Service) SignLogBatch(sequence uint32, openedAt, sealedAt time.Time, leaves [][64]byte) ([]byte, error) {
+// SignLogBatch signs one batch of this boot's request log rows, with the hash-based signature
+// as well when it is lasting. It fails once the runtime has closed and erased the key.
+func (s *Service) SignLogBatch(sequence uint32, openedAt, sealedAt time.Time, leaves [][64]byte, lasting bool) ([]byte, error) {
 	keys := s.keys
 	if keys == nil {
 		return nil, errors.New("the boot's signing key is closed")
 	}
-	return keys.SignLogBatch(s.boot, s.nodeID, sequence, openedAt, sealedAt, leaves)
+	return keys.SignLogBatch(s.boot, s.nodeID, sequence, openedAt, sealedAt, leaves, lasting)
 }
 
 func (s *Service) Build(ctx context.Context, input Input) (*Output, error) {

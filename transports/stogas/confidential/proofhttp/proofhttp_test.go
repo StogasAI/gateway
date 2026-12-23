@@ -14,6 +14,7 @@ import (
 	"time"
 
 	verifier "github.com/StogasAI/stogas/go"
+	"github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/billing/batchtest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
@@ -25,7 +26,7 @@ import (
 const testCatalogDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 // receiptService signs under fresh keys committed by a synthetic boot document.
-func receiptService(t *testing.T) (*Service, [32]byte, []byte) {
+func receiptService(t *testing.T) (*Service, [32]byte, reference.PublicKey) {
 	t.Helper()
 	keys, err := verifier.GenerateNodeKeys(nil)
 	if err != nil {
@@ -44,21 +45,17 @@ func receiptService(t *testing.T) (*Service, [32]byte, []byte) {
 	}
 	var boot struct {
 		ReportData struct {
-			SigningPublicKey string `json:"signing_public_key"`
+			SigningPublicKey reference.PublicKey `json:"signing_public_key"`
 		} `json:"report_data"`
 	}
 	if err := json.Unmarshal(document, &boot); err != nil {
-		t.Fatal(err)
-	}
-	public, err := base64.RawURLEncoding.DecodeString(boot.ReportData.SigningPublicKey)
-	if err != nil {
 		t.Fatal(err)
 	}
 	service, err := New(sha256.Sum256(document), "amber-anchor-00", keys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return service, sha256.Sum256(document), public
+	return service, sha256.Sum256(document), boot.ReportData.SigningPublicKey
 }
 
 func requestDigest(t *testing.T, body []byte) *[64]byte {
@@ -93,7 +90,7 @@ func TestReceiptSignsContentAndFinalMetadata(t *testing.T) {
 	input.Metadata.Usage.BilledCostUSD = "21"
 	input.Metadata.Performance.TotalMS++
 	other, err := service.Build(context.Background(), input)
-	if err != nil || other.Object.Receipt == decoded.Receipt || *other.Object.Salts == *decoded.Salts {
+	if err != nil || bytes.Equal(other.Object.Receipt.Signature, decoded.Receipt.Signature) || *other.Object.Salts == *decoded.Salts {
 		t.Fatal("a new receipt reused a signature or salts", err)
 	}
 }
@@ -326,20 +323,23 @@ func TestLogBatchesSignUnderTheBootKeyUntilClosed(t *testing.T) {
 		raw = append(raw, leaf[:]...)
 	}
 	opened := time.UnixMilli(1_790_000_000_123)
-	signed, err := service.SignLogBatch(7, opened, opened.Add(time.Minute), leaves)
-	if err != nil {
-		t.Fatal(err)
-	}
-	line := append(bytes.TrimSuffix(signed, []byte("}")), `,"leaves":"`+base64.RawURLEncoding.EncodeToString(raw)+`"}`...)
-	batch, err := batchtest.Verify(public, boot, line, rows...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if batch.Sequence != 7 || batch.NodeID != "amber-anchor-00" || batch.OpenedAt != "2026-09-21T14:13:20.123Z" || batch.SealedAt != "2026-09-21T14:14:20.123Z" {
-		t.Fatalf("the batch is %+v", batch)
+	for _, lasting := range []bool{false, true} {
+		signed, err := service.SignLogBatch(7, opened, opened.Add(time.Minute), leaves, lasting)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line := append(bytes.TrimSuffix(signed, []byte("}")), `,"leaves":"`+base64.RawURLEncoding.EncodeToString(raw)+`"}`...)
+		batch, err := batchtest.Verify(public, boot, line, rows...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if batch.Lasting != lasting || batch.Sequence != 7 || batch.NodeID != "amber-anchor-00" ||
+			batch.OpenedAt != "2026-09-21T14:13:20.123Z" || batch.SealedAt != "2026-09-21T14:14:20.123Z" {
+			t.Fatalf("the batch is %+v", batch)
+		}
 	}
 	service.Close()
-	if _, err := service.SignLogBatch(8, opened, opened, leaves); err == nil {
+	if _, err := service.SignLogBatch(8, opened, opened, leaves, false); err == nil {
 		t.Fatal("the service signed after closing")
 	}
 }

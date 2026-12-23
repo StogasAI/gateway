@@ -105,7 +105,7 @@ type Input struct {
 	Salts *[2][32]byte
 }
 
-// Receipt is the gateway's signature over salted commitments to the request and the
+// Receipt holds the gateway's signatures over salted commitments to the request and the
 // response, and over the canonical metadata bag. BootSHA256 resolves the hardware-bound
 // signer.
 type Receipt struct {
@@ -113,7 +113,8 @@ type Receipt struct {
 	BootSHA256         string `json:"boot_sha256"`
 	RequestCommitment  string `json:"request_commitment"`
 	ResponseCommitment string `json:"response_commitment"`
-	Signature          string `json:"signature"`
+	// Signature holds one signature by each of the boot's fast algorithms.
+	Signature json.RawMessage `json:"signature"`
 }
 
 // Salts are what each commitment hides its content under. Only the caller receives them:

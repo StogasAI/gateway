@@ -26,8 +26,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
 )
 
-// fixtureNode rebuilds the synthetic boot vector from its public seeds: 32 bytes
-// of 42 for each signing component and bytes 0 through 31 for provisioning.
+// fixtureNode rebuilds the synthetic boot vector from its public seeds: bytes of
+// 42 for the signing keys and bytes 0 through 31 for provisioning.
 func fixtureNode(path string) (*verifier.NodeKeys, []byte, string, error) {
 	encoded, err := os.ReadFile(path)
 	if err != nil {
@@ -58,7 +58,7 @@ func fixtureNode(path string) (*verifier.NodeKeys, []byte, string, error) {
 	if err != nil || len(report) != 0x4a0 {
 		return nil, nil, "", fmt.Errorf("invalid boot fixture report")
 	}
-	seeds := bytes.Repeat([]byte{42}, 80)
+	seeds := bytes.Repeat([]byte{42}, ref.SecretBytes)
 	for i := range 32 {
 		seeds = append(seeds, byte(i))
 	}

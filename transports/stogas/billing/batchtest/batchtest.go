@@ -28,8 +28,11 @@ type Batch struct {
 	SealedAt   string `json:"sealed_at"`
 	LeafCount  uint32 `json:"leaf_count"`
 	Root       string `json:"root"`
-	Signature  string `json:"signature"`
-	Leaves     string `json:"leaves"`
+	// Signature holds one signature by each of the boot's algorithms. Only the last one of a
+	// batch has the hash-based part, which Lasting reports.
+	Signature json.RawMessage `json:"signature"`
+	Leaves    string          `json:"leaves"`
+	Lasting   bool            `json:"-"`
 }
 
 // Leaf is a row's leaf: SHA-512 of a zero byte, the row domain and the row's RFC 8785 form.
@@ -54,9 +57,9 @@ func Root(leaves [][64]byte) [64]byte {
 	return sha512.Sum512(bytes.Join([][]byte{{1}, left[:], right[:]}, nil))
 }
 
-// Verify checks a stored batch line under the boot's composite public key, and that each row,
-// as JSON, names this batch and hashes to the leaf at the index that it names.
-func Verify(public []byte, boot [32]byte, line []byte, rows ...[]byte) (Batch, error) {
+// Verify checks a stored batch line under the boot's public keys, and that each row, as JSON,
+// names this batch and hashes to the leaf at the index that it names.
+func Verify(public reference.PublicKey, boot [32]byte, line []byte, rows ...[]byte) (Batch, error) {
 	var batch Batch
 	decoder := json.NewDecoder(bytes.NewReader(line))
 	decoder.DisallowUnknownFields()
@@ -74,7 +77,8 @@ func Verify(public []byte, boot [32]byte, line []byte, rows ...[]byte) (Batch, e
 	root := Root(leaves)
 	opened, openedErr := time.Parse(time.RFC3339Nano, batch.OpenedAt)
 	sealed, sealedErr := time.Parse(time.RFC3339Nano, batch.SealedAt)
-	signature, signatureErr := base64.RawURLEncoding.DecodeString(batch.Signature)
+	var signature reference.Signature
+	signatureErr := json.Unmarshal(batch.Signature, &signature)
 	switch {
 	case batch.Schema != "stogas.log-batch.v1" || batch.BootSHA256 != hex.EncodeToString(boot[:]):
 		return batch, errors.New("the batch names another schema or boot")
@@ -92,9 +96,10 @@ func Verify(public []byte, boot [32]byte, line []byte, rows ...[]byte) (Batch, e
 	message = binary.BigEndian.AppendUint64(message, uint64(sealed.UnixMilli()))
 	message = binary.BigEndian.AppendUint32(message, batch.LeafCount)
 	message = append(message, root[:]...)
-	if err := reference.VerifySignature(public, message, signature); err != nil {
+	if err := public.Verify(message, signature); err != nil {
 		return batch, fmt.Errorf("the batch signature fails: %w", err)
 	}
+	batch.Lasting = signature.SLHDSA != nil
 	for _, row := range rows {
 		var place struct {
 			NodeID   string `json:"node_id"`

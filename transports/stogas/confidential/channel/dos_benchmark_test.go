@@ -44,7 +44,7 @@ func dosCPUSeconds() float64 {
 // An attacker needs no ratchet root or account credential to construct this
 // valid-shaped header and invalid tag. The same bytes can be submitted again.
 func dosForgedStart(exchange ref.Exchange, number uint64) []byte {
-	return ref.SealRecord(make([]byte, 32), make([]byte, 32), number, 1, 0, make([]byte, exchange.HeaderBytes()), byte(Metadata), []byte{0})
+	return ref.NewRecordWriter(make([]byte, 32), make([]byte, 32), number, 1, make([]byte, exchange.HeaderBytes())).Seal(byte(Metadata), []byte{0})
 }
 
 type dosWire struct {

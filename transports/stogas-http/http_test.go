@@ -4,9 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/mldsa"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -24,6 +21,7 @@ import (
 	"net/http/httptest"
 
 	verifier "github.com/StogasAI/stogas/go"
+	"github.com/StogasAI/stogas/go/reference"
 	"github.com/google/uuid"
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -848,7 +846,7 @@ func TestWriteSSEStreamRetainsProofFailureAtCompletion(t *testing.T) {
 	}
 }
 
-func testProofService(t *testing.T) (*proofhttp.Service, []byte, [32]byte) {
+func testProofService(t *testing.T) (*proofhttp.Service, reference.PublicKey, [32]byte) {
 	t.Helper()
 	keys, document, nodeID, err := fixtureNode("testdata/node-boot-v1.json")
 	if err != nil {
@@ -860,21 +858,8 @@ func testProofService(t *testing.T) (*proofhttp.Service, []byte, [32]byte) {
 		t.Fatal(err)
 	}
 	t.Cleanup(service.Close)
-	// Go derives the same composite key independently from the public fixture seeds.
-	seed := bytes.Repeat([]byte{42}, 32)
-	key, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), seed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	curve, err := ecdsa.ParseRawPrivateKey(elliptic.P384(), bytes.Repeat([]byte{42}, 48))
-	if err != nil {
-		t.Fatal(err)
-	}
-	point, err := curve.PublicKey.Bytes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return service, append(key.PublicKey().Bytes(), point...), sha256.Sum256(document)
+	// Go derives the same keys independently from the public fixture seeds.
+	return service, reference.NewSigner(bytes.Repeat([]byte{42}, reference.SecretBytes)).Public, sha256.Sum256(document)
 }
 
 func TestRequireInferenceEnvelopeChecksAPIKeyBeforeBodyValidation(t *testing.T) {

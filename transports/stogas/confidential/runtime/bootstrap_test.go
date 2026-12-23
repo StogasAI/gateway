@@ -270,7 +270,7 @@ func bootFixtureKeys(t *testing.T, fixture bootEvidenceFixture) (*identity.Mater
 	if err != nil {
 		t.Fatal(err)
 	}
-	seeds := bytes.Repeat([]byte{42}, 80)
+	seeds := bytes.Repeat([]byte{42}, ref.SecretBytes)
 	for i := range 32 {
 		seeds = append(seeds, byte(i))
 	}

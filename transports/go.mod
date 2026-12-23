@@ -8,8 +8,8 @@ require (
 	cel.dev/cel-go v0.33.5
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.24.1
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
-	github.com/StogasAI/stogas/go v0.0.0-20261222232912-34c29d544f18
-	github.com/StogasAI/stogas/go/reference v0.0.0-20261222232912-34c29d544f18
+	github.com/StogasAI/stogas/go v0.0.0-20261223181652-aca879960304
+	github.com/StogasAI/stogas/go/reference v0.0.0-20261223181652-aca879960304
 	github.com/andybalholm/brotli v1.3.0
 	github.com/aws/aws-sdk-go-v2 v1.51.1
 	github.com/aws/smithy-go v1.32.0
@@ -66,6 +66,7 @@ require (
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic/loader v0.5.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/cloudwego/base64x v0.1.6 // indirect
 	github.com/fasthttp/websocket v1.5.12 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect

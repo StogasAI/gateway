@@ -135,7 +135,7 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 		return nil, fmt.Errorf("%w: %w", ErrGatewayRuntimeInitialization, err)
 	}
 	if secure != nil {
-		// The boot's key signs every request log row in minute batches.
+		// The boot's keys sign every batch of request log rows.
 		runtime.Billing().SetLogSigner(secure.Proofs)
 	}
 	share := newCPUShare()

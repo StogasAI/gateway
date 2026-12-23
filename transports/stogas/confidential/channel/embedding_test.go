@@ -5,7 +5,6 @@ package channel
 import (
 	"bytes"
 	"crypto/sha512"
-	"encoding/binary"
 	"errors"
 	"sync"
 	"testing"
@@ -13,11 +12,12 @@ import (
 
 	verifier "github.com/StogasAI/stogas/go"
 	ref "github.com/StogasAI/stogas/go/reference"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 )
 
 // establishChannel runs the production setup entry point against an independent
 // Go HPKE client. Sessions never start from caller-supplied keys.
-func establishChannel(t *testing.T, environment byte) (*verifier.ChannelSession, *ref.Session) {
+func establishChannel(t *testing.T, environment byte) (*verifier.ChannelSession, *channeltest.Client) {
 	t.Helper()
 	client, err := ref.NewSetup(ref.MLKEM1024P384, environment, bytes.Repeat([]byte{7}, 32))
 	if err != nil {
@@ -36,7 +36,7 @@ func establishChannel(t *testing.T, environment byte) (*verifier.ChannelSession,
 	if setup.ID != prepared.ID || setup.Transcript != prepared.Transcript || setup.IdleSeconds != 600 {
 		t.Fatal("quote transcript omitted or changed a setup field")
 	}
-	return prepared.Session, setup
+	return prepared.Session, channeltest.NewClient(setup)
 }
 
 func TestEmbeddedSetupInteroperatesWithIndependentHPKEAndRatchet(t *testing.T) {
@@ -50,9 +50,8 @@ func TestEmbeddedSetupUsesCompiledStagingEnvironment(t *testing.T) {
 
 func testPreparedSetup(t *testing.T, environment byte) {
 	t.Helper()
-	session, setup := establishChannel(t, environment)
-	message := setup.Client().Request()
-	encoded := ref.SealRecord(message.Secret, setup.ID[:], 0, 1, 0, message.Header, 1, []byte("credentials"))
+	session, client := establishChannel(t, environment)
+	encoded := client.Start(0)
 	reader, writer, metadata, err := session.AcceptStart(0, encoded)
 	if err != nil || string(metadata) != "credentials" {
 		t.Fatalf("setup did not establish matching ratchet state: %v", err)
@@ -70,21 +69,14 @@ type channelRecord struct {
 	content []byte
 }
 
-func sealRequest(message ref.Message, id [32]byte, records []channelRecord) [][]byte {
-	encoded := make([][]byte, len(records))
-	for i, record := range records {
-		encoded[i] = ref.SealRecord(message.Secret, id[:], message.Number, 1, uint64(i), message.Header, record.kind, record.content)
-	}
-	return encoded
-}
-
 func TestChannelConcurrentOwnersAndCloseUseTheRustCore(t *testing.T) {
-	session, setup := establishChannel(t, 1)
-	client := setup.Client()
-	message := client.Request()
+	session, client := establishChannel(t, 1)
 	request := []channelRecord{{1, []byte("credentials")}, {2, []byte("request body")}, {3, nil}}
 	response := []channelRecord{{4, nil}, {1, []byte("status=200")}, {2, []byte("response body")}, {3, nil}}
-	encoded := sealRequest(message, setup.ID, request)
+	encoded, upload := make([][]byte, len(request)), client.Request(0)
+	for i, record := range request {
+		encoded[i] = upload.Seal(record.kind, record.content)
+	}
 	forged := bytes.Clone(encoded[0])
 	forged[len(forged)-1] ^= 1
 	if _, _, _, err := session.AcceptStart(0, forged); !errors.Is(err, verifier.ErrChannelAuthentication) {
@@ -121,26 +113,15 @@ func TestChannelConcurrentOwnersAndCloseUseTheRustCore(t *testing.T) {
 	go func() {
 		defer wait.Done()
 		// Independent Go decryption of fresh Rust response keys and headers.
-		var keys *ref.RecordKeys
-		for i, record := range response {
+		reply := client.Reply(0)
+		for _, record := range response {
 			actual, err := writer.Seal(record.kind, record.content)
 			if err != nil {
 				t.Error("seal", err)
 				return
 			}
-			prefix := 4
-			if i == 0 {
-				prefix = 6 + int(binary.BigEndian.Uint16(actual[4:6]))
-				secret, err := client.Reply(0, actual[6:prefix])
-				if err != nil {
-					t.Error("independent reply key", err)
-					return
-				}
-				keys = ref.NewRecordKeys(secret, setup.ID[:], 0, 2)
-			}
-			aead, recordNonce := keys.Next()
-			plain, err := aead.Open(nil, recordNonce[:], actual[prefix:], actual[:prefix])
-			if err != nil || !bytes.Equal(plain, append([]byte{record.kind}, record.content...)) {
+			kind, content, err := reply.Open(actual)
+			if err != nil || kind != record.kind || !bytes.Equal(content, record.content) {
 				t.Error("independent response decryption", err)
 			}
 		}
@@ -166,14 +147,13 @@ func TestChannelConcurrentOwnersAndCloseUseTheRustCore(t *testing.T) {
 }
 
 func TestChannelMalformedInputsDoNotExposePlaintextOrReuseFailedWriters(t *testing.T) {
-	session, setup := establishChannel(t, 1)
-	message := setup.Client().Request()
+	session, client := establishChannel(t, 1)
 	for _, input := range [][]byte{nil, {}, {0, 0, 0, 0}, make([]byte, 65537)} {
 		if reader, writer, plain, err := session.AcceptStart(0, input); err == nil || reader != nil || writer != nil || plain != nil {
 			t.Fatal("invalid start", err)
 		}
 	}
-	reader, writer, _, err := session.AcceptStart(0, sealRequest(message, setup.ID, []channelRecord{{1, []byte("credentials")}})[0])
+	reader, writer, _, err := session.AcceptStart(0, client.Start(0))
 	if err != nil {
 		t.Fatal(err)
 	}

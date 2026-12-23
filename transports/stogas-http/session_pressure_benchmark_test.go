@@ -63,7 +63,7 @@ func TestSessionPressureProbe(t *testing.T) {
 		return &http.Client{Transport: transport, Timeout: serverReadTimeout}
 	}
 	hello := sessionTestHello(t)
-	do := func(client *http.Client, wire []byte, reply *channeltest.Records, pressure bool) (int, error) {
+	do := func(client *http.Client, wire []byte, reply *channeltest.Reply, pressure bool) (int, error) {
 		var input io.Reader = bytes.NewReader(wire)
 		ctx := context.Background()
 		if pressure && config.ChunkBytes > 0 {
@@ -106,7 +106,7 @@ func TestSessionPressureProbe(t *testing.T) {
 	}
 	victim := clientFor(0)
 	attackers := make([]*http.Client, config.Workers)
-	inputs, replies := make([][]byte, config.Workers), make([]*channeltest.Records, config.Workers)
+	inputs, replies := make([][]byte, config.Workers), make([]*channeltest.Reply, config.Workers)
 	for i := range attackers {
 		attackers[i] = clientFor(i + 1)
 		inputs[i] = hello

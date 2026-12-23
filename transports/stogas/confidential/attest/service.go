@@ -30,8 +30,8 @@ type QuoteReservation func() (release func(), ok bool)
 // this result; callers cannot alter another connection's evidence through shared slices.
 type ChannelQuote struct {
 	Report []byte
-	// BootSignature is the boot key's signature over the report data.
-	BootSignature []byte
+	// BootSignature holds the boot key's signatures over the report data.
+	BootSignature *[verifier.QuoteSignatureBytes]byte
 	Proof         []byte
 	once          sync.Once
 	release       func()
@@ -94,9 +94,9 @@ type QuoteDiagnostics struct {
 }
 
 // BatchSigner signs a batch's report data with the boot key. AMD signs reports with ECDSA
-// alone, so clients also require this signature from the key in the logged boot.
+// alone, so clients also require these signatures from the key in the logged boot.
 type BatchSigner interface {
-	SignQuoteBatch(reportData [64]byte) ([]byte, error)
+	SignQuoteBatch(reportData [64]byte) (*[verifier.QuoteSignatureBytes]byte, error)
 }
 
 func NewBatcher(attester Attester, signer BatchSigner, reserve QuoteReservation) (*Batcher, error) {
@@ -281,7 +281,7 @@ func (b *Batcher) generate(jobs []*quoteJob) {
 			report, err = batchReport(envelope, reportData)
 		}
 	}
-	var signature []byte
+	var signature *[verifier.QuoteSignatureBytes]byte
 	if err == nil {
 		signature, err = b.signer.SignQuoteBatch(reportData)
 	}
@@ -295,7 +295,8 @@ func (b *Batcher) generate(jobs []*quoteJob) {
 			continue
 		}
 		job.owners.Add(1)
-		b.deliver(job, &ChannelQuote{Report: append([]byte(nil), report...), BootSignature: append([]byte(nil), signature...), Proof: proofs[i], release: job.releaseOwner}, nil)
+		own := *signature
+		b.deliver(job, &ChannelQuote{Report: append([]byte(nil), report...), BootSignature: &own, Proof: proofs[i], release: job.releaseOwner}, nil)
 	}
 }
 

@@ -118,16 +118,13 @@ func TestBatchCarriesTheBootKeySignature(t *testing.T) {
 	}
 	var boot struct {
 		ReportData struct {
-			SigningPublicKey string `json:"signing_public_key"`
+			SigningPublicKey ref.PublicKey `json:"signing_public_key"`
 		} `json:"report_data"`
 	}
 	if err := json.Unmarshal(document, &boot); err != nil {
 		t.Fatal(err)
 	}
-	public, err := base64.RawURLEncoding.DecodeString(boot.ReportData.SigningPublicKey)
-	if err != nil {
-		t.Fatal(err)
-	}
+	public := boot.ReportData.SigningPublicKey
 	b, err := NewBatcher(quoteFunc(func(_ context.Context, data [64]byte) ([]byte, error) { return testReport(data), nil }), keys, (&testReservations{limit: 1}).acquire)
 	if err != nil {
 		t.Fatal(err)
@@ -139,11 +136,11 @@ func TestBatchCarriesTheBootKeySignature(t *testing.T) {
 	}
 	defer quote.Close()
 	reportData := [64]byte(quote.Report[0x50:0x90])
-	if err := ref.VerifyBatchSignature(public, reportData, quote.BootSignature); err != nil {
+	if err := ref.VerifyBatchSignature(public, reportData, quote.BootSignature[:]); err != nil {
 		t.Fatal(err)
 	}
 	reportData[0] ^= 1
-	if ref.VerifyBatchSignature(public, reportData, quote.BootSignature) == nil {
+	if ref.VerifyBatchSignature(public, reportData, quote.BootSignature[:]) == nil {
 		t.Fatal("the signature covers other report data")
 	}
 	evidence, err := quote.Evidence(testBoot(), false)
@@ -151,7 +148,7 @@ func TestBatchCarriesTheBootKeySignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	parsed, err := ref.ParseSessionEvidence(evidence)
-	if err != nil || !bytes.Equal(parsed.BootSignature, quote.BootSignature) {
+	if err != nil || !bytes.Equal(parsed.BootSignature, quote.BootSignature[:]) {
 		t.Fatal("session evidence lost the boot signature", err)
 	}
 }

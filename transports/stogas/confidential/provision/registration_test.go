@@ -3,7 +3,6 @@ package provision
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -63,8 +62,8 @@ func TestControlDeliveryRefusesRedirectsAndMalformedCompletions(t *testing.T) {
 const testNode = "amber-anchor-01"
 
 // testBoot returns fresh node keys, the boot document they commit and its
-// signing key, read back from the document as Control would.
-func testBoot(t *testing.T) (*verifier.NodeKeys, []byte, []byte) {
+// signing keys, read back from the document as Control would.
+func testBoot(t *testing.T) (*verifier.NodeKeys, []byte, reference.PublicKey) {
 	t.Helper()
 	keys, err := verifier.GenerateNodeKeys(nil)
 	if err != nil {
@@ -83,17 +82,13 @@ func testBoot(t *testing.T) (*verifier.NodeKeys, []byte, []byte) {
 	}
 	var boot struct {
 		ReportData struct {
-			SigningPublicKey string `json:"signing_public_key"`
+			SigningPublicKey reference.PublicKey `json:"signing_public_key"`
 		} `json:"report_data"`
 	}
 	if err := json.Unmarshal(document, &boot); err != nil {
 		t.Fatal(err)
 	}
-	public, err := base64.RawURLEncoding.DecodeString(boot.ReportData.SigningPublicKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return keys, document, public
+	return keys, document, boot.ReportData.SigningPublicKey
 }
 
 func registrationFixture(t *testing.T) (BootRegistration, string) {
@@ -145,11 +140,11 @@ func TestRegistrationChallengeAndExactBootRetry(t *testing.T) {
 	}
 }
 
-// verifyBootRequest independently checks a request signature with Go's ML-DSA-87 and Ed25519.
-func verifyBootRequest(public []byte, domain, node string, issued int64, encoded string) bool {
-	signature, err := base64.RawURLEncoding.DecodeString(encoded)
+// verifyBootRequest checks a request's signatures apart from the Rust signer.
+func verifyBootRequest(public reference.PublicKey, domain, node string, issued int64, encoded json.RawMessage) bool {
+	var signature reference.Signature
 	message := binary.BigEndian.AppendUint64(append([]byte(domain+node), 0), uint64(issued))
-	return err == nil && reference.VerifySignature(public, message, signature) == nil
+	return json.Unmarshal(encoded, &signature) == nil && public.Verify(message, signature) == nil
 }
 
 func TestCertificateRenewalCompletion(t *testing.T) {
@@ -177,7 +172,7 @@ func TestCertificateRenewalCompletion(t *testing.T) {
 				var request struct {
 					NodeID    string          `json:"node_id"`
 					Issued    int64           `json:"issued_at_ms"`
-					Signature string          `json:"signature"`
+					Signature json.RawMessage `json:"signature"`
 					Boot      json.RawMessage `json:"boot"`
 					Inclusion json.RawMessage `json:"inclusion"`
 					CSR       string          `json:"csr_der"`

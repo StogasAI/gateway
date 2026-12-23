@@ -291,6 +291,28 @@ func (s *Service) submitSettlements(items ...*settlement) {
 		}
 	}
 	f.mu.Unlock()
+	f.signal()
+}
+
+// wakeSettlements lets a batch that was signed for good reach the database when no log follows
+// it.
+func (s *Service) wakeSettlements() {
+	if !s.lastHeadsWait() {
+		return
+	}
+	f := &s.finalizations
+	f.mu.Lock()
+	closed := f.closed
+	if !closed {
+		s.startFinalizationWorkersLocked()
+	}
+	f.mu.Unlock()
+	if !closed {
+		f.signal()
+	}
+}
+
+func (f *finalizationState) signal() {
 	select {
 	case f.wake <- struct{}{}:
 	default:
@@ -323,7 +345,7 @@ func (s *Service) runSettlements() {
 				return
 			}
 			batch := f.take()
-			if len(batch) == 0 {
+			if len(batch) == 0 && !s.lastHeadsWait() {
 				break
 			}
 			started = time.Now()
@@ -494,9 +516,10 @@ func settlementArrays(batch []*settlement) (string, string) {
 
 // callSettlement returns each result by request ID. The database answers every
 // log and only the rejections it refused. The call carries a signed head of
-// each log batch whose leaves the database has no signature over, and the
-// database stores heads and logs together or neither. When more batches wait
-// than one call carries, their heads go first in calls of their own.
+// each log batch whose leaves the database has no signature over, and the last
+// one of each batch that ended, and the database stores heads and logs together
+// or neither. When more batches wait than one call carries, their heads go first
+// in calls of their own.
 func (s *Service) callSettlement(ctx context.Context, logs string, rejections string) (map[string]string, error) {
 	for {
 		heads, more, err := s.signLogHeads()
@@ -508,6 +531,10 @@ func (s *Service) callSettlement(ctx context.Context, logs string, rejections st
 			callLogs, callRejections = "[]", "[]"
 		}
 		results, refusal, err := s.querySettlement(ctx, callLogs, callRejections, heads)
+		if callLogs == "[]" && callRejections == "[]" && contentError(err) {
+			// Only the heads can have caused it, and no other attempt changes them.
+			refusal, err = sqlState(err), nil
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -710,7 +737,7 @@ func (s *Service) DrainFinalizations(ctx context.Context) error {
 		f.mu.Lock()
 		idle := len(f.logs)+len(f.rejections)+f.settling == 0 && f.closing.Load() == 0
 		f.mu.Unlock()
-		if idle && !blocked(rejections) {
+		if idle && !blocked(rejections) && !s.lastHeadsWait() {
 			return nil
 		}
 		select {

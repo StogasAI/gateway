@@ -77,7 +77,7 @@ Guix applies each patch with zero fuzz.
 - The image builder, the patched `igvmmeasure`, the ntpd-rs protocol and daemon libraries, and the verifier run their tests. The image builder's tests include a launch measurement that `igvmmeasure` computed. The PDF reader's tests run the built program, which reads a file only after the kernel accepts its system call filter. The Go compiler builds without the Go project's own test suite, which tests the compiler and the standard library and which the Go project runs for every version that it releases; the gateway's tests run on every commit with the Go project's own build of the same version.
 - The kernel build fails if the final configuration differs from any line in `guix/linux.config`.
 - `igvmmeasure --check-kvm` fails if the IGVM file breaks the rules that QEMU/KVM measurement depends on, and the release fails unless it finds the measurement that `stogas-igvm` printed.
-- The release fails if `snp-launch-policies.json` is not canonical JSON, because verifiers check the embedded policies against the hash of that file.
+- The release fails if `snp-launch-policies.json` is not canonical JSON, because verifiers check the embedded policies against the hash of that file. Verifiers accept exactly the launch values that it sets, and CI fails if one of them lets the host debug or migrate the guest or give it CXL memory.
 - The release fails if a component has no license text, or if the image holds a component under the GPL or LGPL whose source `gpl-source.tar` lacks.
 
 ## Outputs

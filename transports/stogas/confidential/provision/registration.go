@@ -46,7 +46,7 @@ type BootCertificateResponse struct {
 type bootRequest struct {
 	NodeID     string          `json:"node_id"`
 	IssuedAtMS int64           `json:"issued_at_ms"`
-	Signature  string          `json:"signature"`
+	Signature  json.RawMessage `json:"signature"`
 	Boot       json.RawMessage `json:"boot"`
 	Inclusion  json.RawMessage `json:"inclusion"`
 }
@@ -61,7 +61,7 @@ func newBootRequest(nodeID string, boot attest.BootEvidence, keys *verifier.Node
 	if err != nil {
 		return bootRequest{}, errors.New("boot request signing failed")
 	}
-	return bootRequest{nodeID, issued.UnixMilli(), base64.RawURLEncoding.EncodeToString(signature), boot.Document, boot.Inclusion}, nil
+	return bootRequest{nodeID, issued.UnixMilli(), signature, boot.Document, boot.Inclusion}, nil
 }
 
 // CompleteBootRegistration acknowledges locally verified installation. Exact retries

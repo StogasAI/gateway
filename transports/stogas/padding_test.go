@@ -3,6 +3,8 @@ package stogas
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,5 +68,21 @@ func TestProviderBodyPaddingKeepsTheDocument(t *testing.T) {
 	plain := &State{Pair: Pair{Resolution: resolvedWithPolicy(t, `{}`)}}
 	if body := padProviderBody(plain, []byte(`{"model":"m"}`)); string(body) != `{"model":"m"}` || plain.pluginMetrics().Padding != nil {
 		t.Fatalf("an unpadded request sent %q and recorded %+v", body, plain.pluginMetrics().Padding)
+	}
+}
+
+// Over ordinary HTTPS only a client can hide the size of its request, with spaces after the JSON,
+// as the Docs say. The provider gets none of them.
+func TestARequestMayEndInSpaces(t *testing.T) {
+	for path, body := range map[string]string{
+		"/v1/chat/completions": `{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`,
+		"/v1/responses":        `{"model":"openai-gpt-5.6-sol","input":"hello"}`,
+		"/v1/messages":         `{"model":"anthropic-claude-sonnet-4-6","max_tokens":16,"messages":[{"role":"user","content":"hello"}]}`,
+	} {
+		plain, _, _ := providerBody(t, path, body)
+		padded, _, _ := providerBody(t, path, body+strings.Repeat(" ", 4096-len(body)))
+		if len(plain) == 0 || !reflect.DeepEqual(plain, padded) {
+			t.Errorf("%s with spaces reaches the provider as %s, without as %s", path, padded, plain)
+		}
 	}
 }

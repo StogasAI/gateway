@@ -88,10 +88,9 @@ const (
 )
 
 // Request seals the records of a request.
-func (c *Client) Request(number uint64) *Records {
+func (c *Client) Request(number uint64) *ref.RecordWriter {
 	message := c.Message(number)
-	keys := ref.NewRecordKeys(message.Secret, c.ID[:], number, requestDirection)
-	return &Records{client: c, number: number, keys: keys, header: message.Header}
+	return ref.NewRecordWriter(message.Secret, c.ID[:], number, requestDirection, message.Header)
 }
 
 // Start is the first record of a request.
@@ -112,64 +111,48 @@ func (c *Client) Wire(number uint64, metadata, body []byte, recordSize int) []by
 }
 
 // Reply opens the records of the reply to a request. The first one brings its header.
-func (c *Client) Reply(number uint64) *Records {
-	return &Records{client: c, number: number}
+func (c *Client) Reply(number uint64) *Reply {
+	return &Reply{client: c, number: number}
 }
 
-// Records are the records of one request or reply, in their order.
-type Records struct {
+// Reply opens the records of one reply in their order.
+type Reply struct {
 	client   *Client
 	number   uint64
 	keys     *ref.RecordKeys
-	header   []byte
-	started  bool
 	Finished bool
 }
 
-func (r *Records) Seal(kind byte, content []byte) []byte {
-	prefix := make([]byte, 4)
-	if !r.started {
-		prefix = binary.BigEndian.AppendUint16(prefix, uint16(len(r.header)))
-		prefix = append(prefix, r.header...)
-	}
-	binary.BigEndian.PutUint32(prefix, uint32(len(prefix)+1+len(content)+16))
-	aead, nonce := r.keys.Next()
-	r.started = true
-	return aead.Seal(prefix, nonce[:], append([]byte{kind}, content...), prefix)
-}
-
-func (r *Records) Open(encoded []byte) (kind byte, content []byte, err error) {
-	offset := 4
-	if !r.started {
+func (r *Reply) Open(encoded []byte) (kind byte, content []byte, err error) {
+	authenticated := 4
+	if r.keys == nil {
 		if len(encoded) < 6 {
 			return 0, nil, verifier.ErrChannelRecord
 		}
-		offset = 6 + int(binary.BigEndian.Uint16(encoded[4:]))
+		authenticated = 6 + int(binary.BigEndian.Uint16(encoded[4:]))
 	}
-	if len(encoded) < offset+17 {
+	if len(encoded) < authenticated+17 {
 		return 0, nil, verifier.ErrChannelRecord
 	}
-	if !r.started {
+	if r.keys == nil {
 		r.client.mutex.Lock()
-		secret, err := r.client.client.Reply(r.number, encoded[6:offset])
+		secret, err := r.client.client.Reply(r.number, encoded[6:authenticated])
 		r.client.mutex.Unlock()
 		if err != nil {
 			return 0, nil, err
 		}
 		r.keys = ref.NewRecordKeys(secret, r.client.ID[:], r.number, replyDirection)
-		r.started = true
 	}
-	aead, nonce := r.keys.Next()
-	plain, err := aead.Open(nil, nonce[:], encoded[offset:], encoded[:offset])
+	kind, content, err = r.keys.Open(encoded, authenticated)
 	if err != nil {
 		return 0, nil, verifier.ErrChannelAuthentication
 	}
-	r.Finished = plain[0] == finishedRecord
-	return plain[0], plain[1:], nil
+	r.Finished = kind == finishedRecord
+	return kind, content, nil
 }
 
 // Read opens the next record of a stream. It returns io.EOF at the end of the stream.
-func (r *Records) Read(input io.Reader) (kind byte, content []byte, err error) {
+func (r *Reply) Read(input io.Reader) (kind byte, content []byte, err error) {
 	encoded := make([]byte, 4)
 	if _, err := io.ReadFull(input, encoded); err != nil {
 		return 0, nil, err

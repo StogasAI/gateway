@@ -141,17 +141,17 @@ func (f *sessionHTTPFixture) post(t *testing.T, wire []byte, owner bool) *http.R
 }
 
 // request encodes the session's next request, and returns the reader of its response.
-func (f *sessionHTTPFixture) request(metadata, body []byte) ([]byte, *channeltest.Records) {
+func (f *sessionHTTPFixture) request(metadata, body []byte) ([]byte, *channeltest.Reply) {
 	return f.requestWithRecordSize(metadata, body, channel.MaxRecordPlaintext)
 }
 
-func (f *sessionHTTPFixture) requestWithRecordSize(metadata, body []byte, recordSize int) ([]byte, *channeltest.Records) {
+func (f *sessionHTTPFixture) requestWithRecordSize(metadata, body []byte, recordSize int) ([]byte, *channeltest.Reply) {
 	number := f.sequence
 	f.sequence++
 	return f.client.Wire(number, metadata, body, recordSize), f.client.Reply(number)
 }
 
-func readSessionResponse(t *testing.T, response *http.Response, records *channeltest.Records) (sessionResponseMetadata, []byte) {
+func readSessionResponse(t *testing.T, response *http.Response, records *channeltest.Reply) (sessionResponseMetadata, []byte) {
 	t.Helper()
 	defer response.Body.Close()
 	if response.StatusCode != 200 || response.Header.Get("Content-Type") != sessionContentType {
@@ -323,6 +323,51 @@ func TestSessionHTTPEarlyErrorClosesAbandonedHTTP1Upload(t *testing.T) {
 	}
 	if _, err := input.ReadByte(); err != io.EOF {
 		t.Fatal("server retained the abandoned upload after its response", err)
+	}
+}
+
+// Each event of an encrypted stream is one record, and the records have one size whatever the
+// tokens are, also when the padding plugin has completed the events already.
+func TestSessionHTTPShowsNoTokenLength(t *testing.T) {
+	for _, pads := range []bool{false, true} {
+		t.Run(fmt.Sprintf("plugin=%t", pads), func(t *testing.T) {
+			tokens := []string{"a", " considerably", " longer", " internationalization", strings.Repeat("z", 400), "."}
+			f := newSessionHTTPFixture(t, func(ctx *requestContext) {
+				ctx.writer.Header().Set("Content-Type", "text/event-stream")
+				writer := &responseWriter{writer: ctx.writer, control: http.NewResponseController(ctx.writer), idle: time.Minute, pads: pads, stream: true}
+				for _, token := range tokens {
+					if _, err := writer.Write([]byte("data: {\"delta\":\"" + token + "\"}\n\n")); err != nil {
+						t.Error(err)
+					}
+				}
+			}, true)
+			wire, reply := f.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte("{}"))
+			response := f.post(t, wire, true)
+			defer response.Body.Close()
+			wire, err := io.ReadAll(response.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stream []byte
+			var sizes []int
+			for len(wire) != 0 {
+				size := int(binary.BigEndian.Uint32(wire))
+				kind, content, err := reply.Open(wire[:size])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if channel.Kind(kind) == channel.Data {
+					stream, sizes = append(stream, content...), append(sizes, size)
+				}
+				wire = wire[size:]
+			}
+			if len(sizes) != len(tokens) || len(slices.Compact(slices.Clone(sizes))) != 1 || sizes[0] != channel.RecordOverhead+512 {
+				t.Fatalf("records of %d bytes", sizes)
+			}
+			if events := streamEvents(t, bytes.NewReader(stream)); !reply.Finished || len(events) != len(tokens) || !strings.Contains(events[3], tokens[3]) {
+				t.Fatalf("read %q", events)
+			}
+		})
 	}
 }
 

@@ -2,7 +2,7 @@ package attest
 
 import verifier "github.com/StogasAI/stogas/go"
 
-// Leave space for the ML-DSA-87 key, certificate signature and TLS framing.
+// Leave space for the certificate's own ML-DSA-87 key and signature and for TLS framing.
 const MaxSessionEvidenceBytes = 56 * 1024
 
 // BootEvidence is the immutable boot object and its separate inclusion material.
@@ -18,17 +18,8 @@ func (boot BootEvidence) CheckSize() error {
 	if err != nil {
 		return err
 	}
-	_, err = verifier.SessionEvidence(make([]byte, snpReportSize), longestSignature(), proofs[0], boot.Document, boot.Inclusion, false)
+	_, err = verifier.SessionEvidence(make([]byte, snpReportSize), new([verifier.QuoteSignatureBytes]byte), proofs[0], boot.Document, boot.Inclusion, false)
 	return err
-}
-
-// longestSignature has the shape and length of the longest boot signature: the ML-DSA-87 part,
-// then a DER ECDSA part of 104 bytes.
-func longestSignature() []byte {
-	signature := make([]byte, verifier.MaxSignatureBytes)
-	header := signature[len(signature)-104:]
-	header[0], header[1] = 0x30, 102
-	return signature
 }
 
 // Evidence encodes this quote's report, boot signature, proof and boot for one channel. Certificate

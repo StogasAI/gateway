@@ -207,7 +207,7 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 	}()
 	type victimResult struct {
 		first     firstRecord
-		reply     *channeltest.Records
+		reply     *channeltest.Reply
 		kind      channel.Kind
 		started   time.Time
 		completed time.Duration
@@ -321,5 +321,5 @@ func forgedSessionStart(id [32]byte) []byte {
 	header := make([]byte, ref.MLKEM1024P384.HeaderBytes())
 	wire := append([]byte("STGS\x01\x03"), id[:]...)
 	wire = binary.BigEndian.AppendUint64(wire, 0)
-	return append(wire, ref.SealRecord(make([]byte, 32), id[:], 0, 1, 0, header, byte(channel.Metadata), []byte{0})...)
+	return append(wire, ref.NewRecordWriter(make([]byte, 32), id[:], 0, 1, header).Seal(byte(channel.Metadata), []byte{0})...)
 }

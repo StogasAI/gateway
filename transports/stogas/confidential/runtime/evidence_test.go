@@ -15,6 +15,7 @@ import (
 	"time"
 
 	verifier "github.com/StogasAI/stogas/go"
+	ref "github.com/StogasAI/stogas/go/reference"
 )
 
 type bootEvidenceFixture struct {
@@ -45,12 +46,12 @@ type fixtureBoot struct {
 	Platform         string `json:"platform"`
 	Report           string `json:"report"`
 	ReportData       struct {
-		Environment           string `json:"environment"`
-		HPKEPublicKey         string `json:"hpke_public_key"`
-		RegistrationChallenge string `json:"registration_challenge"`
-		Schema                string `json:"schema"`
-		SigningPublicKey      string `json:"signing_public_key"`
-		TLSSPKISHA256         string `json:"tls_spki_sha256"`
+		Environment           string        `json:"environment"`
+		HPKEPublicKey         string        `json:"hpke_public_key"`
+		RegistrationChallenge string        `json:"registration_challenge"`
+		Schema                string        `json:"schema"`
+		SigningPublicKey      ref.PublicKey `json:"signing_public_key"`
+		TLSSPKISHA256         string        `json:"tls_spki_sha256"`
 	} `json:"report_data"`
 	Schema string `json:"schema"`
 }

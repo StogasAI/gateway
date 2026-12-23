@@ -63,6 +63,36 @@ function build(t) {
 	return { accepted, manifest, release };
 }
 
+// Clients accept exactly the launch values that a release names, so this file decides how gateways
+// launch. The bits are those of the guest policy in AMD's SEV-SNP firmware ABI specification.
+test('every launch policy keeps the host out of the guest', () => {
+	const { policies } = JSON.parse(
+		readFileSync(new URL('../snp-launch-policies.json', import.meta.url), 'utf8')
+	);
+	const debug = 1 << 19;
+	const migrationAgent = 1 << 18;
+	const cxl = 1 << 21;
+	const singleSocket = 1 << 20;
+	const aes256Xts = 1 << 22;
+	const ciphertextHiding = 1 << 24;
+	const pageSwapDisable = 1 << 25;
+	// Milan cannot encrypt memory with AES-256-XTS, and Turin is the first to hide ciphertext.
+	const required = {
+		Genoa: singleSocket | pageSwapDisable | aes256Xts,
+		Milan: singleSocket | pageSwapDisable,
+		Turin: singleSocket | pageSwapDisable | aes256Xts | ciphertextHiding
+	};
+	assert.ok(policies.length > 0);
+	for (const { launch, product_name: product } of policies) {
+		const flags = Number(launch.policy);
+		assert.equal(flags & (debug | migrationAgent | cxl), 0, product);
+		assert.equal(flags & required[product], required[product], product);
+		// The firmware refuses a launch below the policy's version, major before minor.
+		assert.ok((flags & 0xffff) >= 0x013a, `${product} accepts firmware older than 1.58`);
+		assert.equal(launch.vmpl, 0, product);
+	}
+});
+
 test('the manifest names every file of a release', (t) => {
 	const { accepted, manifest, release } = build(t);
 	assert.ok(!accepted(), 'The manifest that Guix wrote names only the image');

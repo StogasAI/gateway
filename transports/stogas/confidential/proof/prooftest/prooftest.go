@@ -5,7 +5,6 @@ package prooftest
 import (
 	"bytes"
 	"crypto/sha512"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 
@@ -16,7 +15,7 @@ import (
 
 // VerifyReceipt reports whether the receipt in object binds the request and the response, each
 // one JSON object as it was sent, to the node whose boot document hashes to boot.
-func VerifyReceipt(public []byte, object proof.Object, boot [32]byte, request, response []byte) bool {
+func VerifyReceipt(public reference.PublicKey, object proof.Object, boot [32]byte, request, response []byte) bool {
 	requestDigest, responseDigest := Digest(request, "encryption_keys"), Digest(response, "stogas")
 	return requestDigest != nil && responseDigest != nil && VerifyDigests(public, object, boot, requestDigest, responseDigest)
 }
@@ -45,7 +44,7 @@ func Digest(content []byte, excluded ...string) *[64]byte {
 
 // VerifyDigests is VerifyReceipt for content that is already digested, such as a stream's
 // assembled response.
-func VerifyDigests(public []byte, object proof.Object, boot [32]byte, request, response *[64]byte) bool {
+func VerifyDigests(public reference.PublicKey, object proof.Object, boot [32]byte, request, response *[64]byte) bool {
 	receipt := object.Receipt
 	if object.Salts == nil || receipt.Schema != "stogas.receipt.v1" || receipt.BootSHA256 != hex.EncodeToString(boot[:]) {
 		return false
@@ -67,13 +66,13 @@ func VerifyDigests(public []byte, object proof.Object, boot [32]byte, request, r
 		return false
 	}
 	canonical, err := jsoncanonicalizer.Transform(encoded)
-	signature, signatureErr := base64.RawURLEncoding.DecodeString(receipt.Signature)
-	if err != nil || signatureErr != nil {
+	var signature reference.Signature
+	if err != nil || json.Unmarshal(receipt.Signature, &signature) != nil {
 		return false
 	}
 	digest := sha512.Sum512(canonical)
 	message := bytes.Join([][]byte{[]byte("stogas.receipt.v1\x00"), requestCommitment, responseCommitment, digest[:]}, nil)
-	return reference.VerifySignature(public, message, signature) == nil
+	return public.Verify(message, signature) == nil
 }
 
 func commitment(side, salt string, digest *[64]byte) []byte {

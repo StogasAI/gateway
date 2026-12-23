@@ -29,7 +29,7 @@ func maximumBoot(t *testing.T) BootEvidence {
 		t.Fatal(err)
 	}
 	platform := 1 + len("sev_snp")
-	document := MaxSessionEvidenceBytes - platform - 4 - snpReportSize - verifier.MaxSignatureBytes - 2 - len(proofs[0]) - 4 - 4 - 1
+	document := MaxSessionEvidenceBytes - platform - 4 - snpReportSize - verifier.QuoteSignatureBytes - 2 - len(proofs[0]) - 4 - 4 - 1
 	return BootEvidence{Document: make([]byte, document), Inclusion: []byte{1}}
 }
 
@@ -131,7 +131,7 @@ func TestLargestNativeCertificateFitsTLS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	extension, err := verifier.SessionEvidence(make([]byte, snpReportSize), longestSignature(), proofs[0], boot.Document, boot.Inclusion, true)
+	extension, err := verifier.SessionEvidence(make([]byte, snpReportSize), new([verifier.QuoteSignatureBytes]byte), proofs[0], boot.Document, boot.Inclusion, true)
 	if err != nil {
 		t.Fatal(err)
 	}

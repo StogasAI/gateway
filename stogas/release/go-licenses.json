@@ -33,6 +33,7 @@
 	"github.com/bytedance/sonic": "Apache-2.0",
 	"github.com/bytedance/sonic/loader": "Apache-2.0",
 	"github.com/cespare/xxhash/v2": "MIT",
+	"github.com/cloudflare/circl": "BSD-3-Clause",
 	"github.com/cloudwego/base64x": "Apache-2.0",
 	"github.com/cyberphone/json-canonicalization": "Apache-2.0",
 	"github.com/fasthttp/websocket": "BSD-2-Clause",
