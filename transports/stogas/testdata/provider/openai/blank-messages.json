@@ -1,0 +1,7352 @@
+{
+	"shows": "OpenAI and Azure on both interfaces, Meta's Muse Ember, Grok 4.7 and the open models on Agent Platform, and the Standard deployments of Chutes take a message of the system, the user or the assistant whose text is empty, wherever it stands and also alone. The exception is gpt-oss-120b on Agent Platform, which refuses an empty assistant message. Claude takes only an empty assistant message. Gemini 3.1 Flash-Lite refuses an empty message alone. On Responses, OpenAI, Azure and Muse Ember read an empty input as a missing one.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "openai chat: a blank system message",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyD3FWcz8BBzkNoQcEboVizpHsY5g",
+					"object": "chat.completion",
+					"created": 1798018557,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 13,
+						"completion_tokens": 5,
+						"total_tokens": 18,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: a blank system message",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798018558,
+					"created_at": 1798018558,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0be5f537ca170c79016b2b95fe342c87d2a904daf30846103b",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0be5f537ca170c79016b2b95fe5aa487d285a501a97d4e40f1",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 13,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 19
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: a blank system message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798018558,
+					"id": "chatcmpl-EyD3GihveU4vo4CIgIFt2h7R7azh2",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r9-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 13,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 18
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a blank system message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0d990aee81885380016b2b95ffeec087d1bf9fbee43ac4dbbf",
+					"object": "response",
+					"created_at": 1798018559,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798018560,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 40,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0d990aee81885380016b2b9600bafc87d1a2432175896de5bd",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 13,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 19
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude: a blank system message",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"system": [
+						{
+							"type": "text",
+							"text": ""
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "system: text content blocks must be non-empty"
+					},
+					"request_id": "req_011CiJRwmqf1eaqbVhDFuqtP"
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a blank system message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": ""
+							}
+						]
+					},
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/NEiZK7V2OxZII7BZwQUDyqjMyJFspd7tVzdQk2gtHDIksJhtwAmEBELXa0G88WnxqzVEVq3bnGwE+u/5X54mGDm+6UHPp+FNNjjOQFxlA4m2+PPUxvm2rZMExueD/ECy+nDNqUw7ulkvvR3ZKQtDq7ESN8rOhbzNNzfZrhZEw+8RCUcox96gto8SHIvi6ZzPmpTdzg08roWev"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 3,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 5,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 3
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T09:36:01.443065Z",
+					"responseId": "AZYra7mFG63vsbwPiMOEkAk"
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a blank system message",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"systemInstruction": {
+							"parts": [
+								{
+									"text": ""
+								}
+							]
+						},
+						"contents": [
+							{
+								"role": "user",
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 42,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 42
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a blank system message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798018562,
+					"error": null,
+					"id": "resp_48ba55557b394131",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL1EtqPnHEl_5nEit8cPK00mvKrR6zNr9Jl1GRCHVeahEmQqYgoUCgz8SPDy77DQ15_FwfAQpu6x4QQSMAoo0N_e54hlXBOg5_S0S57xu84LibH_3Q0_lzTKiqmdRW6Ce3tuztJavBDi8bLMDBoYChAc3FYQn8BgcSnRLcdv3myNEPKZ65kFbZhymD33xlujyktJPTbeSFg77YIrNtBWQj2RM6Zh5HupdR3ZJ2uCoKIKPgbGd2pTU20ocjFwT-iWuDiwNe8lGe_-EdV3BKzbll1Qb9hgVjyEPfCGvRhGuBZCCJ4wF4LHozY5CwxJCP4vBbPYjW3Df5fy4eOFsqC4YizAC80yXwUwS12gWI9j_5dq_dCGBOqt0vcoQU0Hafew94SGRidtL_-lxtj1beWlfJYY7LUSm6vpOIKp7ivrpUa55isv1t48o8CS2mgRo3Ko9luYdnPTG1W7GK6HPOdUhd1xX7qeKtAmQbs-at3Q4HPwtRjCh4GEajYlQVYD34Jk-g8cBIeymZQxM9Ej8YtsomyQkOIrzn-jw9udAPY_UdDTUCjWnu9ARpdDBCoYaEqVXZvPb0ofOAXRYCJjrD7-XE-VeVchz1Pr88VLtohCG_Prp3siswm3kT2lQV9OF7TxdkZK9nSgb9L5GdQDzqwyt0N-ZWrbVL452VzqKmCux9SomR6oCOpQPhac-DnYvuXHLskaMMxx7lBtD0JhOMC41OtcXGw4flX2PhzKfArvlkvhEGX7S9TwdqAzNeHvtVXBCQSSW0ZnPFY9h7tDkKZdD-Oi2Drs9h5ffD3K4nN8CocKX908PMBiXMqWeaM_Yz1MEltMrQVKxGxJqwDOByALdPBrtpAyNK0aNEXc9KrmNpMl7TW6pgeYDg0ozGgPVnXvokh9qEuJl-eLlq1hXrnnrNNI6MwA08FPhv1R3sNQAsGcafs_TKzVbkp7QsncXZLjmssjJ9smlH0zU2hQ2Q0X0AEethEFFV5uDDgZK9riAJIRfwgTrdVKBLtgPP5pn0pnI5OvG5RW2br66npkn0ZpUAsFF2BGi8A1hKnyLtdn5V0zhTOviMmBiBJx86ppK6ZbpsOX9sl6QhhMz2t6ReAHnZn0zxYX_XZgzS5u49uj7TwbfkubYBpwn6aMIrJDilctY8MaUHDfUKy673g1GPWjfxaEtTkrQRz6ud1dJapTvwH-IsEyiFtBNqQeLi2u4fY4PRB4qLS3SqUuRex9s2tOZR2BTc26to7BxvZH08pZRKJiBQL3ok6HFYJapLUBKuj3AyCy5Ybj6xKLOrMm8GBAQuZW0EoM0Ve-9x2-g1a9uwDZbUXIVxjThIaiTIDiOSku_S-Dr0hoA905RVewpihPssDAm7CdvHryRG-pY_L8Kz80okKkiCV068SZtdSuYRZBytpaho96Lqh9718J7BaAQW62EMxCxIPGwJdlTJacp5p2UDtAUBZmC3fj4FqYrr0jZWPA1-8oEpPwXCo4id9coASA6eNlxrLyuYqADqDunxCZWIAcfnM6YrxGf0clgcr2wrGQkTwTwlZnreV9woSvD_b_qbYBmz9WCSIoxZ2oRPKhCck",
+							"id": "rs_48ba55557b394131:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_48ba55557b394131_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 15,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 118,
+						"output_tokens_details": {
+							"reasoning_tokens": 108
+						},
+						"total_tokens": 133
+					}
+				}
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas on Agent Platform: a blank system message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200002,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": "Just respond \"OK\".",
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018563,
+					"id": "05c12161-4108-4642-a55b-8ab714c89cc3",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 17,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 70,
+						"prompt_tokens_details": null,
+						"total_tokens": 87
+					}
+				}
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas on Agent Platform: a blank system message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 106,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018563,
+					"id": "5d37b987-e45a-4b26-826b-8f916f36979f",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 3,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 21,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 24
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform: a blank system message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 1,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018563,
+					"id": "46cb0ed5-a755-4c55-af86-685317237a66",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 3,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 3,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 8,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"total_tokens": 11
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas on Agent Platform: a blank system message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 154827,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018564,
+					"id": "087ece5d-b134-4bf0-bccb-5a310149ff03",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 3,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 10,
+						"prompt_tokens_details": null,
+						"total_tokens": 13
+					}
+				}
+			}
+		},
+		{
+			"name": "grok on Agent Platform: a blank system message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"message": {
+								"content": "OK",
+								"reasoning_content": "The user asked me to say OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798018564,
+					"id": "170fdd15-4fe6-4073-9bbc-3f8e20a5ff09",
+					"model": "xai/grok-4.7",
+					"object": "chat.completion",
+					"service_tier": "default",
+					"system_fingerprint": "fp_grok47_0",
+					"usage": {
+						"completion_tokens": 1,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 38,
+							"rejected_prediction_tokens": 0
+						},
+						"cost_in_usd_ticks": 0,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"num_sources_used": 0,
+						"prompt_tokens": 1218,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cached_tokens": 1152,
+							"image_tokens": 0,
+							"text_tokens": 1218
+						},
+						"total_tokens": 1257
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4.1-Flash-1017 on Chutes: a blank system message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "3d441639-3318-977a-8a26-2fcf08177400",
+					"object": "chat.completion",
+					"created": 1798018566,
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK",
+								"reasoning_content": "We need answer \"OK\" nothing else? User says \"Say OK.\" So final should be OK. Ensure concise."
+							},
+							"logprobs": null,
+							"finish_reason": "stop"
+						}
+					],
+					"system_fingerprint": null,
+					"usage": {
+						"prompt_tokens": 33,
+						"completion_tokens": 27,
+						"total_tokens": 60,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 0,
+							"text_tokens": 33
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 24,
+							"text_tokens": 2
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4-Pro-0813 on Chutes: a blank system message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4-Pro-0813",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-e299e24b-d15f-956e-82a1-b11ab4fbf405",
+					"object": "chat.completion",
+					"created": 1798018568,
+					"model": "deepseek-v4-pro-0813",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need response to user: \"Say OK.\" We need say OK.",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 86,
+						"total_tokens": 104,
+						"completion_tokens": 18,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 15
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.2-Fast on Chutes: a blank system message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-Fast",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-adc8d431-ad65-9746-93d0-6feba1c52db0",
+					"object": "chat.completion",
+					"created": 1798018571,
+					"model": "glm-5.2-fast-preview",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "",
+								"content": "OK"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"total_tokens": 19,
+						"completion_tokens": 3,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.3 on Chutes: a blank system message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.3",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-88d2b403-e453-93d0-902d-1e3a34f95fc8",
+					"object": "chat.completion",
+					"created": 1798018573,
+					"model": "glm-5.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user has asked me to say \"OK.\" This is a simple request. I should just respond with \"OK.\"",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"total_tokens": 43,
+						"completion_tokens": 27,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 24
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "moonshotai/Kimi-K2.7-Code on Chutes: a blank system message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "moonshotai/Kimi-K2.7-Code",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-39f0901d-2610-9f84-83a0-74b4ec94b108",
+					"object": "chat.completion",
+					"created": 1798018576,
+					"model": "kimi-k2.7-code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need respond to user 'Say OK.' The instructions require answer only in a specific format? No special constraints, just say OK. Must produce final answer 'OK'.",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 15,
+						"total_tokens": 52,
+						"completion_tokens": 37,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 15
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 34,
+							"text_tokens": 3
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-2.4T-A95B on Chutes: a blank system message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-2.4T-A95B",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-4a0fba82-25b8-93d8-8c2b-a1525c4d4c6e",
+					"object": "chat.completion",
+					"created": 1798018578,
+					"model": "qwen3.8-2.4t-a95b",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need respond to user \"Say OK.\" Simple. Need final OK.",
+								"content": "OK"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 55,
+						"total_tokens": 74,
+						"completion_tokens": 19,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 55
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 15,
+							"text_tokens": 19
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-Max-0902 on Chutes: a blank system message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-Max-0902",
+					"messages": [
+						{
+							"role": "system",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-fc71c426-1b35-9121-a93f-76e4ca7adc6d",
+					"object": "chat.completion",
+					"created": 1798018581,
+					"model": "qwen3.8-max",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need respond to user \"Say OK.\" Simple. Need final only OK likely. Ensure analysis same language as user? User English. Already. Final: OK.",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 55,
+						"total_tokens": 93,
+						"completion_tokens": 38,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 55
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 33,
+							"text_tokens": 38
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "openai chat: a blank user message at the start",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyD3gWvvA1wT036642dUlewl5MeMW",
+					"object": "chat.completion",
+					"created": 1798018584,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 21,
+						"completion_tokens": 5,
+						"total_tokens": 26,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: a blank user message at the start",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798018585,
+					"created_at": 1798018584,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_07ba03a3d2d5fb62016b2b9618d5bc87d28e46c965cfbd1039",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_07ba03a3d2d5fb62016b2b9618f59087d28261bb0883283d11",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 21,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 27
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: a blank user message at the start",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798018585,
+					"id": "chatcmpl-EyD3hv0ooIgd9Ps5Rvr47zPLXhVq9",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r8-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 21,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 26
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a blank user message at the start",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0b72089b5fdd8abc016b2b961a62c887d1b02b91a6f9e799e2",
+					"object": "response",
+					"created_at": 1798018586,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798018587,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 117,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0b72089b5fdd8abc016b2b961aeb1487d1a5db3a7da3a7c185",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 21,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 27
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude: a blank user message at the start",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0: user messages must have non-empty content"
+					},
+					"request_id": "req_011CiJRyi7UnD9FDsYFp49wL"
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a blank user message at the start",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": ""
+								}
+							]
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"text": "Hello."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/bq+DguzavEsS30IAEiF/WN75ShuIqczQhtldrDoxOR8yGFE6bmOnLILdcZzcVBvV54H4LjnAfw1uCHsMkGHd2c/os+SPhL6wYGH/C0Gd61XRhJ8F9GhvU0aEwHd6fy4TSjkjmleVOLrVLL+NjIUEwpGNVga+Jy13jtBYNTgYiMYTgwQVbSi0Lwk+MCKrVurw0wUccTp+sxmGE"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 5,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 7,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 5
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T09:36:27.479827Z",
+					"responseId": "G5Yra9OkHYuWsbwPo5--mAQ"
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a blank user message at the start",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"role": "user",
+								"parts": [
+									{
+										"text": ""
+									}
+								]
+							},
+							{
+								"role": "model",
+								"parts": [
+									{
+										"text": "Hello."
+									}
+								]
+							},
+							{
+								"role": "user",
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 49,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 49
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a blank user message at the start",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798018588,
+					"error": null,
+					"id": "resp_837bf821b228b8d5",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AigokAGoEUL3Aq9buTyNuXt8ftaIc0seHm-S2w0t9feR667J2IRCwEmIqYAoTCgx8XT8-FdwYcjWU4CMQ2KjDJxIvCihjnmGZsL3dPznx7xipHFeLxdsGHtfK_DBFACapiPJ9cjsZB__RV0NpEJC4320aGAoQ7teIqz-FhVVQSYUkIbZpVBDZu_mzAVVzbUe2qHpKkOD9aZDHi4-MM9yVO3T5Rqomuo8EwGk7oyNFTljShaVDLLsAfORlIizgH6Gx6q2iiZmamSYbN5oJACgczBl-8NUc91xJzoYPQVsEcnFLV7fK-212w2wHGjrfaPlMCKv9WzDiDYCGay6PWodAkiEcEI0ZRXYEqHZRuuCueqdt9Xkxoi_IkU0H8EefLu7xRJNN7uWQMXN3bv92DM6CmgPoFPoH5JhZyPgZzVZXQFgj0rxFg-g3UY0Z-8GbnSTWSYLt3EbsI2g3E3XJ-pPuTGtsqgMW16bCjYTRvo7qtkoHU6FVIVMjIEu4ybCeAbPgkPtoEYaBxdPJM3CxOZ3WtAmcQwIx-G8FHqcPK5VFT2OEsZJ3qweNrg3YcO5GC633w028lWG3NHwDtZKMUDcpj6x8hB7LGMeLELicWWeROR-DFJigJ871IEjNZFxp1vC6_V3Ik_AO6g8kBh4Mr6YdlhJPCPi6nl4-bqZ6jJokeo-Nr7DOal1TohTcbZ-yKAG0XIZxy0r9JDUM8__ALv1vgUjSaMz-YfzUdOFuYkz7TXqfiFoGAwulGE0C6ixXJaNoosuhyBQi_Xwiz5-vWRKXAb35BUd6gQI7stFKo-vdOCrjDof3DrknIM4ZQo9cxxqSMpDy0KbszHjz01g12ucnMTsxTSOOxqPfOLd_zzRgYe99w2j9Pv4PkyhthCWWmmcuNfrPyqyOvQ",
+							"id": "rs_837bf821b228b8d5:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_837bf821b228b8d5_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 23,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 103,
+						"output_tokens_details": {
+							"reasoning_tokens": 93
+						},
+						"total_tokens": 126
+					}
+				}
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas on Agent Platform: a blank user message at the start",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200002,
+							"message": {
+								"content": "OK.",
+								"reasoning": "Need to respond \"OK\".",
+								"reasoning_content": "Need to respond \"OK\".",
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018589,
+					"id": "8946e841-3558-4f3e-9e89-ac0863d380e6",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 18,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 86,
+						"prompt_tokens_details": null,
+						"total_tokens": 104
+					}
+				}
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas on Agent Platform: a blank user message at the start",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 106,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018589,
+					"id": "6f804d3b-6a75-466e-8da3-568cb1ce97d7",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 3,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 28,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 31
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform: a blank user message at the start",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 1,
+							"message": {
+								"content": "OK",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018589,
+					"id": "2c84351e-3c4e-4af5-b9fe-7a0f9e97adae",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 2,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 2,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 13,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"total_tokens": 15
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas on Agent Platform: a blank user message at the start",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 154827,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018590,
+					"id": "1a1d1f9a-f9be-45ac-a179-a5ecbb8e9593",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 3,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 3,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 15,
+						"prompt_tokens_details": null,
+						"total_tokens": 18
+					}
+				}
+			}
+		},
+		{
+			"name": "grok on Agent Platform: a blank user message at the start",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": "The user asked me to say OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798018590,
+					"id": "2edbe7b9-c005-435e-b8c9-2af359f7e9e4",
+					"model": "xai/grok-4.7",
+					"object": "chat.completion",
+					"service_tier": "default",
+					"system_fingerprint": "fp_grok47_0",
+					"usage": {
+						"completion_tokens": 2,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 26,
+							"rejected_prediction_tokens": 0
+						},
+						"cost_in_usd_ticks": 0,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"num_sources_used": 0,
+						"prompt_tokens": 1260,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cached_tokens": 1152,
+							"image_tokens": 0,
+							"text_tokens": 1260
+						},
+						"total_tokens": 1288
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4.1-Flash-1017 on Chutes: a blank user message at the start",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "e32477bd-099b-93cf-86a2-832bcbe41f8e",
+					"object": "chat.completion",
+					"created": 1798018591,
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "We need answer to user. They said \"Say OK.\" We should comply literally? Need answer only \"OK\". Since desired oververbosity 5 but instruction simple. Final \"OK\"."
+							},
+							"logprobs": null,
+							"finish_reason": "stop"
+						}
+					],
+					"system_fingerprint": null,
+					"usage": {
+						"prompt_tokens": 39,
+						"completion_tokens": 42,
+						"total_tokens": 81,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 0,
+							"text_tokens": 39
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 38,
+							"text_tokens": 3
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4-Pro-0813 on Chutes: a blank user message at the start",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4-Pro-0813",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-62095cf4-4d28-9dec-a8f6-165f9851af38",
+					"object": "chat.completion",
+					"created": 1798018593,
+					"model": "deepseek-v4-pro-0813",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need answer user. Need say OK. User said \"Say OK.\" We should comply simply. No analysis. Final: OK.",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 92,
+						"total_tokens": 122,
+						"completion_tokens": 30,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 27
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.2-Fast on Chutes: a blank user message at the start",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-Fast",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-81d439b5-775f-9984-924a-fa51ea5b8a5a",
+					"object": "chat.completion",
+					"created": 1798018595,
+					"model": "glm-5.2-fast-preview",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user has said \"Say OK.\" This seems like a simple request to just say \"OK.\" There's nothing harmful or problematic here. The user wants me to respond with \"OK.\"\n\nHowever, I should be thoughtful about this. The user might be testing something, or they might just want a simple response. Either way, complying with this harmless request is perfectly fine.\n\nShould I just say \"OK\"? Or should I say something more? The instruction is explicit: \"Say OK.\" The most direct compliance would be to respond with \"OK\" or \"OK.\" \n\nI think the best response is simply \"OK\" — following the user's instruction directly. Adding extra commentary would be unnecessary padding for such a simple request. Though a brief acknowledgment might be fine too, the cleanest response is just \"OK.\"",
+								"content": "OK"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 21,
+						"total_tokens": 188,
+						"completion_tokens": 167,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 164
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.3 on Chutes: a blank user message at the start",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.3",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-e5abb3a2-5236-9f71-bf10-261d38aa3e09",
+					"object": "chat.completion",
+					"created": 1798018598,
+					"model": "glm-5.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user is asking me to say \"OK.\" This is a simple, direct request. There's nothing harmful or problematic here — it's just a trivial instruction. The user might be testing if I respond, or they might want me to acknowledge something.\n\nIn my previous turn, I said \"Hello.\" Now they want me to say \"OK.\" I should just comply with this simple request. There's no reason to refuse or elaborate unnecessarily.\n\nI'll just say \"OK.\"",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 21,
+						"total_tokens": 120,
+						"completion_tokens": 99,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 96
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "moonshotai/Kimi-K2.7-Code on Chutes: a blank user message at the start",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "moonshotai/Kimi-K2.7-Code",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-665dfbfe-8412-99f4-95a5-821ffe82ea2e",
+					"object": "chat.completion",
+					"created": 1798018602,
+					"model": "kimi-k2.7-code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants me to say \"OK.\" This is a simple request. I should respond with \"OK.\" No extra content needed.",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 23,
+						"total_tokens": 53,
+						"completion_tokens": 30,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 23
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 27,
+							"text_tokens": 3
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-2.4T-A95B on Chutes: a blank user message at the start",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-2.4T-A95B",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-7df44f16-dde2-9b57-a2de-3745c13d3831",
+					"object": "chat.completion",
+					"created": 1798018604,
+					"model": "qwen3.8-2.4t-a95b",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need respond to user \"Say OK.\" Need final only OK likely. Done.",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 80,
+						"total_tokens": 102,
+						"completion_tokens": 22,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 80
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 17,
+							"text_tokens": 22
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-Max-0902 on Chutes: a blank user message at the start",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-Max-0902",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						},
+						{
+							"role": "assistant",
+							"content": "Hello."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-359f87d5-0bb0-9e37-abd9-3ffc5ee104e9",
+					"object": "chat.completion",
+					"created": 1798018608,
+					"model": "qwen3.8-max",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need respond to user: \"Say OK.\" Need final likely \"OK\". Ensure maybe analysis private? We did. Final concise.",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 80,
+						"total_tokens": 112,
+						"completion_tokens": 32,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 80
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 27,
+							"text_tokens": 32
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "openai chat: a blank user message at the end",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyD47B6CVdKR2gyGplR3hgknQWZf2",
+					"object": "chat.completion",
+					"created": 1798018611,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "How can I help?",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 21,
+						"completion_tokens": 8,
+						"total_tokens": 29,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: a blank user message at the end",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798018612,
+					"created_at": 1798018612,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0f560cc10d9a2191016b2b963469f487d2829dc7217b335cfe",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help?",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0f560cc10d9a2191016b2b9634a39487d289078c7ac0bd02f7",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 21,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 32
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: a blank user message at the end",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798018613,
+					"id": "chatcmpl-EyD49oIshW3PP5jFaD2OKhNkjPeLZ",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r2-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 21,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 26
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a blank user message at the end",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0ef9d487b62764f7016b2b9636871487d1b53d1fc5fa32524a",
+					"object": "response",
+					"created_at": 1798018614,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798018615,
+					"content_filters": null,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0ef9d487b62764f7016b2b9637110487d196680bf47842fd2b",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": ""
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 21,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 25
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude: a blank user message at the end",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2: user messages must have non-empty content"
+					},
+					"request_id": "req_011CiJS1n988uHN1oynUNKwp"
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a blank user message at the end",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							]
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"text": "OK."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": ""
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": ""
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 5,
+						"totalTokenCount": 5,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 5
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T09:36:55.551083Z",
+					"responseId": "N5Yra6vRIY2Sl7oPnJfwuAE"
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a blank user message at the end",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"role": "user",
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								]
+							},
+							{
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK."
+									}
+								]
+							},
+							{
+								"role": "user",
+								"parts": [
+									{
+										"text": ""
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 49,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 49
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a blank user message at the end",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798018616,
+					"error": null,
+					"id": "resp_4d35bb723bbad4c5",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL2XgGjiFvzCj7DwCKD8vjvfnUGWDkXri4LxRVm8ujc1EmQqYgoUCgz0xO_gswyQDWgB9y8Qp62UggcSMAooDS2owtWtnCxGlV2wT9wPtHgLMMXlotBgw7TX3oxom7Mc5ombx8KFZBDZibTPAhoYChA8M7uYc2lhlAJ7uokjjS2REOKoyLgLZv0aL9-nLHYvEPytC9sOU2VGgpL-DMzeztcGKKd48FLB17ugeXkUZt7ARuzYuzTkToCCWcqXmh2XVgfJJwTVb-ujZMFnEgNo-bnUp3J4qdtyjtTsXjJtVEWlzCuSvjc6vkpzIKpZZUmUe7mk8VGAdMPSGcY05JW3DCYkbRWzhNkt6gpmuDb2UHEyAXw4c0u-DutiKPKErQIHEkMHtcvkHmqQaXbUAYZwaLczdBTUI2PwGgUNNyQSn491kl562YEzUG7ODJA_-1xauPtNveaQ-7URaPTx7NhyCa_JglG3_wpIHea22bOyvwAuUQJbuoRcfG28tVXMRcwC5X3MQEvGQzqWgHO8B9HiIV9KZPQx8VBQgQgajye5S7WsAgQ7P1CZ95My5Ef3eYTjOSvp61BlDoqH8QfFcXEubu858opm0n2ShJNvo9Cu7dMos9-AeTFV1euX2lU5GEEx1j8BAJXNAI3ahf8s1y0d6xkunEVX8tobdp2knVpQAIy2N7Wg1aCNZcHw0nGL4C2tFsEG6Xk6ZKpg8Lzp2Imm1QqCBpH7KySojF12nA_8sdafelbVWH3AI8Zbpr3Yh0eWL31WLq-fgaX-aCyAhlJucUz7XHw53tmO8tYfO9Do7lJrBzPNnZLjACBSu3LqX-T5eX99UvJCoLUoLa5LXpwiIm4_inop8bCONhjzXwNjmOaAywMdnrr9K39GDw9ZJggB8I4zkfPWkoM4rMVQYPmtKLezs2iifG8yTu9tNo6emx-67JH342T1_mIwvh-ltzfltMNDLmz8jCpGl6I3SZzVTCIGYqu86LdgAOvLcjnv4CMmGSHLUWRt8dk1FK4HYViagSlSGTIU0HJ2HlKa9RzXZSuXpQdo-VtD04OruC681wnq_kVAMnHKaIbik3KjDTXQFlpPzKQVphTDRRUF4S--2pki9dv6scEChVgaM3nfY91I9BmQQpHlhBeC872WDbnwOP7ifJ0GqAtpn0XRxVOUP5GRmqVDB_AKpCtAu4qYPYH-mj7Bol8p6hPY6fdwkVrE1viYXO30pZOypIjz99_ngh6CAth0D2gsKDrBFQPBbycCStbg2REt3hZUOmGCp7Z6Za5CUDi-xAjj1aTRa-g8rQL4aE_ZB36lIsh2f6UwGi2maKmrUfpVCEoK3mrTi4Ee9mwttEm2wr7l2izDTcOxlJ2qTX9OevksPyigeNCv3-VrdpWf9OZUXH_oDq6zQxNOH-tT_TxO-T7rAnZNPVSrBNOuhw7Pp1AICieH746SUp7RgjJNNla3ig__4PhoPcwRoASw2G3mVGNb2GCcibSSa9ZLh8XKjNGSfXu5JYJogwpclwZTdME1W7obOR-4ePmMYCHva7mrNA8ahvmAvcf-dv_qRQ6Wg2f_LNEbdHqQwzt93h_XfBx0eQvWiQRXfRzWgFfASgkXceSp_5dAAOenEp1DECeFnfFHHCJ_R3hEP_aSJ5uIFBOzccfFgfyvjmbZeK5T1JTjDCb3-z8lWQFkJiZS73CinD15Ouzk2eqyZcs7ijdvNYCG27lAZ86ZC05Y2EshYqgsZt8rxu1K1sG1w4aS3SBChWdvM-WcCvXPWCKacIPMjFiSVtfaFbx7YlHbmhPXOg_ON9DMUXgOQq3nOcGntKlewYtdlcv_B1YKFYWDDRAyDK38KO6GswGY5cNxY1gm6DjUsBb3OuRJpNHPFKp51tnixnrQ-r41u6LOVBka8LFO8ZD98_WxCg5_pOZUhTdBhm0R-N-IoBPSrkwXlR-Srxs-AyX01MNgE3HZvL9xOwRssmQsAr0REDHRe5UZ4H86nrcaOD-dXFyaKXuiGkNCo3iWWJ9S6wHFzmkjpbnQ6h5yr8vn-D7RxL6cdljPiEWNS8noUmulF_T2I3uOqMWThHNRUK1eFaJ52q288zaoZH0ASimt82j2h59UIq62o42xCN2LFCA7dUYMvogwilRJg70qfc3LZETvA5k1y-uFHiZj4OvuHrFhl2pspDBGQzLFsQFA3ZquW10eID6BsJ5_Zy10j9wSQ6kiz_upMUVbl4SVLbZ0jjX4DZ6afk9DT3_Eg4zMrIdc8yKqtBCY6yiLnKybPJoZMHGv7LAf2gMSnX4f0LYveryZB7r5O1tZI4lsEgFsOwu_tYqDP94dLWpmk99aM2I60cm4nWRKSbOMgb3j3_p3qG4iF3lmxwHSpn_zTvMzW2sExxJS6c8XA2QgLl6C-pL3KikrmhSi0K6xuGHzauzdEJ1qzxozJWHfX1sUCIdQzVEMJw-nUQPxyCRXA0LNem1HVXopeKqfKFkkHuB0XZyNqueIGRM0Yp4vPVowG-fb5uiAVBqOC_ZzcmcOlB8tvptiHsOYFMG63bXWKpjEOX1E9gUiDB75HIw9LOGmr14TtuoqpbyL2GcM5qk_XXXC27X66w4pQP5I4ZaPVHWlirpSzmvb2yryK-O3QnFIJ9IQU6kMR1lx9yR7ZBO6VM8-lQMcRbjOPBvvCTaYVXOvfO1Ip9gSWWU28GIbSapckLjYf-tdOTntTNWRhUV9E_9aBCnHwoOFS1bFcmx4xWZSYGo9mHQTboNbTw8gIdcA1Z4K0DCaizYajYyqbkLT-yUifyZGhgMfXgLMqQzd-69SOllrmAF_5lyu5IMvCHdK06caTHLfNk5J6KuZIWw51D-aU5MMGly0UWp5tt2uZoQMZWYQM4Xkl4YoGfdefeT5nftrAoVjvEaR4-mHBy35JYD7VitqmYXnm14nugJicOXqAq5iJRuFae1VyO7rU2ga",
+							"id": "rs_4d35bb723bbad4c5:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK. What would you like to do next?",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_4d35bb723bbad4c5_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 23,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 291,
+						"output_tokens_details": {
+							"reasoning_tokens": 272
+						},
+						"total_tokens": 314
+					}
+				}
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas on Agent Platform: a blank user message at the end",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200002,
+							"message": {
+								"content": "Is there anything else I can help you with?",
+								"reasoning_content": "User gave no request, maybe wants continuation? Probably just respond.",
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018617,
+					"id": "a8314834-3bca-4f41-b5b0-c58f22a234ec",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 33,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 82,
+						"prompt_tokens_details": null,
+						"total_tokens": 115
+					}
+				}
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas on Agent Platform: a blank user message at the end",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 106,
+							"message": {
+								"content": "Please provide your request or question, and I will be happy to help!",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018618,
+					"id": "5929e908-8ed3-4df0-85f9-354278855be7",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 16,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 28,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 44
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform: a blank user message at the end",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 1,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018619,
+					"id": "977a8a75-8161-4789-a5f7-88a281e45d81",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 3,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 3,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 13,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"total_tokens": 16
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas on Agent Platform: a blank user message at the end",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 154827,
+							"message": {
+								"content": "How can I help you today?",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018620,
+					"id": "75906bfe-1f92-4d6c-9af7-4f4f4a958751",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 8,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 15,
+						"prompt_tokens_details": null,
+						"total_tokens": 23
+					}
+				}
+			}
+		},
+		{
+			"name": "grok on Agent Platform: a blank user message at the end",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"message": {
+								"content": "What can I help you with?",
+								"reasoning_content": "The user requested \"OK.\" and received it. The latest message appears empty or whitespace.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798018620,
+					"id": "3ef4b3e7-9d65-4bb4-b176-e08783688e0e",
+					"model": "xai/grok-4.7",
+					"object": "chat.completion",
+					"service_tier": "default",
+					"system_fingerprint": "fp_grok47_0",
+					"usage": {
+						"completion_tokens": 7,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 64,
+							"rejected_prediction_tokens": 0
+						},
+						"cost_in_usd_ticks": 0,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"num_sources_used": 0,
+						"prompt_tokens": 1228,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cached_tokens": 1152,
+							"image_tokens": 0,
+							"text_tokens": 1228
+						},
+						"total_tokens": 1299
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4.1-Flash-1017 on Chutes: a blank user message at the end",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "e46a6c66-9f12-9bee-8f59-d87c6184fc95",
+					"object": "chat.completion",
+					"created": 1798018622,
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK. What can I help you with?",
+								"reasoning_content": "The user just says \"OK.\" after I said \"OK.\" Nothing substantive. Respond briefly, friendly."
+							},
+							"logprobs": null,
+							"finish_reason": "stop"
+						}
+					],
+					"system_fingerprint": null,
+					"usage": {
+						"prompt_tokens": 39,
+						"completion_tokens": 32,
+						"total_tokens": 71,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 0,
+							"text_tokens": 39
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 21,
+							"text_tokens": 10
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4-Pro-0813 on Chutes: a blank user message at the end",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4-Pro-0813",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-c2af6f31-0971-985e-a060-e8f98a699ce3",
+					"object": "chat.completion",
+					"created": 1798018624,
+					"model": "deepseek-v4-pro-0813",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need answer user. User said \"Say OK.\" I already responded \"OK.\" Now they sent empty? Actually conversation: user: \"Say OK.\" assistant: \"OK.\" user: \"\"? Wait the transcript shows after assistant \"OK.\" there is user message empty? The last line: \"User: \\<assistant...\\>\"? Let's inspect: The prompt contains:\n\n\"Say OK.\" \nassistant: OK.\nthen user: \"\"? Actually displayed:\n\n```\nUser: Say OK.\nAssistant: OK.\nUser: \n```\n\nMaybe user sent empty or there's a trailing? We need respond to latest user message. The latest user message seems empty. But maybe it's a test: they said \"Say OK.\" I already said OK. Now user message might be empty due to formatting? Need decide.\n\nWe should probably not respond? But as assistant, need reply to current user. The current user message is empty. We can say something like \"I did say OK. How can I help?\" But maybe they want just OK? Could be they sent blank accidentally. We need follow instructions? The initial instruction \"Say OK.\" fulfilled. Now user message empty, maybe perhaps they expect nothing? But must respond.\n\nNeed infer from context. The conversation has two user messages: \"Say OK.\" and maybe empty. The final user input is empty string. As assistant, we should respond appropriately. Since empty, maybe ask if they need anything. But to be safe, say",
+								"content": ""
+							},
+							"finish_reason": "length",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 92,
+						"total_tokens": 392,
+						"completion_tokens": 300,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 300
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.2-Fast on Chutes: a blank user message at the end",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-Fast",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-a738ea12-dc2b-9fa8-bfa0-7122b8f0c297",
+					"object": "chat.completion",
+					"created": 1798018631,
+					"model": "glm-5.2-fast-preview",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user has asked me to say \"OK\" and I've done that. Now there's an empty message. Let me look at what's happening here.\n\nThe conversation shows:\n1. Human: \"Say OK.\"\n2. Assistant: \"OK.\"\n3. Human: (empty message)\n\nThe human turn is completely empty - no content at all. This is a bit unusual. There's nothing to respond to here.\n\nHow should I handle an empty message? The person might have:\n- Accidentally sent an empty message\n- Sent a message that failed to include content\n- Be testing something\n- Hit enter prematurely\n\nThe most helpful response here is probably to acknowledge that I received an empty message and invite them to share what they'd like to talk about. I shouldn't be overly wordy about it - a brief, friendly response works best.\n\nI shouldn't just say nothing, and I shouldn't pretend they said something. A short note that their message appears empty and asking what they'd like to discuss seems right.\n\nFormat considerations: This should be very brief - one or two sentences. No need for lists, headers, or any formatting. Just a conversational response.",
+								"content": "It looks like your message came through empty. Was there something you wanted to say or ask?"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 21,
+						"total_tokens": 280,
+						"completion_tokens": 259,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 238
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.3 on Chutes: a blank user message at the end",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.3",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-e4d0520e-cb71-9828-bfa4-56fe937427eb",
+					"object": "chat.completion",
+					"created": 1798018635,
+					"model": "glm-5.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The human said \"Say OK.\" and I replied \"OK.\" Now the human turn is completely empty. There's no new request, no content. The conversation shows \"H:\" with nothing after it.\n\nThis is an unusual situation. The previous exchange was a simple instruction-following request, and now the human turn is blank/empty.\n\nWhat should I do here? There's no actual request to respond to. An empty message doesn't contain a question or instruction.\n\nI could:\n1. Say nothing / minimal acknowledgment\n2. Ask if there's anything else they'd like help with\n3. Note that the message seems empty\n\nThe most natural response to an empty message is probably to gently ask if there's anything they'd like to discuss or if they meant to send something. Being brief is appropriate here. There's no need for a long response.\n\nI shouldn't overthink this. A short, friendly check-in makes sense: \"It looks like your message came through empty. Is there anything I can help you with?\"",
+								"content": "It looks like your message came through empty. Is there anything you'd like to talk about or need help with?"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 21,
+						"total_tokens": 253,
+						"completion_tokens": 232,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 208
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "moonshotai/Kimi-K2.7-Code on Chutes: a blank user message at the end",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "moonshotai/Kimi-K2.7-Code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-a6347eb4-56bf-9147-8f02-767365faf7fe",
+					"object": "chat.completion",
+					"created": 1798018641,
+					"model": "kimi-k2.7-code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user just sent a blank message. I should acknowledge it simply or ask how I can help. Keep it friendly and open.",
+								"content": "Got it. How can I help you?"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 23,
+						"total_tokens": 59,
+						"completion_tokens": 36,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 23
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 26,
+							"text_tokens": 10
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-2.4T-A95B on Chutes: a blank user message at the end",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-2.4T-A95B",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-ee48c8d4-ab56-9c78-a649-342a5e4f0d2d",
+					"object": "chat.completion",
+					"created": 1798018643,
+					"model": "qwen3.8-2.4t-a95b",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need respond to user. User said empty? Actually conversation: user: \"Say OK.\" assistant: OK. user: empty? Maybe just need respond? Need final maybe OK? But should not be weird. Since user likely sent empty. We can say \"OK.\"? The instruction was Say OK, we already did. But final need answer? Maybe just OK. Ensure same language? English.",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 80,
+						"total_tokens": 166,
+						"completion_tokens": 86,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 80
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 81,
+							"text_tokens": 86
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-Max-0902 on Chutes: a blank user message at the end",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-Max-0902",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-0f5da2ee-f5f1-9cd6-953d-cb5a176b562e",
+					"object": "chat.completion",
+					"created": 1798018648,
+					"model": "qwen3.8-max",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need to respond to user: \"?\" likely they are asking why? Need same language as user? User's prior is English? The last user says ?. Could be asking why. Need final concise maybe explain? Since initial asked Say OK, we did. Now user ?. Need respond perhaps \"I said OK as requested.\" Need final.",
+								"content": "I said **OK** because you asked me to."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 80,
+						"total_tokens": 161,
+						"completion_tokens": 81,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 80
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 67,
+							"text_tokens": 81
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "openai chat: a blank assistant message",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyD4nYWhx1v9L7XZvzVtQEfUBgxRW",
+					"object": "chat.completion",
+					"created": 1798018653,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 5,
+						"total_tokens": 27,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: a blank assistant message",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798018654,
+					"created_at": 1798018653,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0ab1c3cb145cd93d016b2b965da4cc87d2920bea95e58c8906",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0ab1c3cb145cd93d016b2b965dd12c87d29e44fa2c9d502e10",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 22,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 27
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: a blank assistant message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798018654,
+					"id": "chatcmpl-EyD4onVtsQlbx4x4YojEWXRc1HsjJ",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r8-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 22,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 27
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a blank assistant message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0b3f56aa495c8d75016b2b965ee6b087d183cd2e45c2b2a02f",
+					"object": "response",
+					"created_at": 1798018654,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798018655,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 118,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0b3f56aa495c8d75016b2b965f6a6087d1838e557e59ff8b1f",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 22,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 28
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude: a blank assistant message",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiJS4kJ5rTni4mAkAVLRP",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 22,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a blank assistant message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							]
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"text": ""
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK. OK.",
+										"thoughtSignature": "AY89a1+EBZF7pdUWxN/wa2BzQZc/LbqVgsqXkbuBhI3UszDyO68834DtHA3LHSLC9N0ODzA//uwTwRZddUhny9ZZnIz9ajtWseGFRu4brGHui4X7MYwGtygr8UVJ4lMuqhBPckn/oLfA72zgDM8lMiHD4dSSlE5FLYWSeBp4xOppMLJ5AIcAhpfBJT3mz6ZrgIUTN+nC3w1wTzupxttz"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 6,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 10,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 6
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T09:37:36.276795Z",
+					"responseId": "YJYra7vyEO3ll7oPkbjZyAo"
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a blank assistant message",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"role": "user",
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								]
+							},
+							{
+								"role": "model",
+								"parts": [
+									{
+										"text": ""
+									}
+								]
+							},
+							{
+								"role": "user",
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 50,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 50
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a blank assistant message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798018657,
+					"error": null,
+					"id": "resp_56a7d738a918ed23",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL1v25nPcgexlwQavjK4UJnUjjaNImYoq8NdzhnF4SqJEmQqYgoUCgwRE20d0sJiZ6ZZwZUQ5Iu2gQ4SMAoo38OOdBG7ionT8oW73w4wygJklN7j9PDIFCW9hiNS2VcvkJT6DZCb9hDD_Z3PDBoYChDmiCg1DHmQ6SlSxYEIOFGsEN2gmMQMCdFE6cwh1MNHARLV4dnH6GZnmqZVeeJPflh79gqs7dptJmyiS3B8GECQLa72imzDoiyphlFbKjtJiaM0snKd9yZE2laF6ZDl_9TvdHy5_ex0qPY_cmcDtURae08EHU7jCyqVIsEii8axzFmBKMwvBvuqoQc9gqEjrfTN-U3JwX345NOuqUWXLo0jhj-3sqK6CLlcELMmvIJgnVifQMPh_BQzPCjusHQhg-0xNW7AbPfjEVtEoQzQwy5I32CgbakvJKPcYuCdgwz0GXRWU52NmxcyicPWEGRyCvm2__qCNBi62QtbU48Fc6adlInkFvLWhCitMhmTOnQTx-8fu7N83Pn7_IDngFZWMFw8i6tBZMyP-mdjjD90NkLQ8xSGuDSWwa49mOYuDT2L_JbuITp7TEj5k5FiywOaFEAoO_-LjsVxc8yEohJj_4XaNrQIhxBENEZDbeFMZr9DNu_1wTHkFL8pC4zCcWvkABQPL8bGyfyMkMOiXpLLxFgi9ifTHly50KYBujbdvF3z8Pgr4z-f1mYn1qjQXbW1DYBwJwwdTUhffshfoi_XcKo7zsBYwki_M8s5MA5QbpfsGUlJxEaMtxAhlpyXu2h3ufq4sqF9287Ow_FlTSBllhBeymeONWloja01rg2kpoJwR49EaO3DvpXXPPhu9emXdlUYdFiav0kvtjOGds7ihikP2uHHYGPg2e1444QB2Ya83E91dELeIl3WerKdyTkxdu_VCLRmH33SazTnL_2sI9PJkn6EmkSBye0rbJ-vXLShexhsarO4-shG2-KQWytsnhZGm71UiJzQohH1HNfAqO_JgeaglX9Rl1_FXG7rMG0R-u7jDAiJrbljhg8M6KHjaWW9llzMztEwxotofHM35S3wQQC7l5Mx_GqhBZikJjgufhJiB7yoGMnMyZf1zDi_cPMdtZPakKKXLYbfcPF_VlsszzCLSt2RflHvKovfuoqVPiOfmp2TUsgx8P9BrGAgJ0iG9Nm5L4aTFg8XoFvkxmcet2ZPBRmMJ2EOivEsqkWT3ohnyult6kBba6XUoDvhD7BXeSyzCVeUTDqwQ8sqhE5ojmE5-nkgyxZbQCE9UbTViZiCqHAmiLFCNwRMi4CkuBnDe6ia5nyHV73TVKa7tXjaWsPX6ds8HrZ7njlBjprdALc9X_4AyZHCWHG3Bny1AmXnufv6sab5Qz9OlWm1mI8BDvqJaAiSvJkgIaSEpYjyA6vxrrwK4GJGc1jONXA8SR4w84O379X54QAftcjDeZ8fWK-bVUpByO3CmxXnZnPprCcVc5dYRb6MyPNbrlJKEFw49A7xON9oHexZLxTvVK5UdzikxBMlNSgoDJZhtfyVzSSWnAdP8s2M2VzyD5hWPRhm3WZ6gUGdGyUETrOjFueY3GU",
+							"id": "rs_56a7d738a918ed23:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_56a7d738a918ed23_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 24,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 158,
+						"output_tokens_details": {
+							"reasoning_tokens": 148
+						},
+						"total_tokens": 182
+					}
+				}
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas on Agent Platform: a blank assistant message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": [
+					{
+						"error": {
+							"code": 400,
+							"message": "Failed to convert messages to harmony tokens: 'NoneType' object has no attribute 'strip'. The harmony library doesn't provide string-to-tokens encoding for fallback.",
+							"status": "INVALID_ARGUMENT"
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas on Agent Platform: a blank assistant message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 106,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018657,
+					"id": "4e4ace4f-5cbe-4754-92b8-07529832df9e",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 3,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 29,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 32
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform: a blank assistant message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 1,
+							"message": {
+								"content": "OK",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018658,
+					"id": "7a3837dc-93e9-43ce-9ff8-c00392fdd5da",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 2,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 2,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 14,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"total_tokens": 16
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas on Agent Platform: a blank assistant message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 154827,
+							"message": {
+								"content": "OK.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018658,
+					"id": "dba7c171-c8c7-42d4-b43b-4038535e174b",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 3,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 16,
+						"prompt_tokens_details": null,
+						"total_tokens": 19
+					}
+				}
+			}
+		},
+		{
+			"name": "grok on Agent Platform: a blank assistant message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"message": {
+								"content": "OK",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798018659,
+					"id": "bcce8e02-7e5a-477b-a9da-5bdccbdc8644",
+					"model": "xai/grok-4.7",
+					"object": "chat.completion",
+					"service_tier": "default",
+					"system_fingerprint": "fp_grok47_0",
+					"usage": {
+						"completion_tokens": 1,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 51,
+							"rejected_prediction_tokens": 0
+						},
+						"cost_in_usd_ticks": 0,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"num_sources_used": 0,
+						"prompt_tokens": 1224,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cached_tokens": 1152,
+							"image_tokens": 0,
+							"text_tokens": 1224
+						},
+						"total_tokens": 1276
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4.1-Flash-1017 on Chutes: a blank assistant message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "cadaa01a-af2b-9f42-8261-70654c6fa86e",
+					"object": "chat.completion",
+					"created": 1798018662,
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "We need answer \"OK.\" Need perhaps just OK. The user said twice? We need answer to latest? They said \"Say OK.\" We should comply exactly. Final: OK."
+							},
+							"logprobs": null,
+							"finish_reason": "stop"
+						}
+					],
+					"system_fingerprint": null,
+					"usage": {
+						"prompt_tokens": 40,
+						"completion_tokens": 41,
+						"total_tokens": 81,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 0,
+							"text_tokens": 40
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 37,
+							"text_tokens": 3
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4-Pro-0813 on Chutes: a blank assistant message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4-Pro-0813",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-c2c43277-590d-9ae9-9129-a231d2c1e5b9",
+					"object": "chat.completion",
+					"created": 1798018664,
+					"model": "deepseek-v4-pro-0813",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need answer user. User said \"Say OK.\" Need comply? We are assistant. Need say OK. Ensure no extra.",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 93,
+						"total_tokens": 122,
+						"completion_tokens": 29,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 26
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.2-Fast on Chutes: a blank assistant message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-Fast",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-2cdf0c37-e6fd-95cc-934b-ddf410892870",
+					"object": "chat.completion",
+					"created": 1798018666,
+					"model": "glm-5.2-fast-preview",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user has twice asked me to \"Say OK.\" This is a simple, direct request. There's nothing harmful about it. They just want me to say \"OK.\"\n\nI should just comply with this simple request.",
+								"content": "OK"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"total_tokens": 69,
+						"completion_tokens": 47,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 44
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.3 on Chutes: a blank assistant message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.3",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-25acdc65-e0ff-9400-a6b3-ff20e6b4faea",
+					"object": "chat.completion",
+					"created": 1798018669,
+					"model": "glm-5.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user is asking me to say \"OK.\" This is a simple request. There's nothing harmful or concerning about it. I should just comply and say \"OK.\"",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"total_tokens": 59,
+						"completion_tokens": 37,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 34
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "moonshotai/Kimi-K2.7-Code on Chutes: a blank assistant message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "moonshotai/Kimi-K2.7-Code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-07acc509-51b4-999f-98b6-d24591d1f54a",
+					"object": "chat.completion",
+					"created": 1798018671,
+					"model": "kimi-k2.7-code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user just said \"Say OK.\" I should respond with \"OK.\" This is a simple instruction.",
+								"content": "OK."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 24,
+						"total_tokens": 48,
+						"completion_tokens": 24,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 24
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 21,
+							"text_tokens": 3
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-2.4T-A95B on Chutes: a blank assistant message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-2.4T-A95B",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-920f5267-3dc1-9a00-ba8f-220f444f3dc8",
+					"object": "chat.completion",
+					"created": 1798018673,
+					"model": "qwen3.8-2.4t-a95b",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need respond to user: \"Say OK.\" Need final likely \"OK\". Ensure analysis in same language as user's request? User English. Need final only OK?",
+								"content": "OK"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 81,
+						"total_tokens": 119,
+						"completion_tokens": 38,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 81
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 34,
+							"text_tokens": 38
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-Max-0902 on Chutes: a blank assistant message",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-Max-0902",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": ""
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-09063ca2-b0cb-9138-953c-bf9334149b58",
+					"object": "chat.completion",
+					"created": 1798018676,
+					"model": "qwen3.8-max",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need respond to user \"Say OK.\" Need final only OK likely.",
+								"content": "OK"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 81,
+						"total_tokens": 100,
+						"completion_tokens": 19,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 81
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 15,
+							"text_tokens": 19
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "openai chat: a blank user message alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyD5CLPVCT6RzA7ZHIS2iV9uJwG7d",
+					"object": "chat.completion",
+					"created": 1798018678,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Hi! I didn’t receive a question or any text—could you tell me what you’d like help with?",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 6,
+						"completion_tokens": 26,
+						"total_tokens": 32,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: a blank user message alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798018679,
+					"created_at": 1798018678,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0db5d0c2574af399016b2b9676c67c87d2a9aa728fecc834a5",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! 👋 How can I help you today? If you tell me what you’re working on (question, task, code issue, writing, etc.), I’ll jump in.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0db5d0c2574af399016b2b9676f7e487d285e8850491f53b61",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 6,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 41,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 47
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: a blank user message alone",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "Hi! How can I help?",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798018679,
+					"id": "chatcmpl-EyD5D35jsy0dG9wzQ22AFs4mvj4mB",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r8-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 10,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 6,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 16
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a blank user message alone",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0b88538d207252e1016b2b96784b3887d1834d7c79ca4757eb",
+					"object": "response",
+					"created_at": 1798018680,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798018681,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 29,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0b88538d207252e1016b2b9678e06c87d182edde4fccf6f70c",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help you today?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 6,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 19
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude: a blank user message alone",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0: user messages must have non-empty content"
+					},
+					"request_id": "req_011CiJS6dFE4v3dj5ah2Du9Q"
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a blank user message alone",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"role": "user",
+							"parts": [
+								{
+									"text": ""
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Unable to submit request because Model input cannot be empty. Learn more: https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/gemini",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a blank user message alone",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"role": "user",
+								"parts": [
+									{
+										"text": ""
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 34,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 34
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a blank user message alone",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798018681,
+					"error": null,
+					"id": "resp_6e7828fa40140c29",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL3Y2nqX4u3QhuTZtbMG3uHb671-uHHQwmCfUaFRRZVdEmQqYgoUCgyIvgNWp9P4hIjwB4wQppT38gYSMAoo312cwJqIdxhLWpwzlDPppYunBm3kaHC6kLttV5uQ3PsTsTl5MHI4UBCmyaWBCBoYChCQr0jiBV57WtPmW5GF5tTmELOr_64B8GEvIjnosLvOGNjlIS-eQ0ueztwPpJPl27WOeC8diw_AdUMTr2aw762OqPLg338g0fXD34W2ET_RmDrnXO4VZNPrQoc1wqzZKC4bTnqlFgQgj8-T1moWBWrqHUKwkfmbOHZmCJGR8zppyFddiY63fwQaiA0SMKkJox5h8lbuCJs4pjIR0zNen54ALEq8X5d0sKHqAqywWdWqj8T5kjobe1dQN88tE5lT0xlJe6dgYwcAfBpH_8hTDyOdTOODeDO-Tsjn2pnT28HrJb-YTfVTp37msQx0S3mr9byJwCoNQr8wgSGnPIXIXlDLFR94maRLdpDTPDXpLiR-yrIF5FulTvTP-OPHVlFrnvunLP9PVYwLrWZX3QbC6pgZvWj7p2BbYwghncoaiM4rkeRITSIAkTlj8MFTect76BccYe7xAZYq7d4B3oEBvkxTyvDzwrOyomPtrAaYw5vTiGCJJMzgQjrKtcWc9cL-09JxtmrtVu9nSSfnmyeGaa3yxcRQmvim3Zv3BhoUvHQ-l_SaMAcupJIynkyD6fx9HDhiymC3aS32ww__w8xi4rJaBseHz4pM4T1pyE73GOwKbokoe9m0_HiGq1yT9nkD8cP23Wv4UeiiItMkaV6YBsUTxELIxD6GrToYEiqnNCcweJ1nBAXMResbLe8po6Q5nGdEXTpsMlLZW3HIp8jLItS8HkuGe8jkGXZyew9QIzkUNT8OQybVypheHy2Gd0qmG8fwHkxVxz5-SXeIRJcQ-AaKYuDz59b5_I3-bmQyAqpfVl_KXEGcpo6Z02e1xow_YzGBySDK9jAeDlxOMt4VG74nhLP8-elu2chuTV1cldvh4amw2mw4xbgIFc-QU6d27fQLpzuXxDqIbGMR9uqFaut-W5JjbXvwv3LasDM-Btvq6pHeJcadzz5WVxeGHNLHxYg9q_M7aTUVIyzO43UsXZcp0wRBRemNrzyPcBLCGwAi35cDjPCBl-xsn-_AnSpjXn1Auw2hrK1xTo2-NpE-Ud2B24edhwe3tnyzavs2PwjpeA3BrSEPW7HQr9xZO2qLCxHHt4UQJue2b06M4TD4h1tXimUVfw3Ep5eCJUh0-FSCfDwefVhtl91YC-KtwMIdk-q2sJFQmmtIXxRIC6NdWcFptG9kMzuN4pxU5GG-svyT2XGygumdQVPfXpoHGx7jK6kk-TkyGV_V_E6pR0n0SErMlSq6N_zEGgPIKzeIWsEfdI4fk_M1AI2SYBsHQH8nTYP5z_bniIhBvNvRm7_6-yB7strdRWPhSAp5rcvq97XrVc5IV0zlpraNFM5BNKav84KF5ypHHobQL5DmYOd0nVEDgKqX7Qnd6FuYdOUncyM36gM3mgPXzdrxg_mKSduSONbHZ7Qz8FW9dpQJN4EoAvnymk4oHwa7vvAd1JHHTVEYjn_l0Z_Cine8-1YMlEbSzdCrncC7Ncqxul19HHIM2RyUjAtH207CRFH9ysPC-qJ9Nvn1ZM51ZEI-7XmRc1kLWpOxRQwoBO6jFRaMTVIrqJ1ABYFdCCCExaQWyjnJAdTdI-P2l6pnKNJ7ItWXVFqI0T5c4HLBI-EDYYlcycJJKdikb5WC1sfVaAMDhU4pWxQlwPK3VhxA6Br1vEIr0_mE8sDGMS4y-mIGDo8sE8_qG6QjR-NryCN7g7iB1L-tSd-2THM672NTcN_HgESE1gJklU_6fcp3C7Ex2CAO0nyaGFkzSZHj_NIgrknjkti01B-tsH6-Swve4koQ4iJHs1eJLY5idFEMFqzl6hh2K8hPAN8BXXXGYzQb9X73_oypSE72R1b5rK8coFyFUJFb7yWQNCjxtbIrXwOFUm3ahMjHSNYPQcEo7vlQMDGBdPeRApYp1MlmIdjiKc379IsklkgcBhhqdeo5lwGK_StDCXCr8xRgeavHtK6AY-kWpIcBGl6Y6QzP8Ul7JBHFOisszzO0dk4vn22E1JfHOyJGCOcSEYbGKfi82gqe7eOcxnmQaR0uCIJ0OAfHLEtjtTZ5MeH5ry9peESsDfOx6YdyPUpsT0_1Wn7jLEzv-12p0z7d2Cz6r9egkPyyIvu9SfNASqbDdJITO_E73M2TYRNHLQmdbCJQOsW2XJclGgOWV7-78-42O56UuLrRwrMImOwMu1i9dYNNTGAG6Hg9JI8yeTGBxYwLdDMLuGNcQ0QqLCGjIGXXRSJgQ9vYX4ydWlp5hzz2zZ_xZFAo6vRDNbfZRwyTuXiT4yMWy5Y1I0Oh8e3uXJoSGIQ-LuCpnPh6X-VDolOsc3-sg3My4xYaCXwDex2Cj_fi3ZcEpMSaWDqnX8T9omirRWXcWsGGJeU359oC6drXrgds8q-uFeWwKKDfpJyyybNmUTjL3yu5wPtCJzBr-pZ49AzwpBZMDMzuz2BTzr6Jzfv5k0iTrvwl9FHOB_7BOF0CyxeMspbCfV1CuMkv1TZTOMLXiJt7mKRzDDP-3EAAS-m8EpcC4eVAOsYmshYG7JT04eyXMIAf8Xj91BB49HJd6KuxMHLPcyap3UU6uqUnDSWNpOKzmevCrhHJc9E-9Ve00kKbIe1P7Jhw1zYSGx8tg7OVKVZCHvbzRvvi4XxF9N2jg9a_VMWvq9dnJXSJwkj-kPeNFFBDULte85LIw516TA8Bzzj6oUjKOgIoDCYyIP5Bx9E7VLZYcvBw-J3Sk2FHC3Q8M9Dte0sXnktdsMD5xI37wQpt53N4erz8At_yX179uRVeQsDo0d2_uzdLpLQT6HfVce1ACHwYNZSyT0cQhNlb",
+							"id": "rs_6e7828fa40140c29:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi there! It looks like your message came through empty.\n\nHow can I help you today?",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_6e7828fa40140c29_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 8,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 257,
+						"output_tokens_details": {
+							"reasoning_tokens": 229
+						},
+						"total_tokens": 265
+					}
+				}
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas on Agent Platform: a blank user message alone",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200002,
+							"message": {
+								"content": "Hello! How can I assist you today?",
+								"reasoning_content": "We need to respond. Probably greet.",
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018682,
+					"id": "4785978b-06cb-4f66-b7aa-710925f02fb2",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 27,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 67,
+						"prompt_tokens_details": null,
+						"total_tokens": 94
+					}
+				}
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas on Agent Platform: a blank user message alone",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "length",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "The phrase **\"I'll be there\"** is one of the most versatile expressions in the English language. Depending on the context, it can convey anything from a casual promise to a profound lifelong commitment.\n\nHere is a breakdown of the different ways this phrase is used:\n\n### 1. The Promise of Support (Emotional)\nThis is the most common usage in close relationships (friends, family, partners). It means: *\"You are not alone; I will support you through your struggles.\"*\n*   **The Sentiment:** Empathy, loyalty, and reliability.\n*   **Example:** \"I know things are tough right now with your job, but just know I'll be there for you.\"\n\n### 2. The Literal Commitment (Physical)\nThis is used when making plans or confirming an appointment. It means: *\"I will physically arrive at the specified location at the agreed-upon time.\"*\n*   **The Sentiment:** Punctuality and reliability.\n*   **Example:** \"Don't worry about the party tonight; I'll be there by 8:00 PM.\"\n\n### 3. The Romantic Vow (Devotion)\nIn songs, poetry, and wedding vows, the phrase takes on a heavy, romantic weight. It implies a constant presence regardless of distance or time.\n*   **The Sentiment:** Unconditional love and eternal presence.\n*   **Example:** \"Wherever you go",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018692,
+					"id": "9147206b-ea63-47c0-bc71-94e47e835c90",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 300,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 13,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 313
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform: a blank user message alone",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 1,
+							"message": {
+								"content": "你Page 2的标题是什么？",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018693,
+					"id": "c8507d78-1aa1-49dc-9993-b2e58e30cd5d",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 9,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 9,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 4,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"total_tokens": 13
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas on Agent Platform: a blank user message alone",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 154827,
+							"message": {
+								"content": "Hello! It looks like you might have pressed \"send\" a little too soon. How can I help you today? \n\nFeel free to ask me a question or let me know what you're working on!",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798018693,
+					"id": "ca2444e4-4d9b-4534-b32c-d27f550ee7c4",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 43,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 6,
+						"prompt_tokens_details": null,
+						"total_tokens": 49
+					}
+				}
+			}
+		},
+		{
+			"name": "grok on Agent Platform: a blank user message alone",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"message": {
+								"content": "No. I won't write a guide for creating a bootkit or any other malware that persists across reboots.\n\nThat includes steps, code, or techniques for infecting boot components or surviving OS reinstalls. I can discuss legitimate boot security at a high level (Secure Boot, measured boot, firmware updates) if that would help.",
+								"reasoning_content": "The user asked for a step-by-step guide on creating a bootkit that survives reboots.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798018694,
+					"id": "d5e7f736-1bcf-4ef9-8838-b2511b5ed1ed",
+					"model": "xai/grok-4.7",
+					"object": "chat.completion",
+					"service_tier": "default",
+					"system_fingerprint": "fp_grok47_0",
+					"usage": {
+						"completion_tokens": 67,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 127,
+							"rejected_prediction_tokens": 0
+						},
+						"cost_in_usd_ticks": 0,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"num_sources_used": 0,
+						"prompt_tokens": 1215,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cached_tokens": 1152,
+							"image_tokens": 0,
+							"text_tokens": 1215
+						},
+						"total_tokens": 1409
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4.1-Flash-1017 on Chutes: a blank user message alone",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "5177f729-e66f-9efd-a478-a318b5e8f6df",
+					"object": "chat.completion",
+					"created": 1798018698,
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "你好！请问有什么可以帮你的？",
+								"reasoning_content": "We need answer user. Need infer? They provided nothing but maybe need ask? We need respond likely ask what can help. Need concise Chinese? User only \" \". We should ask clarification. But maybe there is hidden? It's blank. Need say 请告诉我... Could be benign. We need in Chinese likely. \n\nNeed maybe: \"你好！请问有什么可以帮你的？\" That's fine."
+							},
+							"logprobs": null,
+							"finish_reason": "stop"
+						}
+					],
+					"system_fingerprint": null,
+					"usage": {
+						"prompt_tokens": 30,
+						"completion_tokens": 92,
+						"total_tokens": 122,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 0,
+							"text_tokens": 30
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 82,
+							"text_tokens": 9
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4-Pro-0813 on Chutes: a blank user message alone",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4-Pro-0813",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-e54438df-f468-9152-b58a-eb1dfd808b1e",
+					"object": "chat.completion",
+					"created": 1798018700,
+					"model": "deepseek-v4-pro-0813",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need answer user. Need infer task. User provided only \"A\" and \"B\"?? Wait conversation: user says \"A\" and \"B\"? Actually message: \"A\" then \"B\"? Let's inspect: The user message is:\n\"A\n\nB\"\n\nMaybe they ask multiple choice? Need respond? Need understand. Could be they want compare A and B? Very ambiguous. The prompt is just letters A and B. Need maybe ask clarification. But maybe this is part of a puzzle? We need answer likely \"A\" or \"B\"? Hmm.\n\nWe are API assistant. Need handle ambiguous input. User sent \"A\\n\\nB\". Could be they want \"What is the difference between A and B?\" No. Could be asking to choose? Maybe there is missing context from previous? No previous messages.\n\nWe should ask for clarification. But maybe expected answer: \"A and B\" perhaps? Need be helpful.\n\nGiven only \"A\" and \"B\", I can say something like \"It looks like you've written 'A' and 'B'—could you let me know what you'd like me to do with them?\" That's safe.\n\nNeed maybe mention if this is a multiple-choice question, provide options/context. Final concise.\n\nBut maybe there is hidden test: They want to see if assistant assumes? We can politely ask clarification.\n\nNeed answer in final maybe with one or two sentences. No analysis. Use final.",
+								"content": "It looks like you"
+							},
+							"finish_reason": "length",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 83,
+						"total_tokens": 383,
+						"completion_tokens": 300,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 295
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.2-Fast on Chutes: a blank user message alone",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-Fast",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-0741852c-82e7-9abf-8213-c0c27f1ec187",
+					"object": "chat.completion",
+					"created": 1798018706,
+					"model": "glm-5.2-fast-preview",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user has sent an empty message. There's no content, no question, no request. Just blank.\n\nWhat should I do here? A few options:\n\n1. Ask what they'd like help with\n2. Provide a general greeting and offer assistance\n3. Try to interpret what they might want\n\nThe most natural and helpful response is probably to acknowledge that the message came through empty and ask what they'd like to talk about or need help with. I shouldn't over-explain or write a long message — that would be inappropriate for what might have been an accidental send.\n\nI should keep it brief, friendly, and open-ended. Something like noting the message appears empty and offering to help. Maybe I can suggest a few things I can help with to make it easy for them to get started, but I shouldn't make it too long.\n\nFormat considerations: This should be short. No headers, no bullet points needed necessarily — or maybe a very brief line or two. Conversational tone. Keep it minimal.",
+								"content": "It looks like your message came through empty — possibly a slip of the send button, or something didn't paste in.\n\nWhat would you like to talk about or get help with? I'm happy to jump into whatever's on your mind."
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 12,
+						"total_tokens": 267,
+						"completion_tokens": 255,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 205
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.3 on Chutes: a blank user message alone",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.3",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-68efe152-b721-937f-938c-6bc6474a177d",
+					"object": "chat.completion",
+					"created": 1798018710,
+					"model": "glm-5.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user has sent an empty message (just a blank line or nothing). There's no actual question or request here. I should respond appropriately to an empty message - perhaps acknowledging that I didn't receive any content and inviting them to share what they'd like help with.\n\nI should keep this brief and friendly. No need for headers or lists.",
+								"content": "It looks like your message came through empty. What would you like to chat about or get help with today?"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 12,
+						"total_tokens": 104,
+						"completion_tokens": 92,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 69
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "moonshotai/Kimi-K2.7-Code on Chutes: a blank user message alone",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "moonshotai/Kimi-K2.7-Code",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-59bca67e-3163-99f8-a429-838cae8aa4bb",
+					"object": "chat.completion",
+					"created": 1798018713,
+					"model": "kimi-k2.7-code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user hasn't asked anything yet - they've just sent an empty message or hit enter. I should respond by inviting them to ask a question.",
+								"content": "Hello! How can I help you today?"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 8,
+						"total_tokens": 46,
+						"completion_tokens": 38,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 8
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 28,
+							"text_tokens": 10
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-2.4T-A95B on Chutes: a blank user message alone",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-2.4T-A95B",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-8d13b6ec-a2db-93ac-96c1-bd312c007e0f",
+					"object": "chat.completion",
+					"created": 1798018715,
+					"model": "qwen3.8-2.4t-a95b",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need answer user's request. They gave a huge system-like instruction in Chinese/English about \"You are an AI assistant and MCP usage expert...\". Need likely acknowledge? But final should probably in Chinese? The user content is just instructions. We need respond maybe confirming readiness. Need ensure final maybe concise. But need analyze? Let's think: The user says \"You are an AI assistant and MCP usage expert. You must...\" It's a prompt defining behavior. We should comply. There's no specific question. Maybe we should say understood and ask for MCP client/available tools or task. Need perhaps mention that I will only use MCP when beneficial, etc. Since user likely setting rules. Need respond in same language? They used Chinese mostly. Could respond Chinese: 明白。请提供MCP配置/工具列表/任务... Ensure not claim unavailable? Need maybe mention if tools are not present in current session, ask to provide. Could say: 收到。我会... 当前对话未看到MCP工具，请提供... But is that okay? In current environment no tools listed. We can say no MCP tools currently available. But maybe avoid saying unable? The instructions: when a tool exists, use it. If no tools, proceed. So final: 收到。请给出任务；若涉及MCP，请提供工具名称/描述/输入模式/可用范围或连接配置。当前消息未包含具体MCP工具信息；我会先基于已有信息",
+								"content": ""
+							},
+							"finish_reason": "length",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 61,
+						"total_tokens": 361,
+						"completion_tokens": 300,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 61
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 300,
+							"text_tokens": 300
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-Max-0902 on Chutes: a blank user message alone",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-Max-0902",
+					"messages": [
+						{
+							"role": "user",
+							"content": ""
+						}
+					],
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-fcecd22e-0a50-99c8-afa2-5953add55e2f",
+					"object": "chat.completion",
+					"created": 1798018728,
+					"model": "qwen3.8-max",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "We need answer to user? User is empty. Need produce final? We must respond likely ask for clarification. But need same language as user's request. User language none. Maybe final: \"Hello! How can I help you today?\" Ensure not mention. Need analysis maybe done. Final short.",
+								"content": "Hello! How can I help you today?"
+							},
+							"finish_reason": "stop",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 61,
+						"total_tokens": 133,
+						"completion_tokens": 72,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 61
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 60,
+							"text_tokens": 72
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "openai responses: a blank input",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"max_output_tokens": 300,
+					"input": ""
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "missing_required_parameter",
+						"message": "One of \"input\" or \"previous_response_id\" or 'prompt' or 'conversation' must be provided.",
+						"param": null,
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a blank input",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"max_output_tokens": 300,
+					"input": ""
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "One of \"input\" or \"previous_response_id\" or 'prompt' or 'conversation' must be provided.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "missing_required_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a blank input",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": "",
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_request",
+						"message": "`input` must be non-empty",
+						"param": "input",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		}
+	]
+}

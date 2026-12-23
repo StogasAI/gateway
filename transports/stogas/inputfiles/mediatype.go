@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net/http"
+	"path"
 	"slices"
 	"strings"
 
@@ -67,11 +68,99 @@ func sniff(data []byte) string {
 	return value
 }
 
+// Untyped reports whether a declared media type says nothing of what a file is: there is none, or it
+// says only that the file is binary, as browsers do for the types that they do not know.
+func Untyped(declared string) bool {
+	return declared == "" || strings.EqualFold(declared, "application/octet-stream")
+}
+
+// FileMediaType names the type of a file: the one that it declares, or where it is Untyped that of the
+// extension of its URL, or else of its filename.
+func FileMediaType(declared, url, filename string) string {
+	if Untyped(declared) {
+		if end := strings.IndexAny(url, "?#"); end >= 0 {
+			url = url[:end]
+		}
+		for _, name := range []string{url, filename} {
+			if named, ok := extensionMediaTypes[strings.ToLower(path.Ext(name))]; ok {
+				return named
+			}
+		}
+	}
+	return declared
+}
+
+// extensionMediaTypes name a file's type by its extension: for each extension of a file that a provider
+// reads without a declared type, and of the Office files that text extraction reads. Go's mime package
+// answers from the tables of the machine that it runs on.
+var extensionMediaTypes = map[string]string{
+	".pdf": "application/pdf",
+
+	".doc":  "application/msword",
+	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	".docm": "application/vnd.ms-word.document.macroenabled.12",
+	".dotx": "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+	".odt":  "application/vnd.oasis.opendocument.text",
+	".rtf":  "text/rtf",
+	".xls":  "application/vnd.ms-excel",
+	".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	".xlsm": "application/vnd.ms-excel.sheet.macroenabled.12",
+	".ods":  "application/vnd.oasis.opendocument.spreadsheet",
+	".ppt":  "application/vnd.ms-powerpoint",
+	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	".pptm": "application/vnd.ms-powerpoint.presentation.macroenabled.12",
+	".odp":  "application/vnd.oasis.opendocument.presentation",
+
+	".css":  "text/css",
+	".csv":  "text/csv",
+	".html": "text/html",
+	".js":   "text/javascript",
+	".json": "application/json",
+	".txt":  "text/plain",
+	".xml":  "text/xml",
+
+	".avif": "image/avif",
+	".bmp":  "image/bmp",
+	".gif":  "image/gif",
+	".heic": "image/heic",
+	".heif": "image/heif",
+	".jpeg": "image/jpeg",
+	".jpg":  "image/jpeg",
+	".png":  "image/png",
+	".tif":  "image/tiff",
+	".tiff": "image/tiff",
+	".webp": "image/webp",
+
+	".aac":  "audio/aac",
+	".aif":  "audio/aiff",
+	".aiff": "audio/aiff",
+	".flac": "audio/flac",
+	".m4a":  "audio/mp4",
+	".mp3":  "audio/mpeg",
+	".oga":  "audio/ogg",
+	".ogg":  "audio/ogg",
+	".opus": "audio/opus",
+	".wav":  "audio/wav",
+
+	".3gp":  "video/3gpp",
+	".avi":  "video/x-msvideo",
+	".flv":  "video/x-flv",
+	".m4v":  "video/x-m4v",
+	".mkv":  "video/x-matroska",
+	".mov":  "video/quicktime",
+	".mp4":  "video/mp4",
+	".mpeg": "video/mpeg",
+	".mpg":  "video/mpeg",
+	".webm": "video/webm",
+	".wmv":  "video/x-ms-wmv",
+}
+
 // ResolveMediaType names an attachment's media type for policy checks. kind is the part's type,
 // declared its declared media type, and payload its base64 data, or empty for a URL or file ID.
-// A declared type that the content contradicts fails, because neither can then be trusted: an
-// image that is text, or a text file that is a PDF.
-func ResolveMediaType(kind, declared, payload string) (MediaType, error) {
+// A file that declares no type has the one of its filename, by which a provider reads it, and else
+// the one that its content shows. A type that the content contradicts fails, because neither can
+// then be trusted: an image that is text, or a text file that is a PDF.
+func ResolveMediaType(kind, declared, filename, payload string) (MediaType, error) {
 	class := ""
 	switch kind {
 	case "image_url", "input_image", "computer_screenshot":
@@ -88,17 +177,19 @@ func ResolveMediaType(kind, declared, payload string) (MediaType, error) {
 	if sniffed == "" {
 		return MediaType{}, fmt.Errorf("has invalid base64")
 	}
-	value := declared
+	value, states := declared, "declares"
+	if Untyped(declared) {
+		value, states = FileMediaType(declared, "", filename), "has a filename for"
+	}
 	switch {
-	case declared == "" || declared == "application/octet-stream":
-		// Nothing declared, or only that the data is binary: the content names the type, unless
-		// it is unknown binary data.
+	case Untyped(value):
+		// The content names the type, unless it is unknown binary data.
 		value = ""
 		if sniffed != "application/octet-stream" {
 			value = sniffed
 		}
-	case !sniffedMatches(declared, sniffed, data):
-		return MediaType{}, fmt.Errorf("declares %s, but its content is %s", declared, sniffed)
+	case !sniffedMatches(value, sniffed, data):
+		return MediaType{}, fmt.Errorf("%s %s, but its content is %s", states, value, sniffed)
 	}
 	if value == "" {
 		return MediaType{Class: class}, nil
@@ -232,8 +323,8 @@ var sniffedAliases = map[string][]string{
 	"audio/wave":                   {"audio/vnd.wave", "audio/wav", "audio/x-wav"},
 	"image/x-icon":                 {"image/vnd.microsoft.icon"},
 	"video/avi":                    {"video/x-msvideo"},
-	"video/mp4":                    {"audio/m4a", "audio/mp4", "audio/x-m4a"},
-	"video/webm":                   {"audio/webm"},
+	"video/mp4":                    {"audio/m4a", "audio/mp4", "audio/x-m4a", "video/3gpp", "video/3gpp2", "video/quicktime", "video/x-m4v"},
+	"video/webm":                   {"audio/webm", "audio/x-matroska", "video/x-matroska"},
 	"application/x-rar-compressed": {"application/vnd.rar"},
 }
 
@@ -249,11 +340,10 @@ var zipFormats = []string{
 	"application/x-zip-compressed",
 }
 
-// TextFile reports whether an inline document is a text file: one that declares a text type,
-// or that declares no type, or only application/octet-stream, as browsers do for source files,
-// and whose base64 payload starts as text.
+// TextFile reports whether an inline document is a text file: one that declares a text type, or
+// one that is Untyped, as a source file often is, and whose base64 payload starts as text.
 func TextFile(declared, payload string) bool {
-	if declared == "" || strings.EqualFold(declared, "application/octet-stream") {
+	if Untyped(declared) {
 		return strings.HasPrefix(Sniff(payload), "text/")
 	}
 	return filetype.IsText(declared)

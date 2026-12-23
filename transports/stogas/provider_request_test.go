@@ -1305,6 +1305,8 @@ func TestBridgedRequestRecordsHostedTools(t *testing.T) {
 // an MCP server under its label, and Claude's own tools under their dated types.
 func TestRequestRecordsOfferedTools(t *testing.T) {
 	catalogtest.UseFallback(t)
+	const allowedTools = `{"type":"function","name":"lookup","parameters":{"type":"object"}},{"type":"function","name":"save","parameters":{"type":"object"}}],` +
+		`"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"save"}]}`
 	for _, tc := range []struct {
 		name, path, body string
 		want             []billing.Tool
@@ -1330,6 +1332,13 @@ func TestRequestRecordsOfferedTools(t *testing.T) {
 		{"responses with a custom tool", "/v1/responses",
 			`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[{"type":"custom","name":"apply"},{"type":"apply_patch"}]}`,
 			[]billing.Tool{{Type: "custom", Name: "apply"}, {Type: "apply_patch"}}},
+		// A model that takes no list of allowed tools gets only the tools that the list names.
+		{"allowed tools on OpenAI", "/v1/responses",
+			`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[` + allowedTools + `}`,
+			[]billing.Tool{{Type: "function", Name: "lookup"}, {Type: "function", Name: "save"}}},
+		{"allowed tools on Claude", "/v1/responses",
+			`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[` + allowedTools + `}`,
+			[]billing.Tool{{Type: "function", Name: "save"}}},
 		{"messages", "/v1/messages",
 			`{"model":"anthropic-claude-sonnet-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"tools":[` +
 				`{"name":"lookup","input_schema":{"type":"object"}},` + anthropicEditorTool + `]}`,

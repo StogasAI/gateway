@@ -1163,11 +1163,14 @@ func clientStreamEvents(state *stogas.State, chunks []*schemas.BifrostStreamChun
 }
 
 // clientStreamEvent returns the event of a chunk on the client's interface,
-// unless the chunk is one that only core uses.
+// unless the chunk says nothing or is one that only core uses.
 func clientStreamEvent(chunk *schemas.BifrostStreamChunk, model string, includeChatUsage bool) (streamEvent, bool) {
 	switch {
 	case chunk.BifrostChatResponse != nil:
 		chat := chunk.BifrostChatResponse
+		if stogas.EmptyChatChunk(chat) {
+			return streamEvent{}, false
+		}
 		event := streamEvent{payload: publicResponsePayload(chat, model)}
 		// Exports retain forced upstream usage even when the caller omits it.
 		if !includeChatUsage && chat.Usage != nil {

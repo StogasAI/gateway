@@ -19,6 +19,7 @@ func TestRequestFactsListToolsServersAndSystemMessages(t *testing.T) {
 		`{"type":"mcp","server_label":"broken","server_url":"not a url"},` +
 		`{"type":"mcp","server_label":"both","server_url":"https://allowed.example/mcp","tunnel_id":"TUN_2","allowed_tools":["read"]}]`
 	const chatTools = `[{"type":"function","function":{"name":"lookup","parameters":{}}},{"type":"function","function":{"name":"lookup"}}]`
+	const chatCustomTools = `[{"type":"custom","custom":{"name":"run_sql"}},{"type":"function","function":{"name":"lookup"}}]`
 	// An ID carries its field's prefix, so a URL whose host spells a connector's ID stays a host.
 	servers := []string{"", "allowed.example/mcp", "connector:connector_googledrive", "mcp.example.com:8443/sse", "tunnel:tun_1", "tunnel:tun_2", "xn--bcher-kva.example/mcp"}
 	serverTools := []string{"#*", "allowed.example/mcp#read", "connector:connector_googledrive#*", "mcp.example.com:8443/sse#fetch", "mcp.example.com:8443/sse#search",
@@ -86,6 +87,20 @@ func TestRequestFactsListToolsServersAndSystemMessages(t *testing.T) {
 		{name: "Chat functions, once each", route: RouteChat, body: `{"tools":` + chatTools + `,"messages":[{"role":"system","content":"x"}]}`,
 			client: []string{"lookup"}, system: true},
 		{name: "Chat with tool_choice none", route: RouteChat, body: `{"tools":` + chatTools + `,"tool_choice":"none"}`},
+		{name: "Chat custom tools", route: RouteChat, body: `{"tools":` + chatCustomTools + `}`, client: []string{"lookup", "run_sql"}},
+		{name: "a forced Chat function counts every function", route: RouteChat,
+			body: `{"tools":` + chatCustomTools + `,"tool_choice":{"type":"function","function":{"name":"lookup"}}}`, client: []string{"lookup"}},
+		{name: "a forced Chat custom tool", route: RouteChat,
+			body: `{"tools":` + chatCustomTools + `,"tool_choice":{"type":"custom","custom":{"name":"run_sql"}}}`, client: []string{"run_sql"}},
+		{name: "allowed Chat tools count every tool of their types", route: RouteChat,
+			body:   `{"tools":` + chatCustomTools + `,"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"custom","custom":{"name":"run_sql"}}]}}}`,
+			client: []string{"run_sql"}},
+		{name: "allowed Chat tools of both types", route: RouteChat,
+			body: `{"tools":` + chatCustomTools + `,"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"required","tools":[{"type":"custom","custom":{"name":"run_sql"}},` +
+				`{"type":"function","function":{"name":"lookup"}}]}}}`, client: []string{"lookup", "run_sql"}},
+		// The request's checks refuse a malformed list, and the policies before them read every tool.
+		{name: "allowed Chat tools without a list", route: RouteChat,
+			body: `{"tools":` + chatCustomTools + `,"tool_choice":{"type":"allowed_tools"}}`, client: []string{"lookup", "run_sql"}},
 		{name: "legacy Chat functions", route: RouteChat, body: `{"functions":[{"name":"old"}],"messages":[{"role":"user","content":"x"}]}`,
 			client: []string{"old"}},
 		{name: "legacy Chat functions turned off", route: RouteChat, body: `{"functions":[{"name":"old"}],"function_call":"none"}`},

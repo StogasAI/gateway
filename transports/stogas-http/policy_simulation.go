@@ -123,8 +123,8 @@ type simulationCandidate struct {
 const maxSimulatedTools = 128
 
 // simulatedTools reports whether a simulation's tools are types alone: at most 128 types, and a
-// tool_choice that is a mode, or an object with its type and, for allowed_tools, the type of each
-// tool that it allows.
+// tool_choice that is a mode, or an object with its type and, for allowed_tools, its mode and the
+// type of each tool that it allows.
 func simulatedTools(tools []string, choice json.RawMessage) bool {
 	toolType := func(value string) bool { return value != "" && len(value) <= 64 }
 	if len(tools) > maxSimulatedTools || slices.ContainsFunc(tools, func(tool string) bool { return !toolType(tool) }) {
@@ -138,13 +138,13 @@ func simulatedTools(tools []string, choice json.RawMessage) bool {
 		return toolType(mode)
 	}
 	var object struct {
-		Type  string
-		Tools []struct{ Type string }
+		Type, Mode string
+		Tools      []struct{ Type string }
 	}
 	decoder := json.NewDecoder(bytes.NewReader(choice))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&object) != nil || !toolType(object.Type) || len(object.Tools) > maxSimulatedTools ||
-		object.Tools != nil && object.Type != "allowed_tools" {
+	if decoder.Decode(&object) != nil || !toolType(object.Type) || len(object.Mode) > 64 || len(object.Tools) > maxSimulatedTools ||
+		(object.Tools != nil || object.Mode != "") && object.Type != "allowed_tools" {
 		return false
 	}
 	return !slices.ContainsFunc(object.Tools, func(tool struct{ Type string }) bool { return !toolType(tool.Type) })

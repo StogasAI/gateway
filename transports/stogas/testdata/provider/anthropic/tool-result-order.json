@@ -1,0 +1,906 @@
+{
+	"shows": "Claude Haiku 5.5 takes the results of a turn's tool calls only right behind the turn, in one user message or several in a row, and a text only behind them. It refuses a user's text or an instruction before a result or between two, and a result before its call. An assistant message behind a call belongs to its turn.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "results and then a text",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								},
+								{
+									"type": "tool_use",
+									"id": "b",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								},
+								{
+									"type": "tool_result",
+									"tool_use_id": "b",
+									"content": "OK"
+								},
+								{
+									"type": "text",
+									"text": "Be quick."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiJRHpCj1C7vZWViRDxso",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS8AUKEAgkGAI4AUIIdGhpbmtpbmcSDJGRYV+SZhIWWm84DBoM4uJGQjlCaPmwCkthIjACFr5MSVFNDWWxgZ3cUqa3RoSKoyyWs5dPNhzKhaOEiQjhM/NJKGAggY55JXgbpSIqjQVM/+iInWfhPZCspWIfcEGHNKKzw85fz9C5s+UA7f+Q88ewAoJt2mDGwQDoT2gl8be+U+lgbHyvaM3akDNLBX1GOHaBhqP+ypmqDGWWxOWVzVeP3nv4wy/hvjqOht6PABGQeiAXF1ay+RxxiEiiQOgO+xPDyhKi87OpIV4wiwCoRFSS+Cm3rLVaztaSiG/n4Cl7FCKKYaPPqIJiN7IjEfVki5eF64sNgWVcptVgVVkpFtws/hv7Efk5oTrCgZMRvfqxcA5o8WcYxP+sV+RNLmDwqLMLRuiuoG1xRDZAd/a1X3NPJUpy0h3W1uc/K+gz5BjpW1HMTxGgNEXQkqIct49hpiwwGudh/Rb2IMytwoNSjA2p/npUWCLuu6nUveNdswBq7o7dOFMTaa2NlBD97iwzVQ6fPLs4ygjSDp0KgBAmXVcjwvzOzuxe5s8zWDKzf4sn0hkw5ek82bsAtbSlifSmwRaIxpco0zOIxjbEWiFRzga4LeAD8wqw5EJRHhTtuTEES8aQs4S/gmVtRR+0MxsA4IERXsvqDIUEcjDwdm+kRPdc+J5DQC/dIqCTkAIY6GcpOwpoAJHB0nOKou1gCpUwhV7oqqM6a9g7Hm+Tg+qn5oNKmQxNcmDImAZugOCM5iRzxe7RmCfY/9Lc0S0+umjERoglvNxJbhdDGLEubs/gWw1sisDDotrWBQvzKrhQHkyjgKhffVMXU6tBYmKntpJVRZdwLcYTY6AOQUKYn3w2v35Mvp9ecXfxq74hyjPxcsiXb5fM2/rxl9wudLEqsMgLsRKENDB8NmbTzz1ssyMjSCiLmrYT/PDURNkfTgSCVcsXMoYSRpfEUwS68ZkVb1QJKTofxv/tRRIztI17GhgB"
+						},
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 450,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 48,
+						"output_tokens_details": {
+							"thinking_tokens": 44
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "results and then a message",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								},
+								{
+									"type": "tool_use",
+									"id": "b",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								},
+								{
+									"type": "tool_result",
+									"tool_use_id": "b",
+									"content": "OK"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Be quick."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiJRHsuUHk6PyXViD9kp5",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSlwYKEAgkGAI4AUIIdGhpbmtpbmcSDJkwXh410WsGPyMgeBoM5BWYrlICt92w6MppIjAPt7B4V1fQNfLNiJS95TwY2aS+H2dCl86a8E7qETBV+cOKQLJ7jxx/ZWAdfqLLCPEqtAWpOBV+53o/m1RVWKvruaPk9+HEUTk8vZ64NMDJX21p+Rb5yYHR4OfPCAV0kImFNFJfpxeohO1eBNI62mSlUVQp2SptBhl6j9mM7Z/UVLhJ3aH36oiTaQBmSSETyeSMpdYCWm9+bvPRVosJT1PXwAsoYc1Kksikv8DD5IMY6RASLbwCeVVzoiq1uAvAt/9vFNL8LWRP1w367NjSV7Qvlg0+ey/qBXw2BLhISvambb9J2f04MULPpFQQHA9aUVpvOve4mB7hM2LLIyiE6+uME9v4BaG4n+0HO6MaAUXxU2+X1PTTKWV42YLUiZp7NmrtXDuDNESYqenA5SMDQf773Qr9SbsNPIRDKZN4aVcJEw30/OUSP9b67w040whl0uaogyRJT7xv3IQe7JaK97FUeNjkcD6oUlY7A1zvTDPKjP6wcUneFNLUChulLO5umWj5udINSjrdwJBVlcQjnxi2a21BSkegTLP6eP0RSFAmAfcT1SBOP00UVEXfbI/DzZduh7a+LYkbKcl5KRNbxQ0qGgEVtbFQIOD8vVJ1ghIrR+Ps8V1Upslbt+FLCWbUrfS2yjL8FAKEik0WF799r5fEJ9zd8bchgQPDl7+DFtVjjQoqvZtoOJ+6fPM6hHnU2vqSeX4mDlYP37pN24K+UC996WrUB5nT6HvvUHQoTBFoXYG2fkQGtNLeDTcaTqFFdBCBxbW8hJBrhePVvZV+9o1Sr6huLBit5eyJXIKkDVxZsybT+nqa0XNh1Cv/XTme0gV1/gLxlKGuXvp9LSAM5fzP93n4N3G2VlacmS3Qxen7J7zl84ZCnSRIPxCcFrHjAewgMlEw/tMMheaMShQxDQMUlHQu2iB/DZNsEFzwk7zpgo7L6/KLVwpW+qclk/bat7olIbYpGlyjRjBKq3ljZQD+Q3anX0sLbBgB"
+						},
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 450,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 57,
+						"output_tokens_details": {
+							"thinking_tokens": 53
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "results in two messages",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								},
+								{
+									"type": "tool_use",
+									"id": "b",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "b",
+									"content": "OK"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiJRHxBx1d7Qeqnx8GBVF",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 441,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a text between two results",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								},
+								{
+									"type": "tool_use",
+									"id": "b",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								},
+								{
+									"type": "text",
+									"text": "Be quick."
+								},
+								{
+									"type": "tool_result",
+									"tool_use_id": "b",
+									"content": "OK"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2: `tool_use` ids were found without `tool_result` blocks immediately after: b. Each `tool_use` block must have a corresponding `tool_result` block in the next message."
+					},
+					"request_id": "req_011CiJRJ1Bn3Xy24k4a2nbPc"
+				}
+			}
+		},
+		{
+			"name": "a message between two results",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								},
+								{
+									"type": "tool_use",
+									"id": "b",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Be quick."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "b",
+									"content": "OK"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2: `tool_use` ids were found without `tool_result` blocks immediately after: b. Each `tool_use` block must have a corresponding `tool_result` block in the next message."
+					},
+					"request_id": "req_011CiJRJ1YrMigxxTDQWVbfg"
+				}
+			}
+		},
+		{
+			"name": "a text before the result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Be quick."
+								},
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2: `tool_use` ids were found without `tool_result` blocks immediately after: a. Each `tool_use` block must have a corresponding `tool_result` block in the next message."
+					},
+					"request_id": "req_011CiJRJ1y9vxtMfoQa1YY3C"
+				}
+			}
+		},
+		{
+			"name": "a message before the result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Be quick."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2: `tool_use` ids were found without `tool_result` blocks immediately after: a. Each `tool_use` block must have a corresponding `tool_result` block in the next message."
+					},
+					"request_id": "req_011CiJRJ2QCasEekuphayGLr"
+				}
+			}
+		},
+		{
+			"name": "an instruction before the result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "system",
+							"content": "Be quick."
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2: role 'system' must follow a 'user' message or an 'assistant' message ending in a server tool result; the directive-only form (content: [] with output_config) is accepted at any position"
+					},
+					"request_id": "req_011CiJRJ3HXm1hTvc8RLfg3a"
+				}
+			}
+		},
+		{
+			"name": "an assistant message before the result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "text",
+									"text": "Be quick."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiJRJ3pXPUrC7Mtmt4JYu",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSrwcKEwgkGAI4AUIIdGhpbmtpbmfgAQESDPGsw07Yy4etEM9yoxoMKeTn1YO57kRHkHKQIjDURmAWtlKalIPwaht0qf8J8nFLTs3EZBumYUkSqIBZ8JkBNHEhPRBXRG1dme4NXBkqyQZ9xKjru+t1+5fY5xMT3b5VkBeCdrcofqeZtEB4rvVqru7T98CFL9N6ki2LMLpupLIkl5t3tW2oUHrF3UvNus0sg6RJumbn6ObEJgA59DDj8747hv3ftRw0xXFLiovtGsYGKjuBMTTIswyyofUw6fGBEwOocY/1HOyw6v+hVq0hlr8jTq3etJKRf1SFml9jZFnBxJtm6+4JtM7SN1nuW7Jlg2CPSPsIDuDhItpvIsOY2fc6j/GePele6IsFXWgymnAPzdDyk9ypxFKotIowY3NRIbMRc/2la15hcMxcOTJ/D9YOe1S8KXV8alIM/a3vN2DMAf7BBWgLc/kXn9vlr9sCUioktwwD5htCrRs4XZI9r5O8VsPHV9Dwan11uvrkxtN5FDesfEKck5RwZSf1BdN6ORlhIFtcszX2uh1jfMTuVCJ5q0zE+FUcJRnY/Rwi4OWY23f5ATE0GWK3TtTAxIwBj4RGTQ/ojfjhAq6M9S+THcX8uN+lJRiTVQjj8akLszZoiE8nH3URrfExhAgUAYpTFHOd24EVYrn/YFjyUEbauSTcMyArPC/2P/lxNSt26Xv6jegMcAg8w6IBPnT9bYo8nBjgVRfqZ2WWXr2OhCYL+AqH1DremXdIpzqHxzii0sL7n3IiiPkpUR/ZqCqlhqfMN3PaLxnRWogfix+w6Bb01glputAO8wmC/Q/c/F46r3sGlnJiac6NSDb5rLoGFzFlNYR2Iazk/5OrcW3LzmD5CHEVONSc8zR6H3eSUOdRJl6VJYQf9ReLEMn88r0Sgy3y1tn2NoVnOhw/6hjFEqJ6+YshXA+L+Os3ZIq+MqdfdEFBqJRXGO1KBLzo1B1/VQF6ByendlYmj0qJui+tMNOz3CXZIyfpk3+WjizYlTvsvV2o6hzwARXrMafCo4GL8JeXraWxB5RGjD8+TYSbS8bUX6p/5R73SzIJh9NO8OPqO2gGJoxcSGIrnomE7WuHxuA6svy27XhpXqMzQCF9i1SQ8oo72Gr3q47dOB3UBRWtWHYY1otsdUtOeRzhQKJJAQMvWr/E5WjwFlHeQxYZGcK8WthTugEhegPXRJytsOErw+eHO6CFbjyumyzFgeCJSuKS4/2kI1B8H5lfGAE="
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 375,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 100,
+						"output_tokens_details": {
+							"thinking_tokens": 100
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a text after the call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								},
+								{
+									"type": "text",
+									"text": "Be quick."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiJRJ8KQ9NFMk3Ln1G9x6",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSrAcKEwgkGAI4AUIIdGhpbmtpbmfgAQESDMFfGmV5YUTmO/t3XhoMpRCEvqeg/DCz761CIjC09E+El7xsGV7EnQI+R21LbDEEXroFBI6xwRI55AJqssp6POerk14myUKDCb0SrPEqxgbMU8r37+sN/C++74ax7/WkPlu7P1pWq6/NiKyTQjZp2vv0gjOkQAX/APzA5GBrxfmZGdn/42IHAct2Hwe4vJnyBZFiqxAUnbQ1LoNUEmokNohyYT17Y/apbMD1oQehU5w4AYMkti7/w5a6JHJi1BG6U7iXJ1xKU7u8KkpnJVCk9383MEAPrfW4n/k/SyNGqgWkdw6ZSUjPDkkctwL/usrTZwsIOMqoqnaFKPMbHlaggjx3ylXaVNXZp3nxC+IRcO0EPY6IZ82UHMglSdBsbrnpUpLarC4uf/aPGwb7Zs5XR3ucTX6CzozicZnY5gM+Z/JHe9pO2gdQhR5O2H9a1KQKSpodfALRPTA2QtIJ9/yi610VX3GRZR8i5a65Fhuv//IzZftXBRDV46Q8jTqfObLffkwLj1H9EO7sU/tb+xxUOYanBtq2+vQF4gCHTMziuN7U3nRlNLGs3USXTlfilojxB6nTQjCPRtkqB9IsYNST4xEUoGjgyeEShrHqzxP7ucHkrUmS3dg6U5pC7sVFKxcedBgmihkODIS84NdZHAoAqknOU92RVDPcQv7JmnfBKo4+hzfUbpuKjj9wrKAW9KpikPG4kUPH8Em9o86dMqP0Q874RYxE3FjjGbk0ieBphsWLY6MLSpSlYU6NFjdfdOkoyxNJIRJTX8e61Z2G20Da5FzzbWag5ac9ksrOxw1bp7vriez1BUiJEXD3+N1j9EOlB+7L/4ynsHHV2gZipPFubrT8UQeWudSzDyzceKqznM8SZwnFanyaoseJah9GnHeUhpsaz8DzzPKukZ25h3rvUtbAG9Z9XWOqqfawOIayKtCQcvGa/cK8HRheHy9n3cuT6zcWkdm9eMR1nP3G+tRtPvSl35xt/i/ToThNlZ9x31Cko1PCLuEzRf9twLgtf7wU8Regs6DnIPwEEopav7QgLwLKWkyHEaV5AVyFic4tbzu1Q8wK7zck1DKzlScwmDqNuhfiNrUUNKixN6k+T97UEXQq4/OIgzrkHpIzl8zuIcUD8AtaeSw6w+/imPfBU+Lc3rqsdg/fGxx13GbzJ4Tc71hYx6D9oD1FrITqXXyTJAGTMjwjxRFFUEg0O01L976XWASiP8MsGAE="
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 375,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 100,
+						"output_tokens_details": {
+							"thinking_tokens": 100
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a result before its call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"name": "look",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "a",
+									"content": "OK"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "a",
+									"name": "look",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Look at both. Then say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.1: unexpected `tool_use_id` found in `tool_result` blocks: a. Each `tool_result` block must have a corresponding `tool_use` block in the previous message."
+					},
+					"request_id": "req_011CiJRJC2e7rWjuETgwo3GZ"
+				}
+			}
+		}
+	]
+}

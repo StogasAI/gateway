@@ -148,6 +148,12 @@ func readChatStop(state *State, choice *schemas.BifrostResponseChoice) bool {
 	return validProviderStopSequence(choice.StopSequence) && validProviderResponsesStopDetails(choice.StopDetails)
 }
 
+// EmptyChatChunk reports a chunk of a Chat stream that says nothing, such as one for an event of Gemini that
+// only its adapter reads.
+func EmptyChatChunk(chunk *schemas.BifrostChatResponse) bool {
+	return chunk.Usage == nil && len(chunk.Choices) == 1 && emptyProviderChatUsageChoice(chunk.Choices[0])
+}
+
 func emptyProviderChatUsageChoice(choice schemas.BifrostResponseChoice) bool {
 	if choice.Index != 0 || choice.FinishReason != nil || choice.LogProbs != nil ||
 		choice.TextCompletionResponseChoice != nil || choice.ChatNonStreamResponseChoice != nil ||

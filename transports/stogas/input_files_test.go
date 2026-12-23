@@ -410,7 +410,8 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 		{"Anthropic untyped raw binary", "anthropic-claude-opus-4-8", "responses", "", "note.txt", binary, "", true, responsesPart + " needs a base64 data URL that names its media type, such as application/pdf, for" + subject},
 		{"Anthropic extracted CSV", "anthropic-claude-opus-4-8", "responses", "text/csv", "note.csv", text, "always", false, ""},
 		{"Azure Responses PDF", "azure-gpt-5.6-luna", "responses", "application/pdf", "note.pdf", binary, "", false, ""},
-		{"Azure Chat PDF", "azure-gpt-5.6-luna", "chat/completions", "application/pdf", "note.pdf", binary, "", false, chatPart + " documents are not supported by" + subject},
+		{"Azure PDF that only Responses read", "azure-gpt-5.6-luna", "chat/completions", "application/pdf", "note.pdf", binary, "", false, ""},
+		{"Azure Chat PDF", "azure-gpt-5.6-luna route:azure-chat-completions", "chat/completions", "application/pdf", "note.pdf", binary, "", false, chatPart + " documents are not supported by" + subject},
 		{"Azure extracted text", "azure-gpt-5.6-luna", "chat/completions", "text/plain", "note.txt", text, "always", false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -645,11 +646,16 @@ func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// A Chat Completions request goes to the model's Chat Completions route, where OpenAI takes
-	// no audio for it, so the gateway refuses it as OpenAI does.
+	// OpenAI's Chat Completions take no audio for the model, so a client of theirs goes through
+	// Responses, unless its request names the route that takes none.
 	chat := `{"model":"openai-gpt-6.3-astra","messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}},{"type":"text","text":"What is this?"}]}]}`
-	if _, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/chat/completions", Body: []byte(chat)}); err == nil || !strings.Contains(err.Error(), "audio input is not supported") {
-		t.Errorf("Chat Completions audio: %v", err)
+	const heard = `[{"type":"message","role":"user","content":[{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"},{"type":"input_text","text":"What is this?"}]}]`
+	if sent, _, _ := providerBody(t, "/v1/chat/completions", chat); !sameJSON(t, sent["input"], []byte(heard)) {
+		t.Errorf("Chat Completions audio became %s, want %s", sent["input"], heard)
+	}
+	named := strings.Replace(chat, "astra", "astra route:openai-chat-completions", 1)
+	if _, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/chat/completions", Body: []byte(named)}); err == nil || !strings.Contains(err.Error(), "audio input is not supported") {
+		t.Errorf("audio on the Chat Completions route: %v", err)
 	}
 	for name, refusal := range map[string]struct{ model, words string }{
 		"Chat Completions' audio object": {"openai-gpt-6.3-astra", "content[0] requires exactly one inline payload, URL or provider file ID"},

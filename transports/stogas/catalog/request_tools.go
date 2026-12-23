@@ -133,7 +133,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 			}
 		}
 		facts.archive = inlineSkill(tools)
-		callable := EffectiveResponsesToolTypes(raw, declared)
+		callable := EffectiveToolTypes(raw, declared)
 		types := make(map[schemas.ResponsesToolType]bool, len(callable))
 		for _, kind := range callable {
 			types[CanonicalResponsesToolType(kind)] = true
@@ -200,11 +200,15 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 			}
 		}
 	case RouteChat:
-		if rawStringValue(raw["tool_choice"]) != "none" {
-			for _, tool := range tools {
-				if function, ok := rawObjectValue(tool["function"]); ok && rawStringValue(tool["type"]) == "function" {
-					facts.clientTools = append(facts.clientTools, rawStringValue(function["name"]))
-				}
+		declared := make([]string, len(tools))
+		for index, tool := range tools {
+			declared[index] = rawStringValue(tool["type"])
+		}
+		callable := EffectiveToolTypes(raw, declared)
+		for index, tool := range tools {
+			// A tool holds its name in the object of its type.
+			if definition, ok := rawObjectValue(tool[declared[index]]); ok && slices.Contains(callable, declared[index]) {
+				facts.clientTools = append(facts.clientTools, rawStringValue(definition["name"]))
 			}
 		}
 		if functions, err := rawjson.Array(raw["functions"]); err == nil && rawStringValue(raw["function_call"]) != "none" {

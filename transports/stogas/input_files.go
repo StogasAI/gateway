@@ -79,6 +79,11 @@ func validateNativeAttachment(state *State, block map[string]json.RawMessage, pa
 		if responses {
 			allowed = append(allowed, "type", "cache_control", "prompt_cache_breakpoint")
 		}
+		// Only Responses have a file's detail, which decides how finely a model sees its pages (capture
+		// openai/file-detail). Core's form of a Chat file carries it to Gemini.
+		if responses || state.Resolution.Translated() {
+			allowed = append(allowed, "detail")
+		}
 		if err := rejectUnsupportedInputKeys(file, path, allowed...); err != nil {
 			return err
 		}

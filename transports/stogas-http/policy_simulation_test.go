@@ -30,12 +30,15 @@ func TestPolicySimulationTakesToolTypesAlone(t *testing.T) {
 		valid      bool
 	}{
 		{"types and an allowed_tools choice", `{"interface":"responses","tools":["function","web_search_20250305"],"toolChoice":{"type":"allowed_tools","tools":[{"type":"function"}]}}`, true},
+		{"allowed_tools with its mode", `{"interface":"responses","tools":["function"],"toolChoice":{"type":"allowed_tools","mode":"required","tools":[{"type":"function"}]}}`, true},
 		{"a mode", `{"interface":"responses","tools":["mcp"],"toolChoice":"none"}`, true},
 		{"Chat Completions", `{"interface":"chat_completions","tools":["web_search"]}`, false},
 		{"an empty type", `{"interface":"responses","tools":[""]}`, false},
 		{"a tool definition", `{"interface":"responses","tools":[{"type":"web_search"}]}`, false},
 		{"a function name", `{"interface":"responses","toolChoice":{"type":"function","name":"lookup"}}`, false},
 		{"tools outside allowed_tools", `{"interface":"responses","toolChoice":{"type":"auto","tools":[]}}`, false},
+		{"a mode outside allowed_tools", `{"interface":"responses","toolChoice":{"type":"function","mode":"required"}}`, false},
+		{"a mode that is no text", `{"interface":"responses","toolChoice":{"type":"allowed_tools","mode":["auto"],"tools":[{"type":"function"}]}}`, false},
 		{"null", `{"interface":"responses","toolChoice":null}`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {

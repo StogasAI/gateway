@@ -25,7 +25,7 @@ const (
 	bedrockGrok  = "aws-grok-4.7"
 	bedrockGemma = "aws-gemma-4-31b-us"
 
-	bedrockWeatherTool = `{"type":"function","name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}`
+	bedrockWeatherTool = `{"type":"function","name":"get_weather","description":"Returns the weather.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}`
 	bedrockChatTool    = `{"type":"function","function":{"name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}`
 )
 

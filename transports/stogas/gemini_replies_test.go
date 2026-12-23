@@ -196,10 +196,22 @@ func TestGeminiRepliesEndAsGoogleSays(t *testing.T) {
 		{"usage before and between", []string{geminiEvent(geminiUsage), geminiEvent(geminiCandidate("", word)), geminiEvent(geminiUsage), geminiEvent(geminiCandidate("STOP", word), geminiUsage)}, "HiHi | stop | 9+4", "HiHi | completed | 9+4"},
 		{"usage after the end", []string{geminiEvent(geminiCandidate("MAX_TOKENS", word)), geminiEvent(geminiUsage)}, "Hi | length | 9+4", "Hi | incomplete: max_output_tokens | 9+4"},
 		{"no text in the last event", []string{geminiEvent(geminiCandidate("", word)), geminiEvent(`"candidates":[{"finishReason":"STOP"}]`, geminiUsage)}, "Hi | stop | 9+4", "Hi | completed | 9+4"},
-		{"events after the end", []string{geminiEvent(geminiCandidate("STOP", word), geminiUsage), geminiEvent(geminiCandidate("STOP", word), geminiUsage)}, "Hi | stop | 9+4", "Hi | completed | 9+4"},
+
+		// Google marks no event as the last one, so the reply goes on until the body ends.
+		{"text after the end", []string{geminiEvent(geminiCandidate("STOP", word), geminiUsage), geminiEvent(geminiCandidate("", word)), geminiEvent(geminiUsage)}, "HiHi | stop | 9+4", "HiHi | completed | 9+4"},
+		{"the end twice", []string{geminiEvent(geminiCandidate("STOP", word), geminiUsage), geminiEvent(geminiCandidate("STOP", word), geminiUsage)}, "HiHi | stop | 9+4", "HiHi | completed | 9+4"},
+		{"another end", []string{geminiEvent(geminiCandidate("STOP", word), geminiUsage), geminiEvent(geminiCandidate("MAX_TOKENS", word), geminiUsage)}, "HiHi | length | 9+4", "HiHi | incomplete: max_output_tokens | 9+4"},
+		{"a call after the end", []string{geminiEvent(geminiCandidate("STOP", word), geminiUsage), geminiEvent(geminiCandidate("", call))}, `Hi | look{"at":"sky"} | tool_calls | 9+4`, `Hi | look{"at":"sky"} | completed | 9+4`},
+		{"a filter after the end", []string{geminiEvent(geminiCandidate("STOP", word), geminiUsage), geminiEvent(geminiCandidate("SAFETY", word), geminiUsage)}, "Hi | " + filtered + " | 9+4", "Hi | incomplete: " + filtered + " | 9+4"},
+		{"no candidate after the end", []string{geminiEvent(geminiCandidate("STOP", word), geminiUsage), geminiEvent(`"candidates":[]`), geminiEvent(`"candidates":[null]`), geminiEvent(`"candidates":[{}]`)}, "Hi | stop | 9+4", "Hi | completed | 9+4"},
+		{"an error after the end", []string{geminiEvent(geminiCandidate("STOP", word), geminiUsage), `{"error":{"code":503,"message":"The model is overloaded.","status":"UNAVAILABLE"}}`}, "Hi | stop | 9+4", "Hi | completed | 9+4"},
+		{"text after a filter", []string{geminiEvent(geminiCandidate("SAFETY", word)), geminiEvent(geminiCandidate("STOP", word)), geminiEvent(geminiUsage)}, filtered + " | 9+4", "incomplete: " + filtered + " | 9+4"},
+		{"text after a blocked prompt", []string{geminiEvent(blocked), geminiEvent(geminiCandidate("STOP", word)), geminiEvent(noReason, geminiUsage)}, filtered + " | 9+4", "incomplete: " + filtered + " | 9+4"},
 
 		// A stream that breaks off is a lost connection, charged what it had reported.
 		{"nothing", []string{}, lost, lost},
+		{"no candidate", []string{geminiEvent(`"candidates":[]`, geminiUsage)}, lost + " | 9+4", lost + " | 9+4"},
+		{"null for a candidate", []string{geminiEvent(`"candidates":[null]`, geminiUsage)}, lost + " | 9+4", lost + " | 9+4"},
 		{"a break after text", []string{geminiEvent(geminiCandidate("", word), geminiUsage)}, "Hi | " + lost + " | 9+4", "Hi | " + lost + " | 9+4"},
 		{"a break before usage", []string{geminiEvent(geminiCandidate("", word))}, "Hi | " + lost, "Hi | " + lost},
 		{"usage alone", []string{geminiEvent(geminiUsage)}, lost + " | 9+4", lost + " | 9+4"},
@@ -299,7 +311,7 @@ func TestGeminiStreamsKeepTheirEvents(t *testing.T) {
 			if got := call.view(err); got != want {
 				t.Fatalf("the client gets %q, want %q", got, want)
 			}
-			details := call.chunks[len(call.chunks)-1].BifrostChatResponse.Choices[0].ChatStreamResponseChoice.Delta.ReasoningDetails
+			details := call.chunks[1].BifrostChatResponse.Choices[0].ChatStreamResponseChoice.Delta.ReasoningDetails
 			if len(details) != 1 || !strings.HasSuffix(*details[0].Data, ":"+signature) {
 				t.Fatal("the client gets another signature")
 			}
@@ -596,6 +608,10 @@ func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 			event("", `{"text":"Zürich 𝕏 ist"}`, "citationSources", at(13, 16, a)),
 			event("STOP", `{"text":" groß."}`, "citationSources", at(13, 22, a)),
 		}, []geminiCited{named("ist groß", "a")}},
+		{"a passage named after the end", []string{
+			geminiEvent(geminiCandidate("STOP", zurich), geminiUsage),
+			event("", "", "citations", at(0, 6, a)),
+		}, []geminiCited{named("Zürich", "a")}},
 		{"a passage before a signature", []string{
 			event("", `{"text":"Zürich"}`, "citations", at(0, 6, a)),
 			geminiEvent(geminiCandidate("STOP", `{"text":"","thoughtSignature":"c2ln"}`), geminiUsage),

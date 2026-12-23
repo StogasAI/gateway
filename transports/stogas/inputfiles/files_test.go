@@ -200,6 +200,8 @@ const (
 	wavBytes  = "RIFF\x24\x00\x00\x00WAVEfmt "
 	oleBytes  = "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1\x00\x00"
 	heicBytes = "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"
+	mp4Bytes  = "\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isommp42"
+	mkvBytes  = "\x1a\x45\xdf\xa3\x01\x00\x00\x00"
 )
 
 func TestMediaTypesFollowTheContent(t *testing.T) {
@@ -223,6 +225,9 @@ func TestMediaTypesFollowTheContent(t *testing.T) {
 		{"image that is other data", "image_url", "image/png", encoded(oleBytes), MediaType{}, "declares image/png, but its content is application/octet-stream"},
 		{"HEIC", "image_url", "image/heic", encoded(heicBytes), MediaType{"image", "image/heic"}, ""},
 		{"HEIC that is other data", "image_url", "image/heic", encoded("\x00\x00\x00\x14ftypisom\x00\x00\x00\x00isom"), MediaType{}, "declares image/heic, but its content is application/octet-stream"},
+		{"MKV", "file", "video/x-matroska", encoded(mkvBytes), MediaType{"video", "video/x-matroska"}, ""},
+		{"MOV that plays as MP4 too", "file", "video/quicktime", encoded(mp4Bytes), MediaType{"video", "video/quicktime"}, ""},
+		{"MP4 that is an MKV", "file", "video/mp4", encoded(mkvBytes), MediaType{}, "declares video/mp4, but its content is video/webm"},
 		{"M4A", "file", "audio/mp4", encoded("\x00\x00\x00\x14ftypM4A \x00\x00\x00\x00M4A "), MediaType{"audio", "audio/mp4"}, ""},
 		{"MP3 without a tag", "file", "audio/mpeg", encoded("\xff\xfb\x90\x64\x00\x00"), MediaType{"audio", "audio/mpeg"}, ""},
 		{"RTF", "file", "application/rtf", encoded(`{\rtf1\ansi hello}`), MediaType{"application", "application/rtf"}, ""},
@@ -236,13 +241,98 @@ func TestMediaTypesFollowTheContent(t *testing.T) {
 		{"case", "image_url", "IMAGE/PNG", encoded(pngBytes), MediaType{"image", "image/png"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := ResolveMediaType(tc.kind, tc.declared, tc.payload)
+			got, err := ResolveMediaType(tc.kind, tc.declared, "", tc.payload)
 			message := ""
 			if err != nil {
 				message = err.Error()
 			}
 			if message != tc.err || got != tc.want {
 				t.Fatalf("got %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+// A policy's lists check a file that declares no type by its name, as a provider reads it, so no text before
+// a PDF lets it pass a list of text types.
+func TestMediaTypesFollowANameWhereNoTypeIsDeclared(t *testing.T) {
+	const word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	for _, tc := range []struct {
+		name, declared, filename, content string
+		want                              MediaType
+		err                               string
+	}{
+		{"a PDF behind a text", "", "a.pdf", "Notes\n%PDF-1.7\n", MediaType{}, "has a filename for application/pdf, but its content is text/plain"},
+		{"the same as binary data", "application/octet-stream", "a.PDF", "Notes\n%PDF-1.7\n", MediaType{}, "has a filename for application/pdf, but its content is text/plain"},
+		{"a PDF", "", "a.pdf", pdfBytes, MediaType{"application", "application/pdf"}, ""},
+		{"a PDF called an image", "", "a.png", pdfBytes, MediaType{}, "has a filename for image/png, but its content is application/pdf"},
+		{"a Word document", "", "a.docx", zipBytes, MediaType{"application", word}, ""},
+		{"a video", "application/octet-stream", "a.mov", mp4Bytes, MediaType{"video", "video/quicktime"}, ""},
+		{"JSON", "", "a.json", `{"a":1}`, MediaType{"application", "application/json"}, ""},
+		{"a name that tells nothing", "", "a.zig", "const a = 1;", MediaType{"text", "text/plain"}, ""},
+		{"no name", "", "", pdfBytes, MediaType{"application", "application/pdf"}, ""},
+		{"a declared type outranks the name", "text/csv", "a.pdf", "a,b\n1,2", MediaType{"text", "text/csv"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ResolveMediaType("file", tc.declared, tc.filename, encoded(tc.content))
+			message := ""
+			if err != nil {
+				message = err.Error()
+			}
+			if message != tc.err || got != tc.want {
+				t.Fatalf("got %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+// A file that states no type has the one of its name, and only then.
+func TestFilesTakeTheTypeOfTheirNameWhereTheyStateNone(t *testing.T) {
+	for _, tc := range []struct{ declared, filename, want string }{
+		{"", "talk.MP4", "video/mp4"},
+		{"", "folder.v2/report.final.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+		{"application/octet-stream", "a.csv", "text/csv"},
+		{"Application/Octet-Stream", "a.png", "image/png"},
+		{"text/csv", "a.pdf", "text/csv"},
+		{"", "https://example.com/a.mp3", "audio/mpeg"},
+		// Nothing tells the type of these.
+		{"", "", ""},
+		{"", "pdf", ""},
+		{"", "https://example.com", ""},
+		{"application/octet-stream", "a.bin", "application/octet-stream"},
+	} {
+		if got := FileMediaType(tc.declared, "", tc.filename); got != tc.want {
+			t.Errorf("%q called %q is %q, want %q", tc.declared, tc.filename, got, tc.want)
+		}
+	}
+}
+
+// An inline attachment counts as what its type says that a provider reads: an image in a file as an image,
+// and an image part that declares a video or a PDF as neither an image nor audio, of which nobody documents
+// the tokens.
+func TestAttachmentsCountAsWhatTheirTypeSays(t *testing.T) {
+	const at = "messages[0].content[0]"
+	image, other := Stats{Count: 1, Images: 1, Opaque: at}, Stats{Count: 1, Opaque: at, Uncounted: at}
+	for _, tc := range []struct {
+		name, part string
+		want       Stats
+	}{
+		{"an image", `{"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}`, image},
+		{"an image of no type", `{"type":"image_url","image_url":{"url":"data:application/octet-stream;base64,AAAA"}}`, image},
+		{"a video in an image part", `{"type":"image_url","image_url":{"url":"data:video/mp4;base64,AAAA"}}`, other},
+		{"a PDF in an image part", `{"type":"image_url","image_url":{"url":"data:application/pdf;base64,AAAA"}}`, other},
+		{"an image in a file", `{"type":"file","file":{"file_data":"data:image/png;base64,AAAA"}}`, image},
+		{"an image that only its name tells", `{"type":"file","file":{"filename":"a.PNG","file_data":"AAAA"}}`, image},
+		{"a binary file whose name tells an image", `{"type":"file","file":{"filename":"a.webp","file_data":"data:application/octet-stream;base64,AAAA"}}`, image},
+		{"audio that only its name tells", `{"type":"file","file":{"filename":"a.ogg","file_data":"AAAA"}}`, Stats{Count: 1, Audio: 1, Opaque: at}},
+		{"a video in a file", `{"type":"file","file":{"file_data":"data:video/mp4;base64,AAAA"}}`, other},
+		{"a video that only its name tells", `{"type":"file","file":{"filename":"a.mp4","file_data":"AAAA"}}`, other},
+		{"a file whose type outranks its name", `{"type":"file","file":{"filename":"a.png","file_data":"data:application/pdf;base64,AAAA"}}`, other},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stats, err := Process(map[string]json.RawMessage{"messages": json.RawMessage(`[{"role":"user","content":[` + tc.part + `]}]`)}, false, Options{})
+			if stats.InlineBytes = 0; err != nil || stats != tc.want {
+				t.Fatalf("stats are %+v, %v, want %+v", stats, err, tc.want)
 			}
 		})
 	}

@@ -5,7 +5,11 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
+	"errors"
+	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/bytedance/sonic"
@@ -514,17 +518,17 @@ func withoutResponsesPreferences(request *openaiprovider.OpenAIResponsesRequest)
 
 // keepCarriedContent leaves out of the messages what the deployment has no place for and no need
 // of, and writes the rest in the form that the deployment takes: message names, prompt cache marks,
-// the annotations and log probabilities of an earlier reply, an earlier refusal, and tool call IDs
-// that the deployment's model does not take. Other requests of the same body share the messages, so
-// it never changes them.
+// the annotations and log probabilities of an earlier reply, an earlier refusal, and the IDs and
+// arguments of tool calls that the deployment does not take. Other requests of the same body share
+// the messages, so it never changes them.
 func (r *ResolvedRequest) keepCarriedContent() {
 	claude := UsesClaudeWire(r.Provider, r.Deployment.ModelID)
-	ids, marks := r.toolCallIDs(claude), r.takenCacheMarks()
+	calls, marks := r.callForms(claude), r.takenCacheMarks()
 	switch {
 	case r.chat != nil:
 		var kept []openaiprovider.OpenAIMessage
 		for index, message := range r.chat.Messages {
-			carried, changed := r.carriedChatMessage(message, claude, ids, marks)
+			carried, changed := r.carriedChatMessage(message, claude, calls, marks)
 			if changed && kept == nil {
 				kept = append(make([]openaiprovider.OpenAIMessage, 0, len(r.chat.Messages)), r.chat.Messages[:index]...)
 			}
@@ -539,7 +543,7 @@ func (r *ResolvedRequest) keepCarriedContent() {
 		input := r.responses.Input.OpenAIResponsesRequestInputArray
 		var kept []schemas.ResponsesMessage
 		for index, item := range input {
-			carried, changed := r.carriedResponsesItem(item, claude, ids, marks)
+			carried, changed := r.carriedResponsesItem(item, claude, calls, marks)
 			if changed && kept == nil {
 				kept = append(make([]schemas.ResponsesMessage, 0, len(input)), input[:index]...)
 			}
@@ -553,16 +557,32 @@ func (r *ResolvedRequest) keepCarriedContent() {
 	}
 }
 
-// toolCallIDs returns how the deployment's model takes a tool call ID of another provider, or nil
-// when it takes every ID.
-func (r *ResolvedRequest) toolCallIDs(claude bool) func(string) (string, bool) {
+// callForms is how the deployment takes the tool calls of a conversation. Each function returns the
+// form that it takes and whether that differs, and is nil where the deployment takes every form.
+type callForms struct {
+	// id is for the ID of a call, or of a call that a result answers.
+	id func(id string, result bool) (string, bool)
+	// arguments is for the arguments of a function call or of an MCP server's.
+	arguments func(arguments string) (string, bool)
+}
+
+func (r *ResolvedRequest) callForms(claude bool) callForms {
+	forms := callForms{}
 	switch {
 	case claude:
-		return claudeToolCallID
+		forms.id = func(id string, _ bool) (string, bool) { return claudeToolCallID(id) }
 	case r.runsMistralModel():
-		return mistralToolCallID
+		forms.id = func(id string, _ bool) (string, bool) { return mistralToolCallID(id) }
+	case r.RunsMetaModel():
+		forms.id = distinctCallIDs()
 	}
-	return nil
+	switch {
+	case r.RunsGeminiModel() || r.Provider == ProviderGoogleCloud && r.WireRoute() == RouteChat:
+		forms.arguments = objectArguments(googleObjectDepth)
+	case claude || r.Provider != schemas.OpenAI && r.Provider != schemas.Azure:
+		forms.arguments = objectArguments(objectDepth)
+	}
+	return forms
 }
 
 // runsMistralModel reports a deployment of a model by Mistral AI.
@@ -580,7 +600,7 @@ func (r *ResolvedRequest) runsModelOf(authorID string) bool {
 }
 
 // carriedChatMessage returns a message as the deployment gets it and whether it differs.
-func (r *ResolvedRequest) carriedChatMessage(message openaiprovider.OpenAIMessage, claude bool, ids func(string) (string, bool), marks takenCacheMarks) (openaiprovider.OpenAIMessage, bool) {
+func (r *ResolvedRequest) carriedChatMessage(message openaiprovider.OpenAIMessage, claude bool, calls callForms, marks takenCacheMarks) (openaiprovider.OpenAIMessage, bool) {
 	changed := false
 	// A name tells OpenAI's models who speaks. Claude, Gemini and OpenAI's Responses have no place
 	// for it, as Anthropic's own OpenAI-compatible endpoint ignores it, and Azure refuses it for
@@ -595,8 +615,8 @@ func (r *ResolvedRequest) carriedChatMessage(message openaiprovider.OpenAIMessag
 			message.Content, changed = &schemas.ChatMessageContent{ContentStr: content.ContentStr, ContentBlocks: blocks}, true
 		}
 	}
-	if tool := message.ChatToolMessage; ids != nil && tool != nil && tool.ToolCallID != nil {
-		if id, mapped := ids(*tool.ToolCallID); mapped {
+	if tool := message.ChatToolMessage; calls.id != nil && tool != nil && tool.ToolCallID != nil {
+		if id, mapped := calls.id(*tool.ToolCallID, true); mapped {
 			copied := *tool
 			copied.ToolCallID = &id
 			message.ChatToolMessage, changed = &copied, true
@@ -619,18 +639,25 @@ func (r *ResolvedRequest) carriedChatMessage(message openaiprovider.OpenAIMessag
 		}
 		copied.Refusal, changed = nil, true
 	}
-	if ids != nil {
-		for index, call := range copied.ToolCalls {
-			if call.ID == nil {
-				continue
-			}
-			if id, mapped := ids(*call.ID); mapped {
-				if &copied.ToolCalls[0] == &assistant.ToolCalls[0] {
-					copied.ToolCalls = slices.Clone(assistant.ToolCalls)
-				}
-				copied.ToolCalls[index].ID, changed = &id, true
+	for index, call := range assistant.ToolCalls {
+		differs := false
+		if calls.id != nil && call.ID != nil {
+			if id, mapped := calls.id(*call.ID, false); mapped {
+				call.ID, differs = &id, true
 			}
 		}
+		if calls.arguments != nil && call.Custom == nil {
+			if arguments, written := calls.arguments(call.Function.Arguments); written {
+				call.Function.Arguments, differs = arguments, true
+			}
+		}
+		if !differs {
+			continue
+		}
+		if &copied.ToolCalls[0] == &assistant.ToolCalls[0] {
+			copied.ToolCalls = slices.Clone(assistant.ToolCalls)
+		}
+		copied.ToolCalls[index], changed = call, true
 	}
 	if changed {
 		message.OpenAIChatAssistantMessage = &copied
@@ -697,7 +724,7 @@ func (r *ResolvedRequest) carriedCacheMarks(control *schemas.CacheControl, break
 }
 
 // carriedResponsesItem returns an input item as the deployment gets it and whether it differs.
-func (r *ResolvedRequest) carriedResponsesItem(item schemas.ResponsesMessage, claude bool, ids func(string) (string, bool), marks takenCacheMarks) (schemas.ResponsesMessage, bool) {
+func (r *ResolvedRequest) carriedResponsesItem(item schemas.ResponsesMessage, claude bool, calls callForms, marks takenCacheMarks) (schemas.ResponsesMessage, bool) {
 	changed := false
 	if content := item.Content; content != nil {
 		if blocks, differs := r.carriedResponsesBlocks(content.ContentBlocks, r.refusalAsText(claude), marks); differs {
@@ -710,9 +737,15 @@ func (r *ResolvedRequest) carriedResponsesItem(item schemas.ResponsesMessage, cl
 	}
 	copied := *tool
 	toolChanged := false
-	if ids != nil && copied.CallID != nil {
-		if id, mapped := ids(*copied.CallID); mapped {
+	if calls.id != nil && copied.CallID != nil {
+		if id, mapped := calls.id(*copied.CallID, clientTurnItem(&item)); mapped {
 			copied.CallID, toolChanged = &id, true
+		}
+	}
+	if calls.arguments != nil && copied.Arguments != nil && item.Type != nil &&
+		(*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeMCPCall) {
+		if arguments, written := calls.arguments(*copied.Arguments); written {
+			copied.Arguments, toolChanged = &arguments, true
 		}
 	}
 	if output := copied.Output; output != nil {
@@ -729,17 +762,19 @@ func (r *ResolvedRequest) carriedResponsesItem(item schemas.ResponsesMessage, cl
 }
 
 // carriedResponsesBlocks returns content blocks as the deployment gets them and whether they
-// differ: with the prompt cache marks that the deployment takes (carriedCacheMarks),
-// with file citations only for OpenAI's own Responses API, the only one that takes back a citation
-// of a file that its account searched or keeps in a container, and where refusals become text
-// (refusalAsText) without the log probabilities of an earlier reply and with an earlier refusal as
-// the text that the assistant wrote.
+// differ: with the prompt cache marks that the deployment takes (carriedCacheMarks), with file
+// citations only for OpenAI's own Responses API, the only one that takes back a citation of a file
+// that its account searched or keeps in a container, with a file's detail except behind Chat
+// Completions, where only Gemini's interface has one, and where refusals become text (refusalAsText)
+// without the log probabilities of an earlier reply and with an earlier refusal as the text that the
+// assistant wrote.
 func (r *ResolvedRequest) carriedResponsesBlocks(blocks []schemas.ResponsesMessageContentBlock, asText bool, marks takenCacheMarks) ([]schemas.ResponsesMessageContentBlock, bool) {
 	dropFileCitations := !r.takesResponsesControls()
+	dropFileDetail := r.WireRoute() == RouteChat && !r.RunsGeminiModel()
 	differs := func(block schemas.ResponsesMessageContentBlock) bool {
 		text := block.ResponsesOutputMessageContentText
 		_, _, marked := r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
-		return marked ||
+		return marked || dropFileDetail && hasFileDetail(block) ||
 			dropFileCitations && text != nil && slices.ContainsFunc(text.Annotations, isFileCitation) ||
 			asText && (block.Type == schemas.ResponsesOutputMessageContentTypeRefusal || text != nil && len(text.LogProbs) > 0)
 	}
@@ -750,6 +785,9 @@ func (r *ResolvedRequest) carriedResponsesBlocks(blocks []schemas.ResponsesMessa
 	for index := range blocks {
 		block := &blocks[index]
 		block.CacheControl, block.PromptCacheBreakpoint, _ = r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
+		if dropFileDetail && hasFileDetail(*block) {
+			block.ResponsesInputMessageContentBlockImage = nil
+		}
 		if text := block.ResponsesOutputMessageContentText; dropFileCitations && text != nil && slices.ContainsFunc(text.Annotations, isFileCitation) {
 			without := *text
 			without.Annotations = slices.DeleteFunc(slices.Clone(text.Annotations), isFileCitation)
@@ -770,6 +808,11 @@ func (r *ResolvedRequest) carriedResponsesBlocks(blocks []schemas.ResponsesMessa
 	return blocks, true
 }
 
+// hasFileDetail reports whether a file states its detail, which core reads into the struct of an image's.
+func hasFileDetail(block schemas.ResponsesMessageContentBlock) bool {
+	return block.Type == schemas.ResponsesInputMessageContentBlockTypeFile && block.ResponsesInputMessageContentBlockImage != nil
+}
+
 func isFileCitation(annotation schemas.ResponsesOutputMessageContentTextAnnotation) bool {
 	return annotation.Type == "file_citation" || annotation.Type == "container_file_citation"
 }
@@ -786,10 +829,87 @@ func claudeToolCallID(id string) (string, bool) {
 		if c := id[index]; isAlphanumeric(c) || c == '_' || c == '-' {
 			continue
 		}
-		sum := sha256.Sum256([]byte(id))
-		return "call_" + hex.EncodeToString(sum[:16]), true
+		return hashedCallID(id), true
 	}
 	return id, false
+}
+
+func hashedCallID(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return "call_" + hex.EncodeToString(sum[:16])
+}
+
+// distinctCallIDs gives each call of a conversation an ID of its own, which Meta's models want and others do
+// not (capture openai/repeated-call-ids). The request's checks have matched each call with one result, so
+// the calls and the results with one ID pair up in their order.
+func distinctCallIDs() func(string, bool) (string, bool) {
+	type side struct {
+		id     string
+		result bool
+	}
+	seen := map[side]int{}
+	return func(id string, result bool) (string, bool) {
+		seen[side{id, result}]++
+		if count := seen[side{id, result}]; count > 1 {
+			return hashedCallID(id + " " + strconv.Itoa(count)), true
+		}
+		return id, false
+	}
+}
+
+// googleObjectDepth is how deep a JSON object can nest that Google reads into its own format, as
+// generateContent and Agent Platform's Chat Completions do with the arguments of a call, and objectDepth is
+// that of every other provider (capture openai/call-arguments-limits).
+const (
+	googleObjectDepth = 30
+	objectDepth       = 100
+)
+
+// objectArguments returns the arguments of a call as the JSON object that every provider but OpenAI and Azure
+// wants (capture openai/call-arguments-forms). A model does not always write one, or the output limit cuts
+// it, and the client keeps the call beside the error that it answered. No arguments are an empty object, and
+// another text goes whole under the key that Anthropic's documentation gives invalid JSON
+// (https://platform.claude.com/docs/en/agents-and-tools/tool-use/fine-grained-tool-streaming). So does an
+// object that the provider refuses, because it nests deeper than depth or holds a number that a double
+// cannot, under a key that does not call it invalid.
+func objectArguments(depth int) func(text string) (string, bool) {
+	return func(text string) (string, bool) {
+		valid, readable := readObject(text, depth)
+		if readable {
+			return text, false
+		}
+		if trimmed := strings.TrimSpace(text); trimmed == "" || trimmed == "null" {
+			return "{}", true
+		}
+		key := "INVALID_JSON"
+		if valid {
+			key = "JSON"
+		}
+		object, err := sonic.MarshalString(map[string]string{key: text})
+		return object, err == nil
+	}
+}
+
+// readObject reports whether a text is a JSON object by the rules of the request's own JSON, and whether a
+// provider that reads depth levels and numbers as doubles can read it.
+func readObject(text string, depth int) (valid, readable bool) {
+	if !strings.HasPrefix(strings.TrimLeft(text, " \t\r\n"), "{") {
+		return false, false
+	}
+	readable = true
+	for decoder := jsontext.NewDecoder(strings.NewReader(text)); ; {
+		token, err := decoder.ReadToken()
+		if err != nil {
+			_, values := decoder.StackIndex(0)
+			valid = errors.Is(err, io.EOF) && values == 1
+			return valid, valid && readable
+		}
+		readable = readable && decoder.StackDepth() <= depth
+		if token.Kind() == '0' && readable {
+			_, err := strconv.ParseFloat(token.String(), 64)
+			readable = err == nil
+		}
+	}
 }
 
 // mistralToolCallID returns the ID under which a model by Mistral AI takes a tool call, nine

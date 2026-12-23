@@ -1,0 +1,813 @@
+{
+	"shows": "On Chat Completions and Responses, OpenAI takes the prompt_cache_retention in_memory and 24h for GPT-5.4 Nano and only 24h for GPT-5.6 Luna, and refuses every other value, in-memory with a hyphen included.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "gpt-5.4-nano chat/completions: in_memory",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"prompt_cache_retention": "in_memory",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 16
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyEPI4PiaRUJRqVuEwvke8SwkulBg",
+					"object": "chat.completion",
+					"created": 1798023768,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 9,
+						"completion_tokens": 5,
+						"total_tokens": 14,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano responses: in_memory",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"prompt_cache_retention": "in_memory",
+					"input": "Say OK.",
+					"max_output_tokens": 16
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798023769,
+					"created_at": 1798023769,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_08c98128217df39d016b2baa5960b087d290fc58c727198479",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_08c98128217df39d016b2baa59927087d2b66fe6623ee3bf82",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 14
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano chat/completions: 24h",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"prompt_cache_retention": "24h",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 16
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyEPJcUEU8uiILgUX1f9qNRL06Y9y",
+					"object": "chat.completion",
+					"created": 1798023769,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 9,
+						"completion_tokens": 5,
+						"total_tokens": 14,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano responses: 24h",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"prompt_cache_retention": "24h",
+					"input": "Say OK.",
+					"max_output_tokens": 16
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798023771,
+					"created_at": 1798023770,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0977605554bdb6e6016b2baa5a700c87d2b5af245cd48d1c42",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0977605554bdb6e6016b2baa5aa1c487d2b17d6a95b6242457",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano chat/completions: in-memory",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"prompt_cache_retention": "in-memory",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 16
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value: 'in-memory'. Supported values are: 'in_memory' and '24h'.",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_retention",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano responses: in-memory",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"prompt_cache_retention": "in-memory",
+					"input": "Say OK.",
+					"max_output_tokens": 16
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value: 'in-memory'. Supported values are: 'in_memory' and '24h'.",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_retention",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano chat/completions: 1h",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"prompt_cache_retention": "1h",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 16
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value: '1h'. Supported values are: 'in_memory' and '24h'.",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_retention",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano responses: 1h",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"prompt_cache_retention": "1h",
+					"input": "Say OK.",
+					"max_output_tokens": 16
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value: '1h'. Supported values are: 'in_memory' and '24h'.",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_retention",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna chat/completions: in_memory",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"prompt_cache_retention": "in_memory",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 16
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "This model is compatible only with 24h extended prompt caching",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_retention",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna responses: in_memory",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"prompt_cache_retention": "in_memory",
+					"input": "Say OK.",
+					"max_output_tokens": 16
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_parameter",
+						"message": "This model is compatible only with 24h extended prompt caching",
+						"param": "prompt_cache_retention",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna chat/completions: 24h",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"prompt_cache_retention": "24h",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 16
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyEPMnCaokaGATSlh27cbtelPu5Lh",
+					"object": "chat.completion",
+					"created": 1798023772,
+					"model": "gpt-5.6-luna",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 9,
+						"completion_tokens": 5,
+						"total_tokens": 14,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"cache_write_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna responses: 24h",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"prompt_cache_retention": "24h",
+					"input": "Say OK.",
+					"max_output_tokens": 16
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798023773,
+					"created_at": 1798023772,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0ecfd628b878bf7a016b2baa5cc9b887d29a3d60c8bdb9f180",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0ecfd628b878bf7a016b2baa5d05a887d2a127f4e62e93f971",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna chat/completions: in-memory",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"prompt_cache_retention": "in-memory",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 16
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid prompt_cache_retention argument",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_retention",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna responses: in-memory",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"prompt_cache_retention": "in-memory",
+					"input": "Say OK.",
+					"max_output_tokens": 16
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value: 'in-memory'. Supported values are: 'in_memory' and '24h'.",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_retention",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna chat/completions: 1h",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"prompt_cache_retention": "1h",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 16
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid prompt_cache_retention argument",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_retention",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna responses: 1h",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"prompt_cache_retention": "1h",
+					"input": "Say OK.",
+					"max_output_tokens": 16
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value: '1h'. Supported values are: 'in_memory' and '24h'.",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_retention",
+						"code": "invalid_value"
+					}
+				}
+			}
+		}
+	]
+}

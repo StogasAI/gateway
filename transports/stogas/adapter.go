@@ -72,6 +72,9 @@ func (DefaultAdapter) ValidateRequest(state *State) error {
 	// The client's own words about caching count also where the deployment goes without them.
 	state.promptCache = gatewayPromptCache(state.Resolution)
 	state.Resolution.KeepReadableHistory()
+	if state.Resolution.InputLeftOut() {
+		return invalidRequest("The request holds only earlier output that the selected model does not read. Add a message.")
+	}
 	state.Resolution.KeepCarriedPreferences()
 	return translate(state)
 }

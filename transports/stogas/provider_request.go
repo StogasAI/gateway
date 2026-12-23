@@ -74,6 +74,12 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 			chat.Params.ParallelToolCalls = new(false)
 		}
 		applyRequiredChatOutputLimit(ctx, resolution, chat)
+		if !resolution.RunsOpenAIModel() {
+			chatAllowedTools(chat.Params)
+			if !resolution.RunsGeminiModel() {
+				wholeChatFunctions(chat.Params)
+			}
+		}
 		if otherFormat {
 			chat = systemForDeveloper(chat)
 		}
@@ -93,25 +99,31 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		}
 		applyRequiredResponsesOutputLimit(ctx, resolution, responses)
 		anthropicWire := usesAnthropicWireFormat(ctx, resolution.CoreProvider(), resolution.Model)
+		// Every interface takes the tools of the namespace functions as top-level tools.
+		responses, err := catalog.UnwrapDefaultNamespace(responses)
+		if err != nil {
+			return err
+		}
+		if !resolution.RunsOpenAIModel() {
+			responsesAllowedTools(responses.Params)
+		}
 		var offered billing.OfferedTools
 		if responses.Params != nil {
 			offered.AddResponsesTools(responses.Params.Tools)
 		}
-		// Every interface takes the tools of the namespace functions as top-level tools. Core turns
-		// flat names back into the namespace and name in the reply through the map that the request
-		// carries.
-		var err error
+		// Core turns flat names back into the namespace and name in the reply through the map that
+		// the request carries.
 		if resolution.FlattensNamespaces() {
-			responses, err = catalog.FlattenNamespaces(ctx, responses)
-		} else {
-			responses, err = catalog.UnwrapDefaultNamespace(responses)
+			if responses, err = catalog.FlattenNamespaces(ctx, responses); err != nil {
+				return err
+			}
 		}
-		if err != nil {
-			return err
+		if !resolution.RunsOpenAIModel() && responses.Params != nil {
+			wholeResponsesFunctions(responses.Params)
 		}
 		request.ResponsesRequest = responses
 		if anthropicWire {
-			listClaudeMCPTools(ctx, resolution)
+			nameClaudeMCPVersion(ctx, resolution, responses)
 		}
 		body, bifrostErr = prepareResponsesProviderBody(ctx, resolution, responses, request.RequestType == schemas.ResponsesStreamRequest)
 		if bifrostErr == nil && !anthropicWire {
@@ -126,6 +138,10 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		return bodyRefusal(bifrostErr)
 	}
 	settings.ServiceTier = resolution.RequestedTier()
+	// A Messages request holds Claude's own form of a schema, which Anthropic checks.
+	if resolution.RunsGeminiModel() || !resolution.Messages && catalog.UsesClaudeWire(resolution.Provider, resolution.Deployment.ModelID) {
+		body = portableSchemas(body)
+	}
 	if resolution.Prewarms() {
 		var err error
 		if body, err = keepPrewarm(body); err != nil {
@@ -212,17 +228,30 @@ func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.Resolv
 	}
 }
 
-// listClaudeMCPTools has Claude's MCP connector write the tools that each server lists in a
-// Responses reply, as OpenAI does, where the deployment runs the connector version that writes
-// them. The client can then send the list back, and the connector asks the server no more. Core
-// sends the older version for a body without a list, and a version that the call carries replaces
-// it. A Messages request names its own version.
-func listClaudeMCPTools(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest) {
-	if resolution.Messages || !slices.Contains(resolution.HostedTools(), catalog.HostedToolMCP) ||
-		!resolution.Deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing() {
+// nameClaudeMCPVersion names the version of Claude's MCP connector where core would name another or
+// none. Core names the older one for a body with a server, unless the call carries a version. The
+// newer one has Claude write the tools that a server lists in a Responses reply, as OpenAI does:
+// the client can then send the list back, and the connector asks the server no more. A Messages
+// request names its own version. Without a server, Claude takes the earlier calls of one only under
+// a version (capture anthropic/mcp-calls-without-server).
+func nameClaudeMCPVersion(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostResponsesRequest) {
+	if request.Params != nil && slices.ContainsFunc(request.Params.Tools, func(tool schemas.ResponsesTool) bool { return tool.Type == schemas.ResponsesToolTypeMCP }) {
+		if !resolution.Messages && resolution.Deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing() {
+			addAnthropicBeta(ctx, catalog.ClaudeMCPToolListingVersion)
+		}
 		return
 	}
-	addAnthropicBeta(ctx, catalog.ClaudeMCPToolListingVersion)
+	if !slices.ContainsFunc(request.Input, func(item schemas.ResponsesMessage) bool {
+		return item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPCall
+	}) {
+		return
+	}
+	headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
+	if !slices.ContainsFunc(headers[anthropicprovider.AnthropicBetaHeader], func(value string) bool {
+		return strings.HasPrefix(value, anthropicprovider.AnthropicMCPClientBetaHeaderPrefix)
+	}) {
+		addAnthropicBeta(ctx, anthropicprovider.AnthropicMCPClientBetaHeader)
+	}
 }
 
 // addAnthropicBeta adds a value to the call's anthropic-beta header once.
@@ -475,15 +504,14 @@ func systemForDeveloper(request *schemas.BifrostChatRequest) *schemas.BifrostCha
 }
 
 func prepareChatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostChatRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	hosting := resolution.Deployment.Hosting
 	if !usesAnthropicWireFormat(ctx, request.Provider, request.Model) {
-		return chatProviderBody(ctx, request, streaming, hosting)
+		return chatProviderBody(ctx, request, streaming, resolution.Deployment)
 	}
 	claude := *request
 	params := *request.Params
 	claude.Params = &params
 	display := separateChatDisplay(&params)
-	body, bifrostErr := chatProviderBody(ctx, &claude, streaming, hosting)
+	body, bifrostErr := chatProviderBody(ctx, &claude, streaming, resolution.Deployment)
 	if bifrostErr != nil {
 		return nil, bifrostErr
 	}
@@ -567,11 +595,11 @@ func showDefaultThinking(ctx *schemas.BifrostContext, resolution *catalog.Resolv
 	return body, nil
 }
 
-func chatProviderBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest, streaming bool, hosting string) ([]byte, *schemas.BifrostError) {
+func chatProviderBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest, streaming bool, deployment catalog.Deployment) ([]byte, *schemas.BifrostError) {
 	switch request.Provider {
 	case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
 		setCloudClaudeBase(ctx)
-		body, bifrostErr := anthropicprovider.BuildAnthropicChatRequestBody(ctx, request, cloudClaudeBuildConfig(request.Model, hosting, streaming))
+		body, bifrostErr := anthropicprovider.BuildAnthropicChatRequestBody(ctx, request, cloudClaudeBuildConfig(request.Model, deployment.Hosting, streaming))
 		if bifrostErr != nil {
 			return nil, bifrostErr
 		}
@@ -583,7 +611,7 @@ func chatProviderBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatR
 				}
 			}
 		}
-		return restoreStrictTools(body, hosting, strict)
+		return restoreStrictTools(body, deployment.Hosting, strict)
 	case schemas.OpenAI, catalog.CoreProviderAWSChatCompletions:
 		return prepareOpenAIChatBody(ctx, request, streaming)
 	case catalog.CoreProviderGoogleCloudChatCompletions:
@@ -592,7 +620,7 @@ func chatProviderBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatR
 		ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
 		return prepareOpenAIChatBody(ctx, request, streaming)
 	case catalog.CoreProviderGoogleCloudGenerateContent, catalog.ProviderGoogleAIStudio:
-		return prepareGeminiChatBody(ctx, request)
+		return prepareGeminiChatBody(ctx, request, deployment)
 	case schemas.Azure:
 		if schemas.IsAnthropicModelFamily(ctx, request.Model) {
 			// Core gives Azure an output schema as a tool that Claude must call, which changes what

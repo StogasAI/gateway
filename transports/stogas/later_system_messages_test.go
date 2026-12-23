@@ -236,7 +236,7 @@ func TestUnknownClaudeModelGetsTheNewestForm(t *testing.T) {
 		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 		request := &schemas.BifrostChatRequest{Provider: schemas.Anthropic, Model: model, Input: []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("hi")}}},
 			Params: &schemas.ChatParameters{MaxCompletionTokens: schemas.Ptr(8192), Reasoning: &schemas.ChatReasoning{Effort: schemas.Ptr("high")}}}
-		body, bifrostErr := chatProviderBody(ctx, request, false, "")
+		body, bifrostErr := chatProviderBody(ctx, request, false, catalog.Deployment{})
 		if bifrostErr != nil {
 			t.Fatal(bifrostErr.Error)
 		}

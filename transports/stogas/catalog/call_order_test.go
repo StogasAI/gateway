@@ -1,0 +1,133 @@
+package catalog
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/maximhq/bifrost/core/schemas"
+)
+
+// callOrderItems reads items in short: "call a" and "result a" for a function, "custom a" and "output a" for a
+// custom tool, "effort" for Claude's change of the effort, "reasoning", "search" for a hosted tool's call, and
+// "user 1", "system 1" or "assistant 1" for a message of the role.
+func callOrderItems(t *testing.T, short string) []schemas.ResponsesMessage {
+	t.Helper()
+	var items []schemas.ResponsesMessage
+	for _, entry := range strings.Split(short, ", ") {
+		kind, name, _ := strings.Cut(entry, " ")
+		source := map[string]string{
+			"call":      `{"type":"function_call","call_id":%q,"name":"open","arguments":"{}"}`,
+			"result":    `{"type":"function_call_output","call_id":%q,"output":"done"}`,
+			"custom":    `{"type":"custom_tool_call","call_id":%q,"name":"run","input":"ls"}`,
+			"output":    `{"type":"custom_tool_call_output","call_id":%q,"output":"done"}`,
+			"reasoning": `{"type":"reasoning","id":%q,"summary":[]}`,
+			"search":    `{"type":"web_search_call","id":%q,"status":"completed"}`,
+			"effort":    `{"role":"system","content":[],"output_config":{"effort":"low"}%.0s}`,
+		}[kind]
+		if source == "" {
+			source = `{"role":"` + kind + `","content":%q}`
+		}
+		var item schemas.ResponsesMessage
+		if err := json.Unmarshal([]byte(fmt.Sprintf(source, name)), &item); err != nil {
+			t.Fatalf("%s: %v", entry, err)
+		}
+		items = append(items, item)
+	}
+	return items
+}
+
+// TestResultsGoBehindTheirCalls puts the results of each turn's calls right behind the turn, in the order of the
+// input, and what stood between behind them. It never changes the input, which other requests share.
+func TestResultsGoBehindTheirCalls(t *testing.T) {
+	for _, test := range []struct{ name, input, want string }{
+		{"no call", "user 1, assistant 1, user 2", "user 1, assistant 1, user 2"},
+		{"a result behind its call", "user 1, call a, result a, user 2", "user 1, call a, result a, user 2"},
+		{"results in another order than their calls", "call a, call b, result b, result a", "call a, call b, result b, result a"},
+		{"what belongs to the turn", "reasoning 1, call a, assistant 1, search 1, call b, result a, result b", "reasoning 1, call a, assistant 1, search 1, call b, result a, result b"},
+		{"a message before the result", "call a, user 1, result a", "call a, result a, user 1"},
+		{"an instruction before the result", "call a, system 1, result a, assistant 1", "call a, result a, system 1, assistant 1"},
+		{"a message between results", "call a, call b, result a, user 1, result b, user 2", "call a, call b, result a, result b, user 1, user 2"},
+		{"messages before and between results", "call a, call b, user 1, result a, system 1, result b", "call a, call b, result a, result b, user 1, system 1"},
+		{"a result before its call", "user 1, result a, call a, user 2", "user 1, call a, result a, user 2"},
+		{"a result before a turn of two calls", "result b, call a, call b, result a", "call a, call b, result b, result a"},
+		{"all results first", "result a, result b, user 1, call a, call b", "user 1, call a, call b, result a, result b"},
+		{"a call between a message and the results", "call a, user 1, call b, result a, result b", "call a, result a, user 1, call b, result b"},
+		{"a call behind a message whose result comes first", "call a, user 1, call b, result b, result a", "call a, result a, user 1, call b, result b"},
+		{"several steps", "call a, user 1, result a, call b, user 2, result b, user 3", "call a, result a, user 1, call b, result b, user 2, user 3"},
+		{"an ID again", "call a, user 1, result a, call a, user 2, result a", "call a, result a, user 1, call a, result a, user 2"},
+		{"an ID again beside a waiting call", "call a, call b, result a, call a, result a, result b, call a, result a", "call a, call b, result a, result b, call a, result a, call a, result a"},
+		{"a step before a waiting result", "call a, call b, result a, call c, user 1, result c, result b, call d, result d", "call a, call b, result a, result b, call c, result c, user 1, call d, result d"},
+		{"the model's words between two calls", "call a, assistant 1, call b, user 1, result b, result a", "call a, assistant 1, call b, result b, result a, user 1"},
+		{"the model's words behind a message", "call a, user 1, assistant 1, result a, user 2", "call a, result a, user 1, assistant 1, user 2"},
+		{"custom tools", "custom a, call b, user 1, output a, result b", "custom a, call b, output a, result b, user 1"},
+		{"a change of the effort", "call a, effort, result a, effort, user 1", "call a, effort, result a, effort, user 1"},
+		{"a change of the effort behind a message", "call a, user 1, effort, result a", "call a, result a, user 1, effort"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			input := callOrderItems(t, test.input)
+			got := resultsBehindCalls(input)
+			if want := callOrderItems(t, test.want); !reflect.DeepEqual(got, want) {
+				sent, _ := json.Marshal(got)
+				t.Errorf("%s became %s, want %s", test.input, sent, test.want)
+			}
+			if !reflect.DeepEqual(input, callOrderItems(t, test.input)) {
+				t.Error("the input changed")
+			}
+		})
+	}
+}
+
+// TestAnUnaskedOutputGetsACall puts a call of its function before each output that answers none, under an ID
+// that no call of the client has and that stays the same while the conversation grows.
+func TestAnUnaskedOutputGetsACall(t *testing.T) {
+	const (
+		hello = `{"role":"user","content":"Hello."}`
+		news  = `{"type":"function_call_output","id":"fco_1","status":"completed","name":"check_inbox","namespace":"mail","output":"New mail."}`
+	)
+	made := func(id, namespace string) string {
+		return `{"type":"function_call","call_id":"` + id + `","name":"check_inbox",` + namespace + `"arguments":"{}"},` +
+			`{"type":"function_call_output","id":"fco_1","status":"completed","call_id":"` + id + `","output":"New mail."}`
+	}
+	declared := []schemas.ResponsesTool{{
+		Type: schemas.ResponsesToolTypeNamespace, Name: schemas.Ptr("mail"),
+		ResponsesToolNamespace: &schemas.ResponsesToolNamespace{Tools: []schemas.ResponsesTool{{
+			Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("check_inbox"), ResponsesToolFunction: &schemas.ResponsesToolFunction{},
+		}}},
+	}}
+	const client = `{"type":"function_call","call_id":"output_1","name":"open","arguments":"{}"},{"type":"function_call_output","call_id":"output_1","output":"done"}`
+	for _, test := range []struct {
+		name, input, want string
+		tools             []schemas.ResponsesTool
+	}{
+		{"alone", news, made("output_1", ""), nil},
+		{"between messages", hello + "," + news + "," + hello, hello + "," + made("output_1", "") + "," + hello, nil},
+		{"several", news + "," + hello + "," + news, made("output_1", "") + "," + hello + "," + made("output_2", ""), nil},
+		{"an ID that the client uses", news + "," + client, made("output_2", "") + "," + client, nil},
+		{"a declared namespace", news, made("output_1", `"namespace":"mail",`), declared},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var input, before, want []schemas.ResponsesMessage
+			for text, items := range map[string][]*[]schemas.ResponsesMessage{test.input: {&input, &before}, test.want: {&want}} {
+				for _, target := range items {
+					if err := json.Unmarshal([]byte("["+text+"]"), target); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if got := callsForOutputs(input, test.tools); !reflect.DeepEqual(got, want) {
+				sent, _ := json.Marshal(got)
+				t.Errorf("sent %s, want [%s]", sent, test.want)
+			}
+			if !reflect.DeepEqual(input, before) {
+				t.Error("the input changed")
+			}
+		})
+	}
+	input := callOrderItems(t, "user 1, call a, result a")
+	if got := callsForOutputs(input, nil); &got[0] != &input[0] || len(got) != len(input) {
+		t.Error("an input without such an output was copied")
+	}
+}

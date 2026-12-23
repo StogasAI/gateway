@@ -1260,12 +1260,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	case errors.Is(err, inputfiles.ErrPDFBusy), errors.Is(err, inputfiles.ErrPDFUnavailable):
 		return nil, capacityError{err}
 	case err != nil:
-		public := APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: err.Error()}
-		var part *inputfiles.PartError
-		if errors.As(err, &part) {
-			public.Param = part.Path
-		}
-		return nil, errors.Join(err, public)
+		return nil, partRefusal(err)
 	}
 	if files.Opaque != "" && check != "" {
 		refusal := PublicError(value.inputCheckRefusal(files.Opaque, check))

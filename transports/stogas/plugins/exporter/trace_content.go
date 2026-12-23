@@ -284,22 +284,34 @@ func (p *protobuf) toolCall(id, name, arguments []byte, parse bool, source field
 
 func (p *protobuf) toolResponse(id, response []byte, source fields, read ...string) {
 	p.next()
-	p.put(`{"type":"tool_call_response","id":`)
-	p.value(id)
+	p.put(`{"type":"tool_call_response"`)
+	if id != nil {
+		p.put(`,"id":`)
+		p.value(id)
+	}
 	p.put(`,"response":`)
 	p.value(response)
 	p.others(source, append(read, "response")...)
 	p.put("}")
 }
 
+// fileSource returns the data or the URL of a file part, and the name of the
+// member that holds it.
+func fileSource(file fields) ([]byte, string) {
+	if data := file["file_data"]; data != nil {
+		return data, "file_data"
+	}
+	return file["file_url"], "file_url"
+}
+
 // attachment names an attachment by where its data is: a URL, inline data,
 // which the capture replaced by its media type, size and SHA-256, or a
 // provider file ID. The conventions require a modality: the part's own, such
-// as document for a file, unless inline data names another. It reports false
-// for a part that names none. source is the part, with the members of the
-// object that held the data, and read the names of the data and the file ID.
+// as document for a file, unless the media type names another. It reports
+// false for a part that names none. source is the part, with the members of
+// the object that held the data, and read the names of the data and the file ID.
 func (p *protobuf) attachment(data, fileID []byte, modality string, source fields, read ...string) bool {
-	description := members(data)
+	description, mediaType := members(data), source["file_type"]
 	switch {
 	case inner(data) != nil:
 		p.next()
@@ -311,13 +323,7 @@ func (p *protobuf) attachment(data, fileID []byte, modality string, source field
 		p.value(description["size"])
 		p.put(`,"sha256":`)
 		p.value(description["sha256"])
-		if mediaType := description["media_type"]; len(inner(mediaType)) > 0 {
-			p.put(`,"mime_type":`)
-			p.value(mediaType)
-			if kind, _, _ := strings.Cut(word(mediaType), "/"); kind == "image" || kind == "audio" || kind == "video" {
-				modality = kind
-			}
-		}
+		mediaType = description["media_type"]
 	case len(inner(fileID)) > 0:
 		p.next()
 		p.put(`{"type":"file","file_id":`)
@@ -325,9 +331,16 @@ func (p *protobuf) attachment(data, fileID []byte, modality string, source field
 	default:
 		return false
 	}
+	if len(inner(mediaType)) > 0 {
+		p.put(`,"mime_type":`)
+		p.value(mediaType)
+		if kind, _, _ := strings.Cut(word(mediaType), "/"); kind == "image" || kind == "audio" || kind == "video" {
+			modality = kind
+		}
+	}
 	p.put(`,"modality":`)
 	p.data = append(p.data, quote(modality)...)
-	p.others(source, append(read, "uri", "size", "sha256", "mime_type", "file_id", "modality")...)
+	p.others(source, append(read, "uri", "size", "sha256", "mime_type", "file_type", "file_id", "modality")...)
 	p.put("}")
 	return true
 }
@@ -361,14 +374,12 @@ func (p *protobuf) contentParts(content []byte, shared fields) {
 			}
 		case "file":
 			file := members(part["file"])
-			written = p.attachment(file["file_data"], file["file_id"], "document", with(file, part), "file_data", "file")
+			data, name := fileSource(file)
+			written = p.attachment(data, file["file_id"], "document", with(file, part), name, "file")
 		case "input_image":
 			written = p.attachment(part["image_url"], part["file_id"], "image", part, "image_url")
 		case "input_file":
-			data, name := part["file_data"], "file_data"
-			if data == nil {
-				data, name = part["file_url"], "file_url"
-			}
+			data, name := fileSource(part)
 			written = p.attachment(data, part["file_id"], "document", part, name)
 		case "refusal":
 			p.textPart("refusal", inner(part["refusal"]), part, "refusal")
@@ -613,7 +624,8 @@ func sortedIndexes[V any](values map[string]V) []string {
 // turn, such as its reasoning, its text and its tool calls, are separate items
 // in a row, and they become the parts of one assistant message. A call that
 // the client runs, such as a function or a shell command, has a call ID, which
-// its output item answers in a tool message. A call without one, such as a web
+// its output item answers in a tool message. A function's output needs no call:
+// the client can send news with one. A call without an ID, such as a web
 // search, ran at the provider, and so did a shell call in a container of the
 // provider, which has a call ID for the output that the provider writes.
 func (p *protobuf) responsesMessages(items []json.RawMessage, finish []byte) {
@@ -626,7 +638,7 @@ func (p *protobuf) responsesMessages(items []json.RawMessage, finish []byte) {
 		if kind == "shell_call" && word(members(item["environment"])["type"]) == "container_reference" {
 			hosted[callID] = true
 		}
-		client := callID != "" && word(item["execution"]) != "server" &&
+		client := (callID != "" || kind == "function_call_output") && word(item["execution"]) != "server" &&
 			!(hosted[callID] && (kind == "shell_call" || kind == "shell_call_output"))
 		// An approval answers the model as a client tool's output does.
 		answer := client && strings.HasSuffix(kind, "_output") || kind == "mcp_approval_response"

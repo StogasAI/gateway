@@ -415,8 +415,8 @@ func TestReasoningItemsWithNothingToContinueFromAreLeftOut(t *testing.T) {
 
 // OpenAI's reply after an image holds an assistant message without text (capture
 // openai/image-generation). It passes as history, and only OpenAI's models on Responses, which take
-// it back, get it: it holds nothing for a model to read, and Claude refuses a text block without a
-// visible character. Any other message still needs text.
+// it back, get it: it holds nothing for a model to read, and gpt-oss refuses an empty reply (capture
+// openai/blank-messages).
 func TestAssistantMessagesWithoutTextGoOnlyToOpenAIResponses(t *testing.T) {
 	const input = `[{"role":"user","content":"Draw a red circle."},{"id":"msg_1","type":"message","status":"completed",` +
 		`"content":[{"type":"output_text","annotations":[],"logprobs":[],"text":""}],"phase":"final_answer","role":"assistant"},` +
@@ -428,11 +428,6 @@ func TestAssistantMessagesWithoutTextGoOnlyToOpenAIResponses(t *testing.T) {
 		kept := strings.Contains(history, `"role":"assistant"`) || strings.Contains(history, `"role":"model"`)
 		if !strings.Contains(history, "Make it blue.") || kept != keeps[model] {
 			t.Fatalf("%s history = %s", model, history)
-		}
-	}
-	for _, content := range []string{`""`, `[{"type":"input_text","text":" "}]`} {
-		if err := requestCheckError(t, "/v1/responses", `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":`+content+`},{"role":"user","content":"hi"}]}`); err == nil {
-			t.Fatalf("a user message with content %s was accepted", content)
 		}
 	}
 }

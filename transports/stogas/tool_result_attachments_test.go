@@ -2,10 +2,16 @@ package stogas
 
 import (
 	"encoding/json"
+	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
+
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
 // toolResultRequest is a tool loop whose result holds text, a PDF and an image, as each
@@ -147,7 +153,8 @@ func TestToolResultAttachmentsReachTheProvider(t *testing.T) {
 }
 
 // Chat Completions at OpenAI answers 200 for an image in a tool message that the model never
-// sees, so a deployment that serves the request through it refuses the attachment.
+// sees, so a request that names that route is refused the attachment, and any other goes through
+// Responses.
 func TestToolResultAttachmentsNeedADeploymentThatReadsThem(t *testing.T) {
 	recorded := exchange(t, providerCapture(t, "openai/tool-result-attachments"), "openai Chat Completions, image")
 	var reply struct {
@@ -160,7 +167,8 @@ func TestToolResultAttachmentsNeedADeploymentThatReadsThem(t *testing.T) {
 	if err := json.Unmarshal(recorded.Response.Body, &reply); err != nil || recorded.Response.Status != 200 || strings.Contains(strings.ToLower(reply.Choices[0].Message.Content), "red") {
 		t.Fatalf("the recorded reply must be a 200 that does not name the image's color: %v %s", err, recorded.Response.Body)
 	}
-	body, pdf, _ := toolResultRequest(t, "chat", "provider:openai gpt-5.5")
+	const chatRoute = "route:openai-chat-completions gpt-5.5"
+	body, pdf, _ := toolResultRequest(t, "chat", chatRoute)
 	imageOnly := strings.Replace(body, `{"type":"file","file":{"filename":"evidence.pdf","file_data":"`+pdf+`"}},`, "", 1)
 	_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(imageOnly)})
 	if err == nil || !strings.Contains(err.Error(), "messages[2].content[1] images in tool results are not supported by") {
@@ -172,7 +180,7 @@ func TestToolResultAttachmentsNeedADeploymentThatReadsThem(t *testing.T) {
 		t.Fatalf("a Chat Completions deployment took a file in a tool result: %v", err)
 	}
 	// The request's own checks treat audio in a tool result as any other attachment, and routing
-	// refuses it there, since no interface carries audio in a tool result.
+	// refuses it for a model that hears none there.
 	audio := strings.Replace(body, `{"type":"image_url","image_url":{"url":"`, `{"type":"input_audio","input_audio":{"format":"wav","data":"`, 1)
 	var messages struct {
 		Messages []map[string]json.RawMessage `json:"messages"`
@@ -180,17 +188,212 @@ func TestToolResultAttachmentsNeedADeploymentThatReadsThem(t *testing.T) {
 	if err := json.Unmarshal([]byte(audio), &messages); err != nil {
 		t.Fatal(err)
 	}
-	plain, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"Read the evidence."}]}`)})
+	plain, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"` + chatRoute + `","messages":[{"role":"user","content":"Read the evidence."}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	const noAudio = "messages[2].content[2] audio input is not supported by"
-	if _, err := validateChatMessageContent(&State{Resolution: plain}, messages.Messages[2]["content"], "messages[2].content", false, true); err == nil || !strings.Contains(err.Error(), noAudio) {
+	if err := validateChatMessageContent(&State{Resolution: plain}, messages.Messages[2]["content"], "messages[2].content", true); err == nil || !strings.Contains(err.Error(), noAudio) {
 		t.Fatalf("the request's checks gave their own reason for audio in a tool result: %v", err)
 	}
-	_, err = catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(strings.Replace(audio, "provider:openai gpt-5.5", "provider:anthropic anthropic-claude-sonnet-4-6", 1))})
-	if err == nil || !strings.Contains(err.Error(), "messages[2].content[2] audio in tool results is not supported by") {
+	_, err = catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(strings.Replace(audio, chatRoute, "provider:anthropic anthropic-claude-sonnet-4-6", 1))})
+	if err == nil || !strings.Contains(err.Error(), noAudio) {
 		t.Fatalf("a deployment took audio in a tool result: %v", err)
+	}
+}
+
+// TestAttachmentsChooseTheInterfaceThatReadsThem sends attachments from a Chat Completions client to models
+// that take both interfaces. What Chat Completions read stays there, and so does a file that text extraction
+// can turn into text. An image or a file ID in a tool's result goes through Responses, which alone read it,
+// also when the request turns reasoning off or declares no tools, unless Responses cannot carry the rest.
+func TestAttachmentsChooseTheInterfaceThatReadsThem(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const (
+		image  = `{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgo="}}`
+		pdf    = `{"type":"file","file":{"filename":"a.pdf","file_data":"data:application/pdf;base64,JVBERi0xLjQK"}}`
+		csv    = `{"type":"file","file":{"filename":"a.csv","file_data":"data:text/csv;base64,YSxiCg=="}}`
+		fileID = `{"type":"file","file":{"file_id":"file-abc"}}`
+		text   = `{"type":"text","text":"done"}`
+	)
+	message := func(part string) string { return `{"role":"user","content":[` + part + `]}` }
+	result := func(part string) string {
+		return `{"role":"user","content":"Look."},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"look","arguments":"{}"}}]},` +
+			`{"role":"tool","tool_call_id":"call_1","content":[` + part + `]}`
+	}
+	const quiet = `,"reasoning_effort":"none","tools":[{"type":"function","function":{"name":"look"}}]`
+	extracting := organizationPolicy(t, `{"plugins":{"textExtraction":{"text":"auto","pdf":"auto"}}}`)
+	for _, test := range []struct {
+		name, messages, rest string
+		// want is the interface that serves the request, or the refusal.
+		want string
+	}{
+		{"text in a result", result(text), quiet, "chat-completions"},
+		{"an image in a message", message(image), "", "chat-completions"},
+		{"a PDF in a message", message(pdf), "", "chat-completions"},
+		{"a file ID in a message", message(fileID), "", "chat-completions"},
+		{"a table in a message", message(csv), "", "chat-completions"},
+		{"a table in a result", result(csv), quiet, "chat-completions"},
+		{"an image in a result", result(image), quiet, "responses"},
+		{"an image in a result without tools", result(text + "," + image), "", "responses"},
+		{"a file ID in a result", result(fileID), quiet, "responses"},
+		{"an image in a result beside a stop sequence", result(image), quiet + `,"stop":["END"]`, "messages[2].content[0] images in tool results are not supported by any deployment that this request can use"},
+	} {
+		for _, model := range []string{"openai-gpt-5.6-luna", "azure-gpt-5.6-sol"} {
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
+				Method: "POST", Path: "/v1/chat/completions", Policy: extracting,
+				Body: []byte(`{"model":"` + model + `","messages":[` + test.messages + `]` + test.rest + `}`),
+			})
+			switch {
+			case err != nil && err.Error() != test.want:
+				t.Errorf("%s, %s: %v, want %s", model, test.name, err, test.want)
+			case err == nil && string(resolved.WireRoute()) != test.want:
+				t.Errorf("%s, %s: served through %s, want %s", model, test.name, resolved.WireRoute(), test.want)
+			}
+		}
+	}
+}
+
+// TestToolResultAudioReachesTheModelsThatHearIt sends audio in the output of a function and of a custom
+// tool. GPT-6.3 Astra gets it as it took it, and the hold covers what OpenAI billed. Gemini gets a function's
+// audio in the parts that hold the files of a result, on both interfaces. No other model takes it.
+func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
+	recorded := providerCapture(t, "openai/tool-result-audio")
+	catalogtest.UseFallback(t)
+	client := func(t *testing.T, name, model string) string {
+		t.Helper()
+		body, err := sjson.Set(string(exchange(t, recorded, name).Request.Body), "model", model)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+	held := func(name string) int64 {
+		tokens, _ := strconv.ParseInt(heldMeters(t, client(t, name, "openai-gpt-6.3-astra"))["cache_write_input_tokens"], 10, 64)
+		return tokens
+	}
+	billed := func(name string) int64 {
+		return gjson.GetBytes(exchange(t, recorded, name).Response.Body, "usage.input_tokens").Int()
+	}
+	for _, name := range []string{"text and audio", "audio alone", "raw samples", "a custom tool's audio"} {
+		sent, _, _ := providerBody(t, "/v1/responses", client(t, name, "openai-gpt-6.3-astra"))
+		took := exchange(t, recorded, name)
+		if want := gjson.GetBytes(took.Request.Body, "input").Raw; took.Response.Status != http.StatusOK || !sameJSON(t, sent["input"], []byte(want)) {
+			t.Errorf("%s: sent %.600s", name, sent["input"])
+		}
+		if more, wanted := held(name)-held("text"), billed(name)-billed("text"); more < wanted || wanted < 40 {
+			t.Errorf("%s: the hold grows by %d tokens, and OpenAI billed %d more", name, more, wanted)
+		}
+	}
+
+	// On Chat Completions the file and its format stand apart, and OpenAI's models get the same output.
+	spoken := gjson.GetBytes(exchange(t, recorded, "audio alone").Request.Body, "input.2.output")
+	_, wavFile, _ := strings.Cut(spoken.Get("0.audio_url").Str, "base64,")
+	chat := `{"model":"openai-gpt-6.3-astra","messages":[{"role":"user","content":"Record a sound."},` +
+		`{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"record","arguments":"{}"}}]},` +
+		`{"role":"tool","tool_call_id":"call_1","content":[{"type":"input_audio","input_audio":{"data":"` + wavFile + `","format":"wav"}}]}]}`
+	if sent, _, _ := providerBody(t, "/v1/chat/completions", chat); !sameJSON(t, []byte(gjson.GetBytes(sent["input"], "2.output").Raw), []byte(spoken.Raw)) {
+		t.Errorf("a Chat Completions client's audio became %.600s", gjson.GetBytes(sent["input"], "2").Raw)
+	}
+	const unheard = "messages[2].content[0] audio in tool results is not supported by"
+	if err := requestCheckError(t, "/v1/chat/completions", strings.Replace(chat, `astra"`, `astra route:openai-chat-completions"`, 1)); err == nil || !strings.HasPrefix(err.Error(), unheard) {
+		t.Errorf("OpenAI's Chat Completions: %v, want %q", err, unheard)
+	}
+
+	const wave = "UklGRiQAAABXQVZF"
+	for _, model := range []string{"google-cloud-gemini-3.8-flash", "google-ai-studio-gemini-3.8-flash"} {
+		for path, part := range map[string]string{
+			geminiChatPath:      `{"type":"input_audio","input_audio":{"data":"` + wave + `","format":"wav"}}`,
+			geminiResponsesPath: `{"type":"input_audio","audio_url":"data:audio/wav;base64,` + wave + `"}`,
+		} {
+			places, err := geminiFileParts(t, path, model, part)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for place, got := range places {
+				if want := `{"inlineData":{"data":"` + wave + `","mimeType":"audio/wav"}}`; !sameJSON(t, []byte(got.Raw), []byte(want)) {
+					t.Errorf("%s: %s of %s holds %s, want %s", model, place, path, got.Raw, want)
+				}
+			}
+		}
+	}
+
+	for policy, want := range map[string]string{
+		`{"plugins":{"redaction":{"customPattern":"hello"}}}`:           "input[2].output[1] is an attachment, which plugins.redaction cannot check",
+		`{"input":{"mediaTypes":{"allow":["text/plain"]}}}`:             "input[2].output[1] is audio/wav, which input.mediaTypes refuses",
+		`{"input":{"mediaTypes":{"allow":["text/plain","audio/wav"]}}}`: "",
+	} {
+		_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: organizationPolicy(t, policy), Body: []byte(client(t, "text and audio", "openai-gpt-6.3-astra"))})
+		if want == "" && err != nil || want != "" && (err == nil || err.Error() != want) {
+			t.Errorf("under %s: %v, want %q", policy, err, want)
+		}
+	}
+
+	if status := exchange(t, recorded, "another model").Response.Status; status != http.StatusBadRequest {
+		t.Fatalf("OpenAI answered %d for a model that hears no audio", status)
+	}
+	for model, want := range map[string]string{
+		"openai-gpt-6-luna":           "input[2].output[1] audio input is not supported by",
+		"azure-gpt-6.3-astra":         "input[2].output[1] audio input is not supported by",
+		"anthropic-claude-haiku-5-5":  "input[2].output[1] audio input is not supported by",
+		"google-cloud-muse-ember-1.1": "input[2].output[1] audio input is not supported by",
+		"google-cloud-grok-4.7":       "input[2].output[1] audio in tool results is not supported by",
+	} {
+		if err := requestCheckError(t, "/v1/responses", client(t, "text and audio", model)); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", model, err, want)
+		}
+	}
+}
+
+// TestFilesKeepTheirDetail sends how closely a model should read a file. OpenAI, Azure and Meta's models get
+// it as they took it, in a message and in a function's output, and refuse on their own what they do not know.
+// Claude and the models behind Chat Completions have no field for it, so they get the file without it. Gemini
+// gets it as the resolution of the file (TestGeminiGetsMessagesAsGoogleTookThem).
+func TestFilesKeepTheirDetail(t *testing.T) {
+	recorded := providerCapture(t, "openai/file-detail")
+	catalogtest.UseFallback(t)
+	details := 0
+	for name, took := range recorded {
+		api, _, _ := strings.Cut(name, ": ")
+		model, ok := map[string]string{"gpt-6-luna": "openai-gpt-6-luna", "gpt-5.6-sol on Azure": "azure-gpt-5.6-sol", "muse on Agent Platform": "google-cloud-muse-ember-1.1"}[api]
+		if !ok {
+			continue
+		}
+		client, err := sjson.Set(string(took.Request.Body), "model", model)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent, _, _ := providerBody(t, "/v1/responses", client)
+		if want := gjson.GetBytes(took.Request.Body, "input").Raw; !sameJSON(t, sent["input"], []byte(want)) {
+			t.Errorf("%s: sent %.600s", name, sent["input"])
+		}
+		if strings.Contains(string(sent["input"]), `"detail"`) {
+			details++
+		}
+		if api != "gpt-6-luna" {
+			continue
+		}
+		for _, model := range []string{"anthropic-claude-haiku-5-5", "azure-claude-haiku-5-5-v2"} {
+			client, _ = sjson.Set(client, "model", model)
+			if sent, _, _ := providerBody(t, "/v1/responses", client); !strings.Contains(string(sent["messages"]), `"document"`) || strings.Contains(string(sent["messages"]), `"detail"`) {
+				t.Errorf("%s: %s gets %.600s", name, model, sent["messages"])
+			}
+		}
+	}
+	if details != 15 {
+		t.Errorf("%d requests kept a detail, want 15", details)
+	}
+	const pdf = `"filename":"a.pdf","file_data":"data:application/pdf;base64,JVBERi0xLjQK","detail":"high"`
+	for _, model := range []string{"google-cloud-gemini-3.8-flash", "google-cloud-muse-ember-1.1", "openai-gpt-6-luna route:openai-chat-completions", "anthropic-claude-haiku-5-5"} {
+		body := `{"model":"` + model + `","messages":[{"role":"user","content":[{"type":"file","file":{` + pdf + `}}]}]}`
+		if err := requestCheckError(t, "/v1/chat/completions", body); err == nil || !strings.Contains(err.Error(), "detail") {
+			t.Errorf("%s: a detail of a Chat Completions file: %v", model, err)
+		}
+	}
+	for _, detail := range []string{`7`, `["high"]`} {
+		body := `{"model":"openai-gpt-6-luna","input":[{"role":"user","content":[{"type":"input_file",` + strings.Replace(pdf, `"high"`, detail, 1) + `}]}]}`
+		if err := requestCheckError(t, "/v1/responses", body); err == nil || !strings.Contains(err.Error(), "detail") {
+			t.Errorf("the detail %s: %v", detail, err)
+		}
 	}
 }
 

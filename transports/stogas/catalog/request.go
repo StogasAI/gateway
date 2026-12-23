@@ -26,6 +26,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 const (
@@ -1583,6 +1585,9 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 			return nil, err
 		}
 	}
+	if err := inputfiles.FoldVideos(rawData, route == RouteResponses); err != nil {
+		return nil, partRefusal(err)
+	}
 	tokenFields := []string{"max_output_tokens"}
 	if route == RouteChat {
 		if err := foldStopSequences(rawData); err != nil {
@@ -1624,9 +1629,10 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	}
 	// A bridged deployment serves a request only when the other interface carries it whole.
 	bridgeGap := sync.OnceValue(func() error { return rawConversionGap(rawData, route) })
-	var throughResponses func(chat, responses []string) bool
+	attachments := sync.OnceValue(func() []Attachment { return requestAttachments(rawData, route) })
+	var throughResponses func(deployment string, chat, responses compiledRoute) bool
 	if route == RouteChat {
-		throughResponses = chatThroughResponses(rawData, bridgeGap)
+		throughResponses = input.state.chatThroughResponses(rawData, input.now, attachments, bridgeGap)
 	}
 	// A Messages request routes to the deployments whose routes list its own interface.
 	selectionRoute := route
@@ -1691,7 +1697,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		base: RequestPolicy{Config: input.Policy, Versions: input.PolicyVersions, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
 		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
-		attachments: requestAttachments(rawData, route), tools: tools.hosted, facts: tools.facts, providerState: providerState, updates: updates,
+		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, updates: updates,
 		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates), routedOut: query.routedOut, tier: base.variant.tier,
 	}
 	return planRequest(input, route, requested, providerPreference, variants)
@@ -2613,7 +2619,22 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 		})
 		dropCodeImageOutputs(rawData)
 		keepImageCallIDs(rawData)
+		if text, ok := rawData["text"]; ok {
+			rawData["text"] = keepNullStrict(text, "format.strict")
+		}
 	}
+}
+
+// keepNullStrict writes a null strict of a JSON schema format, at the path in raw, as false. OpenAI's Responses
+// API holds a reply to its schema unless strict is null or false (capture openai/json-schema-formats), and a
+// decoded request no longer tells a null from a missing strict.
+func keepNullStrict(raw json.RawMessage, path string) json.RawMessage {
+	if strict := gjson.GetBytes(raw, path); strict.Exists() && strict.Type == gjson.Null {
+		if kept, err := sjson.SetBytes(raw, path, false); err == nil {
+			return kept
+		}
+	}
+	return raw
 }
 
 // dropCodeImageOutputs removes the images that the input's code interpreter calls send back, which

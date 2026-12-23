@@ -50,34 +50,16 @@ var officeMediaTypes = func() map[string]officeKind {
 	return kinds
 }()
 
-// officeExtensions name the type of an archive that declares no Office type, as providers read
-// it from the filename. The content then has to be of that type's kind.
-var officeExtensions = map[string]string{
-	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-	".docm": "application/vnd.ms-word.document.macroenabled.12",
-	".odt":  "application/vnd.oasis.opendocument.text",
-	".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-	".xlsm": "application/vnd.ms-excel.sheet.macroenabled.12",
-	".ods":  "application/vnd.oasis.opendocument.spreadsheet",
-	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-	".pptm": "application/vnd.ms-powerpoint.presentation.macroenabled.12",
-	".odp":  "application/vnd.oasis.opendocument.presentation",
-}
-
 // officeFile names the Office type of an inline document, or "": a zip archive that declares an
 // Office type, or that declares no type, only application/octet-stream or only that it is a zip
-// archive, and whose filename has an Office extension.
+// archive, and whose filename has an Office extension. The content then has to be of that type's kind.
 func officeFile(declared, payload, filename string) string {
 	mediaType := strings.ToLower(declared)
-	if officeMediaTypes[mediaType] == 0 {
-		switch mediaType {
-		case "", "application/octet-stream", "application/zip", "application/x-zip-compressed":
-			mediaType = officeExtensions[strings.ToLower(path.Ext(filename))]
-		default:
-			return ""
-		}
+	if mediaType == "application/zip" || mediaType == "application/x-zip-compressed" {
+		mediaType = ""
 	}
-	if data := head(payload); mediaType == "" || !bytes.HasPrefix(data, []byte("PK\x03\x04")) {
+	mediaType = FileMediaType(mediaType, "", filename)
+	if officeMediaTypes[mediaType] == 0 || !bytes.HasPrefix(head(payload), []byte("PK\x03\x04")) {
 		return ""
 	}
 	return mediaType

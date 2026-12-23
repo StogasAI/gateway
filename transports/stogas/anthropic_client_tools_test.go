@@ -21,9 +21,9 @@ const (
 // the dated type and the fixed name, with no schema, and a forced call by the tool's name.
 // Upstream sent bash as a function without schema, and the older text editor to both Haiku models.
 func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
-	const tools = `"tools":[` + anthropicBashTool + `,{"type":"text_editor_20250728","name":"str_replace_based_edit_tool","max_characters":10000,"cache_control":{"type":"ephemeral"}},{"type":"function","name":"lookup"}],`
+	const tools = `"tools":[` + anthropicBashTool + `,{"type":"text_editor_20250728","name":"str_replace_based_edit_tool","max_characters":10000,"cache_control":{"type":"ephemeral"}},{"type":"function","name":"lookup","description":"Looks a word up."}],`
 	const forcedTools = tools + `"tool_choice":{"type":"function","name":"str_replace_based_edit_tool"},`
-	const wantTools = `[{"name":"bash","type":"bash_20250124"},{"name":"str_replace_based_edit_tool","type":"text_editor_20250728","cache_control":{"type":"ephemeral"},"max_characters":10000},{"name":"lookup","input_schema":{"type":"object","properties":{}},"eager_input_streaming":true}]`
+	const wantTools = `[{"name":"bash","type":"bash_20250124"},{"name":"str_replace_based_edit_tool","type":"text_editor_20250728","cache_control":{"type":"ephemeral"},"max_characters":10000},{"name":"lookup","description":"Looks a word up.","input_schema":{"type":"object","properties":{}},"eager_input_streaming":true}]`
 	check := func(t *testing.T, wire []byte, forced bool) {
 		t.Helper()
 		var sent struct {
@@ -199,8 +199,7 @@ func TestAnthropicClientToolCallsAreFunctionCalls(t *testing.T) {
 		"the older name":      {both, call("str_replace_editor", `{"command":"view","path":"a"}`), true},
 		"a tool not chosen":   {both[:len(both)-1] + `,"tool_choice":{"type":"function","name":"bash"}}`, call("str_replace_based_edit_tool", `{"command":"view","path":"a"}`), true},
 		"tools turned off":    {both[:len(both)-1] + `,"tool_choice":"none"}`, call("bash", `{"command":"ls"}`), true},
-		"arguments not JSON":  {both, call("bash", `ls -la`), true},
-		"arguments an array":  {both, call("bash", `["ls"]`), true},
+		"arguments not JSON":  {both, call("bash", `ls -la`), false},
 		"no tools in request": {claude[:len(claude)-1] + `}`, call("bash", `{"command":"ls"}`), true},
 	} {
 		t.Run(name, func(t *testing.T) {

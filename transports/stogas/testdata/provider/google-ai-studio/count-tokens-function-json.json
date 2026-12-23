@@ -1,0 +1,942 @@
+{
+	"shows": "The Gemini Developer API counts fewer tokens for the text of a function's JSON than for the object, for 25 short records 1,062 and 1,257 with Gemini 4 Hydrogen. It takes an object that nests 30 levels deep, answers 400 for one of 31 levels and for a number beyond a double, and takes the text of each.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "records: an object",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Read the records."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"id": "call_1",
+											"name": "read_records",
+											"args": {}
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								]
+							},
+							{
+								"role": "user",
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_1",
+											"name": "read_records",
+											"response": {
+												"records": [
+													{
+														"id": 1000,
+														"name": "Item \"0\"",
+														"price": 12.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1001,
+														"name": "Item \"1\"",
+														"price": 13.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1002,
+														"name": "Item \"2\"",
+														"price": 14.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1003,
+														"name": "Item \"3\"",
+														"price": 15.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1004,
+														"name": "Item \"4\"",
+														"price": 16.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1005,
+														"name": "Item \"5\"",
+														"price": 17.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1006,
+														"name": "Item \"6\"",
+														"price": 18.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1007,
+														"name": "Item \"7\"",
+														"price": 19.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1008,
+														"name": "Item \"8\"",
+														"price": 20.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1009,
+														"name": "Item \"9\"",
+														"price": 21.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1010,
+														"name": "Item \"10\"",
+														"price": 22.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1011,
+														"name": "Item \"11\"",
+														"price": 23.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1012,
+														"name": "Item \"12\"",
+														"price": 24.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1013,
+														"name": "Item \"13\"",
+														"price": 25.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1014,
+														"name": "Item \"14\"",
+														"price": 26.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1015,
+														"name": "Item \"15\"",
+														"price": 27.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1016,
+														"name": "Item \"16\"",
+														"price": 28.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1017,
+														"name": "Item \"17\"",
+														"price": 29.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1018,
+														"name": "Item \"18\"",
+														"price": 30.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1019,
+														"name": "Item \"19\"",
+														"price": 31.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1020,
+														"name": "Item \"20\"",
+														"price": 32.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1021,
+														"name": "Item \"21\"",
+														"price": 33.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1022,
+														"name": "Item \"22\"",
+														"price": 34.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													},
+													{
+														"id": 1023,
+														"name": "Item \"23\"",
+														"price": 35.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": false
+														}
+													},
+													{
+														"id": 1024,
+														"name": "Item \"24\"",
+														"price": 36.5,
+														"tags": [
+															"a",
+															"b"
+														],
+														"owner": {
+															"login": "octo",
+															"admin": true
+														}
+													}
+												]
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 1259,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 1259
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "records: its text",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Read the records."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"id": "call_1",
+											"name": "read_records",
+											"args": {}
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								]
+							},
+							{
+								"role": "user",
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_1",
+											"name": "read_records",
+											"response": {
+												"content": "{\"records\":[{\"id\":1000,\"name\":\"Item \\\"0\\\"\",\"price\":12.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1001,\"name\":\"Item \\\"1\\\"\",\"price\":13.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1002,\"name\":\"Item \\\"2\\\"\",\"price\":14.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1003,\"name\":\"Item \\\"3\\\"\",\"price\":15.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1004,\"name\":\"Item \\\"4\\\"\",\"price\":16.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1005,\"name\":\"Item \\\"5\\\"\",\"price\":17.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1006,\"name\":\"Item \\\"6\\\"\",\"price\":18.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1007,\"name\":\"Item \\\"7\\\"\",\"price\":19.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1008,\"name\":\"Item \\\"8\\\"\",\"price\":20.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1009,\"name\":\"Item \\\"9\\\"\",\"price\":21.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1010,\"name\":\"Item \\\"10\\\"\",\"price\":22.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1011,\"name\":\"Item \\\"11\\\"\",\"price\":23.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1012,\"name\":\"Item \\\"12\\\"\",\"price\":24.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1013,\"name\":\"Item \\\"13\\\"\",\"price\":25.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1014,\"name\":\"Item \\\"14\\\"\",\"price\":26.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1015,\"name\":\"Item \\\"15\\\"\",\"price\":27.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1016,\"name\":\"Item \\\"16\\\"\",\"price\":28.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1017,\"name\":\"Item \\\"17\\\"\",\"price\":29.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1018,\"name\":\"Item \\\"18\\\"\",\"price\":30.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1019,\"name\":\"Item \\\"19\\\"\",\"price\":31.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1020,\"name\":\"Item \\\"20\\\"\",\"price\":32.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1021,\"name\":\"Item \\\"21\\\"\",\"price\":33.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1022,\"name\":\"Item \\\"22\\\"\",\"price\":34.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}},{\"id\":1023,\"name\":\"Item \\\"23\\\"\",\"price\":35.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":false}},{\"id\":1024,\"name\":\"Item \\\"24\\\"\",\"price\":36.5,\"tags\":[\"a\",\"b\"],\"owner\":{\"login\":\"octo\",\"admin\":true}}]}"
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 1064,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 1064
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "30 levels: an object",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Read the records."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"id": "call_1",
+											"name": "read_records",
+											"args": {}
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								]
+							},
+							{
+								"role": "user",
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_1",
+											"name": "read_records",
+											"response": {
+												"a": {
+													"a": {
+														"a": {
+															"a": {
+																"a": {
+																	"a": {
+																		"a": {
+																			"a": {
+																				"a": {
+																					"a": {
+																						"a": {
+																							"a": {
+																								"a": {
+																									"a": {
+																										"a": {
+																											"a": {
+																												"a": {
+																													"a": {
+																														"a": {
+																															"a": {
+																																"a": {
+																																	"a": {
+																																		"a": {
+																																			"a": {
+																																				"a": {
+																																					"a": {
+																																						"a": {
+																																							"a": {
+																																								"a": {
+																																									"a": 1
+																																								}
+																																							}
+																																						}
+																																					}
+																																				}
+																																			}
+																																		}
+																																	}
+																																}
+																															}
+																														}
+																													}
+																												}
+																											}
+																										}
+																									}
+																								}
+																							}
+																						}
+																					}
+																				}
+																			}
+																		}
+																	}
+																}
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 135,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 135
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "30 levels: its text",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Read the records."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"id": "call_1",
+											"name": "read_records",
+											"args": {}
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								]
+							},
+							{
+								"role": "user",
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_1",
+											"name": "read_records",
+											"response": {
+												"content": "{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 141,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 141
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "31 levels: an object",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Read the records."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"id": "call_1",
+											"name": "read_records",
+											"args": {}
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								]
+							},
+							{
+								"role": "user",
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_1",
+											"name": "read_records",
+											"response": {
+												"a": {
+													"a": {
+														"a": {
+															"a": {
+																"a": {
+																	"a": {
+																		"a": {
+																			"a": {
+																				"a": {
+																					"a": {
+																						"a": {
+																							"a": {
+																								"a": {
+																									"a": {
+																										"a": {
+																											"a": {
+																												"a": {
+																													"a": {
+																														"a": {
+																															"a": {
+																																"a": {
+																																	"a": {
+																																		"a": {
+																																			"a": {
+																																				"a": {
+																																					"a": {
+																																						"a": {
+																																							"a": {
+																																								"a": {
+																																									"a": {
+																																										"a": 1
+																																									}
+																																								}
+																																							}
+																																						}
+																																					}
+																																				}
+																																			}
+																																		}
+																																	}
+																																}
+																															}
+																														}
+																													}
+																												}
+																											}
+																										}
+																									}
+																								}
+																							}
+																						}
+																					}
+																				}
+																			}
+																		}
+																	}
+																}
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "31 levels: its text",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Read the records."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"id": "call_1",
+											"name": "read_records",
+											"args": {}
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								]
+							},
+							{
+								"role": "user",
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_1",
+											"name": "read_records",
+											"response": {
+												"content": "{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 143,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 143
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a number beyond a double: an object",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Read the records."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"id": "call_1",
+											"name": "read_records",
+											"args": {}
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								]
+							},
+							{
+								"role": "user",
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_1",
+											"name": "read_records",
+											"response": {
+												"a": 1e999
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid JSON payload received. Number exceeds the range of double.\nds\",\"response\":{\"a\":1e999}}}]}],\"store\":\n                    ^",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a number beyond a double: its text",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Read the records."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"id": "call_1",
+											"name": "read_records",
+											"args": {}
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								]
+							},
+							{
+								"role": "user",
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_1",
+											"name": "read_records",
+											"response": {
+												"content": "{\"a\":1e999}"
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 80,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 80
+						}
+					]
+				}
+			}
+		}
+	]
+}

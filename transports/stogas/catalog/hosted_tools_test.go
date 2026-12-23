@@ -504,6 +504,28 @@ func TestSimulationsRouteOpenAIOnlyToolsAsRequestsDo(t *testing.T) {
 	}
 }
 
+// A simulated tool_choice that makes the model call a tool passes over the models that take none,
+// as the request does. A list of allowed tools does so only at the mode required.
+func TestSimulationsRouteAForcedToolAsRequestsDo(t *testing.T) {
+	loadTestCatalog(t)
+	input := RequestInput{AvailableCredentials: map[string][]int{"anthropic": {0}}}
+	for choice, takes := range map[string]bool{
+		``: true, `"auto"`: true, `"none"`: true, `"required"`: false, `{"type":"function"}`: false,
+		`{"type":"allowed_tools","mode":"auto","tools":[{"type":"function"}]}`:     true,
+		`{"type":"allowed_tools","mode":"required","tools":[{"type":"function"}]}`: false,
+	} {
+		for model, forced := range map[string]bool{"anthropic-claude-opus-5-5": false, "anthropic-claude-haiku-5-5": true} {
+			simulation := SimulateRouting(input, RouteResponses, model, "", "", []string{"function"}, json.RawMessage(choice))
+			if (simulation.Err == nil) != (takes || forced) {
+				t.Errorf("%s with tool_choice %s: %v", model, choice, simulation.Err)
+			}
+			if refusal := PublicError(simulation.Err); simulation.Err != nil && refusal.Param != "tool_choice" {
+				t.Errorf("%s with tool_choice %s fails with %+v", model, choice, refusal)
+			}
+		}
+	}
+}
+
 func TestSimulationsReadHostedToolsAsRequestsDo(t *testing.T) {
 	loadTestCatalog(t)
 	source, err := policy.CompileSource([]byte(`{"routing":{"filter":"deployment.dataHandling.processingLocation == 'US'"}}`))
@@ -524,7 +546,7 @@ func TestSimulationsReadHostedToolsAsRequestsDo(t *testing.T) {
 		{"a search the model may call", []string{"function", "web_search_20250305"}, "", "model_unavailable"},
 		{"a search that tool_choice leaves out", []string{"function", "web_search_20250305"},
 			`{"type":"allowed_tools","mode":"auto","tools":[{"type":"function"}]}`, "anthropic-claude-fable-5-1-us"},
-		{"function tools alone", []string{"function"}, `"required"`, "anthropic-claude-fable-5-1-us"},
+		{"function tools alone", []string{"function"}, `"auto"`, "anthropic-claude-fable-5-1-us"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var choice json.RawMessage

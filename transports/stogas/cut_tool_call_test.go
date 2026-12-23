@@ -91,33 +91,33 @@ func TestReplyCutInsideAFunctionCallPasses(t *testing.T) {
 	})
 }
 
-// A call that the provider finished must hold a JSON object, and a reply that ends for another
-// reason than a cut holds no unfinished call.
-func TestFinishedFunctionCallNeedsAJSONObject(t *testing.T) {
+// A reply that the model ended by itself keeps the same arguments, because a model can write them so
+// (TestAFinishedReplyKeepsWhatTheModelWrote). Only an unfinished call, which no such reply holds, fails it.
+func TestAFinishedCallKeepsUnfinishedArguments(t *testing.T) {
 	capture := providerCapture(t, "openai/tool-call-cut-at-output-limit")
 	recorded := exchange(t, capture, "chat whole")
 	for _, reason := range []string{"tool_calls", "stop"} {
 		state := resolvedChatValidationState(t, cutToolCallRequest(t, recorded))
-		reply := &schemas.BifrostChatResponse{}
-		if err := sonic.Unmarshal(recorded.Response.Body, reply); err != nil {
-			t.Fatal(err)
-		}
+		reply := recordedChatReply(t, recorded)
 		reply.Choices[0].FinishReason = schemas.Ptr(reason)
-		if err := validateProviderChatResponse(state, reply, false); err == nil {
-			t.Fatalf("finish reason %s accepted unfinished arguments", reason)
+		if err := validateProviderChatResponse(state, reply, false); err != nil {
+			t.Fatalf("finish reason %s: %v", reason, err)
 		}
 	}
 
 	whole := exchange(t, capture, "responses whole")
-	state := resolvedResponseValidationState(t, cutToolCallRequest(t, whole))
-	reply := whole.responsesReply(t)
-	for index := range reply.Output {
-		if reply.Output[index].Status != nil {
-			reply.Output[index].Status = schemas.Ptr("completed")
+	for _, itemStatus := range []string{"completed", "incomplete"} {
+		state := resolvedResponseValidationState(t, cutToolCallRequest(t, whole))
+		reply := whole.responsesReply(t)
+		reply.Status, reply.IncompleteDetails = schemas.Ptr(schemas.ResponsesResponseStatusCompleted), nil
+		for index := range reply.Output {
+			if reply.Output[index].Status != nil {
+				reply.Output[index].Status = &itemStatus
+			}
 		}
-	}
-	if err := validateProviderResponsesResponse(state, reply); err == nil {
-		t.Fatal("a completed call accepted unfinished arguments")
+		if err := validateProviderResponsesResponse(state, reply); (err == nil) != (itemStatus == "completed") {
+			t.Fatalf("a call with the status %s in a completed reply: %v", itemStatus, err)
+		}
 	}
 }
 
@@ -128,9 +128,8 @@ const (
 
 // Claude's cut call reaches the client the same way on both interfaces. The streams are Bedrock's,
 // Azure's and Anthropic's own (the captures eager-input-streaming), which all report the output
-// limit without closing the call's block. The stop reason decides the outcome: the same unfinished
-// arguments in a reply that Claude ended by itself fail it, because a finished call holds a JSON
-// object.
+// limit without closing the call's block. A reply that Claude ended by itself keeps the same
+// arguments, which Claude can write without the check that eager streaming leaves out.
 func TestClaudeReplyCutInsideAToolCall(t *testing.T) {
 	for _, capture := range []string{"aws/eager-input-streaming", "azure/eager-input-streaming", "anthropic/eager-input-streaming"} {
 		t.Run(capture, func(t *testing.T) {
@@ -141,11 +140,11 @@ func TestClaudeReplyCutInsideAToolCall(t *testing.T) {
 
 func claudeReplyCutInsideAToolCall(t *testing.T, recorded providerExchange) {
 	for _, test := range []struct {
-		name, stopReason, finishReason string
-		passes                         bool
+		name, stopReason, finishReason, itemStatus string
+		ends                                       schemas.ResponsesStreamResponseType
 	}{
-		{"cut at the output limit", "max_tokens", "length", true},
-		{"ended by Claude", "tool_use", "tool_calls", false},
+		{"cut at the output limit", "max_tokens", "length", "incomplete", schemas.ResponsesStreamResponseTypeIncomplete},
+		{"ended by Claude", "tool_use", "tool_calls", "completed", schemas.ResponsesStreamResponseTypeCompleted},
 	} {
 		events := make([]anthropic.AnthropicStreamEvent, len(recorded.Response.Events))
 		arguments := ""
@@ -185,21 +184,14 @@ func claudeReplyCutInsideAToolCall(t *testing.T, recorded providerExchange) {
 				}
 				sequence += len(chunks)
 			}
-			if !test.passes {
-				// The call's item ends as the stream closes its block; the terminal event shows that Claude ended the reply.
-				if refused == nil || terminal.Type != schemas.ResponsesStreamResponseTypeCompleted {
-					t.Fatalf("unfinished arguments in a reply that Claude ended: %v at %s", refused, terminal.Type)
-				}
-				return
-			}
 			if refused != nil {
 				t.Fatalf("%s refused: %v", terminal.Type, refused)
 			}
-			if terminal.Type != schemas.ResponsesStreamResponseTypeIncomplete || len(terminal.Response.Output) != 1 {
+			if terminal.Type != test.ends || len(terminal.Response.Output) != 1 {
 				t.Fatalf("terminal event = %s with %d items", terminal.Type, len(terminal.Response.Output))
 			}
 			item := terminal.Response.Output[0]
-			if item.Status == nil || *item.Status != "incomplete" || item.ResponsesToolMessage == nil ||
+			if item.Status == nil || *item.Status != test.itemStatus || item.ResponsesToolMessage == nil ||
 				*item.ResponsesToolMessage.Arguments != arguments {
 				t.Fatalf("call item = %+v", item)
 			}
@@ -231,16 +223,10 @@ func claudeReplyCutInsideAToolCall(t *testing.T, recorded providerExchange) {
 				last := providerutils.CreateBifrostChatCompletionChunkResponse("msg_01cut", usage, &test.finishReason, len(events), "claude-sonnet-4-6", 0)
 				refused = state.Adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: last})
 			}
-			if !test.passes {
-				if refused == nil {
-					t.Fatal("unfinished arguments passed in a reply that Claude ended")
-				}
-				return
-			}
 			if refused != nil {
-				t.Fatalf("cut reply refused: %v", refused)
+				t.Fatalf("reply refused: %v", refused)
 			}
-			if state.chatFinishReason != "length" || len(state.chatToolCalls) != 1 {
+			if state.chatFinishReason != test.finishReason || len(state.chatToolCalls) != 1 {
 				t.Fatalf("finish %q with %d calls", state.chatFinishReason, len(state.chatToolCalls))
 			}
 		})

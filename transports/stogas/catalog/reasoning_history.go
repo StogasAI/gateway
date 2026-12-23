@@ -88,9 +88,11 @@ func (r *ResolvedRequest) runsBedrockGrok() bool {
 // other's with invalid_encrypted_content, while every model of one OpenAI account took it.
 const encryptedReasoningPrefix = "openai:"
 
-// geminiSignaturePrefix starts Gemini's thought signatures in the same form. Google states nothing
-// about a signature that another project produced, so each goes back only to its own account, and
-// a model on another one continues without it.
+// geminiSignaturePrefix starts Gemini's thought signatures in the same form. The Gemini models of one
+// account take each other's, at any location (captures google-cloud/generate-content-thought-signatures
+// and google-cloud/generate-content-signatures-across-generations). The Gemini Developer API refuses
+// those of Agent Platform (capture google-ai-studio/count-tokens-foreign-signatures), so each goes back
+// only to its own account, and a model on another one continues without it.
 const geminiSignaturePrefix = "gemini:"
 
 // modelReasoningPrefix starts encrypted reasoning that belongs to one model of an account in the
@@ -539,18 +541,32 @@ func chatEncryptedReasoningHistory(raw json.RawMessage) bool {
 }
 
 // KeepReadableHistory leaves out the history that the deployment does not take back: reasoning
-// (ReadsReasoning), an assistant message that held nothing else, the calls of hosted tools that it
-// does not read (readsHostedCall), and an assistant message without text, which only OpenAI's
-// models take back on Responses (emptyAssistantMessage). The request's checks have refused history
-// that no deployment takes back. Translate reads what remains.
+// (ReadsReasoning), the calls of hosted tools that it does not read (readsHostedCall), and an assistant
+// message that says nothing, which only OpenAI's models get back, on Responses (emptyAssistantMessage). The
+// request's checks have refused history that no deployment takes back. It also puts each output behind a call
+// where the deployment wants one (callsForOutputs), and right behind it where the interface wants that order
+// (callOrder). Translate reads what remains.
 func (r *ResolvedRequest) KeepReadableHistory() {
 	switch {
 	case r == nil:
 	case r.chat != nil:
 		r.chat.Messages = r.readableChatMessages(r.chat.Messages)
 	case r.responses != nil && r.responses.Input.OpenAIResponsesRequestInputArray != nil:
-		r.responses.Input.OpenAIResponsesRequestInputArray = r.readableResponsesInput(r.responses.Input.OpenAIResponsesRequestInputArray)
+		input := r.readableResponsesInput(r.responses.Input.OpenAIResponsesRequestInputArray)
+		if !r.takesUnaskedOutputs() {
+			input = callsForOutputs(input, r.responses.Tools)
+		}
+		if r.WireRoute() != RouteResponses || UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
+			input = resultsBehindCalls(input)
+		}
+		r.responses.Input.OpenAIResponsesRequestInputArray = input
 	}
+}
+
+// InputLeftOut reports that KeepReadableHistory left out all of the request's messages or items.
+func (r *ResolvedRequest) InputLeftOut() bool {
+	return r.chat != nil && len(r.chat.Messages) == 0 ||
+		r.responses != nil && r.responses.Input.OpenAIResponsesRequestInputStr == nil && len(r.responses.Input.OpenAIResponsesRequestInputArray) == 0
 }
 
 // readableResponsesInput is the input with only the reasoning and hosted tool items that the
@@ -597,9 +613,9 @@ func mcpToolList(item *schemas.ResponsesMessage) bool {
 	return item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPListTools
 }
 
-// declaresMCPServer reports whether the request's tools name the server of a tool list.
+// declaresMCPServer reports whether the tools that Claude gets name the server of a tool list.
 func (r *ResolvedRequest) declaresMCPServer(item *schemas.ResponsesMessage) bool {
-	if r.responses == nil || item.ResponsesToolMessage == nil || item.ResponsesToolMessage.ServerLabel == nil {
+	if r.responses == nil || item.ResponsesToolMessage == nil || item.ResponsesToolMessage.ServerLabel == nil || !r.claudeGets(HostedToolMCP) {
 		return false
 	}
 	return slices.ContainsFunc(r.responses.Tools, func(tool schemas.ResponsesTool) bool {
@@ -721,24 +737,22 @@ func emptyAssistantMessage(item *schemas.ResponsesMessage) bool {
 }
 
 // readableChatMessages is the messages with only the reasoning history that the deployment takes
-// back. An assistant message that held only reasoning that it leaves out goes too, since providers
-// refuse an empty one. Other requests of the same body share the messages, so it never changes
-// them.
+// back. An assistant message that says nothing, as a model's empty reply, or that held only reasoning that
+// the deployment leaves out, goes too, since some providers refuse one (capture openai/blank-messages).
+// Other requests of the same body share the messages, so it never changes them.
 func (r *ResolvedRequest) readableChatMessages(messages []openaiprovider.OpenAIMessage) []openaiprovider.OpenAIMessage {
 	var kept []openaiprovider.OpenAIMessage
 	for index, message := range messages {
 		assistant, changed := r.readableAssistantReasoning(message.OpenAIChatAssistantMessage)
-		if !changed {
-			if kept != nil {
-				kept = append(kept, message)
-			}
-			continue
-		}
+		message.OpenAIChatAssistantMessage = assistant
+		empty := message.Role == schemas.ChatMessageRoleAssistant && chatAssistantMessageEmpty(message)
 		if kept == nil {
+			if !changed && !empty {
+				continue
+			}
 			kept = append(make([]openaiprovider.OpenAIMessage, 0, len(messages)), messages[:index]...)
 		}
-		message.OpenAIChatAssistantMessage = assistant
-		if !chatAssistantMessageEmpty(message) {
+		if !empty {
 			kept = append(kept, message)
 		}
 	}

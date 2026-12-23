@@ -1945,6 +1945,65 @@ func TestWriteSSEStreamEmitsOpenAIFramesFromBodyStream(t *testing.T) {
 	}
 }
 
+// Core makes a chunk of each of Gemini's events, since the event can say what no delta holds. One that adds
+// nothing for the client, such as a list of sources before the places that they support, is not sent.
+func TestWriteSSEStreamLeavesOutAChunkThatSaysNothing(t *testing.T) {
+	ctx := newTestRequest(t)
+	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+	stream := make(chan *schemas.BifrostStreamChunk)
+	state := preparedState(t, "/v1/chat/completions", `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],"stream":true}`)
+	reader := startTestStream(&Server{}, ctx, bifrostCtx, state, stream, cancel, nil)
+	defer reader.Close()
+	go func() {
+		defer close(stream)
+		for _, event := range []struct {
+			raw   string
+			chunk schemas.BifrostChatResponse
+		}{
+			{`{"candidates":[{"content":{"parts":[{"text":"Bern."}]}}]}`, testChatChunk(schemas.ChatStreamResponseChoiceDelta{Role: schemas.Ptr("assistant"), Content: schemas.Ptr("Bern.")}, nil, nil)},
+			{`{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://example.com/a","title":"a"}}]}}]}`, testChatChunk(schemas.ChatStreamResponseChoiceDelta{}, nil, nil)},
+			{`{"candidates":[{"groundingMetadata":{"groundingSupports":[{"segment":{"endIndex":5},"groundingChunkIndices":[0]}]}}]}`, testChatChunk(schemas.ChatStreamResponseChoiceDelta{}, nil, nil)},
+			{"", testChatChunk(schemas.ChatStreamResponseChoiceDelta{}, schemas.Ptr("stop"), &schemas.BifrostLLMUsage{PromptTokens: 3, CompletionTokens: 1, TotalTokens: 4})},
+		} {
+			if event.raw != "" {
+				event.chunk.ExtraFields.RawResponse = event.raw
+			}
+			stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &event.chunk}
+		}
+	}()
+	chunks, done := strings.CutSuffix(readResponseBodyStream(t, reader), "data: [DONE]\n\n")
+	if !done {
+		t.Fatalf("the stream has no end: %q", chunks)
+	}
+	var got []string
+	for _, event := range parseSSEEvents(t, chunks) {
+		var choices []struct {
+			Delta        json.RawMessage `json:"delta"`
+			FinishReason string          `json:"finish_reason"`
+		}
+		if err := json.Unmarshal(event.data["choices"], &choices); err != nil || len(choices) != 1 {
+			t.Fatalf("choices = %s", event.data["choices"])
+		}
+		got = append(got, string(choices[0].Delta)+choices[0].FinishReason)
+	}
+	want := []string{
+		`{"role":"assistant","content":"Bern."}`,
+		`{"annotations":[{"type":"url_citation","url_citation":{"start_index":0,"end_index":5,"title":"a","url":"https://example.com/a"}}]}`,
+		`{}stop`,
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the client gets %q, want %q", got, want)
+	}
+}
+
+// testChatChunk is a chunk of a Chat stream.
+func testChatChunk(delta schemas.ChatStreamResponseChoiceDelta, finish *string, usage *schemas.BifrostLLMUsage) schemas.BifrostChatResponse {
+	return schemas.BifrostChatResponse{
+		ID: "written", Object: "chat.completion.chunk", Created: 1_700_000_000, Model: "gemini-3.8-flash", Usage: usage,
+		Choices: []schemas.BifrostResponseChoice{{FinishReason: finish, ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &delta}}},
+	}
+}
+
 func TestWriteSSEStreamKeepsForcedUsagePrivateUnlessClientRequestedIt(t *testing.T) {
 	for _, tc := range []struct {
 		name          string

@@ -131,8 +131,8 @@ type routingQuery struct {
 	model   string
 	variant variant
 	// throughResponses, which may be nil, reports a Chat Completions request that a deployment with
-	// both interfaces serves through Responses, from its efforts on each (chatThroughResponses).
-	throughResponses func(chat, responses []string) bool
+	// both interfaces serves through Responses, from its route on each (chatThroughResponses).
+	throughResponses func(deployment string, chat, responses compiledRoute) bool
 	// credentials holds the credentials of each provider, or is nil for a request that any serves.
 	credentials map[string][]int
 	policy      *policy.Config

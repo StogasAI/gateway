@@ -131,6 +131,7 @@ func configurationUpdateOf(item map[string]json.RawMessage, path string) (config
 	if _, ok := rawObjectValue(update.format); !ok && update.format != nil {
 		return update, invalidInputItem(path+".text.format", path+".text.format must be an object")
 	}
+	update.format = keepNullStrict(update.format, "strict")
 	if update.effort == "" && update.format == nil {
 		return update, invalidInputItem(path, path+" must set reasoning.effort or text.format")
 	}

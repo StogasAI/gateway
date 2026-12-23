@@ -39,7 +39,7 @@ func TestOfficeFilesGiveTheirText(t *testing.T) {
 				t.Fatal(err)
 			}
 			retained := 0
-			got, err := extractOffice(data, officeMediaTypes[officeExtensions[filepath.Ext(name)]], func(bytes int) error {
+			got, err := extractOffice(data, officeMediaTypes[FileMediaType("", "", name)], func(bytes int) error {
 				retained += bytes
 				return nil
 			})
@@ -440,7 +440,7 @@ func FuzzExtractOffice(f *testing.F) {
 	files, _ := filepath.Glob("testdata/office/*")
 	for _, name := range files {
 		if data, err := os.ReadFile(name); err == nil && !strings.HasSuffix(name, ".txt") {
-			f.Add(data, uint8(officeMediaTypes[officeExtensions[filepath.Ext(name)]]))
+			f.Add(data, uint8(officeMediaTypes[FileMediaType("", "", name)]))
 		}
 	}
 	f.Add(word(f, `<w:tbl><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`), uint8(officeDocument))

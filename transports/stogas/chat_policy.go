@@ -1,7 +1,6 @@
 package stogas
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -271,7 +270,7 @@ func validateStructuredOutputDefinitionMap(definition map[string]json.RawMessage
 			return invalidRequest(path + ".description must be a string")
 		}
 	}
-	if _, ok := rawObject(definition["schema"]); !ok {
+	if schema, ok := rawObject(definition["schema"]); !ok || schema == nil {
 		return invalidRequest(path + ".schema must be an object")
 	}
 	if strict, exists := definition["strict"]; exists {
@@ -814,9 +813,10 @@ func rejectUnknownRawKeys(object map[string]json.RawMessage, path string, keys .
 }
 
 type chatMessageInputValidation struct {
-	allCallIDs map[string]bool
-	meaningful bool
-	pending    map[string]bool
+	// pending holds the IDs of the calls whose result has not come yet. Some gateways and servers number the
+	// calls of each reply anew, so a call can take the ID of an earlier one that has its result (capture
+	// openai/repeated-call-ids).
+	pending map[string]bool
 }
 
 func validateChatMessagesTextOnly(state *State, raw json.RawMessage) error {
@@ -830,10 +830,7 @@ func validateChatMessagesTextOnly(state *State, raw json.RawMessage) error {
 	if len(rawMessages) == 0 {
 		return invalidRequest("messages must contain at least one message")
 	}
-	validation := chatMessageInputValidation{
-		allCallIDs: make(map[string]bool),
-		pending:    make(map[string]bool),
-	}
+	validation := chatMessageInputValidation{pending: make(map[string]bool)}
 	var turn inputTurn
 	for index, messageRaw := range rawMessages {
 		message, err := rawjson.Object(messageRaw)
@@ -856,15 +853,15 @@ func validateChatMessagesTextOnly(state *State, raw json.RawMessage) error {
 			if err := validateOptionalChatMessageName(message, path); err != nil {
 				return err
 			}
-			content, ok := message["content"]
-			if !ok {
+			if !rawJSONValueSet(message["content"]) {
 				return invalidRequest(path + ".content is required")
 			}
-			meaningful, err := validateChatMessageContent(state, content, path+".content", true, role == string(schemas.ChatMessageRoleUser))
-			if err != nil {
+			if err := validateChatMessageContent(state, message["content"], path+".content", role == string(schemas.ChatMessageRoleUser)); err != nil {
 				return err
 			}
-			validation.meaningful = validation.meaningful || meaningful
+			if err := rejectBlankClaudeMessage(state, role, message["content"], path+".content"); err != nil {
+				return err
+			}
 			turn.message()
 		case schemas.ChatMessageRoleAssistant:
 			if err := validateChatAssistantInput(state, message, path, &validation); err != nil {
@@ -887,9 +884,6 @@ func validateChatMessagesTextOnly(state *State, raw json.RawMessage) error {
 	}
 	if len(validation.pending) > 0 {
 		return invalidRequest("assistant tool calls require one matching tool result each in the same stateless request")
-	}
-	if !validation.meaningful {
-		return invalidRequest("messages must contain non-empty text or a tool result")
 	}
 	if state != nil {
 		state.answeredCallIDs = turn.answered
@@ -931,14 +925,12 @@ func validateChatAssistantInput(state *State, message map[string]json.RawMessage
 	if err := validateOptionalChatMessageName(message, path); err != nil {
 		return err
 	}
-	hasPayload := false
-	if content, ok := message["content"]; ok && strings.TrimSpace(string(content)) != "null" {
-		meaningful, err := validateChatMessageContent(state, content, path+".content", false, false)
-		if err != nil {
+	// The content can be an empty text, as in a reply that says nothing.
+	hasPayload := rawJSONValueSet(message["content"])
+	if hasPayload {
+		if err := validateChatMessageContent(state, message["content"], path+".content", false); err != nil {
 			return err
 		}
-		hasPayload = meaningful
-		validation.meaningful = validation.meaningful || meaningful
 	}
 	// A deployment without a refusal field gets an earlier refusal as the assistant's text
 	// (catalog.ResolvedRequest.KeepCarriedPreferences).
@@ -947,9 +939,7 @@ func validateChatAssistantInput(state *State, message map[string]json.RawMessage
 		if !ok {
 			return invalidRequest(path + ".refusal must be a string")
 		}
-		meaningful := hasNonWhitespace(value)
-		hasPayload = hasPayload || meaningful
-		validation.meaningful = validation.meaningful || meaningful
+		hasPayload = hasPayload || hasNonWhitespace(value)
 	}
 	// reasoning_content is another name for reasoning, which DeepSeek-style clients read and send.
 	// A reply carries the text under both names, so a client that sends the reply back sends both.
@@ -1021,11 +1011,10 @@ func validateChatToolResultInput(state *State, message map[string]json.RawMessag
 	if !ok {
 		return invalidRequest(path + ".content is required")
 	}
-	if _, err := validateChatMessageContent(state, content, path+".content", false, true); err != nil {
+	if err := validateChatMessageContent(state, content, path+".content", true); err != nil {
 		return err
 	}
 	delete(validation.pending, callID)
-	validation.meaningful = true
 	return nil
 }
 
@@ -1061,8 +1050,8 @@ func validateChatToolCalls(state *State, raw json.RawMessage, path string, valid
 		if err := validateProviderToolCallID(callID, callPath+".id"); err != nil {
 			return err
 		}
-		if validation.allCallIDs[callID] {
-			return invalidRequest(callPath + ".id duplicates another assistant tool call")
+		if validation.pending[callID] {
+			return invalidRequest(callPath + ".id duplicates another tool call of the message")
 		}
 		definitionPath := callPath + "." + kind
 		var definition map[string]json.RawMessage
@@ -1079,14 +1068,11 @@ func validateChatToolCalls(state *State, raw json.RawMessage, path string, valid
 		if err := validateName(name, definitionPath+".name"); err != nil {
 			return err
 		}
-		value, err := requiredInputString(definition, input, definitionPath, true)
-		if err != nil {
+		// A model does not always write its arguments as the JSON object that they should be
+		// (catalog.ResolvedRequest.KeepCarriedPreferences).
+		if _, err := requiredInputString(definition, input, definitionPath, true); err != nil {
 			return err
 		}
-		if kind == "function" && !catalog.ValidateJSONObjectText(value) {
-			return invalidRequest(definitionPath + ".arguments must encode a JSON object")
-		}
-		validation.allCallIDs[callID] = true
 		validation.pending[callID] = true
 	}
 	return nil
@@ -1107,60 +1093,69 @@ func hasNonWhitespace(text string) bool {
 	return strings.TrimLeftFunc(strings.TrimLeft(text, " \t\n\r\v\f"), unicode.IsSpace) != ""
 }
 
-// validateChatMessageContent checks a message's content. Only a user message and a tool result
-// take attachments, and the catalog says which of them each deployment reads there.
-func validateChatMessageContent(state *State, raw json.RawMessage, path string, requireNonEmpty bool, attachments bool) (bool, error) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		if requireNonEmpty {
-			return false, invalidRequest(path + " must contain non-empty text")
-		}
-		return false, nil
+// rejectBlankClaudeMessage refuses a user's message without a text or an attachment for Claude, the only model
+// that refuses one (capture openai/blank-messages). Core would leave it out of a Responses request.
+func rejectBlankClaudeMessage(state *State, role string, content json.RawMessage, path string) error {
+	if role != string(schemas.ChatMessageRoleUser) || !stateUsesClaudeWire(state) {
+		return nil
 	}
-	if trimmed[0] == '"' {
-		meaningful := hasNonWhitespace(rawString(raw))
-		if requireNonEmpty && !meaningful {
-			return false, invalidRequest(path + " must contain non-empty text")
-		}
-		return meaningful, nil
+	says := false
+	if text, ok := rawjson.String(content); ok {
+		says = hasNonWhitespace(text)
+	} else if parts, err := rawjson.Array(content); err == nil {
+		says = slices.ContainsFunc(parts, func(raw json.RawMessage) bool {
+			part, _ := rawjson.Object(raw)
+			text, ok := rawjson.String(part["text"])
+			return !ok || hasNonWhitespace(text)
+		})
+	}
+	if !says {
+		return invalidRequest(path + " must contain text or an attachment for Claude")
+	}
+	return nil
+}
+
+// validateChatMessageContent checks a message's content: a text, which can be empty, or its parts. Only a
+// user message and a tool result take attachments, and the catalog says which of them each deployment reads
+// there.
+func validateChatMessageContent(state *State, raw json.RawMessage, path string, attachments bool) error {
+	if !rawJSONValueSet(raw) {
+		return nil
+	}
+	if _, ok := rawStringValue(raw); ok {
+		return nil
 	}
 	blocks, err := rawjson.Array(raw)
 	if err != nil || len(blocks) == 0 {
-		return false, invalidRequest(path + " must be text or a non-empty array of content parts")
+		return invalidRequest(path + " must be text or a non-empty array of content parts")
 	}
-	meaningful := false
 	for index, blockRaw := range blocks {
 		blockPath := fmt.Sprintf("%s[%d]", path, index)
 		block, err := rawjson.Object(blockRaw)
 		if err != nil {
-			return false, invalidRequest(blockPath + " must be an object")
+			return invalidRequest(blockPath + " must be an object")
 		}
-		if kind := rawString(block["type"]); kind == "file" || kind == "image_url" || kind == "input_audio" {
+		// Routing read the video_url parts of the other messages as files (inputfiles.FoldVideos).
+		if kind := rawString(block["type"]); kind == "file" || kind == "image_url" || kind == "input_audio" || kind == "video_url" {
 			if !attachments {
-				return false, invalidRequest(blockPath + " attachments require a user message or a tool result")
+				return invalidRequest(blockPath + " attachments require a user message or a tool result")
 			}
 			if err := validateNativeAttachment(state, block, blockPath, false); err != nil {
-				return false, err
+				return err
 			}
-			meaningful = true
 			continue
 		}
 		if rawString(block["type"]) != "text" {
-			return false, invalidRequest(blockPath + ".type must be text, image_url, input_audio or file")
+			return invalidRequest(blockPath + ".type must be text, image_url, input_audio, file or video_url")
 		}
 		if err := rejectUnsupportedInputKeys(block, blockPath, "type", "text", "cache_control", "prompt_cache_breakpoint"); err != nil {
-			return false, err
+			return err
 		}
-		text, ok := rawStringValue(block["text"])
-		if !ok {
-			return false, invalidRequest(blockPath + ".text must be a string")
+		if _, ok := rawjson.String(block["text"]); !ok {
+			return invalidRequest(blockPath + ".text must be a string")
 		}
-		meaningful = meaningful || hasNonWhitespace(text)
 	}
-	if requireNonEmpty && !meaningful {
-		return false, invalidRequest(path + " must contain non-empty text")
-	}
-	return meaningful, nil
+	return nil
 }
 
 // validateChatReasoningDetails checks the reasoning details that replies return: text, with
@@ -1432,6 +1427,8 @@ func validName(name string) bool {
 	return name != ""
 }
 
+// validateChatToolChoice checks a tool_choice: a mode, a declared tool that the model must call, or
+// allowed_tools, which lists the declared tools that it may call.
 func validateChatToolChoice(raw json.RawMessage, tools []chatToolRef) error {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
@@ -1455,38 +1452,67 @@ func validateChatToolChoice(raw json.RawMessage, tools []chatToolRef) error {
 		return invalidRequest("tool_choice must be auto, none, required, or a supported tool object")
 	}
 	kind := rawString(object["type"])
-	if kind != "function" && kind != "custom" {
+	if kind != "function" && kind != "custom" && kind != "allowed_tools" {
 		return invalidRequest("tool_choice must be auto, none, required, or a supported tool object")
 	}
 	if len(tools) == 0 {
 		return invalidRequest("tool_choice requires supported tools")
 	}
-	// A choice names its tool under the tool's type.
+	declared := make(map[chatToolRef]bool, len(tools))
+	for _, tool := range tools {
+		declared[tool] = true
+	}
+	if kind != "allowed_tools" {
+		return validateChatToolSelector(object, "tool_choice", declared)
+	}
 	if err := rejectUnsupportedInputKeys(object, "tool_choice", "type", kind); err != nil {
 		return err
 	}
-	var named map[string]json.RawMessage
-	if err := sonic.Unmarshal(object[kind], &named); err != nil || named == nil {
-		return invalidRequest("tool_choice." + kind + " must be an object")
+	const path = "tool_choice.allowed_tools"
+	var members map[string]json.RawMessage
+	if err := sonic.Unmarshal(object[kind], &members); err != nil || members == nil {
+		return invalidRequest(path + " must be an object")
 	}
-	if err := rejectUnsupportedInputKeys(named, "tool_choice."+kind, "name"); err != nil {
+	if err := rejectUnsupportedInputKeys(members, path, "mode", "tools"); err != nil {
 		return err
 	}
-	name, err := requiredInputString(named, "name", "tool_choice."+kind, false)
-	if err != nil || !validName(name) {
-		return invalidRequest("tool_choice must name a " + kind + " tool")
+	if mode := rawString(members["mode"]); mode != "auto" && mode != "required" {
+		return invalidRequest(path + ".mode must be auto or required")
 	}
-	if !chatToolExists(tools, kind, name) {
-		return invalidRequest("tool_choice selects an unknown " + kind + " tool")
+	var allowed []map[string]json.RawMessage
+	if err := sonic.Unmarshal(members["tools"], &allowed); err != nil || len(allowed) == 0 {
+		return invalidRequest(path + ".tools must list at least one tool")
+	}
+	for index, selector := range allowed {
+		if err := validateChatToolSelector(selector, fmt.Sprintf("%s.tools[%d]", path, index), declared); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func chatToolExists(tools []chatToolRef, kind string, name string) bool {
-	for _, tool := range tools {
-		if tool.kind == kind && tool.name == name {
-			return true
-		}
+// validateChatToolSelector checks an object that names a declared tool under the tool's type.
+func validateChatToolSelector(selector map[string]json.RawMessage, path string, declared map[chatToolRef]bool) error {
+	kind := rawString(selector["type"])
+	if kind != "function" && kind != "custom" {
+		return invalidRequest(path + ".type must be function or custom")
 	}
-	return false
+	if err := rejectUnsupportedInputKeys(selector, path, "type", kind); err != nil {
+		return err
+	}
+	var named map[string]json.RawMessage
+	if err := sonic.Unmarshal(selector[kind], &named); err != nil || named == nil {
+		return invalidRequest(path + "." + kind + " must be an object")
+	}
+	if err := rejectUnsupportedInputKeys(named, path+"."+kind, "name"); err != nil {
+		return err
+	}
+	name, err := requiredInputString(named, "name", path+"."+kind, false)
+	if err != nil || !validName(name) {
+		return invalidRequest(path + " must name a " + kind + " tool")
+	}
+	if !declared[chatToolRef{kind: kind, name: name}] {
+		return invalidRequest(path + " selects an unknown " + kind + " tool")
+	}
+	return nil
 }

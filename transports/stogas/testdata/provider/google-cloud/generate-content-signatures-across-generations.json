@@ -1,0 +1,886 @@
+{
+	"shows": "On Agent Platform's generateContent, a conversation can move between Gemini 3 and 4 and between locations: Gemini 4 Hydrogen at the location eu takes back the calls that Gemini 3.1 Flash-Lite and 3.8 Flash signed at global, and those two take back its calls.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "gemini-3.1-flash-lite: calls at mode AUTO",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris and in Rome? Look up each city."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Handling Your Weather Request**\n\nAlright, let's break down how I arrived at the plan to fetch the weather for Paris and Rome. My primary objective here is to fulfill your request precisely and efficiently.\n\nFirst and foremost, I scanned your prompt for the core information and any explicit directives. I noted immediately that you're interested in the weather for two distinct locations: **Paris** and **Rome**. Crucially, you also provided a clear instruction: \"**Look up each city.**\" This directive is the lynchpin of my decision-making process.\n\nGiven this explicit instruction to \"look up\" each city's weather, I accessed my available tools. I know I have a `get_weather` function at my disposal, and its signature is straightforward: `default_api:get_weather(city: str)`. This tool is designed for exactly this purpose – retrieving weather data for a specified location.\n\nTherefore, my thinking coalesced around applying this `get_weather` tool for each city you mentioned. The instruction to \"look up *each* city\" naturally leads me to believe that separate calls to the `get_weather` tool are required, one for Paris and another for Rome, to ensure that I retrieve and present the weather data for both independently. I don't see any indication that a combined query or a different approach is necessary; the direct instruction points to a straightforward, sequential execution for each item.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Paris"
+											},
+											"id": "call_7250235976375490368"
+										},
+										"thoughtSignature": "AY89a18eev/YBncFML1FZEOp247v6q2fhal/u6ZtzAcjs3n/Ju5Cl6LtUqx39BdKGDmLniX/IlFFEu5UWWTFIlBcnUnVPha5TS5cbgjBv4Kd0m0XgTd59Bga9IGO1ORHBLKI28B/+nRI+Mrrl1flEsoCMAx5XT6I3QuAI7Snna/kqXlK00r2NPZstecsFRomAzrDBhhOO+YniIUhHn8sgnK+uDJ5GyCjCYpLSszPNkOMZK4QuL5o/PxCZYk4fyYq58bvyRUBfND/4+I1y3TPXZ5iw00xQZbAa/J/Cx3VeJeJKc98PTpfJSUf1A91aUrB3jrdkMRUKDuc3JqZdjFH8N4DFSyYDQJpUPc2aO7sH8ezxY4R3JdobMtzXpZ+8VBScdzWOpOogBCjRFLPKGA0scxAa8YcAaaGchZfmLj10Dun4G/viOt8D1E/s69mFA3Na3yrCc/PWi0PA/rIVA8yaol5T6snVq6XrHbydEj6HGziLA7QKdEhNpKCxIsOpK6F0ucrWIWTFvJjSFF4oe5w4WzomW5+1mw5Mvc3GB0LkxPOorMRtyET1sqM/MFZ1i9F4IYv7N/iBlh95GJZ1pInxSN+ifmuwKKBUJiXdsot9S+GZ9mDP2OZFcmKGj+zV71TzMAscur4lp3b9zJmtO591DyXIxvrF0CP4fyWm2XqoBWjV/A877Kd5w+0CNbGWHCHtUAZQjbYChlhAYasqYNTgleqcTHZD+OtHuZ5H5BGnLnx93U2TqLxDpugB/OX4MFlbk9llN1J90JEA5RmxlAJtZVZGTQ="
+									},
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Rome"
+											},
+											"id": "call_7250235976375490369"
+										}
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 39,
+						"candidatesTokenCount": 32,
+						"totalTokenCount": 182,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 39
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 32
+							}
+						],
+						"thoughtsTokenCount": 111
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T13:28:18.753350Z",
+					"responseId": "cswra8b9LaKFlOoP6ImSiQ4"
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: the calls of gemini-3.1-flash-lite back",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/eu/publishers/google/models/gemini-4-hydrogen:generateContent",
+				"body": {
+					"model": "gemini-4-hydrogen",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris and in Rome? Look up each city."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"thoughtSignature": "AY89a18eev/YBncFML1FZEOp247v6q2fhal/u6ZtzAcjs3n/Ju5Cl6LtUqx39BdKGDmLniX/IlFFEu5UWWTFIlBcnUnVPha5TS5cbgjBv4Kd0m0XgTd59Bga9IGO1ORHBLKI28B/+nRI+Mrrl1flEsoCMAx5XT6I3QuAI7Snna/kqXlK00r2NPZstecsFRomAzrDBhhOO+YniIUhHn8sgnK+uDJ5GyCjCYpLSszPNkOMZK4QuL5o/PxCZYk4fyYq58bvyRUBfND/4+I1y3TPXZ5iw00xQZbAa/J/Cx3VeJeJKc98PTpfJSUf1A91aUrB3jrdkMRUKDuc3JqZdjFH8N4DFSyYDQJpUPc2aO7sH8ezxY4R3JdobMtzXpZ+8VBScdzWOpOogBCjRFLPKGA0scxAa8YcAaaGchZfmLj10Dun4G/viOt8D1E/s69mFA3Na3yrCc/PWi0PA/rIVA8yaol5T6snVq6XrHbydEj6HGziLA7QKdEhNpKCxIsOpK6F0ucrWIWTFvJjSFF4oe5w4WzomW5+1mw5Mvc3GB0LkxPOorMRtyET1sqM/MFZ1i9F4IYv7N/iBlh95GJZ1pInxSN+ifmuwKKBUJiXdsot9S+GZ9mDP2OZFcmKGj+zV71TzMAscur4lp3b9zJmtO591DyXIxvrF0CP4fyWm2XqoBWjV/A877Kd5w+0CNbGWHCHtUAZQjbYChlhAYasqYNTgleqcTHZD+OtHuZ5H5BGnLnx93U2TqLxDpugB/OX4MFlbk9llN1J90JEA5RmxlAJtZVZGTQ=",
+									"functionCall": {
+										"id": "call_7250235976375490368",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								},
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_7250235976375490369",
+										"args": {
+											"city": "Rome"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_7250235976375490368",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								},
+								{
+									"functionResponse": {
+										"id": "call_7250235976375490369",
+										"name": "get_weather",
+										"response": {
+											"content": "Rain, 14 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process on Your Weather Inquiry**\n\nAh, I see you're interested in the current conditions in two of Europe's iconic cities. My process for answering this is quite straightforward, and I believe it aligns with a thorough approach, much like your own expertise would demand.\n\nFirst, I registered your request for the weather in both Paris and Rome. To fulfill this, I initiated a direct query, essentially \"calling\" the `get_weather` function for each location. This ensures I'm retrieving the most up-to-date information available.\n\nUpon receiving the data, I found the following:\n\n*   **Paris:** The conditions are sunny, with a temperature of 21 degrees Celsius.\n*   **Rome:** It appears to be raining there, and the temperature is 14 degrees Celsius.\n\nWith this precise information in hand, I'm now confident I can provide you with a clear and accurate answer regarding the weather in both of these destinations.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The weather in Paris is sunny and 21°C, while in Rome it is raining and 14°C.",
+										"thoughtSignature": "AY89a1+DUk/1nSvyf9IlFheTING19rK1INMmBiaiXNRm9qcRZIjN+YkG8WYMu3/dH+xobcpNv+ltqitMFvWOVrF2NNMKB9ex71A6iH45vRMCG5vGA7uAG+BWDaiHbrSacmLheal6iPJcBoo77iI0XCJT7qxhKl55dsIZYt28KA1Trgtcv6uVGLCrsYEh7JH7Ex9VATwcveXxwaSXLma7esQNd1HV7Trr3MuAlPv6WUhxkJI9VOvFAcJF1VPDrgV9cR96xxICDEgD9atfVIsUI0/iheSxJW4wlFRWnuhuNPRNtdvG9/EZbR0HzEDvcDJ3rfFQB+nz8kj248aGfEVApx4VPJO5nrR6HQloTh3kQiz1LaXzW4rJfQVHubGJv/D7kTXYnzFIxCr5Ms4MyH0Z5ucaEMujJ4VyJ6XvkZ3QtEcpwIk="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 299,
+						"candidatesTokenCount": 27,
+						"totalTokenCount": 375,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 299
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 27
+							}
+						],
+						"thoughtsTokenCount": 49
+					},
+					"modelVersion": "gemini-4-hydrogen",
+					"createTime": "2026-12-23T13:28:21.257766Z",
+					"responseId": "dcwra-bdD4SPssgP4rDNiAE"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: calls at mode AUTO",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris and in Rome? Look up each city."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Paris"
+											},
+											"id": "call_16956193663679835404"
+										},
+										"thoughtSignature": "AY89a18KAqM5BrrS5eWfkZlHosuRubSzmWbAQjjg24QW5XTcXmkHuoJWuA1gMZdpQHv5GSkBqJXLtaNX4/1lmc/QYsxxbjIYV/Av2IvIhT1xK9mGyU73qJKytud3VrNiAEFRi5j5QXzgneS2bF5w7eUI8haWxmqOjxwdt+3vURYcSPl3TRYqeyEF5RRNg0OnTeIWJgmcHZHXEg=="
+									},
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Rome"
+											},
+											"id": "call_16956193663679833729"
+										}
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 39,
+						"candidatesTokenCount": 32,
+						"totalTokenCount": 71,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 39
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 32
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T13:28:23.556891Z",
+					"responseId": "d8wra9v-Ib_J4PoP2YDBwAc"
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: the calls of gemini-3.8-flash back",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/eu/publishers/google/models/gemini-4-hydrogen:generateContent",
+				"body": {
+					"model": "gemini-4-hydrogen",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris and in Rome? Look up each city."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"thoughtSignature": "AY89a18KAqM5BrrS5eWfkZlHosuRubSzmWbAQjjg24QW5XTcXmkHuoJWuA1gMZdpQHv5GSkBqJXLtaNX4/1lmc/QYsxxbjIYV/Av2IvIhT1xK9mGyU73qJKytud3VrNiAEFRi5j5QXzgneS2bF5w7eUI8haWxmqOjxwdt+3vURYcSPl3TRYqeyEF5RRNg0OnTeIWJgmcHZHXEg==",
+									"functionCall": {
+										"id": "call_16956193663679835404",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								},
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_16956193663679833729",
+										"args": {
+											"city": "Rome"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_16956193663679835404",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								},
+								{
+									"functionResponse": {
+										"id": "call_16956193663679833729",
+										"name": "get_weather",
+										"response": {
+											"content": "Rain, 14 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "The weather in Paris is sunny and 21°C, and in Rome it is rainy and 14°C.",
+										"thoughtSignature": "AY89a1+hmnCcFMSWXexYVEHqLHbZYbXcQ8fjpigkFBQ6uktutfL7RdPCwmZ6eIfLDlJFJ6yJEpz7GCeZjaq49hqV5suLJ9g9zZvaJTFwFQ/5L53AWQeeECL6LU1fOvJV55o0c3BOIQCD4I1/O1r5S1Pa1TQ/Lr1E+y8mPAm+kMssz0jXHBtGsVhaPoqTF+Wgp3zwcBCYX3Zw8imU0YmZRhHHIIrr"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 188,
+						"candidatesTokenCount": 27,
+						"totalTokenCount": 215,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 188
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 27
+							}
+						]
+					},
+					"modelVersion": "gemini-4-hydrogen",
+					"createTime": "2026-12-23T13:28:35.565167Z",
+					"responseId": "g8wra6-_IoSPssgP4rDNiAE"
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: calls at mode AUTO",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/eu/publishers/google/models/gemini-4-hydrogen:generateContent",
+				"body": {
+					"model": "gemini-4-hydrogen",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris and in Rome? Look up each city."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Fulfilling Your Weather Request**\n\nAh, I see what you're after. You're looking for the current weather conditions for two specific locations: Paris and Rome. My internal process immediately recognizes this as a query that requires external data.\n\nI have a tool at my disposal specifically designed for this purpose: `get_weather`. This tool is configured to accept a `city` parameter, which is precisely what's needed to retrieve the relevant meteorological information.\n\nTherefore, my logical next step is to initiate two separate calls to this `get_weather` tool. The first call will be to obtain the weather data for \"Paris,\" and the second, independent call will be for \"Rome.\" This parallel execution ensures that I can gather both pieces of information efficiently and present them to you promptly.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Paris"
+											},
+											"id": "call_7752829293344709437"
+										},
+										"thoughtSignature": "AY89a1/IugbL7vX/rIHhbyKUIaPTGgqMI/x1Nr3rrpLpFOaYc6yiD9H9q61o1bxkrpE4k8fuavQb6AhkYb/J97F7degNvWUn/Nq23sEDHXoj5WuIWqoy/eSkYcoFiukgucc5rT2gmUbgdAWbig2OzUfk9iFDvmOMyXG3pJ5pO9aK6GxwP8KgH1JbPYnNX1RzqaJTdDu+OCuKLmGmAJTHnaage0lBppVFIg24ZDvo6eAyQoAg/fnMCzdWDyTn5Xu95fYPwQuARtLJuRx3qGS4wj0ghbSc1/BdG5K6Im4L+BcayCdLwIXMiYYTNMHdgMGEP8XxC+Wg9cRPAOF2nP6rxnOF+ituzYcmMiibS9zk4ymXUKTzhkFsUVUFthU1LWNqxij6J6gL4MShr4Or1tz+IZMqR4hoo2MSLU57RFJuVqwopGOvNJt8QwYWkk/OC1nO8OZH96D9yHep1r0Us0XZjb3H"
+									},
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Rome"
+											},
+											"id": "call_7752829293344709626"
+										}
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 102,
+						"candidatesTokenCount": 37,
+						"totalTokenCount": 193,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 102
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 37
+							}
+						],
+						"thoughtsTokenCount": 54
+					},
+					"modelVersion": "gemini-4-hydrogen",
+					"createTime": "2026-12-23T13:28:56.280487Z",
+					"responseId": "mMwra6ePEYSPssgP4rDNiAE"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: the calls of gemini-4-hydrogen back",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris and in Rome? Look up each city."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"thoughtSignature": "AY89a1/IugbL7vX/rIHhbyKUIaPTGgqMI/x1Nr3rrpLpFOaYc6yiD9H9q61o1bxkrpE4k8fuavQb6AhkYb/J97F7degNvWUn/Nq23sEDHXoj5WuIWqoy/eSkYcoFiukgucc5rT2gmUbgdAWbig2OzUfk9iFDvmOMyXG3pJ5pO9aK6GxwP8KgH1JbPYnNX1RzqaJTdDu+OCuKLmGmAJTHnaage0lBppVFIg24ZDvo6eAyQoAg/fnMCzdWDyTn5Xu95fYPwQuARtLJuRx3qGS4wj0ghbSc1/BdG5K6Im4L+BcayCdLwIXMiYYTNMHdgMGEP8XxC+Wg9cRPAOF2nP6rxnOF+ituzYcmMiibS9zk4ymXUKTzhkFsUVUFthU1LWNqxij6J6gL4MShr4Or1tz+IZMqR4hoo2MSLU57RFJuVqwopGOvNJt8QwYWkk/OC1nO8OZH96D9yHep1r0Us0XZjb3H",
+									"functionCall": {
+										"id": "call_7752829293344709437",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								},
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_7752829293344709626",
+										"args": {
+											"city": "Rome"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_7752829293344709437",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								},
+								{
+									"functionResponse": {
+										"id": "call_7752829293344709626",
+										"name": "get_weather",
+										"response": {
+											"content": "Rain, 14 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Internal Weather Report Synthesis**\n\nAlright, so the user, who I know is an expert and expects a precise and comprehensive answer, has just asked me about the weather in two specific locations: Paris and Rome. My internal process immediately kicked in to retrieve this information. I've already executed the necessary action, calling my `get_weather` tool for both of those cities. The results are back and I have them in hand: for Paris, the current conditions are \"Sunny\" with a temperature of \"21 C\". For Rome, it's a different story, with the forecast indicating \"Rain\" and a temperature of \"14 C\". My next step, and the culmination of this immediate thought cycle, is to take these distinct pieces of data and weave them into a clear, concise, and informative response for the user, presenting the weather for both Paris and Rome in a way that's easy to digest and directly addresses their query.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The weather in Paris is sunny with a temperature of 21°C, and in Rome, it is raining with a temperature of 14°C.",
+										"thoughtSignature": "AY89a1+e5aKsEGb7Wl08snr+1OfVa32n2vPeUNnNYLmilzzVZN0FzVFsCAPTCAFzDrMAtFspdRihoYW0R8NEE4Kts3F/wcdTKMsMYRncbx6P7GX/YisYuIZ3FE+IuKyin2BR3Qd97QbcsG5WaCcP+QPPUY13gzimc36Y3qyhTVO0KvECmJzIvj8Hmn/Sjn5hbMBrrGyuHLh8Cxm91j2WQy+i7bxlOoTdtdh9O3s18Rzzj0v089Qx6psjTvnrVnSwTmgi9PmcVQO1N+OecDalOdCk0yNbTfp+Ose2nmdHkwrxoaGfyW0vpaR8T2BloBWlbl2aleF0MlWxdYwHKQEV39ry/FNoWyE2lQMzSmT8ystnkzSlcOvGMbOMWCZEsRluaqspsDywjvUL3GFSZS+NXZ3ue1mlnknXy+p/21zQlAfj6PZcXmLqOKWqEnEMLiFR6CLXULu+WO9IZtuDZY+lTVSp4PcetcAyGSujKBKivtsXaaohYyonjE8D6UhplEGh154b0A8yc3EeHxdhi5OzPmtLWKQUrotjTPYxH9t2IOxMoX/6U+rEHOcgR6Ly7TnT6PsnQW63Knvd"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 85,
+						"candidatesTokenCount": 33,
+						"totalTokenCount": 190,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 85
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 33
+							}
+						],
+						"thoughtsTokenCount": 72
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T13:28:58.675754Z",
+					"responseId": "mswra6qfKfXK4PoPkreKuAk"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: the calls of gemini-4-hydrogen back",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris and in Rome? Look up each city."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"thoughtSignature": "AY89a1/IugbL7vX/rIHhbyKUIaPTGgqMI/x1Nr3rrpLpFOaYc6yiD9H9q61o1bxkrpE4k8fuavQb6AhkYb/J97F7degNvWUn/Nq23sEDHXoj5WuIWqoy/eSkYcoFiukgucc5rT2gmUbgdAWbig2OzUfk9iFDvmOMyXG3pJ5pO9aK6GxwP8KgH1JbPYnNX1RzqaJTdDu+OCuKLmGmAJTHnaage0lBppVFIg24ZDvo6eAyQoAg/fnMCzdWDyTn5Xu95fYPwQuARtLJuRx3qGS4wj0ghbSc1/BdG5K6Im4L+BcayCdLwIXMiYYTNMHdgMGEP8XxC+Wg9cRPAOF2nP6rxnOF+ituzYcmMiibS9zk4ymXUKTzhkFsUVUFthU1LWNqxij6J6gL4MShr4Or1tz+IZMqR4hoo2MSLU57RFJuVqwopGOvNJt8QwYWkk/OC1nO8OZH96D9yHep1r0Us0XZjb3H",
+									"functionCall": {
+										"id": "call_7752829293344709437",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								},
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_7752829293344709626",
+										"args": {
+											"city": "Rome"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_7752829293344709437",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								},
+								{
+									"functionResponse": {
+										"id": "call_7752829293344709626",
+										"name": "get_weather",
+										"response": {
+											"content": "Rain, 14 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "The weather is as follows:\n\n* **Paris:** Sunny, 21°C\n* **Rome:** Rain, 14°C",
+										"thoughtSignature": "AY89a1+YBse6muD/Eqr6+sKKg8SRT4ciWrYcol3FmqiS36jhsqwd0OHnN8lz6yFqYD9Gxt91JW7+igRkPzAa72EqW1GDwGyfIujLPK4zJR2rE5VuctR9OPWWSdoejgO8AXhrPMY14N5VUVqfubZ9o/IrrAi7NT9zAM+m4XiUlo25Zo5Bk+JnbT6zzdgeYKRsjkclbS7PWRwFGQ=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 85,
+						"candidatesTokenCount": 30,
+						"totalTokenCount": 115,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 85
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 30
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T13:29:00.499064Z",
+					"responseId": "nMwra_i6HpKBz8APsp7S-QM"
+				}
+			}
+		}
+	]
+}

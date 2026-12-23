@@ -56,6 +56,9 @@ func TestGeminiRunsItsOwnTools(t *testing.T) {
 		"a cap on tool calls":  {`{"type":"web_search"}`, `,"max_tool_calls":2`, "max_tool_calls"},
 		"a Maps option":        {`{"type":"google_maps","enable_widget":true}`, "", "google_maps.enable_widget is not supported for Gemini"},
 		"both searches":        {`{"type":"web_search"},{"type":"enterprise_web_search"}`, "", "Use web_search or enterprise_web_search, not both"},
+		"a list that allows a tool it lacks": {`{"type":"web_search"}`, `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"google_maps"}]}`,
+			"tool_choice.tools[0] selects an undeclared google_maps tool"},
+		"a list that allows nothing": {`{"type":"web_search"}`, `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[]}`, "tool_choice.tools must list at least one tool"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(geminiSearchQuestion, test.tools, test.rest))
@@ -66,40 +69,83 @@ func TestGeminiRunsItsOwnTools(t *testing.T) {
 	}
 }
 
-// TestGeminiGetsOnlyTheToolsThatItMayCall leaves out of the request each built-in tool that
-// tool_choice rules out, since Gemini's function calling mode names functions only, so the data
-// handling that policies read covers every tool that Gemini can run, and no hold covers a tool
-// that it cannot.
+// TestGeminiCannotBeForcedToCallItsOwnTools refuses a tool_choice that only a tool of Gemini's own can
+// meet, because its function calling mode names functions only and the reply could come without the
+// call.
+func TestGeminiCannotBeForcedToCallItsOwnTools(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const search, maps = `{"type":"web_search"}`, `{"type":"google_maps"}`
+	for name, test := range map[string]struct{ tools, choice, forced string }{
+		"a named tool":                       {search, search, "web_search"},
+		"a named tool beside a function":     {maps + "," + geminiResponsesFunction, maps, "google_maps"},
+		"a call of any tool":                 {search + `,{"type":"web_fetch"}`, `"required"`, "web_search or web_fetch"},
+		"a call of the tools that it allows": {search + "," + maps + "," + geminiResponsesFunction, `{"type":"allowed_tools","mode":"required","tools":[` + maps + `]}`, "google_maps"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, model := range []string{"google-cloud-gemini-3.8-flash", "google-ai-studio-gemini-3.8-flash"} {
+				tools := test.tools
+				_, err := resolveGoogleState(t, geminiResponsesPath, strings.Replace(
+					geminiToolsRequest(geminiSearchQuestion, tools, `,"tool_choice":`+test.choice), "google-cloud-gemini-3.1-flash-lite", model, 1))
+				want := "Gemini cannot be forced to call " + test.forced + ". Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."
+				if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Param != "tool_choice" || refusal.Message != want {
+					t.Errorf("%s: %+v, want %q", model, refusal, want)
+				}
+			}
+		})
+	}
+}
+
+// TestGeminiGetsOnlyTheToolsThatItMayCall leaves out of the request each tool that tool_choice rules
+// out, since Gemini's function calling mode names functions only, so the data handling that policies
+// read covers every tool that Gemini can run, and no hold covers a tool that it cannot.
 func TestGeminiGetsOnlyTheToolsThatItMayCall(t *testing.T) {
 	catalogtest.UseFallback(t)
 	tools := geminiResponsesFunction + `,{"type":"web_search"},{"type":"web_fetch"},{"type":"code_interpreter","container":{"type":"auto"}}`
+	allow := func(mode, tools string) string {
+		return `,"tool_choice":{"type":"allowed_tools","mode":"` + mode + `","tools":[` + tools + `]}`
+	}
+	const function = `{"type":"function","name":"get_weather"}`
 	for _, test := range []struct {
 		name, choice string
 		sent         []string
+		// mode is that of the function that the request declares, and empty where it gets none.
+		mode string
 	}{
-		{"auto", `,"tool_choice":"auto"`, []string{"googleSearch", "urlContext", "codeExecution"}},
-		{"a function", `,"tool_choice":{"type":"function","name":"get_weather"}`, nil},
-		{"required", `,"tool_choice":"required"`, []string{"googleSearch", "urlContext", "codeExecution"}},
-		{"functions alone", `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"get_weather"}]}`, nil},
+		{"auto", `,"tool_choice":"auto"`, []string{"googleSearch", "urlContext", "codeExecution"}, "VALIDATED"},
+		{"a function", `,"tool_choice":` + function, nil, "ANY"},
+		{"required", `,"tool_choice":"required"`, []string{"googleSearch", "urlContext", "codeExecution"}, "ANY"},
+		{"functions alone", allow("auto", function), nil, "AUTO"},
+		{"a search alone", allow("auto", `{"type":"web_search"}`), []string{"googleSearch"}, ""},
+		{"two of its tools", allow("auto", `{"type":"code_interpreter"},{"type":"web_fetch"}`), []string{"urlContext", "codeExecution"}, ""},
+		{"a function and a search", allow("auto", function+`,{"type":"web_search"}`), []string{"googleSearch"}, "VALIDATED"},
+		{"a call of a function or a search", allow("required", `{"type":"web_search"},`+function), []string{"googleSearch"}, "ANY"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			client := geminiToolsRequest(geminiSearchQuestion, tools, test.choice)
 			var body struct {
-				Tools []map[string]json.RawMessage `json:"tools"`
+				Tools      []map[string]json.RawMessage `json:"tools"`
+				ToolConfig struct {
+					FunctionCallingConfig struct {
+						Mode string `json:"mode"`
+					} `json:"functionCallingConfig"`
+				} `json:"toolConfig"`
 			}
 			if err := json.Unmarshal(googleBody(t, geminiResponsesPath, client), &body); err != nil {
 				t.Fatal(err)
 			}
 			var sent []string
+			functions := false
 			for _, tool := range body.Tools {
 				for name := range tool {
-					if name != "functionDeclarations" {
+					if name == "functionDeclarations" {
+						functions = true
+					} else {
 						sent = append(sent, name)
 					}
 				}
 			}
-			if !slices.Equal(sent, test.sent) {
-				t.Fatalf("Gemini got %v, want %v", sent, test.sent)
+			if mode := body.ToolConfig.FunctionCallingConfig.Mode; !slices.Equal(sent, test.sent) || functions != (test.mode != "") || mode != test.mode {
+				t.Fatalf("Gemini got %v, functions %v and the mode %q, want %v and the mode %q", sent, functions, mode, test.sent, test.mode)
 			}
 			state, err := resolveGoogleState(t, geminiResponsesPath, client)
 			if err != nil {
@@ -898,9 +944,10 @@ func geminiGroundedReply(stream bool, events ...[2]string) providerExchange {
 }
 
 // TestGeminiPlacesOddCitations reads groundings that no recording holds: sources that a stream names
-// over several events, counted on or named again; a segment that Google places a byte too late, without
-// its text, or in text that follows code which Gemini ran; one that is cited twice or names a source
-// that is not there; and addresses that a client must not open as a link.
+// over several events, counted on, named again, or after the places that they ground; a segment that
+// Google places a byte too late, without its text, from the start of its part, or in text that follows
+// code which Gemini ran; one that is cited twice or names a source that is not there; and addresses that
+// a client must not open as a link.
 func TestGeminiPlacesOddCitations(t *testing.T) {
 	catalogtest.UseFallback(t)
 	web := func(names ...string) string {
@@ -942,6 +989,17 @@ func TestGeminiPlacesOddCitations(t *testing.T) {
 			{`{"text":"Bern is not big."}`, "{" + web("a", "b") + "}"},
 			{`{"text":""}`, "{" + supports(support(0, 16, "Bern is not big.", 1)) + "}"},
 		}, []string{"Bern is not big. b"}},
+		{"places before their sources", search, true, [][2]string{
+			{`{"text":"Zürich is big. "}`, "{" + web("a") + "," + supports(support(0, 15, "Zürich is big.", 0, 1)) + "}"},
+			{`{"text":"Bern is not."}`, "{" + supports(support(16, 28, "Bern is not.", 2)) + "}"},
+			{"", "{" + web("b", "c") + "}"},
+		}, []string{"Zürich is big. a", "Zürich is big. b", "Bern is not. c"}},
+		{"events without text", search, true, [][2]string{
+			{`{"text":"Bern is not big."}`, ""},
+			{"", "{" + web("a", "b") + "}"},
+			{"", "{" + supports(support(0, 4, "Bern", 1)) + "}"},
+			{`{"text":" Oh."}`, ""},
+		}, []string{"Bern b"}},
 		{"a byte too late", search, false, [][2]string{
 			{`{"text":"Oh. Bern is not big. Oh."}`, "{" + web("a") + "," + supports(support(5, 21, "Bern is not big.", 0)) + "}"},
 		}, []string{"Bern is not big. a"}},
@@ -951,6 +1009,9 @@ func TestGeminiPlacesOddCitations(t *testing.T) {
 		{"inside a character", search, false, [][2]string{
 			{`{"text":"Zürich is big."}`, "{" + web("a") + "," + supports(support(2, 7, "", 0)) + "}"},
 		}, []string{"ürich a"}},
+		{"in a later part, counted from its start", search, false, [][2]string{
+			{`{"text":"Zürich is big. "},{"text":"Bern is not."}`, "{" + web("a") + `,"groundingSupports":[{"segment":{"partIndex":1,"endIndex":12,"text":"Bern is not."},"groundingChunkIndices":[0]}]}`},
+		}, []string{"Bern is not. a"}},
 		{"behind the end", search, false, [][2]string{
 			{`{"text":"Bern."}`, "{" + web("a") + "," + supports(support(40, 50, "Bern is big.", 0)) + "}"},
 		}, []string{" a"}},

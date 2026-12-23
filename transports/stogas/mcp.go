@@ -614,7 +614,7 @@ func validClaudeMCPResult(item *schemas.ResponsesMessage) bool {
 
 func validMCPCallNameAndArguments(tool *schemas.ResponsesToolMessage) bool {
 	return tool.Name != nil && validProviderText(*tool.Name, maxProviderResponseBodySize, false) &&
-		tool.Arguments != nil && (*tool.Arguments == "" || catalog.ValidateJSONObjectText(*tool.Arguments))
+		tool.Arguments != nil && validProviderText(*tool.Arguments, maxProviderResponseBodySize, true)
 }
 
 func validMCPListError(value *schemas.ResponsesToolMessageError) bool {
@@ -721,7 +721,7 @@ func validateProviderResponsesMCPArgumentsEvent(state *State, response *schemas.
 			return ErrProviderResponseMalformed
 		}
 	case schemas.ResponsesStreamResponseTypeMCPCallArgumentsDone:
-		if response.Arguments == nil || *response.Arguments != "" && !catalog.ValidateJSONObjectText(*response.Arguments) ||
+		if response.Arguments == nil || !validProviderText(*response.Arguments, maxProviderResponseBodySize, true) ||
 			item.value != nil && item.value.String() != *response.Arguments {
 			return ErrProviderResponseMalformed
 		}

@@ -36,8 +36,8 @@ type Stats struct {
 	// there is none: a URL, a file ID, or a file that stays one, unless it is a text file, which
 	// Text reads. An Office file or a PDF that stays a file is opaque.
 	Opaque string
-	// Images counts the opaque attachments that are image parts. AudioSeconds is the longest
-	// that the inline audio plays whose bytes state it, and Audio counts the other audio parts.
+	// Images counts the opaque attachments that are images. AudioSeconds is the longest that the
+	// inline audio plays whose bytes state it, and Audio counts the other audio.
 	// Uncounted names the first opaque attachment that is neither, or is "": a model's author
 	// documents the most tokens that one image costs and providers count audio by its length,
 	// and no such number exists for a file.
@@ -520,9 +520,17 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 		if audioType != "" {
 			mediaType = audioType
 		}
+		// Providers read an inline attachment as the type that it states, whatever the part is: a file as
+		// an image or audio, and an image part as the video or the PDF that it declares.
+		switch class, _, _ := strings.Cut(FileMediaType(mediaType, "", stringField(file, "filename")), "/"); {
+		case document:
+			image, audio = class == "image", class == "audio"
+		case image:
+			image = class == "image" || Untyped(mediaType)
+		}
 	}
 	if p.Check != nil {
-		resolved, err := ResolveMediaType(kind, mediaType, payload)
+		resolved, err := ResolveMediaType(kind, mediaType, stringField(file, "filename"), payload)
 		if err != nil {
 			return nil, refuse(err.Error())
 		}
@@ -558,10 +566,10 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 		}
 	}
 	// A bounded decoder validates and counts binary input without retaining a
-	// second decoded file. No image or media decoder runs here: audio that a file part declares
-	// or an audio part holds gives its length from its headers alone.
+	// second decoded file. No image or media decoder runs here: audio gives its length from its
+	// headers alone.
 	sink := io.Discard
-	if audio = audio || document && strings.HasPrefix(mediaType, "audio/"); audio {
+	if audio {
 		sink = &length
 	}
 	count, err := io.Copy(sink, base64.NewDecoder(base64.StdEncoding.Strict(), strings.NewReader(payload)))

@@ -63,7 +63,15 @@ func TestChatGapNamesWhatChatCompletionsCannotCarry(t *testing.T) {
 			Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &schemas.ResponsesToolMessage{Name: schemas.Ptr("f"), Namespace: schemas.Ptr("crm")}}},
 		}, "input[0].namespace", "calls to namespace tools that tools does not list"},
 		{"output text in a user message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser, text(schemas.ResponsesOutputMessageContentTypeText))}},
-			"input[0].content[0].type", "output_text parts in input messages"},
+			"input[0].content[0].type", "output_text parts in user messages"},
+		{"audio in a system message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleSystem,
+			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, AudioURL: schemas.Ptr("data:audio/wav;base64,UklG")})}},
+			"input[0].content[0].type", "input_audio parts in system messages"},
+		{"output text in a developer message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleDeveloper, text(schemas.ResponsesOutputMessageContentTypeText))}},
+			"input[0].content[0].type", "output_text parts in system messages"},
+		{"output text in a message without a role", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Content: &schemas.ResponsesMessageContent{
+			ContentBlocks: []schemas.ResponsesMessageContentBlock{text(schemas.ResponsesOutputMessageContentTypeText)}}}}},
+			"input[0].content[0].type", "output_text parts in user messages"},
 		{"image in an assistant message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleAssistant,
 			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeImage})}}, "input[0].content[0].type", "input_image parts in assistant messages"},
 		{"media resolution", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser,
@@ -73,6 +81,10 @@ func TestChatGapNamesWhatChatCompletionsCannotCarry(t *testing.T) {
 			ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c"), Output: &schemas.ResponsesToolMessageOutputStruct{
 				ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{text(schemas.ResponsesOutputMessageContentTypeRefusal)},
 			}}}}}, "input[0].output[0].type", "refusal parts in tool outputs"},
+		{"tool output part without a type", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput),
+			ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c"), Output: &schemas.ResponsesToolMessageOutputStruct{
+				ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{{}},
+			}}}}}, "input[0].output[0].type", "parts without a type in tool outputs"},
 		{"uploaded audio", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser,
 			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, FileID: schemas.Ptr("file-1")})}},
 			"input[0].content[0]", "audio that is not an audio file in a data URL"},
@@ -80,13 +92,14 @@ func TestChatGapNamesWhatChatCompletionsCannotCarry(t *testing.T) {
 			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, AudioURL: schemas.Ptr("data:audio/pcm;base64,AAAA"),
 				AudioFormat: &schemas.ResponsesInputAudioFormat{Type: "audio/pcm", SampleRate: schemas.Ptr(16000)}})}},
 			"input[0].content[0]", "audio that is not an audio file in a data URL"},
-		{"audio in a tool output", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput),
+		{"raw audio samples in a tool output", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput),
 			ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c"), Output: &schemas.ResponsesToolMessageOutputStruct{
-				ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, AudioURL: schemas.Ptr("data:audio/wav;base64,UklG")}},
-			}}}}}, "input[0].output[0].type", "input_audio parts in tool outputs"},
+				ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, AudioURL: schemas.Ptr("data:audio/pcm;base64,AAAA"),
+					AudioFormat: &schemas.ResponsesInputAudioFormat{Type: "audio/pcm", SampleRate: schemas.Ptr(16000)}}},
+			}}}}}, "input[0].output[0]", "audio that is not an audio file in a data URL"},
 		{"video", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser,
 			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeVideoReference, FileID: schemas.Ptr("file-1")})}},
-			"input[0].content[0].type", "input_video_reference parts in input messages"},
+			"input[0].content[0].type", "input_video_reference parts in user messages"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -189,25 +202,22 @@ func TestChatRequestCarriesParameters(t *testing.T) {
 	if p.Verbosity == nil || *p.Verbosity != "low" || responseFormatAsMap(t, p.ResponseFormat)["type"] != "json_object" {
 		t.Fatalf("text = %v, %v", p.Verbosity, p.ResponseFormat)
 	}
-	// allowed_tools keeps only the allowed tool, and the choice's mode chooses among them.
-	if len(p.Tools) != 1 || p.Tools[0].Function.Name != "b" || *p.Tools[0].Function.Description != "B" || !*p.Tools[0].Function.Strict {
+	// Every function tool keeps its cache mark and Anthropic flags.
+	if len(p.Tools) != 2 || p.Tools[0].CacheControl == nil || p.Tools[0].DeferLoading == nil || !*p.Tools[0].DeferLoading ||
+		p.Tools[1].Function.Name != "b" || *p.Tools[1].Function.Description != "B" || !*p.Tools[1].Function.Strict {
 		t.Fatalf("tools = %+v", p.Tools)
 	}
-	if p.ToolChoice == nil || p.ToolChoice.ChatToolChoiceStr == nil || *p.ToolChoice.ChatToolChoiceStr != "required" {
-		t.Fatalf("tool_choice = %+v", p.ToolChoice)
+	if choice, err := json.Marshal(p.ToolChoice); err != nil || string(choice) != `{"type":"allowed_tools","allowed_tools":{"mode":"required","tools":[{"type":"function","function":{"name":"b"}}]}}` {
+		t.Fatalf("tool_choice = %s, %v", choice, err)
 	}
 	if len(chat.Input) != 2 || chat.Input[0].Role != schemas.ChatMessageRoleSystem || *chat.Input[0].Content.ContentStr != "Answer in French." ||
 		chat.Input[1].Role != schemas.ChatMessageRoleSystem {
 		t.Fatalf("input = %+v", chat.Input)
 	}
 
-	// Without allowed_tools, every function tool keeps its cache mark and Anthropic flags.
 	request.Params.ToolChoice = &schemas.ResponsesToolChoice{ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{Type: schemas.ResponsesToolChoiceTypeAny}}
 	request.Params.Include = nil
 	p = ChatRequest(request).Params
-	if len(p.Tools) != 2 || p.Tools[0].CacheControl == nil || p.Tools[0].DeferLoading == nil || !*p.Tools[0].DeferLoading {
-		t.Fatalf("tools = %+v", p.Tools)
-	}
 	if p.ToolChoice == nil || *p.ToolChoice.ChatToolChoiceStr != "required" {
 		t.Fatalf("any tool choice = %+v, want required", p.ToolChoice)
 	}

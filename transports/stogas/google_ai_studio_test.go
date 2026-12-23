@@ -1,9 +1,11 @@
 package stogas
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
 )
 
 // TestGoogleAIStudioGetsEachCallInTheCustomersName sends a customer's request to the version of the
@@ -131,6 +134,41 @@ func TestGoogleAIStudioSendsWhatGoogleCounted(t *testing.T) {
 	}
 }
 
+// TestASignatureOfGoogleCloudStaysThere moves a conversation from Google Cloud to Google AI Studio, which
+// refused the signatures that Agent Platform made. So the calls go with Google's placeholder, and the body
+// must equal the request that the Developer API took.
+func TestASignatureOfGoogleCloudStaysThere(t *testing.T) {
+	catalogtest.UseFallback(t)
+	signatures := providerCapture(t, "google-ai-studio/count-tokens-foreign-signatures")
+	for _, from := range []string{"gemini-3.1-flash-lite", "gemini-3.8-flash"} {
+		if refused := exchange(t, signatures, from+": the signatures of Agent Platform").Response; refused.Status != http.StatusBadRequest {
+			t.Fatalf("%s: the Developer API answered %d to a signature of Agent Platform", from, refused.Status)
+		}
+		took := exchange(t, signatures, from+": the placeholder")
+		if took.Response.Status != http.StatusOK {
+			t.Fatalf("%s: the Developer API answered %d to the placeholder", from, took.Response.Status)
+		}
+		reply := geminiClientReply(t, strings.Replace(geminiAsk, "gemini-3.8-flash", from, 1)+`}`, exchange(t, signatures, from+": calls at mode AUTO"))
+		client := strings.NewReplacer("google-cloud-", "google-ai-studio-", "gemini:"+testAccount+":", "gemini:acct-cloud:").Replace(geminiCallsBack(t, "gemini-4-hydrogen", reply.Choices[0].Message))
+		if !strings.Contains(client, "gemini:acct-cloud:") {
+			t.Fatalf("%s: the client got no signature: %s", from, client)
+		}
+		var counted struct {
+			Request map[string]json.RawMessage `json:"generateContentRequest"`
+		}
+		var sent map[string]json.RawMessage
+		if err := errors.Join(json.Unmarshal(took.Request.Body, &counted), json.Unmarshal(googleBody(t, geminiChatPath, client), &sent)); err != nil {
+			t.Fatal(err)
+		}
+		delete(sent, "model")
+		delete(counted.Request, "model")
+		got, _ := json.Marshal(sent)
+		if want, _ := json.Marshal(counted.Request); !sameJSON(t, got, want) {
+			t.Errorf("%s: sent %s, the Developer API took %s", from, got, want)
+		}
+	}
+}
+
 // TestGoogleAIStudioSettlesAtTheTierThatRan sends each deployment's tier in the body, where the Developer
 // API takes it and Agent Platform does not, and no header names one. Google runs a Priority request that
 // is beyond the project's limits at Standard, and the reply says so, whole and in a stream. The prices
@@ -245,77 +283,67 @@ func TestGoogleAIStudioStoresNoReply(t *testing.T) {
 }
 
 // TestGeminiGetsASchemaAsTheClientWroteIt gives a function's parameters and a reply's schema to Gemini
-// with every keyword, type and reference that the client wrote. Google checks them as JSON Schema and
-// says what it refuses (capture google-ai-studio/count-tokens-schemas). Core merges a union at the root
-// of a function's parameters, which Gemini takes only at mode AUTO, into one object of its properties.
+// with every keyword, type and reference that the client wrote, and in the form that Google took where it
+// refused the client's own (portableSchemas). Google checks them as JSON Schema and says what it refuses
+// (capture google-ai-studio/count-tokens-schemas). Core merges a union at the root of a function's
+// parameters, which Gemini takes only at mode AUTO, into one object of its properties.
 func TestGeminiGetsASchemaAsTheClientWroteIt(t *testing.T) {
 	catalogtest.UseFallback(t)
-	type request struct {
-		Tools []struct {
-			FunctionDeclarations []struct {
-				ParametersJSONSchema json.RawMessage `json:"parametersJsonSchema"`
-			} `json:"functionDeclarations"`
-		} `json:"tools"`
-		GenerationConfig struct {
-			ResponseJSONSchema json.RawMessage `json:"responseJsonSchema"`
-		} `json:"generationConfig"`
+	const parameters, answer = "tools.0.functionDeclarations.0.parametersJsonSchema", "generationConfig.responseJsonSchema"
+	send := func(at, place, schema string) []byte {
+		client := map[string]string{
+			geminiChatPath + parameters:      `"messages":[{"role":"user","content":"Look."}],"tools":[{"type":"function","function":{"name":"look","parameters":` + schema + `}}]`,
+			geminiResponsesPath + parameters: `"input":"Look.","tools":[{"type":"function","name":"look","strict":false,"parameters":` + schema + `}]`,
+			geminiChatPath + answer:          `"messages":[{"role":"user","content":"Look."}],"response_format":{"type":"json_schema","json_schema":{"name":"found","schema":` + schema + `}}`,
+			geminiResponsesPath + answer:     `"input":"Look.","text":{"format":{"type":"json_schema","name":"found","strict":false,"schema":` + schema + `}}`,
+		}[at+place]
+		sent := gjson.GetBytes(googleBody(t, at, `{"model":"google-ai-studio-gemini-4-hydrogen",`+client+`}`), place)
+		return []byte(sent.Raw)
 	}
-	parameters := func(body []byte) json.RawMessage {
-		var sent request
-		if err := json.Unmarshal(body, &sent); err != nil || len(sent.Tools) != 1 || len(sent.Tools[0].FunctionDeclarations) != 1 {
-			t.Fatalf("sent %s, %v", body, err)
-		}
-		return sent.Tools[0].FunctionDeclarations[0].ParametersJSONSchema
+	recorded := providerCapture(t, "google-ai-studio/count-tokens-schemas")
+	schemaOf := func(name string) string {
+		request := gjson.GetBytes(exchange(t, recorded, name).Request.Body, "generateContentRequest")
+		return cmp.Or(request.Get(parameters).Raw, request.Get(answer).Raw)
 	}
-	function := func(path, schema string) []byte {
-		client := `"messages":[{"role":"user","content":"Look."}],"tools":[{"type":"function","function":{"name":"look","parameters":` + schema + `}}]`
-		if path == geminiResponsesPath {
-			client = `"input":"Look.","tools":[{"type":"function","name":"look","strict":false,"parameters":` + schema + `}]`
+	compared := map[string]int{}
+	for name, counted := range recorded {
+		if strings.HasSuffix(name, ", rewritten") {
+			continue
 		}
-		return googleBody(t, path, `{"model":"google-ai-studio-gemini-4-hydrogen",`+client+`}`)
-	}
-	answer := func(path, schema string) json.RawMessage {
-		client := `"messages":[{"role":"user","content":"Look."}],"response_format":{"type":"json_schema","json_schema":{"name":"found","schema":` + schema + `}}`
-		if path == geminiResponsesPath {
-			client = `"input":"Look.","text":{"format":{"type":"json_schema","name":"found","strict":false,"schema":` + schema + `}}`
+		form, forAnswer := strings.CutPrefix(name, "an answer: ")
+		took, rewritten := recorded[name+", rewritten"]
+		schema := schemaOf(name)
+		want, kind := schema, "as written"
+		switch {
+		case rewritten && took.Response.Status == http.StatusOK && counted.Response.Status == http.StatusBadRequest:
+			want, kind = schemaOf(name+", rewritten"), "rewritten"
+		case counted.Response.Status != http.StatusOK:
+			continue // TestEveryModelGetsASchemaThatItTakes sends what no form of the schema would change.
 		}
-		var sent request
-		if err := json.Unmarshal(googleBody(t, path, `{"model":"google-ai-studio-gemini-4-hydrogen",`+client+`}`), &sent); err != nil {
-			t.Fatal(err)
+		places := []string{parameters, answer}
+		switch {
+		case forAnswer:
+			places = places[1:]
+		case rewritten || schema == "{}": // OpenAI wants an object at the root of a reply's schema.
+			places = places[:1]
 		}
-		return sent.GenerationConfig.ResponseJSONSchema
-	}
-	schemas := 0
-	for name, recorded := range providerCapture(t, "google-ai-studio/count-tokens-schemas") {
-		var counted struct {
-			Request json.RawMessage `json:"generateContentRequest"`
-		}
-		if err := json.Unmarshal(recorded.Request.Body, &counted); err != nil {
-			t.Fatal(err)
-		}
-		schema := parameters(counted.Request)
-		for _, path := range []string{geminiChatPath, geminiResponsesPath} {
-			if got := parameters(function(path, string(schema))); recorded.Response.Status == http.StatusOK && !sameJSON(t, got, schema) {
-				t.Errorf("%s: %s sends the parameters %s, the client wrote %s", name, path, got, schema)
-			}
-			// OpenAI wants an object at the root of a reply's schema, so an empty one is a function's alone.
-			if string(schema) == "{}" {
-				continue
-			}
-			if got := answer(path, string(schema)); recorded.Response.Status == http.StatusOK && !sameJSON(t, got, schema) {
-				t.Errorf("%s: %s sends the schema of a reply %s, the client wrote %s", name, path, got, schema)
+		for _, at := range []string{geminiChatPath, geminiResponsesPath} {
+			for _, place := range places {
+				if got := send(at, place, schema); !sameJSON(t, got, []byte(want)) {
+					t.Errorf("%s: %s sends %s %s, want %s", form, at, place, got, want)
+				}
 			}
 		}
-		schemas++
+		compared[kind]++
 	}
-	if schemas != 34 {
-		t.Errorf("read %d schemas", schemas)
+	if compared["as written"] != 33 || compared["rewritten"] != 12 {
+		t.Errorf("compared %v schemas", compared)
 	}
 	const union = `{"anyOf":[{"type":"object","properties":{"a":{"type":"string"}},"required":["a"]},{"type":"object","properties":{"b":{"type":"integer"}},"required":["b"]}]}`
-	if got := parameters(function(geminiChatPath, union)); !sameJSON(t, got, []byte(`{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"integer"}}}`)) {
+	if got := send(geminiChatPath, parameters, union); !sameJSON(t, got, []byte(`{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"integer"}}}`)) {
 		t.Errorf("a union at the root goes as %s", got)
 	}
-	if got := answer(geminiChatPath, union); !sameJSON(t, got, []byte(union)) {
+	if got := send(geminiChatPath, answer, union); !sameJSON(t, got, []byte(union)) {
 		t.Errorf("a reply's union at the root goes as %s", got)
 	}
 }

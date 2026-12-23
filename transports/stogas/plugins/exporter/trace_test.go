@@ -633,6 +633,9 @@ func TestTraceExportConvertsChatCompletionsContent(t *testing.T) {
 				{"type":"input_audio","input_audio":{"data":{"media_type":"audio/wav","size":9,"sha256":"cd"},"format":"wav"}},
 				{"type":"file","file":{"file_id":"file-1"}},
 				{"type":"file","file":{"file_data":{"media_type":"application/pdf","size":5,"sha256":"ef"},"filename":"a.pdf"}},
+				{"type":"file","file":{"file_data":{"media_type":"video/mp4","size":7,"sha256":"01"},"file_type":"video/mp4"}},
+				{"type":"file","file":{"file_url":"https://example.com/a.pdf"}},
+				{"type":"file","file":{"file_url":"https://www.youtube.com/watch?v=a","file_type":"video/mp4"}},
 				{"type":"future_part","value":1}]},
 			{"role":"assistant","content":null,"reasoning":"Look at each.","tool_calls":[
 				{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{\"id\":18446744073709551616}"}},
@@ -649,6 +652,9 @@ func TestTraceExportConvertsChatCompletionsContent(t *testing.T) {
 				{"type":"blob","modality":"audio","mime_type":"audio/wav","size":9,"sha256":"cd","format":"wav"},
 				{"type":"file","modality":"document","file_id":"file-1"},
 				{"type":"blob","modality":"document","mime_type":"application/pdf","size":5,"sha256":"ef","filename":"a.pdf"},
+				{"type":"blob","modality":"video","mime_type":"video/mp4","size":7,"sha256":"01"},
+				{"type":"uri","modality":"document","uri":"https://example.com/a.pdf"},
+				{"type":"uri","modality":"video","mime_type":"video/mp4","uri":"https://www.youtube.com/watch?v=a"},
 				{"type":"future_part","value":1}]},
 			{"role":"assistant","parts":[
 				{"type":"reasoning","content":"Look at each."},
@@ -717,6 +723,7 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 				{"type":"input_image","file_id":"file-1"},
 				{"type":"input_file","file_data":{"media_type":"application/pdf","size":5,"sha256":"ef"},"filename":"a.pdf"},
 				{"type":"input_file","file_url":"https://example.com/a.pdf"},
+				{"type":"input_file","file_id":"file-3","file_type":"audio/mpeg"},
 				{"type":"input_audio","audio_url":{"media_type":"audio/wav","size":9,"sha256":"cd"}},
 				{"type":"input_audio","file_id":"file-2"}]},
 			{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"First."},{"type":"summary_text","text":"Second."}],"encrypted_content":"opaque"},
@@ -734,7 +741,8 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 			{"type":"tool_search_call","id":"ts_1","execution":"server","call_id":null,"arguments":{"query":"weather"}},
 			{"type":"tool_search_output","id":"tso_1","execution":"server","call_id":null,"tools":[]},
 			{"type":"mcp_call","id":"mcp_1","server_label":"docs","name":"search","arguments":"{}","output":"found"},
-			{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}],
+			{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true},
+			{"type":"function_call_output","name":"check_inbox","namespace":"mail","output":[{"type":"input_text","text":"A call."},{"type":"input_audio","audio_url":{"media_type":"audio/wav","size":9,"sha256":"cd"}}]}],
 			"tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}},{"type":"web_search","search_context_size":"low"}]}`
 		wantInput := `[
 			{"role":"user","parts":[{"type":"text","content":"Hi"}]},
@@ -744,6 +752,7 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 				{"type":"file","modality":"image","file_id":"file-1"},
 				{"type":"blob","modality":"document","mime_type":"application/pdf","size":5,"sha256":"ef","filename":"a.pdf"},
 				{"type":"uri","modality":"document","uri":"https://example.com/a.pdf"},
+				{"type":"file","modality":"audio","mime_type":"audio/mpeg","file_id":"file-3"},
 				{"type":"blob","modality":"audio","mime_type":"audio/wav","size":9,"sha256":"cd"},
 				{"type":"file","modality":"audio","file_id":"file-2"}]},
 			{"role":"assistant","parts":[
@@ -763,7 +772,8 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 				{"type":"server_tool_call","id":"ts_1","name":"tool_search","server_tool_call":{"type":"tool_search","execution":"server","call_id":null,"arguments":{"query":"weather"}}},
 				{"type":"server_tool_call_response","server_tool_call_response":{"type":"tool_search","execution":"server","call_id":null,"tools":[]}},
 				{"type":"server_tool_call","id":"mcp_1","name":"search","server_tool_call":{"type":"mcp","server_label":"docs","name":"search","arguments":"{}","output":"found"}}]},
-			{"role":"tool","parts":[{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}]`
+			{"role":"tool","parts":[{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]},
+			{"role":"tool","parts":[{"type":"tool_call_response","name":"check_inbox","namespace":"mail","response":[{"type":"input_text","text":"A call."},{"type":"input_audio","audio_url":{"media_type":"audio/wav","size":9,"sha256":"cd"}}]}]}]`
 		output := `[
 			{"type":"reasoning","id":"rs_2","summary":[],"content":[{"type":"reasoning_text","text":"Think."}]},
 			{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done.","annotations":[]},{"type":"refusal","refusal":"No more."}]},

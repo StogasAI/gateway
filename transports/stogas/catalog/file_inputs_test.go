@@ -19,6 +19,7 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 		pdf   = `"data:application/pdf;base64,JVBERi0xLjcK"`
 		text  = `"data:text/plain;base64,aGVsbG8="`
 		image = `"data:image/png;base64,iVBORw0KGgo="`
+		video = `"data:video/mp4;base64,AAAAIGZ0eXA="`
 
 		wordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 	)
@@ -68,6 +69,24 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 		{name: "responses audio by URL through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"https://example.com/a.wav"}`, wantErr: "do not support audio that is not an audio file in a data URL"},
 		{name: "raw samples through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/pcm;base64,AAAA","format":{"type":"audio/pcm","sample_rate":16000}}`, wantErr: "do not support audio that is not an audio file in a data URL"},
 		{name: "raw samples without a format through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:Audio/PCM;base64,AAAA"}`, wantErr: "do not support audio that is not an audio file in a data URL"},
+		{name: "a video in a file", model: "gemini-3.8-flash", order: gemini, part: chatFile(video), want: gemini[1], textOnly: true},
+		{name: "a video in a file whose name alone tells it", model: "gemini-3.8-flash", order: gemini, part: `{"type":"file","file":{"filename":"a.mp4","file_data":"AAAAIGZ0eXA="}}`, want: gemini[1], textOnly: true},
+		{name: "a binary file whose name tells a video", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_file","filename":"a.mov","file_data":"data:application/octet-stream;base64,AAAAIGZ0eXA="}`, want: gemini[1], textOnly: true},
+		{name: "audio in a file", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: responsesFile(`"data:audio/mpeg;base64,SUQz"`), want: gemini[1], textOnly: true},
+		{name: "an image in a file", model: "gemini-3.8-flash", order: gemini, part: chatFile(image), want: gemini[1], textOnly: true},
+		{name: "a PDF for a model without media", model: "gemini-3.8-flash", order: gemini, part: chatFile(pdf), want: gemini[0], textOnly: true},
+		{name: "a file of an unknown type", model: "gemini-3.8-flash", order: gemini, part: `{"type":"file","file":{"filename":"a.bin","file_data":"data:application/octet-stream;base64,AAAA"}}`, wantErr: "messages[0].content[1] has no media type, and its filename extension is not supported by any deployment that this request can use"},
+		{name: "a file of a type that Gemini does not read", model: "gemini-3.8-flash", order: gemini, part: chatFile(`"data:application/zip;base64,UEsDBA=="`), wantErr: "messages[0].content[1] is application/zip, which is not supported by any deployment that this request can use"},
+		{name: "a file whose base64 names a type beside its data URL", model: "gemini-3.8-flash", order: gemini, part: `{"type":"file","file":{"file_type":"video/webm","file_data":` + video + `}}`, wantErr: "file_type conflicts with the inline data URL"},
+		{name: "a URL of an invalid type", model: "gemini-3.8-flash", order: gemini, part: `{"type":"file","file":{"file_url":"https://example.com/a","file_type":"pdf/"}}`, wantErr: "messages[0].content[1] file_type has an invalid media type"},
+		{name: "a video for a model that reads none", part: chatFile(video), wantErr: "messages[0].content[1] video input is not supported by any deployment that this request can use"},
+		{name: "a video part", model: "gemini-3.8-flash", order: gemini, part: `{"type":"video_url","video_url":{"url":` + video + `}}`, want: gemini[1], textOnly: true},
+		{name: "a video part of Responses", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_video","video_url":` + video + `}`, want: gemini[1], textOnly: true},
+		{name: "a linked video for a model that reads none", part: `{"type":"video_url","video_url":{"url":"https://example.com/a"}}`, wantErr: "messages[0].content[1] video input is not supported by any deployment that this request can use"},
+		{name: "a linked video of Responses for Claude", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_video","video_url":"https://example.com/a"}`, wantErr: "input[0].content[1] video input is not supported by any deployment that this request can use"},
+		{name: "a file URL that names a video, for Claude", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_file","file_url":"https://example.com/a.mp4"}`, wantErr: "input[0].content[1] video input is not supported by any deployment that this request can use"},
+		{name: "a video part with an option that the gateway does not carry", model: "gemini-3.8-flash", order: gemini, part: `{"type":"video_url","video_url":{"url":` + video + `,"processing":"agentic"}}`, wantErr: "messages[0].content[1].video_url.processing is not supported"},
+		{name: "a video for Claude", model: "claude-fable-5-1", order: claude, part: chatFile(video), wantErr: "messages[0].content[1] video input is not supported by any deployment that this request can use"},
 		{name: "chat file URL", part: `{"type":"file","file":{"file_url":"https://example.com/a.pdf"}}`, wantErr: "messages[0].content[1] file URLs on Chat Completions are not supported by any deployment that this request can use; send the file in file_data or use Responses"},
 		{name: "responses PDF", path: "/v1/responses", part: responsesFile(pdf), want: gpt[0]},
 		{name: "responses text file", path: "/v1/responses", part: responsesFile(text), want: gpt[1]},
@@ -411,16 +430,25 @@ func TestRoutingSkipsPairsWhosePolicyRefusesMediaTypes(t *testing.T) {
 // Google fetches a URL for Gemini, which reads whatever the URL holds, whatever media type the
 // request names (capture google-cloud/generate-content-files). Routing therefore sends a URL only
 // to a deployment that reads audio and video, as the catalog prices them there, and a policy's
-// input.mediaTypes cannot check the URL's type.
-func TestGeminiTakesURLsOnlyWhereItsDeploymentReadsWhatTheyHold(t *testing.T) {
+// input.mediaTypes cannot check the URL's type. An inline file goes where the deployment reads its
+// type.
+func TestGeminiReadsMediaAndURLsOnlyWhereItsDeploymentDoes(t *testing.T) {
 	gemini := []string{"google-cloud-gemini-3.8-flash", "google-cloud-gemini-3.8-flash-eu"}
 	const (
 		image     = `{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}`
 		inline    = `{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="}}`
 		unread    = "messages[0].content[1] URLs are not supported by any deployment that this request can use; send the content inline"
 		unchecked = "messages[0].content[1] has no media type that input.mediaTypes can check; send it inline with its media type"
+		video     = `{"type":"file","file":{"file_data":"data:video/mp4;base64,AAAAEGZ0eXBtcDQyAAAAAA=="}}`
+		audio     = `{"type":"file","file":{"filename":"a.mp3","file_data":"SUQzBAAA"}}`
+		linked    = `{"type":"video_url","video_url":{"url":"https://www.youtube.com/watch?v=a"}}`
+		opaque    = `{"type":"file","file":{"filename":"a.mov","file_data":"data:application/octet-stream;base64,AAAAEGZ0eXBxdCAgAAAAAA=="}}`
 	)
 	every := []string{"text", "image", "audio", "video"}
+	allow := func(types ...string) *policy.Input {
+		return &policy.Input{MediaTypes: &policy.MediaTypes{Allow: types}}
+	}
+	deny := func(types ...string) *policy.Input { return &policy.Input{MediaTypes: &policy.MediaTypes{Deny: types}} }
 	for _, tc := range []struct {
 		name, part, want, wantErr string
 		modalities                []string
@@ -431,9 +459,26 @@ func TestGeminiTakesURLsOnlyWhereItsDeploymentReadsWhatTheyHold(t *testing.T) {
 		{name: "a file URL with its media type", part: `{"type":"file","file":{"file_url":"https://example.com/a","file_type":"application/pdf"}}`, modalities: every, want: gemini[0]},
 		{name: "an image URL where Gemini reads no video", part: image, modalities: []string{"text", "image", "audio"}, wantErr: unread},
 		{name: "an image URL where Gemini reads no audio", part: image, modalities: []string{"text", "image", "video"}, wantErr: unread},
-		{name: "an image URL that a class allows", part: image, modalities: every, input: &policy.Input{MediaTypes: &policy.MediaTypes{Allow: []string{"image/*"}}}, wantErr: unchecked},
-		{name: "an image URL that a deny list of other classes leaves", part: image, modalities: every, input: &policy.Input{MediaTypes: &policy.MediaTypes{Deny: []string{"audio/*"}}}, wantErr: unchecked},
-		{name: "an inline image that a class allows", part: inline, modalities: every, input: &policy.Input{MediaTypes: &policy.MediaTypes{Allow: []string{"image/*"}}}, want: gemini[0]},
+		{name: "an image URL that a class allows", part: image, modalities: every, input: allow("image/*"), wantErr: unchecked},
+		{name: "an image URL that a deny list of other classes leaves", part: image, modalities: every, input: deny("audio/*"), wantErr: unchecked},
+		{name: "an inline image that a class allows", part: inline, modalities: every, input: allow("image/*"), want: gemini[0]},
+		{name: "a video", part: video, modalities: every, want: gemini[0]},
+		{name: "a video where Gemini reads none", part: video, modalities: []string{"text", "image", "audio"}, wantErr: "messages[0].content[1] video input is not supported by any deployment that this request can use"},
+		{name: "a video that a class allows", part: video, modalities: every, input: allow("video/*"), want: gemini[0]},
+		{name: "a video that a class denies", part: video, modalities: every, input: deny("video/*"), wantErr: "messages[0].content[1] is video/mp4, which input.mediaTypes refuses"},
+		{name: "a video that the list does not allow", part: video, modalities: every, input: allow("image/*", "application/pdf"), wantErr: "messages[0].content[1] is video/mp4, which input.mediaTypes refuses"},
+		{name: "a video that only its name tells", part: opaque, modalities: every, want: gemini[0]},
+		{name: "a linked video", part: linked, modalities: every, want: gemini[0]},
+		{name: "a linked video where Gemini reads no audio", part: linked, modalities: []string{"text", "image", "video"}, wantErr: unread},
+		{name: "a linked video that a list cannot check", part: linked, modalities: every, input: allow("video/*"), wantErr: unchecked},
+		{name: "a video that only its name tells and a class allows", part: opaque, modalities: every, input: allow("video/*"), want: gemini[0]},
+		{name: "a video that only its name tells and a class denies", part: opaque, modalities: every, input: deny("video/*"), wantErr: "messages[0].content[1] is video/quicktime, which input.mediaTypes refuses"},
+		{name: "a PDF behind a text, which only its name tells", part: `{"type":"file","file":{"filename":"a.pdf","file_data":"Tm90ZXMKJVBERi0xLjcK"}}`, modalities: every, input: allow("text/*"), wantErr: "messages[0].content[1] has a filename for application/pdf, but its content is text/plain"},
+		{name: "unknown data without a name", part: `{"type":"file","file":{"file_data":"AAECAwQFBgc="}}`, modalities: every, input: deny("video/*"), wantErr: unchecked},
+		{name: "audio that only its name tells", part: audio, modalities: every, want: gemini[0]},
+		{name: "audio that a class allows by its content", part: audio, modalities: every, input: allow("audio/*"), want: gemini[0]},
+		{name: "audio where Gemini reads none", part: audio, modalities: []string{"text", "image", "video"}, wantErr: "messages[0].content[1] is audio/mpeg, which is not supported by any deployment that this request can use"},
+		{name: "a Word file at a URL", part: `{"type":"file","file":{"file_url":"https://example.com/a.docx"}}`, modalities: every, wantErr: "messages[0].content[1] is application/vnd.openxmlformats-officedocument.wordprocessingml.document, which is not supported by any deployment that this request can use"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			snap := loadTestCatalog(t)

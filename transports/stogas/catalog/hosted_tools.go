@@ -409,20 +409,61 @@ func (d Deployment) runsGemini() bool {
 	return d.RouteID == string(CoreProviderGoogleCloudGenerateContent) || d.RouteID == routeGoogleAIStudioGenerateContent
 }
 
-// withoutGeminiBuiltInTools leaves out the hosted tools that Gemini runs itself. Chat Completions
-// cannot carry them, so the Gemini adapter writes them into the generateContent body instead.
-func withoutGeminiBuiltInTools(tools []schemas.ResponsesTool) []schemas.ResponsesTool {
-	kept := make([]schemas.ResponsesTool, 0, len(tools))
-	for _, tool := range tools {
-		switch CanonicalResponsesToolType(string(tool.Type)) {
-		case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview,
-			schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeCodeInterpreter,
-			ResponsesToolTypeEnterpriseWebSearch, ResponsesToolTypeGoogleMaps, ResponsesToolTypeVertexAISearch:
-			continue
-		}
-		kept = append(kept, tool)
+// withoutGeminiBuiltInTools takes the hosted tools that Gemini runs itself out of a request's tools and
+// out of the tools that its tool_choice allows. Chat Completions cannot carry them, so the Gemini
+// adapter writes those that the model may call into the generateContent body instead. Gemini's
+// function calling mode names functions only, so nothing makes the model call one of its own tools. A
+// choice that only they can meet gets an error, since the reply could come without the call.
+func withoutGeminiBuiltInTools(params *schemas.ResponsesParameters) error {
+	if params == nil {
+		return nil
 	}
-	return kept
+	var own []string
+	functions := make([]schemas.ResponsesTool, 0, len(params.Tools))
+	for _, tool := range params.Tools {
+		if geminiRunsTool(string(tool.Type)) {
+			own = append(own, string(tool.Type))
+		} else {
+			functions = append(functions, tool)
+		}
+	}
+	params.Tools = functions
+	functionMeets := len(functions) > 0
+	if choice := params.ToolChoice; choice != nil && choice.ResponsesToolChoiceStruct != nil {
+		chosen := *choice.ResponsesToolChoiceStruct
+		own, functionMeets = nil, false
+		if chosen.Type == schemas.ResponsesToolChoiceTypeAllowedTools {
+			allowed := make([]schemas.ResponsesToolChoiceAllowedToolDef, 0, len(chosen.Tools))
+			for _, tool := range chosen.Tools {
+				if geminiRunsTool(tool.Type) {
+					own = append(own, tool.Type)
+				} else {
+					allowed = append(allowed, tool)
+				}
+			}
+			chosen.Tools, functionMeets = allowed, len(allowed) > 0
+			params.ToolChoice = &schemas.ResponsesToolChoice{ResponsesToolChoiceStruct: &chosen}
+		} else if geminiRunsTool(string(chosen.Type)) {
+			own = append(own, string(chosen.Type))
+		}
+	}
+	if len(own) == 0 || functionMeets || !params.ToolChoice.IsForced() {
+		return nil
+	}
+	return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Param: "tool_choice",
+		Message: "Gemini cannot be forced to call " + strings.Join(own, " or ") +
+			". Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."}
+}
+
+// geminiRunsTool reports whether Gemini itself runs the tools of a type.
+func geminiRunsTool(toolType string) bool {
+	switch CanonicalResponsesToolType(toolType) {
+	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview,
+		schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeCodeInterpreter,
+		ResponsesToolTypeEnterpriseWebSearch, ResponsesToolTypeGoogleMaps, ResponsesToolTypeVertexAISearch:
+		return true
+	}
+	return false
 }
 
 // addHostedTool adds tool to a list in canonical order, once.
@@ -777,7 +818,8 @@ func SelectsHostedTool(rawBody map[string]json.RawMessage, rawType string) bool 
 	switch CanonicalResponsesToolType(rawType) {
 	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch,
 		schemas.ResponsesToolTypeMCP, schemas.ResponsesToolTypeFileSearch, schemas.ResponsesToolTypeCodeInterpreter,
-		schemas.ResponsesToolTypeImageGeneration:
+		schemas.ResponsesToolTypeImageGeneration, ResponsesToolTypeEnterpriseWebSearch, ResponsesToolTypeGoogleMaps,
+		ResponsesToolTypeVertexAISearch:
 		return true
 	case schemas.ResponsesToolTypeShell:
 		tools, _ := rawjson.Array(rawBody["tools"])
@@ -804,9 +846,51 @@ func LimitingToolChoice(rawBody map[string]json.RawMessage) json.RawMessage {
 	return choice
 }
 
-// EffectiveResponsesToolTypes lists the declared tool types that tool_choice leaves callable: none
-// for "none", those that allowed_tools or a forced client tool names, and otherwise all of them.
-func EffectiveResponsesToolTypes(rawBody map[string]json.RawMessage, declared []string) []string {
+// AllowedTools is a tool_choice of type allowed_tools: the tools that the model may call, and
+// whether it must call one of them, which is the mode required.
+type AllowedTools struct {
+	Mode  string
+	Tools []map[string]json.RawMessage
+}
+
+// ReadAllowedTools reads a tool_choice of type allowed_tools, and returns nil for any other. Its
+// members stand in the choice on Responses, and in an object of the choice's own name on Chat
+// Completions. A list that is missing or malformed, which a request's checks refuse, reads as nil.
+func ReadAllowedTools(choice map[string]json.RawMessage) *AllowedTools {
+	if rawStringValue(choice["type"]) != string(schemas.ResponsesToolChoiceTypeAllowedTools) {
+		return nil
+	}
+	if members, ok := rawObjectValue(choice[string(schemas.ChatToolChoiceTypeAllowedTools)]); ok && members != nil {
+		choice = members
+	}
+	allowed := &AllowedTools{Mode: rawStringValue(choice["mode"])}
+	entries, err := rawjson.Array(choice["tools"])
+	if err != nil {
+		return allowed
+	}
+	allowed.Tools = make([]map[string]json.RawMessage, len(entries))
+	for index, entry := range entries {
+		allowed.Tools[index], _ = rawObjectValue(entry)
+	}
+	return allowed
+}
+
+// ForcesToolCall reports whether a tool_choice makes the model call a tool: required, a named tool,
+// and a list of allowed tools only under the mode required.
+func ForcesToolCall(choice json.RawMessage) bool {
+	object, ok := rawObjectValue(choice)
+	if !ok {
+		return rawStringValue(choice) == string(schemas.ResponsesToolChoiceTypeRequired)
+	}
+	if allowed := ReadAllowedTools(object); allowed != nil {
+		return allowed.Mode == string(schemas.ResponsesToolChoiceTypeRequired)
+	}
+	return object != nil
+}
+
+// EffectiveToolTypes lists the declared tool types that tool_choice leaves callable: none for
+// "none", those that allowed_tools or a forced client tool names, and otherwise all of them.
+func EffectiveToolTypes(rawBody map[string]json.RawMessage, declared []string) []string {
 	choiceRaw := LimitingToolChoice(rawBody)
 	if !rawJSONValueSet(choiceRaw) {
 		return declared
@@ -825,18 +909,12 @@ func EffectiveResponsesToolTypes(rawBody map[string]json.RawMessage, declared []
 	if !ok {
 		return declared
 	}
-	if rawStringValue(choice["type"]) == "allowed_tools" {
-		rawAllowed, ok := choice["tools"]
-		if !ok {
+	if allowed := ReadAllowedTools(choice); allowed != nil {
+		if allowed.Tools == nil {
 			return declared
 		}
-		allowed, err := rawjson.Array(rawAllowed)
-		if err != nil {
-			return declared
-		}
-		types := make([]schemas.ResponsesToolType, 0, len(allowed))
-		for _, rawTool := range allowed {
-			tool, _ := rawObjectValue(rawTool)
+		types := make([]schemas.ResponsesToolType, 0, len(allowed.Tools))
+		for _, tool := range allowed.Tools {
 			types = append(types, CanonicalResponsesToolType(rawStringValue(tool["type"])))
 		}
 		return matchingDeclaredResponsesToolTypes(declared, types)

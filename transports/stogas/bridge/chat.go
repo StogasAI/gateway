@@ -32,6 +32,14 @@ type Gap struct {
 	Feature string
 }
 
+// ofType is the feature of a part whose type the client gave, or left out.
+func ofType(kind, things string) string {
+	if kind == "" {
+		return things + " without a type"
+	}
+	return kind + " " + things
+}
+
 // ChatGap returns the first part of a Responses request that ChatRequest cannot carry, in the
 // order of the request's fields and then of its input, or nil when it carries the whole request.
 // Chat Completions has no namespaces, so the caller flattens namespace tools into function tools
@@ -107,11 +115,11 @@ func responsesParamsChatGap(p *schemas.ResponsesParameters) *Gap {
 		case schemas.ResponsesToolChoiceTypeAllowedTools:
 			for i, tool := range c.Tools {
 				if tool.Type != string(schemas.ResponsesToolTypeFunction) {
-					return &Gap{"tool_choice.tools[" + strconv.Itoa(i) + "].type", tool.Type + " tools"}
+					return &Gap{"tool_choice.tools[" + strconv.Itoa(i) + "].type", ofType(tool.Type, "tools")}
 				}
 			}
 		default:
-			return &Gap{"tool_choice.type", string(c.Type) + " tools"}
+			return &Gap{"tool_choice.type", ofType(string(c.Type), "tools")}
 		}
 	}
 	if format := p.Text.GetFormat(); format != nil {
@@ -128,7 +136,7 @@ func responsesParamsChatGap(p *schemas.ResponsesParameters) *Gap {
 func responsesToolChatGap(tool *schemas.ResponsesTool, path string) *Gap {
 	switch {
 	case tool.Type != schemas.ResponsesToolTypeFunction:
-		return &Gap{path + ".type", string(tool.Type) + " tools"}
+		return &Gap{path + ".type", ofType(string(tool.Type), "tools")}
 	case tool.Async != nil && *tool.Async:
 		return &Gap{path + ".async", "async tools"}
 	case tool.ResponsesToolFunction != nil && tool.ResponsesToolFunction.OutputSchema != nil:
@@ -137,9 +145,9 @@ func responsesToolChatGap(tool *schemas.ResponsesTool, path string) *Gap {
 	return nil
 }
 
-// namespacedCallDeclared reports whether a call's namespace holds top-level tools or is a namespace
+// NamespacedCallDeclared reports whether a call's namespace holds top-level tools or is a namespace
 // in tools with a function of the call's name, which the flattening renames the call to.
-func namespacedCallDeclared(tools []schemas.ResponsesTool, namespace string, name *string) bool {
+func NamespacedCallDeclared(tools []schemas.ResponsesTool, namespace string, name *string) bool {
 	if namespace == "" || namespace == providerutils.DefaultToolNamespace {
 		return true
 	}
@@ -159,9 +167,15 @@ func namespacedCallDeclared(tools []schemas.ResponsesTool, namespace string, nam
 func responsesItemChatGap(item *schemas.ResponsesMessage, path string, tools []schemas.ResponsesTool) *Gap {
 	switch kind := responsesItemType(item); kind {
 	case schemas.ResponsesMessageTypeMessage, schemas.ResponsesMessageTypeRefusal:
-		place := inputParts
-		if kind == schemas.ResponsesMessageTypeRefusal || (item.Role != nil && *item.Role == schemas.ResponsesInputMessageRoleAssistant) {
+		place, role := userParts, schemas.ResponsesInputMessageRoleUser
+		if item.Role != nil {
+			role = *item.Role
+		}
+		switch {
+		case kind == schemas.ResponsesMessageTypeRefusal || role == schemas.ResponsesInputMessageRoleAssistant:
 			place = assistantParts
+		case role == schemas.ResponsesInputMessageRoleSystem || role == schemas.ResponsesInputMessageRoleDeveloper:
+			place = systemParts
 		}
 		return responsesContentChatGap(item.Content, path+".content", place)
 	case schemas.ResponsesMessageTypeReasoning:
@@ -170,12 +184,12 @@ func responsesItemChatGap(item *schemas.ResponsesMessage, path string, tools []s
 		}
 		for j, block := range item.Content.ContentBlocks {
 			if block.Type != schemas.ResponsesOutputMessageContentTypeReasoning {
-				return &Gap{path + ".content[" + strconv.Itoa(j) + "].type", string(block.Type) + " parts in reasoning"}
+				return &Gap{path + ".content[" + strconv.Itoa(j) + "].type", ofType(string(block.Type), "parts") + " in reasoning"}
 			}
 		}
 	case schemas.ResponsesMessageTypeFunctionCall:
 		if call := item.ResponsesToolMessage; call != nil {
-			if call.Namespace != nil && !namespacedCallDeclared(tools, *call.Namespace, call.Name) {
+			if call.Namespace != nil && !NamespacedCallDeclared(tools, *call.Namespace, call.Name) {
 				return &Gap{path + ".namespace", "calls to namespace tools that tools does not list"}
 			}
 			if call.Async != nil && *call.Async {
@@ -194,7 +208,7 @@ func responsesItemChatGap(item *schemas.ResponsesMessage, path string, tools []s
 			}
 		}
 	default:
-		return &Gap{path + ".type", string(kind) + " items"}
+		return &Gap{path + ".type", ofType(string(kind), "items")}
 	}
 	return nil
 }
@@ -203,7 +217,8 @@ func responsesItemChatGap(item *schemas.ResponsesMessage, path string, tools []s
 type partPlace string
 
 const (
-	inputParts     partPlace = "input messages"
+	systemParts    partPlace = "system messages"
+	userParts      partPlace = "user messages"
 	assistantParts partPlace = "assistant messages"
 	toolParts      partPlace = "tool outputs"
 )
@@ -236,7 +251,7 @@ func responsesBlockChatGap(block *schemas.ResponsesMessageContentBlock, path str
 			return nil
 		}
 	case schemas.ResponsesInputMessageContentBlockTypeAudio:
-		if place != inputParts {
+		if place != userParts && place != toolParts {
 			break
 		}
 		// Chat Completions takes only the bytes of an audio file: no file ID, and no raw samples,
@@ -246,7 +261,7 @@ func responsesBlockChatGap(block *schemas.ResponsesMessageContentBlock, path str
 		}
 		return nil
 	}
-	return &Gap{path + ".type", string(block.Type) + " parts in " + string(place)}
+	return &Gap{path + ".type", ofType(string(block.Type), "parts") + " in " + string(place)}
 }
 
 func responsesItemType(item *schemas.ResponsesMessage) schemas.ResponsesMessageType {
@@ -352,9 +367,8 @@ func chatTool(tool *schemas.ResponsesTool) *schemas.ChatTool {
 	return chat
 }
 
-// chatToolChoice converts a tool choice for the tools in params. Few Chat Completions providers
-// take allowed_tools, so params then keep only the allowed tools, and the choice becomes the
-// choice's mode, which the model meets alike. A choice of a tool that params lack is left out.
+// chatToolChoice converts a tool choice for the tools in params. A choice of a tool that params lack
+// is left out.
 func chatToolChoice(choice *schemas.ResponsesToolChoice, params *schemas.ChatParameters) *schemas.ChatToolChoice {
 	if choice == nil || len(params.Tools) == 0 {
 		return nil
@@ -382,23 +396,21 @@ func chatToolChoice(choice *schemas.ResponsesToolChoice, params *schemas.ChatPar
 			Type: schemas.ChatToolChoiceTypeFunction, Function: &schemas.ChatToolChoiceFunction{Name: *c.Name},
 		}}
 	case schemas.ResponsesToolChoiceTypeAllowedTools:
-		var allowed []schemas.ChatTool
-		for _, tool := range params.Tools {
-			if slices.ContainsFunc(c.Tools, func(def schemas.ResponsesToolChoiceAllowedToolDef) bool {
-				return def.Type == string(schemas.ResponsesToolTypeFunction) && def.Name != nil && *def.Name == tool.Function.Name
-			}) {
-				allowed = append(allowed, tool)
+		allowed := &schemas.ChatToolChoiceAllowedTools{Tools: []schemas.ChatToolChoiceAllowedToolsTool{}}
+		if c.Mode != nil {
+			allowed.Mode = *c.Mode
+		}
+		for _, tool := range c.Tools {
+			if tool.Name != nil {
+				allowed.Tools = append(allowed.Tools, schemas.ChatToolChoiceAllowedToolsTool{Type: tool.Type, Function: schemas.ChatToolChoiceFunction{Name: *tool.Name}})
 			}
 		}
-		params.Tools = allowed
-		if len(allowed) == 0 {
+		// The list allowed only tools that the provider runs, so the model may call no function.
+		if len(allowed.Tools) == 0 {
+			params.Tools = nil
 			return nil
 		}
-		mode := string(schemas.ResponsesToolChoiceTypeAuto)
-		if c.Mode != nil && *c.Mode != "" {
-			mode = *c.Mode
-		}
-		return &schemas.ChatToolChoice{ChatToolChoiceStr: schemas.Ptr(mode)}
+		return &schemas.ChatToolChoice{ChatToolChoiceStruct: &schemas.ChatToolChoiceStruct{Type: schemas.ChatToolChoiceTypeAllowedTools, AllowedTools: allowed}}
 	}
 	return nil
 }
@@ -636,6 +648,10 @@ func chatContentBlocks(blocks []schemas.ResponsesMessageContentBlock) []schemas.
 			if file := block.ResponsesInputMessageContentBlockFile; file != nil {
 				part.File.FileData, part.File.FileURL = file.FileData, file.FileURL
 				part.File.Filename, part.File.FileType = file.Filename, file.FileType
+			}
+			// A file's detail has the name of an image's, whose struct core reads it into.
+			if image := block.ResponsesInputMessageContentBlockImage; image != nil {
+				part.File.Detail = image.Detail
 			}
 		case schemas.ResponsesInputMessageContentBlockTypeAudio:
 			data, format, inline := block.InlineAudio()

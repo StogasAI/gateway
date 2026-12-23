@@ -648,7 +648,6 @@ func HandleGeminiChatCompletionStream(
 		streamUsage := &schemas.BifrostLLMUsage{}
 		ctx.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage, streamUsage)
 
-	readLoop:
 		for {
 			// If context was cancelled/timed out, let defer handle it
 			if ctx.Err() != nil {
@@ -663,7 +662,8 @@ func HandleGeminiChatCompletionStream(
 			} else {
 				eventData, readErr = sseReader.ReadDataLine()
 			}
-			if readErr == io.EOF {
+			// The reply is whole once Gemini has given its finish reason, however the body ends.
+			if readErr == io.EOF || readErr != nil && streamEnd.last != nil && ctx.Err() == nil {
 				break
 			}
 			if readErr != nil {
@@ -682,6 +682,9 @@ func HandleGeminiChatCompletionStream(
 			schemas.AddStreamParse(ctx, time.Since(parseStart))
 			if err != nil {
 				if strings.Contains(err.Error(), "gemini api error") {
+					if streamEnd.last != nil {
+						break
+					}
 					// Handle API error
 					bifrostErr := toGeminiStreamBifrostError(err)
 					ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
@@ -702,7 +705,7 @@ func HandleGeminiChatCompletionStream(
 
 			// Convert to Bifrost stream response. Per-event mapping -> "convertor" (Convertor) stream phase.
 			convStart := time.Now()
-			responses, bifrostErr, isLastChunk := streamEnd.convert(geminiResponse, streamState, streamUsage)
+			responses, bifrostErr := streamEnd.convert(geminiResponse, streamState, streamUsage)
 			schemas.AddStreamConvert(ctx, time.Since(convStart))
 			if bifrostErr != nil {
 				ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
@@ -710,10 +713,13 @@ func HandleGeminiChatCompletionStream(
 				return
 			}
 
+			if streamEnd.last != nil {
+				providerUtils.BoundStreamTail(decompressedReader, geminiStreamTail)
+			}
+
 			// A Gemini chunk that mixes text with inline media converts to several deltas
-			// (see ToBifrostChatCompletionStream); only the final one may close the stream.
+			// (see ToBifrostChatCompletionStream).
 			for i, response := range responses {
-				isLastDelta := isLastChunk && i == len(responses)-1
 				response.ID = responseID
 				if modelName != "" {
 					response.Model = modelName
@@ -748,30 +754,36 @@ func HandleGeminiChatCompletionStream(
 				lastChunkTime = time.Now()
 				chunkIndex++
 
-				if isLastDelta {
-					if sendBackRawRequest {
-						providerUtils.ParseAndSetRawRequest(&response.ExtraFields, jsonBody)
-					}
-					response.ExtraFields.Latency = time.Since(startTime).Milliseconds()
-					ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
-					providerUtils.ProcessAndSendResponse(ctx, postHookRunner, providerUtils.GetBifrostResponseForStreamResponse(nil, response, nil, nil, nil, nil), responseChan, postHookSpanFinalizer)
-					break readLoop
-				}
-
 				// Process response through post-hooks and send to channel
 				providerUtils.ProcessAndSendResponse(ctx, postHookRunner, providerUtils.GetBifrostResponseForStreamResponse(nil, response, nil, nil, nil, nil), responseChan, postHookSpanFinalizer)
 			}
 		}
 
-		// The body ended before the last chunk. A plain io.EOF cannot tell a reply without a finish
-		// reason from a healthy one. A finished reply without usage ends with an empty report.
-		if !streamEnd.finished {
+		response := streamEnd.end(*streamUsage)
+		if response == nil {
+			// A plain io.EOF cannot tell a stream that broke off from a healthy one.
 			providerUtils.SendStreamTruncatedError(ctx, postHookRunner, responseChan, logger, postHookSpanFinalizer, jsonBody)
-		} else if !streamEnd.ended {
-			response := providerUtils.CreateBifrostChatCompletionChunkResponse(responseID, &schemas.BifrostLLMUsage{}, nil, chunkIndex-1, modelName, 0)
-			ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
-			providerUtils.ProcessAndSendResponse(ctx, postHookRunner, providerUtils.GetBifrostResponseForStreamResponse(nil, response, nil, nil, nil, nil), responseChan, postHookSpanFinalizer)
+			return
 		}
+		response.ID = responseID
+		if modelName != "" {
+			response.Model = modelName
+		}
+		response.ExtraFields = schemas.BifrostResponseExtraFields{
+			ChunkIndex: chunkIndex,
+			Latency:    time.Since(startTime).Milliseconds(),
+		}
+		if postResponseConverter != nil {
+			if response = postResponseConverter(response); response == nil {
+				logger.Warn("postResponseConverter returned nil for the last chunk")
+				return
+			}
+		}
+		if sendBackRawRequest {
+			providerUtils.ParseAndSetRawRequest(&response.ExtraFields, jsonBody)
+		}
+		ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
+		providerUtils.ProcessAndSendResponse(ctx, postHookRunner, providerUtils.GetBifrostResponseForStreamResponse(nil, response, nil, nil, nil, nil), responseChan, postHookSpanFinalizer)
 	}()
 
 	return responseChan, nil

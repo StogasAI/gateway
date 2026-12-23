@@ -389,7 +389,7 @@ func validateAnthropicResponsesHostedToolCaps(state *State, raw map[string]json.
 	if err != nil {
 		return err
 	}
-	effectiveTypes := catalog.EffectiveResponsesToolTypes(raw, state.Resolution.ToolTypes())
+	effectiveTypes := catalog.EffectiveToolTypes(raw, state.Resolution.ToolTypes())
 	hostedToolCount := 0
 	for _, rawTool := range state.Resolution.RawTools() {
 		rawType := rawString(rawTool["type"])

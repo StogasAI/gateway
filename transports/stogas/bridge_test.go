@@ -287,8 +287,8 @@ func TestBridgedRequestsRefuseToolChoicesThatTheToolsCannotMeet(t *testing.T) {
 	for _, test := range []struct{ name, body, want string }{
 		{"required without tools", `"tool_choice":"required"`, "tool_choice requires supported tools"},
 		{"an undeclared function", bridgedTestTools + `,"tool_choice":{"type":"function","name":"missing"}`, "tool_choice selects an unknown function tool"},
-		{"an undeclared allowed function", bridgedTestTools + `,"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"function","name":"missing"}]}`, "tool_choice selects an unknown function tool"},
-		{"an allowed function beside an undeclared one", bridgedTestTools + `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"lookup"},{"type":"function","name":"missing"}]}`, "tool_choice selects an unknown function tool"},
+		{"an undeclared allowed function", bridgedTestTools + `,"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"function","name":"missing"}]}`, "tool_choice.tools[0] selects an unknown function tool"},
+		{"an allowed function beside an undeclared one", bridgedTestTools + `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"lookup"},{"type":"function","name":"missing"}]}`, "tool_choice.tools[1] selects an unknown function tool"},
 	} {
 		for _, model := range []string{"chutes-glm-5.2", "azure-gpt-oss-120b-v1"} {
 			t.Run(test.name+" on "+model, func(t *testing.T) {

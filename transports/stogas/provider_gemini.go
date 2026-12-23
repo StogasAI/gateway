@@ -289,7 +289,7 @@ func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 }
 
 // IngestResponse and IngestChunk give a reply the form in which a client sends Gemini's reasoning
-// back (geminiReasoning), each tool call the ID and the arguments that Gemini gave it (geminiCalls), and
+// back (geminiReasoning), each tool call its name, ID and arguments (geminiCalls), and
 // a reply that Gemini cut at its output segment the reason length. They also read what core leaves out of
 // a reply (geminiReply).
 func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
@@ -467,13 +467,17 @@ func geminiReasoning(resolution *catalog.ResolvedRequest, details []schemas.Chat
 	return reasoning, kept
 }
 
-// geminiCalls gives each function call the ID without the thought signature that core joins to it,
-// which would not fit the gateway's limit or another provider's, and which the call's reasoning detail
-// carries. A call for which Gemini states no arguments has an empty object, as OpenAI gives it.
+// geminiCalls gives each function call the client's name of its function, and the ID without the thought
+// signature that core joins to it, which would not fit the gateway's limit or another provider's, and which
+// the call's reasoning detail carries. A call for which Gemini states no arguments has an empty object, as
+// OpenAI gives it.
 func geminiCalls(calls []schemas.ChatAssistantMessageToolCall) {
 	for index := range calls {
 		if id := calls[index].ID; id != nil {
 			calls[index].ID = schemas.Ptr(providerutils.StripThoughtSignature(*id))
+		}
+		if name := calls[index].Function.Name; name != nil {
+			calls[index].Function.Name = schemas.Ptr(clientFunctionName(*name))
 		}
 		if arguments := calls[index].Function.Arguments; arguments == "" || arguments == "null" {
 			calls[index].Function.Arguments = "{}"
@@ -485,7 +489,7 @@ func geminiCalls(calls []schemas.ChatAssistantMessageToolCall) {
 // core leaves out or approximates: the request's exact thinking level, which the catalog lists
 // per model; top_k; thought summaries as the reasoning display asks; the mode that holds calls to a
 // strict function's schema; and the switch for prompt cache writes, in Google's field.
-func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest) ([]byte, *schemas.BifrostError) {
+func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest, deployment catalog.Deployment) ([]byte, *schemas.BifrostError) {
 	params := request.Params
 	state, _ := StateFrom(ctx)
 	ownTools := geminiBuiltInTools(state)
@@ -499,7 +503,7 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 		params.Seed = schemas.Ptr(int(int32(*params.Seed)))
 	}
 	body, bifrostErr := providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*geminiprovider.GeminiGenerationRequest, error) {
-		return geminiRequest(ctx, request)
+		return geminiRequest(ctx, request, deployment)
 	})
 	if bifrostErr != nil {
 		return nil, bifrostErr

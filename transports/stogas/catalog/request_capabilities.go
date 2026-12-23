@@ -77,7 +77,7 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 		case value[0] == '"' && choice == "none":
 			required.ToolChoiceNone = !shared.ToolChoiceNone && (listed("tools") || listed("functions"))
 		default:
-			required.ToolChoice = !shared.ToolChoice
+			required.ToolChoice = !shared.ToolChoice && ForcesToolCall(value)
 		}
 	}
 	var format struct{ Type string }

@@ -4,11 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
 )
 
 // A setting that only tunes a reply never keeps a request from a deployment. The deployment that
@@ -260,48 +260,6 @@ func TestGPTModelsGetSamplingSettingsOnlyWhileReasoningIsOff(t *testing.T) {
 	}
 }
 
-// OpenAI's allowed_tools limits the tools that the model may call. Claude has no such choice, so
-// it gets only the declarations that the list names, and the mode as its tool choice.
-func TestClaudeGetsOnlyTheToolsThatAllowedToolsNames(t *testing.T) {
-	const tools = `"tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}},` +
-		`{"type":"function","name":"remove","parameters":{"type":"object"}},` +
-		`{"type":"web_search_20250305","name":"web_search"}]`
-	for _, tt := range []struct {
-		name, choice, wantChoice string
-		wantTools                []string
-	}{
-		{"one function", `{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"lookup"}]}`, "auto", []string{"lookup"}},
-		{"a required call", `{"type":"allowed_tools","mode":"required","tools":[{"type":"function","name":"lookup"},{"type":"function","name":"remove"}]}`, "any", []string{"lookup", "remove"}},
-		{"a hosted tool", `{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search_20250305"}]}`, "auto", []string{"web_search"}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			provider, _, _ := providerBody(t, "/v1/responses", `{"model":"anthropic-claude-sonnet-4-6","input":"hi",`+tools+`,"tool_choice":`+tt.choice+`}`)
-			encoded, err := json.Marshal(provider)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var sent struct {
-				Tools []struct {
-					Name string `json:"name"`
-				} `json:"tools"`
-				ToolChoice struct {
-					Type string `json:"type"`
-				} `json:"tool_choice"`
-			}
-			if err := json.Unmarshal(encoded, &sent); err != nil {
-				t.Fatal(err)
-			}
-			var names []string
-			for _, tool := range sent.Tools {
-				names = append(names, tool.Name)
-			}
-			if !slices.Equal(names, tt.wantTools) || sent.ToolChoice.Type != tt.wantChoice {
-				t.Fatalf("Claude got tools %v with choice %q, want %v with %q: %s", names, sent.ToolChoice.Type, tt.wantTools, tt.wantChoice, encoded)
-			}
-		})
-	}
-}
-
 // Claude refuses some sampling settings beside each other and while it thinks (capture
 // anthropic/sampling). A request with them reaches it with the ones that it takes together: a
 // temperature before top_p, unless the temperature is Claude's own default.
@@ -365,4 +323,24 @@ func TestClaudeGetsTheSamplingThatItTakesTogether(t *testing.T) {
 // samplingOf is a request's sampling settings with whether it thinks.
 func samplingOf(request map[string]any, thinks bool) string {
 	return fmt.Sprintf("temperature %v, top_p %v, top_k %v, thinking %t", request["temperature"], request["top_p"], request["top_k"], thinks)
+}
+
+// TestCacheRetentionIsCheckedAsOpenAIChecksIt takes each recorded value that a model of OpenAI's takes, and
+// leaves it to OpenAI that its newer models refuse in_memory.
+func TestCacheRetentionIsCheckedAsOpenAIChecksIt(t *testing.T) {
+	taken := map[string]bool{}
+	for _, recorded := range providerCapture(t, "openai/prompt-cache-retention") {
+		retention := gjson.GetBytes(recorded.Request.Body, "prompt_cache_retention").String()
+		taken[retention] = taken[retention] || recorded.Response.Status == http.StatusOK
+	}
+	if len(taken) != 4 {
+		t.Fatalf("the capture holds the values %v", taken)
+	}
+	for retention, takes := range taken {
+		for path, input := range map[string]string{"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}]`, "/v1/responses": `"input":"hi"`} {
+			if err := requestCheckError(t, path, `{"model":"provider:openai gpt-5.6-luna",`+input+`,"prompt_cache_retention":"`+retention+`"}`); (err == nil) != takes {
+				t.Errorf("%s: %s: %v, but OpenAI takes it: %v", path, retention, err, takes)
+			}
+		}
+	}
 }

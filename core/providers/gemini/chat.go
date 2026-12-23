@@ -149,7 +149,7 @@ func (response *GenerateContentResponse) ToBifrostChatResponse() *schemas.Bifros
 	}
 
 	// Handle empty candidates (filtered/malformed responses)
-	if len(response.Candidates) == 0 {
+	if len(response.Candidates) == 0 || response.Candidates[0] == nil {
 		finishReason := ConvertGeminiFinishReasonToBifrost(FinishReasonMalformedFunctionCall)
 		if response.promptBlockError() != nil {
 			finishReason = ConvertGeminiFinishReasonToBifrost(FinishReasonSafety)

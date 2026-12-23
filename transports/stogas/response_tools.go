@@ -80,7 +80,7 @@ func validateProviderResponsesOutput(state *State, response *schemas.BifrostResp
 		if err != nil {
 			return err
 		}
-		if terminal && (validateProviderResponsesTerminalItem(state, item, false) != nil || !cut && providerResponsesItemIncompleteCall(item)) {
+		if terminal && (validateProviderResponsesTerminalItem(state, item) != nil || !cut && providerResponsesItemIncompleteCall(item)) {
 			return ErrProviderResponseMalformed
 		}
 		_, result := claudeCallBlocks(state, item)
@@ -108,7 +108,7 @@ func validateProviderResponsesOutput(state *State, response *schemas.BifrostResp
 		}
 	}
 	if terminal && state != nil && !cut {
-		if providerResponsesToolCallRequired(state) && state.responsesDeclaredCalls == 0 {
+		if providerToolCallRequired(state) && state.responsesDeclaredCalls == 0 {
 			return ErrProviderResponseMalformed
 		}
 	}
@@ -154,22 +154,9 @@ func providerResponsesStateEchoed(state *State, response *schemas.BifrostRespons
 		(response.PreviousResponseID == nil || slices.Contains(asked.Fields, "previous_response_id"))
 }
 
-func providerResponsesToolCallRequired(state *State) bool {
-	if state == nil || state.Resolution == nil {
-		return false
-	}
-	choice := state.Resolution.WireView().RawBody()["tool_choice"]
-	if selected, ok := rawStringValue(choice); ok {
-		return selected == "required"
-	}
-	object, ok := rawObject(choice)
-	if !ok {
-		return false
-	}
-	if rawString(object["type"]) == "allowed_tools" {
-		return rawString(object["mode"]) == "required"
-	}
-	return true
+// providerToolCallRequired reports whether the request makes the model call a tool.
+func providerToolCallRequired(state *State) bool {
+	return state != nil && state.Resolution != nil && catalog.ForcesToolCall(state.Resolution.WireView().RawBody()["tool_choice"])
 }
 
 func validProviderResponsesStatusDetails(state *State, response *schemas.BifrostResponsesResponse) bool {
@@ -665,7 +652,7 @@ func validateProviderResponsesOutputItemEvent(state *State, response *schemas.Bi
 	_, result := claudeCallBlocks(state, response.Item)
 	if !exists || prior.done || response.Item.Status != nil && *response.Item.Status == "in_progress" && result ||
 		!sameProviderResponsesItem(prior, item) ||
-		validateProviderResponsesTerminalItem(state, response.Item, responsesUsesAnthropicWire(state)) != nil ||
+		validateProviderResponsesTerminalItem(state, response.Item) != nil ||
 		validateProviderResponsesCompletedStreamItem(state, prior, response.Item) != nil {
 		return ErrProviderResponseMalformed
 	}
@@ -760,13 +747,11 @@ func providerShellCommands(item *schemas.ResponsesMessage) []string {
 	return item.ResponsesToolMessage.Action.ResponsesShellToolCallAction.Commands
 }
 
-// validateProviderResponsesTerminalItem checks an item that the provider has ended. A function
-// call that it finished holds a JSON object. A reply that the provider cut keeps the call that it
-// was writing as an incomplete item with its unfinished arguments, as OpenAI sends it (capture
-// openai/tool-call-cut-at-output-limit). beforeStopReason says that the item ends in a stream
-// before the reply's stop reason arrives, as on Anthropic's wire, where core completes each item
-// and marks the last one incomplete in the terminal response.
-func validateProviderResponsesTerminalItem(state *State, item *schemas.ResponsesMessage, beforeStopReason bool) error {
+// validateProviderResponsesTerminalItem checks an item that the provider has ended. A reply that
+// the provider cut keeps the call that it was writing as an incomplete item with its unfinished
+// arguments, as OpenAI sends it (capture openai/tool-call-cut-at-output-limit), and a model can end a
+// call whose arguments are no JSON, as validateProviderChatToolCompletion says.
+func validateProviderResponsesTerminalItem(state *State, item *schemas.ResponsesMessage) error {
 	if item == nil || item.Type == nil {
 		return ErrProviderResponseMalformed
 	}
@@ -811,9 +796,6 @@ func validateProviderResponsesTerminalItem(state *State, item *schemas.Responses
 	case schemas.ResponsesMessageTypeFunctionCall:
 		if !stringInSet(*item.Status, "completed", "incomplete") || item.ResponsesToolMessage == nil || item.ResponsesToolMessage.Arguments == nil ||
 			!validProviderText(*item.ResponsesToolMessage.Arguments, maxProviderResponseBodySize, true) {
-			return ErrProviderResponseMalformed
-		}
-		if *item.Status == "completed" && !beforeStopReason && !catalog.ValidateJSONObjectText(*item.ResponsesToolMessage.Arguments) {
 			return ErrProviderResponseMalformed
 		}
 	case schemas.ResponsesMessageTypeCustomToolCall:
@@ -2991,22 +2973,23 @@ func chatToolName(object map[string]json.RawMessage) (providerToolName, bool) {
 }
 
 func selectedProviderTools(chat bool, object map[string]json.RawMessage) map[providerToolName]bool {
+	if allowed := catalog.ReadAllowedTools(object); allowed != nil {
+		selected := make(map[providerToolName]bool, len(allowed.Tools))
+		for _, tool := range allowed.Tools {
+			name := selectedProviderToolName(tool)
+			if chat {
+				name, _ = chatToolName(tool)
+			}
+			selected[name] = true
+		}
+		return selected
+	}
 	if chat {
 		name, ok := chatToolName(object)
 		if !ok {
 			return nil
 		}
 		return map[providerToolName]bool{name: true}
-	}
-	if rawString(object["type"]) == "allowed_tools" {
-		selected := map[providerToolName]bool{}
-		var allowed []map[string]json.RawMessage
-		if json.Unmarshal(object["tools"], &allowed) == nil {
-			for _, tool := range allowed {
-				selected[selectedProviderToolName(tool)] = true
-			}
-		}
-		return selected
 	}
 	kind := catalog.CanonicalResponsesToolType(rawString(object["type"]))
 	if kind != schemas.ResponsesToolTypeFunction && kind != schemas.ResponsesToolTypeCustom {

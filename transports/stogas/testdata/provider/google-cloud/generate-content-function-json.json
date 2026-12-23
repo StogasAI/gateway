@@ -1,0 +1,900 @@
+{
+	"shows": "On Agent Platform's generateContent, Gemini reads the names of a function's JSON object sorted and its numbers rounded to 15 digits, so an integer of 19 digits becomes another one. It reads the text of the same object whole. Google answers 400 for an object that nests 33 levels deep or holds a number beyond a double, and takes the text of each.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "gemini-3.1-flash-lite: an object",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call read_record and write its result down exactly, character for character, with every digit and in its order."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"functionCall": {
+										"id": "call_1",
+										"name": "read_record",
+										"args": {}
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "read_record",
+										"response": {
+											"id": 1234567890123456789,
+											"zeta": 1,
+											"alpha": 2,
+											"price": 1.10
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "read_record",
+									"description": "Reads the record.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {}
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process on Processing the `read_record` Output**\n\nOkay, my primary objective here is to present the output from the `read_record` function *precisely* as it was generated, adhering to every character, digit, and their specific order. This level of fidelity is crucial for the user, who is an expert in their domain and needs the raw data for their analysis.\n\nInitially, I was thinking about the output as a JSON object. This is a natural assumption given the common serialization format. So, my internal representation was `{\"alpha\":2,\"id\":1.23456789012346e+18,\"price\":1.1,\"zeta\":1}`. This aligns with the typical structure one would expect from a function designed to retrieve structured data.\n\nHowever, upon reviewing the observed output from the tool, I noticed a slight discrepancy in how it's being presented to me. The observation shows the output as a Python dictionary, specifically `{alpha:2,id:1.23456789012346e+18,price:1.1,zeta:1}`. This is a subtle but important distinction. The keys are not enclosed in quotes, which is characteristic of Python dictionary literal syntax rather than a strict JSON string. While functionally similar in many contexts, the request for \"exactly, character for character\" means I must acknowledge this observed format.\n\nTherefore, my refined understanding, based on the tool's actual observation, is that I need to reproduce this Python dictionary representation as faithfully as possible. The specific formatting, including the unquoted keys and the exact scientific notation for the `id` value, is what the user is looking for. I will ensure the output reflects this precise Python dictionary structure.\n\n",
+										"thought": true
+									},
+									{
+										"text": "{alpha:2,id:1.23456789012346e+18,price:1.1,zeta:1}",
+										"thoughtSignature": "AY89a19+OVPgTs3P5MwiVWQGqHKkQhy9HRDgHqu9iQfFhqN1D3Eg+7MwNaiMLzwgKLqZEuzjZYm4Owaxj3QxS0o2S9c7t4ixwZLVNZ5jSnsqxt2D03ciXQd8ot0jkP5Yl1/OWsRZb/iwfTxVjexdb0Aou6lOdeM56IU3DlscQWhL9lVjRa9dHH0X80kiikq7jI6Q16hDkkWfUsy8DBjRtT+77PbOmcvYIGYWI0tPHyMxe7EIs2wskFHxviUqvPwadQ7BgHhHuQr/JcMLqa2CupqIKRO26ap+MLdF8EkU+zR1JQI8elw8Wy49N++koslGajdWaaFbx1XB1+B5wtEtIHqyZLT4L6NYYiwyEkhTxWHItc2Nle40YMFDSt9Qo+GttX9pK+z4nEg0ZTdjK6fwJdBZKeh9iVKA2S0DO57bRGcZ9lbgoOrwEAXHFUfqDp9FDgIxoaDigmH+l1maNSnOMUwqzYzoTKPAumadfFPldEN4rI8nEj9DvgqEgvS6/pCajKOLl7Hic+zhhiA9+cKbojbz/sAjqCE46njEi6k3gcn+1/3ij+TNa1Ou3x4vfKWNpjHZ8QxxVyqTk5eBO9NfJWIOnL2Zbu+P2bfA3/B/3lBZEGtt7JdVMwTN2R1G6NmQIYpDUg8ssCmg13fWT3ZbIPRJKlqznNJP/k+TYlTPgMvC18o9UhmMaXj1SdcxDw3LDYszgiw="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 81,
+						"candidatesTokenCount": 38,
+						"totalTokenCount": 256,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 81
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 38
+							}
+						],
+						"thoughtsTokenCount": 137
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T13:43:42.881655Z",
+					"responseId": "DtAra_fnNavll7oPjPn06Qc"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: its text",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call read_record and write its result down exactly, character for character, with every digit and in its order."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"functionCall": {
+										"id": "call_1",
+										"name": "read_record",
+										"args": {}
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "read_record",
+										"response": {
+											"content": "{\"id\":1234567890123456789,\"zeta\":1,\"alpha\":2,\"price\":1.10}"
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "read_record",
+									"description": "Reads the record.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {}
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Executing the `read_record` Task**\n\nAlright, so the core directive here is quite straightforward: I need to take the output from the `read_record` tool call, which has already been successfully executed by the system, and then reproduce that output *verbatim*. This means absolutely no alteration, no summarization, no interpretation – just a perfect, character-for-character replication of the provided string. It's crucial to capture every single digit and maintain their precise order as presented in the original tool output.\n\nI've reviewed the input, which is a JSON-like string representing a record: `{\"id\":1234567890123456789,\"zeta\":1,\"alpha\":2,\"price\":1.10}`.\n\nThe system has already confirmed the tool output is: `{\"id\":1234567890123456789,\"zeta\":1,\"alpha\":2,\"price\":1.10}`.\n\nMy task, therefore, is to simply echo this back. I'll ensure that I'm not missing any characters, including the curly braces, quotes, colons, commas, and, most importantly, all the numerical digits in their exact sequence. The `id` field, for instance, has a very long number that needs to be preserved in its entirety. Similarly, the `zeta`, `alpha`, and `price` fields, along with their associated values, must be included without any modification.\n\nSo, after confirming the tool output matches the requirement of exact replication, my final output will be that precise string. No more, no less.\n\n",
+										"thought": true
+									},
+									{
+										"text": "{\"id\":1234567890123456789,\"zeta\":1,\"alpha\":2,\"price\":1.10}",
+										"thoughtSignature": "AY89a19x+v69NKST+E/1qxxtZlJDwlNDlucCHcEVm8wMdLBX7RSIRk62Msi8dH864kGa+3z5P3CpRUMzmFxjUhgHYsx9c6ze37nv5mG51ACwULNVOiilWWknj3Uu0Wshux+s0oJ/N7cGnImuceFbLoKpONC2DNOVra7JzeLfK9jhfQIDZuGc/OO83u2F7WEe36OHs3U3zwnTGM7jvTO00lEVgC+EnLAdPXmt6uCaVFtXInVwlXBUsE2BatY8dBlmklsnny7OS5yWyvepDoZtI/652UWCR/RiPd20qN9lVAPVg9JjuAC1VRnGpqTHBgRbfgGpiKCFWNwQ5/xh2OqiIoh9tw0ppBbKJ247WjonnNbJnq7QO7oSvvv25yyCX673RFXMStKR0JhuSdYXWUG1m9t4qLMicpXSGljpxGH8EDMB4I1dAXFX42FhXllNuxgwt63BT6jyIlQqrDoSLx+Mpj9kN6anMilot630S5enjD0/0jfEEw8rloy9oG68Oa01eOIEcfDzBX6GPpxtltoxdcTFGPz+KcmwgLNf0UTaHptZ1JY8D8tP5AJS2Yu1bSgmt+ItxJ1EAKn03y8rnMAvU41CFrHrDOhQxZ+wNwT4YjzlENMPnhzg3mFR25eW49fwzOOMUoObl21TiLuckvD/jHZI6rNzq1vCPyhEaEkOyr3p4ME2eqhtiJm2dFg2hkF1gK79HO+roRvv04USSLbg5JSYl6YdEaJF9Z9iAH1I5quwvdcrogYhNR5dc8HvGB3tLsqahANOTAny+EaNbyJIZfU2nIPuSx6cWb7Jx86MXMQ9GD4+vucbQSUm5n5m5DRNkp75tKMkmexJqLNR9Jvh8fBcbmVGVIAOvFA9xl9+RaQFeyK18OAtCz9kvu3iWauDefXAAZQprmspvZVg/OW4pNLlr3pHwCPq7tiidiL2a+hjMyP4gNqPiGVbQXUZDRkDo9qbJJIdJ2zpfa7MDWVTh21wgYHRVB38wSupjt7Fugw3JCxbjx0R6oGjBlcVcZsjW/D1X43WHber+34IjrSbbzggO91wauvczu4zudl3b+SGfJhT3Vs9q47bbSowUdbGyUkYCYXdP9MsXaKVRC0oJ572iYP8+QoBGjcfon3EK6TxL1oNZMV7XvSbE64fKtquQni6EfKQ4EkWo695c5X5BISUUUSyTbGeuQ=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 91,
+						"candidatesTokenCount": 37,
+						"totalTokenCount": 397,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 91
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 37
+							}
+						],
+						"thoughtsTokenCount": 269
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T13:43:45.397997Z",
+					"responseId": "EdAra62lGIXasbwPoIOHsAY"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: an object",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call read_record and write its result down exactly, character for character, with every digit and in its order."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"functionCall": {
+										"id": "call_1",
+										"name": "read_record",
+										"args": {}
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "read_record",
+										"response": {
+											"id": 1234567890123456789,
+											"zeta": 1,
+											"alpha": 2,
+											"price": 1.10
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "read_record",
+									"description": "Reads the record.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {}
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "{\"alpha\": 2, \"id\": 1.23456789012346e+18, \"price\": 1.1, \"zeta\": 1}",
+										"thoughtSignature": "AY89a19zMMu47udB75XNu8ufXIAQO9jVg8gq0N+5gsfCaBPxoRnC0srBkKCJ9+7bqHxR/ouABD7ys/kPug7zruhNdV0H+T9+Ty/jtgNv6IfhVzuOl9SzV0Eee/VHlfnoBmFydJpzBssQqV/cy2tfvPHs9rfVrjJl9UM67TBNX8/UwaBPpyLYHCSeI9IkkLsV7jmqE6pjCGMC"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 81,
+						"candidatesTokenCount": 45,
+						"totalTokenCount": 126,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 81
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 45
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T13:43:48.011866Z",
+					"responseId": "FNAra9pcpZqi1A-euIPZBA"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: its text",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call read_record and write its result down exactly, character for character, with every digit and in its order."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"functionCall": {
+										"id": "call_1",
+										"name": "read_record",
+										"args": {}
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "read_record",
+										"response": {
+											"content": "{\"id\":1234567890123456789,\"zeta\":1,\"alpha\":2,\"price\":1.10}"
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "read_record",
+									"description": "Reads the record.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {}
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "{\"id\":1234567890123456789,\"zeta\":1,\"alpha\":2,\"price\":1.10}",
+										"thoughtSignature": "AY89a1/MojbJ3f0VO9Y73i6FtTum/i0xiHAlMwgV+GknXs1UUhZ7gU7F+O9Bp9mbD0wq3Sip700bW8B/DZTu1J85mTpA7oqHhwl8hlCpKHeiGpjIf5xb3/mTAXXE9vB8qdWNjPTSsYiKQnM0x29MPaeMvFyfaAOg7lHWnSn9Ebv/LweSZvAEZiUgrI0scLucrlbXy05alC++Tg=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 91,
+						"candidatesTokenCount": 38,
+						"totalTokenCount": 129,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 91
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 38
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T13:43:49.789097Z",
+					"responseId": "FdAra-mUMOPbsbwP2OO_yAY"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: 33 levels",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call read_record and write its result down exactly, character for character, with every digit and in its order."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"functionCall": {
+										"id": "call_1",
+										"name": "read_record",
+										"args": {}
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "read_record",
+										"response": {
+											"a": {
+												"a": {
+													"a": {
+														"a": {
+															"a": {
+																"a": {
+																	"a": {
+																		"a": {
+																			"a": {
+																				"a": {
+																					"a": {
+																						"a": {
+																							"a": {
+																								"a": {
+																									"a": {
+																										"a": {
+																											"a": {
+																												"a": {
+																													"a": {
+																														"a": {
+																															"a": {
+																																"a": {
+																																	"a": {
+																																		"a": {
+																																			"a": {
+																																				"a": {
+																																					"a": {
+																																						"a": {
+																																							"a": {
+																																								"a": {
+																																									"a": {
+																																										"a": {
+																																											"a": 1
+																																										}
+																																									}
+																																								}
+																																							}
+																																						}
+																																					}
+																																				}
+																																			}
+																																		}
+																																	}
+																																}
+																															}
+																														}
+																													}
+																												}
+																											}
+																										}
+																									}
+																								}
+																							}
+																						}
+																					}
+																				}
+																			}
+																		}
+																	}
+																}
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "read_record",
+									"description": "Reads the record.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {}
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: the text of 33 levels",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call read_record and write its result down exactly, character for character, with every digit and in its order."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"functionCall": {
+										"id": "call_1",
+										"name": "read_record",
+										"args": {}
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "read_record",
+										"response": {
+											"content": "{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "read_record",
+									"description": "Reads the record.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {}
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process in Decoding the Request**\n\nAh, I see the core of the user's request here. They've explicitly asked for the *exact* character-for-character output of the `read_record` tool. This isn't about interpretation or summarization of the *meaning* of the data, but rather the verbatim representation of the output itself.\n\nI've been presented with the output from `read_record`, which is a deeply nested JSON object. My immediate recognition is the pattern of repeated `\"a\"` keys, creating a substantial nesting structure, ultimately leading to a single value of `1` at the deepest level.\n\nMy task, therefore, is to simply reproduce this structure precisely as it was returned. No further analysis, no abstraction, just a faithful replication. The user, being an expert, will understand the significance of this exact output, and it's my role to deliver it without any alterations or embellishments. So, the entire nested JSON string is what I need to present.\n\n",
+										"thought": true
+									},
+									{
+										"text": "{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
+										"thoughtSignature": "AY89a19S5mEffcgtBT2rzKBUxHyI6Thy3na7Dx6s1FdAeLTScxVjPZqc7r9XaTLR+3cPkGyHqGgfUMfm6laEYm8MZ14BsP+nc5WyMvdsXI0D3W1qWdsT+j+QAD4bCsLApUrS3uY4R0aCN97EivBMAVt+iJwwf5DTSMe3ggVdDk5BeET1xfI3Ug6gzLak5c0jf9hY6VbP03ZE1mu0Nh2u3eEmplf9dUVMzxkJylMaWSjdxaho1RGLw3GdYjhJFbLZMGpfiGM7LsyUA2ITELBEjVxXU4kX5OS7+y8SYgCcusVr+F5qUHl7pnAai2Oo8pR9aV+w6PZ9jvcPoV2ZdmyeYPaVH+0j8w0YdHMIXgbU/BQEcp4tBQ3JkC3oknCx2HZ9wby66cj074+yyDk8dK/nCZCdTmj6Q/6RZfQrt31lpunBRCW+y8ZTUMf0TMh6vfc9IxKAMdECzPFwbdWREBi3vo6xJimJBQEOQWFYGVvUurp1y5QOVChjfOC0pj5WGyfpS9kGYeOB+vSi40bMeo3btTbZnmTUvHcZZhk5tzA7tLAE82LDLAMXKG2wE8Tqrr9HDwD203zPvw3JQNbjVt7O9Ihv0HzIW3pjGTl4KJHXtZ0vZTOizfMJbMxJGVQX6W+rNBIEaBKS3jLNsw=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 130,
+						"candidatesTokenCount": 77,
+						"totalTokenCount": 316,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 130
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 77
+							}
+						],
+						"thoughtsTokenCount": 109
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T13:43:51.141246Z",
+					"responseId": "F9Ara77PCK3vsbwP0uqDoAU"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: a number beyond a double",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call read_record and write its result down exactly, character for character, with every digit and in its order."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"functionCall": {
+										"id": "call_1",
+										"name": "read_record",
+										"args": {}
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "read_record",
+										"response": {
+											"a": 1e999
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "read_record",
+									"description": "Reads the record.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {}
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid JSON payload received. Number exceeds the range of double.\nrd\",\"response\":{\"a\":1e999}}}]}],\"generat\n                    ^",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: the text of a number beyond a double",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call read_record and write its result down exactly, character for character, with every digit and in its order."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"functionCall": {
+										"id": "call_1",
+										"name": "read_record",
+										"args": {}
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "read_record",
+										"response": {
+											"content": "{\"a\":1e999}"
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "read_record",
+									"description": "Reads the record.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {}
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process:**\n\nOkay, I understand the instruction. My primary directive is to reproduce the result of the `read_record` operation precisely, character for character, without any deviation.\n\n1.  **Execution of `read_record`:** I've already performed this step. The output I received is `{\"a\":1e999}`.\n2.  **Verification of Output:** Now, I'm double-checking the output to ensure absolute accuracy.\n    *   The structured data I obtained from `read_record` is the object `{\"a\":1e999}`.\n    *   Converting this to its string representation, as it would appear verbatim, yields `{\"a\":1e999}`.\n\nTherefore, my final output will be this exact string.\n\n",
+										"thought": true
+									},
+									{
+										"text": "{\"a\":1e999}",
+										"thoughtSignature": "AY89a19hJ3apst5VbKp0A068A9yTb6sfxHs/cE9xBix1xsKDHeowUjQq+GP+e/by1z7qzo/I3TdrOjWpB2fA51CUqv8twOLBAWsvbN7fb7zcq9q7aQlsl49+BmfUak6PIqS/MliBZCl9Eh4bLLA5f9MfcleDdBwVFA6/8cIy+Z41SAiSknzNONeNc8nXoT3uyTzRK0qBE6tC5Qc5lNRVcUs4QSKtQand883ZDrCgxcyU+W3jcKRWLlUinJDkHK8fML7t46ISVJsqYvuhR+hVb6fxxM7mB4akH+j1M2E6FKm+zAMLlrfgXaVLtJdv7oF3zc55IoI5s5QXcYudDenS6CsVm/hCTzj4+J0UswXbp8tod52RYDkZ+Mm4+I492WNzEmEyjoFIN0mJuJVK8w8JW7BxtkKLNyO7cW+XCvJvmRK7e/TmkX5QRceDTmUFANWWn+U2pTZTYRYFm7eOi7m7MhUyN2xnOzNcKbzeC41dcQI0CnfySJMR8MZeArPolHt6he6FcXDsTLzePm+3+RGDCwBdIq7j8anbYZwwgyVWBeJ8x0x3hfZ+rmpgMxEVAgnR5fSxoMl+nUSAIFo8T5dgd4FeqTrUMrwePCO8JYl8ReoEzJxnMCl5"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 62,
+						"candidatesTokenCount": 9,
+						"totalTokenCount": 172,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 62
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 9
+							}
+						],
+						"thoughtsTokenCount": 101
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T13:43:53.041244Z",
+					"responseId": "GdAra5zCAvXQsbwPsKq50Ag"
+				}
+			}
+		}
+	]
+}

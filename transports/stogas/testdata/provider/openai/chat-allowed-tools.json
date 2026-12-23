@@ -1,0 +1,1961 @@
+{
+	"shows": "On Chat Completions, a tool_choice of type allowed_tools has a model of OpenAI and Azure call only the functions and custom tools that it names: at mode required it calls one of them although the question needs another, and a choice without a mode is taken. Both refuse a tool that is not declared, one named twice, an empty list and the mode none.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "openai: one function, required",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "required",
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyCP8au4TNW0Ra8LQswxlgCFJ9hnM",
+					"object": "chat.completion",
+					"created": 1798016070,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": null,
+								"tool_calls": [
+									{
+										"id": "call_3RhIDYXR1rI4mjd85fFUuD9L",
+										"type": "function",
+										"function": {
+											"name": "get_time",
+											"arguments": "{\"city\":\"Paris\"}"
+										}
+									}
+								],
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 177,
+						"completion_tokens": 17,
+						"total_tokens": 194,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "azure: one function, required",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "required",
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": null,
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\":\"Paris\"}",
+											"name": "get_time"
+										},
+										"id": "call_Q1f7Fnaqe6vIwATrJoPuGzYn",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798016070,
+					"id": "chatcmpl-EyCP8yjCk4buvpD01tRhN92otN4bd",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-e1616744-prefill-r10-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 17,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 177,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 194
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: one function, auto",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "auto",
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyCPANUfMAZgJV7MnSP7j7zukA2Op",
+					"object": "chat.completion",
+					"created": 1798016072,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": null,
+								"tool_calls": [
+									{
+										"id": "call_tNB7jhlhMwKAm9QVsFHbuNUF",
+										"type": "function",
+										"function": {
+											"name": "get_time",
+											"arguments": "{\"city\":\"Paris\"}"
+										}
+									}
+								],
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 177,
+						"completion_tokens": 17,
+						"total_tokens": 194,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "azure: one function, auto",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "auto",
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": null,
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\":\"Paris\"}",
+											"name": "get_time"
+										},
+										"id": "call_ZyJHgPt6xyf3FkbdR9jEIVMS",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798016072,
+					"id": "chatcmpl-EyCPAgIjQVcavqMM78qsxrgFIRaGf",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-e1616744-prefill-r10-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 17,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 177,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 194
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: a custom tool, required",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "required",
+							"tools": [
+								{
+									"type": "custom",
+									"custom": {
+										"name": "note"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyCPBjEhGxElpeKmqJj4bXc6iAIvA",
+					"object": "chat.completion",
+					"created": 1798016073,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": null,
+								"tool_calls": [
+									{
+										"id": "call_7OFja19tGmmdTKLuhtMAhD9S",
+										"type": "custom",
+										"custom": {
+											"name": "note",
+											"input": "Checking the weather and local time in Paris using the available tools."
+										}
+									}
+								],
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 177,
+						"completion_tokens": 22,
+						"total_tokens": 199,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "azure: a custom tool, required",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "required",
+							"tools": [
+								{
+									"type": "custom",
+									"custom": {
+										"name": "note"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {},
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": null,
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"custom": {
+											"input": "I’ll check both the current weather and local time for Paris.\n",
+											"name": "note"
+										},
+										"id": "call_OSuTZ6y7V9j5pAVs5JwU85xo",
+										"type": "custom"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798016074,
+					"id": "chatcmpl-EyCPCG1AFAFw7vHSNBzTHkLqnBfkT",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-e1616744-prefill-r0-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 22,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 177,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 199
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: the same function twice",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "required",
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								},
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value for 'tool_choice': function 'get_time' in namespace 'functions' was specified multiple times.",
+						"type": "invalid_request_error",
+						"param": "tool_choice",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "azure: the same function twice",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "required",
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								},
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value for 'tool_choice': function 'get_time' in namespace 'functions' was specified multiple times.",
+						"type": "invalid_request_error",
+						"param": "tool_choice",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: a function that is not declared",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "auto",
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_news"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value for 'tool_choice.allowed_functions.name': no function named 'get_news' was specified.",
+						"type": "invalid_request_error",
+						"param": "tool_choice.allowed_functions.name",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "azure: a function that is not declared",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "auto",
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_news"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid value for 'tool_choice.allowed_functions.name': no function named 'get_news' was specified.",
+						"type": "invalid_request_error",
+						"param": "tool_choice.allowed_functions.name",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: no tools",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "auto",
+							"tools": []
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'tool_choice.allowed_tools.tools': empty array. Expected an array with minimum length 1, but got an empty array instead.",
+						"type": "invalid_request_error",
+						"param": "tool_choice.allowed_tools.tools",
+						"code": "empty_array"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure: no tools",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "auto",
+							"tools": []
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'tool_choice.allowed_tools.tools': empty array. Expected an array with minimum length 1, but got an empty array instead.",
+						"type": "invalid_request_error",
+						"param": "tool_choice.allowed_tools.tools",
+						"code": "empty_array"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: no mode",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyCPDojr7H5epyDFlQg4gWb4lZnUp",
+					"object": "chat.completion",
+					"created": 1798016075,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": null,
+								"tool_calls": [
+									{
+										"id": "call_mc8oG03d5vkiXB17DdMNImsr",
+										"type": "function",
+										"function": {
+											"name": "get_time",
+											"arguments": "{\"city\":\"Paris\"}"
+										}
+									}
+								],
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 177,
+						"completion_tokens": 17,
+						"total_tokens": 194,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "azure: no mode",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": null,
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\":\"Paris\"}",
+											"name": "get_time"
+										},
+										"id": "call_yr6k40KaFwnvDyLMu83W4c2g",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798016076,
+					"id": "chatcmpl-EyCPEj0J6KvopGVTVeo4FgnFLX6M0",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-e1616744-prefill-r4-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 17,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 177,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 194
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: the mode none",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "none",
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid Value: 'tool_choice.mode'. 'none' is not a valid mode for Allowed Tools.",
+						"type": "invalid_request_error",
+						"param": "tool_choice.mode",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure: the mode none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it there? Use the tools."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "custom",
+							"custom": {
+								"name": "note",
+								"description": "Writes a note."
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "allowed_tools",
+						"allowed_tools": {
+							"mode": "none",
+							"tools": [
+								{
+									"type": "function",
+									"function": {
+										"name": "get_time"
+									}
+								}
+							]
+						}
+					},
+					"parallel_tool_calls": false,
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid Value: 'tool_choice.mode'. 'none' is not a valid mode for Allowed Tools.",
+						"type": "invalid_request_error",
+						"param": "tool_choice.mode",
+						"code": "invalid_value"
+					}
+				}
+			}
+		}
+	]
+}

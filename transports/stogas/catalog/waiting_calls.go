@@ -135,11 +135,11 @@ func (r *ResolvedRequest) WaitingCalls() map[string]HostedTool {
 }
 
 // CallableToolTypes lists the types of the declared tools whose calls the reply can hold: those that
-// tool_choice leaves callable (EffectiveResponsesToolTypes) and, whatever it says, the web tools
+// tool_choice leaves callable (EffectiveToolTypes) and, whatever it says, the web tools
 // that the waiting calls run, which are the tool of each search or fetch and every tool that a run
 // of code can call.
 func (r *ResolvedRequest) CallableToolTypes() []string {
-	types := EffectiveResponsesToolTypes(r.RawBody(), r.ToolTypes())
+	types := EffectiveToolTypes(r.RawBody(), r.ToolTypes())
 	waiting := slices.Collect(maps.Values(r.WaitingCalls()))
 	if len(waiting) == 0 {
 		return types
@@ -157,14 +157,30 @@ func (r *ResolvedRequest) CallableToolTypes() []string {
 }
 
 // claudeLost reports whether Claude takes back neither the call nor the result with this ID: the
-// call runs no more, or the request does not declare its tool.
+// call runs no more, or Claude gets no declaration of its tool.
 func (r *ResolvedRequest) claudeLost(id string) bool {
 	if r.tools.waiting == nil {
 		return false
 	}
 	waiting := r.tools.waiting()
 	tool, runs := waiting.runs[id]
-	return waiting.lost[id] || runs && !slices.Contains(r.tools.listed, tool)
+	return waiting.lost[id] || runs && !r.claudeGets(tool)
+}
+
+// claudeGets reports whether Claude gets the declaration of a hosted tool that the request lists. A
+// list of allowed tools leaves Claude only the tools that it names, so it leaves out every MCP
+// server, which Claude's tool_choice cannot name.
+func (r *ResolvedRequest) claudeGets(tool HostedTool) bool {
+	choice, _ := rawObjectValue(r.RawBody()["tool_choice"])
+	if ReadAllowedTools(choice) == nil {
+		return slices.Contains(r.tools.listed, tool)
+	}
+	allowed := EffectiveToolTypes(r.RawBody(), r.ToolTypes())
+	return slices.ContainsFunc(r.RawTools(), func(declared map[string]json.RawMessage) bool {
+		hosted, _ := HostedToolOf(declared)
+		return (hosted == tool || tool == HostedToolCodeInterpreter && WebToolLetsCodeCall(declared)) &&
+			slices.Contains(allowed, string(CanonicalResponsesToolType(rawStringValue(declared["type"]))))
+	})
 }
 
 // claudeReadsResult reports whether Claude takes back the result that a hosted call holds: the pages

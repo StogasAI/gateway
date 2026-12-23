@@ -32,8 +32,8 @@ type geminiReply struct {
 	answer strings.Builder
 	blocks []geminiBlock
 	ran    *string
-	// sources is what Gemini grounded the answer in, and supports are the places that the last event
-	// grounds in them.
+	// sources is what Gemini grounded the answer in, and supports are the places that it grounds in
+	// them, each until the reply has named all of its sources.
 	sources  []*geminiprovider.GroundingChunk
 	supports []*geminiprovider.GroundingSupport
 	// quotes are the passages that the last event names, which the next one can lengthen, and quoted are
@@ -57,7 +57,7 @@ type geminiReply struct {
 // conversion, where core leaves an event as its text and a whole reply as the value that it decoded.
 func (r *geminiReply) read(fields *schemas.BifrostResponseExtraFields) error {
 	raw := fields.RawResponse
-	fields.RawResponse, fields.RawResponseFormat, r.supports, r.quoted, r.ran = nil, "", nil, nil, nil
+	fields.RawResponse, fields.RawResponseFormat, r.quoted, r.ran = nil, "", nil, nil
 	if raw == nil {
 		return nil
 	}
@@ -119,13 +119,11 @@ func (r *geminiReply) read(fields *schemas.BifrostResponseExtraFields) error {
 // geminiBlockedPrompt is the end of a reply to a prompt that Google blocked, which has no candidate to state one.
 const geminiBlockedPrompt geminiprovider.FinishReason = "PROMPT_BLOCKED"
 
-// end notes why an event ends the reply, or that the stream goes on, and what it has reported so far.
+// end notes why an event ends the reply, or that the stream goes on, and what it has reported so far. An event
+// can follow the one that ends the reply, and give another reason.
 func (r *geminiReply) end(event *geminiprovider.GenerateContentResponse) {
-	if r.finish != "" {
-		return
-	}
 	if len(event.Candidates) > 0 {
-		if event.Candidates[0] != nil {
+		if event.Candidates[0] != nil && event.Candidates[0].FinishReason != "" {
 			r.finish = event.Candidates[0].FinishReason
 		}
 		r.begun = r.begun || r.finish == ""
@@ -282,7 +280,7 @@ func (r *geminiReply) ground(grounding *geminiprovider.GroundingMetadata) {
 		r.sources = nil
 	}
 	r.sources = append(r.sources, grounding.GroundingChunks...)
-	r.supports = grounding.GroundingSupports
+	r.supports = append(r.supports, grounding.GroundingSupports...)
 }
 
 // geminiCitation is a place in the answer, in characters, and the address of a source for it.
@@ -315,9 +313,13 @@ func (r *geminiReply) annotations(state *State, choice *schemas.BifrostResponseC
 			StartIndex: start, EndIndex: end, Title: title, URL: &source,
 		}})
 	}
+	var waiting []*geminiprovider.GroundingSupport
 	for _, support := range r.supports {
 		if support == nil || support.Segment == nil {
 			continue
+		}
+		if slices.ContainsFunc(support.GroundingChunkIndices, func(index int32) bool { return int(index) >= len(r.sources) }) {
+			waiting = append(waiting, support)
 		}
 		start, end := r.place(int(support.Segment.StartIndex), int(support.Segment.EndIndex), geminiBytes, support.Segment.Text)
 		for _, index := range support.GroundingChunkIndices {
@@ -339,6 +341,7 @@ func (r *geminiReply) annotations(state *State, choice *schemas.BifrostResponseC
 			cite(start, end, source, title)
 		}
 	}
+	r.supports = waiting
 	for _, quote := range r.quoted {
 		// A reply that Google withheld names its passages without holding them.
 		if start, end := r.place(quote.StartIndex, quote.EndIndex, quote.unit, ""); start < end {

@@ -128,7 +128,7 @@ func validateChutesResponseFormat(raw json.RawMessage, supported bool) error {
 		if strings.TrimSpace(rawString(schema["name"])) == "" {
 			return invalidRequest("response_format.json_schema.name is required")
 		}
-		if _, ok := rawObject(schema["schema"]); !ok {
+		if definition, ok := rawObject(schema["schema"]); !ok || definition == nil {
 			return invalidRequest("response_format.json_schema.schema must be an object")
 		}
 		if strict, exists := schema["strict"]; exists {

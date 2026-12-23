@@ -112,7 +112,7 @@ func TestContinuedResponsesAnswerCallsThatTheProviderHolds(t *testing.T) {
 		{"a screenshot for a function call", `"previous_response_id":"resp_1","tools":[{"type":"function","name":"lookup"},{"type":"computer"}],"input":[` +
 			`{"type":"function_call","call_id":"call_1","name":"lookup","arguments":"{}"},{"type":"computer_call_output","call_id":"call_1",` +
 			`"output":{"type":"computer_screenshot","image_url":"https://example.com/screen.png"}}]`, "selects a different client tool type"},
-		{"a stateless tool result", `"tools":[{"type":"function","name":"lookup"}],"input":[` + output + `]`, "must match an earlier client tool call"},
+		{"a stateless tool result", `"tools":[{"type":"function","name":"lookup"}],"input":[` + output + `]`, "must match a client tool call in the input"},
 		{"a stateless approval", `"tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},` + approval + `]`, "must answer an mcp_approval_request in the same input"},
 		{"a result of another kind", `"previous_response_id":"resp_1","tools":[{"type":"function","name":"lookup"},{"type":"custom","name":"edit"}],"input":[` +
 			`{"type":"custom_tool_call","call_id":"call_1","name":"edit","input":"x"},` + output + `]`, "selects a different client tool type"},

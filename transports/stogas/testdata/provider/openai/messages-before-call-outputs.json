@@ -1,0 +1,3625 @@
+{
+	"shows": "On Responses, OpenAI, Azure and Meta's Muse Ember on Agent Platform take a message of the user, the developer or the assistant between a function call and its output, between two calls and between two outputs, and an output before its call. They refuse a call without an output.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "openai: a user message",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "user",
+							"content": "Answer in one word."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798016070,
+					"created_at": 1798016070,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_03f2dd841d93021f016b2b8c45ee5887d2980d290e7a8ca665",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_4c103c16c2d649fdaeb9d170a8648be5",
+							"id": "fc_03f2dd841d93021f016b2b8c461ae887d2bf04d2fc0a11547b",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 99,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 18,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 117
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: a user message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "user",
+							"content": "Answer in one word."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_086f7796c82898a2016b2b8c46801c87d1aa3f093a425202e2",
+					"object": "response",
+					"created_at": 1798016070,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798016071,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 189,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 15,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fc_086f7796c82898a2016b2b8c4769dc87d1bd2401be1f321369",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_posL1kVcFoRYip3QL04WlEfb",
+							"name": "get_weather"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 99,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 18,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 117
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a user message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "user",
+							"content": "Answer in one word."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798016072,
+					"error": null,
+					"id": "resp_f6271c997b36cd7d",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL1nhbLENjAU5xjT67yRXkcv2ysEpAFjCE8GlbvzDGToEmQqYgoUCgz9mcUl1BPDlUGPHXsQs6fU_QISMAoo20rWRz9iwasCmehjgHDpynb2N6sUlcO8hkGchM14zWgPQG6PP67eiBDayYj6DxoYChABHrigKnjIZ_NNLw6_OjwSENva0qoMIRpnnBSqo6Zu_dO_acXSJiBdUanwRKvROx4fCY22Mamb0K2EGQXLDShLOgzom4UhUqBG_n7VLBab7A3URNvnQTkHA33Ej3JecRaAZTVmFVJtFynLb7HMRKTOafQh7473MoRzPgcUyY6Ps9Knx6AchvzMtfhyFBa34OgBElJ0oRp_gfu6eXGRFfrNLLLDZWEOXreXxuyL-H5_jGWJJGKHjBsvdaJfK_L-Drkn90hLUreTbnzSOWOEjqOn46e4JGZjoLICeEu0qH470yRzzr7NknFJfIreAXd5Whf7pqG8uJcVGZQZs-uEF-N9_ZRp450SgyO2-K1nBh-CKB7wvx3wizbYXU1OAacKkXCXS8s6czt8osi0BwzTnOv_i0WqerQBG23oJRtmnEJz7ylTlW65fvYl5netK2HYNRel2lUwC_wtN0rwTufscrmjDAlFJ9BW2FdSv52f51fYLgLrDAaY14kz2otidEYUQ5aQj1ZzUsAekjUHWUOnZzFvjMHCr0r2o9nCV7uvdtUn0HskfqpnOuV92XQ758gS_IiUovyU4HakYxU6IQDl8nwHnpJNdTExxr4lQiivxUqAQbZmcGZ3ZtulifKjsTODaTy28H4wuaHFkvT3sIkOjWAOgStIemul1APNBNTF_5L1CMTbvt7alKrD6iLL6XyKTKsphdMoCrnq7JkW0bEjrPKInRDnCPv_DcEaJ3MsTOljldGIR1QoCEsDdIBu6Walwm9-bNC1ii7WnVATRmU0JUHx0M8jY5ZnmWHTrqfCzytdwFsrE0hJDm7yyqpz4Qs0LbIwjBuHpMBB_ia88rIvBhHgK2upj29D9A_fveHUjTUVhGo6x-mbjQ_k-p3_D5uWREkxjKNgHtfaOPlU1HMSKLbkuGDT3mdIQ8BBklnJkRfOeJc3n8KlaLKRulwRY7s_eaFc6L1nueQCMrxmHeymDyYAcr_YXJ36bL2WEVE2Ye5uwUFeGEgWwzbuijej5xpZmlJQ8BCywPyyB4V7lmcA31EaIr_vRIvvb_aK77Q9yCCwHTlXV4M1H_PqyeYrtzwrAYDP6PhH3dvMSuGNbuMqcHKbNpBtxIZUkRE84jwbixAsgDNx3hK6S0thQkiGXvtcZ7lMRh0hrJS9pbWrT6R6eleT3wJgGZLQTrt3zy_kO4Je1roe6O9jlJcxU0YovbPea7Z4njJWuuMjX0F7JrW2aXA5Dd--8iDULLrHrpBrRxmW58nvo8KsrHxLACtuU8YEKz1DAxogctU891GhUJl1CSyBzS25dsOb2XdvD9uJW6rs1KllRz93hQgsxKRTy29ub4n_78veRUNXaa9yc-NdIbHqMQhLr-d4KVes0aKOOt8fa1aU-eqWN8wIlTX0TslWd-I2HJj-HsUQUtmZ1SAfLRIpYj3pQv0vsmNBLvPbwquuSEepHoCM2LO9XxweuypMpS7cOVoapTvPXR_lO0Of7xa2XKh3Owfl0m5DF3NEUIRZ_CR1M2JOX7h_XgUK8-zWG_6gTLZF3YHSJ0BqOZLsmECc_iksYitaQW6oi-Hfd3mvzWQnEG1Q3LDYwTvxwagRqKljCCwdBQS0SRW5ReQa-ED2ujnOMBbfT7Kw_Xz1hdnzSFHH4A_gFW8txsDdUVy9IyykmJUPmRO79cq-RbbuFahncIklk1wy3vBIh7fHd_PUmHH3Ata0cnt0q_qHLf6jqz_S4pyht5YjzZQVRkTZUd6gKi6I-XS0PpCDmpZ1RCHxOc1IaOYn7zb4Hnva5d9RnBD4w6e7r27Vabjvn5nQ1COVEFrQAj4U4jHh_k4xaE0cA_pRu48TLuhv2Djumc9Bx1PHWebEPtSwsJi1meMY1nAzmbTOJbD1YH-09tsCJYDckgalr8on3R3m6E1iZ0wbZnU8oItDevpDQJwo8V4DVJwnwgF0FB8h5w3qo8N26XVAJR3nKU5wCpEu4rJIfM1a2ERUSOAUgGKS-qsuEmmorbcl-dXD9TnIH55Z-QRDcNvtwOW2SSsWpyok08Wuc_co1wY23CFx05ubc7GfMV8lYPsBCYpk40Ife0q6VPkzhRkpDF6blAVggLI4wGor8yeemnGE3LxTprZONp2bEyXn-5twddyRmLNMDfA3zEPfiGJo-kUpygck3gEbTl1gbJjUJ1GACTT05LqslOHVfQ7zWeUk-KcKRfQ8Z1RWIiaY_iijaNc8NeYkuZapVtcbfm6IKzAtF71AZDgNXuAGYk-a8_YcETLtP1CILa65V9_rBU4-tYy8GJHTmPCNpN01GHpV4Rmg-KJejhCA7v0ho4TrEP8WUKoHYDDNpt9ehMMEp-W9Tq63iULtCH8kZA8y7K39OfIiNJKbLeXV1xmqd3Sg4eMxioUmCcPaj1ubFiEqlk1uo11FzdkEIeGw6gvoiKq0WOFhRhknB_T_sxRkGNRuq0lQinH70naM6GpWWMMIZXABRLq7Fdcjxb_koDg1QoqVLT7gmBnjTJ4ZPLjkcIipRtoFCxfQY_FF2jEgAJTxUfWyFcWIe0V_ysrncFeOUqYYdietIzOMvTZpSeqy9FVtQJGZKQIx2QLkqbW19Ag4QhJNiOwXE8IGzrJNG-h6Z8VP-I2NWP79d_tpSgw41zQazwZBLznBg1NlgPcstt91YZRD01xi3ysQ9QKCSw7PDmuQ9Ov51zHdO8XQKpRlyvPJC_TIQNPQUW-uRrp5w3-86vDaez07Fmzyy8RWC3e6KHQhkwR5DSXhBT_2GdZX4zxLngZmAVWlf1nNvLWLtrtjCEEwXOou",
+							"id": "rs_f6271c997b36cd7d:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Got Paris — Sunny, 21°C. Now I'll look up Rome to complete your request.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_f6271c997b36cd7d_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						{
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_f6271c997b36cd7d_2",
+							"id": "fc_f6271c997b36cd7d_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 563,
+						"input_tokens_details": {
+							"cached_tokens": 116
+						},
+						"output_tokens": 419,
+						"output_tokens_details": {
+							"reasoning_tokens": 344
+						},
+						"total_tokens": 982
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: a developer message",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "developer",
+							"content": "Answer in one word."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798016074,
+					"created_at": 1798016073,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_030194a21a0aefbf016b2b8c49e4c487d2a2cc98085e81c5d8",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_abd1490cb33f42f7ae968449e69e03ff",
+							"id": "fc_030194a21a0aefbf016b2b8c4a10e087d2b986e385c12d56e5",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 99,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 18,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 117
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: a developer message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "developer",
+							"content": "Answer in one word."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_078de853c96b524e016b2b8c4a4bb887d180486a263219755a",
+					"object": "response",
+					"created_at": 1798016074,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798016075,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 137,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 15,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fc_078de853c96b524e016b2b8c4b3da487d1a1272ec0d7c8e09f",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_DxCjAnZFiVTq0vp9yGA24Vcl",
+							"name": "get_weather"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 99,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 18,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 117
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a developer message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "developer",
+							"content": "Answer in one word."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798016075,
+					"error": null,
+					"id": "resp_f3a5619fe7ffc7a1",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL1Yo1JAN2PM2WA7sfX_Nq-u27xBv1Ofs3ZjvLMlC7yAEmQqYgoUCgxnpY2QnVi0lemJs_0QuviqiAQSMAoof-Zt8NpwBwoUPkbOl8PMFxPckng4FGsvd6ur4wiVbxXP1m2qjkh6kRD8x7L8DBoYChBobSsEC-wWPTs8MKYKy1JVEPDz6soI5vel_GH1rieaCBGnGsr13so_fSjqmavBx5CjkJ2cboLlU63IAKsGcgGX36WDHqILQFRvd5BXgs3sJ6qKhTrwGIbQ4cIvpWBcTnlBVRABawDO3E7KINOYwfYuuAOza12C8Od4rLy7na-9oKN2CdzURXa3yexQ_t4M_7O-nH73yw8_xTCJ4MjDvHAya6uW8FBE7awQ4-vK20w15KR-hZ37yZWb1DubGgSLKYTUG4Ma62O9oVTh7RMVlbgmD2wmnm5YU8SaJFBogFQqabM2-Kz2bMNJGGT6a6seVD74z2uR8053VgxGGGuDzLP1k6N1bQ4DVwtaetgkcCqiR-H6dxspufgb7Z0Ribkeb80XjjQWGO6yReLlbd7xFkE7MnuXN04zRpqK4aa5xbFyQJuun0LdUJ58sBZElpzBNOYrcPfJNfBNxkMtoQL43oN7_0y2PyuZZsU90GdKdAn74QZoWujM0ITe-0WB0OeO0a8hQdDFc90aTO1JdekBivOHlvwPhka-JD9SHfWgyRy_zcDSI-fOtdsV4HX4NY_x6yDl4JrRGOFIx47pMELDQVar7wT3ejKczo0A0howry0EWpqk2m6gGchuIFc4GnYtChQvJYwRUew98JDg2DfZrJh-0mnTKilWBV0SzARmJFQek4XXDKiX95RkMu2nLg67qDmPzDaOT4LQIE-CIvd0vEUOvU6M36Nm7mUkqUmCsm27PT2d9CgorE58fUH7FU-9myh6FcZU_ULztjJobQjMCDkx5kIDZLVoBVleobg9boXvK-bMGYvOpx5wT9eHfBmfk4STAKKgJLKJ3deCKd9LIA1g1DXt-ztpNSN0l4XfmWhhETFO8wcf5_0bp3st5cSYvIx2r1lz5f3lbEEsH9rb9RCuoHNWM2bXJUEXjhC0dCx6-YZMMwQqR9yf2DtysxygO2AXJEZ6yt6N0t4DZ4FkJ7YCuf_eqG0ze9w_syFhUkGqTQakEB21td4woHgiofS1hzeDfIoE0CtzYHJ7TWTg9epgn1L3App_ZEOBzmKkW_HBbvQ_JqrRKwZtOEB38WQ56JYnudzm1_A4SKyOfa_VVnUXpH9jqGrlP8JHYT6B_rMXMO7aE5geltaPCsH63GcAtXH-oVrla2Ck29UM_Kxt3Nqx745NDYgnVXZmbEOE5VbU-Vl-6gk0yNHfz3JmChwnEtkzEco-69VIzAXLrlGYV8dkdP-FRaZqAogbSCFcnyvinRyUg2NXJjnFZ4bH8ytml3QdefkjxBKdsVocXhUzK4Tlod3DBD0Y9vuTiJqUZitAkw7q8i-VDloskUp9oCIidvZrHXEi3PI2YhRKqjnTMjuYYOrbu9c7QjLQ7Z24ar8dja6iIgNe6NLIuoYDZfKHaC0Bh8RTz_h8Rhab2NgMfErPZeUOX74LmSQQbNSsoBoXYmWgkA-0ecIVA-9VjE1WXzc9TI3y9mETEe4MsQm9dGwNhTsD6b-5nFa1WtZtqFFza9yuSQjRSV02XiafRGCqm1se_HGppEKhQ6p_ZiPud5UEXDKLgM0OLUWbMqqP6raLW69xqiOXZiItDBISMH9RPCPf4KKUm69b6jgO7sQVm6Dx4HaWwZozcdSl21nHmll7FC15t9-tgqwz1F39bdZB01kZ807OkTarNpktcbt2W6wkNBNrgreH3B8_FnH2pHKzWLov7K-TrGQNzS7U13RO4iBxX1fTDeQ6baIfxmtlwUE2Rncm6bQ_Heq-Tc_Ugm1vUTsnvKGBkXAFtzOQjSg1qytdC9sKlMZBenjlNMQ2MyBJ8DY4HMa0Xl4SdyvIiXDLYiyXKROcz6UNBY3997PDF1cOzYMvB737rVO4y_Meztr4tS8edzZ2NRqRpVeRk7JDsujhR69-jgrfi7q5MhERiIuyyLK6K-WFJwcDx2Twu8EmtkzWFlDgX8MtWft6nUOfKJanOJCqnY5QXSJOVEzffRNez8YI3wSwCAYD_1eckG8vaZNSlWLL2sKS1mSkTyTI136S_ZR9M4hMV3iWi8NXjpyQuCZ5OVM-7LROTdB8F_ina2HxjDkIfmqf7B6xCda-FzcY5QMnQ14uRq_eMP2b_94jD-dkQE6W5rxm8o2HdgKvQruTW9g_5eSZbqa-j3-8JRZokxJnXopwzxNNNW1XCgIZ83D9tc0RX-UoJJ9haUrY_oI6jDlCljVHstgKBJtPNAc7AldQ2MuWfbKrRz8nxAlh4u4ZE6BWA80ON_yPO1GV8Xbvx9pMNW2fOOk75eb0eAOsoJssEKvyeIyFyiuXRte_u4teag3GrGskYUnSjrdmBliZnllfS-LgsPetcYZYdaz5ZMrT6zQEOemfVK5r2ZQjFUmlq3M2AoXdBVzlcKl6p7jKuvZN-WO4ARISMKk4CwXsZjkV975YE63abcAWjijAeKIzZI2gSLfk-qEn87lye8ZY9akR2_LByN6bQZE86ybYXCVGowdJoUZlBL7FSVTPcPOphzi3RsHQ2NIdfD7IeRwf6j3rF0BwYxBhf76KffBtdMpNoEbpmnMScyZOmlpDKr7YVicg66eNZ1F4fu8vx9tNoYMBTESGVFaTgXIq_j4sKE2hfbhL4TTeJffbYL5O7dKLByMI_yOpzPIwsx27yiJmz6VYN-tw0ZyjcGpV70bx186BJHqIOUrry-AhLdPt_gyvb7xfEjQ5kthsYS8ebI5ZogkttH07sLKA4RD-Pl_3NiozTj1LhIOXc48eTamF9KmMqHu6nr5tP-JTzttdjMCZb-oaJ87rn2J8FAbG4Z7BOf2U-JQ5FJJ9_tug38LQzamyhGUzaN0NSYzapynBP7L48PAdkI19aD7TrlUSHsHDFaZcBm0kQQeKZAjeCju0wOJ4NwJgwNXtn31LSeqRV1Cy2i3NaMa1yI5Sxtx3LycBuJAmrzfueBEEavS0hNYK4Wfii0RuHdTA6uOkPLc7GjHJoClBuQUIoCIJMpW92Shb_oW5LmE_d52Y-i8ao6EtFCAfw9-O5pnnF8M-exIfadx_-dwd3zPiKDRRfAkqNghfXxgcnrECu1sDtQM2hYTFs8saDW_qHoaOuXP-XfTu7xyKo9oDxaAb-FUpjyoTlKJHrQDcXWSDDUDaL4IuoVCFeW-zgB69SSysnZaiyInnfp3epH24WRIGKSICdz0epWffV_YdEvZQ7HxONUIgRsNssXiRLWWcXCp_xBMT5mcD4PptTkaIA14svLq8fCDtXfRezV9bisH3fiIPwFJBw3FtQkG2YaAzENm_c_We6zKOppHspXgDD2TfHwoP3cqiH-xPMaYTtm5c4CIzmLuZI6aKJgaULOHeT7GFa_Og2CiXRQ1DViyHcO0ZOUQD3xTr7zqxvuSI0HYziDkS3dyrTDpj_2kUr0x2CrW3c7gjArGEL3vu9iul4OvikM9vsuiIAP_r5EV8AMRW0cqgEzsbXnj2DZVYuwL2158rIKDVpVASZVsvAwRDm5FI7ghER7SeEM5kaR2ZuzT_udLjHMYW2e83IVQZj5HfiJIaHvmnrMFzEArO5qKRKOnJw5txT02MJL19yJGw0Eed9MfFBJ6GMKkWSPgAZbrPTOcEEUf8jwl8-ofdiSZ0R9d3xEKqrC96DKm-7T5HpiKLkQhUlVBetyLqwLL2xR9S4FUCt_tXi9RGonoexk-1aFIAHMaQ5gKHoFHp8BtaqNVv9VSMbHVgE33Au248s-EIWqWYRHtxrOuxi1GYKUhXVq1RQ8lpQHln1kfcDSNVd-MQCHJS9EppnxyOTNPkYrsgEetvMQqklU4peMf9CACrsvs7UN52tzeb7Gvb6gAvLgumXqOcQks0Ea0zvEmEjwiBqIbNweK_P5icQ9BIZku-d0ITG5T5AMnGAN4BPKENBi3oL3w3R-qJ1HKbX4clOKPYEjps3Qn1Y57Pqy42bkGdcUjgMq6yBx61DmMvqY3hnsdBCVZuX3IanSr2lRxwKqJXP27n3AULvVx5tpwb0p1wvSpX_JzuJrHj5DxRM5TEuOqWs_0Rnxu8qykSORqZ9pT637WjNuePq5QnGlFZENVOmMaxdVf-H725sxIux_pq-pBjBeTEMNeSrgD1dJ7YWTCOdDsuNeWWmsWOlrugcqkBcEODylrvmXif6d_hWgC9xQ8REBOwTAfUFEMqwdy_X_CuqjiBwoeHSXP_EPVUm9s1AqMSVsUrds9Ln_CGf3VcpR_gh5Ks4BBacrDuic1LrAx7T5dSGq0NcD3msBj0gb6VOZhksObuScMgkGX4zq1LtzxYaCJVflwiTtN4BHR6jdTOiv6LqYvG6uXhwJU1fDp7wsmQhZGamfOLrS5hWCe197iRDa-PggvG0F_YduqxLXuc6AIopZW8wET4vM3L4jly3LlfYLypq-iPHLZZaheqDZqk_dfFers6AFNTqeAcfJ53sV0tupSNNRFO11yabVZ6PhSn_ipX61RLP_9OtSPtw6yaC3QHQ0dJiDvoPy0oGI0TUHBCfpkmeET06-CgA82b1fWBPBiRZgjhBTq952StkXc13L_vzPzRSwYcyqlKOohmYA-Z4v52DO1gm45HlYoWmZsIFbFY4m7SCwofGHkV5GkjeUx51uuqE1i6DtfBjG3Pna3_0D69iTlNEelgMnewAfhv34YVZwNC_Sg9uyzyxrROpmX719XDx2IEMpHyKB3De14MUaBBV2fQMIyjC6Gdr1znW_OE_d6dcyq7SPxymTZPyVf-sd9gK5D-8Q47oLJrfVaf-yNNCFHATcp3HfRZpl5jSwPolU9RJGI1G_DpGkMN00c3AYtBQAZirgHDJXgHNf3CGUhY4H1zVR9FMOqziNphrsr-ED1Y2m3EC4XgjI_kWuPDDAzBAfTDPeE9Cv_ZzORriLQFogcd3AmR8kPtHoT3kgpVXwvoQ0BYe4Y0CAcP2vDJkyxB_6MntGiiCoDYp_7Qww-wRxPOuYgfetKrbiM1ZKt3bTx1IhMowmhpyxpbvZAgtKlFs85jFrrOgJSUhdWeMK4bra_y78Lrt60js57KFAEBCAKZFOjR8nxK59PNEiMKraAGJGDiCyIElaBZQD_K8hUOLt4Whu7GCJ_xvk-hvXWzo2CoyD0yaPy4uNA9CIVvoU5S7Q56FxvA0HCeuhcoCdANpcgdUEWmhuekenp6uaz3jbnOULoMAL_sY4GH7ImrzKQgUK0JdfaEEaK34DGAvkWgYME2r2FtJgsQpCxBE3Jn_jOZjhUaFWRdmt6tEoS9dHOcLRsLDuKoTl2C-OqejZReEA6bMc7OMuHsFMc0plfZhoyrG-IhufbajR7dqrH6lF-AgvbXLqy5gyPOplO8C-vRT11oT833yzmo6ZY4dpUr91j-qQsSn6lobKTIe59TkBaH0bN0oF98-KTotcV6q9PbI9sXIAhLq40rmFhARSpH043J4Y5cQHi7r5Wr8AutXX0dKRlfuxAHqj3uCgTsvCmvYqV_4dY4tEmce0IuzmppCUTzFeFXAnLvCC3bMLDPMq-2U4fkmSTQwfvDvEK2HX9jWCJr96Y",
+							"id": "rs_f3a5619fe7ffc7a1:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "I'll look up Rome's weather next, then answer briefly per the higher-level instruction.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_f3a5619fe7ffc7a1_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						{
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_f3a5619fe7ffc7a1_2",
+							"id": "fc_f3a5619fe7ffc7a1_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 563,
+						"input_tokens_details": {
+							"cached_tokens": 116
+						},
+						"output_tokens": 611,
+						"output_tokens_details": {
+							"reasoning_tokens": 538
+						},
+						"total_tokens": 1174
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: an assistant message",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "assistant",
+							"content": "I look it up."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798016077,
+					"created_at": 1798016077,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0307f0e2111b5e1a016b2b8c4d3d9887d28a36599291976084",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_0ffd1f255f514e0dba0f5ab56bb9a550",
+							"id": "fc_0307f0e2111b5e1a016b2b8c4d6ba087d29b09f0678b96d8b3",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 102,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 18,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 120
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: an assistant message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "assistant",
+							"content": "I look it up."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_003cf7e98ee98626016b2b8c4dd8e487d1ba0f77d7dcd1ca6f",
+					"object": "response",
+					"created_at": 1798016077,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798016079,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 188,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 15,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fc_003cf7e98ee98626016b2b8c4f149487d185016bfc3ebe317a",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_QTyVdw21B2EBIker37QfsAzh",
+							"name": "get_weather"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 102,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 18,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 120
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: an assistant message",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "assistant",
+							"content": "I look it up."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798016079,
+					"error": null,
+					"id": "resp_ebdfb6ba7d8c7835",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL0FEzeYjBhOpiKDbbT3xtXtuBu4xsVybL96c6X3Uc52EmMqYQoTCgwK2iRh85OYn6XyWuQQxd2LSRIwCii7hgzaHeTnpFeJpSl8CExgfdXuwIuepFpeEcoC86j1NwoScAFU5VyzEJnnwP4GGhgKEPCwpPoUMriHVx989YX8flkQkfCj3gnp65M6vPQ7T3GUueXnzVPG_ToSn-jVfepEleJQPUJ8Ahi58UhQk4wbx16zN4hmcrnhGYEem6Dlo06FHa_iUKcMw0yqL4Q3V4SolDJOe1KcYznFg407lfeWM4avqy3V_BYMc_Oz_r5dxvogKzA9cf1CCaNuUtKAfTqscKQYG4oKvxx9dFwCSdOmZVPyrm-qyPlGYBlEZuoROhH138W05IeZx99-EdJ9QI0w5h_pUoOvgcB-waEISv0oezoq5wOjGupoGSWcQzs_iYw6iy4wAeWGN-qLZcZgKzt-knHAHGRCmi_Lba3M5X8UBuL4tyI6ai2HdqUIHocU-DX1lfvXqKdsXJ8K6h0o9pDLvNc3WN8xHEx0RJqGyMyBiA8mQtVkIGoxtvqvFZ74xudnrV6vE25JqX5ZssSJVXEgIz0x2sfO3Ms91qEh__sNDrOQxwXPo5tqKWp04UKTj4EfZb42rscYBJJTganea4g9VCtKUUeauGSALCtvVTFAq_wlsZridGabwOC_-dQ0CoshPO4aiSgReh6-oBO-MRHlnHJOBVqfi-RE-G444EkZLfZ-LmCCZ1n78YBujPjA1U9Jk3t5bwvEjODza1-xhPxhlq13ZuMs21XBVlPxsXIDzv-B_g8L-ImlEfxv8XrIUFXAK5DiTtO_DL66ObOSiDg8DBir_DPB834FBVECyuTvL4K8mPFHup8olotamBBN-iXPpi4yuIVIQ2ZKWQ8RTZZmrwcWHL7Sl9xwfFqzmO0yazgP2Frtnv2GNIxhJmOCRQNSIWgGE1Bu3SwBodvtHNJuEW12xq5u8iuJ3PgVIzLy5mK5V6Ss-WcsX7F42k-bzdzyItIffRcgE-9SSWe_hplwE1aJojQBR6A19MwAqCYgGIj3pnnQvd1gRcVsCDWRqrifAL1k_mOHUFgzQz6Lyb6VPOoLQRQetWODO1TbO8Jl3-EvU64yQWF8Vy2PXZ2xsY_qufkWVizGLpBS3FvxhwZQSQ4pJWYeP3GShtp7nH4PxzlQ-b9NpPJTnvC_-OUJ_HjXYjoNEvh3pnVNPR3_e87bb9_TyiDRUo3BRTxQRlzz3GfmU6mN1Fq9zpIIIxG9V9gNTMLsR9_beQoN7-PFpWiwb4XLA5WTV-0jGxhOzTK1uzCM8jjFGwfQQwaMGPCPpkBqtEJQPz6jpHcYKzupi2hPC2ltSQm_zh1bf1FP2sB0WGF1pKehKxww6l3idBk3b71ADjpiEReJO7Qkif8iJye8wS0UQldQvhmk9cVzB4DjFHKPL4Rzrw3kPuoHEOMap2WncUpLQPGCC6iuRwDIATKeXrGCMylYwVEcmXAp7v-oD0IpZox-ZeCJPH1moirxaJVoKVrPYFHDx91sN20dhltpkeoJ9up9edAMt59MelchmFssPA",
+							"id": "rs_ebdfb6ba7d8c7835:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Paris is sunny at 21°C — now I'll check Rome's weather as well.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_ebdfb6ba7d8c7835_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						{
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_ebdfb6ba7d8c7835_2",
+							"id": "fc_ebdfb6ba7d8c7835_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 565,
+						"input_tokens_details": {
+							"cached_tokens": 116
+						},
+						"output_tokens": 262,
+						"output_tokens_details": {
+							"reasoning_tokens": 189
+						},
+						"total_tokens": 827
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: an assistant message between two calls",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "assistant",
+							"content": "Now Rome."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_2",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Rome\"}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_2",
+							"output": "Rain, 14 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798016080,
+					"created_at": 1798016080,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_07058ddd143b5676016b2b8c5055b887d2897067fd4de751e3",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "- **Paris:** Sunny, **21°C**\n- **Rome:** Rain, **14°C**",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_07058ddd143b5676016b2b8c5093d087d2bd61be09a8a8441e",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 134,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 24,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 158
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: an assistant message between two calls",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "assistant",
+							"content": "Now Rome."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_2",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Rome\"}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_2",
+							"output": "Rain, 14 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0000eeb73b4c8570016b2b8c50ec2c87d1be968e90897cf5fe",
+					"object": "response",
+					"created_at": 1798016080,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798016082,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 227,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 49,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0000eeb73b4c8570016b2b8c51f71487d19ddb75d06af72585",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "- **Paris:** Sunny, 21°C  \n- **Rome:** Rain, 14°C"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 134,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 23,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 157
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: an assistant message between two calls",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "assistant",
+							"content": "Now Rome."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_2",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Rome\"}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_2",
+							"output": "Rain, 14 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798016082,
+					"error": null,
+					"id": "resp_387f1fc2de6c8429",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL0tOHweTNoZk9le_blVUCXpeLf1U5kRvb5Uw2bryDIqEmQqYgoUCgzsYQSkseeqLTI6Q2gQ4fayzAISMAooRkSF35JKNNN14lG375I2_I5aykXyyUJ0fB33eGI5JZrurWJe9DVWnhD-3YzUAxoYChDhZdkdWHaY_1Ix0yCSEapLELuvzOIO-IHfg87tkSiTlK4bay4xcs-p26PlemhP3sVMI_Apgrn5qo48fqzIpP26bX5eIjyeqNCChScADh9FzkFbXYGquQU5-ZTYhCGDN4zzSRZl3cZFd2PZ8PyoMiiiOyJS2cr6Yy1iwuIsRA5bgpY7p_QjGvlmHQIKv6dgsMG-4natnyrb1_BY0cfbKKkoC12UewMDxHk5dXmiM82gscBKIF7Erq2GxPYv41ixiHSJU09xb8Dvm2yb_TJXcC3Xc7NJCa3uTrZEi8UzccQvPrLFzYGVdz-FMWaa-u8Dq-AY73CyPDdo2OQPiTfkcbR6swsZGZ6xtzAyjqPlBHRXcvchwakZ0MwKwBRRZRxOcD8TcPEvQE6KikGBUo6na_wq7lf-CAEFI6canWEYugIVQ9YCbjY-BBD5VIu1AxR1C6i2DWVs6A80WfhzpYgZXWjXIza57_ax68S0iDRxa_isDupgodUOeNSGhHqfVXV1thF_fLU54e8XjRvauprzWdLGtGB3hEcv4KokZL40MIFlEqdqQui0TSUsxoTgDUI87zxhgKL2qejeDpt1uNz7_cXeGqrWUf4a1rZ9YQe4qSbd54qdB6w91qft-c6bO8CkE8Pn3MQxn7mK-H2-eBARUb_4AGkeoww3ld7_eVdT1t_qEaqQbwQhxpcNe9FLPDH-lo5twYx8gQCPahAKAARmn5nAajgKRD8a4CrY0YKQiz8cFgjwTGmUm_hLilSR75GfaXcWKMvtSRs_WM6w_sgsHyiqhoi4DdYbT9u4gpmIfORA0wBVtRDo9rxvmGIQokhe219-xC8EadtHyNHYhpL4iEOAi3pR7DwaIsuFZ2GOUndepgkxtB1tuAuiazDs1yK1dwn6Nq01FPWdvbp0nWwPGeQWiPeznFKhA4rCXd6L3ICTgAByHxCD5RA3Ug2oa7FIX-Ol5skKwtf8iJH_nI7a2epK0GKoH6jCP1bi-Xrv2Ip5Oc15zFN5hccZyP1o0EIOmAioZywzYGcend0f1Xk1QsCU8eIvVo22QVo2DcZml8ykdNTcl0OX1UD2kSO7DIEcg0qK95uEHyGh7aKZBydrzIBMl7CyYYEIhwpKFw7ibt-gTAnC3hNeM8ztN6yw0L6xuSRnOu4K08ko9MgxxqiSl8pUALhosJdISJng9eGK6o3bmasJRYYQC5I1CrugdVuZEAJYRNJi_8tqpO7v9Qu7RJ0V0y0H6e2SZ_zag3ej9vETzQuMUwRtU_OykQOysgGKyrbA3yiwm6nSWxeBRiDLyUnlRAZmavNpNFLVnXDbutdZzaS7Wm3_zyyRO84ULFL-SQPYKfgN4B3eTpS_p3MBnhe7vMCPcMszsp638DYL31zHS8kl6aiBDavAXOLUOrh8aqdq34i6mt8BiE4GvGdC5jCxpmITGEjJVfHAdlRN3Mmg6KKP3NMaMoS9ILAPnwmZjVlZ2EKE3DkRu54_ieyi942B3VUprU87GxulG_9_LsuBTduhqwdT5jk1oO1KitmkWa7h5vQlZGRJcC5VSyakmzFLpLetbx01kFRxcLf_KvLabIOLcfv7_GxSm1puQ8fhJ8DW2Gv9jKVvAmORB9vLizBju5ewjKCBO9Rb7mVOj3DlLmq6HVKiZy7CwxIrHiEG1tgW6DYUn3GYbJPWBRbAj8sZai3UoTvX_18C6TAukcIMrCs2U-Ne1B_YEtAUEWHVaa1-ihn-u6u-fp3sD_ryXLQilpU7TsB-PIzCFb5QXosCWQ4GWIJBzVTFRxQO90B2UwzJYE5erGyLBM1VfxBY7qigkMIuSB1eJWyKgKnDztmssVrsSu_lmIO4rmotS_8Yp4upyKMkq82o_Jx25FMFPlLaYPlsEsECBcleZwRD4lkevrHYf64Bh_yZEWEBXam1ZOhgRBcG7Locb24UF5ej-2SLdIMhDYiWWD72c2Tjn-pyAH7SThKk08E9R3QcwPyRqaiIOeWy7U9tF0W4AXZDrmYalg2QcPhIeZTGCGnj5hRuoyVPX2sRwmfnAnwGmfUieanmTUr_MzPhVLi0XW6wYjSvQ-pWUfkiLVJ1JEwWPvj11vH_vMdZqS9FNudNbk0F_BQ3Bw_INqaE_xcFGFHOElNTjm21OAFLSyAJUwDF74LBTOOJYaa1aSRg-N0aIiKROxj-PXEXjEUyM96G-zmhRs3CaTDqbnjvJuD5IuB-xjnFsPnWBJdySQbHxSXSaXpP0zr6DhaCbzEIM9C1ZwGJ9zDtoJYSzXOnemziFL2yp_DSuPlFynJMoG1p4lxMvR_yZqnyInlHf1uohGBGyrnpYyEj3RekvuPZcQGP6mFiGh24juSQrwwUF8K-C2LwcYlx--sV0LLRR0OQbPX_EWOFtI4qGB1PvG0FWOPrYvRJWyP9wTlVKxEBKSYx_p17pO7kUUgh39XTfWpsCUezq6AM2I08W06KlB410_EfHjky1NY7ynMIykmNbM3Yo5HxAFoX1a6yL6zOvN7OAMutdyzOOKMZe5kiWTJo_BzffTsyX1T2rXRU6RGr3afYkO3-gEWkskBcfXv8saeaciYkLvWkufBCSZOhT8_She03wan56hGpE1-ULsnUknAmT-iXWpZInkoSU3iiFoA8RTBJ4_8g4vyalVRgehsLl8UUZipbInC3Wha4G_QC6wG5l41TBGQLvyQGrNFi0nGCq2GHfg_xKBi2CiNngB2zicvTJGJaAJsfj4X2KL5MDtuwwa82pbuu9pNKX0zpoKkytK-KGL06qtjf-X8MY3eoehj8N8nP0JOsetAI",
+							"id": "rs_387f1fc2de6c8429:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "- **Paris:** Sunny, 21°C\n- **Rome:** Rain, 14°C",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_387f1fc2de6c8429_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 632,
+						"input_tokens_details": {
+							"cached_tokens": 628
+						},
+						"output_tokens": 258,
+						"output_tokens_details": {
+							"reasoning_tokens": 230
+						},
+						"total_tokens": 890
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: a user message between two outputs",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_2",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Rome\"}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						},
+						{
+							"role": "user",
+							"content": "Answer in one word."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_2",
+							"output": "Rain, 14 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798016083,
+					"created_at": 1798016083,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0d0fb4de80533e17016b2b8c53306487d2b977ac5924f347a9",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Paris: Sunny; Rome: Rain",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0d0fb4de80533e17016b2b8c5361cc87d2b7bc3a2561059e73",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 143,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 154
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: a user message between two outputs",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_2",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Rome\"}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						},
+						{
+							"role": "user",
+							"content": "Answer in one word."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_2",
+							"output": "Rain, 14 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_04a36752cb5cb299016b2b8c53ae8c87d181c8f722dc92aeab",
+					"object": "response",
+					"created_at": 1798016083,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798016084,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 232,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 5,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_04a36752cb5cb299016b2b8c5483ec87d1ad58180133a71950",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Mixed"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 143,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 148
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a user message between two outputs",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_2",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Rome\"}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						},
+						{
+							"role": "user",
+							"content": "Answer in one word."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_2",
+							"output": "Rain, 14 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798016084,
+					"error": null,
+					"id": "resp_9ae98bba2873412f",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL13Z_ea0KsP3xrDoO1mWdnnS9burz3B4Gpxto4vyvdvEmQqYgoUCgzobANDffgh3AZPr5EQgeDFpQkSMAooTl2Gue4UNMfDFgPs54QRWLq243vC4-7xzu8zWCB5-pOIEBynvtNA3xCa3KDNBBoYChDJi0jCPU_teOu9TtDZwW97EN7YqLsHyL21Xjbp5GnSQq3wvhPxGKE78WSDp_4UlYPWhQmOjZDWilgMiMCr8e5SxO5Gz1r1Y_EwKwvJSBvpO_RiqNarTYSuCfAjlFdJ9StYKh5LT_HTCpVHa6QaIoF2yjF1cJjAdc77217sg8xf2OOOFr7PMH8AsQzMHAfzdkwwW_V5-qk86KNsOfX3eZEr303muXbV7YuEhTyfyMkE7sBzzQOBrZSuRuapQAjGLwuuDA3SR3Tptzc7XNrGZrWFtYe-1xbbA0KkNgo2en2SRiOYUbTyoN6olW3OTZFS61MEzCdiRFpI3wEjjlXZ3jDrW3oVyvQs3z2rbWi_hIP-ySVeXE2FVQ-fwAXbo1JePaPS3Z-aL7JsOM6ZHZcYAPeQG6HeQ9OyGHacyiJHt6IOBug2AZalA9dTVOHgHP_2pfx1Q25MISN3hO1phWY7siqw7_cLsCpU8BiIGDO6OF5eb8oTB_TwG_cRdij-NRnW31Q4hvXn7LhWtgdkjsYv5qSpRrIYeAhy3P287qF7S1BZ_Cy0j9EfBE1goO4Ieoj0ov-zJbamKuHm-16UEtyVfcK_M2uH_OLZyhSVk3BPeovjMfrKVbX-MDxnxIykX9jBuZDVtyrPlxcGu0BG3jVZNJVIAOqTE_rAYZO6YQCp1y7icExwW1A5VsQUMpbIbjEfsMlBHWByJ4S6V1AgB0UkEGL_N7FY5Hok9zT-pfzFxUeFFFVsbtmYcRlM3aEaCdjt9kC5-ipiOhM0rzJVnyo34tM9IvscuTTT-QbvdzgMx_BNMnvcTZQCRsogKNUHBOI6UL3g1y0f2E01XiIAEEK4FxGy8sGFYIZwHa05iiUXv8WGREKyPMoAxxAtoyDXvy4ewmvZlhWkD-XXmZm4XFk-5ZJPUA4lJt_nnFuK3tqQEwn2a1yjutBmGgsI5BuzGAfiC2SxOVmsUTr0lrsjfsofMTUJj22Mo4-sWPENcp5i8T3CKwY29C77tTK5AGXQtg7Fq3LQJ47T2xeoNm7oLGdOFNaVFtD2eTl-2yZmCoefKfa6g40HDHvNsy8E7o8bQUqkk12o6oNY_0hE7U-USsn0XxrDXroqaUk4h_vdgZQil1q9gB-RDU1UeW_5Rw99sdv4-UEKa4ZJudq3dZ3nSnbVyNPXl_ivTZbj4AeLl44rTwCWk_LBaXC2oRzBkiNhkvEkyxd3bY2meCznp0bF2LfVrEbJAIAJJeZz3NHdAElMocprr6HzUULeYflEJvX21T8gbpxFN8XbVia_YbuJh8Sh5KGYcwZ73kubDZaNk3PbJBkgiFVW2Qs18J-pThVPTfJ5Tq0-CMMcrTN9x2nvTOuRfEGKXAMtIKbqOtY9hwRdTjnsKe10OOtnZvB1ZjyT3Ms2Xe8wMBoLQXf1ExPWrxS9gpVvjsDqtVZz5M9vFI1dxBE1TiViUp6zrELwq5my0eh1NoJHX0RUkWt7DqktOvstfcCTmEaCQMn6zrKijmLOEb8Zw3RJYzXunLpOaN24XrlKe2ijop847DMM5J3cP-W_ZwbMZf83gpCShCzudDiGGQ2A3Pb2CPYSlw2EkP-EdPl1Rsjc1bPuC5otcv4RRjIxZAgzyMqdMXeHugJV2vUD9rgMxmEtinHREtrJLVu0RhGz2sCw1UBN6HC70HtRj2e_IAKULmsubJhWGn79az8NuIZu2i06KwwqtjAU1zx6yfDnj0NBc8jB222z4CPQJusl2wDyl9Uww9FEm6NOGgAoig0f2V7MXly9YKcZeulET-BMdODm1OpUW8nf4DnsqoyTEMcKH6ieCZNfrZ3LDj6t9ey_hhUrSY8dTyYBA-0BA9QvsLMyZb5SCRLYNqcD3tQ-DJJzCHkgo654Ef_zYb2yeDq6YSCzZmQt6UqHTOLbu79iTnuVv_eXQz1MeeNEgtupe9MtKAEnv6pXukBRVH4EjI7zw7dtIMHHsTlCbL2cYWABgVbs58Sj5NBb9xCVRWEm5FkZkiWLvQY6aZVbiGGg5557vWxf5yhGRHbFhDkR0r_J5ty0n_hRP1EX8kXa_DfAo1JugpZ0Xj-sTK4IoTXDG6hGf7Ru7UMzroMi5I1owvhtUZ2444-ACSgTYSBEwVv-vd-6z-urzstj1WIr-ho_GOOWkh0SPhN4YOcmtCXoJXLQtptXky8L3Mry_ZeHBuwBMPgA9WMHzSPbXzyOVPKsCHX5VtcVvRvyFWmNAYEiJ9YYRP50Lp10NvOYqQUybcx7uCcn5l7RBA82Ao_VD6tV_Hr2_YcMSy1w47MkP-JjojW6BwyTJciDqipC4QcuZTg8eCPlWQvUipOJFfUVvfbB28_xZdlqmR4hP7BqYm2r0hP_gYjks2deZ0W4OiS5Gd4vBP5mRZBjcmRQrtSfUlBbJ464Z85ikEIcK1-3DFhP5BR_7wR79icCB7e6Qf-7x9RQMUSy9DJoNm6FsA2F8EIGAEM1QI49xu8XcYer87Qe14AijZT3hjSoKTGT7GzltP1xyHXfWIctbS_UO2IqgCGleFdMwHUfbQTrlI8DIUflucROwhOCzuegg00OEAtYPutAaYtewbkSsFRkzKnwumqhoZoJEPlBOXMs2XdtG_2BWYjVXH8HT4EJwuTTdn6nc_IYON4s87KMHGtgajyCKFImp0TxRemVeZgB4OjBi2pVyenKiZS-vSPSK68K3O-8N6HHsBIL7EPxi9nGzjcbp3MYcVdmZWfxISKZNqYTg5T13M1-jlu0sfBPNPiD5hBwXLWK3LVIpGIwXG7V2jH2KJk8IWLsummvP6IZkEKLlB2a8rndx1qGnl333WrgwPCqwM4jUWUtFDGN8ad_LPw6o1z0QO5-dPce85i8G69Tx1Dn3C2YZaHmHKPZsWdMGhpUUA2L7vwUiieP8EotykUbO9jN2eIIPgTC7decPaHybfejZgocmE7ZvXa8wPK7dgwIUdqsg5VE5ogEvEfh8U_dbb3Gs6bJEj46N_Vz3NK4skCxkWRE3Rqx1vLO4shhC13eo_qqIxRPYA8vVvmr01GRwAJPHE62nFmDRi0BdhSZwUp2LkMZ73u3YXycafENGIsuA0h3AMLei-PaC1IVm39TC76RVemWvY45eb3uaKabYmyC-_k00aH02xGvowvlb1okR90YhH3g3TwvW5X6DP0JcP5QefTu336sMmuZa9uIkMS1Jy1hhRbgGuJ-mCj7xAFyVxLZutGN0qfk0PpRl4rx6x-8nRzSYx5ZHZ-GWiJifIjYY5b_X9JAo8dIJw746CUek_LdNQVcoMeJA_9_nC70jCum2B1su61FNE5dORvnzcSNfVQCS-NT-N-8O6FkLelIxEmZd-mO12Pj9WyFriNewEuLkWRAKFxBliaKRXKBRlvpEEW2ZljnEUkp3lQ1XSiIqWl0wXPHMlAzXpDsIsAOozr7Ow5NtYSu_Y9jLMY8hdVpYg_wk9plRGEIdpgh5RTVrlI_o0RsG80SK-i-A1IdyESuo2rV4AbHGfDsPUQFhfTGZ_-nyiZ6g7WdkmVDfirPdLxfNcUleuDTHMz8AC_UJNsMfy6xGiArscqWhqRgokLINw7NeYwDbewzWQSED9CUzES3wEOC4VKZFfRlS2a8IPp0a2GOE71QEPBNUikJa8Cju4HHWAsNreDrRIbhW-TpBTgBUwY9XOaJ_agfrW8-pVTuovdiQGWcZ2GMUaiFv8PNodmNahNpMfRfELSxUKZKC3Ia8yIi1En0rouRxK0dspCZn-IZjuyYjEVJnCGRCvfXi8lkmAztjklX36sJ86ct9Zo8dTbPusnrjpDeLpzbMfoHt7TYeaXK6xQ-aknJida8HTXgGz9RS6-SPKHLJQa_WDppb-sMb5YQuiQKB0l2PdDmr7R8mOeDxdkiE3VXQ4R2kEMlSD6xozH-0lvpo6Dxfa99F6NQrBWO_qwtQCfKvJY1HCYTtA1_7-_62L8rBSU4luaH9GC-MkGNhaj8g_Zm4osHcCfVMEaj6IAp_qLyQMfXRA_YCeJpAUeM4lB4EyL4BDUO9D8dTeFbiPshF0fcHzS52TfcxAENk7ZGIIwvz9hr6kFxud8GSYmOhKSeUYtRbS8C6SR7T_xrgFdXrlzPiR18DsTfaT9gvFBhYzM8pknGh1j5JkoO6JzMSk7ily13qQfTctLrrlSjqEufSuF4ZXZWCpQL4TnSr7wRwTFODMRnEIC_H7-_X77segkwK7t_zcJvkmGpdmBRKgmdVPGRbpPhkzbjGnSkWtzKmUi4VWwonI0i6sn3lAB56sjPMrlHcWe9shGlYPOW8jWOU15Ktl79TMZ3ao8pltQf6N8OYRiD390nQq1vHC_rSQV08SEkf5yxPz9cyGaT-52daLTqPS7X8YzV8s-Dh4GBuqv1samDUERh4YscCpoN8KBQn1pGyjvOgN42khS7EMPd0OlFKfqQart7pRgfsEGkrYVf22qYYWxqibLO2KDgGSeWEbItna4smJOcVoutWkq7MELnqPLvM20xheiLNWfAbNYLmS_LKEFBho0OEmWLehd3WhAVOsowUi4QkTRP9lHwVDRGhLuEyT2YuueBQOsdDWOWmTEDv9DY_OwO1ccnVata4IhP8qHvxByJ-4DhGNKlwxD6JVM4V3IezlDeotyD-1j07wSWjO19QWB-r63AEVhkR91uptGIs3bB3IpKbS5yMsH-ZlgY_cD6LqOsdktngPC2d30R4SBy5rUWxxtsbN2wBvcQyZfiRNZQlC8CpArX__7ZKjpi_0WpqwOZL5CKUfIxzS-3m3VIyKs9Znbek9rv7tRRI54i8AwB7PxWl_SMi3WGoE3CIeD32seSQWWoFMFWTsyiarOqTJruWgcKJ9rVKAj4pavUu4eEpZE2CA9yvpSvz5wZ3cy-khRHeJqHwiPEAoK3lIF6KYdbYBwQu_jgKRMcddayNnO2iZ-qt7GfxEU_VTQjTbRvad2cRgpJBhQoDMmgWMMgfVUbxd3VuDOuuf7CQ85fUolBoypFfGiedvuKelqhsligKDImxv6FAPWvACTrElIANukgST-1ch-KJQfTilc8kpR5zJe3CHz7EtV1uCU1jiyAu1p-GaUmYe-kOD7UTAiB4sCRVpgochNBuHOHZypb_4motglxslJE9lvJ8IVYMDdY0DvTW5K6-AFXcx7ZqyQGNZML-s63-VFHsnFi8yK-tldSQmFvAS2eRbm5lFLItCoLKK1-H4ZNokTNTPYHvVf-weMWuHhFaW_skFklz0JZQMUj_mOr7B57pNOSEItOwmcxrBDiuzs1j3Iif55oJF7q5i88yHk3TZh_sreAy5uWW_BRB15UwiLgTrDrUMHrEr0jwAc7wlkZrNEF534xGyEgGWMZCxomZYnWIccQyDUnnaWYmqbHCsK8RSIplP8dwGa3M4v_mt8vOWPKd59NRqW47Wd6n18r29437NtlP5bJOMxAwhiKNV3DQepQc0Xtp5TAPtCL-MjR2YRRsAstaHfQvLPLZrJmORV1Sq4DsE5IYzR1Oe5oN_2yD6XmUFSEI912OPs",
+							"id": "rs_9ae98bba2873412f:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Sunny/Rain",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_9ae98bba2873412f_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 632,
+						"input_tokens_details": {
+							"cached_tokens": 500
+						},
+						"output_tokens": 762,
+						"output_tokens_details": {
+							"reasoning_tokens": 749
+						},
+						"total_tokens": 1394
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: an output before its call",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798016087,
+					"created_at": 1798016086,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_08ded3b731337fd3016b2b8c56971087d2944390853ba9ea38",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_a784a98a78554f2090bece6f3cca8bc3",
+							"id": "fc_08ded3b731337fd3016b2b8c56c3f887d2a5e3ce891d55c928",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 94,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 18,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 112
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: an output before its call",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0fd8c31ecb60b0ea016b2b8c5718f887d1b3c7291d9d2f9086",
+					"object": "response",
+					"created_at": 1798016087,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798016088,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 137,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 15,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fc_0fd8c31ecb60b0ea016b2b8c58157487d18014cf8ea165004f",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_ORQYkpvwDYWGpEKqCEFRYoFm",
+							"name": "get_weather"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 90,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 18,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 108
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: an output before its call",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "Sunny, 21 C"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798016088,
+					"error": null,
+					"id": "resp_bcec55e96d9e0703",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AigokAGoEUL1ZaPOPK-EnJRHHfgQ5bOvmRiPb4_IUjSot-k_EA9aWEmIqYAoUCgxmvA-l5VPB5a5sLLkQ2N_DyQUSLwooG3s_AHSTdXC7ZsJope0FZiyq0AmaagznsBYkFElccWDVYyQ91UGGxhD0r-B4GhcKENwp3IjsSPrgm3-ziuK6Li8QuPaOPyHcxdamRpeBdEh0gvdUlmeCMWz7LDx6YRvZVhmGpSK9f1h5uGhJYKYGpWmCMbOLZRWjE4rB-WmL2McceNXg-mRdmk_dIyVPWWjTfdjltoHCsMO5J2V0IjzxPsNN6L1oLX5ba8NDWBlC5Fo2Tz1gDERzTBvbLZscsR6rS7QKBi23X752s5_EHt6ZkimhwT_EqA8SWCGPvf6pZsJHY1aVpxVkp30mo3JBFR3nRzcs3QPgrqP4DDdAgWwYFIWpyM-OnFrmeYAI6UJI7P2Mg1jcq8r43Y3A5P71XipjUHk4BzYysClAb44MaS7H_5jQyDR00UtBX4OCKbgwwC9IJZWXWQf6bPhYj-l3DX9m36bhc9Od-a_qSNjkO1k0hk1UFLh3Ipbka5xRETaCUFzS48BOjRKTx0e5aF6I61tpmwWloelgwS4eeEtBiX7wqqKd1tn5w_m_k5lTQDk02BwqQb4pVbIVbz776QHk71Ndddh03cBOxbNwXnnJpySabnZr2-sJ_fO333WXgkz3juZvq_umOe8pZDgy5Pe8rXelCxuWybO8P5pjSdB3OVIrUvubQzVPtRo-qBpXAq3_ltApj4gPVM-XEfb0N9u-XKkIvw9NUPw1oDWqLsAYfdtUJMK4g98HUqvN8i9mdi0oi5fhGSUWRmDQG7Lnt0NGm6uJjukZdYk-ZnS8lH7c61v03FQsf50dwA8RF4S8GODoSb3suMHxlMamr4N5iwpzeyTb7JPZyXMKc98BU6RMJ5ox9IBug7E2xISO0RD9spq-Q5W-z0nvfFdfr6xEVaG4j2DmoiLP_pptE2J-sfyVWlZ2-45axegSDmeibd54D-XCXW3isEpCTgWsoFd9KjirBPuJkszWBMOWvlJzoBrEKX0reJWmG-wSGptFkyTtgaYbI6XVKPYWNlfhMeh0yq-eaQOj00SrwaSeE43Uop7gi1b6J9htHL7sb0oObzgP31kIvPcMsaPEG8iEb5Zvq9ZpVBHHFeOBUXqPzwpSdqG8lXmizuNVudWQOar0YadGyQN3MuiJxvw2PjyZ9TWltcG3fPUfyJiGe0K76bSp31Lj-nyHxFF5X5cXBma6dLejEMxHOROXwM_2pENJD3BpBCGzyhBD1dW2CXMCNjcOb_X9uyEBpfJmnvjU9QjEpURydNi7KJ7KfLcmpFWn2AVUiYeLbwvy71BpmnSz44iSl6w55mjaeWGkCHSrA8aZjMihN3ERE2NzTNeMobk5Mxb9T9dwKGGpwisAGUG5rHzNdVFbfV-l48VQo2SVtzM6YKbs0qhHSL4sSCUK8XTB9UUIb4juvBXJvKQb-VgZGlxmzGkZyeAlXNx2hcCBYGKvaXyKFqYRsA00occADDPtzBIZ7X2MJNQWyFvmAt6Ko7Y5_QyitdViC0sK",
+							"id": "rs_bcec55e96d9e0703:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "I'll look up the weather for both Paris and Rome now.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_bcec55e96d9e0703_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						{
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_bcec55e96d9e0703_2",
+							"id": "fc_bcec55e96d9e0703_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						},
+						{
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_bcec55e96d9e0703_3",
+							"id": "fc_bcec55e96d9e0703_3",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 556,
+						"input_tokens_details": {
+							"cached_tokens": 500
+						},
+						"output_tokens": 312,
+						"output_tokens_details": {
+							"reasoning_tokens": 199
+						},
+						"total_tokens": 868
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: a call without its output",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "validation_error",
+						"message": "No tool output found for function call call_1.",
+						"param": "input",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure: a call without its output",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "No tool output found for function call call_1.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a call without its output",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "get_weather",
+							"arguments": "{\"city\":\"Paris\"}"
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_request",
+						"message": "No tool output found for function call call_1.",
+						"param": "input",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		}
+	]
+}

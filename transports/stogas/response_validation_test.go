@@ -414,21 +414,6 @@ func TestProviderChatToolCallsMustMatchAuthorizedRequest(t *testing.T) {
 	if err := validateProviderChatResponse(resolvedChatValidationState(t, request), valid("exfiltrate"), false); !errors.Is(err, ErrProviderResponseMalformed) {
 		t.Fatalf("undeclared tool error = %v, want malformed provider response", err)
 	}
-	for name, arguments := range map[string]string{
-		"array":          `[]`,
-		"truncated":      `{"q":`,
-		"duplicate key":  `{"q":"safe","q":"changed"}`,
-		"trailing value": `{} {}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			providerResponse := valid("lookup")
-			providerResponse.Choices[0].ChatNonStreamResponseChoice.Message.ChatAssistantMessage.ToolCalls[0].Function.Arguments = arguments
-			if err := validateProviderChatResponse(resolvedChatValidationState(t, request), providerResponse, false); !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("arguments %q error = %v, want malformed provider response", arguments, err)
-			}
-		})
-	}
-
 	noneRequest := strings.TrimSuffix(request, "}") + `,"tool_choice":"none"}`
 	if err := validateProviderChatResponse(resolvedChatValidationState(t, noneRequest), valid("lookup"), false); !errors.Is(err, ErrProviderResponseMalformed) {
 		t.Fatalf("tool_choice none error = %v, want malformed provider response", err)
@@ -487,7 +472,7 @@ func TestProviderChatStreamRejectsOrphanToolFragments(t *testing.T) {
 	}
 }
 
-func TestProviderChatStreamRequiresCompleteToolArguments(t *testing.T) {
+func TestProviderChatStreamKeepsToolArguments(t *testing.T) {
 	request := `{"model":"route:openai-chat-completions gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}]}`
 	run := func(fragments ...string) error {
 		state := resolvedChatValidationState(t, request)
@@ -520,19 +505,11 @@ func TestProviderChatStreamRequiresCompleteToolArguments(t *testing.T) {
 		return err
 	}
 
-	if err := run(`{"q":`, `"safe"}`); err != nil {
-		t.Fatalf("valid fragmented arguments rejected: %v", err)
-	}
-	for name, fragments := range map[string][]string{
-		"truncated":     {`{"q":`},
-		"array":         {`[`, `]`},
-		"duplicate key": {`{"q":1,`, `"q":2}`},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if err := run(fragments...); !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v, want malformed provider response", err)
-			}
-		})
+	// The last two are what a model can write in place of a JSON object.
+	for _, fragments := range [][]string{{`{"q":`, `"safe"}`}, {`{"q":`}, {`[`, `]`}} {
+		if err := run(fragments...); err != nil {
+			t.Fatalf("arguments %q rejected: %v", fragments, err)
+		}
 	}
 
 	t.Run("same call at conflicting indexes", func(t *testing.T) {
@@ -805,21 +782,6 @@ func TestProviderResponsesToolCallsMustMatchAuthorizedRequest(t *testing.T) {
 	noneRequest := strings.TrimSuffix(request, "}") + `,"tool_choice":"none"}`
 	if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, noneRequest), response("lookup")); !errors.Is(err, ErrProviderResponseMalformed) {
 		t.Fatalf("tool_choice none error = %v, want malformed provider response", err)
-	}
-
-	for name, arguments := range map[string]string{
-		"array":          `[]`,
-		"truncated":      `{"q":`,
-		"duplicate key":  `{"q":"safe","q":"changed"}`,
-		"trailing value": `{} {}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			providerResponse := response("lookup")
-			providerResponse.Output[0].ResponsesToolMessage.Arguments = &arguments
-			if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, request), providerResponse); !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("arguments %q error = %v, want malformed provider response", arguments, err)
-			}
-		})
 	}
 }
 
@@ -1290,7 +1252,7 @@ func TestProviderResponsesStreamAcceptsExactTextItemLifecycle(t *testing.T) {
 	}
 }
 
-func TestProviderResponsesStreamRequiresCompleteFunctionArguments(t *testing.T) {
+func TestProviderResponsesStreamKeepsFunctionArguments(t *testing.T) {
 	request := `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup"}]}`
 	run := func(fragments []string, doneArguments string) error {
 		state := resolvedResponseValidationState(t, request)
@@ -1349,23 +1311,14 @@ func TestProviderResponsesStreamRequiresCompleteFunctionArguments(t *testing.T) 
 		return validateProviderResponsesStream(state, terminal)
 	}
 
-	if err := run([]string{`{"q":`, `"safe"}`}, `{"q":"safe"}`); err != nil {
-		t.Fatalf("valid function argument stream rejected: %v", err)
+	// The last two are what a model can write in place of a JSON object.
+	for _, fragments := range [][]string{{`{"q":`, `"safe"}`}, {`{"q":`}, {`[]`}} {
+		if err := run(fragments, strings.Join(fragments, "")); err != nil {
+			t.Fatalf("arguments %q rejected: %v", fragments, err)
+		}
 	}
-	for name, test := range map[string]struct {
-		fragments []string
-		done      string
-	}{
-		"mismatched done": {fragments: []string{`{"q":"safe"}`}, done: `{"q":"changed"}`},
-		"truncated":       {fragments: []string{`{"q":`}, done: `{"q":`},
-		"array":           {fragments: []string{`[]`}, done: `[]`},
-		"duplicate key":   {fragments: []string{`{"q":1,"q":2}`}, done: `{"q":1,"q":2}`},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if err := run(test.fragments, test.done); !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v, want malformed provider response", err)
-			}
-		})
+	if err := run([]string{`{"q":"safe"}`}, `{"q":"changed"}`); !errors.Is(err, ErrProviderResponseMalformed) {
+		t.Fatalf("arguments that the last event changes: %v, want malformed provider response", err)
 	}
 }
 

@@ -1,0 +1,2391 @@
+{
+	"shows": "On Responses, OpenAI and Azure hold a reply to a JSON schema that says nothing of strict, and answer 400 for one that strict mode does not take, such as an object that lets other members in. They take it with strict false or null, and on Chat Completions also without strict. Meta's Muse Ember takes it on Responses without strict too. All of them refuse a schema that is missing or null, and strict true for such an object.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "openai chat: no schema",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Missing required parameter: 'response_format.json_schema.schema'.",
+						"type": "invalid_request_error",
+						"param": "response_format.json_schema.schema",
+						"code": "missing_required_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai responses: no schema",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Missing required parameter: 'text.format.schema'.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "missing_required_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat: no schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Missing required parameter: 'response_format.json_schema.schema'.",
+						"type": "invalid_request_error",
+						"param": "response_format.json_schema.schema",
+						"code": "missing_required_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: no schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Missing required parameter: 'text.format.schema'.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "missing_required_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: no schema",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_request",
+						"message": "`text.format` missing required field `schema`",
+						"param": null,
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai chat: a null schema",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"schema": null
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid type for 'response_format.json_schema.schema': expected an object, but got null instead.",
+						"type": "invalid_request_error",
+						"param": "response_format.json_schema.schema",
+						"code": "invalid_type"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai responses: a null schema",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": null
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid type for 'text.format.schema': expected an object, but got null instead.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_type"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat: a null schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"schema": null
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid type for 'response_format.json_schema.schema': expected an object, but got null instead.",
+						"type": "invalid_request_error",
+						"param": "response_format.json_schema.schema",
+						"code": "invalid_type"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a null schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": null
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid type for 'text.format.schema': expected an object, but got null instead.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_type"
+					}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: a null schema",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": null
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_request",
+						"message": "`text.format` did not match any supported type",
+						"param": null,
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai chat: an open schema",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyG9HpVe06o9r1ASJ7QJzvXeh6sKY",
+					"object": "chat.completion",
+					"created": 1798030463,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"capital\":\"Paris\"}",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 41,
+						"completion_tokens": 11,
+						"total_tokens": 52,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: an open schema",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'capital': In context=(), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat: an open schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "{\"capital\":\"Paris\"}",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798030464,
+					"id": "chatcmpl-EyG9Iz8hmg7mMVryBvv6gyUCVJac1",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r2-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 11,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 41,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 52
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: an open schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'capital': In context=(), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: an open schema",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798030465,
+					"error": null,
+					"id": "resp_c5f6004beb46af2f",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AigokAGoEUL0G6ZBSypz4ptBa98WbXsmTLTkMFUYeVVssMkOcLo0aEmIqYAoUCgx_3Sfpn-CXzTK-csYQlcngvAwSMAooP9lUsoIMKu5RmHpdSXNtI3CRtcw31NbZhBetL81iqo0rOEbNQ6GiohCsspbzDxoWChBqR3eOEgb2sL_4cpGn5vIVEKXJCg5y4slBMMhYPppP6-dsiWBT4LS4W4XYBAlDcGnzjzPHXTC9b4b8MEu2vECn8hYsXlpB_g2ew12oRtJs2IGdf3sEnMHsmwqdOE3bOkR6Z7Eo5zqIVE71boR2UTE89UOV3EEI_xyGTMShxbEJ3oTmBHYx_hWBDg_LPZV8rvC2ztHoXq7CqkH7wD2-4xIqR0WEzjZ3edHb8k6mRDB01XDkTjjYHtJ5BbYjMQuWJeMaAJ_QqKy7EbkKfFCZykC19tdFdrlk7K8lP4YLOh_LaOn0rXc0cOcvgGfgUd05RHwkB2Iv2gDBGWofGPL_YGVdIZQ6NVyEfrMywNw0uQ4eWyw0RuzW12HzTxZBe3-bry12yrPntGF2G9pw9Trk4Of5CNK3_c2j_vYSjdh22I5b14WxzKjv8BMXYpLvjwohkBlk11d5RAaajz_mGH81Y9wdEzBca9lbdLj-WeXP0DQ8N7Ru6KAviuZvRJvU4v0_hUpRV4X9gQ9BGaiH9_vB52shmnr0aHKTXVpuNVU8cej-1mt6aoxMY5RSXnLKLUUnygV8ce2MPLBnWhwadCrpx9JiiiciBPWga0HDlKn8HNJQA5cSYqkty8Br7U-DyhZG7Jnl_lEtkyo2Zvji2_pNPRxxnHK2MnalKC_0C9Lmv_BYyHmEDjOHhcgPQdrhu4PbeAChOlTJfnGqUuzDrK55GaG4PxFBiQ5SbGGfjLzr6kC7MQ",
+							"id": "rs_c5f6004beb46af2f:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "{\"capital\": \"Paris\"}",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_c5f6004beb46af2f_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"text": {
+						"format": {
+							"name": "capital",
+							"schema": {
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								},
+								"type": "object"
+							},
+							"type": "json_schema"
+						}
+					},
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 18,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 94,
+						"output_tokens_details": {
+							"reasoning_tokens": 79
+						},
+						"total_tokens": 112
+					}
+				}
+			}
+		},
+		{
+			"name": "openai chat: an open schema, strict null",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": null
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyG9JQwg8CecMtrweYAv6tqq1lBsg",
+					"object": "chat.completion",
+					"created": 1798030465,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"capital\":\"Paris\"}",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 41,
+						"completion_tokens": 11,
+						"total_tokens": 52,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: an open schema, strict null",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": null
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798030466,
+					"created_at": 1798030466,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_02b770cc4c28c68b016b2bc482494c87d2bedcd0473a93b22b",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "{\"capital\":\"Paris\"}",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_02b770cc4c28c68b016b2bc48274c887d294d2e45ec2a0fc7e",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"description": null,
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": false,
+							"type": "json_schema"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 37,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 12,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 49
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: an open schema, strict null",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": null
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "{\"capital\":\"Paris\"}",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798030466,
+					"id": "chatcmpl-EyG9KPIVeGCo7O8NTgGqsORkg51Qm",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r8-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 11,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 41,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 52
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: an open schema, strict null",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": null
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0a90687423e81e38016b2bc483bb9c87d1b90545921e90d569",
+					"object": "response",
+					"created_at": 1798030467,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798030468,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 77,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 19,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0a90687423e81e38016b2bc484598c87d18391f192a71b9eed",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "{\"capital\":\"Paris\"}"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"description": null,
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": false
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 37,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 12,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 49
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: an open schema, strict null",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": null
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798030468,
+					"error": null,
+					"id": "resp_3263dedcb637acb5",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL2Npko2AQVnUFx-zAHwzSu1uN88irnnwuWlWnRFG_9LEmMqYQoUCgzmPfZ7ONaDhw8uRAQQ9a_wjQwSMAooPp1ybugYpyWA4BOzT_Dp02OQ0Pos6nMlIS6C2PXMojAkc6w41YfhUxCJ3LKaAhoXChAu-lejC7cd1cP9c3QtisP1ELCFxQG6QodnKe-Jen5iZ5ybNSsAK2hJ8iC1YsHU3XqmLhgd_8xLGtNqLO-GTfEu3RrQgIGVjNOp5HkH4bxRTbJwjN_qjjz2s8_LmY8hNwHO9gZvVc1fqbe3ZL6-fPFlGo8DtlhGd05dDoA66ImGuTwe23CQ5UIP0T_l-I9M4vMBN23Olm_iktlpiCAL5xubWMLFx-4L2PIJx-lLL8_HeoF4zB4s2Gr53sRxIzfhIdVxRodYXd1tzaTFp9uoGn3Ns445-Q1qrIHO1npigYrtrGGK1m4adorxbf54dRxhQ-sU5HDfQfK7SYD0qNM9JVKqiY_hsDLurn-yFmEAdH_TY8t10MzDSbNQzyIbEpbAiFNxDTy04ZutXeQ1dBB2AH7qhAPA5yyCV5iEVXyaKt-qSOlKynGZ3eu0pu2qvODDTdwCsBvmv8tCU0kxnzehkdwaDHG2blDKxn8jhtE-AttEIkz1-pgq7cmYAZacd4zV4YtpS_ayW-Jy6GEyFVW1C1nSmLRA6HGQJi95iLJ7WpX4HQzw0DxkGUF_Aoz1E4B_gnO6VZ06AmYJuOU667GIoor8ZSYcm0SEB20kqL0Z9Xp9XSGIujz1KMOak2q6d_FoOBbKwKooRH7EuZZnLOXfArUj2eNt_B8IMiRXsFKEzgwxFTH8gYuUmpCG-noDETekO_MYwrt6FNXkn3nAgZJei2RHkwNsx2MtkfgzkHkMZF8aH2Cy-FOZYcJyyxgSCwebstSQ7QCxvIoZq1_jrGevuDLFP6LX3a-FJ1gJ901QMGND2XIWGK6IKTT-cNtiMA-DgcE6H1qtJ4yOZK4kgtJ_5jVuiWt84ylS6gBg98o6DdloAv2MZsbLowImabkYC9GzETm0U5b-rOniOxniefc6J2MMsqLudelNVgdWwb4Edl3m0jPaoZZvrjVdfYvh3LmvW4CFvklRGcFHm47X-wk_VfALAUk-bvXOW1ztoE_Jqjv1Uj_uM-MqfWc53BrRlZndtfF3tBuZUU6UiSPCQIvyehnd6QzQvVTSL7KCJUx72A6Q4Op170cElocJMsV6SSGYFZMbKjJ9Y9bL3IU-UljotTVay5yGHXHBx2OS4dk2FkiV_6G_qAmzZxQ3g4foC4HtdM4YipXeLzm2rZDGdbAdoKNzbGKtKm96JWMKt_123ENs3_8GOw9jAtrpZih0OlVxkZ1Ct_2C9C4xh22DMt-Q5_FQaPBQtXTUSLQHUgeF8Okfc2YqjzftewtwgMM7DmQ2lZcQ3SVlAED2O88YfeDU-8OlEG10JeFQWFOZ6KYFRXUuDNBu9M0THAuhP_LfGgWWeB6U-Z-3mjiIR97UUwDb5efZRSs9fByz1SUpJu0FgVbP_t105GNV9tVjlQK9i4r6EY7jT15L5s7_FgPKxLrTuJCzNA",
+							"id": "rs_3263dedcb637acb5:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "{\"capital\":\"Paris\"}",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_3263dedcb637acb5_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"text": {
+						"format": {
+							"name": "capital",
+							"schema": {
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								},
+								"type": "object"
+							},
+							"strict": null,
+							"type": "json_schema"
+						}
+					},
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 18,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 150,
+						"output_tokens_details": {
+							"reasoning_tokens": 136
+						},
+						"total_tokens": 168
+					}
+				}
+			}
+		},
+		{
+			"name": "openai chat: an open schema, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EyG9N1ggeFC0bEfBpM3y3k4vaQ1Ri",
+					"object": "chat.completion",
+					"created": 1798030469,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"capital\":\"Paris\"}",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 41,
+						"completion_tokens": 11,
+						"total_tokens": 52,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: an open schema, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798030470,
+					"created_at": 1798030469,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0c9999ef0231cfbf016b2bc4859b9087d2a82077fd18732b28",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "{\"capital\":\"Paris\"}",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0c9999ef0231cfbf016b2bc485fe4487d29f1f6c921500a120",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"description": null,
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": false,
+							"type": "json_schema"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 37,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 12,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 49
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: an open schema, not strict",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "{\"capital\":\"Paris\"}",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798030470,
+					"id": "chatcmpl-EyG9OCec8D61GGF4vU5aBOYGbFUgd",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r8-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 11,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 41,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 52
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: an open schema, not strict",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0db624003234e33e016b2bc487925c87d1a3ed763d9b6c97db",
+					"object": "response",
+					"created_at": 1798030471,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798030472,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 77,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 19,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0db624003234e33e016b2bc48814c887d1969e3eeba72e95a2",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "{\"capital\":\"Paris\"}"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"description": null,
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": false
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 37,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 12,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 49
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: an open schema, not strict",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798030472,
+					"error": null,
+					"id": "resp_87c875ae0a428d99",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL2VnZDFxUlGyPVAiKYkQeWom3-r7HXiem2G4SD4oQrvEmQqYgoUCgySs7p4VSi-cKu971MQ3pOY9QQSMAooom830Eilp5MpL3O2TK07pH4BUWU0fK6ndNyhmuGqy500lQdSh0fGehCvu_X5ChoYChBHa6titELEyJf2i1KNz1KIEK6SxYgK3oJRG7aVHiInR2FRoGhQF-wsmjKvMWOOuh68aJbbCVj_3CX3GV7pAUtqs0fNLmkt226Ki1oyhxeSDLNPOe_Aub5-mthPxlUzFN-dw4p009a97enRC6sSiHBry3Y2e4xL56pozwFfa_8_TvdTTB3CmLXtgHPiHl7ncjOZbMA_eYESPYNTU-TpdcfSXYDqpnw_7P05jacku8BtgPFVOA1EmrxZHCUw2q1MxfXQngCB6xaap3BiBvQtiP1OyV5EdKrrEuFcEbvzrlqAcO8VTkfjidRp5L2fM_uP_ax2w_KbDo6OsJFJ129xoum6I-M1xNdAg-tgTV_4SblGXJI4jOQeEYMwhB6EgWq120_D4XMaCZidMYKg7B0NotiN61xpL9g-I6qx02NSxR-l8Ei06H7W0BM7-qo6_UrHsvlAtesXGkoa0trLZfVfOvtUvqCj_4nWCD6w1ZQLBRSbV8z95kPv5XW6bOji6KaBqRATjBF43IsJxrRN4B78KVrqKb0ws2mau9Wv-XZCo_GyWw_iYZOWUUNEikzLht9U4k_JvpESrVnKDwasUBttBd5Xa43QTptPni-Z5mJa3mkwljN7JyRNHBFZKJjonG9o5U-jGyNLNyvTXqWIeYD7JTGMkwuyXU6oUZ9lUdrf7ERHRuLXBYPQ6ggkuunRAr9STNZyFWLjUE-sK5W4yLflFy6G9-oaMzskUfLH7lJOXdheYYRETGppjXL2FrvTwnRKBJODBpqdvVzMEEIyyoAYPfMya1UWXdnGYLdLy3UOBA6w_5hIx0UzGCSD44u5SRCS4apultonXTjtZVsAN-UnbyfDmr-xESkcz9-34RlEek6DXsSD1tmeU9yNze_hUKGi1bNeZectpiZR0-too51aZfmQger0XQMw93zg-OIk92fICuVPDUANi7t6S5EhaW7MfpElnBesYlG_L0TN66eQfBqo5GdoGw_2MTtB4cPFkkQShBCDSW63pyL15GjKc_mbLh5TVIKLDsqFCX_lib4sysO_ehInzQnYXEgbWBNWSLlK8_Ts20Czcd4EHAWxAP-tvHUeKfalEAGEtN_RneagN9qv_fQ7Gz-ysl5jNJVqy-y43aeDuHrEzpdpoywInHSFsUWedWU6j6oAahM9SfwS-IZdvdL0JVklCD8pcTHsG4zL6NLdJQU1guJ5qH7E3BXVMzAo_2QtMczmLs1DmeszoBV-mmpwovov7JJW5vlvHQ_HxROJ8JovTkBNQx1qrJJ8gQjKRwnWOjq1Y92Y0kJQnrrOFxw7Yo_i4XVzakYrf5_k_SQ0qBwgpSXvBjbUKqdGKGumYq-5bOtpvCcVzEF7VmJW2hHR_-nQvoLBJNNfGzKQc0BDdOUT6l4wniiK9wCoi0F_YK-EaJD3m2bGlajF4G3AM6o",
+							"id": "rs_87c875ae0a428d99:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "{\"capital\": \"Paris\"}",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_87c875ae0a428d99_1",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"text": {
+						"format": {
+							"name": "capital",
+							"schema": {
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								},
+								"type": "object"
+							},
+							"strict": false,
+							"type": "json_schema"
+						}
+					},
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 18,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 172,
+						"output_tokens_details": {
+							"reasoning_tokens": 157
+						},
+						"total_tokens": 190
+					}
+				}
+			}
+		},
+		{
+			"name": "openai chat: an open schema, strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'capital': In context=(), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "response_format",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "openai responses: an open schema, strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'capital': In context=(), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat: an open schema, strict",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'capital': In context=(), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "response_format",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: an open schema, strict",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'capital': In context=(), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform: an open schema, strict",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Name the capital of France in a JSON object."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "capital",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_request",
+						"message": "'additionalProperties' is required to be supplied and to be false.",
+						"param": null,
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		}
+	]
+}

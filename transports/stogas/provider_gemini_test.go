@@ -847,9 +847,9 @@ func geminiCallsBackMessages(t *testing.T, message *schemas.ChatMessage) string 
 
 // TestGeminiSendsSignaturesBackAsGoogleTookThem sends recorded replies back as a client got them,
 // and each body must equal a request that Agent Platform answered: an answer with its signature on
-// its text part, and the calls of Gemini 3.8 Flash with its signature to other Gemini models, which
-// took them. Agent Platform refused a changed signature of either kind, so the gateway sends each
-// back unchanged.
+// its text part, and the calls of one Gemini model with its signature to another, of the same
+// generation or not, which took them. Agent Platform refused a changed signature of either kind, so
+// the gateway sends each back unchanged.
 func TestGeminiSendsSignaturesBackAsGoogleTookThem(t *testing.T) {
 	catalogtest.UseFallback(t)
 	signatures := providerCapture(t, "google-cloud/generate-content-thought-signatures")
@@ -870,12 +870,24 @@ func TestGeminiSendsSignaturesBackAsGoogleTookThem(t *testing.T) {
 	if sent := googleBody(t, geminiChatPath, client); !sameJSON(t, sent, took.Request.Body) {
 		t.Fatalf("sent %s, Agent Platform took %s", sent, took.Request.Body)
 	}
-	calls := geminiClientReply(t, geminiAsk+`}`, exchange(t, signatures, "gemini-3.8-flash: calls at mode AUTO")).Choices[0].Message
-	for _, model := range []string{"gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"} {
-		took := exchange(t, signatures, model+": the calls of gemini-3.8-flash back")
-		if sent := googleBody(t, geminiChatPath, geminiCallsBack(t, model, calls)); !sameJSON(t, sent, took.Request.Body) {
-			t.Fatalf("%s: sent %s, Agent Platform took %s", model, sent, took.Request.Body)
+	moved := 0
+	for _, exchanges := range []map[string]providerExchange{signatures, providerCapture(t, "google-cloud/generate-content-signatures-across-generations")} {
+		for name, took := range exchanges {
+			model, calls, _ := strings.Cut(name, ": the calls of ")
+			from, back := strings.CutSuffix(calls, " back")
+			if !back {
+				continue
+			}
+			reply := geminiClientReply(t, strings.Replace(geminiAsk, "gemini-3.8-flash", from, 1)+`}`, exchange(t, exchanges, from+": calls at mode AUTO"))
+			sent := googleBody(t, geminiChatPath, geminiCallsBack(t, model, reply.Choices[0].Message))
+			if took.Response.Status != http.StatusOK || !sameJSON(t, sent, took.Request.Body) {
+				t.Fatalf("%s: Agent Platform answered %d to %s, the gateway sends %s", name, took.Response.Status, took.Request.Body, sent)
+			}
+			moved++
 		}
+	}
+	if moved != 8 {
+		t.Fatalf("compared %d conversations that moved to another model", moved)
 	}
 }
 

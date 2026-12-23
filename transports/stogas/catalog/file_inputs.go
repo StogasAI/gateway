@@ -56,8 +56,8 @@ type Attachment struct {
 	// input_file.
 	Kind      string
 	Responses bool
-	// ToolResult says that the part is in a tool result, which only some deployments read images
-	// and documents from (Capabilities.ToolResultImages and ToolResultDocuments).
+	// ToolResult says that the part is in a tool result, which only some deployments read images,
+	// files and audio from (Capabilities.ToolResultImages and ToolResultDocuments).
 	ToolResult bool
 	// URL, Data and ID are the part's sources: a URL, data URLs included, an inline payload and
 	// a provider file ID. The checks read no more of a source than a data URL's header.
@@ -72,6 +72,12 @@ type Attachment struct {
 	// policy's input.mediaTypes, and mediaTypeErr why the two disagree.
 	mediaType    inputfiles.MediaType
 	mediaTypeErr error
+}
+
+// fileType is the media type of a file as inputfiles.FileMediaType names it.
+func (a Attachment) fileType() string {
+	declared, _, _ := inputfiles.ParseInline(a.Data, a.FileType)
+	return inputfiles.FileMediaType(declared, a.URL+a.ID, a.Filename)
 }
 
 // AttachmentError reports why the selected deployment cannot read an attachment, or nil when it
@@ -97,8 +103,11 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 				return attachmentRefusal(attachment.Path, " files in tool results are not supported by "+subject)
 			}
 		default:
-			// No interface carries audio in a tool result.
-			return attachmentRefusal(attachment.Path, " audio in tool results is not supported by "+subject)
+			// The interfaces that carry files there carry audio too: OpenAI's Responses (capture
+			// openai/tool-result-audio) and Gemini's (capture google-cloud/generate-content-file-types).
+			if !deployment.Capabilities.ToolResultDocuments {
+				return attachmentRefusal(attachment.Path, " audio in tool results is not supported by "+subject)
+			}
 		}
 	}
 	claude := UsesClaudeWire(provider, deployment.ModelID)
@@ -119,10 +128,13 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 	case "input_audio":
 		modality = "audio"
 	case "file", "input_file":
+		if class, _, _ := strings.Cut(attachment.fileType(), "/"); class == "video" && !slices.Contains(deployment.InputModalities, class) {
+			return attachmentRefusal(attachment.Path, " video input is not supported by "+subject)
+		}
 		if bridged && attachment.URL != "" && !claude && !gemini {
 			return attachmentRefusal(attachment.Path, " file URLs are not supported by "+subject)
 		}
-		if err := documentError(claude, gemini, deployment.DocumentFormats, attachment, subject); err != nil {
+		if err := documentError(deployment, claude, gemini, attachment, subject); err != nil {
 			return err
 		}
 	}
@@ -152,8 +164,8 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 	return nil
 }
 
-func documentError(claude, gemini bool, formats DocumentFormats, attachment Attachment, subject string) error {
-	path := attachment.Path
+func documentError(deployment Deployment, claude, gemini bool, attachment Attachment, subject string) error {
+	path, formats := attachment.Path, deployment.DocumentFormats
 	// Core sends a file URL on Chat Completions to Claude as a URL source and to Gemini in fileData,
 	// and fetches it itself for OpenAI's format. Google refuses a file URL without a media type,
 	// which core reads from file_type or the URL's extension (capture
@@ -161,13 +173,13 @@ func documentError(claude, gemini bool, formats DocumentFormats, attachment Atta
 	if attachment.URL != "" && !attachment.Responses && !claude && !gemini {
 		return attachmentRefusal(path, " file URLs on Chat Completions are not supported by "+subject+"; send the file in file_data or use Responses")
 	}
-	if attachment.FileType != "" && !claude && !(gemini && attachment.Data == "") {
+	if attachment.FileType != "" && !claude && !gemini {
 		return attachmentRefusal(path, " file_type is not supported by "+subject+"; name the media type in a base64 data URL")
 	}
 	if len(formats.MediaTypes) == 0 {
 		return attachmentRefusal(path, " documents are not supported by "+subject)
 	}
-	if attachment.Data == "" {
+	if attachment.Data == "" && !gemini {
 		return nil
 	}
 	extension := strings.ToLower(filepath.Ext(attachment.Filename))
@@ -180,7 +192,16 @@ func documentError(claude, gemini bool, formats DocumentFormats, attachment Atta
 			return nil
 		}
 	}
-	if mediaType != "" && mediaType != "application/octet-stream" {
+	if gemini {
+		mediaType = GeminiFileType(deployment, mediaType, attachment.URL+attachment.ID, attachment.Filename)
+		// Gemini reads an image, audio or a video in a file as in a part of its own, whatever format the
+		// type names. Google says what a file that it holds or fetches lacks.
+		class, _, _ := strings.Cut(mediaType, "/")
+		if class != "text" && slices.Contains(deployment.InputModalities, class) || attachment.Data == "" && inputfiles.Untyped(mediaType) {
+			return nil
+		}
+	}
+	if !inputfiles.Untyped(mediaType) {
 		if !slices.Contains(formats.MediaTypes, mediaType) {
 			return attachmentRefusal(path, " is "+mediaType+", which is not supported by "+subject)
 		}
@@ -205,7 +226,7 @@ func documentError(claude, gemini bool, formats DocumentFormats, attachment Atta
 // does not list, such as text/x-zig, but reads the same files as text/plain. Core reads a text
 // file for Claude from a data URL alone.
 func textDeclaration(claude bool, formats DocumentFormats, mediaType, extension string, dataURL bool) (string, bool) {
-	typed := mediaType != "" && mediaType != "application/octet-stream"
+	typed := !inputfiles.Untyped(mediaType)
 	listed := slices.Contains(formats.Extensions, extension)
 	if typed {
 		listed = slices.Contains(formats.MediaTypes, mediaType)
@@ -217,6 +238,18 @@ func textDeclaration(claude bool, formats DocumentFormats, mediaType, extension 
 		return "text/plain", true
 	}
 	return "", false
+}
+
+// GeminiFileType is the media type under which a deployment of Gemini gets a file, which decides how Google
+// reads it (captures google-ai-studio/count-tokens-file-types and google-cloud/generate-content-file-types):
+// the type that the file declares, or that of its URL or its filename, and text/plain for text of a type
+// that the deployment does not list, as textDeclaration has it for an inline file.
+func GeminiFileType(deployment Deployment, declared, url, filename string) string {
+	mediaType := inputfiles.FileMediaType(declared, url, filename)
+	if filetype.IsText(mediaType) && !slices.Contains(deployment.DocumentFormats.MediaTypes, mediaType) {
+		return "text/plain"
+	}
+	return mediaType
 }
 
 // textFileDeclaration reports whether the deployment reads an inline text file as a file, as
@@ -236,6 +269,17 @@ const AttachmentUnsupported = "attachment_unsupported"
 // attachmentRefusal refuses the attachment at path for reason, which follows the path.
 func attachmentRefusal(path, reason string) error {
 	return APIError{StatusCode: http.StatusBadRequest, Code: AttachmentUnsupported, Type: ErrorTypeInvalidRequest, Message: path + reason, Param: path}
+}
+
+// partRefusal answers a request with an attachment that the gateway cannot read as it was sent, and names
+// its part.
+func partRefusal(err error) error {
+	public := APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: err.Error()}
+	var part *inputfiles.PartError
+	if errors.As(err, &part) {
+		public.Param = part.Path
+	}
+	return errors.Join(err, public)
 }
 
 // ManagedFileIDRefusal refuses a provider file ID that a credential of Stogas would send. A file
@@ -672,7 +716,7 @@ func readAttachment(block map[string]json.RawMessage, path string, responses boo
 	if format != "" {
 		declared = inputfiles.AudioMediaType(format)
 	}
-	attachment.mediaType, attachment.mediaTypeErr = inputfiles.ResolveMediaType(attachment.Kind, declared, payload)
+	attachment.mediaType, attachment.mediaTypeErr = inputfiles.ResolveMediaType(attachment.Kind, declared, attachment.Filename, payload)
 	return attachment, true
 }
 

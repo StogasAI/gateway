@@ -739,7 +739,7 @@ func openAIHoldMeters(req openAIAdapterContext) []billing.MeterEstimate {
 // and how many of them give the model content that the hold covers. max_tool_calls caps every
 // hosted tool but a hosted shell, whose calls come on top.
 func openAIResponsesLoopCalls(req openAIAdapterContext) (calls int, reading int) {
-	callable := catalog.EffectiveResponsesToolTypes(req.RawBody, req.ToolTypes)
+	callable := catalog.EffectiveToolTypes(req.RawBody, req.ToolTypes)
 	searchKind := responsesSearchHoldKind(req)
 	searches := responsesHostedToolChoiceAllowsCalls(req.RawBody) && searchKind != ""
 	reads := searches && searchContentHoldTokensForKind(req, searchKind) > 0 ||
@@ -873,7 +873,7 @@ func openAIResponsesCallOutputHoldMeters(req openAIAdapterContext) []billing.Met
 	if req.Route != openAIAdapterRouteResponses {
 		return nil
 	}
-	callable := catalog.EffectiveResponsesToolTypes(req.RawBody, req.ToolTypes)
+	callable := catalog.EffectiveToolTypes(req.RawBody, req.ToolTypes)
 	reads := imageCallsSentBack(req.RawBody["input"])
 	if hostedShellCallable(req, callable) {
 		reads += defaultResponsesHostedToolCalls
@@ -1047,7 +1047,7 @@ func responsesSearchKind(ctx openAIAdapterContext) string {
 	if ctx.Route != openAIAdapterRouteResponses {
 		return ""
 	}
-	toolTypes := catalog.EffectiveResponsesToolTypes(ctx.RawBody, ctx.ToolTypes)
+	toolTypes := catalog.EffectiveToolTypes(ctx.RawBody, ctx.ToolTypes)
 	usesWebSearch := usesToolType(toolTypes, "web_search")
 	usesPreview := usesToolType(toolTypes, "web_search_preview")
 	switch {
@@ -1068,7 +1068,7 @@ func responsesSearchHoldKind(ctx openAIAdapterContext) string {
 	if ctx.Route != openAIAdapterRouteResponses {
 		return ""
 	}
-	toolTypes := catalog.EffectiveResponsesToolTypes(ctx.RawBody, ctx.ToolTypes)
+	toolTypes := catalog.EffectiveToolTypes(ctx.RawBody, ctx.ToolTypes)
 	selected := ""
 	var highest *money.USD
 	for _, kind := range []string{"web_search", "web_search_preview", "file_search"} {

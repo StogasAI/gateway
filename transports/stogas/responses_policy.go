@@ -795,9 +795,10 @@ func validateResponsesFunctionTool(tool map[string]json.RawMessage, path string,
 	if err != nil {
 		return "", err
 	}
-	if parameters, ok := tool["parameters"]; ok {
+	// Null parameters are none, as OpenAI reads them (capture openai/bare-functions).
+	if parameters := tool["parameters"]; rawJSONValueSet(parameters) {
 		var schema map[string]json.RawMessage
-		if err := sonic.Unmarshal(parameters, &schema); err != nil || schema == nil {
+		if err := sonic.Unmarshal(parameters, &schema); err != nil {
 			return "", invalidRequest(path + ".parameters must be an object")
 		}
 	}
@@ -1381,73 +1382,110 @@ func validateResponsesToolChoice(state *State, raw json.RawMessage, tools []sche
 	if !ok {
 		return invalidRequest("tool_choice must be auto, none, required, or a supported tool selector")
 	}
-	rawType := rawString(choice["type"])
-	if rawType == "allowed_tools" {
-		if err := rejectUnsupportedResponsesToolKeys(choice, "tool_choice", "type", "mode", "tools"); err != nil {
-			return err
-		}
-		mode, err := requiredInputString(choice, "mode", "tool_choice", false)
-		if err != nil {
-			return err
-		}
-		if mode != "auto" && mode != "required" {
-			return invalidRequest("tool_choice.mode must be auto or required")
-		}
-		rawAllowed, ok := choice["tools"]
-		if !ok {
-			return invalidRequest("tool_choice.allowed_tools requires tools")
-		}
-		return validateResponsesAllowedToolChoice(state, rawAllowed, tools)
+	selectable := selectableResponsesTools(state, tools)
+	if rawString(choice["type"]) != "allowed_tools" {
+		return selectable.validate(state, choice, "tool_choice")
 	}
-	selectedType, err := validateResponsesToolSelectorType(state, rawType)
+	if err := rejectUnsupportedResponsesToolKeys(choice, "tool_choice", "type", "mode", "tools"); err != nil {
+		return err
+	}
+	mode, err := requiredInputString(choice, "mode", "tool_choice", false)
 	if err != nil {
 		return err
 	}
-	switch selectedType {
-	case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom:
-		if err := rejectUnsupportedResponsesToolKeys(choice, "tool_choice", "type", "name"); err != nil {
+	if mode != "auto" && mode != "required" {
+		return invalidRequest("tool_choice.mode must be auto or required")
+	}
+	var allowed []map[string]json.RawMessage
+	if err := sonic.Unmarshal(choice["tools"], &allowed); err != nil || len(allowed) == 0 {
+		return invalidRequest("tool_choice.tools must list at least one tool")
+	}
+	for index, selector := range allowed {
+		if err := selectable.validate(state, selector, fmt.Sprintf("tool_choice.tools[%d]", index)); err != nil {
 			return err
 		}
-		name := strings.TrimSpace(rawString(choice["name"]))
-		if !validName(name) {
-			return invalidRequest("tool_choice must name a " + string(selectedType) + " tool")
+	}
+	return nil
+}
+
+// selectableTools are the declared tools of a Responses request as tool_choice can select them:
+// functions and custom tools by name, MCP servers by label, and every other tool by its type, a web
+// tool by the type that the request declares it with.
+type selectableTools struct {
+	named    map[string]schemas.ResponsesToolType
+	servers  map[string]bool
+	types    map[schemas.ResponsesToolType]bool
+	declared map[string]bool
+}
+
+func selectableResponsesTools(state *State, tools []schemas.ResponsesTool) selectableTools {
+	selectable := selectableTools{named: responsesNamedTools(tools), servers: map[string]bool{},
+		types: map[schemas.ResponsesToolType]bool{}, declared: map[string]bool{}}
+	for _, tool := range tools {
+		selectable.types[tool.Type] = true
+		if tool.Type == schemas.ResponsesToolTypeMCP && tool.ResponsesToolMCP != nil {
+			selectable.servers[tool.ResponsesToolMCP.ServerLabel] = true
 		}
-		if responsesNamedTools(tools)[name] != selectedType {
-			return invalidRequest("tool_choice selects an unknown " + string(selectedType) + " tool")
+	}
+	if state != nil {
+		for _, tool := range state.Resolution.RawTools() {
+			selectable.declared[strings.TrimSpace(rawString(tool["type"]))] = true
+		}
+	}
+	return selectable
+}
+
+// validate checks a selector: the tool_choice, or an entry of the tools that it allows.
+func (t selectableTools) validate(state *State, selector map[string]json.RawMessage, path string) error {
+	rawType := rawString(selector["type"])
+	toolType, err := validateResponsesToolSelectorType(state, selector)
+	if err != nil {
+		return err
+	}
+	switch toolType {
+	case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom:
+		if err := rejectUnsupportedResponsesToolKeys(selector, path, "type", "name"); err != nil {
+			return err
+		}
+		name := strings.TrimSpace(rawString(selector["name"]))
+		if !validName(name) {
+			return invalidRequest(path + " must name a " + string(toolType) + " tool")
+		}
+		if t.named[name] != toolType {
+			return invalidRequest(path + " selects an unknown " + string(toolType) + " tool")
 		}
 		return nil
 	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch:
-		if err := rejectUnsupportedResponsesToolKeys(choice, "tool_choice", "type"); err != nil {
+		if err := rejectUnsupportedResponsesToolKeys(selector, path, "type"); err != nil {
 			return err
 		}
-		if !responsesToolTypeExists(tools, selectedType) || !responsesRawHostedToolExists(state, rawType) {
-			return invalidRequest("tool_choice selects an undeclared hosted tool version")
+		if !t.types[toolType] || !t.declared[strings.TrimSpace(rawType)] {
+			return invalidRequest(path + " selects an undeclared hosted tool version")
 		}
 		return nil
 	case schemas.ResponsesToolTypeMCP:
-		return validateResponsesMCPToolSelector(choice, "tool_choice", tools)
+		return t.validateMCP(selector, path)
 	case schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer,
-		schemas.ResponsesToolTypeFileSearch, schemas.ResponsesToolTypeCodeInterpreter, schemas.ResponsesToolTypeImageGeneration:
-		if err := rejectUnsupportedResponsesToolKeys(choice, "tool_choice", "type"); err != nil {
+		schemas.ResponsesToolTypeFileSearch, schemas.ResponsesToolTypeCodeInterpreter, schemas.ResponsesToolTypeImageGeneration,
+		catalog.ResponsesToolTypeEnterpriseWebSearch, catalog.ResponsesToolTypeGoogleMaps, catalog.ResponsesToolTypeVertexAISearch:
+		if err := rejectUnsupportedResponsesToolKeys(selector, path, "type"); err != nil {
 			return err
 		}
-		if !responsesToolTypeExists(tools, selectedType) {
-			return invalidRequest("tool_choice selects an undeclared " + string(selectedType) + " tool")
+		if !t.types[toolType] {
+			return invalidRequest(path + " selects an undeclared " + string(toolType) + " tool")
 		}
 		return nil
 	default:
-		return invalidRequest("tool_choice must select a supported tool")
+		return invalidRequest(path + " must select a supported tool")
 	}
 }
 
-// validateResponsesMCPToolSelector checks a tool_choice entry that selects a declared MCP
-// server, and optionally one of its tools by name.
-func validateResponsesMCPToolSelector(selector map[string]json.RawMessage, path string, tools []schemas.ResponsesTool) error {
+// validateMCP checks a selector of a declared MCP server, and optionally of one of its tools by name.
+func (t selectableTools) validateMCP(selector map[string]json.RawMessage, path string) error {
 	if err := rejectUnsupportedResponsesToolKeys(selector, path, "type", "server_label", "name"); err != nil {
 		return err
 	}
-	label, _ := rawStringValue(selector["server_label"])
-	if !responsesMCPServerDeclared(tools, label) {
+	if label, _ := rawStringValue(selector["server_label"]); label == "" || !t.servers[label] {
 		return invalidRequest(path + " selects an undeclared MCP server")
 	}
 	if raw := selector["name"]; rawJSONValueSet(raw) {
@@ -1458,104 +1496,17 @@ func validateResponsesMCPToolSelector(selector map[string]json.RawMessage, path 
 	return nil
 }
 
-func responsesMCPServerDeclared(tools []schemas.ResponsesTool, label string) bool {
-	for _, tool := range tools {
-		if tool.Type == schemas.ResponsesToolTypeMCP && tool.ResponsesToolMCP != nil && tool.ResponsesToolMCP.ServerLabel == label && label != "" {
-			return true
-		}
-	}
-	return false
-}
-
-func validateResponsesAllowedToolChoice(state *State, raw json.RawMessage, tools []schemas.ResponsesTool) error {
-	var allowedTools []map[string]json.RawMessage
-	if err := sonic.Unmarshal(raw, &allowedTools); err != nil || len(allowedTools) == 0 {
-		return invalidRequest("tool_choice.allowed_tools requires at least one tool")
-	}
-	named := responsesNamedTools(tools)
-	seen := make(map[string]bool, len(allowedTools))
-	for index, allowed := range allowedTools {
-		path := fmt.Sprintf("tool_choice.tools[%d]", index)
-		toolType, err := validateResponsesToolSelectorType(state, rawString(allowed["type"]))
-		if err != nil {
-			return err
-		}
-		switch toolType {
-		case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom:
-			if err := rejectUnsupportedResponsesToolKeys(allowed, path, "type", "name"); err != nil {
-				return err
-			}
-			name := strings.TrimSpace(rawString(allowed["name"]))
-			if !validName(name) {
-				return invalidRequest("tool_choice.allowed_tools " + string(toolType) + " entries require name")
-			}
-			if named[name] != toolType {
-				return invalidRequest("tool_choice selects an unknown " + string(toolType) + " tool")
-			}
-			identity := string(toolType) + ":" + name
-			if seen[identity] {
-				return invalidRequest(path + " duplicates another allowed tool")
-			}
-			seen[identity] = true
-		case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch:
-			if err := rejectUnsupportedResponsesToolKeys(allowed, path, "type"); err != nil {
-				return err
-			}
-			if !responsesToolTypeExists(tools, toolType) || !responsesRawHostedToolExists(state, rawString(allowed["type"])) {
-				return invalidRequest("tool_choice selects an undeclared hosted tool version")
-			}
-			identity := string(toolType)
-			if seen[identity] {
-				return invalidRequest(path + " duplicates another allowed tool")
-			}
-			seen[identity] = true
-		case schemas.ResponsesToolTypeMCP:
-			if err := validateResponsesMCPToolSelector(allowed, path, tools); err != nil {
-				return err
-			}
-			identity := string(toolType) + ":" + rawString(allowed["server_label"]) + ":" + rawString(allowed["name"])
-			if seen[identity] {
-				return invalidRequest(path + " duplicates another allowed tool")
-			}
-			seen[identity] = true
-		case schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer,
-			schemas.ResponsesToolTypeFileSearch, schemas.ResponsesToolTypeCodeInterpreter, schemas.ResponsesToolTypeImageGeneration:
-			if err := rejectUnsupportedResponsesToolKeys(allowed, path, "type"); err != nil {
-				return err
-			}
-			if !responsesToolTypeExists(tools, toolType) {
-				return invalidRequest("tool_choice selects an undeclared " + string(toolType) + " tool")
-			}
-			if seen[string(toolType)] {
-				return invalidRequest(path + " duplicates another allowed tool")
-			}
-			seen[string(toolType)] = true
-		default:
-			return invalidRequest("tool_choice must select a supported tool")
-		}
-	}
-	return nil
-}
-
-func responsesRawHostedToolExists(state *State, rawType string) bool {
-	if state == nil || state.Resolution == nil {
-		return false
-	}
-	rawType = strings.TrimSpace(rawType)
-	for _, tool := range state.Resolution.RawTools() {
-		if strings.TrimSpace(rawString(tool["type"])) == rawType {
-			return true
-		}
-	}
-	return false
-}
-
 // validateResponsesToolSelectorType checks the type of a tool that tool_choice names or that its
 // allowed_tools list. Claude's tool_choice names a client tool or a web tool, and no MCP server
-// (capture anthropic/tool-choice).
-func validateResponsesToolSelectorType(state *State, rawType string) (schemas.ResponsesToolType, error) {
-	rawType = strings.TrimSpace(rawType)
+// (capture anthropic/tool-choice). A list for Gemini can hold the tools that it runs itself.
+func validateResponsesToolSelectorType(state *State, selector map[string]json.RawMessage) (schemas.ResponsesToolType, error) {
+	rawType := strings.TrimSpace(rawString(selector["type"]))
 	toolType := catalog.CanonicalResponsesToolType(rawType)
+	if hosted, ok := catalog.HostedToolOf(selector); ok && stateRunsGemini(state) {
+		if _, runs := catalog.GeminiBuiltInTool(hosted); runs {
+			return toolType, nil
+		}
+	}
 	if responsesUsesAnthropicWire(state) {
 		switch {
 		case rawType == "function", toolType == schemas.ResponsesToolTypeWebSearch, toolType == schemas.ResponsesToolTypeWebFetch:
@@ -1642,7 +1593,14 @@ func onlyRawKeys(object map[string]json.RawMessage, keys ...string) bool {
 }
 
 type responsesInputValidation struct {
+	// calls holds the kind of each client tool call whose output has not come yet, by the call's ID, and
+	// early each output that came before its call.
 	calls map[string]string
+	early map[string]earlyOutput
+	// answered holds the IDs of the calls that have their output, true where it came behind the call. Some
+	// gateways and servers number the calls of each reply anew, so a later call can take such an ID again
+	// (capture openai/repeated-call-ids).
+	answered map[string]bool
 	// heldCalls reports a request that continues a reply or a conversation that the provider
 	// holds, whose outputs can answer calls that only the provider has. The provider matches
 	// those itself.
@@ -1650,27 +1608,51 @@ type responsesInputValidation struct {
 	// hostedShells holds the call IDs of the shell calls that ran in a container, whose outputs
 	// OpenAI wrote, as it writes the results of other hosted tools.
 	hostedShells map[string]bool
-	meaningful   bool
-	outputs      map[string]bool
-	pendingCalls int
+}
+
+type earlyOutput struct{ kind, path string }
+
+// answering reports that a call and its output stand on both sides of the current item, which does not end the
+// turn of the call.
+func (v *responsesInputValidation) answering() bool {
+	return len(v.calls) > 0 || len(v.early) > 0 && !v.heldCalls
+}
+
+// call records the client tool call callID of kind.
+func (v *responsesInputValidation) call(callID, kind, path string) error {
+	_, waits := v.calls[callID]
+	free, answered := v.answered[callID]
+	output, early := v.early[callID]
+	switch {
+	case waits || answered && !free:
+		return invalidRequest(path + ".call_id duplicates another client tool call that has no output behind it")
+	case !early:
+		v.calls[callID] = kind
+	case output.kind != kind:
+		return invalidRequest(path + ".call_id selects a different client tool type")
+	default:
+		delete(v.early, callID)
+		v.answered[callID] = false
+	}
+	return nil
 }
 
 // output records the client's output of the call callID, a call of kind.
 func (v *responsesInputValidation) output(callID, kind, path string) error {
-	callKind, exists := v.calls[callID]
+	call, waits := v.calls[callID]
+	_, early := v.early[callID]
+	_, answered := v.answered[callID]
 	switch {
-	case !exists && !v.heldCalls:
-		return invalidRequest(path + ".call_id must match an earlier client tool call")
-	case exists && callKind != kind:
-		return invalidRequest(path + ".call_id selects a different client tool type")
-	case v.outputs[callID]:
+	case early || answered && !waits:
 		return invalidRequest(path + ".call_id duplicates a client tool output")
+	case !waits:
+		v.early[callID] = earlyOutput{kind: kind, path: path}
+	case call != kind:
+		return invalidRequest(path + ".call_id selects a different client tool type")
+	default:
+		delete(v.calls, callID)
+		v.answered[callID] = true
 	}
-	v.outputs[callID] = true
-	if exists {
-		v.pendingCalls--
-	}
-	v.meaningful = true
 	return nil
 }
 
@@ -1679,18 +1661,16 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 		return invalidRequest("input is required")
 	}
 	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+	// The providers read an empty text here as a missing input, and one in a message as a message that says
+	// nothing (capture openai/blank-messages).
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || bytes.Equal(trimmed, []byte(`""`)) {
 		return invalidRequest("input must be a non-empty string or array")
 	}
 	if trimmed[0] == '"' {
-		var input string
-		if err := sonic.Unmarshal(raw, &input); err != nil {
+		if _, ok := rawjson.String(raw); !ok {
 			return invalidRequest("input must be a string or array")
 		}
-		if !hasNonWhitespace(input) {
-			return invalidRequest("input must contain non-empty text")
-		}
-		return nil
+		return rejectBlankClaudeMessage(state, string(schemas.ResponsesInputMessageRoleUser), raw, "input")
 	}
 	if trimmed[0] != '[' {
 		return invalidRequest("input must be a string or array")
@@ -1704,7 +1684,8 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 	}
 	validation := responsesInputValidation{
 		calls:        make(map[string]string),
-		outputs:      make(map[string]bool),
+		early:        make(map[string]earlyOutput),
+		answered:     make(map[string]bool),
 		hostedShells: make(map[string]bool),
 		heldCalls:    state != nil && state.Resolution.ProviderState().Held != "",
 	}
@@ -1727,34 +1708,16 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			// A Messages request can mark a hosted tool's call or result as a cache breakpoint.
 			delete(item, "cache_control")
 		}
-		if validation.pendingCalls > 0 {
-			switch itemType {
-			case "function_call", "function_call_output", "custom_tool_call", "custom_tool_call_output",
-				"shell_call", "shell_call_output", "apply_patch_call", "apply_patch_call_output",
-				"computer_call", "computer_call_output", "tool_search_call", "tool_search_output":
-			// Reasoning, MCP and hosted tool items are the provider's own steps, which a response can
-			// interleave with client calls, as Claude does with a progress update before each call.
-			case "reasoning", "mcp_list_tools", "mcp_call", "mcp_approval_request", "mcp_approval_response",
-				"web_search_call", "web_fetch_call", "file_search_call", "code_interpreter_call", "image_generation_call":
-			case "", "message":
-				// Claude can write text after a tool call in the same turn. Core sends a run of
-				// assistant items as one turn, before the tool results.
-				if role == "assistant" && responsesUsesAnthropicWire(state) {
-					break
-				}
-				fallthrough
-			default:
-				return invalidRequest(path + " must resolve the preceding client tool calls before adding another input item")
-			}
-		}
 		switch itemType {
 		case "", "message":
-			if err := validateResponsesMessageInput(state, item, path, &validation); err != nil {
+			if err := validateResponsesMessageInput(state, item, path); err != nil {
 				return err
 			}
-			if role == "assistant" {
+			switch {
+			case validation.answering():
+			case role == "assistant":
 				turn.output()
-			} else {
+			default:
 				turn.message()
 			}
 			if responsesUsesAnthropicWire(state) && index == len(items)-1 && role == "assistant" {
@@ -1771,7 +1734,13 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			if err := validateResponsesToolCallOutputInput(state, item, path, "function", &validation); err != nil {
 				return err
 			}
-			turn.result(rawString(item["call_id"]))
+			switch callID := rawString(item["call_id"]); {
+			case callID != "":
+				turn.result(callID)
+			case !validation.answering():
+				// No call asked for the output, so it is news to the model, as a message is.
+				turn.message()
+			}
 		case "custom_tool_call":
 			if !takesCustomTools(state) {
 				return invalidRequest(path + ": " + customToolsUnsupported)
@@ -1832,7 +1801,9 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			if err := validateResponsesReasoningInput(item, path); err != nil {
 				return err
 			}
-			turn.output()
+			if !validation.answering() {
+				turn.output()
+			}
 		case "mcp_list_tools", "mcp_call", "mcp_approval_request", "mcp_approval_response":
 			if !responsesMCPSupported(state) {
 				return invalidRequest(itemType + " input items are supported only on deployments that run remote MCP tools")
@@ -1842,7 +1813,6 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			}
 			if itemType == "mcp_approval_response" {
 				// An approval answers the model as a client tool result does.
-				validation.meaningful = true
 				turn.result(rawString(item["approval_request_id"]))
 			} else {
 				turn.call()
@@ -1891,8 +1861,6 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			if err := validateResponsesCompactionInput(state, item, path); err != nil {
 				return err
 			}
-			// The item holds the conversation that it replaced.
-			validation.meaningful = true
 			turn.output()
 		case catalog.CompactionTriggerItem:
 			// It asks for a compaction of the input before it. That it comes last is OpenAI's rule.
@@ -1905,19 +1873,18 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			if err := validateResponsesInputItemIdentity(item, path); err != nil {
 				return err
 			}
-		case "input_text", "input_image", "input_file", "input_audio":
+		case "input_text", "input_image", "input_file", "input_audio", "input_video":
 			return invalidRequest(path + " is a content part, which goes in a message's content")
 		default:
 			return invalidRequest(path + ".type is not supported")
 		}
 	}
-	for callID, kind := range validation.calls {
-		if !validation.outputs[callID] {
-			return invalidRequest(kind + " tool calls require one matching output in the same stateless input")
-		}
+	if len(validation.early) > 0 && !validation.heldCalls {
+		first := slices.MinFunc(slices.Collect(maps.Values(validation.early)), func(a, b earlyOutput) int { return strings.Compare(a.path, b.path) })
+		return invalidRequest(first.path + ".call_id must match a client tool call in the input")
 	}
-	if !validation.meaningful {
-		return invalidRequest("input must contain non-empty text or a client tool result")
+	for _, kind := range validation.calls {
+		return invalidRequest(kind + " tool calls require one matching output in the same stateless input")
 	}
 	if responsesMCPSupported(state) {
 		if err := validateResponsesMCPApprovals(raw, state.Resolution.RawTools(), validation.heldCalls); err != nil {
@@ -1935,7 +1902,7 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 	return nil
 }
 
-func validateResponsesMessageInput(state *State, item map[string]json.RawMessage, path string, validation *responsesInputValidation) error {
+func validateResponsesMessageInput(state *State, item map[string]json.RawMessage, path string) error {
 	keys := []string{"type", "id", "status", "role", "phase", "content"}
 	if effortSystemMessage(state, item) {
 		keys = append(keys, "output_config")
@@ -1973,120 +1940,93 @@ func validateResponsesMessageInput(state *State, item map[string]json.RawMessage
 	if !ok {
 		return invalidRequest(path + ".content is required")
 	}
-	meaningful, err := validateResponsesMessageContent(state, content, path+".content", role)
-	if err != nil {
+	if err := validateResponsesMessageContent(state, content, path+".content", role); err != nil {
 		return err
 	}
-	validation.meaningful = validation.meaningful || meaningful
-	return nil
+	return rejectBlankClaudeMessage(state, role, content, path+".content")
 }
 
-// validateResponsesMessageContent checks a message's content and reports whether it holds anything
-// that the model reads. Each message must, except an assistant message: OpenAI's reply can hold one
-// whose text is empty, as after an image, and takes it back (capture openai/image-generation), and
-// no other deployment gets it (catalog.ResolvedRequest.KeepReadableHistory).
-func validateResponsesMessageContent(state *State, raw json.RawMessage, path string, role string) (bool, error) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		return false, invalidRequest(path + " must contain text")
-	}
-	if trimmed[0] == '"' {
-		var text string
-		if err := sonic.Unmarshal(raw, &text); err != nil {
-			return false, invalidRequest(path + " must be text or an array of content parts")
-		}
-		if !hasNonWhitespace(text) && role != "assistant" {
-			return false, invalidRequest(path + " must contain non-empty text")
-		}
-		return hasNonWhitespace(text), nil
+// validateResponsesMessageContent checks a message's content: a text, which can be empty, or its parts.
+func validateResponsesMessageContent(state *State, raw json.RawMessage, path string, role string) error {
+	if _, ok := rawjson.String(raw); ok {
+		return nil
 	}
 	blocks, err := rawjson.Array(raw)
 	if err != nil || len(blocks) == 0 {
-		return false, invalidRequest(path + " must be text or a non-empty array of content parts")
+		return invalidRequest(path + " must be text or a non-empty array of content parts")
 	}
-	meaningful := false
 	for index, blockRaw := range blocks {
 		blockPath := fmt.Sprintf("%s[%d]", path, index)
 		block, err := rawjson.Object(blockRaw)
 		if err != nil {
-			return false, invalidRequest(blockPath + " must be an object")
+			return invalidRequest(blockPath + " must be an object")
 		}
 		switch rawString(block["type"]) {
 		case "input_text":
 			if err := rejectUnsupportedInputKeys(block, blockPath, "type", "text", "cache_control", "prompt_cache_breakpoint"); err != nil {
-				return false, err
+				return err
 			}
 			if role == "assistant" {
-				return false, invalidRequest(blockPath + ".type must be output_text or refusal for assistant history")
+				return invalidRequest(blockPath + ".type must be output_text or refusal for assistant history")
 			}
-			text, ok := rawStringValue(block["text"])
-			if !ok {
-				return false, invalidRequest(blockPath + ".text must be a string")
+			if _, ok := rawjson.String(block["text"]); !ok {
+				return invalidRequest(blockPath + ".text must be a string")
 			}
-			meaningful = meaningful || hasNonWhitespace(text)
 		case "output_text":
 			if err := rejectUnsupportedInputKeys(block, blockPath, "type", "text", "annotations", "logprobs", "cache_control", "prompt_cache_breakpoint"); err != nil {
-				return false, err
+				return err
 			}
 			if role != "assistant" {
-				return false, invalidRequest(blockPath + ".type is supported only for assistant history")
+				return invalidRequest(blockPath + ".type is supported only for assistant history")
 			}
-			text, ok := rawStringValue(block["text"])
-			if !ok {
-				return false, invalidRequest(blockPath + ".text must be a string")
+			if _, ok := rawjson.String(block["text"]); !ok {
+				return invalidRequest(blockPath + ".text must be a string")
 			}
 			if err := validateResponsesOutputAnnotations(state, block["annotations"], blockPath+".annotations"); err != nil {
-				return false, err
+				return err
 			}
 			if err := validateResponsesOutputLogProbs(block["logprobs"], blockPath+".logprobs"); err != nil {
-				return false, err
+				return err
 			}
-			meaningful = meaningful || hasNonWhitespace(text)
 		case "refusal":
 			if err := rejectUnsupportedInputKeys(block, blockPath, "type", "refusal"); err != nil {
-				return false, err
+				return err
 			}
 			if role != "assistant" {
-				return false, invalidRequest(blockPath + ".type is supported only for assistant history")
+				return invalidRequest(blockPath + ".type is supported only for assistant history")
 			}
-			text, ok := rawStringValue(block["refusal"])
-			if !ok {
-				return false, invalidRequest(blockPath + ".refusal must be a string")
+			if _, ok := rawjson.String(block["refusal"]); !ok {
+				return invalidRequest(blockPath + ".refusal must be a string")
 			}
-			meaningful = meaningful || hasNonWhitespace(text)
 		case "compaction":
 			// Claude's summary, which it reads in place of everything before it. It takes one back
 			// only beside the edit that writes them (capture anthropic/compaction-block), and no
 			// other model takes the edit.
 			if err := rejectUnsupportedInputKeys(block, blockPath, "type", "summary", "encrypted_content", "cache_control", "prompt_cache_breakpoint"); err != nil {
-				return false, err
+				return err
 			}
 			if role != "assistant" && role != "user" {
-				return false, invalidRequest(blockPath + ".type compaction requires an assistant or user message")
+				return invalidRequest(blockPath + ".type compaction requires an assistant or user message")
 			}
 			if state == nil || !anthropicContextManagementUsesCompaction(state.Resolution.RawBody()["context_management"]) {
-				return false, invalidRequest(blockPath + ".type compaction requires context_management with the edit compact_20260112")
+				return invalidRequest(blockPath + ".type compaction requires context_management with the edit compact_20260112")
 			}
 			if text, ok := rawStringValue(block["summary"]); !ok || text == "" {
-				return false, invalidRequest(blockPath + ".summary must be a non-empty string")
+				return invalidRequest(blockPath + ".summary must be a non-empty string")
 			}
-			meaningful = true
-		case "input_file", "input_image", "input_audio":
+		// Routing read the input_video parts of the other messages as files (inputfiles.FoldVideos).
+		case "input_file", "input_image", "input_audio", "input_video":
 			if role != "user" {
-				return false, invalidRequest(blockPath + " attachments require a user message or a tool result")
+				return invalidRequest(blockPath + " attachments require a user message or a tool result")
 			}
 			if err := validateNativeAttachment(state, block, blockPath, true); err != nil {
-				return false, err
+				return err
 			}
-			meaningful = true
 		default:
-			return false, invalidRequest(blockPath + ".type must be input_text, input_image, input_file, input_audio, output_text or refusal")
+			return invalidRequest(blockPath + ".type must be input_text, input_image, input_file, input_audio, input_video, output_text or refusal")
 		}
 	}
-	if !meaningful && role != "assistant" {
-		return false, invalidRequest(path + " must contain non-empty text")
-	}
-	return meaningful, nil
+	return nil
 }
 
 func validateResponsesOutputAnnotations(state *State, raw json.RawMessage, path string) error {
@@ -2270,9 +2210,6 @@ func validateResponsesToolCallInput(state *State, item map[string]json.RawMessag
 	if err := validateProviderToolCallID(callID, path+".call_id"); err != nil {
 		return err
 	}
-	if _, exists := validation.calls[callID]; exists {
-		return invalidRequest(path + ".call_id duplicates another client tool call")
-	}
 	name, err := requiredInputString(item, "name", path, false)
 	if err != nil {
 		return err
@@ -2286,18 +2223,12 @@ func validateResponsesToolCallInput(state *State, item map[string]json.RawMessag
 	if namespace != "" && state != nil && state.Resolution.FlattensNamespaces() && !responsesNamespaceDeclares(state, namespace, name) {
 		return invalidRequest(path + ".name must name a tool in namespace " + namespace + " in tools for the selected deployment")
 	}
-	payload, err := requiredInputString(item, payloadField, path, true)
-	if err != nil {
+	// A model does not always write its arguments as the JSON object that they should be
+	// (catalog.ResolvedRequest.KeepCarriedPreferences).
+	if _, err := requiredInputString(item, payloadField, path, true); err != nil {
 		return err
 	}
-	if kind == "function" {
-		if !catalog.ValidateJSONObjectText(payload) {
-			return invalidRequest(path + ".arguments must encode a JSON object")
-		}
-	}
-	validation.calls[callID] = kind
-	validation.pendingCalls++
-	return nil
+	return validation.call(callID, kind, path)
 }
 
 // validateResponsesToolSearchInput checks a tool_search_call or tool_search_output that a reply
@@ -2340,15 +2271,11 @@ func validateResponsesToolSearchInput(item map[string]json.RawMessage, path, ite
 	if len(callID) > 64 {
 		return "", invalidRequest(path + ".call_id must contain at most 64 bytes")
 	}
+	record := validation.output
 	if itemType == "tool_search_call" {
-		if _, exists := validation.calls[callID]; exists {
-			return "", invalidRequest(path + ".call_id duplicates another client tool call")
-		}
-		validation.calls[callID] = "tool_search"
-		validation.pendingCalls++
-		return callID, nil
+		record = validation.call
 	}
-	if err := validation.output(callID, "tool_search", path); err != nil {
+	if err := record(callID, "tool_search", path); err != nil {
 		return "", err
 	}
 	return callID, nil
@@ -2436,10 +2363,7 @@ func validateResponsesLocalToolCallInput(item map[string]json.RawMessage, path, 
 	if len(callID) > 64 {
 		return invalidRequest(path + ".call_id must contain at most 64 bytes")
 	}
-	switch _, client := validation.calls[callID]; {
-	case client:
-		return invalidRequest(path + ".call_id duplicates another client tool call")
-	case validation.hostedShells[callID]:
+	if validation.hostedShells[callID] {
 		return invalidRequest(path + ".call_id duplicates another hosted shell call")
 	}
 	payload, ok := rawObject(item[payloadKey])
@@ -2468,6 +2392,10 @@ func validateResponsesLocalToolCallInput(item map[string]json.RawMessage, path, 
 			switch kind := rawString(environment["type"]); {
 			case !hosted && kind == "local" && len(environment) == 1:
 			case hosted && kind == "container_reference" && len(environment) == 2 && strings.TrimSpace(rawString(environment["container_id"])) != "":
+				_, waits := validation.calls[callID]
+				if _, answered := validation.answered[callID]; waits || answered {
+					return invalidRequest(path + ".call_id duplicates another client tool call")
+				}
 				validation.hostedShells[callID] = true
 				return nil
 			default:
@@ -2489,9 +2417,7 @@ func validateResponsesLocalToolCallInput(item map[string]json.RawMessage, path, 
 			}
 		}
 	}
-	validation.calls[callID] = kind
-	validation.pendingCalls++
-	return nil
+	return validation.call(callID, kind, path)
 }
 
 // validateResponsesLocalToolOutputInput checks the client's result of a shell_call or
@@ -2588,9 +2514,6 @@ func validateResponsesComputerCallInput(item map[string]json.RawMessage, path st
 	if len(callID) > 64 {
 		return invalidRequest(path + ".call_id must contain at most 64 bytes")
 	}
-	if _, exists := validation.calls[callID]; exists {
-		return invalidRequest(path + ".call_id duplicates another client tool call")
-	}
 	var actions []map[string]json.RawMessage
 	if raw, ok := item["actions"]; ok && sonic.Unmarshal(raw, &actions) != nil {
 		return invalidRequest(path + ".actions must be an array of objects")
@@ -2612,9 +2535,7 @@ func validateResponsesComputerCallInput(item map[string]json.RawMessage, path st
 	if err := validateResponsesSafetyChecks(item["pending_safety_checks"], path+".pending_safety_checks"); err != nil {
 		return err
 	}
-	validation.calls[callID] = "computer"
-	validation.pendingCalls++
-	return nil
+	return validation.call(callID, "computer", path)
 }
 
 func validateResponsesComputerAction(action map[string]json.RawMessage, path string) error {
@@ -2704,8 +2625,14 @@ func responsesNamespaceDeclares(state *State, namespace, name string) bool {
 	return false
 }
 
+// validateResponsesToolCallOutputInput checks the output of a client tool. A function's output can name the
+// function, and then needs no call: OpenAI takes one that no call asked for, such as a message that Codex
+// passes on from another of its threads (capture openai/outputs-without-calls).
 func validateResponsesToolCallOutputInput(state *State, item map[string]json.RawMessage, path string, kind string, validation *responsesInputValidation) error {
 	keys := []string{"type", "id", "status", "call_id", "output"}
+	if kind == "function" {
+		keys = append(keys, "name", "namespace")
+	}
 	if messagesRequest(state) {
 		// A Messages request can mark a tool result as a cache breakpoint.
 		keys = append(keys, "cache_control")
@@ -2716,12 +2643,25 @@ func validateResponsesToolCallOutputInput(state *State, item map[string]json.Raw
 	if err := validateResponsesInputItemIdentity(item, path); err != nil {
 		return err
 	}
-	callID, err := requiredInputString(item, "call_id", path, false)
-	if err != nil {
+	if err := optionalInputStrings(item, path, "name", "namespace"); err != nil {
 		return err
 	}
-	if err := validation.output(callID, kind, path); err != nil {
-		return err
+	name, named := rawStringValue(item["name"])
+	if named {
+		if err := validateName(name, path+".name"); err != nil {
+			return err
+		}
+	}
+	if _, answers := item["call_id"]; answers || kind != "function" {
+		callID, err := requiredInputString(item, "call_id", path, false)
+		if err != nil {
+			return err
+		}
+		if err := validation.output(callID, kind, path); err != nil {
+			return err
+		}
+	} else if !named {
+		return invalidRequest(path + " needs the call_id of the call that it answers, or the name of its function when no call asked for it")
 	}
 	if err := validateResponsesToolOutput(state, item["output"], path+".output"); err != nil {
 		return err
@@ -2730,8 +2670,9 @@ func validateResponsesToolCallOutputInput(state *State, item map[string]json.Raw
 }
 
 // validateResponsesToolOutput checks a tool's output: a string, which may be empty, or the parts
-// that OpenAI's Responses API takes there, input_text, input_image and input_file. An attachment
-// gets the checks of one in a user message.
+// that OpenAI's Responses API takes there, input_text, input_image, input_file and input_audio. An
+// attachment gets the checks of one in a user message, and routing read a video as a file
+// (inputfiles.FoldVideos).
 func validateResponsesToolOutput(state *State, raw json.RawMessage, path string) error {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
@@ -2739,13 +2680,13 @@ func validateResponsesToolOutput(state *State, raw json.RawMessage, path string)
 	}
 	if trimmed[0] != '[' {
 		if _, ok := rawStringValue(raw); !ok {
-			return invalidRequest(path + " must be a string or an array of input_text, input_image and input_file parts")
+			return invalidRequest(path + " must be a string or an array of input_text, input_image, input_file, input_audio and input_video parts")
 		}
 		return nil
 	}
 	parts, err := rawjson.Array(raw)
 	if err != nil || len(parts) == 0 {
-		return invalidRequest(path + " must be a string or a non-empty array of input_text, input_image and input_file parts")
+		return invalidRequest(path + " must be a string or a non-empty array of input_text, input_image, input_file, input_audio and input_video parts")
 	}
 	for index, partRaw := range parts {
 		partPath := fmt.Sprintf("%s[%d]", path, index)
@@ -2765,20 +2706,20 @@ func validateResponsesToolOutput(state *State, raw json.RawMessage, path string)
 			if _, ok := rawStringValue(part["text"]); !ok {
 				return invalidRequest(partPath + ".text must be a string")
 			}
-		case "input_image", "input_file":
+		case "input_image", "input_file", "input_audio":
 			if err := validateNativeAttachment(state, part, partPath, true); err != nil {
 				return err
 			}
 		case "tool_reference":
 			// A Messages client's own tool search answers with the deferred tools to load.
 			if !messagesRequest(state) {
-				return invalidRequest(partPath + ".type must be input_text, input_image or input_file")
+				return invalidRequest(partPath + ".type must be input_text, input_image, input_file, input_audio or input_video")
 			}
 			if err := rejectUnsupportedInputKeys(part, partPath, "type", "tool_name"); err != nil {
 				return err
 			}
 		default:
-			return invalidRequest(partPath + ".type must be input_text, input_image or input_file")
+			return invalidRequest(partPath + ".type must be input_text, input_image, input_file, input_audio or input_video")
 		}
 	}
 	return nil

@@ -85,7 +85,7 @@ func chatParamsResponsesGap(p *schemas.ChatParameters) *Gap {
 	// Only function and custom tools and their calls are converted.
 	for i := range p.Tools {
 		if tool := &p.Tools[i]; tool.Type != schemas.ChatToolTypeFunction && tool.Type != schemas.ChatToolTypeCustom {
-			return &Gap{"tools[" + strconv.Itoa(i) + "].type", string(tool.Type) + " tools"}
+			return &Gap{"tools[" + strconv.Itoa(i) + "].type", ofType(string(tool.Type), "tools")}
 		}
 	}
 	if choice := p.ToolChoice; choice != nil && choice.ChatToolChoiceStruct != nil {
@@ -96,12 +96,12 @@ func chatParamsResponsesGap(p *schemas.ChatParameters) *Gap {
 			if c.AllowedTools != nil {
 				for i, tool := range c.AllowedTools.Tools {
 					if tool.Type != string(schemas.ChatToolTypeFunction) && tool.Type != string(schemas.ChatToolTypeCustom) {
-						return &Gap{"tool_choice.allowed_tools.tools[" + strconv.Itoa(i) + "].type", tool.Type + " tools"}
+						return &Gap{"tool_choice.allowed_tools.tools[" + strconv.Itoa(i) + "].type", ofType(tool.Type, "tools")}
 					}
 				}
 			}
 		default:
-			return &Gap{"tool_choice.type", string(c.Type) + " tools"}
+			return &Gap{"tool_choice.type", ofType(string(c.Type), "tools")}
 		}
 	}
 	return nil
@@ -112,8 +112,10 @@ func chatMessageResponsesGap(message *schemas.ChatMessage, path string) *Gap {
 		return &Gap{path + ".name", "message names"}
 	}
 	switch message.Role {
-	case schemas.ChatMessageRoleSystem, schemas.ChatMessageRoleDeveloper, schemas.ChatMessageRoleUser:
-		return chatContentResponsesGap(message.Content, path+".content", inputParts)
+	case schemas.ChatMessageRoleSystem, schemas.ChatMessageRoleDeveloper:
+		return chatContentResponsesGap(message.Content, path+".content", systemParts)
+	case schemas.ChatMessageRoleUser:
+		return chatContentResponsesGap(message.Content, path+".content", userParts)
 	case schemas.ChatMessageRoleTool:
 		return chatContentResponsesGap(message.Content, path+".content", toolParts)
 	case schemas.ChatMessageRoleAssistant:
@@ -187,11 +189,11 @@ func chatContentResponsesGap(content *schemas.ChatMessageContent, path string, p
 				continue
 			}
 		case schemas.ChatContentBlockTypeInputAudio:
-			if place == inputParts {
+			if place == userParts || place == toolParts {
 				continue
 			}
 		}
-		return &Gap{blockPath + ".type", string(block.Type) + " parts in " + string(place)}
+		return &Gap{blockPath + ".type", ofType(string(block.Type), "parts") + " in " + string(place)}
 	}
 	return nil
 }
@@ -215,8 +217,8 @@ func ResponsesRequest(request *schemas.BifrostChatRequest) *schemas.BifrostRespo
 		for j := range items {
 			switch item := &items[j]; {
 			case item.ResponsesToolMessage == nil || item.ResponsesToolMessage.CallID == nil:
-			case *item.Type == schemas.ResponsesMessageTypeCustomToolCall:
-				custom[*item.ResponsesToolMessage.CallID] = true
+			case *item.Type == schemas.ResponsesMessageTypeCustomToolCall, *item.Type == schemas.ResponsesMessageTypeFunctionCall:
+				custom[*item.ResponsesToolMessage.CallID] = *item.Type == schemas.ResponsesMessageTypeCustomToolCall
 			case *item.Type == schemas.ResponsesMessageTypeFunctionCallOutput && custom[*item.ResponsesToolMessage.CallID]:
 				item.Type = schemas.Ptr(schemas.ResponsesMessageTypeCustomToolCallOutput)
 			}
@@ -278,6 +280,11 @@ func responsesParameters(p *schemas.ChatParameters) *schemas.ResponsesParameters
 		}
 	}
 	if format := schemas.ResponsesTextConfigFormatFromChatResponseFormat(p.ResponseFormat); format != nil || p.Verbosity != nil {
+		if format != nil && format.Type == "json_schema" && format.Strict == nil {
+			// A schema without strict is strict on Responses and not on Chat Completions (capture
+			// openai/json-schema-formats).
+			format.Strict = schemas.Ptr(false)
+		}
 		params.Text = &schemas.ResponsesTextConfig{Format: format, Verbosity: p.Verbosity}
 	}
 	for i := range p.Tools {

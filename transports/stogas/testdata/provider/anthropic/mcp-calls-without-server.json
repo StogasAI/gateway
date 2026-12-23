@@ -1,0 +1,247 @@
+{
+	"shows": "Claude takes the calls of an MCP server and their results back in a request without the server, under either version of the connector, and refuses them without a version.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "no version",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Which pages does the wiki of openai/tiktoken have?"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_01WikiPagesOfTiktoken12",
+									"name": "read_wiki_structure",
+									"server_name": "wiki",
+									"input": {
+										"repoName": "openai/tiktoken"
+									}
+								},
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_01WikiPagesOfTiktoken12",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "1 Overview"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "It has one page, Overview."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0: Input tag 'mcp_tool_use' found using 'type' does not match any of the expected tags: 'bash_code_execution_tool_result', 'code_execution_tool_result', 'connector_text', 'container_upload', 'document', 'image', 'mid_conv_system', 'redacted_thinking', 'search_result', 'server_tool_use', 'text', 'text_editor_code_execution_tool_result', 'thinking', 'tool_result', 'tool_search_tool_result', 'tool_use', 'web_fetch_tool_result', 'web_search_tool_result'"
+					},
+					"request_id": "req_011CiJVz3upQx77BLY2Mb5Bv"
+				}
+			}
+		},
+		{
+			"name": "mcp-client-2025-11-20",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Which pages does the wiki of openai/tiktoken have?"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_01WikiPagesOfTiktoken12",
+									"name": "read_wiki_structure",
+									"server_name": "wiki",
+									"input": {
+										"repoName": "openai/tiktoken"
+									}
+								},
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_01WikiPagesOfTiktoken12",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "1 Overview"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "It has one page, Overview."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiJVz4YGhaq1wF4ztXMcG",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSqgUKEwgkGAI4AUIIdGhpbmtpbmfgAQESDJEqzJjmUgPG8GI88xoMPF71zh8QK524OW0AIjA1rKyy7wEuxzNX34hP6/ty57hAj6eQ/Nf2P0Zz2A3Hhw1XyW0nmhUJlv9NY4cE9esqxASOvMzK+QA91UxjZCuKXc6sAGsw0mQsq2g+CkCXPttwt6Y0Tnt2mgdyDUU+BPnSBfwjtCuzC9QMzTLWHSwhbLZo+BhLHw9yRe67+HuQHNMt6+8TVojzbwR5foEk9onvZpt59/4X3kaybb52slyZgqz3UalYfp7eOABk0M8rJC42/qpNBvMJ3OYKSGUilAztJ+DVkK7l+mdEuIDr+38fy3UbbntTHjGucmiYq1Md/j9TxBq7a5kNDm0Rn6vyRsjNTNl2yzr/tKozLcUiW8Reu3o/PL6/mQPfDu6A73wNIDUo2vAc9dWhuFJfkDIMg8k/GQ+MFZjr7/N6kqeq0ZoMtDVOb2+6cH3g6iMtv8r2IRIi0D4aPo8+3MPw78Y7AABhSZ5ozIroOWWOhTaebhKDoxdEWuG7e1h2SHeqG24J+gthuAGP3HwzQOss6q2Bvg/EgXIKrAeaNySUPoxGQD7QKKBxZ02oAoIZpHJiVYof2E0AhrPQ8TFKDT3bLaWacVCDSLFwHIuSfv06BTfhSq+LHFlcQ8BDzaosZf4iidfCM93tzzTX4tPFNqiY1iptMxNsXH0K6O+299xNjJXRjeJP4PUQVUln/pBv88e5Ue/7N+fz+lWrguooW+dsIARnuE76D2EX1njbe8yrdjwrGSVTdvLKWHXxbxcHlAOxTaZ2NRDQjrfktwJp3+AOdBaSc+r2601ZSnl1pbEmz/p7ZUee6PQLzcd5dXGqLmaEA8rh7k/WR93FPJxcwf0R3pXrXPHa8MNxsBRpGAE="
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 125,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 20,
+						"output_tokens_details": {
+							"thinking_tokens": 20
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "mcp-client-2026-09-15",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 20,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Which pages does the wiki of openai/tiktoken have?"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_01WikiPagesOfTiktoken12",
+									"name": "read_wiki_structure",
+									"server_name": "wiki",
+									"input": {
+										"repoName": "openai/tiktoken"
+									}
+								},
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_01WikiPagesOfTiktoken12",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "1 Overview"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "It has one page, Overview."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiJVz89ZXwvxNwwL8zAVQ",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSsAUKEwgkGAI4AUIIdGhpbmtpbmfgAQESDOglN7vG5GYYTGOy5hoM+kSKcqOim+OMFdNYIjDmLultgUR+ZwFOtVT2vYMNzxsNsEAJqwhk9fuF0G6r1EyFK/1LSbUZXEUSu8i+jZAqygQ5rj73sMuY/vhVNLw1tRtXkPeke0dtsvT6ZPOqZNno7YgRpITam7xQa7HVCpNg08k+xbD8+YTCmm6yuv+jLc8dlYXi4aexg6psPhbuAcRAWNV5YlQfYZHGeoOPh+ZZ8/CuJ5ZdFQJlz5eeftwPZoe4w6qBr3xHMwHAxhkRDPw1mbVQDqKmrZQCuWcYzwZ6QDMwq+OA4d36tpQD9nbsenzhiG8mpDlBeZlT1warzCr4Tafs5GsYi4tW34jAys7RGQOYA6GEVNjnabC77k7cZil7sYmVg72fPhVOoEVQQVrbZloG3nKnqI15gmLlzSjSgRrNlXObOW2itk3qKh7keu5VoLTTdnENaIH4xE7jK4MDLm0/XqdTL6ZIEGOxzkhDTQxFT0X7omsH4HJ1ayBMz/IKIabZtVV4Na7GCkSUFSOK8OSmY3rXMNNhKN2Jha83u+KcZfJvczNTMToy0ohPkCVhbDgn+LyMPqmk7rG2SOQVCPWktB9vjhR3OHneaYR1n+1SfsRk/rceIzHaoOjyUTCeGHk6PKRN56pu1EmO3fNFpzVhUGgVdEq+l5ulfH81UwUf/rdlesoO75VZCBOHOXHw9h7p/FWc46hxe5aVb6SOOc7/eDgs4iV1XOOFLxXOHr5i1/EdY7qh/v5jXh954skW5N11+oBWj753VvdP80wOsGH5NdKG68LLQhz5x+1nPaqwM6BifmdwP/3tM4IFinTKs9RMgH/JhafsWFuDEuCsoS8q0zrMayTEfMcqvmzKSl0kO+FQVUriPAbqGAE="
+						}
+					],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 125,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 20,
+						"output_tokens_details": {
+							"thinking_tokens": 20
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

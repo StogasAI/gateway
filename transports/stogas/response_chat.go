@@ -198,8 +198,7 @@ func validateProviderChatToolCalls(state *State, calls []schemas.ChatAssistantMe
 			return ErrProviderResponseMalformed
 		}
 		if state == nil {
-			if streaming && (call.Type == nil || id == "" || !named) ||
-				!streaming && kind == schemas.ResponsesToolTypeFunction && !catalog.ValidateJSONObjectText(input) {
+			if streaming && (call.Type == nil || id == "" || !named) {
 				return ErrProviderResponseMalformed
 			}
 			continue
@@ -345,9 +344,10 @@ func validateProviderChatLogProbs(logProbs *schemas.BifrostLogProbs) error {
 }
 
 // validateProviderChatToolCompletion checks the calls of a reply against the reason that ended it.
-// A function call that the provider finished holds a JSON object, and a custom call holds any text.
-// A reply that the provider cut, at the output limit, for its content filter or for a reason that it
-// added later, keeps the call that it was writing with its unfinished arguments, as OpenAI sends it
+// A function's arguments are what the model wrote, also where that is no JSON (capture
+// openai/call-arguments-forms names what each provider takes back): OpenAI tells clients to check them, and
+// agents answer such a call with the error. A reply that the provider cut, at the output limit, for its
+// content filter or for a reason that it added later, keeps the call that it was writing, as OpenAI sends it
 // (capture openai/tool-call-cut-at-output-limit), and may hold no call although the request required one.
 func validateProviderChatToolCompletion(state *State, finishReason string) error {
 	// vLLM and SGLang end a request that they dropped with abort.
@@ -363,11 +363,8 @@ func validateProviderChatToolCompletion(state *State, finishReason string) error
 			if !ok || call.id == "" || call.name == "" || call.arguments == nil {
 				return ErrProviderResponseMalformed
 			}
-			if !call.custom && !(cut && index == toolCalls-1) && !catalog.ValidateJSONObjectText(call.arguments.String()) {
-				return ErrProviderResponseMalformed
-			}
 		}
-		if !cut && providerChatToolCallRequired(state) && toolCalls == 0 {
+		if !cut && providerToolCallRequired(state) && toolCalls == 0 {
 			return ErrProviderResponseMalformed
 		}
 	}
@@ -375,18 +372,6 @@ func validateProviderChatToolCompletion(state *State, finishReason string) error
 		return ErrProviderResponseMalformed
 	}
 	return nil
-}
-
-func providerChatToolCallRequired(state *State) bool {
-	if state == nil || state.Resolution == nil {
-		return false
-	}
-	choice := state.Resolution.WireView().RawBody()["tool_choice"]
-	if value, ok := rawStringValue(choice); ok {
-		return value == "required"
-	}
-	_, selected := rawObject(choice)
-	return selected
 }
 
 func providerChatToolNameAllowed(state *State, kind schemas.ResponsesToolType, name string) bool {

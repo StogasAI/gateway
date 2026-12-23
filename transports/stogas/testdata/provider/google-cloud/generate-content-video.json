@@ -1,0 +1,268 @@
+{
+	"shows": "Gemini reads an MP4 video that the request holds inline, and the video behind a link to YouTube under the type video/mp4, on Agent Platform and on the Developer API, and counts both as video.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "gemini-3.8-flash: mp4",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"inlineData": {
+										"data": "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMPbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAl50cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAHWbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABgW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUFzdGJsAAAAwXN0c2QAAAAAAAAAAQAAALFhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABDExhdmMgbGlieDI2NAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAAN2F2Y0MBZAAK/+EAGmdkAAqscgREJsBEAAADAAQAAAMAEDxIlhGAAQAGaOhDjyyL/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAAHYAAAAAAAAABhzdHRzAAAAAAAAAAEAAAACAAAgAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAACAAAAAQAAABxzdHN6AAAAAAAAAAAAAAACAAAALAAAAA8AAAAUc3RjbwAAAAAAAAABAAADPwAAAD11ZHRhAAAANW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAACGlsc3QAAAAIZnJlZQAAAENtZGF0AAAAKGWIgQACn/7s2n4FNj3X58U0N7WUtbcrqaemJWAE7ZghquJQKxQnz38AAAALQZoILYgl//61K+8=",
+										"mimeType": "video/mp4"
+									}
+								},
+								{
+									"text": "What color fills this video? Answer with one word."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Identifying the Video's Dominant Color**\n\nOkay, so the user's core objective here is quite straightforward: they want me to distill the visual essence of this video into a single, descriptive word that captures its primary color. My internal directive is to analyze the provided visual data and output a concise, one-word color identification.\n\nUpon reviewing the video feed, the observation is immediate and unambiguous. The entire visual field is uniformly occupied by a single hue. There are no variations, no gradients, no secondary colors, no textures or objects to distract from the fundamental chromatic impression. The screen presents a solid, unadulterated field of a very vibrant and intense red.\n\nTherefore, the categorization is quite direct. The color that is filling the video, without question, is **Red**.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Red",
+										"thoughtSignature": "AY89a1/Tq2fBxTuGjmleYRtlDPcH3v246CGxsGVuLj/NEV3p4GU9zzzXp14FzpAjDVLVUQ/mOPh/ymHpCPQL77D0Zsfx62S8hkedh65c7V5VynkCnhGOrdbnRZOHioPCTd8xF2M2rg3r6YRROJzxgCW1BL7/8ircIjeYYiH/M6tPfpn+lqrT66jkQIDD3tb0Wcssh7emCj8bkepXWc52VNVacg0DA5jFNlitEf9iaq3AMDnlDbmxKo4VKnDYPhdtB+6BQemwEdlfX7qutWDyk0Iq+RTBLNoSG37K/6P2hSwwcOPxwNCzS5Rtpw7tjKYtPbQUos99W4IZ2uTwRBxdreqIUUjmUl9weeRwFqavSavVfBzGdDsxc6XxXibJmQTMwzfK"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 75,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 106,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 11
+							},
+							{
+								"modality": "VIDEO",
+								"tokenCount": 64
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						],
+						"thoughtsTokenCount": 30
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T11:15:55.652492Z",
+					"responseId": "a60ra8zpJ7eaotQP5seL2Qk"
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: mp4",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"inlineData": {
+											"data": "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMPbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAl50cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAHWbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABgW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAUFzdGJsAAAAwXN0c2QAAAAAAAAAAQAAALFhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAEAAQABIAAAASAAAAAAAAAABDExhdmMgbGlieDI2NAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAAN2F2Y0MBZAAK/+EAGmdkAAqscgREJsBEAAADAAQAAAMAEDxIlhGAAQAGaOhDjyyL/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAAHYAAAAAAAAABhzdHRzAAAAAAAAAAEAAAACAAAgAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAACAAAAAQAAABxzdHN6AAAAAAAAAAAAAAACAAAALAAAAA8AAAAUc3RjbwAAAAAAAAABAAADPwAAAD11ZHRhAAAANW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAACGlsc3QAAAAIZnJlZQAAAENtZGF0AAAAKGWIgQACn/7s2n4FNj3X58U0N7WUtbcrqaemJWAE7ZghquJQKxQnz38AAAALQZoILYgl//61K+8=",
+											"mimeType": "video/mp4"
+										}
+									},
+									{
+										"text": "What color fills this video? Answer with one word."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 120,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 45
+						},
+						{
+							"modality": "VIDEO",
+							"tokenCount": 75
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: youtube",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"fileData": {
+										"fileUri": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+										"mimeType": "video/mp4"
+									}
+								},
+								{
+									"text": "What animals does this video show? Answer with one word."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Identifying the Animals**\n\nMy primary objective was to identify the animal(s) featured in the video, given the user's very specific constraint: a single word answer. The user's prompt was direct: \"What animals does this video show? Answer with one word.\"\n\nMy initial observation of the video content, even before processing the audio, indicated a controlled environment, likely a zoo. The presence of a constructed enclosure immediately narrowed the possibilities to animals typically housed in such facilities.\n\nCrucially, I then processed the audio component of the video. The speaker explicitly stated, \"in front of the elephants.\" This is a direct and unambiguous verbal cue identifying the subject of the video.\n\nTherefore, combining the visual context of an enclosure with the definitive audio confirmation, my conclusion was straightforward. The animals being shown are elephants. Given the instruction for a single-word answer, \"Elephants\" is the most accurate and fitting response. I considered \"Elephant\" as an alternative, but \"Elephants\" felt slightly more representative of the plural noun likely implied by \"animals\" in the user's question, though either would have been technically correct within the single-word constraint.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Elephants",
+										"thoughtSignature": "AY89a19mlMZPL8/qL+rtknhk/8MsK2LbfIQLQsnenYwhgpmjNZHacQXhA/0I1lEHhoek0W7SVazcxvgZNPv1em7d/AUUGDIYCXpDMeb94KgSugPTWclddclrXOxQZXWv7be/Yzg//6RuoMHEOVPAuMYc0JBTf+t+vhWdkHoopOe4riNNmf7tt7pb76JXZLHP8MSYt5GCgJjwmtiwuJGFKXMRxxAWXDLadKeVvdh1uPYAE5NbcxCseMFE/pAlYEU7x5ahBguYs3EwpoUzUppyUv4GcnBfAVom6vqXnzViFzLANQxM5RwQ7PACVAyVK3gsXtt6xiHz1VPZpMoPERYu3vRdJNsUk8WXHlfCiHtluCd5JAPsvn7LzZ4DZjxxuXvhnm7jCyxsYhfUtpFYS3altJ9myWQRtCrgk7robJvNa1hQHtjWBCpd/NUT2FGbfD7xvpNsPdnjyO7A9jkUewp29ontHR6oJTTMpLM/GyrknFA6QrRMcHl3Ttk="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 1688,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 1741,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "AUDIO",
+								"tokenCount": 479
+							},
+							{
+								"modality": "TEXT",
+								"tokenCount": 12
+							},
+							{
+								"modality": "VIDEO",
+								"tokenCount": 1197
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						],
+						"thoughtsTokenCount": 51
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T11:16:13.416542Z",
+					"responseId": "fa0ra562GZbusbwPgLPamQo"
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: youtube",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"fileData": {
+											"fileUri": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+											"mimeType": "video/mp4"
+										}
+									},
+									{
+										"text": "What animals does this video show? Answer with one word."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 1936,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 46
+						},
+						{
+							"modality": "VIDEO",
+							"tokenCount": 1350
+						},
+						{
+							"modality": "AUDIO",
+							"tokenCount": 540
+						}
+					]
+				}
+			}
+		}
+	]
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/http"
 	"reflect"
 	"slices"
 	"strconv"
@@ -385,7 +386,7 @@ func TestProviderResponsesAcceptRemoteMCPItemsFromDeclaredServers(t *testing.T) 
 		"calls above the cap": {unattended, []schemas.ResponsesMessage{mcpCall("mcp_1", "wiki"), mcpCall("mcp_2", "wiki"), mcpCall("mcp_3", "wiki")}},
 		"call still running":  {unattended, changed(mcpCall("mcp_1", "wiki"), func(call *schemas.ResponsesMessage) { call.Status = schemas.Ptr("calling") })},
 		"call without name":   {unattended, changed(mcpCall("mcp_1", "wiki"), func(call *schemas.ResponsesMessage) { call.ResponsesToolMessage.Name = nil })},
-		"array arguments":     {unattended, changed(mcpCall("mcp_1", "wiki"), func(call *schemas.ResponsesMessage) { call.ResponsesToolMessage.Arguments = schemas.Ptr("[]") })},
+		"call without input":  {unattended, changed(mcpCall("mcp_1", "wiki"), func(call *schemas.ResponsesMessage) { call.ResponsesToolMessage.Arguments = nil })},
 		"approval with output": {approvalRequest, changed(mcpApprovalRequest("mcpr_1", "wiki"), func(request *schemas.ResponsesMessage) {
 			request.ResponsesToolMessage.Output = &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: schemas.Ptr("x")}
 		})},
@@ -470,6 +471,10 @@ func TestProviderResponsesStreamFollowsRemoteMCPLifecycles(t *testing.T) {
 	if err := run([]string{`{"q":`, `"x"}`}, `{"q":"x"}`, `{"q":"x"}`, false); err != nil {
 		t.Fatalf("valid MCP stream rejected: %v", err)
 	}
+	// The model writes the arguments, which do not always hold the JSON object that they should.
+	if err := run([]string{`{"q":`}, `{"q":`, `{"q":`, false); err != nil {
+		t.Fatalf("a call with invalid arguments rejected: %v", err)
+	}
 	// A call that ran after an approval can come without lifecycle or argument events.
 	if err := run(nil, "", `{"q":"x"}`, true); err != nil {
 		t.Fatalf("approved call without events rejected: %v", err)
@@ -480,7 +485,6 @@ func TestProviderResponsesStreamFollowsRemoteMCPLifecycles(t *testing.T) {
 	}{
 		"done differs from the deltas":  {[]string{`{"q":"x"}`}, `{"q":"y"}`, `{"q":"y"}`},
 		"final differs from the deltas": {[]string{`{"q":"x"}`}, `{"q":"x"}`, `{"q":"y"}`},
-		"arguments are not an object":   {[]string{`[1]`}, `[1]`, `[1]`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := run(item.fragments, item.done, item.final, false); !errors.Is(err, ErrProviderResponseMalformed) {
@@ -922,6 +926,51 @@ func TestClaudeGetsNoToolListOfAnUndeclaredServer(t *testing.T) {
 		if got := mcpListedServers(resolved.RawBody()["input"]); got["wiki"] != (test.reads == 0) {
 			t.Errorf("%s: listed servers %v", name, got)
 		}
+	}
+}
+
+// Claude takes the earlier calls of an MCP server without the server only under a version of its
+// connector (capture anthropic/mcp-calls-without-server). A request on either interface names one
+// where its client names none that the hosting runs, also when a list of allowed tools leaves the
+// server out.
+func TestClaudeReadsEarlierMCPCallsWithoutTheirServer(t *testing.T) {
+	capture := providerCapture(t, "anthropic/mcp-calls-without-server")
+	const older, newer = anthropicprovider.AnthropicMCPClientBetaHeader, catalog.ClaudeMCPToolListingVersion
+	for name, status := range map[string]int{"no version": http.StatusBadRequest, older: http.StatusOK, newer: http.StatusOK} {
+		if got := exchange(t, capture, name).Response.Status; got != status {
+			t.Fatalf("%s: Claude answered %d, want %d", name, got, status)
+		}
+	}
+	client := exchange(t, capture, "no version").Request.Body
+	const history = `"input":[{"role":"user","content":"Which pages does the wiki have?"},` +
+		`{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"read","arguments":"{}","output":"1 Overview","status":"completed"},` +
+		`{"role":"assistant","content":"One page."},{"role":"user","content":"Thanks"}]`
+	const look = `{"type":"function","name":"look","parameters":{"type":"object","properties":{}}}`
+	for _, deploymentID := range claudeMCPDeployments {
+		lists := slices.Contains(claudeMCPListingDeployments, deploymentID)
+		for beta, want := range map[string]string{"": older, older: older, newer: older} {
+			if beta == newer && lists {
+				want = newer
+			}
+			hosting, _, ctx, _ := claudeMessagesProviderCall(t, claudeCodeRequest{Name: "earlier calls", AnthropicBeta: beta, Body: client}, deploymentID)
+			if betas := claudeMCPBetas(ctx); !slices.Equal(betas, []string{want}) || hosting["mcp_servers"] != nil {
+				t.Errorf("%s: a Messages request with %q reaches Claude under %v, want %s", deploymentID, beta, betas, want)
+			}
+		}
+		for name, tools := range map[string]string{
+			"no tools": `"tools":[]`,
+			"a server that a list leaves out": `"tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never"},` + look + `],` +
+				`"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"look"}]}`,
+		} {
+			fields, ctx, _ := providerBody(t, "/v1/responses", `{"model":"`+deploymentID+`",`+tools+`,`+history+`}`)
+			if betas := claudeMCPBetas(ctx); !slices.Equal(betas, []string{older}) || fields["mcp_servers"] != nil || !strings.Contains(string(fields["messages"]), `"mcp_tool_use"`) {
+				t.Errorf("%s, %s: Claude gets %s under %v", deploymentID, name, fields["messages"], betas)
+			}
+		}
+	}
+	// A conversation without such a call names no version.
+	if _, ctx, _ := providerBody(t, "/v1/responses", `{"model":"anthropic-claude-haiku-5-5","input":"hi","tools":[`+look+`]}`); len(claudeMCPBetas(ctx)) != 0 {
+		t.Errorf("a request without MCP names %v", claudeMCPBetas(ctx))
 	}
 }
 

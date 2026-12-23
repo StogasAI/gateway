@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/bytedance/sonic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
@@ -177,10 +178,7 @@ func (r *ResolvedRequest) translateToChat() error {
 		return ErrUnsupportedRequest
 	}
 	responses := r.responses.ToBifrostResponsesRequest(nil)
-	if r.Deployment.runsGemini() && responses.Params != nil {
-		responses.Params.Tools = withoutGeminiBuiltInTools(responses.Params.Tools)
-	}
-	if err := conversionGapError(bridge.ChatGap(responses), "Chat Completions"); err != nil {
+	if err := chatCompletionsGap(responses, r.Deployment.runsGemini()); err != nil {
 		return err
 	}
 	responses, err := FlattenNamespaces(nil, responses)
@@ -394,8 +392,18 @@ func rawConversionGap(raw map[string]json.RawMessage, route Route) error {
 	return rawChatCompletionsGap(raw, false)
 }
 
-// rawChatCompletionsGap refuses a Responses body that Chat Completions cannot carry whole. gemini
-// leaves out the hosted tools that Gemini runs itself, which its adapter sends.
+// chatCompletionsGap refuses a Responses request that Chat Completions cannot carry whole. gemini
+// takes out the hosted tools that Gemini runs itself, which its adapter sends.
+func chatCompletionsGap(request *schemas.BifrostResponsesRequest, gemini bool) error {
+	if gemini {
+		if err := withoutGeminiBuiltInTools(request.Params); err != nil {
+			return err
+		}
+	}
+	return conversionGapError(bridge.ChatGap(request), "Chat Completions")
+}
+
+// rawChatCompletionsGap is chatCompletionsGap for a request's body.
 func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) error {
 	params := maps.Clone(raw)
 	delete(params, "input")
@@ -414,10 +422,7 @@ func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) error {
 		return nil
 	}
 	withoutResponsesPreferences(&request)
-	if gemini {
-		request.Tools = withoutGeminiBuiltInTools(request.Tools)
-	}
-	return conversionGapError(bridge.ChatGap(request.ToBifrostResponsesRequest(nil)), "Chat Completions")
+	return chatCompletionsGap(request.ToBifrostResponsesRequest(nil), gemini)
 }
 
 // rawResponsesGap refuses a Chat Completions body that Responses cannot carry whole. The reasoning
@@ -590,17 +595,17 @@ func newChatWireMessage(message *schemas.ChatMessage) chatWireMessage {
 // the gateway calls one.
 func (s *snapshot) servedElsewhere(q routingQuery, sel modelSelection, visited compiledRoute, id string, deployment *compiledDeployment) bool {
 	bridging := routeBridges(visited, q.route)
-	for routeID, other := range deployment.Routes {
+	for routeID := range deployment.Routes {
 		node, ok := s.graph.Routes[routeID]
 		if !ok || routeBridges(node, q.route) == bridging || !routeBridges(node, q.route) && !routeSupportsInterface(node, q.route) ||
 			!servesAt(deployment, node, q.now) || !s.selects(sel, node, id, deployment) {
 			continue
 		}
-		own, translated := deployment.Routes[visited.ID].ReasoningEfforts, other.ReasoningEfforts
+		own, translated := visited, node
 		if bridging {
 			own, translated = translated, own
 		}
-		return bridging != (q.throughResponses != nil && q.throughResponses(own, translated))
+		return bridging != (q.throughResponses != nil && q.throughResponses(id, own, translated))
 	}
 	return false
 }
@@ -611,16 +616,18 @@ const chatMostTools = 128
 
 // chatThroughResponses returns the function that reports whether a deployment that takes both
 // interfaces, as OpenAI's models do on OpenAI and Azure, serves a Chat Completions request through
-// Responses, from the efforts that it takes on each. It does for a request that declares tools or
-// asks for summarized reasoning while the model reasons, asks for an effort that the deployment
-// takes only on Responses, declares more tools than Chat Completions take, or carries OpenAI's
-// encrypted reasoning, when Responses carry it whole. OpenAI's Chat Completions refuse function
-// tools while the newest models reason, and only Responses return reasoning summaries and the
-// encrypted reasoning that a tool turn needs back, and take the latter back. A request that turns
-// reasoning off has no reasoning to summarize, and Chat Completions serve its tools as the client
-// sent them. A request that Responses cannot carry whole keeps Chat Completions, and its provider
-// decides.
-func chatThroughResponses(raw map[string]json.RawMessage, gap func() error) func(chat, responses []string) bool {
+// Responses, from its route on each. It does for a request that declares tools or asks for
+// summarized reasoning while the model reasons, asks for an effort that the deployment takes only
+// on Responses, declares more tools than Chat Completions take, carries OpenAI's encrypted
+// reasoning, or holds an attachment that no policy can turn into text and that the deployment reads
+// only on Responses, when Responses carry it whole. OpenAI's Chat Completions refuse function tools
+// while the newest models reason, and only Responses return reasoning summaries and the encrypted
+// reasoning that a tool turn needs back, and take the latter back. Only Responses read an image or
+// audio in a tool's result (captures openai/tool-result-attachments and openai/tool-result-audio). A
+// request that turns reasoning off has no reasoning to summarize, and Chat Completions serve its
+// tools as the client sent them. A request that Responses cannot carry whole keeps Chat Completions,
+// and its provider decides.
+func (s *snapshot) chatThroughResponses(raw map[string]json.RawMessage, at time.Time, attachments func() []Attachment, gap func() error) func(deployment string, chat, responses compiledRoute) bool {
 	needs := sync.OnceValues(func() (whatever bool, effort string) {
 		reasoning, err := chatRawReasoning(raw)
 		if err != nil || reasoning == nil {
@@ -635,8 +642,15 @@ func chatThroughResponses(raw map[string]json.RawMessage, gap func() error) func
 		listed, _ := rawjson.Array(raw["tools"])
 		return !off && (tools || summarized) || len(listed) > chatMostTools || chatEncryptedReasoningHistory(raw["messages"]), effort
 	})
-	return func(chat, responses []string) bool {
+	return func(id string, chat, responses compiledRoute) bool {
 		whatever, effort := needs()
-		return (whatever || slices.Contains(responses, effort) && !slices.Contains(chat, effort)) && gap() == nil
+		takes := func(route compiledRoute) bool {
+			return slices.Contains(s.graph.Deployments[id].Routes[route.ID].ReasoningEfforts, effort)
+		}
+		reads := func(route compiledRoute) bool {
+			deployment, _ := s.deploymentFromCompiledAt(id, route, at)
+			return deploymentReads(attachments(), routingSelection{deployment: &deployment, provider: schemas.ModelProvider(route.ProviderID)})
+		}
+		return (whatever || takes(responses) && !takes(chat) || len(attachments()) > 0 && reads(responses) && !reads(chat)) && gap() == nil
 	}
 }

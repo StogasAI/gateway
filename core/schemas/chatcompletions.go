@@ -1684,6 +1684,7 @@ type ChatInputFile struct {
 	FileID   *string `json:"file_id,omitempty"`   // Reference to uploaded file
 	Filename *string `json:"filename,omitempty"`  // Name of the file
 	FileType *string `json:"file_type,omitempty"` // Type of the file
+	Detail   *string `json:"detail,omitempty"`    // How finely the provider renders the pages (OpenAI's Responses only)
 }
 
 // ChatToolMessage represents a tool message in a chat conversation.

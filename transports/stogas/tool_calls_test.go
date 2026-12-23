@@ -52,6 +52,7 @@ func TestRequestLogFindsTheResultsOfTheLatestTurn(t *testing.T) {
 	const listing = `{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki","tools":[{"name":"ask","input_schema":{"type":"object"}}]}`
 	const approvalRequest = `{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"ask","arguments":"{}"}`
 	const approval = `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`
+	const unasked = `{"type":"function_call_output","name":"check_inbox","output":"x"}`
 	for name, test := range map[string]struct {
 		input string
 		want  []string
@@ -63,9 +64,18 @@ func TestRequestLogFindsTheResultsOfTheLatestTurn(t *testing.T) {
 			call("c2") + "," + output("c2") + `,{"role":"user","content":"more"}]`, []string{"c2"}},
 		"a message between turns": {`[` + user + "," + call("c1") + "," + output("c1") + `,{"role":"user","content":"again"},` +
 			call("c2") + "," + output("c2") + `]`, []string{"c2"}},
-		"an approval":            {`[` + user + "," + listing + "," + approvalRequest + "," + approval + `]`, []string{"mcpr_1"}},
-		"a call and an approval": {`[` + user + "," + call("c1") + "," + approvalRequest + "," + output("c1") + "," + approval + `]`, []string{"c1", "mcpr_1"}},
-		"a reply after results":  {`[` + user + "," + call("c1") + "," + output("c1") + `,{"role":"assistant","content":"done"}]`, nil},
+		"a message before a result":                              {`[` + user + "," + call("c1") + "," + user + "," + output("c1") + `]`, []string{"c1"}},
+		"a message between results":                              {`[` + user + "," + call("c1") + "," + call("c2") + "," + output("c1") + "," + user + "," + output("c2") + `]`, []string{"c1", "c2"}},
+		"a reply before a result":                                {`[` + user + "," + call("c1") + `,{"role":"assistant","content":"checking"},` + output("c1") + `]`, []string{"c1"}},
+		"a result before its call":                               {`[` + user + "," + output("c1") + "," + call("c1") + "," + user + `]`, []string{"c1"}},
+		"a message and then the call":                            {`[` + output("c1") + "," + user + "," + call("c1") + `]`, []string{"c1"}},
+		"results and a turn of its own":                          {`[` + call("c1") + "," + user + "," + output("c1") + `,{"role":"assistant","content":"checking"},` + output("c2") + "," + call("c2") + `]`, []string{"c2"}},
+		"an approval":                                            {`[` + user + "," + listing + "," + approvalRequest + "," + approval + `]`, []string{"mcpr_1"}},
+		"a call and an approval":                                 {`[` + user + "," + call("c1") + "," + approvalRequest + "," + output("c1") + "," + approval + `]`, []string{"c1", "mcpr_1"}},
+		"a reply after results":                                  {`[` + user + "," + call("c1") + "," + output("c1") + `,{"role":"assistant","content":"done"}]`, nil},
+		"an output without a call":                               {`[` + unasked + `]`, nil},
+		"an output without a call between a call and its result": {`[` + user + "," + call("c1") + "," + unasked + "," + output("c1") + `]`, []string{"c1"}},
+		"an output without a call after a result":                {`[` + user + "," + call("c1") + "," + output("c1") + "," + unasked + `]`, []string{"c1"}},
 	} {
 		t.Run("responses "+name, func(t *testing.T) {
 			state := resolvedResponseValidationState(t, `{"model":"provider:openai gpt-5.5",`+responsesTools+`,"input":`+test.input+`}`)
