@@ -53,6 +53,7 @@ func (edits *schemaEdits) schema(schema gjson.Result, whole bool) {
 	}
 	tuple, properties := schema.Get("items").IsArray(), schema.Get("properties")
 	var required, additional gjson.Result
+	patterns := false
 	schema.ForEach(func(key, value gjson.Result) bool {
 		switch key.Str {
 		case "required":
@@ -76,7 +77,10 @@ func (edits *schemaEdits) schema(schema gjson.Result, whole bool) {
 			each(value, whole)
 		case "anyOf", "oneOf":
 			each(value, whole && !properties.Exists())
-		case "allOf", "dependentSchemas", "patternProperties":
+		case "patternProperties":
+			patterns = true
+			each(value, false)
+		case "allOf", "dependentSchemas":
 			each(value, false)
 		case "contains", "else", "if", "not", "propertyNames", "then", "unevaluatedItems", "unevaluatedProperties":
 			edits.schema(value, false)
@@ -84,6 +88,10 @@ func (edits *schemaEdits) schema(schema gjson.Result, whole bool) {
 		return true
 	})
 	if whole {
+		if patterns {
+			// A pattern can describe a property in place of additionalProperties, and does once it is declared too.
+			additional = gjson.Result{}
+		}
 		edits.declare(schema, required, properties, additional)
 	}
 }

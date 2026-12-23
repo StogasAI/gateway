@@ -85,6 +85,8 @@ func TestPortableSchemas(t *testing.T) {
 		{"a name with quotes", `{"required":["a\"b","é\u00e9"],"properties":{"éé":{}}}`, `{"required":["a\"b","é\u00e9"],"properties":{"éé":{},"a\"b":{}}}`},
 		{"what additionalProperties says", `{"required":["a"],"additionalProperties":{"type":"object","required":["b"]}}`,
 			`{"required":["a"],"additionalProperties":{"type":"object","required":["b"],"properties":{"b":{}}},"properties":{"a":{"type":"object","required":["b"],"properties":{"b":{}}}}}`},
+		{"what a pattern can say instead", `{"required":["a"],"additionalProperties":{"type":"string"},"patternProperties":{"^a":{"type":"integer"}}}`,
+			`{"required":["a"],"additionalProperties":{"type":"string"},"patternProperties":{"^a":{"type":"integer"}},"properties":{"a":{}}}`},
 		{"no other properties", `{"required":["a"],"additionalProperties":false}`, `{"required":["a"],"additionalProperties":false,"properties":{"a":{}}}`},
 		{"a tuple", `{"items":[{"required":["a"]},{}],"minItems":2}`, `{"prefixItems":[{"required":["a"],"properties":{"a":{}}},{}],"minItems":2}`},
 		{"a tuple and more", `{"additionalItems":{"items":[{}]},"items":[{}]}`, `{"items":{"prefixItems":[{}]},"prefixItems":[{}]}`},
