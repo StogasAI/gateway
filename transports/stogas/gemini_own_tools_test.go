@@ -860,7 +860,8 @@ func TestGeminiCitesItsSourcesByCharacters(t *testing.T) {
 
 // TestGeminiShowsTheCodeThatItRan gives a client the code that Gemini ran and what it printed as Markdown
 // blocks of the answer, each on lines of its own, which stay whole when the code or its output holds a
-// fence, from the recorded replies and from ones that no recording holds.
+// fence, from the recorded replies and from ones that no recording holds. Each signature of the code and
+// of the answer comes in a reasoning item of its own.
 func TestGeminiShowsTheCodeThatItRan(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := map[string]string{
@@ -868,9 +869,14 @@ func TestGeminiShowsTheCodeThatItRan(t *testing.T) {
 			"ZeroDivisionError: division by zero\n```\nZeroDivisionError",
 		"fences in the code and its output": "````python\nprint(\"```\\nhi\\n```\")\n````\n````output\n```\nhi\n```\n````\ndone",
 	}
+	signed := 0
 	shown := func(took providerExchange, question string) string {
 		var text strings.Builder
+		signed = 0
 		for _, item := range callGemini(t, geminiResponsesPath, geminiToolsRequest(question, `{"type":"code_interpreter","container":{"type":"auto"}}`, geminiStreamField(took)), took).responses(t).Output {
+			if item.ResponsesReasoning != nil && item.EncryptedContent != nil {
+				signed++
+			}
 			if item.Content != nil {
 				for _, block := range item.Content.ContentBlocks {
 					text.WriteString(*block.Text)
@@ -881,6 +887,9 @@ func TestGeminiShowsTheCodeThatItRan(t *testing.T) {
 	}
 	for name, took := range providerCapture(t, "google-cloud/generate-content-code-execution") {
 		got := shown(took, geminiAsked(t, took))
+		if gave := strings.Count(encodeJSON(t, took.Response), `"thoughtSignature"`); signed != gave {
+			t.Errorf("%s: the client got %d of %d signatures", name, signed, gave)
+		}
 		if name == "a stream" {
 			before, rest, _ := strings.Cut(got, "```python\ndef is_prime(n):\n")
 			_, output, _ := strings.Cut(rest, "\nprint(f\"The sum is: {total_sum}\")\n```\n```output\nThe first 50 primes: [2, 3, 5, ")
@@ -915,6 +924,25 @@ func TestGeminiShowsTheCodeThatItRan(t *testing.T) {
 			if got := shown(took, "hi"); got != test.want {
 				t.Errorf("%s, %s: the client got %q, want %q", test.name, form, got, test.want)
 			}
+		}
+	}
+}
+
+// TestGeminiGetsTheCodeThatItRanBackAsGoogleTookIt sends an answer that ran code back as a client got it,
+// before another message, and the body must equal the recorded request that Agent Platform answered: the
+// code and its output are text there, which takes the last signature, also when that is the code's.
+func TestGeminiGetsTheCodeThatItRanBackAsGoogleTookIt(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const tool = `{"type":"code_interpreter","container":{"type":"auto"}}`
+	recorded := providerCapture(t, "google-cloud/generate-content-code-sent-back")
+	for _, form := range []string{"whole", "streamed"} {
+		first, took := exchange(t, recorded, "an answer that ran code, "+form), exchange(t, recorded, "the "+form+" answer back")
+		question := geminiAsked(t, first)
+		reply := callGemini(t, geminiResponsesPath, geminiToolsRequest(question, tool, geminiStreamField(first)), first).responses(t)
+		input := append(geminiNextStep(t, question, reply), `{"role":"user","content":"In which language was the code? Answer in one word."}`)
+		sent := googleBody(t, geminiResponsesPath, geminiStepRequest(input, tool))
+		if took.Response.Status != http.StatusOK || !sameJSON(t, sent, took.Request.Body) {
+			t.Errorf("%s: sent %s, Agent Platform answered %d to %s", form, sent, took.Response.Status, took.Request.Body)
 		}
 	}
 }

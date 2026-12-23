@@ -829,12 +829,16 @@ func (r *replyReasoning) add(text *string, details []schemas.ChatReasoningDetail
 // reasoningRuns splits reasoning details into the runs that make one reasoning item each, as OpenAI
 // pairs encrypted reasoning with the ID of its item: a detail with an ID other than that of its
 // run's first detail starts the next run. A stream opens its reasoning item with the ID of the
-// first detail, so a run without an ID at its start also ends at the next ID.
+// first detail, so a run without an ID at its start also ends at the next ID. An item holds one
+// encrypted content, and Gemini, which gives no IDs, signs several parts of a reply, so encrypted
+// content without an ID ends its run.
 func reasoningRuns(details []schemas.ChatReasoningDetails) [][]schemas.ChatReasoningDetails {
 	var runs [][]schemas.ChatReasoningDetails
 	start := 0
 	for i := 1; i < len(details); i++ {
-		if id := details[i].ID; id != nil && *id != "" && (details[start].ID == nil || *details[start].ID != *id) {
+		id, last := details[i].ID, details[i-1]
+		if id != nil && *id != "" && (details[start].ID == nil || *details[start].ID != *id) ||
+			last.Type == schemas.BifrostReasoningDetailsTypeEncrypted && (last.ID == nil || *last.ID == "") {
 			runs = append(runs, details[start:i])
 			start = i
 		}
@@ -1233,8 +1237,13 @@ func (s *ResponsesStream) Events(chunk *schemas.BifrostChatResponse) []*schemas.
 			if len(delta.Annotations) > 0 && !writes {
 				s.writeAnnotations(responsesAnnotations(delta.Annotations), emit)
 			}
+			refuses := delta.Refusal != nil && *delta.Refusal != ""
 			if (delta.Reasoning != nil && *delta.Reasoning != "") || len(delta.ReasoningDetails) > 0 {
-				s.writeReasoning(delta.Reasoning, delta.ReasoningDetails, emit)
+				status := schemas.ResponsesResponseStatusCompleted
+				if end, _, ended := chatReplyStatus(choice.FinishReason); ended && !writes && !refuses && len(s.calls)+len(delta.ToolCalls) == 0 {
+					status = end
+				}
+				s.writeReasoning(delta.Reasoning, delta.ReasoningDetails, status, emit)
 			}
 			if writes {
 				logProbs := textLogProbs(responsesLogProbs(choice.LogProbs), *delta.Content, delta.Reasoning, delta.ReasoningDetails, len(delta.ToolCalls) > 0)
@@ -1243,7 +1252,7 @@ func (s *ResponsesStream) Events(chunk *schemas.BifrostChatResponse) []*schemas.
 					s.writeAnnotations(responsesAnnotations(delta.Annotations), emit)
 				}
 			}
-			if delta.Refusal != nil && *delta.Refusal != "" {
+			if refuses {
 				s.writeText(true, *delta.Refusal, nil, emit)
 			}
 			for _, call := range delta.ToolCalls {
@@ -1312,24 +1321,31 @@ func (item *streamItem) event(kind schemas.ResponsesStreamResponseType) *schemas
 }
 
 // writeReasoning adds reasoning: its text to the item's reasoning text, its summaries to the item's
-// summary, and its encrypted content to the item.
-func (s *ResponsesStream) writeReasoning(text *string, details []schemas.ChatReasoningDetails, emit func(*schemas.BifrostResponsesStreamResponse)) {
+// summary, and its encrypted content to the item. Encrypted content without an ID ends what it signs:
+// the reasoning that it completes, or the message before it. status is what the reply's end makes of
+// that item, which it may have cut.
+func (s *ResponsesStream) writeReasoning(text *string, details []schemas.ChatReasoningDetails, status string, emit func(*schemas.BifrostResponsesStreamResponse)) {
 	if len(details) == 0 {
-		s.writeReasoningRun(text, nil, emit)
+		s.writeReasoningRun(text, nil, status, emit)
 		return
 	}
 	for _, run := range reasoningRuns(details) {
-		s.writeReasoningRun(nil, run, emit)
+		s.writeReasoningRun(nil, run, status, emit)
 	}
 }
 
 // writeReasoningRun adds reasoning that belongs to one item: the open reasoning item, unless the
 // reasoning names another, as a run of details with another ID does.
-func (s *ResponsesStream) writeReasoningRun(text *string, details []schemas.ChatReasoningDetails, emit func(*schemas.BifrostResponsesStreamResponse)) {
+func (s *ResponsesStream) writeReasoningRun(text *string, details []schemas.ChatReasoningDetails, status string, emit func(*schemas.BifrostResponsesStreamResponse)) {
 	var added replyReasoning
 	added.add(text, details)
+	signature := added.encrypted != nil && added.id == nil
 	item := s.open
 	if item == nil || item.kind != schemas.ResponsesMessageTypeReasoning || (added.id != nil && *added.id != item.id) {
+		if signature && len(details) == 1 {
+			s.end(item, status, emit)
+			status = schemas.ResponsesResponseStatusCompleted
+		}
 		id := ""
 		if added.id != nil {
 			id = *added.id
@@ -1366,6 +1382,9 @@ func (s *ResponsesStream) writeReasoningRun(text *string, details []schemas.Chat
 	}
 	if added.encrypted != nil {
 		item.reasoning.encrypted = added.encrypted
+	}
+	if signature {
+		s.end(item, status, emit)
 	}
 }
 

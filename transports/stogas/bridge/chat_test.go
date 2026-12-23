@@ -753,6 +753,141 @@ func TestReplyAndStreamAgree(t *testing.T) {
 	}
 }
 
+// Gemini signs several parts of a reply and names no reasoning ID, so each encrypted content gets an item
+// of its own with the reasoning before it. It comes after the text that it signs in a stream, and a reply
+// that was cut leaves that text incomplete.
+func TestReasoningWithoutIDs(t *testing.T) {
+	thought := func(text string) schemas.ChatReasoningDetails {
+		return schemas.ChatReasoningDetails{Type: schemas.BifrostReasoningDetailsTypeText, Text: &text}
+	}
+	signed := func(data string) schemas.ChatReasoningDetails {
+		return schemas.ChatReasoningDetails{Type: schemas.BifrostReasoningDetailsTypeEncrypted, Data: &data}
+	}
+	type piece struct {
+		details []schemas.ChatReasoningDetails
+		text    string
+		refusal string
+		call    string
+	}
+	calls := func(p piece) []schemas.ChatAssistantMessageToolCall {
+		if p.call == "" {
+			return nil
+		}
+		return []schemas.ChatAssistantMessageToolCall{{ID: &p.call, Function: schemas.ChatAssistantMessageToolCallFunction{Name: &p.call}}}
+	}
+	details := func(details ...schemas.ChatReasoningDetails) []schemas.ChatReasoningDetails { return details }
+	for _, test := range []struct {
+		name, finish string
+		reply        piece
+		chunks       []piece
+		want, stream []string
+	}{
+		{"two signatures", "stop", piece{details: details(thought("one"), signed("A"), thought("two"), signed("B")), text: "Hi you"},
+			[]piece{{details: details(thought("one"))}, {details: details(signed("A")), text: "Hi "}, {details: details(thought("two"))}, {details: details(signed("B")), text: "you"}},
+			[]string{"reasoning one A completed", "reasoning two B completed", "message Hi you completed"},
+			[]string{"reasoning one A completed", "message Hi  completed", "reasoning two B completed", "message you completed"}},
+		{"two signatures without thoughts", "stop", piece{details: details(signed("A"), signed("B")), text: "Hi"},
+			[]piece{{details: details(signed("A"), signed("B")), text: "Hi"}},
+			[]string{"reasoning  A completed", "reasoning  B completed", "message Hi completed"},
+			[]string{"reasoning  A completed", "reasoning  B completed", "message Hi completed"}},
+		{"thoughts after a signature", "stop", piece{details: details(thought("one"), signed("A"), thought("two")), text: "Hi"},
+			[]piece{{details: details(thought("one"), signed("A"))}, {details: details(thought("two"))}, {text: "Hi"}},
+			[]string{"reasoning one A completed", "reasoning two  completed", "message Hi completed"},
+			[]string{"reasoning one A completed", "reasoning two  completed", "message Hi completed"}},
+		{"a cut text", "length", piece{details: details(thought("one"), signed("A")), text: "Hi"},
+			[]piece{{details: details(thought("one"))}, {text: "Hi"}, {details: details(signed("A"))}},
+			[]string{"reasoning one A completed", "message Hi incomplete"},
+			[]string{"reasoning one  completed", "message Hi incomplete", "reasoning  A completed"}},
+		{"a cut text beside its signature", "length", piece{details: details(thought("one"), signed("A")), text: "Hi"},
+			[]piece{{details: details(thought("one"))}, {details: details(signed("A")), text: "Hi"}},
+			[]string{"reasoning one A completed", "message Hi incomplete"},
+			[]string{"reasoning one A completed", "message Hi incomplete"}},
+		{"a cut refusal beside a signature", "length", piece{details: details(signed("A")), refusal: "No"},
+			[]piece{{text: ""}, {details: details(signed("A")), refusal: "No"}},
+			[]string{"reasoning  A completed", "message No incomplete"},
+			[]string{"reasoning  A completed", "message No incomplete"}},
+		{"cut thoughts", "length", piece{details: details(thought("one"), signed("A"))},
+			[]piece{{details: details(thought("one"))}, {details: details(signed("A"))}},
+			[]string{"reasoning one A incomplete"}, []string{"reasoning one A incomplete"}},
+		{"cut thoughts in one chunk", "length", piece{details: details(thought("one"), signed("A"))},
+			[]piece{{details: details(thought("one"), signed("A"))}},
+			[]string{"reasoning one A incomplete"}, []string{"reasoning one A incomplete"}},
+		{"cut thoughts after a text", "length", piece{details: details(thought("one")), text: "Hi"},
+			[]piece{{text: "Hi"}, {details: details(thought("one"))}},
+			[]string{"reasoning one  completed", "message Hi incomplete"},
+			[]string{"message Hi completed", "reasoning one  incomplete"}},
+		{"a cut call after a text", "length", piece{details: details(signed("A")), text: "Hi", call: "look"},
+			[]piece{{text: "Hi"}, {details: details(signed("A")), call: "look"}},
+			[]string{"reasoning  A completed", "message Hi completed", "function_call look incomplete"},
+			[]string{"message Hi completed", "reasoning  A completed", "function_call look incomplete"}},
+		{"a cut call before a signature", "length", piece{details: details(signed("A")), text: "Hi", call: "look"},
+			[]piece{{text: "Hi"}, {call: "look"}, {details: details(signed("A"))}},
+			[]string{"reasoning  A completed", "message Hi completed", "function_call look incomplete"},
+			[]string{"message Hi completed", "reasoning  A completed", "function_call look incomplete"}},
+	} {
+		items := func(output []schemas.ResponsesMessage) []string {
+			var items []string
+			for _, item := range output {
+				text := ""
+				if item.Content != nil {
+					for _, block := range item.Content.ContentBlocks {
+						if block.Text != nil {
+							text += *block.Text
+						} else {
+							text += block.Refusal
+						}
+					}
+				}
+				switch *item.Type {
+				case schemas.ResponsesMessageTypeReasoning:
+					text += " "
+					if item.EncryptedContent != nil {
+						text += *item.EncryptedContent
+					}
+				case schemas.ResponsesMessageTypeFunctionCall:
+					text = *item.ResponsesToolMessage.Name
+				}
+				items = append(items, string(*item.Type)+" "+text+" "+*item.Status)
+			}
+			return items
+		}
+		t.Run(test.name, func(t *testing.T) {
+			assistant := &schemas.ChatAssistantMessage{ReasoningDetails: test.reply.details, ToolCalls: calls(test.reply)}
+			if test.reply.refusal != "" {
+				assistant.Refusal = &test.reply.refusal
+			}
+			reply := ResponsesReply(&schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{FinishReason: &test.finish,
+				ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
+					Role: schemas.ChatMessageRoleAssistant, Content: &schemas.ChatMessageContent{ContentStr: &test.reply.text}, ChatAssistantMessage: assistant,
+				}}}}})
+			if got := items(reply.Output); !reflect.DeepEqual(got, test.want) {
+				t.Errorf("the reply has %q, want %q", got, test.want)
+			}
+			var state ResponsesStream
+			var events []*schemas.BifrostResponsesStreamResponse
+			for i, chunk := range test.chunks {
+				choice := schemas.BifrostResponseChoice{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{
+					Content: &chunk.text, Refusal: &chunk.refusal, ReasoningDetails: chunk.details, ToolCalls: calls(chunk),
+				}}}
+				if i == len(test.chunks)-1 {
+					choice.FinishReason = &test.finish
+				}
+				events = append(events, state.Events(&schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{choice}})...)
+			}
+			contiguous(t, events)
+			var done []schemas.ResponsesMessage
+			for _, event := range events {
+				if event.Type == schemas.ResponsesStreamResponseTypeOutputItemDone {
+					done = append(done, *event.Item)
+				}
+			}
+			if got := items(events[len(events)-1].Response.Output); !reflect.DeepEqual(got, test.stream) || !reflect.DeepEqual(items(done), test.stream) {
+				t.Errorf("the stream has %q and ends %q, want %q", items(done), got, test.stream)
+			}
+		})
+	}
+}
+
 func TestStreamReasoningDetails(t *testing.T) {
 	var state ResponsesStream
 	delta := func(details ...schemas.ChatReasoningDetails) *schemas.BifrostChatResponse {
