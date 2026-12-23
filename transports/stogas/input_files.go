@@ -27,7 +27,12 @@ func validateNativeAttachment(state *State, block map[string]json.RawMessage, pa
 		if err != nil {
 			return invalidRequest(path + ".image_url must be an object")
 		}
-		if err := rejectUnsupportedInputKeys(file, path+".image_url", "url", "detail"); err != nil {
+		allowed := []string{"url", "detail"}
+		// Chat Completions has no image file IDs. Core's form of it holds that of a Responses image.
+		if state.Resolution.Translated() {
+			allowed = append(allowed, "file_id")
+		}
+		if err := rejectUnsupportedInputKeys(file, path+".image_url", allowed...); err != nil {
 			return err
 		}
 	case "input_image":
@@ -100,7 +105,7 @@ func validateNativeAttachment(state *State, block map[string]json.RawMessage, pa
 	var sourceURL, data, id string
 	switch kind {
 	case "image_url":
-		sourceURL = values["url"]
+		sourceURL, id = values["url"], values["file_id"]
 	case "input_image", "computer_screenshot":
 		sourceURL, id = values["image_url"], values["file_id"]
 	case "input_audio":

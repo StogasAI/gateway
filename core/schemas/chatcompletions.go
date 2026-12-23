@@ -653,7 +653,7 @@ type ChatToolFunction struct {
 // struct field declaration order is used. This is critical because LLMs are
 // sensitive to JSON key ordering in tool schemas.
 type ToolFunctionParameters struct {
-	Type                 string                      `json:"type"`                           // Type of the parameters
+	Type                 string                      `json:"type,omitempty"`                 // Type of the parameters
 	Description          *string                     `json:"description,omitempty"`          // Description of the parameters
 	Properties           *OrderedMap                 `json:"properties"`                     // Parameter properties - always include even if empty (required by JSON Schema and some providers like OpenAI)
 	Required             []string                    `json:"required,omitzero"`              // Required parameter names; nil is omitted, [] is kept for strict zero-argument tools

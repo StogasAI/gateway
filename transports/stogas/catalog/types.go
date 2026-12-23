@@ -22,6 +22,9 @@ const (
 	ProviderChutes      schemas.ModelProvider = "chutes"
 	ProviderAWS         schemas.ModelProvider = "aws"
 	ProviderGoogleCloud schemas.ModelProvider = "google-cloud"
+	// ProviderGoogleAIStudio serves the Gemini Developer API, whose keys come from Google AI Studio.
+	// Core's Gemini provider runs its requests under this name.
+	ProviderGoogleAIStudio schemas.ModelProvider = "google-ai-studio"
 
 	// CoreProviderAWSChatCompletions is the core provider that sends an AWS deployment of a model
 	// other than Claude to Bedrock's Chat Completions API in OpenAI's format. Core runs one format
@@ -44,6 +47,9 @@ const (
 	// CoreProviderGoogleCloudOpenAIResponses sends a Google Cloud deployment of OpenAI's GPT models
 	// to OpenAI's Responses API on Agent Platform.
 	CoreProviderGoogleCloudOpenAIResponses schemas.ModelProvider = "google-cloud-agent-platform-openai-responses"
+
+	// routeGoogleAIStudioGenerateContent is the route to the Gemini Developer API's generateContent.
+	routeGoogleAIStudioGenerateContent = "google-ai-studio-generate-content"
 
 	canonicalAuthHeader = "authorization"
 )

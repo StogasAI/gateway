@@ -12,9 +12,10 @@ import (
 func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	loadTestCatalog(t)
 	days := func(value int) *int { return &value }
+	keeps := func(value int) Stated[int] { return Stated[int]{Set: true, Value: &value} }
 	yes, no := true, false
 	zeroRetention := AccountOption{ID: "zero-data-retention", Routes: []string{"responses"},
-		DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: days(0), ZeroDataRetention: &yes}}
+		DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: keeps(0), ZeroDataRetention: &yes}}
 	agreement := AccountOption{ID: "business-associate-agreement", Routes: []string{"responses"}, Grants: []string{"hipaa"}}
 	deployment := Deployment{
 		DataHandling: DataHandling{ProcessingLocation: "US", StorageLocation: "US", RetentionDays: days(30), TrainingUse: &no,
@@ -34,7 +35,7 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	// both reach the deployment.
 	retention := "data-retention"
 	monitoring := AccountOption{ID: "modified-abuse-monitoring", Group: &retention, Routes: []string{"responses"},
-		DataHandling: AccountOptionDataHandling{RetentionDays: days(0)}}
+		DataHandling: AccountOptionDataHandling{RetentionDays: keeps(0)}}
 	grouping := zeroRetention
 	grouping.Group = &retention
 	providers := map[string]compiledProvider{"openai": {AccountOptions: []AccountOption{grouping, monitoring, agreement}}}
@@ -74,10 +75,10 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	// name a company, as Google's program names Anthropic, or be empty, as an agreement that ends
 	// the sharing is, and certifications can narrow.
 	program := AccountOption{ID: "cyber-verification-program", Routes: []string{"messages"},
-		DataHandling: AccountOptionDataHandling{StorageLocation: "unknown", RetentionDays: days(30), ZeroDataRetention: &no,
+		DataHandling: AccountOptionDataHandling{StorageLocation: "unknown", RetentionDays: keeps(30), ZeroDataRetention: &no,
 			SharedWith: []string{"anthropic"}, Certifications: []string{}}}
 	private := AccountOption{ID: "legacy-zero-data-retention", Routes: []string{"messages"},
-		DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: days(0), ZeroDataRetention: &yes, SharedWith: []string{}}}
+		DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: keeps(0), ZeroDataRetention: &yes, SharedWith: []string{}}}
 	kept := Deployment{DataHandling: DataHandling{StorageLocation: "none", RetentionDays: days(0), TrainingUse: &no, ZeroDataRetention: true,
 		SharedWith: []string{}, Certifications: []string{"soc2-type2", "hipaa-eligible"}}, AccountOptions: []AccountOption{program, agreement}}
 	enrolled := kept.EffectiveDataHandling([]string{program.ID, agreement.ID}, nil, false, false)
@@ -93,6 +94,20 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	}
 	if got := shared.EffectiveDataHandling(nil, nil, false, false); !slices.Equal(got.SharedWith, []string{"anthropic"}) || *got.RetentionDays != 30 {
 		t.Fatalf("the option changed the facts of an account without it: %+v", got)
+	}
+	// Under a tier that lets the provider train on content, as Google's Contributor Tier does, the
+	// provider names no end for what it keeps.
+	var contributor AccountOption
+	if err := json.Unmarshal([]byte(`{"id":"contributor-tier","dataHandling":{"storageLocation":"unknown","retentionDays":null,"trainingUse":true}}`), &contributor); err != nil {
+		t.Fatal(err)
+	}
+	paid := Deployment{DataHandling: DataHandling{StorageLocation: "world", RetentionDays: days(55), TrainingUse: &no, SharedWith: []string{},
+		Certifications: []string{}}, AccountOptions: []AccountOption{contributor}}
+	if got := paid.EffectiveDataHandling([]string{contributor.ID}, nil, false, false); got.RetentionDays != nil || !*got.TrainingUse || got.StorageLocation != "unknown" {
+		t.Fatalf("a tier under which the provider names no retention: %+v", got)
+	}
+	if got := paid.EffectiveDataHandling(nil, nil, false, false); *got.RetentionDays != 55 || *got.TrainingUse {
+		t.Fatalf("an account outside that tier: %+v", got)
 	}
 	// The company that runs the model receives every request already, so naming it adds nothing, as
 	// for Claude that Anthropic runs for Google Cloud.
@@ -185,12 +200,13 @@ func TestASortReachesACredentialBehindThreeWithOtherOptions(t *testing.T) {
 
 func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
 	days := func(value int) *int { return &value }
+	keeps := func(value int) Stated[int] { return Stated[int]{Set: true, Value: &value} }
 	yes, no := true, false
 	provider := compiledProvider{AccountOptions: []AccountOption{
 		{ID: "zero-data-retention", Routes: []string{"messages"},
-			DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: days(0), ZeroDataRetention: &yes}},
+			DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: keeps(0), ZeroDataRetention: &yes}},
 		{ID: "business-associate-agreement", Routes: []string{"messages", "batch"}, Grants: []string{"hipaa"}},
-		{ID: "cyber-verification-program", Routes: []string{"messages"}, DataHandling: AccountOptionDataHandling{RetentionDays: days(60)}},
+		{ID: "cyber-verification-program", Routes: []string{"messages"}, DataHandling: AccountOptionDataHandling{RetentionDays: keeps(60)}},
 		{ID: "cyber-verification-program", Routes: []string{"batch"}},
 		{ID: "batch-access", Routes: []string{"batch"}},
 	}}
@@ -198,9 +214,9 @@ func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Each entry of an option has what the option changes on its own routes.
-	for route, want := range map[string]*int{"messages": days(60), "batch": nil} {
+	for route, states := range map[string]bool{"messages": true, "batch": false} {
 		options := provider.optionsNamed([]string{"cyber-verification-program"}, route)
-		if len(options) != 1 || (options[0].DataHandling.RetentionDays == nil) != (want == nil) {
+		if len(options) != 1 || options[0].DataHandling.RetentionDays.Set != states {
 			t.Fatalf("the program on %s: %+v", route, options)
 		}
 	}

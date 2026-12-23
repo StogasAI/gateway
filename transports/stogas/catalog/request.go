@@ -461,9 +461,10 @@ type ResolvedRequest struct {
 	updates     *configurationUpdates
 	ownSettings *ownSettings
 	// wireBody is the body of a bridged request on the interface that its provider takes, and wire
-	// is the request as its provider gets it. Translate makes both.
-	wireBody map[string]json.RawMessage
-	wire     *ResolvedRequest
+	// is the request as its provider gets it, which alone is translated. Translate makes both.
+	wireBody   map[string]json.RawMessage
+	wire       *ResolvedRequest
+	translated bool
 	// namespaceAliases maps each name that a bridged request's flattened namespace tools take on
 	// Chat Completions to the namespace and name that a call to it returns with.
 	namespaceAliases map[string]schemas.NamespaceToolAlias
@@ -842,7 +843,7 @@ func (r *ResolvedRequest) RunsOpenAIOnGoogleCloud() bool {
 
 // RunsGeminiModel reports whether the deployment runs Gemini, which takes Gemini's own API.
 func (r *ResolvedRequest) RunsGeminiModel() bool {
-	return r.CoreProvider() == CoreProviderGoogleCloudGenerateContent
+	return r.Deployment.runsGemini()
 }
 
 // RunsMetaModel reports whether the deployment runs one of Meta's Muse models, which take Meta's

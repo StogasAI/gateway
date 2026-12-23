@@ -801,8 +801,9 @@ func TestCloudClaudeAdapterRefusesWhatTheCloudLacks(t *testing.T) {
 		{"azure-claude-haiku-5-5-v2", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] file IDs are not supported by any deployment that this request can use"},
 		{"aws-claude-fable-5-1-anthropic-hosted", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] is a provider file ID, which only a BYOK credential can read"},
 		{"azure-claude-haiku-5-5-v1-anthropic-hosted", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] is a provider file ID, which only a BYOK credential can read"},
-		// Gemini on Google Cloud has no Files API either.
-		{"google-cloud-gemini-3.8-flash", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"text","text":"Summarize."},{"type":"file","file":{"file_id":"gs://bucket/doc.pdf"}}]}],`, "messages[0].content[1] file IDs are not supported by any deployment that this request can use"},
+		// Gemini on Google Cloud has no Files API either, and reads the objects of Cloud Storage that a
+		// credential reaches.
+		{"google-cloud-gemini-3.8-flash", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"text","text":"Summarize."},{"type":"file","file":{"file_id":"gs://bucket/doc.pdf"}}]}],`, "messages[0].content[1] is a provider file ID, which only a BYOK credential can read"},
 		{"google-cloud-gemini-3.8-flash", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] file IDs are not supported by any deployment that this request can use"},
 		// Google fetches a URL for Gemini, on a deployment that reads audio and video.
 		{"google-cloud-gemini-3.8-flash-eu", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}],`, ""},

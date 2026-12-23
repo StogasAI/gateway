@@ -39,6 +39,8 @@ var providerServiceTiers = map[schemas.ModelProvider]map[string]schemas.BifrostS
 	schemas.OpenAI:    {TierStandard: "default", TierFlex: "flex", TierFast: "fast", TierUltrafast: "ultrafast"},
 	schemas.Azure:     {TierStandard: "default", TierFlex: "flex", TierFast: "priority"},
 	schemas.Anthropic: {TierStandard: "auto", TierFast: "default"},
+	// The Gemini Developer API runs a request without a tier at Standard, whatever its project.
+	ProviderGoogleAIStudio: {TierStandard: "", TierFlex: "flex", TierFast: "priority"},
 }
 
 // standardOnly serves providers, and Azure models other than OpenAI's and Claude, that take no
@@ -70,11 +72,12 @@ func offeredTiers(provider schemas.ModelProvider, modelFormat, routeID string) m
 	return standardOnly
 }
 
-// GeminiTierHeader is the header and value that run a Gemini request at its deployment's tier, or
-// two empty strings at Standard. Without X-Vertex-AI-LLM-Request-Type: shared, a project's
-// Provisioned Throughput serves the request first, as it serves a Standard one.
+// GeminiTierHeader is the header and value that run a Gemini request on Agent Platform at its
+// deployment's tier, or two empty strings at Standard. Without X-Vertex-AI-LLM-Request-Type: shared,
+// a project's Provisioned Throughput serves the request first, as it serves a Standard one.
 func GeminiTierHeader(deployment Deployment) (string, string) {
-	if value := geminiTierHeaderValues[deployment.Upstream.ServiceTier]; value != "" && deployment.runsGemini() {
+	if value := geminiTierHeaderValues[deployment.Upstream.ServiceTier]; value != "" &&
+		schemas.ModelProvider(deployment.RouteID) == CoreProviderGoogleCloudGenerateContent {
 		return "X-Vertex-AI-LLM-Shared-Request-Type", value
 	}
 	return "", ""
@@ -111,8 +114,9 @@ func requestedTier(value *schemas.BifrostServiceTier) (string, error) {
 // ReportedTier returns the tier that a provider response reports, or "" when it reports none.
 // Claude reports Fast mode in speed wherever it can run at Fast: on Anthropic, on Azure and on
 // Google Cloud. Its service_tier describes Priority Tier capacity instead.
-// Gemini reports its tier in usageMetadata.trafficType, which core turns into service_tier, and
-// provisioned for a request that a project's Provisioned Throughput served, which names no tier.
+// Gemini reports its tier in usageMetadata, in trafficType on Google Cloud and in serviceTier on
+// Google AI Studio. Core turns both into service_tier, and reports provisioned for a request that a
+// project's Provisioned Throughput served, which names no tier.
 // Providers without tiers can report nothing that Stogas bills.
 func ReportedTier(provider schemas.ModelProvider, deployment Deployment, serviceTier *schemas.BifrostServiceTier, speed *string) string {
 	if provider == schemas.Anthropic || provider == schemas.Azure && deployment.Upstream.ModelFormat == "Anthropic" ||

@@ -1,13 +1,17 @@
 package stogas
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"maps"
 	"math/big"
 	"net/http"
+	"net/http/httptest"
 	"path"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,19 +35,20 @@ const (
 	geminiAsk = `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is the weather in Paris and in Rome? Look up each city."}],"max_completion_tokens":2000,"reasoning_effort":"low",` + geminiWeather
 )
 
-// resolveGoogleState resolves a client's request for a Google Cloud deployment, through an account
-// that the test pair's credential reaches, and checks it as the gateway does before it holds funds.
+// resolveGoogleState resolves a client's request for a deployment of Google Cloud or Google AI Studio,
+// through an account that the test pair's credential reaches, and checks it as the gateway does before
+// it holds funds.
 func resolveGoogleState(t *testing.T, path, body string) (*State, error) {
 	t.Helper()
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: path, Body: []byte(body)})
 	if err != nil {
 		return nil, err
 	}
-	if resolution.Provider != catalog.ProviderGoogleCloud {
-		t.Fatalf("provider = %q, want Google Cloud", resolution.Provider)
+	if resolution.Provider != catalog.ProviderGoogleCloud && resolution.Provider != catalog.ProviderGoogleAIStudio {
+		t.Fatalf("provider = %q, want one of Google's", resolution.Provider)
 	}
 	state := testPair(resolution)
-	// Every request to Google Cloud uses the customer's own credential.
+	// Every request to Google uses the customer's own credential.
 	_, state.PreparedCredential = customerOpenAICredential(t)
 	if err := state.Adapter.ValidateRequest(state); err != nil {
 		return nil, err
@@ -51,8 +56,8 @@ func resolveGoogleState(t *testing.T, path, body string) (*State, error) {
 	return state, state.Adapter.SanitizeRequest(state)
 }
 
-// googleBody prepares a client's request for a Google Cloud deployment, Gemini or an open model,
-// and returns the body that Agent Platform receives.
+// googleBody prepares a client's request for a deployment of Google's, Gemini or an open model, and
+// returns the body that Google receives.
 func googleBody(t *testing.T, path, body string) []byte {
 	t.Helper()
 	state, err := resolveGoogleState(t, path, body)
@@ -60,11 +65,42 @@ func googleBody(t *testing.T, path, body string) []byte {
 		t.Fatal(err)
 	}
 	sent, _ := sentToGoogle(t, state)
+	sameOnGoogleAIStudio(t, path, body, sent)
 	return sent
 }
 
+// sameOnGoogleAIStudio requires that a request for Gemini on Google Cloud has the same body on Google AI
+// Studio, whose generateContent is the same but for the end user, the logs of a project, and what the
+// API does not have: Gemini 3.5 Flash, two of the hosted tools and the objects of Cloud Storage.
+func sameOnGoogleAIStudio(t *testing.T, path, body string, sent []byte) {
+	t.Helper()
+	studio := strings.Replace(body, `"model":"google-cloud-gemini-`, `"model":"google-ai-studio-gemini-`, 1)
+	if studio == body || slices.ContainsFunc([]string{`-gemini-3.5-flash"`, "enterprise_web_search", "vertex_ai_search", "gs://"}, func(absent string) bool {
+		return strings.Contains(body, absent)
+	}) {
+		return
+	}
+	state, err := resolveGoogleState(t, path, studio)
+	if err != nil {
+		t.Fatalf("Google AI Studio does not take what Google Cloud does: %v", err)
+	}
+	there, _ := sentToGoogle(t, state)
+	var cloud, own map[string]json.RawMessage
+	if err := errors.Join(json.Unmarshal(sent, &cloud), json.Unmarshal(there, &own)); err != nil {
+		t.Fatal(err)
+	}
+	for _, fields := range []map[string]json.RawMessage{cloud, own} {
+		delete(fields, "labels")
+		delete(fields, "store")
+	}
+	want, _ := json.Marshal(cloud)
+	if got, _ := json.Marshal(own); !sameJSON(t, got, want) {
+		t.Fatalf("Google AI Studio gets %s, Google Cloud %s", got, want)
+	}
+}
+
 // sentToGoogle prepares a resolved request and returns the body and the headers beside the
-// credential that Agent Platform receives.
+// credential that Google receives.
 func sentToGoogle(t *testing.T, state *State) ([]byte, map[string][]string) {
 	t.Helper()
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -104,6 +140,214 @@ func geminiClientReply(t *testing.T, client string, recorded providerExchange) *
 		t.Fatalf("%s: %v", recorded.Name, err)
 	}
 	return reply
+}
+
+// geminiCall is a client's request to Gemini as the gateway ran it.
+type geminiCall struct {
+	state *State
+	// path, headers and sent are the call that Google got.
+	path    string
+	headers http.Header
+	sent    []byte
+	// reply is a whole reply and chunks are a stream's, on the interface that the client called.
+	reply  *schemas.BifrostResponse
+	chunks []*schemas.BifrostStreamChunk
+	// failure is Google's error, before or inside a stream.
+	failure *schemas.BifrostError
+}
+
+// callGemini runs a client's request as the gateway does, against a server that answers as Google did
+// in a recorded exchange.
+func callGemini(t *testing.T, path, body string, recorded providerExchange) geminiCall {
+	t.Helper()
+	call, err := runGemini(t, path, body, answerAsGoogle(recorded))
+	if err != nil {
+		t.Fatalf("%s: %v", recorded.Name, err)
+	}
+	return call
+}
+
+// answerAsGoogle answers with a recorded reply, whole or as the events of a stream.
+func answerAsGoogle(recorded providerExchange) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		if recorded.Response.Events == nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(recorded.Response.Status)
+			_, _ = w.Write(recorded.Response.Body)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, event := range recorded.Response.Events {
+			var line bytes.Buffer
+			_ = json.Compact(&line, event)
+			_, _ = fmt.Fprintf(w, "data: %s\r\n\r\n", line.Bytes())
+		}
+	}
+}
+
+// runGemini runs a client's request as the gateway does, against a server that answers for Google. It
+// returns an error when the gateway refuses the reply.
+func runGemini(t *testing.T, path, body string, answer http.HandlerFunc) (geminiCall, error) {
+	t.Helper()
+	state, err := resolveGoogleState(t, path, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Adapter.EstimateHold(state); err != nil {
+		t.Fatal(err)
+	}
+	calls := make(chan geminiCall, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		sent, _ := io.ReadAll(request.Body)
+		calls <- geminiCall{state: state, path: request.URL.RequestURI(), headers: request.Header, sent: sent}
+		answer(w, request)
+	}))
+	t.Cleanup(server.Close)
+	gateway, err := newProviders(Config{GoogleAIStudioBaseURL: server.URL, AllowPrivateProviderNetwork: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := testCallContext(t, state)
+	account := providerAccount{key: schemas.Key{Value: literalSecret("customer-key")}}
+	if state.Resolution.Provider == catalog.ProviderGoogleCloud {
+		account.key.Value, account.url = literalSecret(signedByGateway), server.URL
+		account.signIn = func(context.Context) (signer, error) {
+			return func([]byte) (map[string]string, error) {
+				return map[string]string{"Authorization": "Bearer customer-token"}, nil
+			}, nil
+		}
+	}
+	setProviderAccount(ctx, account)
+	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.WireRequestType())
+	request, err := state.Resolution.ToBifrost(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PrepareProviderRequest(ctx, state, request); err != nil {
+		t.Fatal(err)
+	}
+	// Gemini runs every request as Chat Completions.
+	if request.RequestType != schemas.ChatCompletionStreamRequest {
+		reply, failure := gateway.Call(ctx, request)
+		call := <-calls
+		if call.failure = failure; failure != nil {
+			return call, state.Adapter.IngestResponse(state, nil, failure)
+		}
+		if err := state.Adapter.IngestResponse(state, reply, nil); err != nil {
+			return call, err
+		}
+		if err := ValidateCompletedExecution(state); err != nil {
+			return call, err
+		}
+		call.reply, err = BridgedResponse(state, reply)
+		return call, err
+	}
+	stream, failure := gateway.Stream(ctx, request)
+	call := <-calls
+	if call.failure = failure; failure != nil {
+		return call, state.Adapter.IngestResponse(state, nil, failure)
+	}
+	bridged := NewBridgedStream(state)
+	take := func(chunk *schemas.BifrostStreamChunk) error {
+		if err := state.Adapter.IngestChunk(state, chunk); err != nil {
+			return err
+		}
+		if chunk.BifrostError != nil {
+			call.failure = chunk.BifrostError
+			return nil
+		}
+		if bridged == nil {
+			call.chunks = append(call.chunks, chunk)
+			return nil
+		}
+		converted, err := bridged.Convert(chunk)
+		call.chunks = append(call.chunks, converted...)
+		return err
+	}
+	var refused error
+	for _, chunk := range stream.Started {
+		refused = errors.Join(refused, take(chunk))
+	}
+	for chunk := range stream.Chunks {
+		refused = errors.Join(refused, take(chunk))
+	}
+	if refused == nil && call.failure == nil {
+		refused = ValidateCompletedExecution(state)
+	}
+	return call, refused
+}
+
+// responses returns the client's Responses reply, whole or from the event that ends its stream.
+func (c geminiCall) responses(t *testing.T) *schemas.BifrostResponsesResponse {
+	t.Helper()
+	if c.reply != nil && c.reply.ResponsesResponse != nil {
+		return c.reply.ResponsesResponse
+	}
+	if len(c.chunks) > 0 {
+		if last := c.chunks[len(c.chunks)-1].BifrostResponsesStreamResponse; last != nil && last.Response != nil {
+			return last.Response
+		}
+	}
+	t.Fatalf("the client got no whole Responses reply: %+v", c.failure)
+	return nil
+}
+
+// geminiCited is what a client learns from a citation: the words that it marks, their source and its
+// title.
+type geminiCited struct{ words, source, title string }
+
+// cited lists the citations of a client's reply, whole or streamed, each with the words that it marks in
+// the text that holds it.
+func (c geminiCall) cited(t *testing.T) []geminiCited {
+	t.Helper()
+	var cited []geminiCited
+	add := func(text string, start, end int, source, title string, quoted *string) {
+		characters := []rune(text)
+		if start < 0 || end < start || end > len(characters) {
+			t.Fatalf("a citation of %s marks %d to %d of %q", source, start, end, text)
+		}
+		// The text of a citation is what the source says, which Google does not return.
+		if quoted != nil {
+			t.Fatalf("a citation of %s quotes %q", source, *quoted)
+		}
+		cited = append(cited, geminiCited{string(characters[start:end]), source, title})
+	}
+	if c.reply != nil && c.reply.ChatResponse != nil || len(c.chunks) > 0 && c.chunks[0].BifrostChatResponse != nil {
+		var text strings.Builder
+		var annotations []schemas.ChatAssistantMessageAnnotation
+		if c.reply != nil {
+			message := c.reply.ChatResponse.Choices[0].ChatNonStreamResponseChoice.Message
+			text.WriteString(stringValue(message.Content.ContentStr))
+			if message.ChatAssistantMessage != nil {
+				annotations = message.ChatAssistantMessage.Annotations
+			}
+		}
+		for _, chunk := range c.chunks {
+			for _, choice := range chunk.BifrostChatResponse.Choices {
+				text.WriteString(stringValue(choice.ChatStreamResponseChoice.Delta.Content))
+				annotations = append(annotations, choice.ChatStreamResponseChoice.Delta.Annotations...)
+			}
+		}
+		for _, annotation := range annotations {
+			citation := annotation.URLCitation
+			add(text.String(), citation.StartIndex, citation.EndIndex, *citation.URL, citation.Title, citation.Text)
+		}
+		return cited
+	}
+	for _, item := range c.responses(t).Output {
+		if *item.Type != schemas.ResponsesMessageTypeMessage || item.Content == nil {
+			continue
+		}
+		for _, block := range item.Content.ContentBlocks {
+			if block.ResponsesOutputMessageContentText == nil {
+				continue
+			}
+			for _, annotation := range block.ResponsesOutputMessageContentText.Annotations {
+				add(*block.Text, *annotation.StartIndex, *annotation.EndIndex, *annotation.URL, stringValue(annotation.Title), annotation.Text)
+			}
+		}
+	}
+	return cited
 }
 
 // geminiRecordedPart returns the first file of a recorded request, inline or by URL, as a client's
@@ -186,6 +430,7 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 	caching := providerCapture(t, "google-cloud/generate-content-implicit-caching")
 	cacheControl := providerCapture(t, "google-cloud/generate-content-cache-control")
 	trailing := providerCapture(t, "google-cloud/generate-content-trailing-model-turn")
+	jsonMode := providerCapture(t, "google-cloud/generate-content-json-mode")
 	invent := geminiRecordedText(t, exchange(t, fields, "gemini-3.1-flash-lite: seed 7, run 1"))
 	file := func(name, question string) string {
 		return `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":[` + geminiRecordedPart(t, exchange(t, files, name)) +
@@ -235,6 +480,16 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 		{exchange(t, tools, "mode ANY with allowedFunctionNames"), geminiChatPath, geminiAsk + `,"tool_choice":{"type":"function","function":{"name":"get_weather"}}}`},
 		{exchange(t, tools, "responseJsonSchema"), geminiChatPath,
 			`{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Name the capital of France."}],"max_completion_tokens":2000,"reasoning_effort":"low","response_format":{"type":"json_schema","json_schema":{"name":"capital","strict":true,"schema":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}}}`},
+		{exchange(t, jsonMode, "gemini-3.8-flash: JSON mode"), geminiChatPath,
+			`{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Name the capitals of France and Italy as JSON."}],"max_completion_tokens":2000,"reasoning_effort":"low","response_format":{"type":"json_object"}}`},
+		{exchange(t, jsonMode, "gemini-3.1-flash-lite: JSON mode"), geminiResponsesPath,
+			`{"model":"google-cloud-gemini-3.1-flash-lite","input":"Name the capitals of France and Italy as JSON.","max_output_tokens":2000,"reasoning":{"effort":"low","summary":"auto"},"text":{"format":{"type":"json_object"}}}`},
+		{exchange(t, jsonMode, "gemini-3.8-flash: JSON mode beside a function"), geminiChatPath,
+			`{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is the weather in Paris? Look it up and answer as JSON."}],"max_completion_tokens":2000,"reasoning_effort":"low","response_format":{"type":"json_object"},` + geminiWeather + `}`},
+		{exchange(t, jsonMode, "gemini-3.1-flash-lite: JSON mode beside a function"), geminiResponsesPath,
+			`{"model":"google-cloud-gemini-3.1-flash-lite","input":"What is the weather in Paris? Look it up and answer as JSON.","max_output_tokens":2000,"reasoning":{"effort":"low","summary":"auto"},"text":{"format":{"type":"json_object"}},"tools":[` + geminiResponsesFunction + `]}`},
+		{exchange(t, jsonMode, "gemini-3.8-flash: JSON mode after a call"), geminiChatPath,
+			`{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is the weather in Paris? Look it up and answer as JSON."},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"}}]},{"role":"tool","tool_call_id":"call_1","content":"Sunny, 21 C"}],"max_completion_tokens":2000,"reasoning_effort":"low","response_format":{"type":"json_object"},` + geminiWeather + `}`},
 		{exchange(t, files, "png"), geminiChatPath, file("png", `"What color is this image? Answer with one word."`)},
 		{exchange(t, files, "pdf"), geminiChatPath, file("pdf", `"What is the code? Answer with it only."`)},
 		{exchange(t, files, "txt"), geminiChatPath, file("txt", `"What is the code? Answer with it only."`)},
@@ -356,6 +611,7 @@ func TestGeminiRefusesWhatGoogleRefuses(t *testing.T) {
 // TestGeminiGetsAnEarlierRefusalAsText: Gemini has no refusal field, so an earlier refusal reaches
 // it as the text that the model wrote, on either interface, as on Claude.
 func TestGeminiGetsAnEarlierRefusalAsText(t *testing.T) {
+	catalogtest.UseFallback(t)
 	for path, client := range map[string]string{
 		geminiChatPath: `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Hi."},{"role":"assistant","refusal":"I can't help with that."},{"role":"user","content":"Why?"}]}`,
 		geminiResponsesPath: `{"model":"google-cloud-gemini-3.8-flash","input":[{"role":"user","content":"Hi."},` +
@@ -381,6 +637,7 @@ func TestGeminiGetsAnEarlierRefusalAsText(t *testing.T) {
 // request asks (includeThoughts), which the gateway does for every display but omitted and updates,
 // and on Responses for every summary but Claude's none and updates, which mean the same.
 func TestGeminiShowsThoughtSummariesAsAsked(t *testing.T) {
+	catalogtest.UseFallback(t)
 	chat, responses := `"messages":[{"role":"user","content":"Hi."}]`, `"input":"Hi."`
 	for _, test := range []struct {
 		path, client string
@@ -1201,386 +1458,5 @@ func TestGeminiEndsAReplyThatModelArmorBlockedAsFiltered(t *testing.T) {
 	if reply.Status == nil || *reply.Status != schemas.ResponsesResponseStatusIncomplete ||
 		reply.IncompleteDetails == nil || reply.IncompleteDetails.Reason != "content_filter" {
 		t.Fatalf("a Responses reply got the status %v and details %+v", reply.Status, reply.IncompleteDetails)
-	}
-}
-
-// geminiToolsRequest is a Responses request for Gemini 3.1 Flash-Lite with the given tools, as the
-// recorded built-in tool requests ask.
-func geminiToolsRequest(question, tools, rest string) string {
-	return `{"model":"google-cloud-gemini-3.1-flash-lite","input":[{"role":"user","content":` + strconv.Quote(question) +
-		`}],"max_output_tokens":2000,"reasoning":{"effort":"low","summary":"auto"},"store":false,"tools":[` + tools + `]` + rest + `}`
-}
-
-const (
-	geminiSearchQuestion    = "Who won the 2022 FIFA World Cup? Search the web, then answer in one sentence."
-	geminiResponsesFunction = `{"type":"function","name":"get_weather","description":"Returns a city's weather.","strict":false,"parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}`
-)
-
-// TestGeminiRunsItsOwnTools sends a Responses request's web search, web fetch and code interpreter
-// as Google Search, URL context and code execution, after the request's functions, as Agent
-// Platform took them, and refuses the options and tools that Gemini's tools lack.
-func TestGeminiRunsItsOwnTools(t *testing.T) {
-	catalogtest.UseFallback(t)
-	recorded := providerCapture(t, "google-cloud/generate-content-built-in-tools")
-	took := exchange(t, recorded, "a function beside all three tools")
-	client := geminiToolsRequest(geminiSearchQuestion,
-		geminiResponsesFunction+`,{"type":"web_search"},{"type":"web_fetch"},{"type":"code_interpreter","container":{"type":"auto"}}`, "")
-	if sent := googleBody(t, geminiResponsesPath, client); !sameJSON(t, sent, took.Request.Body) {
-		t.Fatalf("sent %s, Agent Platform took %s", sent, took.Request.Body)
-	}
-	for name, test := range map[string]struct{ tools, rest, message string }{
-		"a search option":      {`{"type":"web_search","search_context_size":"high"}`, "", "web_search.search_context_size is not supported for Gemini on Google Cloud"},
-		"a fetch option":       {`{"type":"web_fetch","max_uses":2}`, "", "web_fetch.max_uses is not supported for Gemini on Google Cloud"},
-		"a container of files": {`{"type":"code_interpreter","container":{"type":"auto","file_ids":["file_1"]}}`, "", "tools[0].container.file_ids needs one of OpenAI's models"},
-		"remote MCP":           {`{"type":"mcp","server_label":"docs","server_url":"https://example.com/mcp"}`, "", "No deployment for this request runs mcp"},
-		"a container by ID":    {`{"type":"code_interpreter","container":"cntr_1"}`, "", "needs one of OpenAI's models"},
-		"a cap on tool calls":  {`{"type":"web_search"}`, `,"max_tool_calls":2`, "max_tool_calls"},
-		"a Maps option":        {`{"type":"google_maps","enable_widget":true}`, "", "google_maps.enable_widget is not supported for Gemini on Google Cloud"},
-		"both searches":        {`{"type":"web_search"},{"type":"enterprise_web_search"}`, "", "Use web_search or enterprise_web_search, not both"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(geminiSearchQuestion, test.tools, test.rest))
-			if err == nil || !strings.Contains(err.Error(), test.message) {
-				t.Fatalf("error %v, want %q", err, test.message)
-			}
-		})
-	}
-}
-
-// TestGeminiGetsOnlyTheToolsThatItMayCall leaves out of the request each built-in tool that
-// tool_choice rules out, since Gemini's function calling mode names functions only, so the data
-// handling that policies read covers every tool that Gemini can run, and no hold covers a tool
-// that it cannot.
-func TestGeminiGetsOnlyTheToolsThatItMayCall(t *testing.T) {
-	catalogtest.UseFallback(t)
-	tools := geminiResponsesFunction + `,{"type":"web_search"},{"type":"web_fetch"},{"type":"code_interpreter","container":{"type":"auto"}}`
-	for _, test := range []struct {
-		name, choice string
-		sent         []string
-	}{
-		{"auto", `,"tool_choice":"auto"`, []string{"googleSearch", "urlContext", "codeExecution"}},
-		{"a function", `,"tool_choice":{"type":"function","name":"get_weather"}`, nil},
-		{"required", `,"tool_choice":"required"`, []string{"googleSearch", "urlContext", "codeExecution"}},
-		{"functions alone", `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"get_weather"}]}`, nil},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			client := geminiToolsRequest(geminiSearchQuestion, tools, test.choice)
-			var body struct {
-				Tools []map[string]json.RawMessage `json:"tools"`
-			}
-			if err := json.Unmarshal(googleBody(t, geminiResponsesPath, client), &body); err != nil {
-				t.Fatal(err)
-			}
-			var sent []string
-			for _, tool := range body.Tools {
-				for name := range tool {
-					if name != "functionDeclarations" {
-						sent = append(sent, name)
-					}
-				}
-			}
-			if !slices.Equal(sent, test.sent) {
-				t.Fatalf("Gemini got %v, want %v", sent, test.sent)
-			}
-			state, err := resolveGoogleState(t, geminiResponsesPath, client)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := state.Adapter.EstimateHold(state); err != nil {
-				t.Fatal(err)
-			}
-			held := findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleSearchCalls) != nil
-			reaches := slices.Contains(state.Resolution.ReachedHostedTools(), catalog.HostedToolWebSearch)
-			if held != slices.Contains(test.sent, "googleSearch") || reaches != held {
-				t.Fatalf("searches held %v and reached %v, sent %v", held, reaches, sent)
-			}
-			own := state.Resolution.Deployment.EffectiveDataHandling(nil, nil, false, false)
-			joined := state.Resolution.EffectiveDataHandling()
-			if (len(test.sent) == 0) != reflect.DeepEqual(joined, own) {
-				t.Fatalf("data handling %+v with tools %v; the deployment's own is %+v", joined, sent, own)
-			}
-			// Gemini's built-in tools leave no item in its reply, so even a whole reply records each
-			// tool that the request's content can reach.
-			state.RequestType = string(state.Resolution.RequestType)
-			state.beginProviderAttempt(time.Time{})
-			state.Response = &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{}}
-			if attempts := state.providerAttemptInputs(); string(attempts[0].DataHandling) != string(loggedDataHandling(&joined)) {
-				t.Fatalf("a whole reply records %s, want %s", attempts[0].DataHandling, loggedDataHandling(&joined))
-			}
-		})
-	}
-}
-
-// TestGeminiRunsGooglesGroundingTools sends enterprise_web_search and google_maps as Web Grounding
-// for Enterprise and Grounding with Google Maps, as Agent Platform took them, bills each search of
-// the first on its own meter and nothing for the second, whose queries no reply counts, and gives
-// the client each place that Maps cites as a citation.
-func TestGeminiRunsGooglesGroundingTools(t *testing.T) {
-	catalogtest.UseFallback(t)
-	recorded := providerCapture(t, "google-cloud/generate-content-grounding-tools")
-	const places = "Name two coffee shops near the Ferry Building in San Francisco. Use Google Maps."
-	for _, test := range []struct {
-		name, exchange, question, tool string
-		searches                       bool
-	}{
-		{"enterprise search", "a function beside Web Grounding for Enterprise", geminiSearchQuestion, `{"type":"enterprise_web_search"}`, true},
-		{"Maps", "a function beside Grounding with Google Maps", places, `{"type":"google_maps"}`, false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			took := exchange(t, recorded, test.exchange)
-			client := geminiToolsRequest(test.question, geminiResponsesFunction+","+test.tool, "")
-			if sent := googleBody(t, geminiResponsesPath, client); !sameJSON(t, sent, took.Request.Body) {
-				t.Fatalf("sent %s, Agent Platform took %s", sent, took.Request.Body)
-			}
-			var report struct {
-				Candidates []struct {
-					GroundingMetadata struct {
-						WebSearchQueries []string `json:"webSearchQueries"`
-						GroundingChunks  []struct {
-							Maps struct {
-								URI string `json:"uri"`
-							} `json:"maps"`
-						} `json:"groundingChunks"`
-					} `json:"groundingMetadata"`
-				} `json:"candidates"`
-			}
-			if err := json.Unmarshal(took.Response.Body, &report); err != nil {
-				t.Fatal(err)
-			}
-			grounding := report.Candidates[0].GroundingMetadata
-			state, err := resolveGoogleState(t, geminiResponsesPath, client)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := state.Adapter.EstimateHold(state); err != nil {
-				t.Fatal(err)
-			}
-			reply := geminiChatReply(t, took)
-			if err := ingestReportedUsage(state, reply.Usage); err != nil {
-				t.Fatal(err)
-			}
-			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
-				t.Fatal(err)
-			}
-			if findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleSearchCalls) != nil || findMeterEstimate(state.FinalMeters, catalog.MeterGoogleSearchCalls) != nil {
-				t.Fatalf("Google Search is on the bill: hold %#v, final %#v", state.Hold.Meters, state.FinalMeters)
-			}
-			held := findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleEnterpriseWebSearchCalls)
-			billed := meterQuantity(findMeterEstimate(state.FinalMeters, catalog.MeterGoogleEnterpriseWebSearchCalls))
-			if !test.searches {
-				if held != nil || billed != "" || len(grounding.WebSearchQueries) != 0 {
-					t.Fatalf("Maps counts searches: hold %#v, billed %q, listed %v", state.Hold.Meters, billed, grounding.WebSearchQueries)
-				}
-				var cited []string
-				for _, annotation := range reply.Choices[0].Message.Annotations {
-					cited = append(cited, *annotation.URLCitation.URL)
-				}
-				for _, chunk := range grounding.GroundingChunks {
-					if chunk.Maps.URI == "" || !slices.Contains(cited, chunk.Maps.URI) {
-						t.Fatalf("the reply cites %v and leaves out the place %q", cited, chunk.Maps.URI)
-					}
-				}
-				return
-			}
-			if held == nil || held.Quantity != strconv.Itoa(geminiBuiltInToolCallsHeld) || len(grounding.WebSearchQueries) == 0 || billed != strconv.Itoa(len(grounding.WebSearchQueries)) {
-				t.Fatalf("held %#v and billed %q searches, Google listed %v", held, billed, grounding.WebSearchQueries)
-			}
-			if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
-				t.Fatalf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
-			}
-		})
-	}
-}
-
-// TestGeminiGroundsWithADataStore sends each vertex_ai_search tool as Google's retrieval tool, as
-// Agent Platform took it: a data store, a result limit, a second data store and a search app. It
-// bills one call for a request whatever it searched, which the hold covers, and gives the client
-// each document that Gemini read as a citation, by its resource name where Google gives no URI.
-func TestGeminiGroundsWithADataStore(t *testing.T) {
-	catalogtest.UseFallback(t)
-	recorded := providerCapture(t, "google-cloud/generate-content-data-store")
-	const (
-		collection = "projects/{project}/locations/global/collections/default_collection"
-		height     = "How tall is the Tamsin Point lighthouse? Use the data store."
-		both       = "How tall is the Tamsin Point lighthouse, and how long is Marrowick Bridge? Use the data stores."
-		harbor     = `{"type":"vertex_ai_search","datastore":"` + collection + `/dataStores/stogas-contract-store"}`
-		bridge     = `{"type":"vertex_ai_search","datastore":"` + collection + `/dataStores/stogas-contract-store-b"}`
-	)
-	for _, test := range []struct {
-		name, exchange, question, tools string
-	}{
-		{"a data store", "a data store", height, harbor},
-		{"a function", "a function beside a data store", height, geminiResponsesFunction + "," + harbor},
-		{"a result limit", "a data store with a result limit", height, `{"type":"vertex_ai_search","datastore":"` + collection + `/dataStores/stogas-contract-store","max_results":1}`},
-		{"two data stores", "two data stores", both, harbor + "," + bridge},
-		{"a search app", "a search app", both, `{"type":"vertex_ai_search","engine":"` + collection + `/engines/stogas-contract-app"}`},
-		{"no search", "a request that searches nothing", "What is 2+2? Answer with the number only, and look nothing up.", harbor},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			took := exchange(t, recorded, test.exchange)
-			client := geminiToolsRequest(test.question, test.tools, "")
-			if sent := googleBody(t, geminiResponsesPath, client); !sameJSON(t, sent, took.Request.Body) {
-				t.Fatalf("sent %s, Agent Platform took %s", sent, took.Request.Body)
-			}
-			var report struct {
-				Candidates []struct {
-					GroundingMetadata struct {
-						GroundingChunks []struct {
-							RetrievedContext struct {
-								DocumentName string `json:"documentName"`
-								URI          string `json:"uri"`
-							} `json:"retrievedContext"`
-						} `json:"groundingChunks"`
-						GroundingSupports []struct {
-							GroundingChunkIndices []int `json:"groundingChunkIndices"`
-						} `json:"groundingSupports"`
-					} `json:"groundingMetadata"`
-				} `json:"candidates"`
-			}
-			if err := json.Unmarshal(took.Response.Body, &report); err != nil {
-				t.Fatal(err)
-			}
-			state, err := resolveGoogleState(t, geminiResponsesPath, client)
-			if err != nil {
-				t.Fatal(err)
-			}
-			// The documents are content in the customer's project that the gateway never reads.
-			if read := state.Resolution.ProviderState(); !slices.Equal(read.Fields, []string{"vertex_ai_search"}) || read.Reads != read.DataStore || read.DataStore == "" {
-				t.Fatalf("provider state %+v, want a data store that the request reads", read)
-			}
-			if err := state.Adapter.EstimateHold(state); err != nil {
-				t.Fatal(err)
-			}
-			reply := geminiChatReply(t, took)
-			if err := ingestReportedUsage(state, reply.Usage); err != nil {
-				t.Fatal(err)
-			}
-			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
-				t.Fatal(err)
-			}
-			held := findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleVertexAISearchCalls)
-			billed := meterQuantity(findMeterEstimate(state.FinalMeters, catalog.MeterGoogleVertexAISearchCalls))
-			if held == nil || held.Quantity != "1" || billed != "1" {
-				t.Fatalf("held %#v and billed %q requests, want one of each", held, billed)
-			}
-			if findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleSearchCalls) != nil || findMeterEstimate(state.FinalMeters, catalog.MeterGoogleSearchCalls) != nil {
-				t.Fatalf("Google Search is on the bill: hold %#v, final %#v", state.Hold.Meters, state.FinalMeters)
-			}
-			if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
-				t.Fatalf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
-			}
-			var cited []string
-			for _, annotation := range reply.Choices[0].Message.Annotations {
-				cited = append(cited, *annotation.URLCitation.URL)
-			}
-			grounding := report.Candidates[0].GroundingMetadata
-			for _, support := range grounding.GroundingSupports {
-				for _, index := range support.GroundingChunkIndices {
-					document := grounding.GroundingChunks[index].RetrievedContext
-					if document.URI != "" || document.DocumentName == "" || !slices.Contains(cited, document.DocumentName) {
-						t.Fatalf("the reply cites %v and leaves out the document %+v", cited, document)
-					}
-				}
-			}
-			if test.name == "no search" && len(cited) != 0 {
-				t.Fatalf("a reply that searched nothing cites %v", cited)
-			}
-		})
-	}
-	for name, test := range map[string]struct{ tools, message string }{
-		"no source":          {`{"type":"vertex_ai_search"}`, "vertex_ai_search needs datastore or engine"},
-		"both sources":       {`{"type":"vertex_ai_search","datastore":"a","engine":"b"}`, "vertex_ai_search needs datastore or engine"},
-		"a source twice":     {harbor + "," + harbor, "tools[1] names the data store of another vertex_ai_search tool"},
-		"no results":         {`{"type":"vertex_ai_search","datastore":"a","max_results":0}`, "vertex_ai_search.max_results must be a whole number of 1 or more"},
-		"a source of a kind": {`{"type":"vertex_ai_search","datastore":7}`, "vertex_ai_search.datastore has the wrong type"},
-		"another option":     {`{"type":"vertex_ai_search","datastore":"a","ranking":"x"}`, "vertex_ai_search.ranking is not supported for Gemini on Google Cloud"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(height, test.tools, ""))
-			if err == nil || !strings.Contains(err.Error(), test.message) {
-				t.Fatalf("error %v, want %q", err, test.message)
-			}
-		})
-	}
-	// Chat Completions takes only function and custom tools, so no request reaches a data store
-	// through it.
-	chat := `{"model":"google-cloud-gemini-3.1-flash-lite","messages":[{"role":"user","content":"` + height + `"}],"tools":[` + harbor + `]}`
-	if _, err := resolveGoogleState(t, geminiChatPath, chat); err == nil || !strings.Contains(err.Error(), "Only function and custom tools are supported") {
-		t.Fatalf("Chat Completions took a data store: %v", err)
-	}
-	// A reply without usage, such as an error, charged nothing.
-	state, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(height, harbor, ""))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
-		t.Fatal(err)
-	}
-	if billed := findMeterEstimate(state.FinalMeters, catalog.MeterGoogleVertexAISearchCalls); billed != nil {
-		t.Fatalf("a request without a reply is billed %#v", billed)
-	}
-}
-
-// TestGeminiBillsItsOwnTools settles recorded replies: each search that Google lists at the price of
-// one, and what URL context and code execution gave the model as input tokens, which Google counts
-// apart from the prompt. The hold covers each cost.
-func TestGeminiBillsItsOwnTools(t *testing.T) {
-	catalogtest.UseFallback(t)
-	recorded := providerCapture(t, "google-cloud/generate-content-built-in-tools")
-	for _, test := range []struct {
-		name, exchange, question, tools string
-	}{
-		{"a search", "Google Search", geminiSearchQuestion, `{"type":"web_search"}`},
-		{"a page", "URL context", "What is the title of the page at https://example.com/ ? Read the page.", `{"type":"web_fetch"}`},
-		{"code", "code execution", "Run code to compute the sum of the first 50 prime numbers, then state it.", `{"type":"code_interpreter","container":{"type":"auto"}}`},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			reply := exchange(t, recorded, test.exchange)
-			var report struct {
-				Candidates []struct {
-					GroundingMetadata struct {
-						WebSearchQueries []string `json:"webSearchQueries"`
-					} `json:"groundingMetadata"`
-				} `json:"candidates"`
-				UsageMetadata struct {
-					PromptTokenCount        int `json:"promptTokenCount"`
-					ToolUsePromptTokenCount int `json:"toolUsePromptTokenCount"`
-				} `json:"usageMetadata"`
-			}
-			if err := json.Unmarshal(reply.Response.Body, &report); err != nil {
-				t.Fatal(err)
-			}
-			state, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(test.question, test.tools, ""))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := state.Adapter.EstimateHold(state); err != nil {
-				t.Fatal(err)
-			}
-			if err := ingestReportedUsage(state, geminiChatReply(t, reply).Usage); err != nil {
-				t.Fatal(err)
-			}
-			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
-				t.Fatal(err)
-			}
-			searches := len(report.Candidates[0].GroundingMetadata.WebSearchQueries)
-			if billed := meterQuantity(findMeterEstimate(state.FinalMeters, catalog.MeterGoogleSearchCalls)); searches == 0 && billed != "" && billed != "0" || searches > 0 && billed != strconv.Itoa(searches) {
-				t.Fatalf("billed %q searches, Google listed %d: %#v", billed, searches, state.FinalMeters)
-			}
-			input := report.UsageMetadata.PromptTokenCount + report.UsageMetadata.ToolUsePromptTokenCount
-			if billed := meterQuantity(findMeterEstimate(state.FinalMeters, billing.MeterInputTokens)); billed != strconv.Itoa(input) {
-				t.Fatalf("billed %q input tokens, Google counted %d: %#v", billed, input, state.FinalMeters)
-			}
-			if test.tools == `{"type":"web_search"}` == (report.UsageMetadata.ToolUsePromptTokenCount > 0) {
-				t.Fatalf("the recording counts %d tool tokens", report.UsageMetadata.ToolUsePromptTokenCount)
-			}
-			if held := findMeterEstimate(state.Hold.Meters, catalog.MeterGoogleSearchCalls); (held != nil) != (searches > 0) ||
-				held != nil && held.Quantity != strconv.Itoa(geminiBuiltInToolCallsHeld) {
-				t.Fatalf("held searches %#v", state.Hold.Meters)
-			}
-			if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
-				t.Fatalf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
-			}
-		})
 	}
 }

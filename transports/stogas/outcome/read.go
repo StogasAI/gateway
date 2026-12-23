@@ -87,11 +87,11 @@ func Read(failure *schemas.BifrostError, head Head) {
 		}
 		field.Error = &utils.NotSentError{Err: field.Error}
 		interrupt(failure, Unknown)
-	case !kept && !failure.IsBifrostError && (field.Error == nil || field.Type != nil || field.Code != nil):
-		// Core read this error from an event of the stream.
-		state(failure, readBody(decoded(field)), head)
 	case kept && statesFailure(body):
 		state(failure, readBody(body), head)
+	case !failure.IsBifrostError && (field.Type != nil || !kept && (field.Error == nil || field.Code != nil)):
+		// Core read this error from an event of the stream, or its type from the end of a whole answer.
+		state(failure, readBody(decoded(field)), head)
 	case !kept && errors.Is(field.Error, bufio.ErrTooLong):
 		field.Error = ErrLargeAnswer
 		raise(failure, ErrLargeAnswer)

@@ -144,6 +144,7 @@ func TestLoadFromEnvRejectsStagingHostRuntimeSecrets(t *testing.T) {
 		"ANTHROPIC_API_KEY",
 		"API_KEY_PEPPER",
 		"CHUTES_API_KEY",
+		"GEMINI_API_KEY",
 		"INFERENCE_TOKEN_PUBLIC_KEY",
 		"DATABASE_SCHEMA",
 		"DATABASE_URL",

@@ -51,7 +51,8 @@ const (
 )
 
 var byokProviderNames = map[string]string{
-	"anthropic": "Anthropic", "aws": "AWS", "azure": "Azure", "chutes": "Chutes", "google-cloud": "Google Cloud", "openai": "OpenAI",
+	"anthropic": "Anthropic", "aws": "AWS", "azure": "Azure", "chutes": "Chutes",
+	"google-ai-studio": "Google AI Studio", "google-cloud": "Google Cloud", "openai": "OpenAI",
 }
 
 // ByokCheckResult is a recorded check. CheckError is nil when the provider accepted the
@@ -74,12 +75,13 @@ type awsRoleSignIn interface {
 }
 
 type byokChecker struct {
-	openAIBaseURL    string
-	anthropicBaseURL string
-	chutesAPIBaseURL string
-	// client reaches OpenAI, Anthropic and Chutes, which take post-quantum key exchange;
-	// hybridOrP384 reaches AWS and Azure, whose endpoints can offer no hybrid, as the catalog's
-	// routes state for requests.
+	openAIBaseURL         string
+	anthropicBaseURL      string
+	chutesAPIBaseURL      string
+	googleAIStudioBaseURL string
+	// client reaches OpenAI, Anthropic, Chutes and Google AI Studio, which take post-quantum key
+	// exchange; hybridOrP384 reaches AWS and Azure, whose endpoints can offer no hybrid, as the
+	// catalog's routes state for requests.
 	client       *http.Client
 	hybridOrP384 *http.Client
 	google       googleSignIn
@@ -104,13 +106,14 @@ func newByokChecker(config Config) (*byokChecker, error) {
 		fallback = keyexchange.RequireHybridOrP384(nil)
 	}
 	return &byokChecker{
-		openAIBaseURL:    strings.TrimRight(defaultString(config.OpenAIBaseURL, "https://api.openai.com"), "/"),
-		anthropicBaseURL: strings.TrimRight(defaultString(config.AnthropicBaseURL, "https://api.anthropic.com"), "/"),
-		chutesAPIBaseURL: chutesAPIBaseURL,
-		client:           byokCheckClient(modern),
-		hybridOrP384:     byokCheckClient(fallback),
-		now:              time.Now,
-		slots:            newCheckSlots(byokCheckLimit),
+		openAIBaseURL:         strings.TrimRight(defaultString(config.OpenAIBaseURL, "https://api.openai.com"), "/"),
+		anthropicBaseURL:      strings.TrimRight(defaultString(config.AnthropicBaseURL, "https://api.anthropic.com"), "/"),
+		chutesAPIBaseURL:      chutesAPIBaseURL,
+		googleAIStudioBaseURL: googleAIStudioBaseURL(config),
+		client:                byokCheckClient(modern),
+		hybridOrP384:          byokCheckClient(fallback),
+		now:                   time.Now,
+		slots:                 newCheckSlots(byokCheckLimit),
 	}, nil
 }
 
@@ -297,7 +300,7 @@ func (c *byokChecker) check(ctx context.Context, organizationID, provider, secre
 	ctx, cancel := context.WithTimeout(ctx, byokCheckTimeout)
 	defer cancel()
 	switch provider {
-	case "openai", "anthropic", "chutes":
+	case "openai", "anthropic", "chutes", "google-ai-studio":
 		if !validUpstreamAPIKey(secret) {
 			return invalidSecret(provider)
 		}
@@ -314,6 +317,15 @@ func (c *byokChecker) check(ctx context.Context, organizationID, provider, secre
 			if err == nil {
 				request.Header.Set("anthropic-version", "2023-06-01")
 				request.Header.Set("x-api-key", secret)
+			}
+		// Google refuses a key that it does not know with 400, or with 401 for one that is bound to a
+		// service account (capture google-ai-studio/rejected-key), and lists the models to a project
+		// whose prepayment credits are used up.
+		case "google-ai-studio":
+			request, err = http.NewRequestWithContext(ctx, http.MethodGet, c.googleAIStudioBaseURL+"/v1beta/models?pageSize=1", nil)
+			if err == nil {
+				request.Header.Set(googleClientHeader, googleClient())
+				request.Header.Set("x-goog-api-key", secret)
 			}
 		default:
 			request, err = http.NewRequestWithContext(ctx, http.MethodGet, c.chutesAPIBaseURL+"/users/me/quotas", nil)

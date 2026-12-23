@@ -231,7 +231,7 @@ func TestCredentialSnapshotRejectsConfusedScopeAndMaterial(t *testing.T) {
 	if validateCredentials(claims, map[string][]CredentialSelection{"unknown": {{Mode: "any"}}}) == nil {
 		t.Fatal("accepted unknown provider")
 	}
-	for _, provider := range []string{"openai", "anthropic", "chutes", "azure"} {
+	for _, provider := range []string{"openai", "anthropic", "chutes", "azure", "google-ai-studio"} {
 		for _, mode := range []string{"any", "managed", "encrypted"} {
 			want := mode == "managed" && provider == "chutes"
 			err := validateCredentials(claims, map[string][]CredentialSelection{provider: {{Mode: mode}}})
@@ -340,7 +340,7 @@ func TestPrepareCredentialDecryptsLocallyAndBindsTheSnapshot(t *testing.T) {
 	if _, err := service.PrepareCredential(snapshot, "openai", 0, nil); !errors.Is(err, ErrByok) {
 		t.Fatal("corrupt credential prepared")
 	}
-	for _, provider := range []string{"openai", "azure", "anthropic", "chutes"} {
+	for _, provider := range []string{"openai", "azure", "anthropic", "chutes", "google-ai-studio"} {
 		delete(snapshot.Credentials, "openai")
 		prepared, err := service.PrepareCredential(snapshot, provider, 0, nil)
 		if provider == "chutes" {

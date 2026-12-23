@@ -123,7 +123,7 @@ type State struct {
 	responsesOutputStarted  bool
 	responsesNextSequence   int
 	responsesUnlisted       int // events that the client gets no Responses event for
-	geminiDetails           geminiDetailIndexes
+	gemini                  geminiReply
 	chatToolCalls           map[uint16]providerChatToolCall
 	chatToolCallIDs         map[string]uint16
 	streamedCalls           streamedCallIndexes

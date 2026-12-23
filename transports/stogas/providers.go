@@ -3,6 +3,7 @@ package stogas
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/maximhq/bifrost/core/providers/anthropic"
@@ -43,6 +44,18 @@ type providers map[schemas.ModelProvider]provider
 // Google with a cloud's credential.
 const noBaseURL = "https://upstream-url-required.invalid"
 
+// googleClientHeader names the caller of the Gemini Developer API to Google, which every gateway to it
+// must do in the form company-product/version (https://aistudio.google.com/docs/partner-integration).
+const googleClientHeader = "x-goog-api-client"
+
+func googleClient() string { return "stogas-gateway/" + strings.TrimPrefix(GatewayVersion, "v") }
+
+// googleAIStudioBaseURL is the host of the Gemini Developer API. Requests take its v1beta version,
+// which has every field and tool that Google documents, while v1 refuses labels.
+func googleAIStudioBaseURL(config Config) string {
+	return strings.TrimRight(defaultString(config.GoogleAIStudioBaseURL, "https://generativelanguage.googleapis.com"), "/")
+}
+
 // newProviders builds each provider that a route of the catalog names, on core's implementation of
 // the API that the route speaks. AWS and Google Cloud have one for each API that they serve.
 func newProviders(config Config, chutes *chutese2ee.Transport) (providers, error) {
@@ -56,6 +69,7 @@ func newProviders(config Config, chutes *chutese2ee.Transport) (providers, error
 		{schemas.Anthropic, schemas.Anthropic, config.AnthropicBaseURL},
 		// Azure's URL starts with the endpoint that each credential names.
 		{schemas.Azure, schemas.Azure, ""},
+		{catalog.ProviderGoogleAIStudio, schemas.Gemini, googleAIStudioBaseURL(config) + "/v1beta"},
 		{catalog.ProviderAWS, schemas.Anthropic, noBaseURL},
 		{catalog.CoreProviderAWSChatCompletions, schemas.OpenAI, noBaseURL},
 		{catalog.CoreProviderAWSResponses, schemas.OpenAI, noBaseURL},
@@ -100,6 +114,9 @@ func newCoreProvider(name, api schemas.ModelProvider, baseURL string, transport 
 	config.NetworkConfig.DefaultRequestTimeoutInSeconds = int(billing.GatewayRequestLifetime.Seconds())
 	config.NetworkConfig.Transport = transport
 	config.NetworkConfig.BetaHeaderOverrides = claudeBetaOverrides
+	if name == catalog.ProviderGoogleAIStudio {
+		config.NetworkConfig.ExtraHeaders = map[string]schemas.SecretVar{googleClientHeader: literalSecret(googleClient())}
+	}
 	if name != api {
 		config.CustomProviderConfig = &schemas.CustomProviderConfig{CustomProviderKey: string(name), BaseProviderType: api}
 	}
@@ -231,8 +248,8 @@ func (p providers) begin(ctx *schemas.BifrostContext, request *schemas.BifrostRe
 	if !configured || account.key.Value.GetValue() == "" {
 		return nil, unsentFailure(outcome.ProviderUnavailable)
 	}
-	// Core keeps the body of a failure for readFailure, and of a success only for a Messages call
-	// (prepareMessagesCall).
+	// Core keeps the body of a failure for readFailure, and of a success only for a call that asks for
+	// it (keepRawReply).
 	ctx.SetValue(schemas.BifrostContextKeyCaptureRawResponse, true)
 	ctx.SetValue(schemas.BifrostContextKeyCaptureRawErrorsOnly, true)
 	providerio.RecordStatus(ctx)
@@ -297,6 +314,11 @@ func readFailure(ctx *schemas.BifrostContext, failure *schemas.BifrostError) {
 	if chutese2ee.NotSent(ctx) {
 		// Core can return before its transport does, which then says so only on the context.
 		failure.Error.Error = &utils.NotSentError{Err: failure.Error.Error}
+	}
+	// Google AI Studio reports usage with the end of a reply that Gemini could not finish and bills none of
+	// it, only what the events before had reported (geminiReply.billed).
+	if state, _ := StateFrom(ctx); state != nil && state.Resolution != nil && state.Resolution.Provider == catalog.ProviderGoogleAIStudio {
+		failure.ExtraFields.BilledUsage = nil
 	}
 	attachReportedUsage(ctx, failure)
 }

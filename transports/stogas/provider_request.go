@@ -2,8 +2,13 @@ package stogas
 
 import (
 	"bytes"
+	"cmp"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +35,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	}
 	providerutils.SetPreparedRequestBody(ctx, nil)
 	ctx.ClearValue(schemas.BifrostContextKeyUseRawRequestBody)
+	ctx.ClearValue(schemas.BifrostContextKeySendBackRawResponse)
 	request.SetRawRequestBody(nil)
 
 	if state == nil || state.Resolution == nil {
@@ -117,7 +123,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		return catalog.ErrUnsupportedRequest
 	}
 	if bifrostErr != nil || len(body) == 0 {
-		return invalidRequest("Invalid request for selected provider")
+		return bodyRefusal(bifrostErr)
 	}
 	settings.ServiceTier = resolution.RequestedTier()
 	if resolution.Prewarms() {
@@ -134,7 +140,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		settings.PromptCaching = state.promptCache
 	}
 
-	body, err := addGoogleCloudLabels(ctx, resolution, body, state.Labels, customerAccount)
+	body, err := addGoogleLabels(ctx, resolution, body, request.ChatRequest, state.Labels, customerAccount)
 	if err != nil {
 		return invalidRequest("Invalid request for selected provider")
 	}
@@ -158,6 +164,22 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	return nil
 }
 
+// bodyRefusal refuses a request whose provider body could not be built, in the words of the check that
+// refused it when it was one of the gateway's own.
+func bodyRefusal(failure *schemas.BifrostError) error {
+	var refusal catalog.APIError
+	if failure != nil && failure.Error != nil && errors.As(failure.Error.Error, &refusal) {
+		return refusal
+	}
+	return invalidRequest("Invalid request for selected provider")
+}
+
+// keepRawReply has core return the provider's own reply beside its conversion.
+func keepRawReply(ctx *schemas.BifrostContext) {
+	ctx.SetValue(schemas.BifrostContextKeyAllowPerRequestRawOverride, true)
+	ctx.SetValue(schemas.BifrostContextKeySendBackRawResponse, true)
+}
+
 // claudeBetaOverrides allows the anthropic-beta values that Azure and the clouds take although core
 // says otherwise: Anthropic lists task budgets for Google Cloud and Microsoft Foundry, and core does
 // not know thinking titles. Each key is the start of a value.
@@ -172,8 +194,7 @@ var claudeBetaOverrides = map[string]bool{
 // as a custom provider, whose values core does not check. Each pair writes its own headers, and
 // body preparation adds the values that the body needs.
 func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest) {
-	ctx.SetValue(schemas.BifrostContextKeyAllowPerRequestRawOverride, true)
-	ctx.SetValue(schemas.BifrostContextKeySendBackRawResponse, true)
+	keepRawReply(ctx)
 	anthropicprovider.CarryRawEvents(ctx)
 	builder := resolution.CoreProvider()
 	if resolution.Provider == catalog.ProviderAWS || resolution.Provider == catalog.ProviderGoogleCloud {
@@ -303,8 +324,9 @@ func sanitizeResponsesProviderFields(ctx *schemas.BifrostContext, request *schem
 // them: on our managed accounts, a client could name another customer's users.
 // Anthropic's one field, metadata.user_id, is filled by core from user, so
 // safety_identifier takes it when both are set. Meta documents both for its Muse models, Google
-// serves OpenAI's Responses API for OpenAI's models, Chutes documents no such field, Azure's other
-// model formats refuse them, and Bedrock documents neither on Chat Completions or Responses.
+// serves OpenAI's Responses API for OpenAI's models, and Google AI Studio takes one as a label
+// (addGoogleLabels). Chutes documents no such field, Azure's other model formats refuse them, and
+// Bedrock documents neither on Chat Completions or Responses.
 func providerEndUserIDs(ctx *schemas.BifrostContext, provider schemas.ModelProvider, model string, customerAccount, otherFormat bool, user, safetyIdentifier *string) (*string, *string) {
 	switch {
 	case !customerAccount:
@@ -315,7 +337,8 @@ func providerEndUserIDs(ctx *schemas.BifrostContext, provider schemas.ModelProvi
 		}
 		return user, nil
 	case provider == schemas.OpenAI || provider == catalog.CoreProviderGoogleCloudMetaResponses ||
-		provider == catalog.CoreProviderGoogleCloudOpenAIResponses || provider == schemas.Azure && !otherFormat:
+		provider == catalog.CoreProviderGoogleCloudOpenAIResponses || provider == catalog.ProviderGoogleAIStudio ||
+		provider == schemas.Azure && !otherFormat:
 		return user, safetyIdentifier
 	default:
 		return nil, nil
@@ -326,16 +349,31 @@ func providerEndUserIDs(ctx *schemas.BifrostContext, provider schemas.ModelProvi
 // Google Cloud: base64 of a JSON object.
 const googleCloudLabelsHeader = "X-Vertex-AI-Labels"
 
-// addGoogleCloudLabels gives a customer's own Google Cloud account the request's labels, which its
-// billing reports show. Gemini takes them in its body and Claude in a header. Google answers 400
-// to labels for a model that does not take them, and a managed account never receives them,
-// because a client must not store data on our account.
-func addGoogleCloudLabels(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, body []byte, labels map[string]string, customerAccount bool) ([]byte, error) {
-	if !customerAccount || len(labels) == 0 || resolution.Provider != catalog.ProviderGoogleCloud || resolution.Deployment.Hosting != hostingGoogle {
+// endUserLabel is the label by which Google AI Studio takes a gateway's identifier of an end user,
+// so that Google can act on that user instead of the whole project.
+const endUserLabel = "safety_identifier"
+
+// addGoogleLabels gives a customer's own Google account the request's labels, which the billing
+// reports of Google Cloud show, and on Google AI Studio the client's end user as one more, unless the
+// request sets that label itself. Gemini takes them in its body and Claude in a header. Google
+// answers 400 to labels for a model that does not take them, and a managed account never receives
+// them, because a client must not store data on our account.
+func addGoogleLabels(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, body []byte, chat *schemas.BifrostChatRequest, labels map[string]string, customerAccount bool) ([]byte, error) {
+	if !customerAccount || resolution.Provider != catalog.ProviderGoogleCloud && resolution.Provider != catalog.ProviderGoogleAIStudio ||
+		resolution.Deployment.Hosting != hostingGoogle {
 		return body, nil
 	}
+	if resolution.Provider == catalog.ProviderGoogleAIStudio && chat != nil && chat.Params != nil {
+		// Anthropic's one field takes them in the same order (providerEndUserIDs).
+		if user := cmp.Or(chat.Params.SafetyIdentifier, chat.Params.User); user != nil && *user != "" {
+			withUser := map[string]string{endUserLabel: endUserLabelValue(*user)}
+			maps.Copy(withUser, labels)
+			labels = withUser
+		}
+	}
 	switch {
-	case resolution.CoreProvider() == catalog.CoreProviderGoogleCloudGenerateContent:
+	case len(labels) == 0:
+	case resolution.RunsGeminiModel():
 		return providerutils.SetJSONField(body, "labels", labels)
 	case catalog.UsesClaudeWire(resolution.Provider, resolution.Deployment.ModelID):
 		encoded, err := json.Marshal(labels)
@@ -347,6 +385,20 @@ func addGoogleCloudLabels(ctx *schemas.BifrostContext, resolution *catalog.Resol
 		})
 	}
 	return body, nil
+}
+
+// endUserLabelValue is a client's identifier of an end user as a label, which holds at most 63
+// lowercase letters, digits, underscores and hyphens. An identifier that starts with a label, such
+// as a longer hash, is cut to it, and any other, such as an email address, goes as the start of its
+// SHA-256 in lowercase hex. The customer can match both to its user.
+func endUserLabelValue(identifier string) string {
+	const limit = 63
+	label := identifier[:min(len(identifier), limit)]
+	if strings.Trim(label, "abcdefghijklmnopqrstuvwxyz0123456789_-") == "" {
+		return label
+	}
+	digest := sha256.Sum256([]byte(identifier))
+	return hex.EncodeToString(digest[:])[:limit]
 }
 
 // editExtraHeaders changes the headers that core adds to the provider request, on a copy of those
@@ -539,7 +591,7 @@ func chatProviderBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatR
 		// and repetition_penalty, the one extra field that the catalog takes from a client there.
 		ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
 		return prepareOpenAIChatBody(ctx, request, streaming)
-	case catalog.CoreProviderGoogleCloudGenerateContent:
+	case catalog.CoreProviderGoogleCloudGenerateContent, catalog.ProviderGoogleAIStudio:
 		return prepareGeminiChatBody(ctx, request)
 	case schemas.Azure:
 		if schemas.IsAnthropicModelFamily(ctx, request.Model) {

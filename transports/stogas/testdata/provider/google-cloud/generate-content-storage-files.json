@@ -1,0 +1,259 @@
+{
+	"shows": "On Agent Platform, Gemini 3.1 Flash-Lite reads an object of Cloud Storage by its gs:// URI, with the media type that the request states. Google refuses one without a media type with 400, an object or a bucket that does not exist with 404 NOT_FOUND, and a file of the Gemini Developer API's Files API with 403.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "an image",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"fileData": {
+										"fileUri": "gs://cloud-samples-data/generative-ai/image/scones.jpg",
+										"mimeType": "image/jpeg"
+									}
+								},
+								{
+									"text": "What food does it show? Answer in one or two words."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thoughts on Identifying the Food Item**\n\nAh, so I've been presented with an image, a visual puzzle if you will, featuring a delightful arrangement of food and flowers. My primary directive here is to pinpoint the exact type of food depicted. The constraint is quite specific: I need to distill my identification down to a concise, one or two-word answer. This requires a sharp focus and an immediate categorization.\n\nLet me engage with the visual data. I'm observing four distinct items, circular in their form, resting on a sheet of parchment paper. They exhibit the tell-tale signs of having undergone a baking process – a characteristic pastry-like exterior, with subtle browning indicating heat exposure. Crucially, as I scrutinize their interiors, I can discern embedded flecks of a darker hue. These specks, based on their distribution and appearance, are unequivocally discernible as fragments of fruit. Specifically, the size, shape, and common pairing with baked goods strongly suggest blueberries.\n\nConsidering these elements collectively – the baked pastry, the circular shape, and the visible blueberry inclusions – the most accurate and fitting descriptor emerges. It's a baked good, clearly identifiable by its key ingredient. Therefore, my conclusion, adhering strictly to the given brevity, is that I am looking at **Blueberry Muffins**.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Blueberry scones",
+										"thoughtSignature": "AY89a1+zpwomoDNLq4Z3TFuTSK/ETKo1LIbAmPfeGIeUUDH1xJPML7hJuJ5qntmteCUkGIXPAGW/KrN0afw4hlJbmO/9Zr7ghFNKHl8LnUytLFq58QvUJlCCWa4MNkKtGyquapSfYuGbx706vt3/45ZmstmrVJ4nLu29HcrDUvgkFt9c/gqD62EKq2yZgLHjQj8EkmpWZPnfhYgflY2seCo6M1X3+hsiZLwflSrC2esYFd7y9qW+NkvtWAoKD/gs2h4TAmYyHqAg0BTI6YdOYyHw52FbLjJhkm9qmkwsR4tCuM9imVt1eS7h1M92RI1URKV5enCLemBBCSoAlnZaIwB80LJfONQr7F3chkD5pOZVtdGnZAFM7npYTTE76qWOqPanAPlN1lsncxbI0845hHk3a+pc2zaCp1VonZpXUpQcvqMeunj9hoYTDrUt9qmMKb7V+kO38Dm+RsMZh6HKoxljVnjd9lR4EUuCI0KqInzecL5tgO213Y80XKkHsLFQYgH+LTZt61sZCpFolOPdzpxFd4L8zaqroGz4Icvho/y0HKGfdJrnepCMb9L1TsojTZjbEH9U7q+NM7h5scGL5EOorPI5HDHhH+Qk3MBEgX4YRMXmiU8YElk8BedJS49H5YYMAj/hR8w2XtyR+InIE1TJfj+9rYYtXfrXo11guqLjgz3LAAAslI6S3xGfrmxIP7BawQbEO8caxXiGp7aDcjSIAAoXnQkPNjVl9AUZ/mkzmGL5rWkZzA=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 1093,
+						"candidatesTokenCount": 3,
+						"totalTokenCount": 1203,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 13
+							},
+							{
+								"modality": "IMAGE",
+								"tokenCount": 1080
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 3
+							}
+						],
+						"thoughtsTokenCount": 107
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:51.723185Z",
+					"responseId": "01Ara_GRLMqSsbwPlquQqQ4"
+				}
+			}
+		},
+		{
+			"name": "an image without a media type",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"fileData": {
+										"fileUri": "gs://cloud-samples-data/generative-ai/image/scones.jpg"
+									}
+								},
+								{
+									"text": "What food does it show? Answer in one or two words."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Unable to submit request because it has an empty mimeType parameter in fileData. Add a value to the parameter and try again. Learn more: https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/gemini",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "an object that does not exist",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"fileData": {
+										"fileUri": "gs://cloud-samples-data/generative-ai/image/none.jpg",
+										"mimeType": "image/jpeg"
+									}
+								},
+								{
+									"text": "What food does it show? Answer in one or two words."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "No such object: cloud-samples-data/generative-ai/image/none.jpg",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"name": "a bucket that does not exist",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"fileData": {
+										"fileUri": "gs://no-such-bucket-of-a-contract-test/a.jpg",
+										"mimeType": "image/jpeg"
+									}
+								},
+								{
+									"text": "What food does it show? Answer in one or two words."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Failed to read input file: bucket \"no-such-bucket-of-a-contract-test\" not found.",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"name": "a file of the Gemini Developer API",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"fileData": {
+										"fileUri": "https://generativelanguage.googleapis.com/v1beta/files/abc-123",
+										"mimeType": "image/jpeg"
+									}
+								},
+								{
+									"text": "What food does it show? Answer in one or two words."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 403,
+				"body": {
+					"error": {
+						"code": 403,
+						"message": "The caller does not have permission",
+						"status": "PERMISSION_DENIED"
+					}
+				}
+			}
+		}
+	]
+}

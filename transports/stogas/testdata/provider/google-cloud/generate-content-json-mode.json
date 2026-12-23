@@ -1,0 +1,587 @@
+{
+	"shows": "On Agent Platform's generateContent, Gemini 3.1 Flash-Lite and 3.8 Flash answer in JSON when responseMimeType is application/json without a schema, alone and beside a function, which they still call.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "gemini-3.1-flash-lite: JSON mode",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"responseMimeType": "application/json",
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Name the capitals of France and Italy as JSON."
+								}
+							],
+							"role": "user"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thoughts on Generating JSON Output**\n\nAlright, my primary directive here is to deliver the capitals of France and Italy. The user has been very specific about the format: it *must* be valid, parseable JSON. This means absolutely no trailing commas, no comments, and all string values need to be neatly enclosed in double quotes.\n\nSince I'm providing multiple pieces of information (the capitals of two countries), the request specifies that the output should be a single, parseable JSON array. So, I'll structure my output as an array.\n\nWithin that array, each item needs to represent a capital. I'll represent these as individual JSON objects for clarity, where a key like \"country\" could map to the country name (as a string) and another key like \"capital\" would map to its respective capital city (also as a string, double-quoted).\n\nThe specific countries are France and Italy. I know France's capital is Paris and Italy's is Rome. These are straightforward facts.\n\nSo, the mental model is:\n1.  Identify the requested data points: Capitals of France and Italy.\n2.  Confirm the output format: JSON.\n3.  Apply JSON validity constraints: no comments, double-quoted strings.\n4.  Apply the array constraint for multiple items.\n5.  Structure the data within the array: likely an array of objects, each with country and capital.\n6.  Populate with known data: Paris for France, Rome for Italy.\n7.  Final check for parseability and adherence to all constraints.\n\nThis thought process leads me directly to constructing the JSON array containing objects for France and Italy, each with their correctly quoted capital city.\n\n",
+										"thought": true
+									},
+									{
+										"text": "[\n  {\n    \"country\": \"France\",\n    \"capital\": \"Paris\"\n  },\n  {\n    \"country\": \"Italy\",\n    \"capital\": \"Rome\"\n  }\n]",
+										"thoughtSignature": "AY89a18tihqObVqiAo/j7Ak9Jx9X8geatruIQr8Nqg8rYMYgys95IXKrjA5D4lj3fnTYpr1Tp2K64PWHIZwveD2MaRl2ImPmqBSNGArkbbaEgVVXP/ZYBLNMQYU5zBJm1iRQAXqvq+cMfbRxGJ6qyQWiZH/UArfkylZpjX0U6le6z80G83URRRVWCDBevAJroyMlEKOMl5GFbwmOkHSDZZAg2Ohr86GNggzeSr5VLonGToxocF8jdcTsJ7++HUwhGdHEWKw/iE0AAL/U8Ycq2UtMy/vHhX8XlJxssntYt9wcPDPG3nIHSpfaeYmwnxRTp5VO5sPDDy34p50/zYq5CKKTNFgU0yKa050r/6Dc2lCUGI8YtwjuJm90z4L7gsf3UQE1SIu53lc8BNJH6dwlQ8Ic5bhYBtqPGr22F3i5/0nDD4ux8Lsx88ZkaYwhg4GKYsyTo844J6E/rkzjfUzbIl29cWpziHHluwrg9TX+We9rlD0l3y/blDIvX1Q42m69gOVyOzolWEb2UWQlVIDAwpUZixOLYGVjaZ6EeScbXkvG6ydv7pVIYJ5Zv+8VabAGTRjUlyZLvBESo63q39VFrdGZQNqEjC6p4cQrW5Khm6O4RcOGJ/e+X+rPm0+6M3PKmvRP1EDI35kdTAVB4zRcKWXB6dckDXr4pjJIuKTR6v1h8GdPHiIimOct3u9gz8o0m5IW4+PXDT2LhHG5BBgyj/yWz4Vt6iYHFx9kWW8+5GcbC3KtMysBoZwB5VV8hppZA7dM"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 10,
+						"candidatesTokenCount": 47,
+						"totalTokenCount": 168,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 10
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 47
+							}
+						],
+						"thoughtsTokenCount": 111
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T06:25:55.883328Z",
+					"responseId": "c2kra4D1Nezd4PoPuNXN4AE"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: JSON mode beside a function",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"responseMimeType": "application/json",
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris? Look it up and answer as JSON."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Fulfilling Your Weather Request**\n\nAh, I see what you're after. You need the current weather conditions for Paris, presented specifically in a JSON format. This is a straightforward request that I can handle.\n\nMy internal \"toolkit\" immediately flagged the `default_api:get_weather` function as the perfect instrument for this task. I know this function is designed precisely to retrieve weather data, and critically, it accepts a `city` parameter.\n\nTherefore, my next step is to invoke this `get_weather` function, passing \"Paris\" as the value for the `city` argument. This call will query the weather service.\n\nOnce that data is returned, I'll receive a weather report. My final, and perhaps most important, instruction is to ensure that this report is formatted precisely as you requested: as JSON. The system prompt also reinforces this, emphasizing that the output *must* be valid JSON. So, I'll ensure the retrieved weather information is structured and presented in that specific machine-readable format.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Paris"
+											},
+											"id": "call_10682144580113786333"
+										},
+										"thoughtSignature": "AY89a1/0UDSw4gEJ1B8Ro2xdxfMij9K0xSgQS2Wocg5RjYdNwc/jpCnFtUKdlDS7bcHX5nuKr9xtLQ5KKK8wenzdySetVs8fLY6vJK3Ur1FIRUrEnP6xAdOBvFi14PL0IfGM2zPT9RTjjrssm+WJp7M0uG7wamcpM570TtFGd1yB7KW58lLY5iuY9Q+S0WOUY/lj+QwKOgPkU3qDluRFsHDF3T7kdRaKb29vuLGjiLOHEvGAzKqzXlg8gs//iGnCJduGaQRJYUVhbU4e7SDBNGNN2zIIUYbzgsDz8v0PIOanq8ZRfJxeg5Q8jqzEOeRV1o7ah/XMa0vnOfdzbRRNA0+mRImld9P8iRt8PloY/VCKV134sYFFklAhqhcadSZBNwVOBcjaGzl7Gs88rAULrdEROEPKmu8Uc4kOe7Bk9NUDDiUGI0Xa+WR9sPr/dp5fhS4/8EYlKWcVfyhHDcTHf6i5yOMf20dNajHv6QwadVY9zO7nYSkNnYQYFtW4DPPivHoVVcgnVQgorBaLf+7GOy5sBR8TSFIYAaK76I9TjT/v7LA+ic0aWBOJlGZpZ0UqycKxaKod5TRZzZtigduJMPVvD42OfyFsGnug3oCvIQenuuyp4NY3p6m5K8g044RN+QyRa1+q0hizmLI6fuCKsib/I1k41wXH2nmvfcFPN44LK1pmE5aw72z2P/xC7OLbM8CXBZBdoPxobf2tV1nNnS+eLfj+ZmWIlKQh6YjcRGYzH/XkNE5C6lo3ZA=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 39,
+						"candidatesTokenCount": 16,
+						"totalTokenCount": 166,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 39
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 16
+							}
+						],
+						"thoughtsTokenCount": 111
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T06:25:58.211082Z",
+					"responseId": "dmkra4rxDIXJ4PoPlt_V4Qg"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: JSON mode after a call",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"responseMimeType": "application/json",
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris? Look it up and answer as JSON."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"city": "Paris"
+										},
+										"id": "call_1",
+										"name": "get_weather"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Generating the Paris Weather JSON**\n\nAlright, so I've received the request: the user needs the weather for Paris, and specifically, they want it in JSON format. My internal process kicked in, and I've already executed the necessary step to get that information. I successfully called the `get_weather` tool, and the result came back clear: \"Sunny, 21 C\".\n\nNow, the critical part is translating that raw data into the precisely formatted JSON output the system requires. I'm acutely aware of the constraints outlined in the instructions. The absolute priority is generating *only* valid, parseable JSON. There can be no stray characters, no introductory sentences, no concluding remarks, and importantly, absolutely no comments within the JSON structure itself. This means I need to construct the JSON object strictly according to syntax rules, ensuring it's machine-readable without any ambiguity. My next action is to meticulously craft that JSON object, encapsulating the \"Sunny, 21 C\" data into a well-structured format that adheres to these strict requirements.\n\n",
+										"thought": true
+									},
+									{
+										"text": "{\n  \"city\": \"Paris\",\n  \"weather\": \"Sunny\",\n  \"temperature\": \"21 C\"\n}",
+										"thoughtSignature": "AY89a1/ZODDwbELg+/XskbdQCNe2ybydFlLMAhBiIn0hdduwmysp8mBzurZbd0DkTUippiuHLkGWCXEXrYFsTzon2rK3/1kXSas2MQj9XFOfU5U2p7HDuDO9yExyWiPrGuN8h9tAPL9HGC1JhFgnQxRLLwRWw9qO8m+piVjXtl0JO4GClPcgG2sk+cpVXK9Xn2pr/Zipmqp59Nf3la1WMAjbBrbn8rrH9Ys0/Qq0cBvz7X8UmVK8mSqviRIom8P8qqVNTjrt2PcwEalJrAhX1BAld9gmaDpLwja7DOwjTix17+qqsUEhb0WR09xrxu8IYfn3l5bcsvuM1KPEo1+AXzNNxt7OLkunB7oiBgrq1TNx0i6KXKzounbVBOYRJi7ZqdqV9iucGFjmA8IY9Y7HProOD3oV7fsvpPmYMxhmLEIToeqfNsBiZmLPFCea1PSL+LOFsWDMxWQpbWIXHj3gF53le38t6HX1vE4tiDpcWg/DJnqSaRYOZKqZp2cu8mgxJe694iTLbSY0M687LF7lCjdtpXmSlHscHu2kZvSvSK8ESh37NUBXgPQlWklxpaC+W5qe5qFXGGq4hwDfCowq0jtbuYesBd8Zntp0uf5ePX33xCL0N/m0z3s+YAvZNXIKqixD0wS5Et3pdEi04yKar5BU4g=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 62,
+						"candidatesTokenCount": 29,
+						"totalTokenCount": 173,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 62
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 29
+							}
+						],
+						"thoughtsTokenCount": 82
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T06:26:00.158923Z",
+					"responseId": "eGkra8vZCdvOlOoP0NSluQ0"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: JSON mode",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"responseMimeType": "application/json",
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Name the capitals of France and Italy as JSON."
+								}
+							],
+							"role": "user"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "{\n  \"France\": \"Paris\",\n  \"Italy\": \"Rome\"\n}",
+										"thoughtSignature": "AY89a1/YMwj5CB1ruwhtKI00SJYKLy0yeDvy9lM+YeqVq90eUysOizkKrtMMRbAwvrkk7FNJQeBA5nTp2gUBp7Am817ynNeZJcyekwxfc7VqgqBdpQKh4/Y+khXNm2K4mzRff6pDZK3OoDgzwvXApBBkOo/He48h8cbyu3i08yuIm72sUcWJBj2dv1P1WUxcHw73+WLfRzfCXA=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 10,
+						"candidatesTokenCount": 19,
+						"totalTokenCount": 29,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 10
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 19
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T06:26:02.095764Z",
+					"responseId": "emkra5TsBciGirgPkOOtSA"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: JSON mode beside a function",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"responseMimeType": "application/json",
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris? Look it up and answer as JSON."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Paris"
+											},
+											"id": "call_9387296663671090109"
+										},
+										"thoughtSignature": "AY89a193FIYdGYS1EVlVYbP9Qybn5jP4XiLGStv4/0JUGYYChm5z9bsA9tbF1Emwq96amr92q5Nxa6gwgShY5Hy9U2SraeUjxf+m6eeYqrfAqtze24nxXOmDEI5O7o1KFMavl25mzPhELBCkGIM3uJP0b1PJHVxVmsHgo3cMx5HVNYkxR/fZsS5XLpTSQmaVoeJyz3MT5dzFmw=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 39,
+						"candidatesTokenCount": 16,
+						"totalTokenCount": 55,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 39
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 16
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T06:26:03.256753Z",
+					"responseId": "e2kra_HVD7_J4PoP2YDBwAc"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: JSON mode after a call",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"responseMimeType": "application/json",
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris? Look it up and answer as JSON."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"city": "Paris"
+										},
+										"id": "call_1",
+										"name": "get_weather"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "{\n  \"city\": \"Paris\",\n  \"weather\": \"Sunny, 21 C\"\n}",
+										"thoughtSignature": "AY89a19Mx+7x/Hb8a/t54HbVKVy8Rr0WWZr2F59/sw7vynhiLeOIUCruchaOrycYorZ3OBMc6f+Dzz0uJMFFC2PozJetTC0Fy6G3jq3JpNM0oOXblCM162hvJr+DZcIX6S72QLj83GWbDMVnUUHGxpOAc2Hqgtwmj134ejW3Wc3GKDe2DXMNODjmOc0VHf8BfCJ3mNJXHNGzjQ=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 62,
+						"candidatesTokenCount": 24,
+						"totalTokenCount": 86,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 62
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 24
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T06:26:05.472051Z",
+					"responseId": "fWkra_PnHPXK4PoPkreKuAk"
+				}
+			}
+		}
+	]
+}

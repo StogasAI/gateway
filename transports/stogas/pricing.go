@@ -51,7 +51,12 @@ func calculateBaseUpstreamCost(state *State, extraMeters []catalog.MeterEstimate
 	if state == nil {
 		return billing.ZeroChargeUSD, nil
 	}
-	if !hasMeasuredUsage(state.Signals) && len(extraMeters) == 0 {
+	return calculateUpstreamCost(state, state.Signals, extraMeters)
+}
+
+// calculateUpstreamCost prices the usage that the provider bills, which can be less than what it reported.
+func calculateUpstreamCost(state *State, billed Signals, extraMeters []catalog.MeterEstimate) (string, error) {
+	if !hasMeasuredUsage(billed) && len(extraMeters) == 0 {
 		state.FinalMeters = nil
 		return billing.ZeroChargeUSD, nil
 	}
@@ -63,15 +68,15 @@ func calculateBaseUpstreamCost(state *State, extraMeters []catalog.MeterEstimate
 	cacheWrite5mTokens := 0
 	cacheWrite1hTokens := 0
 	cacheWrite12hTokens := 0
-	if state.Signals != nil {
-		promptTokens = state.Signals.PromptTokens()
-		completionTokens = state.Signals.CompletionTokens()
-		reasoningTokens = state.Signals.ReasoningTokens()
-		cachedInputTokens = state.Signals.CachedInputTokens()
-		cacheWriteTokens = state.Signals.CacheWriteInputTokens()
-		cacheWrite5mTokens = state.Signals.CacheWrite5mInputTokens()
-		cacheWrite1hTokens = state.Signals.CacheWrite1hInputTokens()
-		cacheWrite12hTokens = state.Signals.CacheWrite12hInputTokens()
+	if billed != nil {
+		promptTokens = billed.PromptTokens()
+		completionTokens = billed.CompletionTokens()
+		reasoningTokens = billed.ReasoningTokens()
+		cachedInputTokens = billed.CachedInputTokens()
+		cacheWriteTokens = billed.CacheWriteInputTokens()
+		cacheWrite5mTokens = billed.CacheWrite5mInputTokens()
+		cacheWrite1hTokens = billed.CacheWrite1hInputTokens()
+		cacheWrite12hTokens = billed.CacheWrite12hInputTokens()
 	}
 	rateMode := billing.TokenRateForPrompt(promptTokens)
 	pricing := catalog.Pricing{}

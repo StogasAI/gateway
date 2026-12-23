@@ -49,6 +49,8 @@ func AdapterFor(provider schemas.ModelProvider) Adapter {
 		return ChutesAdapter{}
 	case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
 		return CloudAdapter{}
+	case catalog.ProviderGoogleAIStudio:
+		return GeminiAdapter{}
 	default:
 		return DefaultAdapter{}
 	}

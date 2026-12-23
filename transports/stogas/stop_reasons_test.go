@@ -44,6 +44,7 @@ func TestEachInterfaceSaysWhyClaudeStopped(t *testing.T) {
 		{"the output limit", "max_tokens", `null`, `null`, cutText, []string{text, word, stop}, "length", "incomplete", "max_output_tokens"},
 		{"the context window", "model_context_window_exceeded", `null`, `null`, cutText, []string{text, word, stop}, "length", "incomplete", "max_output_tokens"},
 		{"a refusal", "refusal", `null`, `{"type":"refusal","category":"cyber","explanation":"Not this."}`, "", nil, "content_filter", "incomplete", "content_filter"},
+		{"a reason that Anthropic adds later", "another_limit", `null`, `null`, cutText, []string{text, word, stop}, "another_limit", "completed", ""},
 		{"a schema that nothing fit", "schema_enforcement_failed", `null`, `null`, "", nil, "length", "incomplete", "max_output_tokens"},
 		{"JSON that ended early", "schema_enforcement_failed", `null`, `null`, cutText, []string{text, word, stop}, "length", "incomplete", "max_output_tokens"},
 		{"a strict call left out", "schema_enforcement_failed", `null`, `null`, wholeUse, []string{call, input, stop, open, broken}, "length", "incomplete", "max_output_tokens"},

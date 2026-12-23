@@ -90,7 +90,7 @@ func newTestByokChecker(server *httptest.Server, google googleSignIn, now time.T
 	}}
 	fallback := &http.Client{Transport: redirectAll{server}, CheckRedirect: client.CheckRedirect}
 	return &byokChecker{
-		openAIBaseURL: server.URL, anthropicBaseURL: server.URL, chutesAPIBaseURL: server.URL,
+		openAIBaseURL: server.URL, anthropicBaseURL: server.URL, chutesAPIBaseURL: server.URL, googleAIStudioBaseURL: server.URL,
 		client: client, hybridOrP384: fallback, google: google, now: func() time.Time { return now },
 		slots: newCheckSlots(byokCheckLimit),
 	}
@@ -103,13 +103,13 @@ func TestByokCheckReadsEachProvider(t *testing.T) {
 	checker := newTestByokChecker(server, nil, now)
 	ctx := context.Background()
 
-	for _, provider := range []string{"openai", "anthropic", "chutes"} {
+	for _, provider := range []string{"openai", "anthropic", "chutes", "google-ai-studio"} {
 		if failure := checker.check(ctx, testOrganizationID, provider, "secret-"+provider, nil); failure != (byokFailure{}) {
 			t.Fatalf("%s: %+v", provider, failure)
 		}
 	}
 	requests := seen()
-	if len(requests) != 3 {
+	if len(requests) != 4 {
 		t.Fatalf("requests = %d", len(requests))
 	}
 	if r := requests[0]; r.method != http.MethodGet || r.path != "/v1/models" || r.header.Get("Authorization") != "Bearer secret-openai" {
@@ -121,6 +121,10 @@ func TestByokCheckReadsEachProvider(t *testing.T) {
 	}
 	if r := requests[2]; r.path != "/users/me/quotas" || r.header.Get("Authorization") != "Bearer secret-chutes" {
 		t.Fatalf("Chutes request = %+v", r)
+	}
+	if r := requests[3]; r.path != "/v1beta/models" || r.query != "pageSize=1" || r.header.Get("x-goog-api-key") != "secret-google-ai-studio" ||
+		r.header.Get("x-goog-api-client") != "stogas-gateway/dev" || r.header.Get("Authorization") != "" {
+		t.Fatalf("Google AI Studio request = %+v", r)
 	}
 
 	// Only a provider's refusal rejects the credential; a refusal that a retry can clear, an outage

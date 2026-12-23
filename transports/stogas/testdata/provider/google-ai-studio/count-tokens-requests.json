@@ -1,0 +1,1635 @@
+{
+	"shows": "To count the tokens of a whole generateContent request, the Gemini Developer API checks it without running it, and so without a charge. It knows every field that the gateway sends, store and cacheControl included, and refuses one that it does not know. For Gemini 4 it also checks the thinking level: Carbon takes low to high, Neon and Hydrogen low to xhigh and Helium minimal to xhigh. Each call of a function needs its thought signature, or the placeholder skip_thought_signature_validator in its place, and Google refuses any other text there. It counts its own tools beside functions with and without toolConfig.includeServerSideToolInvocations.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "gemini-4-carbon: thinkingLevel MINIMAL",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-carbon:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-carbon",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "MINIMAL"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Thinking level MINIMAL is not supported for this model. Please retry with other thinking level.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-4-carbon: thinkingLevel LOW",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-carbon:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-carbon",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-carbon: thinkingLevel MEDIUM",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-carbon:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-carbon",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "MEDIUM"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-carbon: thinkingLevel HIGH",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-carbon:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-carbon",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "HIGH"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-carbon: thinkingLevel XHIGH",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-carbon:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-carbon",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "XHIGH"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Thinking level XHIGH is not supported for this model. Please retry with other thinking level.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-4-neon: thinkingLevel MINIMAL",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-neon:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-neon",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "MINIMAL"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Thinking level MINIMAL is not supported for this model. Please retry with other thinking level.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-4-neon: thinkingLevel LOW",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-neon:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-neon",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-neon: thinkingLevel MEDIUM",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-neon:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-neon",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "MEDIUM"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-neon: thinkingLevel HIGH",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-neon:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-neon",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "HIGH"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-neon: thinkingLevel XHIGH",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-neon:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-neon",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "XHIGH"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: thinkingLevel MINIMAL",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "MINIMAL"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Thinking level MINIMAL is not supported for this model. Please retry with other thinking level.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: thinkingLevel LOW",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: thinkingLevel MEDIUM",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "MEDIUM"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: thinkingLevel HIGH",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "HIGH"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: thinkingLevel XHIGH",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "XHIGH"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-helium: thinkingLevel MINIMAL",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-helium:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-helium",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "MINIMAL"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-helium: thinkingLevel LOW",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-helium:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-helium",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-helium: thinkingLevel MEDIUM",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-helium:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-helium",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "MEDIUM"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-helium: thinkingLevel HIGH",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-helium:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-helium",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "HIGH"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-helium: thinkingLevel XHIGH",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-helium:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-helium",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "XHIGH"
+							}
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 37,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 37
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: every field",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"cacheControl": {
+							"mode": "OFF"
+						},
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "What is the weather in Paris and in Rome? Look up each city."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							},
+							"responseMimeType": "application/json",
+							"responseJsonSchema": {
+								"type": "object",
+								"properties": {
+									"sunny": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"sunny"
+								],
+								"additionalProperties": false
+							}
+						},
+						"labels": {
+							"safety_identifier": "user_1",
+							"team": "search"
+						},
+						"serviceTier": "priority",
+						"store": false,
+						"systemInstruction": {
+							"parts": [
+								{
+									"text": "Answer in one word."
+								}
+							]
+						},
+						"toolConfig": {
+							"functionCallingConfig": {
+								"mode": "VALIDATED"
+							},
+							"includeServerSideToolInvocations": true
+						},
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Returns a city's weather.",
+										"name": "get_weather",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city"
+											],
+											"additionalProperties": false
+										}
+									}
+								]
+							},
+							{
+								"googleSearch": {}
+							},
+							{
+								"urlContext": {}
+							},
+							{
+								"codeExecution": {}
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 667,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 667
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: every field without the calls of its own tools",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"cacheControl": {
+							"mode": "OFF"
+						},
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "What is the weather in Paris and in Rome? Look up each city."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							},
+							"responseMimeType": "application/json",
+							"responseJsonSchema": {
+								"type": "object",
+								"properties": {
+									"sunny": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"sunny"
+								],
+								"additionalProperties": false
+							}
+						},
+						"labels": {
+							"safety_identifier": "user_1",
+							"team": "search"
+						},
+						"serviceTier": "priority",
+						"store": false,
+						"systemInstruction": {
+							"parts": [
+								{
+									"text": "Answer in one word."
+								}
+							]
+						},
+						"toolConfig": {
+							"functionCallingConfig": {
+								"mode": "VALIDATED"
+							}
+						},
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Returns a city's weather.",
+										"name": "get_weather",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city"
+											],
+											"additionalProperties": false
+										}
+									}
+								]
+							},
+							{
+								"googleSearch": {}
+							},
+							{
+								"urlContext": {}
+							},
+							{
+								"codeExecution": {}
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 667,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 667
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: stop sequences",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "What is the weather in Paris and in Rome? Look up each city."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							},
+							"stopSequences": [
+								"END"
+							]
+						},
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 49,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 49
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: mode ANY with allowedFunctionNames",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "What is the weather in Paris and in Rome? Look up each city."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"toolConfig": {
+							"functionCallingConfig": {
+								"allowedFunctionNames": [
+									"get_weather"
+								],
+								"mode": "ANY"
+							}
+						},
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Returns a city's weather.",
+										"name": "get_weather",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city"
+											],
+											"additionalProperties": false
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 102,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 102
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: Google Maps",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "What is the weather in Paris and in Rome? Look up each city."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"toolConfig": {
+							"includeServerSideToolInvocations": true
+						},
+						"tools": [
+							{
+								"googleMaps": {}
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 684,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 684
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: calls with the placeholder",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "What is the weather in Paris and in Rome? Look up each city."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"city": "Paris"
+											},
+											"id": "call_1",
+											"name": "get_weather"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									},
+									{
+										"functionCall": {
+											"args": {
+												"city": "Rome"
+											},
+											"id": "call_2",
+											"name": "get_weather"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_1",
+											"name": "get_weather",
+											"response": {
+												"content": "Sunny, 27 C"
+											}
+										}
+									},
+									{
+										"functionResponse": {
+											"id": "call_2",
+											"name": "get_weather",
+											"response": {
+												"content": "Sunny, 27 C"
+											}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Returns a city's weather.",
+										"name": "get_weather",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city"
+											],
+											"additionalProperties": false
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 188,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 188
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: a call without a signature",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "What is the weather in Paris and in Rome? Look up each city."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"city": "Paris"
+											},
+											"id": "call_1",
+											"name": "get_weather"
+										}
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_1",
+											"name": "get_weather",
+											"response": {
+												"content": "Sunny, 27 C"
+											}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Returns a city's weather.",
+										"name": "get_weather",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city"
+											],
+											"additionalProperties": false
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Function call is missing a thought_signature in functionCall parts. This is required for tools to work correctly, and missing thought_signature may lead to degraded model performance. Additional data, function call `default_api:get_weather` , position 2. Please refer to https://aistudio.google.com/docs/thought-signatures for more details.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: a call with other text as its signature",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "What is the weather in Paris and in Rome? Look up each city."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"city": "Paris"
+											},
+											"id": "call_1",
+											"name": "get_weather"
+										},
+										"thoughtSignature": "bm90IGEgc2lnbmF0dXJl"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_1",
+											"name": "get_weather",
+											"response": {
+												"content": "Sunny, 27 C"
+											}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Returns a city's weather.",
+										"name": "get_weather",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city"
+											],
+											"additionalProperties": false
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Corrupted thought signature.",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.ErrorInfo",
+								"reason": "INVALID_THOUGHT_SIGNATURE",
+								"domain": "generativelanguage.googleapis.com"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: a field that Google does not know",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"cacheControl": {
+							"mode": "OFF"
+						},
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "What is the weather in Paris and in Rome? Look up each city."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							},
+							"responseMimeType": "application/json",
+							"responseJsonSchema": {
+								"type": "object",
+								"properties": {
+									"sunny": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"sunny"
+								],
+								"additionalProperties": false
+							}
+						},
+						"labels": {
+							"safety_identifier": "user_1",
+							"team": "search"
+						},
+						"serviceTier": "priority",
+						"store": false,
+						"systemInstruction": {
+							"parts": [
+								{
+									"text": "Answer in one word."
+								}
+							]
+						},
+						"toolConfig": {
+							"functionCallingConfig": {
+								"mode": "VALIDATED"
+							},
+							"includeServerSideToolInvocations": true
+						},
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Returns a city's weather.",
+										"name": "get_weather",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"city": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"city"
+											],
+											"additionalProperties": false
+										}
+									}
+								]
+							},
+							{
+								"googleSearch": {}
+							},
+							{
+								"urlContext": {}
+							},
+							{
+								"codeExecution": {}
+							}
+						],
+						"stored": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid JSON payload received. Unknown name \"stored\" at 'generate_content_request': Cannot find field.",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"field": "generate_content_request",
+										"description": "Invalid JSON payload received. Unknown name \"stored\" at 'generate_content_request': Cannot find field."
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}

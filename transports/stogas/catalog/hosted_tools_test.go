@@ -554,7 +554,7 @@ func TestEffectiveDataHandlingKeepsARecordsInvariants(t *testing.T) {
 	yes, no := true, false
 	sharing := AccountOption{ID: "data-sharing", Routes: []string{"responses"}, DataHandling: AccountOptionDataHandling{TrainingUse: &yes}}
 	zeroRetention := AccountOption{ID: "zero-data-retention", Routes: []string{"responses"},
-		DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: days(0), ZeroDataRetention: &yes}}
+		DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: Stated[int]{Set: true, Value: days(0)}, ZeroDataRetention: &yes}}
 	deployment := Deployment{
 		DataHandling:   DataHandling{ProcessingLocation: "US", StorageLocation: "US", RetentionDays: days(30), TrainingUse: &no, Certifications: []string{}},
 		Locations:      activeState().places,

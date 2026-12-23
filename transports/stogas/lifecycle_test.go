@@ -2996,6 +2996,9 @@ func TestEveryActiveCatalogDeploymentCacheEconomics(t *testing.T) {
 		"chutes": {
 			billing.MeterCachedInputTokens,
 		},
+		"google-ai-studio": {
+			billing.MeterCachedInputTokens,
+		},
 		"openai": {
 			billing.MeterCachedInputTokens,
 			billing.MeterCacheWriteInputTokens,

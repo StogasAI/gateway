@@ -640,6 +640,7 @@ func HandleGeminiChatCompletionStream(
 		var modelName string
 
 		streamState := NewGeminiStreamState()
+		streamEnd := &chatStreamEnd{}
 
 		// Running usage handle so a mid-stream cancel/timeout can bill for
 		// tokens already processed. Gemini's usageMetadata is cumulative, so the
@@ -701,7 +702,7 @@ func HandleGeminiChatCompletionStream(
 
 			// Convert to Bifrost stream response. Per-event mapping -> "convertor" (Convertor) stream phase.
 			convStart := time.Now()
-			responses, bifrostErr, isLastChunk := geminiResponse.ToBifrostChatCompletionStream(streamState)
+			responses, bifrostErr, isLastChunk := streamEnd.convert(geminiResponse, streamState, streamUsage)
 			schemas.AddStreamConvert(ctx, time.Since(convStart))
 			if bifrostErr != nil {
 				ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
@@ -760,6 +761,16 @@ func HandleGeminiChatCompletionStream(
 				// Process response through post-hooks and send to channel
 				providerUtils.ProcessAndSendResponse(ctx, postHookRunner, providerUtils.GetBifrostResponseForStreamResponse(nil, response, nil, nil, nil, nil), responseChan, postHookSpanFinalizer)
 			}
+		}
+
+		// The body ended before the last chunk. A plain io.EOF cannot tell a reply without a finish
+		// reason from a healthy one. A finished reply without usage ends with an empty report.
+		if !streamEnd.finished {
+			providerUtils.SendStreamTruncatedError(ctx, postHookRunner, responseChan, logger, postHookSpanFinalizer, jsonBody)
+		} else if !streamEnd.ended {
+			response := providerUtils.CreateBifrostChatCompletionChunkResponse(responseID, &schemas.BifrostLLMUsage{}, nil, chunkIndex-1, modelName, 0)
+			ctx.SetValue(schemas.BifrostContextKeyStreamEndIndicator, true)
+			providerUtils.ProcessAndSendResponse(ctx, postHookRunner, providerUtils.GetBifrostResponseForStreamResponse(nil, response, nil, nil, nil, nil), responseChan, postHookSpanFinalizer)
 		}
 	}()
 

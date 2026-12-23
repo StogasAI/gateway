@@ -96,8 +96,13 @@ func readingOf(failure *schemas.BifrostError) reading {
 func TestEveryRecordedRefusalIsRead(t *testing.T) {
 	other := func(name string, status int) Outcome {
 		switch {
-		case name == "anthropic/monthly-spend-cap: message":
+		case name == "anthropic/monthly-spend-cap: message", status == http.StatusPaymentRequired:
 			return OverBudget
+		case name == "google-ai-studio/rejected-key: no key",
+			name == "google-cloud/generate-content-storage-files: a file of the Gemini Developer API":
+			return PermissionError
+		case strings.HasPrefix(name, "google-ai-studio/rejected-key: "):
+			return AuthenticationError
 		case strings.HasPrefix(name, "google-cloud/openai-responses-access: "):
 			return RateLimited
 		case strings.HasPrefix(name, "aws/chat-completions-in-region-limits: ") && strings.HasSuffix(name, " max_tokens at the maximum"),
@@ -155,6 +160,14 @@ func TestReadTakesTheInnermostErrorOfEveryForm(t *testing.T) {
 		"google-cloud/generate-content-cache-control: gemini-3.8-flash: another mode": {
 			InvalidRequest, 400, "Invalid value at 'cache_control.mode' (type.googleapis.com/google.cloud.aiplatform.v1.RequestCacheControl.Mode),",
 			"", "INVALID_ARGUMENT", "cache_control.mode"},
+		// Google AI Studio, whose details give the reason, and which names a field by its position.
+		"google-ai-studio/rejected-key: an unknown key": {
+			AuthenticationError, 400, "API key not valid. Please pass a valid API key.", "API_KEY_INVALID", "INVALID_ARGUMENT", ""},
+		"google-ai-studio/depleted-credits: a stream": {
+			OverBudget, 402, "Your prepayment credits are depleted. Please go to AI Studio at https://aistudio.google.com/projects to manage your project and billing. Adding funds can also move you to a higher tier with higher rate limits. See your progress at https://aistudio.google.com/billing. For billing questions, contact Cloud Billing support. Learn more at https://aistudio.google.com/docs/billing#prepay.",
+			"", "RESOURCE_EXHAUSTED", ""},
+		"google-ai-studio/count-tokens-files: file of another project": {
+			InvalidRequest, 403, "You do not have permission to access the File abc-123 or it may not exist.", "", "PERMISSION_DENIED", ""},
 		// Meta's error in the message of Google's.
 		"google-cloud/responses-limits: muse-ember-1.0 max_output_tokens at the context window": {
 			ContextLengthExceeded, 400, "The input (165 tokens) plus the requested output (1048576 tokens) exceeds the model's context window of 1048576 tokens. Reduce the input or the maximum output tokens.",
@@ -215,9 +228,6 @@ func TestReadKnowsTheDocumentedErrors(t *testing.T) {
 		want    reading
 	}{
 		// https://docs.cloud.google.com/apis/design/errors
-		"Google's reason": {400, nil,
-			`{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}`,
-			reading{AuthenticationError, 400, "API key not valid. Please pass a valid API key.", "API_KEY_INVALID", "INVALID_ARGUMENT", ""}},
 		"Google's disabled billing": {403, nil,
 			`{"error":{"code":403,"message":"This API method requires billing to be enabled.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.Help"},{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"BILLING_DISABLED"}]}}`,
 			reading{OverBudget, 403, "This API method requires billing to be enabled.", "BILLING_DISABLED", "PERMISSION_DENIED", ""}},

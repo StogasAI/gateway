@@ -1,0 +1,415 @@
+{
+	"shows": "The Gemini Developer API knows neither Web Grounding for Enterprise nor retrieval from a data store and refuses both as unknown names, as its v1 version refuses labels, which v1beta takes. It takes a service tier only in lowercase, and refuses an output limit of 0, more than 5 stop sequences, a temperature above 2, an unknown thinking level and data that is not base64, all with 400 INVALID_ARGUMENT.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "enterprise web search",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"enterpriseWebSearch": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid JSON payload received. Unknown name \"enterpriseWebSearch\" at 'tools[0]': Cannot find field.",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"field": "tools[0]",
+										"description": "Invalid JSON payload received. Unknown name \"enterpriseWebSearch\" at 'tools[0]': Cannot find field."
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"name": "a data store",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"retrieval": {
+								"vertexAiSearch": {
+									"datastore": "a"
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid JSON payload received. Unknown name \"retrieval\" at 'tools[0]': Cannot find field.",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"field": "tools[0]",
+										"description": "Invalid JSON payload received. Unknown name \"retrieval\" at 'tools[0]': Cannot find field."
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"name": "labels on v1",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"labels": {
+						"safety_identifier": "user_1"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid JSON payload received. Unknown name \"labels\": Cannot find field.",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"description": "Invalid JSON payload received. Unknown name \"labels\": Cannot find field."
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"name": "a tier in capitals",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"serviceTier": "FLEX"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid value at 'service_tier' (type.googleapis.com/google.ai.generativelanguage.v1beta.ServiceTier), \"FLEX\"",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"field": "service_tier",
+										"description": "Invalid value at 'service_tier' (type.googleapis.com/google.ai.generativelanguage.v1beta.ServiceTier), \"FLEX\""
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"name": "an unknown tier",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"serviceTier": "ultrafast"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid value at 'service_tier' (type.googleapis.com/google.ai.generativelanguage.v1beta.ServiceTier), \"ultrafast\"",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"field": "service_tier",
+										"description": "Invalid value at 'service_tier' (type.googleapis.com/google.ai.generativelanguage.v1beta.ServiceTier), \"ultrafast\""
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"name": "an output limit of 0",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 0
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "* GenerateContentRequest.generation_config.max_output_tokens: max_output_tokens must be positive.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "six stop sequences",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"stopSequences": [
+							"a",
+							"b",
+							"c",
+							"d",
+							"e",
+							"f"
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "* GenerateContentRequest.generation_config.stop_sequences: the number of stop_sequences must not exceed 5.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a temperature of 3",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"temperature": 3
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "* GenerateContentRequest.generation_config.temperature: temperature must be in the range [0.0, 2.0].",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "an unknown thinking level",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"thinkingConfig": {
+							"thinkingLevel": "ULTRA"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid value at 'generation_config.thinking_config.thinking_level' (type.googleapis.com/google.ai.generativelanguage.v1beta.ThinkingConfig.ThinkingLevel), \"ULTRA\"",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"field": "generation_config.thinking_config.thinking_level",
+										"description": "Invalid value at 'generation_config.thinking_config.thinking_level' (type.googleapis.com/google.ai.generativelanguage.v1beta.ThinkingConfig.ThinkingLevel), \"ULTRA\""
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"name": "data that is not base64",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"inlineData": {
+										"data": "not base64!",
+										"mimeType": "image/png"
+									}
+								}
+							],
+							"role": "user"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid value at 'contents[0].parts[0].inline_data.data' (TYPE_BYTES), Base64 decoding failed for \"not base64!\"",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"field": "contents[0].parts[0].inline_data.data",
+										"description": "Invalid value at 'contents[0].parts[0].inline_data.data' (TYPE_BYTES), Base64 decoding failed for \"not base64!\""
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}

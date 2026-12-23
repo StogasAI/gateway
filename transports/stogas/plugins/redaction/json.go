@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"golang.org/x/net/html"
 )
 
 var (
@@ -93,6 +95,9 @@ const (
 	jsonContextReplyEventChoice
 	jsonContextReplyDelta
 	jsonContextReplyResponses
+	// What a Responses reply holds beside OpenAI's format, and in it Google's search suggestions.
+	jsonContextReplyExtraFields
+	jsonContextSearchSuggestions
 	jsonContextReplyEvent
 	// An event that holds a piece of a text, which has been changed already.
 	jsonContextReplyPiece
@@ -234,6 +239,9 @@ func (r *Redactor) walkJSONValue(source []byte, position int, allow bool, replac
 	case '{', '[':
 		if context == jsonContextDocument && allow {
 			return r.redactJSONDocument(source, position, replacements, depth)
+		}
+		if context == jsonContextSearchSuggestions && allow {
+			return r.redactSearchSuggestions(source, position, replacements, depth)
 		}
 		if source[position] == '[' {
 			return r.walkJSONArray(source, position, allow, replacements, depth+1, context)
@@ -451,7 +459,12 @@ func (r *Redactor) member(context jsonValueContext, key jsonKeyKind, source []by
 	case jsonContextReplyDelta:
 		return jsonContextGeneral, key == jsonKeyCitations
 	case jsonContextReplyResponses:
+		if key == jsonKeyExtraFields {
+			return jsonContextReplyExtraFields, true
+		}
 		return jsonContextResponsesInput, key == jsonKeyOutput || key == jsonKeyStopSequence
+	case jsonContextReplyExtraFields:
+		return jsonContextSearchSuggestions, key == jsonKeySearchSuggestions
 	case jsonContextReplyMessages:
 		return jsonContextMessagesContent, key == jsonKeyContent || key == jsonKeyStopSequence
 	case jsonContextReplyMessagesDelta:
@@ -627,6 +640,61 @@ func (r *Redactor) redactJSONDocument(source []byte, start int, replacements *[]
 	err := r.redactJSONText(source, start, end, jsonRaw, replacements)
 	r.inJSON = inJSON
 	return end, err
+}
+
+// redactSearchSuggestions leaves out each search suggestion that shows a value which a redaction
+// replaces, because Google's terms allow its HTML only unchanged. A suggestion shows a search that the
+// model wrote. A value that goes back to the client stays a placeholder in it, which is what Google
+// searched for.
+func (r *Redactor) redactSearchSuggestions(source []byte, start int, replacements *[]jsonReplacement, depth int) (int, error) {
+	end, ok := jsonValueEnd(source, start, depth+1)
+	var suggestions []string
+	if !ok || json.Unmarshal(source[start:end], &suggestions) != nil {
+		return end, errInvalidJSON
+	}
+	kept := make([]string, 0, len(suggestions))
+	for _, suggestion := range suggestions {
+		matches, err := r.find(shownText(suggestion))
+		if refused := (*RefusedError)(nil); errors.As(err, &refused) {
+			r.items++
+			*replacements = append(*replacements, jsonReplacement{start: start, end: end, items: 1, refused: refused})
+			return end, nil
+		}
+		if err != nil {
+			return end, err
+		}
+		if len(matches) == 0 {
+			kept = append(kept, suggestion)
+		}
+		r.items += uint32(len(matches))
+	}
+	if len(kept) == len(suggestions) {
+		return end, nil
+	}
+	value, err := json.Marshal(kept)
+	*replacements = append(*replacements, jsonReplacement{start: start, end: end, value: value})
+	return end, err
+}
+
+// shownText is the text that HTML shows, with a line for each piece of it.
+func shownText(markup string) []byte {
+	var text []byte
+	hidden := false
+	for tokens := html.NewTokenizer(strings.NewReader(markup)); ; {
+		switch tokens.Next() {
+		case html.ErrorToken:
+			return text
+		case html.StartTagToken:
+			name, _ := tokens.TagName()
+			hidden = string(name) == "style" || string(name) == "script"
+		case html.EndTagToken:
+			hidden = false
+		case html.TextToken:
+			if !hidden {
+				text = append(append(text, tokens.Text()...), '\n')
+			}
+		}
+	}
 }
 
 // dropLogProbs takes the log probabilities of a text away when a redaction replaces values in it,
@@ -942,6 +1010,8 @@ const (
 	jsonKeyPart
 	jsonKeyResponse
 	jsonKeyResult
+	jsonKeyExtraFields
+	jsonKeySearchSuggestions
 	// The keys below matter only in Claude's reply to a Messages request.
 	jsonKeyContentBlock
 	jsonKeyInput
@@ -1025,6 +1095,10 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 		return jsonKeyResponse
 	case "result":
 		return jsonKeyResult
+	case "provider_extra_fields":
+		return jsonKeyExtraFields
+	case "search_suggestions":
+		return jsonKeySearchSuggestions
 	case "content_block":
 		return jsonKeyContentBlock
 	case "input":

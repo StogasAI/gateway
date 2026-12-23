@@ -67,11 +67,12 @@ type Config struct {
 	// ChutesAPIKey is the key of Stogas's own Chutes account, which also fetches the evidence of
 	// the instances that a customer's own key reaches. A gateway without one runs no Chutes
 	// provider and refuses a catalog that serves Chutes.
-	ChutesAPIKey         string
-	ChutesBaseURL        string
-	OpenAIBaseURL        string
-	Port                 string
-	PrivateReadinessPort string
+	ChutesAPIKey          string
+	ChutesBaseURL         string
+	GoogleAIStudioBaseURL string
+	OpenAIBaseURL         string
+	Port                  string
+	PrivateReadinessPort  string
 }
 
 type ConfidentialConfig struct {
@@ -114,6 +115,7 @@ func LoadFromEnv() (Config, error) {
 		AnthropicBaseURL:            strings.TrimSpace(os.Getenv("ANTHROPIC_BASE_URL")),
 		ChutesAPIKey:                strings.TrimSpace(os.Getenv("CHUTES_API_KEY")),
 		ChutesBaseURL:               strings.TrimSpace(os.Getenv("CHUTES_BASE_URL")),
+		GoogleAIStudioBaseURL:       strings.TrimSpace(os.Getenv("GOOGLE_AI_STUDIO_BASE_URL")),
 		OpenAIBaseURL:               strings.TrimSpace(os.Getenv("OPENAI_BASE_URL")),
 		Port:                        defaultPort,
 		PrivateReadinessPort:        defaultPrivateReadinessPort,
@@ -201,6 +203,7 @@ func rejectUnsupportedConfidentialHostOverrides() error {
 		"API_KEY_PEPPER",
 		"BYOK_ENCRYPTION_SECRET",
 		"CHUTES_API_KEY",
+		"GEMINI_API_KEY",
 		"INFERENCE_TOKEN_PUBLIC_KEY",
 		"DATABASE_SCHEMA",
 		"DATABASE_URL",

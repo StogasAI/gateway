@@ -1,0 +1,911 @@
+{
+	"shows": "On Agent Platform, Gemini 3.1 Flash-Lite reads the files in functionResponse.parts, beside an empty response and without a displayName or a $ref to them: a PNG, a PDF and a text file inline, an image at a public URL and one in Cloud Storage, and of two results each its own. It refuses a ZIP file there.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "png",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open file-1. What color is it? Answer with one word."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"name": "file-1"
+										},
+										"id": "call_0",
+										"name": "open_file"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_0",
+										"name": "open_file",
+										"parts": [
+											{
+												"inlineData": {
+													"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+													"mimeType": "image/png"
+												}
+											}
+										],
+										"response": {}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Opens a file.",
+									"name": "open_file",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"name"
+										]
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Determining the File Color**\n\nOkay, so the core of this request is incredibly straightforward: I need to tell the user the color of a specific file, \"file-1.\" It's a direct query, and my primary goal is to provide the accurate, concise answer they're looking for.\n\nMy immediate next step was to actually *look* at the file. There's no abstract analysis or interpretation needed here; it's a matter of visual inspection. I accessed \"file-1\" and observed its contents. My visual scan revealed it to be, quite simply, a solid block of red. No patterns, no variations, just uniform red.\n\nThe user's explicit constraint is also key: they want a *one-word answer*. This means I can't go into detail about shades of red, or the context of the color, or any other extraneous information. The most direct and compliant response is the color itself, stated as a single unit.\n\nTherefore, my plan coalesces into two very simple steps:\n1.  **Identify the color:** This is done – it's unequivocally \"Red.\"\n2.  **Respond with the single word:** Deliver \"Red\" as the answer.\n\nThe outcome is therefore, to my mind, an unavoidable and efficient conclusion: the answer is \"Red.\"\n\n",
+										"thought": true
+									},
+									{
+										"text": "Red",
+										"thoughtSignature": "AY89a191VaCPWFgWFHyDSTD5XaT+5TTRRFqZreJP2q81HVAX04tRXKrbXQ1Q1d7wCMZ5PI3plM9AhOesXuRWENQtF4FJQN32xsSBwtrKqvifSS99I8FVhVegLYaWgfgHT0V3SCgaJ/nfPYzcySa/IECDU6fuAea2/5ZAur9zDL/02LLDIX+IQsGX86J9xo+UqlDo23JU0KEgysDoTbuf9+o1wUAALSmwc/FPLx6t6rn6NfZZrSx5QdPNpVdmsCHUJWRiSOTlHYd5mX/mdP1sQDalcZPwhP5BadSL6u9qIy/JUMJEZFkaiTnLwZQzyUTJ6XSk3inqlilEjBkjmIm/poLXNL9UqhomKTDdS4PxLBR5ZiJVbsxhLLxdhwWvGXgueAw63/v5cGWtQVfTaHQMw8oKTHqycok4AzMpId1djt+Oi2cTwj/39Dp/rK6t0fSbJJ7w/OFN9TR1OYcNq3UL9teAVJepj0+K3vfDG79Bi/CPt2pzL+REEUX3TJiSbc9OCmmBbgx3PyJM19U="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 1146,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 1212,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 57
+							},
+							{
+								"modality": "IMAGE",
+								"tokenCount": 1089
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						],
+						"thoughtsTokenCount": 65
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:33.561637Z",
+					"responseId": "wVAra-WjIq-aotQP_8Hk8Ak"
+				}
+			}
+		},
+		{
+			"name": "pdf",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open file-1. What is the code? Answer with it only."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"name": "file-1"
+										},
+										"id": "call_0",
+										"name": "open_file"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_0",
+										"name": "open_file",
+										"parts": [
+											{
+												"inlineData": {
+													"data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMTAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0NyA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDIwIDUwIFRkIChUaGUgY29kZSBpcyA0NDE3LikgVGogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzMzggMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0MDgKJSVFT0YK",
+													"mimeType": "application/pdf"
+												}
+											}
+										],
+										"response": {}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Opens a file.",
+									"name": "open_file",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"name"
+										]
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Extracting the Code**\n\nOkay, so the user's request is quite direct. They've specified \"file-1\" and explicitly stated, \"Answer with it only.\" This tells me I need to be incredibly focused and extract *just* the requested information.\n\nMy first step, then, is to identify where \"file-1\" is located and what its content is. I find that the content of \"file-1\" isn't actual code in the traditional sense, but rather an image. This is a key observation because it means I can't just parse text. I have to interpret visual information.\n\nWithin that image, I can clearly discern the text: \"The code is 4417.\"\n\nNow, I combine this visual interpretation with the user's instructions. They asked for \"the code.\" The image explicitly states what the code is. And, crucially, they want *only* that.\n\nTherefore, my internal deduction is straightforward: the code is precisely what the image says it is, and I must present it without any preamble, explanation, or additional commentary. The core of the user's need is the numerical identifier, and the constraint is to provide *only* that identifier.\n\nSo, the logical conclusion, adhering strictly to the user's instructions and the extracted information, is to output the numerical value itself.\n\n",
+										"thought": true
+									},
+									{
+										"text": "4417",
+										"thoughtSignature": "AY89a18ND5BRnhDaXldt+F5NVuhvZ/kNaA27qb8sx3QDXqy7+SJwlnABYsbTWziv54HxZpnmrPfwOxbkaeB/fYrc3Ori1gfduDaPlu4HfqG0iD36stM0Wx+qS7J2oGcvHP+H2Gu2MtgK0CZU/Aqic88joupxxUNdfHcHsyFeOSask2Cyl6yqHaR9wf49/Jo1AIz/5jT7RfuOLsLXt68mCvw1AkRjlQq++vI6NMtnr5HB3S89zN2IfE2sOtIcK0PMcG1qZk2XZsomei5LKje0ZfuOTplV06stZZqbqr0s7qJ76Z01bYPpxguY6z09IdyklkFccUsqTmVXDkw04gsPgN9Lvgab98Gct9NpJq64wDNHCvzHQX+Qe607Zwznccy7jmdBwRgs3XGQkWkkDPHMz+kxjtx6M+PqJ5c4dM68r9PajjEhc5vVDtP9lMyXIUt/1lV0pv5l76skkA=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 577,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 636,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 57
+							},
+							{
+								"modality": "IMAGE",
+								"tokenCount": 520
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"thoughtsTokenCount": 55
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:35.576662Z",
+					"responseId": "w1Ara5aZI7iTsbwP24y1uQo"
+				}
+			}
+		},
+		{
+			"name": "txt",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open file-1. What is the code? Answer with it only."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"name": "file-1"
+										},
+										"id": "call_0",
+										"name": "open_file"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_0",
+										"name": "open_file",
+										"parts": [
+											{
+												"inlineData": {
+													"data": "VGhlIGNvZGUgaXMgNTUyMy4=",
+													"mimeType": "text/plain"
+												}
+											}
+										],
+										"response": {}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Opens a file.",
+									"name": "open_file",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"name"
+										]
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process Summary**\n\nAlright, so my primary objective was to open `file-1`. The specific instruction was to *only* respond with the content found within that file, meaning no additional commentary or analysis beyond what was present in the file itself. To achieve this, I knew I needed to employ the `open_file` tool, targeting `file-1` specifically. I executed that tool call, `open_file(name=\"file-1\")`. The output from that operation was straightforward: `The code is 5523.`. My task then became simply presenting that exact output to you.\n\n",
+										"thought": true
+									},
+									{
+										"text": "5523",
+										"thoughtSignature": "AY89a19hfP9VCJ1Iab2znkU9IdnVLQ3wSt1Fg9evbWtdipFWmS2ESGOaelBUJwpXlkhvrUB4jlLYNjW3dT2Nj9S4PcRWY+hsRVU+klyOEZsa1sQ5548JkKoWJrZXrDupZUJOav67ZRXzuvB+nii8SSDz9HQvl4jW2fvuBpDM67Vio0Hid8lYYLG9I9Ok3+znXN72b9JBqST2zD8vFykaYzMXYI2ht80TP9grtPUS8VYOLoGiXhnX2U46FZ2W7UNNrCMuOdbYsKf0m4Xtw0bB0qKAAJXb3exsfWRP+Ax1uqLgyIgPkWYGyBzP2BWkU90Adt9tsWba8bTGH/nyotyVkzlPcMiU3wCxzTdEy2kyVwtxYP+f4PWRbHNjmtAZBmqhaCWb5MojaDd4a6ENCHOw8BMxlOc0QL9O6IvX0+lBOrJxrcg4RvUnIsBcV6KLCDLZ87CwlkbyT6gFm2fjBK6Gl1az9ynKm2bEQEAQJyytLfPu3MV+6nFgClc+7ZzANFaKrQcY4cw3mmusPZld8MML31/w+XTOpMgf8MmJ9t+VJ7R7VLX53LU8p57ibV2OtOswXEwWGO43Jtn4PMO8kFfDJfdeyeYP2VyQXU9hX1q3mEnp3YDlgNA05OSH0nBNCQdSfdoFXPlNvHnBPybCeTibLUOLNSF0vBBJXcxKH37+IzkqMEgKh+OWVZoCtQc4"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 66,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 185,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 66
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"thoughtsTokenCount": 115
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:38.001005Z",
+					"responseId": "xlAra-0HndmxvA_Hn_Z5"
+				}
+			}
+		},
+		{
+			"name": "image url",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open file-1. What food does it show? Answer in one or two words."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"name": "file-1"
+										},
+										"id": "call_0",
+										"name": "open_file"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_0",
+										"name": "open_file",
+										"parts": [
+											{
+												"fileData": {
+													"fileUri": "https://storage.googleapis.com/cloud-samples-data/generative-ai/image/scones.jpg",
+													"mimeType": "image/jpeg"
+												}
+											}
+										],
+										"response": {}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Opens a file.",
+									"name": "open_file",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"name"
+										]
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Culinary Identification Process**\n\nAlright, so my primary objective here is to pinpoint precisely what that food item is in the visual. When I cast my gaze upon the image, what immediately strikes me are these distinctively round, baked pastries. They're liberally studded with those characteristic dark, ripe berries, and upon closer inspection, I can clearly see scattered blueberries. My immediate internal association leans towards either blueberry scones or muffins. Given their shape and texture as I perceive them, \"blueberry scones\" feels like the most accurate and fitting description for these particular baked goods.\n\nTo break down my thought process methodically:\n\n1.  **Image Analysis:** My first step is a comprehensive review of the visual content. Beyond the baked goods, I note the accompanying elements: the scattered blueberries, the presence of coffee, and decorative flowers. This context, while secondary to the food identification, can sometimes offer subtle clues or reinforce initial impressions.\n2.  **Food Item Identification:** Focusing on the baked items themselves, their round form and the visible blueberries are the dominant features. My internal database of culinary knowledge immediately flags them as potential scones or muffins. The specific presentation, particularly the slightly irregular shape and the way the berries are distributed, points more strongly towards scones in my estimation. Therefore, I've concluded that \"blueberry scones\" is the most appropriate identification.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Blueberry scones.",
+										"thoughtSignature": "AY89a18YBvDSd4qEz9WjaA9WYtsDK+/glg47VXCrLnavSkK9iC3upBkQx73pP1HpN+oyLW7axxFVcRjbn14fkPm09+SEkBXEU7viC2V6DdB5YkRxHkveZiQzE5+9Bg8kg4P9U4BzkcMKIrIzSlaN9/VbzehrXdjoK3FRbpTs3ieyZvwRA5C0Ogfq/jBaLg0XxyRjnqaEJs/jFfnRXiOf/cOynO25xB5u4Hpb9hfJZ98+EAbN6WODKRkV1ad1dStHap7Dq8+xbu6XONDiVHf3zEyy0Xu+XTaUifLI+ZPsTv5aiahaSnoJAgwcPQQIiks4f3lHDgNVEw4V0WNSeTQ8cYqkfhbEeNuLQmqbJhTV9MDv2eNESeto0pplNYoHCYiqzWKJoNMrzd5Y/rDc3sht7owIIsVT5GBIFaTJEWU0E1uDu79ZdhSOqY+6+EH77dVY7AWPb67BlK4ld6jClNLgoCDTZMijMCWmt/n8i2WaMEsKvtIeRH5dDkvzIoNeaK3oK4y5EQHQUobLaPw6aLZj04cpx0ZPFj6aRvpP3grcBsf1cltUphoNyjipVUhDrSh2vpKVUUbf4/oQTrDJG10tMDqHIdNO3Ys6yUf43EHFId7CwxmPfvWpHbRsg7MDF9J9yRrIIC8MHTcragdgfCGeN5gavdwjEPQTxpJomBNzEV42eEyg8I8LX33pCw1Uxlb72kbvG8C9rn19obdyzVX/IjKifFE7qfmaBUn9Kb7VXJmX8WHNYIOsK0wUkNo5Hil4"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 1140,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 1235,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 60
+							},
+							{
+								"modality": "IMAGE",
+								"tokenCount": 1080
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"thoughtsTokenCount": 91
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:39.372828Z",
+					"responseId": "x1Ara9zgFunGl7oPkKjgwQY"
+				}
+			}
+		},
+		{
+			"name": "image in Cloud Storage",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open file-1. What food does it show? Answer in one or two words."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"name": "file-1"
+										},
+										"id": "call_0",
+										"name": "open_file"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_0",
+										"name": "open_file",
+										"parts": [
+											{
+												"fileData": {
+													"fileUri": "gs://cloud-samples-data/generative-ai/image/scones.jpg",
+													"mimeType": "image/jpeg"
+												}
+											}
+										],
+										"response": {}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Opens a file.",
+									"name": "open_file",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"name"
+										]
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Process for Identifying the Food Item**\n\nAlright, so my primary objective here is to pinpoint precisely what kind of food is depicted in the visual data I've been provided. I'm scrutinizing the image now.\n\nWhat immediately strikes me are the several baked items present. They have that characteristic slightly irregular, often dome-like shape that's a hallmark of certain pastries. And most importantly, I'm observing distinct flecks of what are undoubtedly blueberries embedded throughout the dough.\n\nPutting these visual cues together – the baked nature, the texture, and the clear presence of blueberries – my immediate thought is that these are scones. Specifically, given the prominent fruit, I'm categorizing them as blueberry scones.\n\nNow, the directive is to respond concisely, aiming for just one or two words if possible. Considering the accuracy and the brevity requirement, \"Blueberry scones\" is the most fitting and precise identification I can offer. It encapsulates both the type of baked good and its distinguishing flavor element perfectly.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Blueberry scones",
+										"thoughtSignature": "AY89a19flDzM3gaIhcaTvdRJssmnjs1t/hmEaavNshnSEd1ra9dr06aDNj7drASP6kEAoSC2t/z2UfJWwc31P9Sc9u6i8qP587tp7Jm4BDQ1kuA2EDrnIZvY9gGpmT143YBe6rQ3g9uUPn4BPV6j7s+nOhr/5HQINGTxMdQUgMQFD5NbR2yHIAJomefUsA49HXs0KBjH9YHMvy4ZR0+t+8WPNhddB9aaMbAToXOdW9lXKp1XqqvKNVC/aZZuDNc33bjMHNM9Z/Km3jC+eomADRA4s3YnwTgE37W5qFLC3UxyACJjN1oMHOXNwJEdipv44p1ONOwo+puN3vLSUWNmRZqDWrU+0suBap9SJblluEdJ98q4xWKiiz4LIrPhrJHpO7pulcoC5SAA1YEgabHQXjDT4fli1xK3nGrVIlaLGVLpYA++7vo5lHWjVLCCeUxuGuyW8KQ6IxApIku98cov19TSbp+kjZaAq2Gt0i8pjpjuMoxuyOO5V1IiRQmvj07JEPg="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 1140,
+						"candidatesTokenCount": 3,
+						"totalTokenCount": 1192,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "IMAGE",
+								"tokenCount": 1080
+							},
+							{
+								"modality": "TEXT",
+								"tokenCount": 60
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 3
+							}
+						],
+						"thoughtsTokenCount": 49
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:41.875587Z",
+					"responseId": "yVAra8O4NYbXsbwPxM7v0Ac"
+				}
+			}
+		},
+		{
+			"name": "two results",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open file-1 and file-2. Name the color of file-1, then that of file-2, in two words."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"name": "file-1"
+										},
+										"id": "call_0",
+										"name": "open_file"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								},
+								{
+									"functionCall": {
+										"args": {
+											"name": "file-2"
+										},
+										"id": "call_1",
+										"name": "open_file"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_0",
+										"name": "open_file",
+										"parts": [
+											{
+												"inlineData": {
+													"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+													"mimeType": "image/png"
+												}
+											}
+										],
+										"response": {}
+									}
+								},
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "open_file",
+										"parts": [
+											{
+												"inlineData": {
+													"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATUlEQVR4nO3PQQkAMAwAsfNvuvXQ31ggBlLN4wQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAS+CQgICAgICAgICAgICAgICFwtx/zw4qrB/ioAAAAASUVORK5CYII=",
+													"mimeType": "image/png"
+												}
+											}
+										],
+										"response": {}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Opens a file.",
+									"name": "open_file",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"name"
+										]
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Responding**\n\nAlright, the user has given me a straightforward task. They've presented two files and asked me to identify their colors. The key constraints here are:\n\n1.  **Identify the colors:** I need to accurately determine the dominant color of each file.\n2.  **Two files, two words:** The final output must consist of exactly two words, representing the colors of file-1 and file-2, respectively.\n3.  **Order matters:** The request specifies \"Name the color of file-1, *then* that of file-2,\" so the order of the colors in my response is critical.\n\nNow, let's break down the files themselves:\n\n*   **File-1:** I'm observing it, and it's unequivocally **red**. There's no ambiguity here.\n*   **File-2:** Similarly, this file is clearly **blue**.\n\nConsidering the user's precise phrasing – \"in two words\" – I have a couple of options for the final output:\n\n*   \"Red, blue\" - This uses a comma, which might technically count as a separator and not just two words, though it's a common and clear way to list items.\n*   \"Red blue\" - This is two distinct words, directly answering the \"in two words\" instruction.\n\nGiven the emphasis on \"exactly two words\" and the straightforward nature of the color identification, the most direct and compliant answer is \"Red blue.\" It fulfills all requirements: it names the color of file-1, then file-2, and consists of precisely two words. I'll go with that.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Red, blue.",
+										"thoughtSignature": "AY89a1/AM81yxvo08w/EWC/mJCnnElu8Bskjex0yIhjd/Y3Oc8VBxD3r9XwbjrPvUcfWx/3+1QUP+ndM4AnnpmdxXq5jxAM8strW6BgAXq9p/pMOJia6b/IKjN5w3S7LQgO+mrlPwZrPnXQYCc/wqQ0I8/W8oG40GY81RGRvufIyrL79eAKzIx8UD582AoDUcROSCME+ktydPjFUIqjsNJU9l/9AB2gfevwDW5RWa0yJn+U+2iW3SDLUWE15vositLZy6Cax8sC7vMUkquYetU6PPAUUglhGgQ+KoNcRG1PNooQm4Th3Z7HVk1uuRx/fhDbK5NcCgj3Q9CP7tr4tEr+2dW3YOIO10NF1yOJkcgYWXlgq4afcpTaEVXH4NzNR451/xhWb6g8qlZ668Mb738q1dIXIqbMQ9BZmQizZHr9yNwaOZ8b8saXgxuJAljypx20e9cUj7RKrkc5DA3BmVOoPZ35SB10mbkJq92TNDQSmq/Ibc8ygGojaAyRxopXDZEbvwivYYMzt/eU3YvP2ZCgy/8GYoJ+x1KFiwSGApdEPvJvQYFwYenqKPq5u6Jtx9w=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 2269,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 2349,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "IMAGE",
+								"tokenCount": 2178
+							},
+							{
+								"modality": "TEXT",
+								"tokenCount": 91
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"thoughtsTokenCount": 76
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:43.899556Z",
+					"responseId": "y1Ara-TzNqiSsbwP_ITa2A8"
+				}
+			}
+		},
+		{
+			"name": "zip",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open file-1."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"name": "file-1"
+										},
+										"id": "call_0",
+										"name": "open_file"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_0",
+										"name": "open_file",
+										"parts": [
+											{
+												"inlineData": {
+													"data": "UEs=",
+													"mimeType": "application/zip"
+												}
+											}
+										],
+										"response": {}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Opens a file.",
+									"name": "open_file",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"name"
+										]
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "The provided file is malformed or corrupted and could not be decoded.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		}
+	]
+}

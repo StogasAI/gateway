@@ -38,10 +38,12 @@ type AccountOption struct {
 // AccountOptionDataHandling holds the facts that an option states, each of which takes the place of
 // the deployment's. An unset field leaves the deployment's value.
 type AccountOptionDataHandling struct {
-	StorageLocation   string `json:"storageLocation,omitzero"`
-	RetentionDays     *int   `json:"retentionDays,omitzero"`
-	TrainingUse       *bool  `json:"trainingUse,omitzero"`
-	ZeroDataRetention *bool  `json:"zeroDataRetention,omitzero"`
+	StorageLocation string `json:"storageLocation,omitzero"`
+	// RetentionDays is set without a value when the provider names no end for what it keeps under
+	// the option.
+	RetentionDays     Stated[int] `json:"retentionDays,omitzero"`
+	TrainingUse       *bool       `json:"trainingUse,omitzero"`
+	ZeroDataRetention *bool       `json:"zeroDataRetention,omitzero"`
 	// SharedWith lists every company that receives request content under the option, empty when it
 	// ends the sharing. Nil leaves the deployment's.
 	SharedWith []string `json:"sharedWith,omitzero"`
@@ -123,9 +125,11 @@ func (o AccountOption) set(handling *DataHandling, hosting string) {
 	if effect.StorageLocation != "" {
 		handling.StorageLocation = effect.StorageLocation
 	}
-	if effect.RetentionDays != nil {
-		days := *effect.RetentionDays
-		handling.RetentionDays = &days
+	if effect.RetentionDays.Set {
+		handling.RetentionDays = nil
+		if effect.RetentionDays.Value != nil {
+			handling.RetentionDays = new(*effect.RetentionDays.Value)
+		}
 	}
 	if effect.TrainingUse != nil {
 		training := *effect.TrainingUse

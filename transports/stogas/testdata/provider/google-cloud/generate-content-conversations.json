@@ -1,0 +1,603 @@
+{
+	"shows": "Agent Platform's generateContent takes a conversation that begins with the model's text or function call, two model turns in a row, results in another order than their calls, and one call ID in two turns. It refuses a request with a system instruction and no contents.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "the model's text first",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Which color do you like?"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"text": "Blue. Repeat it."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "Blue.",
+										"thoughtSignature": "AY89a19HIYQgIlDP/TnwfUfQypNfX8J1wAIJBgaeKorL8K6sQFI1Do9U1/Hn2rk8SxV/svIUsYQtWvyu0Zbq/7AL3M5pcrE5gbZmm80rn6B09/MoWqbN53p7mBemZ271/PMev+LAOMx8zNKO6bJGD0iIo9MB1cAlrLBIy5487TClkwD6PKl2UCYJlH8qdGUQ71sK93Pat1F63A=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 11,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 13,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 11
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:25:45.297077Z",
+					"responseId": "WVsra_WQEunGl7oPkKjgwQY"
+				}
+			}
+		},
+		{
+			"name": "a function call first",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_1",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "The weather in Paris is currently sunny and 21°C.",
+										"thoughtSignature": "AY89a18gVtUBwAN8D7V0IrFZfGMVGW4jlHoUprg53VLplqhE0nixdnVaa2+Iv2xpcyYgD8a6bJwLEbCdJWP5eqRG2qU5ltTserTj2DZh+PdSoCOeV9khguR32R+a6+/SI0vz/QKmzUXzY1ZRRRlT6eo80CGd8pRbhNKj2CQTIwXMyixnyBimBIAG2RJaWozpqv8TSCkQi1hUYQ=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 47,
+						"candidatesTokenCount": 14,
+						"totalTokenCount": 61,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 47
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 14
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:25:46.472229Z",
+					"responseId": "Wlsra6XpHLnal7oPtqmb-Ag"
+				}
+			}
+		},
+		{
+			"name": "two model turns in a row",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Tell me a color and an animal, then I ask you something."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Blue."
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"text": "A horse."
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"text": "Which color did you name? Answer with one word."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "Blue.",
+										"thoughtSignature": "AY89a19oIn0mvwD+eCxoeV0mk5yzp9O7+dUhWY75HrGwlU8MTFgxnPb875tu/1i4xzghN3FL92MaL5eTmrn84tUfbEoAdNfu0uhRop7vey6NAhmVLoTjicM+5TQ6TNP7AOqUYHfBVJYJag1455biOfvtAuQ4QpWR9HR5JpXIxrSAtJMnvE2lSst2sVtoym+8MzdsAJhfDKEa"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 30,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 32,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 30
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:25:47.963232Z",
+					"responseId": "W1sra6DlOumbotQPuqeIuAk"
+				}
+			}
+		},
+		{
+			"name": "results in another order",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris and in Rome? Look up each city."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_1",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								},
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_2",
+										"args": {
+											"city": "Rome"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_2",
+										"name": "get_weather",
+										"response": {
+											"content": "Rain, 14 C"
+										}
+									}
+								},
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "The weather is currently:\n- **Paris**: Sunny, 21°C\n- **Rome**: Rain, 14°C",
+										"thoughtSignature": "AY89a1/6ue3oAR0wMadyvODDzUhSkTOQ/ww3Qis3+Ug0PkRCSzw2cBS/fZ8BiBVq7xbW/CcQPMAwMncJ8TAjzWHOyKF6tCD/IyRgcjtaEedw04sv4bWOQwEyuYomUi7ELk5V8KihQF/M/46mR/LLK7FcIa5eciad7aNAWM+sUMNGMqE9gkzYbyAT8NgHGEhSGTbrqtHxeMm0"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 85,
+						"candidatesTokenCount": 29,
+						"totalTokenCount": 114,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 85
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 29
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:25:48.946839Z",
+					"responseId": "XFsra5flOcyxotQPlaSDCA"
+				}
+			}
+		},
+		{
+			"name": "one call ID in two turns",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "What is the weather in Paris and in Rome? Look up each city."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_1",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_1",
+										"args": {
+											"city": "Rome"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Rain, 14 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "The weather in **Paris** is sunny and 21°C, while in **Rome** it is currently raining and 14°C.",
+										"thoughtSignature": "AY89a1/BBbr7Ry9uX1lrDXaVTLsW9MIMUQo8FOCZH8nxbXIqQ1/VquGyJAkDNM0pauJV8wRu7WDIEgxL3iKchEdeJMB9vv/TBfNV6fAHwfpm3OITEq0K55qWhBUO/mgvUVQlqKR19buIQhK9BOFW0g1p30PTQSLZeFfZBrvNvXgfuuEagz9ThALnTdlLvAMtpcACbpqoVPg+"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 85,
+						"candidatesTokenCount": 31,
+						"totalTokenCount": 116,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 85
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 31
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:25:50.144860Z",
+					"responseId": "Xlsra9zrCNy5sbwP2JK1wAE"
+				}
+			}
+		},
+		{
+			"name": "a system instruction alone",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Be brief."
+							},
+							{
+								"text": "Say OK."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Unable to submit request because at least one contents field is required. Learn more: https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/gemini",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		}
+	]
+}

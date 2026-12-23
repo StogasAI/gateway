@@ -1974,6 +1974,13 @@ func validateHostedCallCaller(item map[string]json.RawMessage, path, key string)
 	return nil
 }
 
+// providerResponsesMayCite reports whether a tool of the request can have found the source of a
+// citation: a web search within its filters, or one of Gemini's own tools.
+func providerResponsesMayCite(state *State, source string) bool {
+	return providerResponsesToolTypeAllowed(state, schemas.ResponsesToolTypeWebSearch) && validProviderHTTPURL(source) &&
+		providerResponsesURLAllowed(state, schemas.ResponsesToolTypeWebSearch, source) || geminiMayCite(state, source)
+}
+
 func providerResponsesURLAllowed(state *State, wanted schemas.ResponsesToolType, value string) bool {
 	if state == nil || state.Resolution == nil {
 		return false
@@ -2783,8 +2790,7 @@ func validateProviderResponsesAnnotation(state *State, annotation *schemas.Respo
 		!orderedOptionalRange(annotation.StartBlockIndex, annotation.EndBlockIndex) ||
 		annotation.FileID != nil && !validProviderResponseID(*annotation.FileID) ||
 		annotation.ContainerID != nil && !validProviderResponseID(*annotation.ContainerID) ||
-		(annotation.StartIndex == nil) != (annotation.EndIndex == nil) ||
-		annotation.URL != nil && !validProviderHTTPURL(*annotation.URL) {
+		(annotation.StartIndex == nil) != (annotation.EndIndex == nil) {
 		return ErrProviderResponseMalformed
 	}
 	if annotation.StartCharIndex != nil || annotation.EndCharIndex != nil ||
@@ -2794,8 +2800,7 @@ func validateProviderResponsesAnnotation(state *State, annotation *schemas.Respo
 	}
 	switch annotation.Type {
 	case "url_citation":
-		if annotation.URL == nil || !providerResponsesToolTypeAllowed(state, schemas.ResponsesToolTypeWebSearch) ||
-			!providerResponsesURLAllowed(state, schemas.ResponsesToolTypeWebSearch, *annotation.URL) ||
+		if annotation.URL == nil || !providerResponsesMayCite(state, *annotation.URL) ||
 			annotation.FileID != nil || annotation.Filename != nil || annotation.ContainerID != nil ||
 			!validOptionalProviderText(annotation.Title, 64*1024, true) ||
 			!validOptionalProviderText(annotation.Text, 1024*1024, true) ||

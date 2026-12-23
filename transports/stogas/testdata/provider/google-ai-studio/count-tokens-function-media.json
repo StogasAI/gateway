@@ -1,0 +1,1575 @@
+{
+	"shows": "The Gemini Developer API counts what functionResponse.parts holds, beside an empty response and without a displayName or a $ref to it: an inline PNG, PDF and text file. Gemini 4 Hydrogen reads an image at a public URL there, which Gemini 3.1 Flash-Lite refuses with 400, and both look a file of the Files API up. An image there and in a message counts more tokens at each mediaResolution from low to ultra high, and as many without one as at high. It refuses ultra high for a PDF, a level that it does not know and an object of Cloud Storage.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "png in a result",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"inlineData": {
+														"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+														"mimeType": "image/png"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 1162,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 73
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 1089
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "pdf in a result",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"inlineData": {
+														"data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMTAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0NyA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDIwIDUwIFRkIChUaGUgY29kZSBpcyA0NDE3LikgVGogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzMzggMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0MDgKJSVFT0YK",
+														"mimeType": "application/pdf"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 633,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 73
+						},
+						{
+							"modality": "DOCUMENT",
+							"tokenCount": 560
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: an image url in a result",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"fileData": {
+														"fileUri": "https://storage.googleapis.com/cloud-samples-data/generative-ai/image/scones.jpg",
+														"mimeType": "image/jpeg"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid or unsupported file uri: https://storage.googleapis.com/cloud-samples-data/generative-ai/image/scones.jpg",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: an image url in a result",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"fileData": {
+														"fileUri": "https://storage.googleapis.com/cloud-samples-data/generative-ai/image/scones.jpg",
+														"mimeType": "image/jpeg"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 1246,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 126
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 1120
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: a file of another project in a result",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"fileData": {
+														"fileUri": "https://generativelanguage.googleapis.com/v1beta/files/abc-123"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 403,
+				"body": {
+					"error": {
+						"code": 403,
+						"message": "You do not have permission to access the File abc-123 or it may not exist.",
+						"status": "PERMISSION_DENIED"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: a file of another project in a result",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"fileData": {
+														"fileUri": "https://generativelanguage.googleapis.com/v1beta/files/abc-123"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 403,
+				"body": {
+					"error": {
+						"code": 403,
+						"message": "You do not have permission to access the File abc-123 or it may not exist.",
+						"status": "PERMISSION_DENIED"
+					}
+				}
+			}
+		},
+		{
+			"name": "a text file of one character in a result",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"inlineData": {
+														"data": "Lg==",
+														"mimeType": "text/plain"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 74,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 74
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a text file in a result",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"inlineData": {
+														"data": "VGhlIGNvZGUgaXMgNTUyMywgYW5kIHRoZSBoYXJib3Igb3BlbnMgYXQgbmluZS4=",
+														"mimeType": "text/plain"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 89,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 89
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an image in a message at low",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"inlineData": {
+											"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+											"mimeType": "image/png"
+										},
+										"mediaResolution": {
+											"level": "MEDIA_RESOLUTION_LOW"
+										}
+									},
+									{
+										"text": "Describe it."
+									}
+								],
+								"role": "user"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 260,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 4
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 256
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an image in a message at medium",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"inlineData": {
+											"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+											"mimeType": "image/png"
+										},
+										"mediaResolution": {
+											"level": "MEDIA_RESOLUTION_MEDIUM"
+										}
+									},
+									{
+										"text": "Describe it."
+									}
+								],
+								"role": "user"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 533,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 4
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 529
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an image in a message at high",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"inlineData": {
+											"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+											"mimeType": "image/png"
+										},
+										"mediaResolution": {
+											"level": "MEDIA_RESOLUTION_HIGH"
+										}
+									},
+									{
+										"text": "Describe it."
+									}
+								],
+								"role": "user"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 1093,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 4
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 1089
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an image in a message at ultra high",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"inlineData": {
+											"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+											"mimeType": "image/png"
+										},
+										"mediaResolution": {
+											"level": "MEDIA_RESOLUTION_ULTRA_HIGH"
+										}
+									},
+									{
+										"text": "Describe it."
+									}
+								],
+								"role": "user"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 2213,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 4
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 2209
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an image in a message at no level",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"inlineData": {
+											"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+											"mimeType": "image/png"
+										}
+									},
+									{
+										"text": "Describe it."
+									}
+								],
+								"role": "user"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 1093,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 4
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 1089
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an image in a result at low",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"inlineData": {
+														"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+														"mimeType": "image/png"
+													},
+													"mediaResolution": {
+														"level": "MEDIA_RESOLUTION_LOW"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 329,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 73
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 256
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an image in a result at medium",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"inlineData": {
+														"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+														"mimeType": "image/png"
+													},
+													"mediaResolution": {
+														"level": "MEDIA_RESOLUTION_MEDIUM"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 602,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 73
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 529
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an image in a result at high",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"inlineData": {
+														"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+														"mimeType": "image/png"
+													},
+													"mediaResolution": {
+														"level": "MEDIA_RESOLUTION_HIGH"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 1162,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 73
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 1089
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an image in a result at ultra high",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"inlineData": {
+														"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+														"mimeType": "image/png"
+													},
+													"mediaResolution": {
+														"level": "MEDIA_RESOLUTION_ULTRA_HIGH"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 2282,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 73
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 2209
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an image in a result at no level",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Open file-1."
+									}
+								],
+								"role": "user"
+							},
+							{
+								"parts": [
+									{
+										"functionCall": {
+											"args": {
+												"name": "file-1"
+											},
+											"id": "call_0",
+											"name": "open_file"
+										},
+										"thoughtSignature": "skip_thought_signature_validator"
+									}
+								],
+								"role": "model"
+							},
+							{
+								"parts": [
+									{
+										"functionResponse": {
+											"id": "call_0",
+											"name": "open_file",
+											"parts": [
+												{
+													"inlineData": {
+														"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+														"mimeType": "image/png"
+													}
+												}
+											],
+											"response": {}
+										}
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"description": "Opens a file.",
+										"name": "open_file",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"name": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"name"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 1162,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 73
+						},
+						{
+							"modality": "IMAGE",
+							"tokenCount": 1089
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a PDF at ultra high",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"inlineData": {
+											"data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMTAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0NyA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDIwIDUwIFRkIChUaGUgY29kZSBpcyA0NDE3LikgVGogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzMzggMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0MDgKJSVFT0YK",
+											"mimeType": "application/pdf"
+										},
+										"mediaResolution": {
+											"level": "MEDIA_RESOLUTION_ULTRA_HIGH"
+										}
+									},
+									{
+										"text": "Describe it."
+									}
+								],
+								"role": "user"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "media resolution ULTRA_HIGH is not supported for document content; supported levels are LOW, MEDIUM, HIGH",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "an unknown level",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"inlineData": {
+											"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+											"mimeType": "image/png"
+										},
+										"mediaResolution": {
+											"level": "MEDIA_RESOLUTION_HUGE"
+										}
+									},
+									{
+										"text": "Describe it."
+									}
+								],
+								"role": "user"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid value at 'generate_content_request.contents[0].parts[0].media_resolution.level' (type.googleapis.com/google.ai.generativelanguage.v1main.MediaResolution.Level), \"MEDIA_RESOLUTION_HUGE\"",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"field": "generate_content_request.contents[0].parts[0].media_resolution.level",
+										"description": "Invalid value at 'generate_content_request.contents[0].parts[0].media_resolution.level' (type.googleapis.com/google.ai.generativelanguage.v1main.MediaResolution.Level), \"MEDIA_RESOLUTION_HUGE\""
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"name": "an object of Cloud Storage",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-3.1-flash-lite",
+						"contents": [
+							{
+								"parts": [
+									{
+										"fileData": {
+											"fileUri": "gs://cloud-samples-data/generative-ai/image/scones.jpg",
+											"mimeType": "image/jpeg"
+										}
+									},
+									{
+										"text": "Describe it."
+									}
+								],
+								"role": "user"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Cannot fetch content from the provided URL.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		}
+	]
+}

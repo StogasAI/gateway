@@ -234,10 +234,16 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"google-cloud/generate-content-built-in-tools: Google Search in a stream":                          {0, 0, 0},
 		"google-cloud/generate-content-cache-control: gemini-3.1-flash-lite: cache writes off in a stream": {0, 0, 0},
 		"google-cloud/generate-content-data-store: a data store in a stream":                               {0, 0, 0},
+		"google-cloud/generate-content-tool-combination: URL context beside a function in a stream":        {0, 0, 0},
 		"google-cloud/generate-content-grounding-tools: Web Grounding for Enterprise in a stream":          {0, 0, 0},
-		// A thought summary comes before the answer. The output limit cut the reply with session_id
-		// while the model was still thinking.
-		"google-cloud/generate-content-grounding-tools: Grounding with Google Maps in a stream":   {0, 0, 1},
+		"google-cloud/generate-content-code-execution: a stream":                                           {0, 0, 0},
+		// Code that Gemini ran is part of the answer.
+		"google-cloud/generate-content-code-execution: fences in the code and its output": {0, 0, 0},
+		// A thought summary comes before the answer, and what Maps did before both. The output limit cut
+		// the reply with session_id while the model was still thinking.
+		"google-cloud/generate-content-grounding-tools: Grounding with Google Maps in a stream":   {0, 2, 3},
+		"google-cloud/generate-content-quotes: a quoted poem in a stream":                         {0, 0, 0},
+		"google-cloud/generate-content-quotes: quoted code after wide characters in a stream":     {0, 0, 0},
 		"google-cloud/generate-content-stream: stream with thought summaries":                     {0, 0, 1},
 		"google-cloud/generate-content-session-id: gemini-3.1-flash-lite: session_id in a stream": {0, 0, never},
 

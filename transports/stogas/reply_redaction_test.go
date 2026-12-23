@@ -309,6 +309,90 @@ func TestCheckRefusesWhatAnEventHoldsWhole(t *testing.T) {
 	}
 }
 
+// Google's search suggestions are HTML that shows the searches that the model wrote, which no item of the
+// reply holds, and Google allows them only unchanged. One that shows a value which a redaction replaces is
+// left out, whole and at the end of a stream, and the others stay. Their styles and links match nothing.
+func TestReplyRedactionLeavesOutASearchSuggestionThatShowsAMatch(t *testing.T) {
+	t.Parallel()
+	suggestion := func(capture, name string) string {
+		_, grounding := geminiRecordedReply(t, exchange(t, providerCapture(t, "google-cloud/generate-content-"+capture), name))
+		return grounding.SearchEntryPoint.RenderedContent
+	}
+	lighthouse := suggestion("data-store", "Google Search beside a data store")
+	football := suggestion("grounding-tools", "Web Grounding for Enterprise")
+	if strings.Count(lighthouse, "&quot;Tamsin Point&quot; lighthouse") != 2 || !strings.Contains(football, ">who won the 2022 FIFA World Cup<") {
+		t.Fatal("the recorded suggestions show other searches")
+	}
+	// Google writes the placeholder of a value that a redaction restores as any other text of a search.
+	restored := strings.ReplaceAll(lighthouse, "&quot;Tamsin Point&quot;", "&lt;CUSTOM_PII_1&gt;")
+	pattern := func(expression string, action redaction.Action, parts redaction.Parts) redaction.Options {
+		return redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: expression}}, Action: action, Parts: parts}
+	}
+	for _, test := range []struct {
+		name              string
+		option            redaction.Options
+		suggestions, want []string
+		summary           redaction.Summary
+		refused           bool
+	}{
+		{"replaced", pattern(`"Tamsin Point" lighthouse`, redaction.ActionReplace, responsePart),
+			[]string{lighthouse, football}, []string{football}, redaction.Summary{ItemsRedacted: 2}, false},
+		{"replaced in the only one", pattern(`FIFA`, redaction.ActionReplace, responsePart),
+			[]string{football}, []string{}, redaction.Summary{ItemsRedacted: 1}, false},
+		{"in what the page hides", pattern(`carousel|logo-light|grounding-api-redirect|4285F4`, redaction.ActionReplace, responsePart),
+			[]string{lighthouse, football}, []string{lighthouse, football}, redaction.Summary{}, false},
+		{"recorded", pattern(`FIFA`, redaction.ActionRecord, responsePart),
+			[]string{lighthouse, football}, []string{lighthouse, football}, redaction.Summary{ItemsRecorded: 1}, false},
+		{"restored", pattern(`"Tamsin Point"`, redaction.ActionRestore, 0),
+			[]string{restored}, []string{restored}, redaction.Summary{}, false},
+		{"refused", pattern(`FIFA`, redaction.ActionRefuse, responsePart),
+			[]string{lighthouse, football}, nil, redaction.Summary{}, true},
+	} {
+		body, err := json.Marshal(map[string]any{"id": "resp_1", "output": []any{}, "provider_extra_fields": map[string]any{"search_suggestions": test.suggestions}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The whole reply, and the event that ends a stream, by the names of their views.
+		for view, change := range map[string]func(*ReplyRedaction) ([]byte, error){
+			"": func(reply *ReplyRedaction) ([]byte, error) {
+				reply.state.Resolution.Route = catalog.RouteResponses
+				return reply.Response(body)
+			},
+			"response.completed": func(reply *ReplyRedaction) ([]byte, error) {
+				event, err := reply.Event(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCompleted},
+					[]byte(`{"type":"response.completed","response":`+string(body)+`}`))
+				return []byte(gjson.GetBytes(event, "response").Raw), err
+			},
+		} {
+			reply := replyRedactionOf(t, `Where is "Tamsin Point"?`, test.option)
+			changed, err := change(reply)
+			var refused *redaction.RefusedError
+			if errors.As(err, &refused) != test.refused || err != nil && !test.refused {
+				t.Errorf("%s, %q: %v", test.name, view, err)
+			}
+			if err != nil {
+				continue
+			}
+			var shown struct {
+				Extra struct {
+					Suggestions []string `json:"search_suggestions"`
+				} `json:"provider_extra_fields"`
+			}
+			if err := json.Unmarshal(changed, &shown); err != nil {
+				t.Fatalf("%s, %q: %v in %s", test.name, view, err, changed)
+			}
+			if !slices.Equal(shown.Extra.Suggestions, test.want) {
+				t.Errorf("%s, %q: the client got %d suggestions, want %d", test.name, view, len(shown.Extra.Suggestions), len(test.want))
+			}
+			summary := *reply.view(view).redactor.Summary()
+			summary.DurationUS = 0
+			if summary != test.summary {
+				t.Errorf("%s, %q: the record counts %+v, want %+v", test.name, view, summary, test.summary)
+			}
+		}
+	}
+}
+
 // A reply that only gets values back streams as it arrives. A chunk waits only while its text ends in
 // what may become a placeholder, and so do the chunks after it.
 func TestReplyRedactionStreamsAReplyThatOnlyRestores(t *testing.T) {

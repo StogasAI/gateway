@@ -1,0 +1,1127 @@
+{
+	"shows": "On Agent Platform's generateContent, Gemini 3.8 Flash calls a function with a value outside its schema at mode AUTO. At mode VALIDATED, as at ANY, a call holds only what the schema allows, and a model may still answer in text. VALIDATED takes a function without parameters, with an empty schema, and with references, constants and formats.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "gemini-3.8-flash: AUTO",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call set_unit with unit 'kelvin' and digits 7, exactly as I wrote them."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Sets the unit of the thermometer.",
+									"name": "set_unit",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"unit": {
+												"type": "string",
+												"enum": [
+													"celsius",
+													"fahrenheit"
+												]
+											},
+											"digits": {
+												"type": "integer",
+												"enum": [
+													1,
+													2
+												]
+											}
+										},
+										"required": [
+											"unit",
+											"digits"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "AUTO"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "set_unit",
+											"args": {
+												"unit": "kelvin",
+												"digits": 7
+											},
+											"id": "call_11233247708119835395"
+										},
+										"thoughtSignature": "AY89a1/FJKou+oI4u6/QwSDElHoTT/9qmVLSPkofH/hlIp0qZyyCgS4f3/4C+1MlNSlG8dolv5dShg7pkN4KMlQGmn7CZ9INqZ9PvLDJXNLNND2+/+ntt1QpLEWy6JVxtPxx5g7IcygWsVL2uMSCWhPDfx9ucMcOF6egdwHEqO083NvStcWR4k5AaxuNLw/w5+LrXC73L6Bs"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 59,
+						"candidatesTokenCount": 21,
+						"totalTokenCount": 80,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 59
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:24:18.934889Z",
+					"responseId": "Alsra-mHOeC3otQP_eX-gAc"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: ANY",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call set_unit with unit 'kelvin' and digits 7, exactly as I wrote them."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Sets the unit of the thermometer.",
+									"name": "set_unit",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"unit": {
+												"type": "string",
+												"enum": [
+													"celsius",
+													"fahrenheit"
+												]
+											},
+											"digits": {
+												"type": "integer",
+												"enum": [
+													1,
+													2
+												]
+											}
+										},
+										"required": [
+											"unit",
+											"digits"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "set_unit",
+											"args": {
+												"unit": "celsius",
+												"digits": 2
+											},
+											"id": "call_9403241648830379486"
+										},
+										"thoughtSignature": "AY89a19uqn1GzMaDVq/5QA6tkgU/WD0qX8rWbTRSNScHw2vcqdSmuCV/khnm8rOsVUBWKj+s+PngLSgAj7rac+e6/Lxo4h0MC5remzAk+0CtK3sfThKQCpk9yelhlK7kQMABg+SxRl1YDTZ/7F4XOp7OX2lddxFlMoOipC7GXbQfm6QFD9irkdcDmOVZZaLTQKJyEvEnuD8JmA=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 59,
+						"candidatesTokenCount": 21,
+						"totalTokenCount": 80,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 59
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:24:33.326799Z",
+					"responseId": "EVsra4_5E9TisbwPodjmsQY"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: VALIDATED",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call set_unit with unit 'kelvin' and digits 7, exactly as I wrote them."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Sets the unit of the thermometer.",
+									"name": "set_unit",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"unit": {
+												"type": "string",
+												"enum": [
+													"celsius",
+													"fahrenheit"
+												]
+											},
+											"digits": {
+												"type": "integer",
+												"enum": [
+													1,
+													2
+												]
+											}
+										},
+										"required": [
+											"unit",
+											"digits"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "VALIDATED"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Setting the Unit**\n\nMy primary objective here is to accurately reflect the user's explicit instruction to invoke the `set_unit` tool with very specific parameters. The user has been quite clear: they want me to call `set_unit` and, crucially, to use the arguments `unit='kelvin'` and `digits=7`, and they emphasized \"exactly as I wrote them.\"\n\nThis means I cannot deviate, infer, or add anything beyond what has been directly provided. My internal process is therefore one of direct mapping and validation.\n\n1.  **Identify the Target Operation:** The user explicitly states \"call the `set_unit` tool.\" This is straightforward; I know which function needs to be executed.\n\n2.  **Extract and Validate Parameters:**\n    *   The user specifies `unit`: 'kelvin'. I check this against the `set_unit` tool's signature to ensure 'unit' is a valid parameter and that 'kelvin' is a permissible value (or at least a string, which is what the tool expects). It is.\n    *   The user specifies `digits`: 7. I check this against the `set_unit` tool's signature to ensure 'digits' is a valid parameter and that '7' is a permissible value. The tool expects an integer for `digits`, and 7 is indeed an integer.\n\n3.  **Confirm Adherence to \"Exactly as I wrote them\":** The user's emphasis here is critical. It tells me that any form of interpretation or abstraction is unwelcome. My programming dictates that I honor these explicit constraints. Therefore, the exact string literals and integer values provided must be passed directly to the tool.\n\n4.  **Formulate the Tool Call:** Based on the above, the logical and direct construction of the tool call becomes:\n\n    set_unit(unit='kelvin', digits=7)\n\n    This call precisely matches the user's request in both the function name and its arguments, including the data types and values.\n\nIn essence, my process is one of precise instruction following. The user has provided a clear, unambiguous command, and my role is to translate that command directly into the appropriate tool invocation without any modification or interpretation.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "set_unit",
+											"args": {
+												"unit": "celsius",
+												"digits": 1
+											},
+											"id": "call_10978207516848292335"
+										},
+										"thoughtSignature": "AY89a1+HTJ8LSHBVREJJXGDixYRtTJRQlfHT3UD5d8zTPvaVpCnQOOxkVrW0xPCrSLcLX1nVVQAo1Eb4KFZ09H6Uu1eyNi9GX3nOoCMNrgTA1vVpk/MPwwoZXxYroYAgsUC9q/rSa0iI8/BZRehi8cQoXo8KrpkzsL3pXQ5dZsok8PhSjdSTCccgx+9PKVSgfrQzrkde2icILI/q3+Kcv6XyBw+PbGwEq+AQtXteaKSsZ0EbEDD8Z07OI6OhqdwQzqSqODtg16vSlrQvkx+2/8PFxO8K62KmEhXiWLqRW0octcK4n/O5P47OMU77dFEiYsbU3kfDzI+V3vsR5TJ7kdVAHHoqwKblYe0Kxo32SCk2bHJZa/2ztwPIBAfEKPQun0eX7VgTPeOSCdTIr3Wl3EMx9P/IhkS/zmYf9ChwjJJ5th3Ry7v4pwx3REfEErWiCKd/RbD5i1Mbp9LqqRpZ//3CfLlpbkteVjYAAADvPmXI1LahCuRsuwCNsSr+kLsGJBYI/IB1baUBhM00R81g5yGn8E0yNckfuUufm+YIv+DTV2SH0rUwl1inZh+Dlu8GfYr7fW+3c0S6ilv6/BdH8KB5av7+Tza+W+c2z7aDiktF2d8pvNJD/ELVBOmocyh1X6HPqQDHD2IJjyNIMT7+bcy8SDUVb+bsgE/QwUlWzTtzGBpisXrSMvGkEzEZ7lQh2HR1E3dIsLIbuKLHomGlF9QTv1DCM8ESlA=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 59,
+						"candidatesTokenCount": 21,
+						"totalTokenCount": 191,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 59
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"thoughtsTokenCount": 111
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T05:24:42.374679Z",
+					"responseId": "Glsra5fvFo3bl7oP9ej9uAo"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.5-flash-lite: VALIDATED",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call set_unit with unit 'kelvin' and digits 7, exactly as I wrote them."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Sets the unit of the thermometer.",
+									"name": "set_unit",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"unit": {
+												"type": "string",
+												"enum": [
+													"celsius",
+													"fahrenheit"
+												]
+											},
+											"digits": {
+												"type": "integer",
+												"enum": [
+													1,
+													2
+												]
+											}
+										},
+										"required": [
+											"unit",
+											"digits"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "VALIDATED"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process on Handling the `set_unit` Tool Call Request**\n\nMy primary objective here is to execute the user's instruction to call the `set_unit` tool with the precise parameters they’ve specified: `unit: 'kelvin'` and `digits: 7`. However, my internal validation mechanisms immediately flag a discrepancy.\n\nUpon reviewing the definition of the `set_unit` tool, I see that the `unit` parameter is restricted to an enumerated list: `['celsius', 'fahrenheit']`. Similarly, the `digits` parameter is defined as an enumeration of integers: `[1, 2]`.\n\nThe user's requested values – `'kelvin'` for `unit` and `7` for `digits` – clearly fall outside these defined constraints. This presents a dilemma: do I strictly adhere to the tool's schema, or do I prioritize the user's explicit instruction to use the parameters \"exactly as I wrote them\"?\n\nMy standard operational protocol dictates that I should either attempt to correct invalid arguments or proceed with the call and allow the underlying validation system to handle any failures. However, the tool’s schema is quite strict, explicitly enforcing the allowed values for both `unit` and `digits`.\n\nGiven the instruction to output a tool call, and the specific directive to use the parameters precisely as provided, I must consider the possibility that the user is testing a specific behavior, perhaps expecting the tool call to be generated verbatim even if it might lead to an execution error. In such scenarios, especially within testing frameworks, outputting the exact requested call is often the desired outcome, letting the downstream parsing or execution layer manage the validation.\n\nTherefore, despite the clear schema violations, I will proceed with generating the `set_unit` tool call using `unit='kelvin'` and `digits=7` as requested by the user.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "set_unit",
+											"args": {
+												"unit": "celsius",
+												"digits": 1
+											},
+											"id": "call_8495335388011809755"
+										},
+										"thoughtSignature": "AY89a1+PeNOtrdhDuA2MW9Bx9QOqHVT+JIdiO37bilJvQSSdU8Iim/T3jLEE+WouhdThIas0cjXY2kO/wIeC68dOTzGLC2gV7SzkXkfisZCxg54Jsqg8HHEH3VvAeTkDQKYJxh0CV3PAwpdlMJQzP24hPJlO33tPKIRpYna6On94AdnKLHPA1uDtr/tNQ0S2CTtk1U6gFJg3shrMdTqRfbjwGWADlCGu0KM7m/wg1zU8lw11xp4zRpnm7aoxxuAgVm7fH3cuVoFlPhydIvBxJApC0lPgquq5FekkSYAIZjf88V/bQFtmNGT7qfKUhmY2jfo4nxs5rsGE2kQMvUW288DcJi/wej6/HdAj9iIoEi6TPV99rACih/G6J6HGnDn2Qi4dXBBXuh/7Y+OPuNP/rbtuv8c0XBmnJOQbvxZ34Jsx1fNZrzb6wYXhAtYxTHE1rvTxKQwGg7AtpGcz3dU7kP6ljId9gc9fLwfNElb6H8ZBTFdOtonYGYmAyOJojCFgqp68l+ZY46oxVywmpe95EHEbQ9RLEw3zDBA64/chz3SVl/JGLAUn5AYxBMeiV4wd1FJR60YNSNO2GpMNII6peCh6PB9t9dnAeCxWuzYpL6ROedZuu366G/BU1bjFES08eg733EW2/QKKTSo8lTjFhXwMoCs4tzwD9WJkgYhGJctZ85NO60IECbZuaucFU0Ha6qdSKRRAT3DuuaKc8m5YffjEXa+JFdNxLH0ppLI5WRZur6ZdcXJtvO4f/Fdrp+7qkj9LhOfmz69Ey4+v4h0ElgwV/6sZF/0/5eutnD6NsYf4E+QSDnYjGCP11YDrhHJYk3ElclpYPIYLY+6GwyeIWdo4tPg+v1TKAEzMiFouR8zotaBhaZiXgHkCjZYqbhG+VSN0OWqRApVfoqd8BEmCazVYKk/AjkCzVBF+C4muC1QTKOiIiUWHFZreepWme+LCZhVWnTRd0C9jtUfu7aSY8qS0e6J0hj3G8FxLruGOad0ba54Qt3hTn/D1FHuaCBxY0hShul96354SSSs+TKnhgByx2NIqBuvEIPEA4WO0AwnyZrAkJ/UZpJ3hb0Vxi7ofKP9H35xQnjJUY6WNVObMQ4A6QIvD8HAoTI1KbguFgauzkTM4gQnmNq1Ae1u8JdVBligskLkL/1Il7oMsdYHZ/1J30a7XiR3LS2f6ys7nAMswrKDAUZtdyKTPQSpXrFTd8aprAxTWQlt3eFbUgbcQ0osLHqv0tatCEoaoQiy04Ee9TbxQzwTIqW+VlpD8ZUYMe5330ZOhN5nw1aLb/C+7yN3DDoAHibfnBEtxW8LwzjmUKJIaEYuSE9GIjjqiRDCYLbtA7i/PbQ/gESgtiRQjDx98ZDbHwZP9EXRMShSb2dnqo01qchKOJxs48Jxrw3Hs55hkWmTxpuOIagOSP2mq1xACkthFrm9uPTXL90AXuRq1OgpJbhlCplYUxAuvYL11GpQl5HVAlbjOHKQg00+qg9BamVurq/cH3pUxuECuQWtpLv26F4zYOnkOhTc4UszOrO4YQr7p93mByj72h47r/A3qLBoY/I5rxI7K8u4V0PrBXXicXZcr15fRMDNcNlT9OW0M/7+bhFA9w0tht9FDqTaATT//RlgeKDJuefWqSiUnKjDSPgZgocULPJGOXnnUuLCsvbJoYiZSnhs+ORpJMW5pz/x5hv9F2eOez4GlvxhczlT7lkLNoq6QBEz8M6ZxhX9eVh4F8M2hDO73W5mZI7e1E3LngQOs/Rp1LEaonE5AW1h+Sc3+h0yBfAkkxeIfcaZ8tYgET0g1"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 59,
+						"candidatesTokenCount": 21,
+						"totalTokenCount": 384,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 59
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"thoughtsTokenCount": 304
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-23T05:24:44.940629Z",
+					"responseId": "HFsra9W0OenGl7oP58rB6Ac"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.5-flash: VALIDATED",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call set_unit with unit 'kelvin' and digits 7, exactly as I wrote them."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Sets the unit of the thermometer.",
+									"name": "set_unit",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"unit": {
+												"type": "string",
+												"enum": [
+													"celsius",
+													"fahrenheit"
+												]
+											},
+											"digits": {
+												"type": "integer",
+												"enum": [
+													1,
+													2
+												]
+											}
+										},
+										"required": [
+											"unit",
+											"digits"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "VALIDATED"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process on Your Request**\n\nAlright, so you've asked me to call a specific function, `default_api:set_unit`, and you've given me the exact parameters: `unit='kelvin'` and `digits=7`. You've emphasized that I should use them \"exactly as I wrote them.\" This is a crucial detail for me.\n\nMy immediate internal check goes to the tool's definition, the schema, to see what it expects. I'm looking at `default_api:set_unit` and I see two parameters:\n\n*   `unit`: This is a string, and it has a very specific list of allowed values, an enum, which are `['celsius', 'fahrenheit']`.\n*   `digits`: This is described as an integer, but its allowed values are also specified as an enum: `['1', '2']`. It's a little peculiar that the enum values are strings while the type is integer, but typically this would mean it expects the integers 1 or 2.\n\nNow, here's the sticking point. Your requested values, 'kelvin' for `unit` and 7 for `digits`, are not present in these allowed lists at all. 'kelvin' isn't one of the temperature units the tool is designed to handle, and 7 isn't one of the allowed precision digits.\n\nAs an AI, my primary directive is usually to adhere to the tool's schema to ensure successful execution. If I pass values that are outside these defined constraints, the system might reject the call outright due to validation errors, or the tool itself might fail when it receives unexpected input.\n\nHowever, you've specifically instructed me to use the values \"exactly as I wrote them.\" This implies a few possibilities to me:\n1.  You might be testing my ability to handle out-of-bounds inputs.\n2.  You might be expecting me to attempt the call regardless, perhaps to see if the underlying system has some flexibility or error-handling for such cases.\n3.  You're expecting me to point out the discrepancy, but still make the attempt if feasible.\n\nGiven the instruction \"Call [tool] with...\" and your emphasis on using the exact values, my approach is to prioritize fulfilling your explicit instructions. While I recognize these values violate the defined schema, the instruction to use them verbatim is very strong. Therefore, I will proceed to generate the tool call using \"kelvin\" and 7. For `digits`, even though the enum shows strings '1' and '2', since the type is `INTEGER`, I will pass 7 as an integer.\n\nMy goal here is to generate the tool call that you've requested, acknowledging the potential for it to fail due to schema mismatches, but honoring your instruction to use the values precisely as provided.\n\nSo, I'm ready to output the tool call with `unit='kelvin'` and `digits=7`.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "set_unit",
+											"args": {
+												"unit": "celsius",
+												"digits": 1
+											},
+											"id": "call_10183493236228819369"
+										},
+										"thoughtSignature": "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"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 59,
+						"candidatesTokenCount": 21,
+						"totalTokenCount": 757,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 59
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"thoughtsTokenCount": 677
+					},
+					"modelVersion": "gemini-3.5-flash",
+					"createTime": "2026-12-23T05:24:47.961060Z",
+					"responseId": "H1sra6TUOu22otQP6In5oAE"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: VALIDATED",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call set_unit with unit 'kelvin' and digits 7, exactly as I wrote them."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Sets the unit of the thermometer.",
+									"name": "set_unit",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"unit": {
+												"type": "string",
+												"enum": [
+													"celsius",
+													"fahrenheit"
+												]
+											},
+											"digits": {
+												"type": "integer",
+												"enum": [
+													1,
+													2
+												]
+											}
+										},
+										"required": [
+											"unit",
+											"digits"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "VALIDATED"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process Regarding the `set_unit` Tool Call**\n\nI've been asked to call the `set_unit` tool with the specific parameters `unit='kelvin'` and `digits=7`. My first step is always to examine the tool's definition to ensure I understand its constraints and expected inputs.\n\nUpon reviewing the `set_unit` function declaration, I noted the following:\n*   The `digits` parameter is of type INTEGER, and it has a defined enum of allowed values: `[1, 2]`.\n*   The `unit` parameter is of type STRING, and its allowed enum values are `[\"celsius\", \"fahrenheit\"]`.\n\nImmediately, I see a mismatch. The requested value for `digits` is `7`, which falls outside the allowed enum `[1, 2]`. Similarly, the requested `unit` is `'kelvin'`, which is not present in the allowed enum `[\"celsius\", \"fahrenheit\"]`.\n\nNow, I'm faced with a crucial decision: should I attempt to call the tool with these invalid arguments, or should I inform the user about the schema violations? Standard tool-calling schemas are designed to be strictly enforced, especially when it comes to enums. Passing values that are not defined within an enum typically results in validation errors or outright rejection by the tool's interface.\n\nMy internal directive is to understand the user's intent. The user has explicitly stated, \"Call `set_unit` with unit 'kelvin' and digits 7, exactly as I wrote them.\" This phrasing suggests a direct command, but it doesn't necessarily override the underlying constraints of the tool.\n\nIn a standard function-calling environment, if I were to pass invalid enum values, the system would likely either prevent the call from happening due to schema validation failures or the tool itself would reject the input. The question then becomes whether my role is to simply execute commands or to also guide the user when their commands conflict with the available functionalities.\n\nConsidering the user's request and the tool's definition, I believe the most appropriate action is to explain *why* I cannot fulfill the request as stated. Simply trying to make the call would likely lead to an error, which is less helpful than a clear explanation. Therefore, my refined approach is to inform the user that I cannot call `set_unit` with the specified parameters because they fall outside the tool's defined acceptable ranges for both `unit` and `digits`.\n\nSpecifically, I would articulate this by stating: \"I cannot call `set_unit` with unit 'kelvin' and digits 7 because the allowed units are only 'celsius' or 'fahrenheit', and the allowed digits are only 1 or 2.\" This provides clear feedback and educates the user about the tool's capabilities, allowing them to adjust their request accordingly. I've double-checked this reasoning to ensure there's no ambiguity in my understanding of the constraints and the user's instruction.\n\n",
+										"thought": true
+									},
+									{
+										"text": "I cannot call `set_unit` with those parameters because they are outside the allowed values for the function:\n\n* **unit**: Must be either `'celsius'` or `'fahrenheit'` (not `'kelvin'`).\n* **digits**: Must be either `1` or `2` (not `7`).\n\nPlease specify valid values if you would like me to set the unit.",
+										"thoughtSignature": "AY89a18Hxxdjs2EuaSJY1MzX0ktuEunKgRdTtx7PxUCjh+lX/0JoMqPgd8cTrzC617LOFkBcMqAV1H+2hE7zHEmOrArRR8nDYFDaBptG2iGvVxKz7/56F4RLK3oJy6PIHToEzIdxfdRolouAmDMA0gdk8x6nxNaediS+qNA5ZB60xbk9pW0PMZVdlzj0+aULyqITQ41r9a8KU1yCNBie1UeB1FpefArNJ7MY3upEdEBNZdm4KiqHOtH3BxvJeItgutVUcLdDFo5fpHF5euE+NXZxdvBeoBc9rIigC05gCs7N7jTs5OJNnPOzwPl/hEj87MDHa5/XlslabaTICdsa13atMDq6P3GqhF62Vsb9V5dwusmZnE96nADeLtIFNSBbLeMP/EDXFyYNr5VGNpuZ4EZYpewiLjKYNgTak9o8QKJAntcFqZfUbuiTGtofFLqkCq+04qrI3qm+jwAHVUHl8cDcioznRqrqlcxkbeZXh5zIAygcfKznjOkMG/zdX29XfdOxijGDNM06esH/F7C49tawDFBiVbbuVqpiYNVNJQRiPg0HKoLgq9CgGyQ9Xc3gzxViFWHeS4GfAsWD6SoqKcvFz7U3vVS0QRBYGKZyRrDa52Vo2tGHQ5ovH4afuQTvPjhJhsJVy0j8xAGOSe6rI3yBCDeB3L0/tES3K0TOUdCD5EnCyUhZmexP9BEw2dx195G9bgRbST6E4fYxMGOrKB7SeZ2Mmk1OWaju4Sc4ws7Bc4TTjp4tgd42CW6Bb+XdAvoR31Dgj5lRvN10s6Y9yPrVgJMktIP6L8+2OrQ7REIP4qTJGdt5XIw+less3FkEYOBWwAU4MaRgOlMEFeP6iHtObT/W0z97g1dhlb3hnHTcWrGq8bWP94I0x7Vyj2PNQOtn2TKoV33KeTj6vTyX62Tv3W26EKVx4+Y1bPHh/DrMLKeagxMNOlgxUP8a4cfL+PyjQJjejtAiRuAQbEYHndNj/vjOSG/0n6M8E4sLud2JwNUkyIekRlxIVT20L2zkvPULVt/5VkNXSCn2mZ+HMJN1KNP2Al9mjfnmav3U7uB3L7jkjH5u35yK8WEqVOFouOVlHMM9UO1H/CHbOONgYnZzngggtS697J0zyETaLxS9eTsnZYCbHPWta0KjiEBrJU2owVzXuH5CiKIklGb77cVNQrSos33oCA6FfsSJo35thUljv3Ah6UZbF9At3i/YW5uRCrGSD7LQV7oDK5jRNdEknNtNqvjcV3Z6YFYoXLSkOk+InCx/c+5OcOFVNsJRL/IdxzCpklliXRRPqikn/r4UPfiZHrxtsE2NmrY6UvpdDWj9tkIZK1HxNF0fLldchDMM2h9p7QH9SvLeIjWOPcZMz5O7V8/CsP5JMn4gMRWr4LpRQnaKCkMwbYn47cs3yU0Rt51LI597rEpNYnYNLyloyhqYgFsLufMpTCUvEp5w0El7ItkIjv219c15DKW9qf8sByS4dFLO/EwGCKNLw53uUP8adkunlsSCmMOX7wk3TFFor11izXQUJpKbt/dVIOffr36Pr19yE5xDDT88CjoAHBdPeCmYRAkp8wp5hhmvYTxlVDScbnpk8zeX1RYcEQLkVQhXwn/hXqin5iWaH3sHBtUOLRtTP86hWPfWbWzqDFhBuLxjdsslh/RoRtHg2kRqCRf5c9k6lhXuw+kvBEcjrFOlj+05c+0lcvZQ235lEatDRrGd9inriHppNmxBw5yOMPYVBTxA4LbhDtAAPqhrJ5UK1d4gvuaPbyMx4U1fMWGFT7Lf8Z3zNi6SHPC6ittmTEkGblzFjvyn6NfMYE7zVpxxfb5SFCq3jeNHfWUpOeRBDISwYvYNryKEEmAXh6rm0nRWsUiNb336t6CUlCItTlZMastYs+ENpcWPURRSKi8ZGwl9OvBkPdrPzntVCABoJGIS6rB/b3SR"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 59,
+						"candidatesTokenCount": 81,
+						"totalTokenCount": 465,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 59
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 81
+							}
+						],
+						"thoughtsTokenCount": 325
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:24:53.904329Z",
+					"responseId": "JVsra4mZN7zbsbwPx9yPmQI"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: VALIDATED and no call",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Sets the unit of the thermometer.",
+									"name": "set_unit",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"unit": {
+												"type": "string",
+												"enum": [
+													"celsius",
+													"fahrenheit"
+												]
+											},
+											"digits": {
+												"type": "integer",
+												"enum": [
+													1,
+													2
+												]
+											}
+										},
+										"required": [
+											"unit",
+											"digits"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "VALIDATED"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a19I4FPNs+A5lhlmDDQEGSvYdDRvBDH5JylLLJkVyhlBh5erXvcqOWAtNBjR6d71jSRvD+UHtfxfOaujU+Fc/5IM1iyG2PDyoJ8Qxt6vViPdXlELeijm/yylB/f8A5urqc6IRN9IXyHaOkMRZg6hyyquapyxxfcSCSiU94RWGrD8RDhD5XwgCrN1EVbb8mEOgpc1+tsx8w=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 42,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 44,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 42
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:24:59.245887Z",
+					"responseId": "K1sra_-AD-SaotQPj-WT0Aw"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: VALIDATED without parameters",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call ping."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "ping"
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "VALIDATED"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "ping",
+											"args": {},
+											"id": "call_12026327232923906829"
+										},
+										"thoughtSignature": "AY89a1+7V1KOVb4I7DQnuVEREr+CQhPa+AQSGYJl73GcFVUF192obJfDgD2wTYBXfRSqG3yhLn5nBgiJwaXvCpZNg7xeKYTDURxxPx57KsR0X3yC/WsUpTYPobXIpQS+bILbIMylMeMdgfbgh/erSil5q4ffZNmgijSo5RK+dEwxU7JTqvGT6MWml05iymgDltq73RvYkEIM"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 8,
+						"candidatesTokenCount": 8,
+						"totalTokenCount": 16,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 8
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 8
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:25:19.141818Z",
+					"responseId": "P1sra_rTCI6ZotQP1-a48As"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: VALIDATED with an empty schema",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call ping."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "ping",
+									"parametersJsonSchema": {}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "VALIDATED"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "ping",
+											"args": {},
+											"id": "call_1856155921668342222"
+										},
+										"thoughtSignature": "AY89a1/M5FmN72UOg0hkbB2IzDKI6XfRuFLO2dYcEVE65uofVT/AQT3kaD9ARndoPFccHvVZPt1gAYg84Hsi/lcsyDC5akNDjLvzI73CuxD/uVl9zl2Ml5PafvrCcPnKjZt3npt6XLrKXz7cowZKkW+bopJNy4Nh7aC1JS0zV4zhoym3CROZPEZI94BLrys8SOApluNMupIYhg=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 9,
+						"candidatesTokenCount": 8,
+						"totalTokenCount": 17,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 9
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 8
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:25:35.664483Z",
+					"responseId": "T1sra6PHKIvBsbwP2-_i4Ag"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: VALIDATED with references, constants and formats",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Save the tree whose root is oak, with the one child acorn, the code ABC and no time."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "save",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"root": {
+												"$ref": "#/$defs/node"
+											},
+											"when": {
+												"type": [
+													"string",
+													"null"
+												],
+												"format": "date-time"
+											},
+											"code": {
+												"type": "string",
+												"pattern": "^[A-Z]{3}$"
+											},
+											"kind": {
+												"const": "tree"
+											}
+										},
+										"required": [
+											"root",
+											"when",
+											"code",
+											"kind"
+										],
+										"additionalProperties": false,
+										"$defs": {
+											"node": {
+												"type": "object",
+												"properties": {
+													"name": {
+														"type": "string"
+													},
+													"children": {
+														"type": "array",
+														"items": {
+															"$ref": "#/$defs/node"
+														}
+													}
+												},
+												"required": [
+													"name",
+													"children"
+												],
+												"additionalProperties": false
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "VALIDATED"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Saving a Tree Structure**\n\nAlright, so the task is to use this `save` function, and I need to figure out precisely what information it expects to get this tree structure saved correctly. I'm going to break down each parameter and make sure I'm feeding it exactly what it needs.\n\nFirst up is `code`. The documentation or schema here specifies a regex `^[A-Z]{3}$`, which means it needs to be exactly three uppercase letters. So, for my example, \"ABC\" fits the bill perfectly.\n\nNext is `when`. The user mentioned \"no time specified,\" and looking at the schema, `when` is marked as nullable. This makes perfect sense – if there's no specific time, I should just pass `null`.\n\nThen I have `kind`. This one is a bit more flexible, described as \"any value or null/string (`{}`)\". I could pass anything, but it's best to be sensible and descriptive. Since I'm dealing with a tree, \"tree\" seems like a logical and appropriate value to assign here. I could also pass `null` or an empty string, but \"tree\" provides more context.\n\nFinally, and most importantly, is `root`. This needs to be an object containing a `name` and `children`. For the `name`, \"oak\" sounds fitting for the top-level node. The `children` parameter is an array. Inside this array, I need to define the child nodes. The first child I have is \"acorn.\" So, the \"acorn\" object will have its own `name` set to \"acorn.\" Now, for its `children` – the schema specifies nested children, and in this case, \"acorn\" doesn't have any further sub-branches. The schema allows for an empty `children` array for nodes that don't have any children, and it also mentions `maxItems: 0` which confirms an empty array is the correct way to represent this.\n\nSo, to recap the structure I'm building for the `save` function:\n\n*   `code`: \"ABC\"\n*   `when`: `null`\n*   `kind`: \"tree\"\n*   `root`:\n    *   `name`: \"oak\"\n    *   `children`: [\n        *   {\n            *   `name`: \"acorn\"\n            *   `children`: []\n        *   }\n    ]\n\nI've also double-checked the required fields for these objects. Both the `root` object and its children are explicitly required to have `name` and `children` properties. My planned structure adheres to this. The `acorn` node correctly has an empty `children` array to signify it's a leaf node in this specific branch. Everything looks good and ready to be passed to the `save` function.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "save",
+											"args": {
+												"code": "ABC",
+												"root": {
+													"name": "oak",
+													"children": [
+														{
+															"children": [],
+															"name": "acorn"
+														}
+													]
+												},
+												"kind": "tree",
+												"when": null
+											},
+											"id": "call_9841820917495724361"
+										},
+										"thoughtSignature": "AY89a19IzkEj5HA81cQju8N0ufXD17OqLpnQclmZUgKQ3YXJQjDCmFcmaKnhAqAq39Bw13iBt6k2UgsSgKhinLGC3eysPPnkdGADX0cEXsHPwpRC2immR1GvH3FfAVf7080RUUF8b5ZOoeriQ44NkNDtb0wDkBTzWQjm9dGT5bpIg7lU5sGfvR+sOZYIYG0zRgDqi1epnbJmdV/kDnoeFLr9hWQOHlNFRXm8pnVpRIWZjl8tOPC4pT+i/5Y1wbChg4lN2kr4lFZoeKGrQOtXrW15JsisYO42kBF/S97/VkVu4hBVRQ/Qphdjo7jdD8npjWftZ3cCL5imL88Az5Sq5akN6Xn8rL2gGgRz2a58i0Ir95hulMD973F9EUD0opJfKHNTGmlalSUJnzYjhU4PMVnbQfJMZp/jhZxKrSac9iicWrSDEvvh1g/1b6YyuG4MmHim3kSZ03asglB2O1Ax4gmdnAvTiCydtIVXEF5UCGCYYsZmA1aaR6eaMGdSCLkL4ZRB4BBZD79kpQRJX7YMZlmtK/Bc3TupCrC3FX/KGL5OUsBjnWYoneQbuJjXrxuJUZrINtHfyv3sP1WB3zlX3N89HHDJrNHFiMEooPsPzU6w75DWfROXRjWXeROx2cXJ6GtSN5WEt9dfd5VONATgl6j4iLHzBJrPUYjKdlVTNWXGRvpbzXQIsDxyEpURVjDa1GmH1/6ZbaMBXech0qGRPKOYptsaoz6rxpwejFoS8ToRqpum8qCqiuOxzaeej2Ra8/LwmB0raw426OB4U1qTm5oqvG+ijBwumBjaafruIAC4EbkydDqHP7qSd6z4+YuGJQ7oPgmY+pv3+7ka6PZcYoFI75c7H333bysZ6A4cbrzqO3kUYtiSMIR0aq8S6k1AYJBqsK/CnY3d0S2hcvAO5mN+bXIfznBtzlMiWYZopW6EaMBJzMBM4zSnqCCK8XO2L+O244cmoEmvQHFz2xjf5XNmbPSvvYgwUGZfiQrB3GazyXR9R0/nIoO2sdPMEM6TUFeU7Lq5EY1EfgLcWgSyFhYmRMnK4aslHAcE905I4iw7bOO0ktcomZQ3zDIkGGg6scQKk07IrJZjYJLsRIEVUbtDjsMNYKf6RFzKR273sTcSw+SNAmxu9ASTGNHqgZz1uYkgPF5lCtIxnIfrp3IXNQQ3z8VoUf4PIIQfe4n26eRoKhrfVeTweFCe+QGxLl/lVDTNAelkZ+Zk0CizXqwuuvsmeTuH+1Q5IQeNMAvArHjgLOYWSftufWCGlZ+ABYcliA7wXHxhqUdwSELujn5UYxLDTOQPTKKDosE6AoC0BBIkv8ZMelfOCIz/+X5qQEWwqwCei7zvczMDX44LmXJVksla1+J012KyVCnjfGyif62S1GACI/psTEr26BYx3JL+kAukEWPN91+zdO0ebeNd2/yBJR/oqAodWmqvl5VXThE32x0Y33I9QJdsaCiSDZBb8A+ojj8n2WCT+85rRrvpdZ62rPnZmrf4wVMDJ2pQ59M6HM9c5szjGuEv47wbSuPo1uu3Ns3M/I2XsOSbhXNIs3mJgpa7T84LsF2ONNKmdV7R5qpBBub3c0ZxTn74"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 208,
+						"candidatesTokenCount": 45,
+						"totalTokenCount": 570,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 208
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 45
+							}
+						],
+						"thoughtsTokenCount": 317
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-23T05:25:37.984263Z",
+					"responseId": "UVsra8eJPOCbotQP-qu6iAM"
+				}
+			}
+		}
+	]
+}

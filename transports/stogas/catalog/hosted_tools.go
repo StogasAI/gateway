@@ -28,9 +28,10 @@ const (
 	HostedToolCodeInterpreter HostedTool = "code_interpreter"
 	HostedToolShell           HostedTool = "shell"
 	HostedToolImageGeneration HostedTool = "image_generation"
-	// Web Grounding for Enterprise, Grounding with Google Maps and grounding with a data store of
-	// Agent Search, which only Gemini on Google Cloud runs. OpenAI's formats have no type for
-	// them, so a request names each by its ID, which is the name of Google's field.
+	// Grounding with Google Maps, which only Gemini runs, and Web Grounding for Enterprise and
+	// grounding with a data store of Agent Search, which it runs only on Google Cloud. OpenAI's
+	// formats have no type for them, so a request names each by its ID, which is the name of
+	// Google's field.
 	HostedToolEnterpriseWebSearch HostedTool = "enterprise_web_search"
 	HostedToolGoogleMaps          HostedTool = "google_maps"
 	HostedToolVertexAISearch      HostedTool = "vertex_ai_search"
@@ -262,12 +263,11 @@ var webSearchMeters = map[toolWire][]string{
 // customers' own credentials and bills its tokens alone: OpenAI bills containers to the account by
 // the session, which no request's reply reports (ProviderState.Container), and images at the image
 // model's prices, whose cached part no reply reports (the loader's refusal of a managed offer).
-// Gemini's wire runs Google Search, URL context and code execution, which bills its tokens alone,
-// Web Grounding for Enterprise, which bills each search on a meter of its own, and Grounding with
-// Google Maps, whose queries no reply counts, so it prices nothing and serves only customers' own
-// credentials (capture google-cloud/generate-content-grounding-tools). Grounding with a data store
-// bills each request that sends it on a meter of its own (capture
-// google-cloud/generate-content-data-store).
+// Gemini's wire runs Google Search, URL context and code execution, which bills its tokens alone, Web
+// Grounding for Enterprise and Grounding with Google Maps, which bill each of their queries on a meter
+// of their own (captures google-cloud/generate-content-grounding-tools and
+// google-cloud/generate-content-tool-combination), and grounding with a data store, which bills each
+// request that sends it (capture google-cloud/generate-content-data-store).
 // validateLocations checks the tools' locations.
 func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRoute, deployment Pricing) error {
 	for tool, offer := range route.HostedTools {
@@ -317,6 +317,8 @@ func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRo
 			switch tool {
 			case HostedToolEnterpriseWebSearch:
 				meters = []string{MeterGoogleEnterpriseWebSearchCalls}
+			case HostedToolGoogleMaps:
+				meters = []string{MeterGoogleMapsCalls}
 			case HostedToolVertexAISearch:
 				meters = []string{MeterGoogleVertexAISearchCalls}
 			}
@@ -331,7 +333,7 @@ func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRo
 		}
 	}
 	for _, meters := range webSearchMeters {
-		for _, meter := range append(meters, meterOpenAIResponsesFileSearchCalls, MeterGoogleEnterpriseWebSearchCalls, MeterGoogleVertexAISearchCalls) {
+		for _, meter := range append(meters, meterOpenAIResponsesFileSearchCalls, MeterGoogleEnterpriseWebSearchCalls, MeterGoogleMapsCalls, MeterGoogleVertexAISearchCalls) {
 			if len(deployment[meter]) > 0 {
 				return fmt.Errorf("%s prices %s, which only a hosted tool on its wire charges", owner, meter)
 			}
@@ -401,10 +403,10 @@ func GeminiBuiltInTool(tool HostedTool) (string, bool) {
 	return "", false
 }
 
-// runsGemini reports whether the deployment runs Gemini on Google Cloud, whose generateContent
-// runs Google Search, URL context and code execution.
+// runsGemini reports whether the deployment runs Gemini, on Google Cloud or on Google AI Studio,
+// whose generateContent runs Google Search, URL context and code execution.
 func (d Deployment) runsGemini() bool {
-	return schemas.ModelProvider(d.RouteID) == CoreProviderGoogleCloudGenerateContent
+	return d.RouteID == string(CoreProviderGoogleCloudGenerateContent) || d.RouteID == routeGoogleAIStudioGenerateContent
 }
 
 // withoutGeminiBuiltInTools leaves out the hosted tools that Gemini runs itself. Chat Completions

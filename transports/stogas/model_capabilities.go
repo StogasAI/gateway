@@ -31,6 +31,9 @@ var modelCapabilities = schemas.ModelCapabilities{
 	// Routing sends an image or a document in a tool result only to a deployment that reads it.
 	// Core would name it in text on Chat Completions, for Kimi on Bedrock too, which reads it.
 	SupportsMultimodalToolOutput: schemas.Ptr(true),
+	// Core would leave out the JSON format of a request with functions for a Gemini model whose name
+	// states no version, such as Gemini Helium.
+	SupportsResponseSchemaWithTools: schemas.Ptr(true),
 	// Core drops a final assistant message for every Gemini model, which changes what the reply
 	// holds, while Gemini 3.5 Flash and 3.1 Flash-Lite continue its text and Gemini 3.8 Flash and
 	// 3.5 Flash-Lite refuse it (capture google-cloud/generate-content-trailing-model-turn).

@@ -2108,7 +2108,8 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 			openModel := routeID == string(catalog.CoreProviderGoogleCloudChatCompletions)
 			meta := routeID == string(catalog.CoreProviderGoogleCloudMetaResponses)
 			gpt := routeID == string(catalog.CoreProviderGoogleCloudOpenAIResponses)
-			gemini := provider == catalog.ProviderGoogleCloud && !cloudClaude && !openModel && !meta && !gpt
+			cloudGemini := provider == catalog.ProviderGoogleCloud && !cloudClaude && !openModel && !meta && !gpt
+			gemini := cloudGemini || provider == catalog.ProviderGoogleAIStudio
 			bedrockResponses := routeID == "aws-bedrock-responses" || routeID == "aws-bedrock-mantle-responses"
 			// Bedrock's Chat Completions and Responses APIs and Google Cloud's APIs for Gemini, open
 			// models, Meta's models and OpenAI's, which serve the models of other authors, have core
@@ -2119,7 +2120,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 				coreProvider = catalog.CoreProviderAWSResponses
 			case provider == catalog.ProviderAWS && !cloudClaude:
 				coreProvider = catalog.CoreProviderAWSChatCompletions
-			case gemini:
+			case cloudGemini:
 				coreProvider = catalog.CoreProviderGoogleCloudGenerateContent
 			case openModel:
 				coreProvider = catalog.CoreProviderGoogleCloudChatCompletions

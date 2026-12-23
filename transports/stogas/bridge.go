@@ -57,14 +57,12 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 		return nil, ErrProviderResponseMalformed
 	}
 	converted := bridge.ResponsesReply(chat)
-	// A finish reason that Responses has no status for leaves the status unset.
-	if converted.Status == nil {
-		return nil, ErrProviderResponseMalformed
-	}
 	restoreNamespaceToolCalls(state.Resolution.NamespaceToolAliases(), &schemas.BifrostResponse{ResponsesResponse: converted})
 	if err := validateProviderResponsesResponse(convertedChecks(state), converted); err != nil {
 		return nil, err
 	}
+	// The checks leave out the extra fields that a provider or core wrote.
+	converted.ProviderExtraFields = state.gemini.extraFields()
 	return &schemas.BifrostResponse{ResponsesResponse: converted}, nil
 }
 
@@ -173,6 +171,9 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 		restoreNamespaceToolCalls(s.state.Resolution.NamespaceToolAliases(), &schemas.BifrostResponse{ResponsesStreamResponse: event})
 		if err := validateProviderResponsesStream(s.checks, event); err != nil {
 			return nil, err
+		}
+		if event == s.terminal {
+			event.Response.ProviderExtraFields = s.state.gemini.extraFields()
 		}
 		converted[i] = &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: event}
 	}

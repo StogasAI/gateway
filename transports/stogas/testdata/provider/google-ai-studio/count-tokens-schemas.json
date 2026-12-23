@@ -1,0 +1,2131 @@
+{
+	"shows": "The Gemini Developer API checks a function's parametersJsonSchema as JSON Schema when it counts a request to Gemini 4. It takes unions and lists of types, null among them, constants, enums of any value, tuples in prefixItems, references into $defs and definitions, recursion, conditions, formats, limits, keywords that it does not know, and a schema without a type, without properties or without anything. It refuses a list of schemas in items, a reference to nothing, a required property that the schema does not have, and an empty type.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "a type or null",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": [
+														"string",
+														"null"
+													]
+												}
+											},
+											"required": [
+												"a"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 79,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 79
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a union with null",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"anyOf": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "null"
+														}
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 80,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 80
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "nullable",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "string",
+													"nullable": true
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 73,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 73
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a constant",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"const": "x"
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 64,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 64
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an enum of numbers",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "integer",
+													"enum": [
+														1,
+														2
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 79,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 79
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "an enum of any value",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"enum": [
+														"",
+														"x",
+														1,
+														null
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 64,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 64
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a tuple",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "array",
+													"prefixItems": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "number"
+														}
+													],
+													"items": false
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 85,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 85
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a list without items",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "array"
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 72,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 72
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "limits of a list",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													},
+													"minItems": 1,
+													"maxItems": 3,
+													"uniqueItems": true
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 87,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 87
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a reference",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"$ref": "#/$defs/A"
+												}
+											},
+											"$defs": {
+												"A": {
+													"type": "object",
+													"properties": {
+														"a": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 79,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 79
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a reference into definitions",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"$ref": "#/definitions/A"
+												}
+											},
+											"definitions": {
+												"A": {
+													"type": "object",
+													"properties": {
+														"a": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 79,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 79
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a schema that holds itself",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"$ref": "#"
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 329,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 329
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a list of nodes",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"$ref": "#/$defs/N"
+												}
+											},
+											"$defs": {
+												"N": {
+													"type": "object",
+													"properties": {
+														"a": {
+															"anyOf": [
+																{
+																	"$ref": "#/$defs/N"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														}
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 321,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 321
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "one of two",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"oneOf": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "number"
+														}
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 80,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 80
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "all of two",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"allOf": [
+														{
+															"type": "string"
+														},
+														{
+															"maxLength": 3
+														}
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 64,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 64
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "anything but text",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"not": {
+														"type": "string"
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 64,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 64
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a condition",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "string"
+												}
+											},
+											"if": {
+												"required": [
+													"a"
+												]
+											},
+											"then": {
+												"required": [
+													"a"
+												]
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 69,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 69
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a pattern and a format",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "string",
+													"pattern": "^[a-z]+$",
+													"format": "email",
+													"minLength": 2
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 91,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 91
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a format that Google does not know",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "string",
+													"format": "regex"
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 75,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 75
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "limits of a number",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "number",
+													"minimum": 0,
+													"exclusiveMaximum": 5,
+													"multipleOf": 0.5
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 73,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 73
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "any property of a type",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "object",
+													"additionalProperties": {
+														"type": "string"
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 79,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 79
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "properties by pattern",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "object",
+													"patternProperties": {
+														"^x": {
+															"type": "string"
+														}
+													},
+													"propertyNames": {
+														"type": "string"
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 69,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 69
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "annotations",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "string",
+													"default": "x",
+													"examples": [
+														"y"
+													],
+													"title": "A",
+													"deprecated": true
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 81,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 81
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "keywords that Google does not know",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"$schema": "http://json-schema.org/draft-07/schema#",
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "string",
+													"x-order": 1
+												}
+											},
+											"x-vendor": true
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 69,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 69
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a property of any type",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 64,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 64
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a property that is true",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": true
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 64,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 64
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "names of every kind",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a.b-c d": {
+													"type": "string"
+												},
+												"é": {
+													"type": "string"
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 82,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 82
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "no properties",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 59,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 59
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "no type",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"properties": {
+												"a": {
+													"type": "string"
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 69,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 69
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "nothing",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 53,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 53
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a list of schemas in items",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "array",
+													"items": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "number"
+														}
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "schema at properties.a.items must be a boolean or an object",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a reference to nothing",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"$ref": "#/$defs/A"
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "reference to undefined schema at properties.a",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a required property that is not there",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "string"
+												}
+											},
+											"required": [
+												"a",
+												"b"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "schema at top-level requires unspecified property 'b'",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "an empty type",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Look."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							}
+						},
+						"store": false,
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "look",
+										"parametersJsonSchema": {
+											"type": "",
+											"properties": {
+												"a": {
+													"type": "string"
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "unrecognized type '' at top-level",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		}
+	]
+}

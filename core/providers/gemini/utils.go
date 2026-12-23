@@ -1132,7 +1132,8 @@ func ConvertGeminiFinishReasonToBifrost(providerReason FinishReason) string {
 }
 
 // MalformedOutputError returns a retryable error when the first candidate ended with
-// MALFORMED_FUNCTION_CALL or MALFORMED_RESPONSE, and nil otherwise. Gemini uses these
+// MALFORMED_FUNCTION_CALL or MALFORMED_RESPONSE, or another reason for which Gemini gives
+// no reply that a caller could use, and nil otherwise. Gemini uses these
 // when the model produced output it could not encode, typically a broken tool call,
 // so the candidate carries nothing usable. The finish reason map above renders them
 // as "stop", which a caller sees as a successful, empty turn: an agent client then
@@ -1143,14 +1144,17 @@ func (response *GenerateContentResponse) MalformedOutputError() *schemas.Bifrost
 		return nil
 	}
 	reason := response.Candidates[0].FinishReason
-	if reason != FinishReasonMalformedFunctionCall && reason != FinishReasonMalformedResponse {
+	if reason != FinishReasonMalformedFunctionCall && reason != FinishReasonMalformedResponse &&
+		reason != FinishReasonUnexpectedToolCall && reason != FinishReasonTooManyToolCalls && reason != FinishReasonMissingThoughtSignature {
 		return nil
 	}
 	message := "gemini returned " + string(reason) + " with no usable output"
 	if finishMessage := response.Candidates[0].FinishMessage; finishMessage != "" {
 		message += ": " + finishMessage
 	}
-	return providerUtils.NewProviderAPIError(message, nil, fasthttp.StatusBadGateway, schemas.Ptr(strings.ToLower(string(reason))), nil)
+	failure := providerUtils.NewProviderAPIError(message, nil, fasthttp.StatusBadGateway, schemas.Ptr(strings.ToLower(string(reason))), nil)
+	failure.ExtraFields.BilledUsage = ConvertGeminiUsageMetadataToChatUsage(response.UsageMetadata)
+	return failure
 }
 
 // geminiResponsesStatus derives the Responses status and incomplete_details from a

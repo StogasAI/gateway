@@ -1,0 +1,164 @@
+{
+	"shows": "A project whose prepayment credits are used up gets 402 RESOURCE_EXHAUSTED for every generateContent request, whole and streamed, whatever model it names, while Google still refuses an invalid field with 400 and counts tokens.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "a reply",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 402,
+				"body": {
+					"error": {
+						"code": 402,
+						"message": "Your prepayment credits are depleted. Please go to AI Studio at https://aistudio.google.com/projects to manage your project and billing. Adding funds can also move you to a higher tier with higher rate limits. See your progress at https://aistudio.google.com/billing. For billing questions, contact Cloud Billing support. Learn more at https://aistudio.google.com/docs/billing#prepay. ",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "a stream",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 402,
+				"body": {
+					"error": {
+						"code": 402,
+						"message": "Your prepayment credits are depleted. Please go to AI Studio at https://aistudio.google.com/projects to manage your project and billing. Adding funds can also move you to a higher tier with higher rate limits. See your progress at https://aistudio.google.com/billing. For billing questions, contact Cloud Billing support. Learn more at https://aistudio.google.com/docs/billing#prepay. ",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "a model that does not exist",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-none:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 402,
+				"body": {
+					"error": {
+						"code": 402,
+						"message": "Your prepayment credits are depleted. Please go to AI Studio at https://aistudio.google.com/projects to manage your project and billing. Adding funds can also move you to a higher tier with higher rate limits. See your progress at https://aistudio.google.com/billing. For billing questions, contact Cloud Billing support. Learn more at https://aistudio.google.com/docs/billing#prepay. ",
+						"status": "RESOURCE_EXHAUSTED"
+					}
+				}
+			}
+		},
+		{
+			"name": "a field that Google does not know",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"unknownField": true
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid JSON payload received. Unknown name \"unknownField\": Cannot find field.",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"description": "Invalid JSON payload received. Unknown name \"unknownField\": Cannot find field."
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"name": "a token count",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:countTokens",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 5,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 5
+						}
+					]
+				}
+			}
+		}
+	]
+}

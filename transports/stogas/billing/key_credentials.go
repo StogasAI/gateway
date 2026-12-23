@@ -498,7 +498,7 @@ func (s *KeyConfigSnapshot) credentialSelection(provider string, index int, keys
 // credentialProviders names each provider a key may hold credentials for, and whether its
 // credentials carry a cloud target.
 var credentialProviders = map[string]bool{
-	"anthropic": false, "aws": true, "azure": false, "chutes": false, "google-cloud": true, "openai": false,
+	"anthropic": false, "aws": true, "azure": false, "chutes": false, "google-ai-studio": false, "google-cloud": true, "openai": false,
 }
 
 // knownCredentials leaves out the providers and modes that this release does

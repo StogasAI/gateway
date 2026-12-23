@@ -73,6 +73,18 @@ func TestResponsesSchemasKeepEveryKeyword(t *testing.T) {
 	}
 }
 
+// A schema without a root type stays without one: Gemini takes such a schema and refuses an empty type.
+func TestToolParametersWithoutATypeStateNone(t *testing.T) {
+	const untyped = `{"properties":{"a":{"type":"string"}},"required":["a"]}`
+	var tool ChatTool
+	if err := Unmarshal([]byte(`{"type":"function","function":{"name":"f","parameters":`+untyped+`}}`), &tool); err != nil {
+		t.Fatal(err)
+	}
+	if encoded, err := MarshalSorted(tool.Function.Parameters); err != nil || string(encoded) != untyped {
+		t.Fatalf("parameters = %s, %v", encoded, err)
+	}
+}
+
 // A schema that is no object has no keywords, and of members with the same name the last counts,
 // as the decoder keeps it.
 func TestSchemaKeywordsOfOddSchemas(t *testing.T) {

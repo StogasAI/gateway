@@ -301,14 +301,15 @@ func validateProviderChatAnnotations(state *State, annotations []schemas.ChatAss
 	if len(annotations) == 0 {
 		return nil
 	}
-	if len(annotations) > maxProviderResponseItems || state == nil || state.Resolution == nil ||
-		!state.Resolution.WireView().HasWebSearchOptions() {
+	if len(annotations) > maxProviderResponseItems || state == nil || state.Resolution == nil {
 		return ErrProviderResponseMalformed
 	}
+	searches := state.Resolution.WireView().HasWebSearchOptions()
 	for _, annotation := range annotations {
 		citation := annotation.URLCitation
 		if annotation.Type != "url_citation" || citation.StartIndex < 0 || citation.EndIndex < citation.StartIndex ||
-			citation.URL == nil || !validProviderHTTPURL(*citation.URL) || citation.Sources != nil ||
+			citation.URL == nil || !(searches && validProviderHTTPURL(*citation.URL) || geminiMayCite(state, *citation.URL)) ||
+			citation.Sources != nil ||
 			citation.Type != nil && *citation.Type != "url_citation" ||
 			!validProviderText(citation.Title, 64*1024, true) ||
 			!validOptionalProviderText(citation.Text, 1024*1024, true) {
@@ -345,14 +346,15 @@ func validateProviderChatLogProbs(logProbs *schemas.BifrostLogProbs) error {
 
 // validateProviderChatToolCompletion checks the calls of a reply against the reason that ended it.
 // A function call that the provider finished holds a JSON object, and a custom call holds any text.
-// A reply that the provider cut, at the output limit or for its content filter, keeps the call that
-// it was writing with its unfinished arguments, as OpenAI sends it (capture
-// openai/tool-call-cut-at-output-limit), and may hold no call although the request required one.
+// A reply that the provider cut, at the output limit, for its content filter or for a reason that it
+// added later, keeps the call that it was writing with its unfinished arguments, as OpenAI sends it
+// (capture openai/tool-call-cut-at-output-limit), and may hold no call although the request required one.
 func validateProviderChatToolCompletion(state *State, finishReason string) error {
-	if !validProviderFinishReason(finishReason) {
+	// vLLM and SGLang end a request that they dropped with abort.
+	if finishReason == "abort" || !validProviderText(finishReason, 128, false) {
 		return ErrProviderResponseMalformed
 	}
-	cut := finishReason == string(schemas.BifrostFinishReasonLength) || finishReason == "content_filter"
+	cut := finishReason != string(schemas.BifrostFinishReasonStop) && finishReason != string(schemas.BifrostFinishReasonToolCalls)
 	toolCalls := 0
 	if state != nil {
 		toolCalls = len(state.chatToolCalls)
@@ -385,17 +387,6 @@ func providerChatToolCallRequired(state *State) bool {
 	}
 	_, selected := rawObject(choice)
 	return selected
-}
-
-func validProviderFinishReason(value string) bool {
-	switch value {
-	case string(schemas.BifrostFinishReasonStop),
-		string(schemas.BifrostFinishReasonLength),
-		string(schemas.BifrostFinishReasonToolCalls),
-		"content_filter":
-		return true
-	}
-	return false
 }
 
 func providerChatToolNameAllowed(state *State, kind schemas.ResponsesToolType, name string) bool {

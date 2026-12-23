@@ -46,6 +46,21 @@ func validChatProviderChunk(id string, finish bool) *schemas.BifrostChatResponse
 	return response
 }
 
+// TestARequestThatTheServerDroppedHasNoReply refuses the end of vLLM and SGLang for a request that they
+// aborted, whose reply is not the model's, whole and at the end of a stream.
+func TestARequestThatTheServerDroppedHasNoReply(t *testing.T) {
+	reply := validUnaryChatProviderResponse()
+	reply.Choices[0].FinishReason = schemas.Ptr("abort")
+	if err := validateProviderChatResponse(chatResponseValidationState(), reply, false); !errors.Is(err, ErrProviderResponseMalformed) {
+		t.Fatalf("a whole reply: %v", err)
+	}
+	end := validChatProviderChunk("chatcmpl_valid", true)
+	end.Choices[0].FinishReason = schemas.Ptr("abort")
+	if err := validateProviderChatResponse(chatResponseValidationState(), end, true); !errors.Is(err, ErrProviderResponseMalformed) {
+		t.Fatalf("a stream: %v", err)
+	}
+}
+
 func chatResponseValidationState() *State {
 	return &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}}
 }

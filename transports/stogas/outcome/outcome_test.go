@@ -59,6 +59,7 @@ func TestOf(t *testing.T) {
 		"Azure's retiring model":             {400, "ServiceModelDeprecating", "", "", ModelRetired},
 		"Google's allowlist":                 {400, "", "FAILED_PRECONDITION", "", PermissionError},
 		"Google's quota":                     {429, "", "RESOURCE_EXHAUSTED", "", RateLimited},
+		"Google's leaked key":                {403, "", "PERMISSION_DENIED", "Your API key was reported as leaked. Please use another API key.", PermissionError},
 		"Grok's spelling":                    {403, "permission-denied", "", "", PermissionError},
 		"AWS's deleted access key":           {403, "", "UnrecognizedClientException", "", AuthenticationError},
 		"AWS's quota":                        {400, "", "ServiceQuotaExceededException", "", RateLimited},
@@ -70,12 +71,17 @@ func TestOf(t *testing.T) {
 		"a refusal's name under a 404":       {404, "", invalid, "", ModelUnavailable},
 		"a refusal's name under a 500":       {500, "", invalid, "", ProviderError},
 		"a provider's own fault under a 503": {503, "server_error", "server_error", "", ProviderUnavailable},
+		// Only a status that asks for payment says more than the name.
+		"Google's account without credits": {402, "", "RESOURCE_EXHAUSTED", "", OverBudget},
 
 		// Failures that only their message tells apart.
 		"Anthropic's spend limit":                 {400, "", invalid, "You have reached your specified workspace API usage limits. You will regain access on 2026-12-01 at 00:00 UTC.", OverBudget},
 		"Anthropic's credit":                      {400, "", invalid, "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.", OverBudget},
 		"Anthropic's workspace geography":         {400, "", invalid, "inference_geo 'global' is not allowed for this workspace. Allowed values: ['us']", PermissionError},
 		"a wrong geography":                       {400, "", invalid, "inference_geo: Input should be 'global' or 'us'", InvalidRequest},
+		"Google's monthly cap of a project":       {429, "", "RESOURCE_EXHAUSTED", "Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend to manage your project spend cap.", OverBudget},
+		"Google's monthly cap of an account":      {429, "", "RESOURCE_EXHAUSTED", "Your billing account has exceeded its monthly spending cap.", OverBudget},
+		"Google's file of another project":        {403, "", "PERMISSION_DENIED", "You do not have permission to access the File abc-123 or it may not exist.", InvalidRequest},
 		"AWS's blocked account":                   {400, "validation_error", invalid, "Error 002: Access to Bedrock models is not allowed for this account", PermissionError},
 		"OpenAI's restricted key without a code":  {401, "", invalid, "You have insufficient permissions for this operation. Missing scopes: api.responses.write.", PermissionError},
 		"OpenAI's unverified organization":        {400, "", invalid, "Your organization must be verified to generate reasoning summaries. Please go to: https://platform.openai.com/settings/organization/general and click on Verify Organization.", PermissionError},

@@ -167,7 +167,10 @@ func TestEveryRecordedRefusalComesOutOfItsCallWhole(t *testing.T) {
 			"azure":        {schemas.Azure, schemas.Azure},
 			"google-cloud": {catalog.CoreProviderGoogleCloudMetaResponses, schemas.OpenAI},
 		},
-		":generateContent": {"google-cloud": {catalog.CoreProviderGoogleCloudGenerateContent, schemas.Gemini}},
+		":generateContent": {
+			"google-cloud":     {catalog.CoreProviderGoogleCloudGenerateContent, schemas.Gemini},
+			"google-ai-studio": {catalog.ProviderGoogleAIStudio, schemas.Gemini},
+		},
 	}
 	built := map[route]coreProvider{}
 	transport := &providerTransport{newProviderClients(nil, false, true)}

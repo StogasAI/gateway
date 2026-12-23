@@ -575,6 +575,67 @@ func TestStreamTextThenRefusal(t *testing.T) {
 	}
 }
 
+// A citation belongs to the text that the stream has written so far, at its place there, also when it
+// comes with reasoning that ends the message or behind a message that reasoning ended.
+func TestStreamCitesTheTextBefore(t *testing.T) {
+	delta := func(content, reasoning string, citations ...int) *schemas.BifrostChatResponse {
+		delta := &schemas.ChatStreamResponseChoiceDelta{}
+		if content != "" {
+			delta.Content = &content
+		}
+		if reasoning != "" {
+			delta.Reasoning = &reasoning
+		}
+		for index := 0; index < len(citations); index += 2 {
+			delta.Annotations = append(delta.Annotations, schemas.ChatAssistantMessageAnnotation{Type: "url_citation", URLCitation: schemas.ChatAssistantMessageAnnotationCitation{
+				StartIndex: citations[index], EndIndex: citations[index+1], URL: schemas.Ptr("https://example.com"),
+			}})
+		}
+		return &schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: delta}}}}
+	}
+	for name, test := range map[string]struct {
+		chunks []*schemas.BifrostChatResponse
+		want   string
+	}{
+		"with its text":                {[]*schemas.BifrostChatResponse{delta("Zürich", "", 0, 6)}, "Zürich[Zürich]"},
+		"after its text":               {[]*schemas.BifrostChatResponse{delta("Zürich", ""), delta(" is big", ""), delta("", "", 0, 6, 10, 13)}, "Zürich is big[Zürich][big]"},
+		"with the reasoning behind it": {[]*schemas.BifrostChatResponse{delta("Zürich", ""), delta("", "so", 0, 6)}, "Zürich[Zürich] | "},
+		"with text behind reasoning":   {[]*schemas.BifrostChatResponse{delta("", "so"), delta("Zürich", "", 0, 6)}, " | Zürich[Zürich]"},
+		"in a later message": {[]*schemas.BifrostChatResponse{delta("Zürich.", ""), delta("", "so"), delta("Bern.", ""), delta("", "", 7, 11)},
+			"Zürich. |  | Bern.[Bern]"},
+		"of a message that has ended": {[]*schemas.BifrostChatResponse{delta("Zürich.", ""), delta("", "so"), delta("Bern.", ""), delta("", "", 0, 6)},
+			"Zürich. |  | Bern.[]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var state ResponsesStream
+			var events []*schemas.BifrostResponsesStreamResponse
+			for _, chunk := range append(test.chunks, &schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{
+				FinishReason: schemas.Ptr("stop"), ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{}},
+			}}}) {
+				events = append(events, state.Events(chunk)...)
+			}
+			contiguous(t, events)
+			var items []string
+			for _, item := range events[len(events)-1].Response.Output {
+				shown := ""
+				for _, block := range item.Content.ContentBlocks {
+					if block.Type != schemas.ResponsesOutputMessageContentTypeText {
+						continue
+					}
+					shown += *block.Text
+					for _, citation := range block.ResponsesOutputMessageContentText.Annotations {
+						shown += "[" + string([]rune(*block.Text)[*citation.StartIndex:*citation.EndIndex]) + "]"
+					}
+				}
+				items = append(items, shown)
+			}
+			if got := strings.Join(items, " | "); got != test.want {
+				t.Fatalf("the reply cites %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestStreamToolCallQuirks(t *testing.T) {
 	chunk := func(delta schemas.ChatStreamResponseChoiceDelta, finish *string) *schemas.BifrostChatResponse {
 		return &schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{FinishReason: finish, ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &delta}}}}
@@ -611,8 +672,6 @@ func TestStreamToolCallQuirks(t *testing.T) {
 		"call without a name": {chunk(call(schemas.Ptr("a"), nil, "{}"), nil), chunk(schemas.ChatStreamResponseChoiceDelta{}, schemas.Ptr("tool_calls"))},
 		"second choice":       {{ID: "c", Choices: []schemas.BifrostResponseChoice{{Index: 1, ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("x")}}}}}},
 		"text after finish":   {chunk(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("x")}, schemas.Ptr("stop")), chunk(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("y")}, nil)},
-		// vLLM ends an aborted request with abort, which a reply leaves without a status.
-		"unknown finish reason": {chunk(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("x")}, schemas.Ptr("abort"))},
 	} {
 		events := run(chunks...)
 		if last := events[len(events)-1]; last.Type != schemas.ResponsesStreamResponseTypeError || last.Message == nil {
@@ -622,8 +681,8 @@ func TestStreamToolCallQuirks(t *testing.T) {
 }
 
 // A reply and its stream give each reasoning ID its own item, as OpenAI pairs encrypted reasoning
-// with the ID of its item, and leave a finish reason that Responses has no status for to the
-// caller.
+// with the ID of its item, and leave a reply incomplete that ended for a reason that Responses has no
+// word for.
 func TestReplyAndStreamAgree(t *testing.T) {
 	details := []schemas.ChatReasoningDetails{
 		{ID: schemas.Ptr("rs_a"), Type: schemas.BifrostReasoningDetailsTypeText, Text: schemas.Ptr("one")},
@@ -669,9 +728,18 @@ func TestReplyAndStreamAgree(t *testing.T) {
 		}
 	}
 
-	reply.Choices[0].FinishReason = schemas.Ptr("abort")
+	reply.Choices[0].FinishReason = schemas.Ptr("another_limit")
+	var state ResponsesStream
+	events := state.Events(&schemas.BifrostChatResponse{ID: "c", Choices: []schemas.BifrostResponseChoice{{FinishReason: reply.Choices[0].FinishReason,
+		ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("x")}}}}})
+	for _, ended := range []*schemas.BifrostResponsesResponse{ResponsesReply(reply), events[len(events)-1].Response} {
+		if ended.Status == nil || *ended.Status != schemas.ResponsesResponseStatusIncomplete || ended.IncompleteDetails == nil || ended.IncompleteDetails.Reason != "another_limit" {
+			t.Fatalf("a reply that ended for another reason = %+v", ended)
+		}
+	}
+	reply.Choices[0].FinishReason = nil
 	if status := ResponsesReply(reply).Status; status != nil {
-		t.Fatalf("reply with an unknown finish reason has status %s", *status)
+		t.Fatalf("a reply without a finish reason has the status %s", *status)
 	}
 }
 

@@ -1,0 +1,966 @@
+{
+	"shows": "On Agent Platform's generateContent, a reply of Gemini 3.1 Flash-Lite and 3.8 Flash that repeats a known text names its sources in citationMetadata.citations: the place of each passage, and an address where Google has one. A stream names a passage again in each event that lengthens it. The places count UTF-16 code units of the answer, where groundingMetadata counts bytes. A reply that ends with RECITATION names them without its text.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "quoted code",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Write out the fast inverse square root function of Quake III Arena exactly as in its original source file, comments included. Only the code."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1500,
+						"thinkingConfig": {
+							"includeThoughts": false,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "float Q_rsqrt( float number )\n{\n\tlong i;\n\tfloat x2, y;\n\tconst float threehalfs = 1.5F;\n\n\tx2 = number * 0.5F;\n\ty  = number;\n\ti  = * ( long * ) &y;                       // evil floating point bit level hacking\n\ti  = 0x5f3759df - ( i >> 1 );               // what the f***? \n\ty  = * ( float * ) &i;\n\ty  = y * ( threehalfs - ( x2 * y * y ) );   // 1st iteration\n//\ty  = y * ( threehalfs - ( x2 * y * y ) );   // 2nd iteration, this can be removed\n\n\treturn y;\n}",
+										"thoughtSignature": "AY89a1+W3P1rYM2gKsEpMirZgCafttKAGGe/1cY0SJwSKRuZcsmcfFQ137jSIWaaNPttyj4etquaYLLE7sxomS9bCDZxV8EkuQTEZGKLlYrajgutanrcgmxiwZ0xzLovT31Fjs9+2+4LT1GN7wEEHQkLkkcyZa46FxF+nsNwWy9beVn8B+EcKVLchsWB+e6V3xyDkd+nw9HZGKvW6qj11FnMLfPpIYMX+hhskMYWQTLYf1ZlqOdHw88lRSWsbJx3w6IZULZEza8Q/Re36a4iw9tZP5HwyHBxDd7/ZjZFW34IwG710A237xT7pmsLZ+wfU//slXxvRNbTILOam0HTJJvE5tCceeZR5RKj935/Kc+DQYqbXI8xR/tI8yEBHYwrTC2fHT6IVvhMAHiYUtSkMF5bmwNp3XYu3yMyKMUjtVJw2fA4Ls1xkiotiiQqHpVtDXGTDRyzWORtWX+W9VCcsbns/I+4O+mDrHW0fGB4gQm7cJCL7HIPpWn3GEvu1NCAUrCY2WTyJ2uZE40h8s5fQ80gSsno2A7hMVonosQCYHjVnSAikwzEqjwNkb7iYGbe7aqeHRfiWrYkhYgVdsYmB4wFcsG+lYu+Yqy8sd+xxhFZL9mk5p9RAZUe3dcafXRZynaNdt0aLP8NXXROGXVgOoUKlrN/kwxOWOdr1SeYD9z7Wv9Ww60cBChuFjwALU1p1/SRkSV+cFZ4y/0vgedLbZ6CqWiPPwIir8kp2n0NiXUJl80ZZZG0du47o5F6NffY/pcxXpjvDgFEY1fKtuAGiPI99030Xv4XWRMLrzkppdHMQ/mJ5dJgM7Li2WBNig7E3Zs6AoUebBtqIffIaDXm/3kF9/wp937vUVlCMwGHi6UAbfheJLLNfi4p/7Vkt99Y4+89FdlixFFfdvIE1cjUbxmifPh4Fh9OH4nm4HJDoH45Ho2MXCODeq6TU7AeV7le7/SzVA=="
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"citationMetadata": {
+								"citations": [
+									{
+										"startIndex": 68,
+										"endIndex": 453,
+										"uri": "https://github.com/lucas0/lucas0.github.io",
+										"license": "MIT"
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 28,
+						"candidatesTokenCount": 188,
+						"totalTokenCount": 374,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 28
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 188
+							}
+						],
+						"thoughtsTokenCount": 158
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T06:49:38.867937Z",
+					"responseId": "Am8ra-H8NI7AsbwP87mcoA8"
+				}
+			}
+		},
+		{
+			"name": "a withheld quote",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Write out the first four paragraphs of Moby Dick word for word."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1500,
+						"thinkingConfig": {
+							"includeThoughts": false,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model"
+							},
+							"finishReason": "RECITATION",
+							"citationMetadata": {
+								"citations": [
+									{
+										"startIndex": 860,
+										"endIndex": 1085
+									},
+									{
+										"startIndex": 1089,
+										"endIndex": 1309,
+										"uri": "https://www.laphamsquarterly.org/travel/mast"
+									},
+									{
+										"startIndex": 1193,
+										"endIndex": 1434
+									},
+									{
+										"startIndex": 1336,
+										"endIndex": 1615,
+										"uri": "https://www.laphamsquarterly.org/travel/mast"
+									},
+									{
+										"startIndex": 2281,
+										"endIndex": 2514,
+										"uri": "https://tugster.wordpress.com/category/vessel-info/page/20/"
+									},
+									{
+										"startIndex": 2414,
+										"endIndex": 2708,
+										"uri": "https://tugster.wordpress.com/category/vessel-info/page/20/"
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 14,
+						"candidatesTokenCount": 612,
+						"totalTokenCount": 753,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 14
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 612
+							}
+						],
+						"thoughtsTokenCount": 127
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T06:49:40.457486Z",
+					"responseId": "BG8ra472G6SZotQP96SN-Ac"
+				}
+			}
+		},
+		{
+			"name": "a quoted poem in a stream",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Приведи дословно первые три строфы «Евгения Онегина» Пушкина. Только текст."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1500,
+						"thinkingConfig": {
+							"includeThoughts": false,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "I\n\n"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "«Мой дядя самых честных правил,\nКогда не в шутку за"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "немог,\nОн уважать себя заставил\nИ лучше выдумать не мог.\nЕго пример"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " другим наука;\nНо, боже мой, какая скука\nС больным сидеть и день и ночь,\nНе от"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "ходя ни шагу прочь!\nКакое низкое коварство\nПолуживого забавлять,\nПеча"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 3,
+											"endIndex": 264,
+											"uri": "https://hy.wikipedia.org/wiki/%D5%95%D5%B6%D5%A5%D5%A3%D5%AB%D5%B6%D5%B5%D5%A1%D5%B6_%D5%BF%D5%B8%D6%82%D5%B6"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "льно подносить лекарство,\nВздыхать и думать про себя:\nКогда же черт возьмет тебя!»"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "\n\nII\n\nТак думал молодой повеса,\nЛетя в пыли на почтовых,\nВсевы"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "шней волею Зевеса\nНаследник всех своих родных.\nДрузья Людмилы и Ру"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "слана!\nС героем моего романа\nБез предисловий, сей же час\nПозвольте познакоми"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "ть вас:\nОнегин, добрый мой приятель,\nРодился на брегах Невы,\nГде,"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 356,
+											"endIndex": 597,
+											"uri": "https://mybook.ru/author/aleksandr-sergeevich-pushkin/evgenij-onegin/citations/52351/"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " может быть, родились вы\nИли блистали, мой читатель;\nТам некогда гулял и я:"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "\nНо вреден север для меня.\n\nIII\n\nСлужив отлично благородно,\nДолгами жил"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " его отец,\nДавал три бала ежегодно\nИ промотался наконец.\nСудьба Евгения хра"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 578,
+											"endIndex": 840,
+											"uri": "https://infourok.ru/prezentaciya-po-literature-evgeniy-onegin-glava-2817511.html"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "нила:\nСперва Madame за ним ходила,\nПотом Monsieur ее сменил.\nРебенок был"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 578,
+											"endIndex": 858,
+											"uri": "https://infourok.ru/prezentaciya-po-literature-evgeniy-onegin-glava-2817511.html"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " резов, но мил.\nMonsieur l’Abbé, француз убогой,\nЧтоб не из"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 742,
+											"endIndex": 971,
+											"uri": "https://limtravel.ru/corporate/osnovnye-poeticheskie-zhanry-i-formy-kak-opredelit-zhanr-stihotvoreniya-osnovnye.html"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "мучилось дитя,\nУчил его всему шутя,\nНе докучал моралью строгой,\nС"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 742,
+											"endIndex": 1036,
+											"uri": "https://limtravel.ru/corporate/osnovnye-poeticheskie-zhanry-i-formy-kak-opredelit-zhanr-stihotvoreniya-osnovnye.html"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "легка за шалости бранил\nИ в Летний сад гулять водил."
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 742,
+											"endIndex": 1086,
+											"uri": "https://limtravel.ru/corporate/osnovnye-poeticheskie-zhanry-i-formy-kak-opredelit-zhanr-stihotvoreniya-osnovnye.html"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "AY89a182uHEhGYVnDlSz1qwO7nU+n3vd97gYsRbCRnl4LDUquqqU2eYnRVErXKvlzTMEbIS16KyEILp1aBG5Gigc1VR7uVTasOVJe8EIxZspjfTaeylnSzANiqmzpHwSVKvwZ8WWqMdfdxAEbBJwFBdsE1cFlYaPJmRhht8cFKKcX93x3ZBQg32hD/Xt4iMJR8h/9EsS23UxPQ=="
+										}
+									]
+								},
+								"finishReason": "STOP"
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 24,
+							"candidatesTokenCount": 394,
+							"totalTokenCount": 418,
+							"trafficType": "ON_DEMAND",
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 24
+								}
+							],
+							"candidatesTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 394
+								}
+							]
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:46.360760Z",
+						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+					}
+				]
+			}
+		},
+		{
+			"name": "quoted code after wide characters in a stream",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Write 𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄 three times, then write out the fast inverse square root function of Quake III Arena exactly as in its original source file, comments included. Only the code."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1500,
+						"thinkingConfig": {
+							"includeThoughts": false,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "𝔸𝔹"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "\n𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄\n𝔸𝔹ℂ𝔻𝔼"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄\n\nfloat Q_rsqrt( float number )"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "\n{\n\tlong i;\n\tfloat x2, y;\n\tconst float threehalfs = 1"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": ".5F;\n\n\tx2 = number * 0.5F;\n\ty  = number;\n"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "\ti  = * ( long * ) &y;\t\t\t\t\t\t// evil floating point bit level hacking\n\ti  = "
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "0x5f3759df - ( i >> 1 );               // what the fuck? \n\ty"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "  = * ( float * ) &i;\n\ty  = y * ( threehalfs - ( x2 * y"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 76,
+											"endIndex": 388,
+											"uri": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B5%D1%83%D1%82%D0%BE%D1%87%D0%BD%D1%91%D0%BD%D0%BD%D0%BE%D0%B5_%D0%BF%D0%BE%D0%B2%D0%B5%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " * y ) );   // 1st iteration\n//\ty  = y * ( threehalfs - ( x2 *"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 76,
+											"endIndex": 438,
+											"uri": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B5%D1%83%D1%82%D0%BE%D1%87%D0%BD%D1%91%D0%BD%D0%BD%D0%BE%D0%B5_%D0%BF%D0%BE%D0%B2%D0%B5%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " y * y ) );   // 2nd iteration, this can be removed\n\n\treturn y;\n}"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 76,
+											"endIndex": 509,
+											"uri": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B5%D1%83%D1%82%D0%BE%D1%87%D0%BD%D1%91%D0%BD%D0%BD%D0%BE%D0%B5_%D0%BF%D0%BE%D0%B2%D0%B5%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "AY89a1//PE5/5CVRdvn6SypBz5z0ElOZpXKPap46w8/54OgDZvq8kmz9OXJK/XjWBjuBpgd5H2YDDqRE8EgzdGMK02DE8qj9MMMRjLcWLF6s7SdIaLO29nZEglI4uSRqmQCeE4FwZZktUdsn6G6sznvwVxzIiuXA4cZ7Cl/wRPIwBueeMUi+b0ojvd/oGa4amJtZffWgGLPO"
+										}
+									]
+								},
+								"finishReason": "STOP"
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 56,
+							"candidatesTokenCount": 257,
+							"totalTokenCount": 313,
+							"trafficType": "ON_DEMAND",
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 56
+								}
+							],
+							"candidatesTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 257
+								}
+							]
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-23T06:49:50.973848Z",
+						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+					}
+				]
+			}
+		}
+	]
+}

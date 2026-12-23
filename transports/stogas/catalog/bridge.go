@@ -143,8 +143,14 @@ func (r *ResolvedRequest) wireView() *ResolvedRequest {
 	view := *r
 	view.Route, view.RequestType = r.WireRoute(), r.WireRequestType()
 	view.pricing = requestPricingContextForRaw(view.Route, r.wireBody)
-	view.wireBody, view.wire = nil, nil
+	view.wireBody, view.wire, view.translated = nil, nil, true
 	return &view
+}
+
+// Translated reports whether this is the wire view of a bridged request, whose body the gateway
+// wrote.
+func (r *ResolvedRequest) Translated() bool {
+	return r != nil && r.translated
 }
 
 // Translate gives a bridged request the body of the interface that its provider takes, converted

@@ -826,7 +826,6 @@ func convertGroundingMetadataToChatAnnotations(metadata *GroundingMetadata) []sc
 				continue
 			}
 			chunk := metadata.GroundingChunks[chunkIdx]
-			chunk = citedAsWebPage(chunk)
 			if chunk.Web == nil || chunk.Web.URI == "" {
 				continue
 			}

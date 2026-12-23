@@ -123,6 +123,12 @@ var compiledRouteContracts = map[string]struct {
 		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"responses"},
 	},
+	routeGoogleAIStudioGenerateContent: {
+		providerID: "google-ai-studio",
+		api:        "generate_content",
+		accepted:   []string{"chat_completions", "responses"},
+		translated: []string{"responses"},
+	},
 	"google-cloud-agent-platform-chat-completions": {
 		providerID: "google-cloud",
 		api:        "chat_completions",
@@ -179,6 +185,9 @@ const (
 	// MeterGoogleEnterpriseWebSearchCalls counts the searches that Web Grounding for Enterprise
 	// runs for a request, which Google bills each.
 	MeterGoogleEnterpriseWebSearchCalls = "google_enterprise_web_search_calls"
+	// MeterGoogleMapsCalls counts the queries that Grounding with Google Maps runs for a request, which
+	// Google bills each.
+	MeterGoogleMapsCalls = "google_maps_calls"
 	// MeterGoogleVertexAISearchCalls counts the requests that Gemini grounds with a data store of
 	// Agent Search, which Google bills each.
 	MeterGoogleVertexAISearchCalls                        = "google_vertex_ai_search_calls"
@@ -208,6 +217,7 @@ var callPricingMeters = map[string]bool{
 	meterAnthropicWebSearchCalls:                          true,
 	MeterGoogleSearchCalls:                                true,
 	MeterGoogleEnterpriseWebSearchCalls:                   true,
+	MeterGoogleMapsCalls:                                  true,
 	MeterGoogleVertexAISearchCalls:                        true,
 	meterOpenAIChatCompletionSearchModelCalls:             true,
 	meterOpenAIResponsesWebSearchCalls:                    true,
@@ -1410,6 +1420,11 @@ func validateDeploymentUpstreamSelector(deploymentID, providerID, company string
 		if selector.ChuteID != "" || selector.GPUCount != nil || selector.ReasoningMode != "" || selector.Regions != nil ||
 			hosting != company || selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersion != "" {
 			return fmt.Errorf("deployment %s has an invalid Anthropic upstream selector", deploymentID)
+		}
+	case "google-ai-studio":
+		if selector.ChuteID != "" || selector.GPUCount != nil || selector.InferenceGeo != "" || selector.ReasoningMode != "" || selector.Regions != nil ||
+			hosting != company || selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersion != "" {
+			return fmt.Errorf("deployment %s has an invalid Google AI Studio upstream selector", deploymentID)
 		}
 	case "chutes":
 		return validateChutesUpstreamSelector(deploymentID, company, deployment)

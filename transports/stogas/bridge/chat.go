@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -720,13 +721,18 @@ func (ids chatReplyIDs) item(kind schemas.ResponsesMessageType, index int) strin
 	return prefix + ids.base + "_" + strconv.Itoa(index)
 }
 
-// chatReplyStatus is the status of a reply that ended for reason, and why it is incomplete.
-// mapped is false for a missing reason, or one that Responses has no status for.
-func chatReplyStatus(reason *string) (status string, incomplete *schemas.ResponsesResponseIncompleteDetails, mapped bool) {
-	if reason == nil {
+// chatReplyStatus is the status of a reply that ended for reason, and why it is incomplete. A reason
+// that Responses has no word for leaves the reply incomplete under its own name, so that no client takes
+// it for a normal end. ended is false without a reason.
+func chatReplyStatus(reason *string) (status string, incomplete *schemas.ResponsesResponseIncompleteDetails, ended bool) {
+	if reason == nil || *reason == "" {
 		return "", nil, false
 	}
-	return schemas.ResponsesStatusFromFinishReason(*reason)
+	status, incomplete, mapped := schemas.ResponsesStatusFromFinishReason(*reason)
+	if !mapped {
+		status, incomplete = schemas.ResponsesResponseStatusIncomplete, &schemas.ResponsesResponseIncompleteDetails{Reason: *reason}
+	}
+	return status, incomplete, true
 }
 
 // completedAt is when a reply that its provider created at created completed: now, unless the
@@ -735,9 +741,11 @@ func completedAt(created int) *int {
 	return schemas.Ptr(max(int(time.Now().Unix()), created))
 }
 
-// replyText is a text or a refusal part of a converted message, with what describes it.
+// replyText is a text or a refusal part of a converted message, with what describes it. from is the
+// number of characters that a stream wrote before it.
 type replyText struct {
 	refusal     bool
+	from        int
 	text        string
 	annotations []schemas.ResponsesOutputMessageContentTextAnnotation
 	logProbs    []schemas.ResponsesOutputMessageContentTextLogProb
@@ -943,10 +951,10 @@ func ResponsesReply(chat *schemas.BifrostChatResponse) *schemas.BifrostResponses
 	if len(chat.Choices) == 0 {
 		return response
 	}
-	// A reason that Responses has no status for leaves the status unset, for the caller to judge.
+	// A reply without a reason has no status, for the caller to judge.
 	choice := chat.Choices[0]
-	status, incomplete, mapped := chatReplyStatus(choice.FinishReason)
-	if mapped {
+	status, incomplete, ended := chatReplyStatus(choice.FinishReason)
+	if ended {
 		response.Status, response.IncompleteDetails = schemas.Ptr(status), incomplete
 	}
 	if status == schemas.ResponsesResponseStatusCompleted {
@@ -1120,6 +1128,8 @@ type ResponsesStream struct {
 	// call at each index.
 	calls  []*streamItem
 	callAt map[uint16]*streamItem
+	// written is the number of characters of all text so far.
+	written int
 }
 
 // streamItem is an output item of a stream.
@@ -1202,25 +1212,30 @@ func (s *ResponsesStream) Events(chunk *schemas.BifrostChatResponse) []*schemas.
 			if s.finished && streamDeltaWrites(delta) {
 				return fail("the stream continues after its finish reason")
 			}
+			// Citations that come without text belong to the message so far, which the delta's reasoning ends.
+			writes := delta.Content != nil && *delta.Content != ""
+			if len(delta.Annotations) > 0 && !writes {
+				s.writeAnnotations(responsesAnnotations(delta.Annotations), emit)
+			}
 			if (delta.Reasoning != nil && *delta.Reasoning != "") || len(delta.ReasoningDetails) > 0 {
 				s.writeReasoning(delta.Reasoning, delta.ReasoningDetails, emit)
 			}
-			if delta.Content != nil && *delta.Content != "" {
+			if writes {
 				logProbs := textLogProbs(responsesLogProbs(choice.LogProbs), *delta.Content, delta.Reasoning, delta.ReasoningDetails, len(delta.ToolCalls) > 0)
 				s.writeText(false, *delta.Content, logProbs, emit)
+				if len(delta.Annotations) > 0 {
+					s.writeAnnotations(responsesAnnotations(delta.Annotations), emit)
+				}
 			}
 			if delta.Refusal != nil && *delta.Refusal != "" {
 				s.writeText(true, *delta.Refusal, nil, emit)
-			}
-			if len(delta.Annotations) > 0 {
-				s.writeAnnotations(responsesAnnotations(delta.Annotations), emit)
 			}
 			for _, call := range delta.ToolCalls {
 				s.addCall(call)
 			}
 		}
 		if choice.FinishReason != nil && *choice.FinishReason != "" && !s.finished {
-			if message := s.finish(choice.FinishReason, chunk.Usage, emit); message != "" {
+			if message := s.finish(*choice.FinishReason, chunk.Usage, emit); message != "" {
 				return fail(message)
 			}
 		}
@@ -1352,7 +1367,7 @@ func (s *ResponsesStream) textPart(refusal bool, emit func(*schemas.BifrostRespo
 	if last >= 0 {
 		s.closePart(item, last, emit)
 	}
-	item.texts = append(item.texts, replyText{refusal: refusal})
+	item.texts = append(item.texts, replyText{refusal: refusal, from: s.written})
 	event := item.event(schemas.ResponsesStreamResponseTypeContentPartAdded)
 	event.ContentIndex, event.Part = schemas.Ptr(last+1), schemas.Ptr(replyText{refusal: refusal}.block())
 	emit(event)
@@ -1368,6 +1383,7 @@ func (s *ResponsesStream) writeText(refusal bool, text string, logProbs []schema
 	if refusal {
 		event.Type = schemas.ResponsesStreamResponseTypeRefusalDelta
 	} else {
+		s.written += utf8.RuneCountInString(text)
 		item.texts[index].logProbs = append(item.texts[index].logProbs, logProbs...)
 		event.LogProbs = logProbs
 		if event.LogProbs == nil {
@@ -1377,10 +1393,14 @@ func (s *ResponsesStream) writeText(refusal bool, text string, logProbs []schema
 	emit(event)
 }
 
-// writeAnnotations adds citations to the message's text.
+// writeAnnotations adds citations to the message's text. Chat Completions places them in the text of the
+// whole reply, and Responses in the message's own. One of an earlier message, which has ended, stands at
+// the start of this one, so that the client still learns the source.
 func (s *ResponsesStream) writeAnnotations(annotations []schemas.ResponsesOutputMessageContentTextAnnotation, emit func(*schemas.BifrostResponsesStreamResponse)) {
 	item, index := s.textPart(false, emit)
 	for i := range annotations {
+		start, end := annotations[i].StartIndex, annotations[i].EndIndex
+		*start, *end = max(*start-item.texts[index].from, 0), max(*end-item.texts[index].from, 0)
 		item.texts[index].annotations = append(item.texts[index].annotations, annotations[i])
 		event := item.event(schemas.ResponsesStreamResponseTypeOutputTextAnnotationAdded)
 		event.ContentIndex, event.AnnotationIndex = schemas.Ptr(index), schemas.Ptr(len(item.texts[index].annotations)-1)
@@ -1483,18 +1503,14 @@ func (s *ResponsesStream) final(item *streamItem) schemas.ResponsesMessage {
 // finish completes the reply when the provider gives the reason why it ended: the open item,
 // then the tool calls, then the response. A reply cut short leaves its last item incomplete. It
 // returns why the calls are malformed, if they are.
-func (s *ResponsesStream) finish(reason *string, usage *schemas.BifrostLLMUsage, emit func(*schemas.BifrostResponsesStreamResponse)) string {
+func (s *ResponsesStream) finish(reason string, usage *schemas.BifrostLLMUsage, emit func(*schemas.BifrostResponsesStreamResponse)) string {
 	s.finished = true
 	for _, call := range s.calls {
 		if call.name == "" {
 			return "a tool call has no function name"
 		}
 	}
-	status, incomplete, mapped := chatReplyStatus(reason)
-	if !mapped {
-		// A reply with such a reason has no status either, for the caller to judge.
-		return "the finish reason " + *reason + " has no Responses status"
-	}
+	status, incomplete, _ := chatReplyStatus(&reason)
 	openStatus := status
 	if len(s.calls) > 0 {
 		openStatus = schemas.ResponsesResponseStatusCompleted

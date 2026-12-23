@@ -74,7 +74,8 @@ func (o Outcome) Fault() bool {
 //
 // The provider's words decide in this order: a refusal that only its message tells apart, the code,
 // the type, and then the HTTP status. A code outranks the status because providers send quota,
-// credential and capacity errors under each other's status.
+// credential and capacity errors under each other's status. Only a rate limit under a 402 is an
+// empty account: Google names both RESOURCE_EXHAUSTED.
 func Of(failure *schemas.BifrostError) Outcome {
 	if failure == nil {
 		return Success
@@ -94,9 +95,14 @@ func Of(failure *schemas.BifrostError) Outcome {
 		return outcome
 	}
 	for _, name := range [...]string{code, kind} {
-		if outcome, ok := names[fold(name)]; ok {
-			return outcome
+		outcome, ok := names[fold(name)]
+		if !ok {
+			continue
 		}
+		if outcome == RateLimited && failure.StatusCode != nil && *failure.StatusCode == http.StatusPaymentRequired {
+			return OverBudget
+		}
+		return outcome
 	}
 	if failure.StatusCode != nil {
 		return ofStatus(*failure.StatusCode, param)
@@ -285,6 +291,10 @@ var sayings = []struct {
 	// account's owner: https://platform.claude.com/docs/en/api/rate-limits#setting-your-own-spend-limit
 	{"you have reached your ", "api usage limits", OverBudget},
 	{"your credit balance is too low", "", OverBudget},
+	// Google AI Studio, as the 429 of a rate limit, for the cap that a project or its billing account
+	// has for a month: https://aistudio.google.com/docs/billing#spend-caps
+	{"your project has exceeded its monthly spending cap", "", OverBudget},
+	{"your billing account has exceeded its monthly spending cap", "", OverBudget},
 	{"inference_geo ", " is not allowed for this workspace", PermissionError},
 	// Bedrock, as a 400, for an account that AWS blocked from every model.
 	{"error 002: access to bedrock models is not allowed for this account", "", PermissionError},
@@ -314,12 +324,16 @@ var sayings = []struct {
 	{"invalid prompt: ", "usage polic", ContentFilter},
 	{"invalid prompt: ", "safety reasons", ContentFilter},
 
-	// The request names something that the account does not hold, or a page that Google cannot fetch.
-	// Their 404 would read as a model that the provider does not serve.
+	// The request names something that the account does not hold, a page that Google cannot fetch or an
+	// object that Cloud Storage lacks. Their 404 would read as a model that the provider does not serve,
+	// and the 403 for a file of the Gemini Developer API as an account that may not use the model.
 	{"container with id ", " not found", InvalidRequest},
 	{"vector store with id ", " not found", InvalidRequest},
 	{"datastore ", " not found", InvalidRequest},
 	{"cannot fetch content from the provided url", "", InvalidRequest},
+	{"no such object: ", "", InvalidRequest},
+	{"failed to read input file: bucket ", " not found", InvalidRequest},
+	{"you do not have permission to access the file ", "", InvalidRequest},
 
 	// The provider lacks capacity, under the 429 of an account's own limit:
 	// https://learn.microsoft.com/azure/foundry/openai/how-to/quota

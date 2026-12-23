@@ -102,7 +102,10 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 		}
 	}
 	claude := UsesClaudeWire(provider, deployment.ModelID)
-	gemini := deployment.RouteID == string(CoreProviderGoogleCloudGenerateContent)
+	gemini := deployment.runsGemini()
+	// Google reads a file that it holds itself, whatever is in it, as it reads one at a URL. The
+	// translation to Chat Completions carries such an image or file, and no such audio.
+	inGoogle := gemini && attachment.Kind != "input_audio" && geminiFile(provider, attachment.ID) && cloudFetchesURLs(deployment)
 	// Chat Completions, which a bridged deployment gets, has no image file IDs, and core carries a
 	// file URL there only to Claude and Gemini.
 	bridged := attachment.Responses && deployment.bridges(RouteResponses)
@@ -110,7 +113,7 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 	switch attachment.Kind {
 	case "image_url", "input_image", "computer_screenshot":
 		modality = "image"
-		if attachment.Kind != "image_url" && attachment.ID != "" && (claude || bridged) {
+		if attachment.Kind != "image_url" && attachment.ID != "" && !inGoogle && (claude || bridged) {
 			return attachmentRefusal(attachment.Path, " image file IDs are not supported by "+subject)
 		}
 	case "input_audio":
@@ -128,15 +131,16 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 	}
 	// A Claude file ID names a file in the Files API of Anthropic's own platform, which Claude that
 	// a cloud hosts, on Azure too, lacks. Agent Platform and Bedrock have no Files API for their other
-	// models either: core leaves a file ID out of a Gemini body, Google refuses one for Meta's Muse
-	// models (capture google-cloud/responses-files), and Bedrock takes only the S3 URL of a file in its
-	// place (capture aws/chat-completions-files).
+	// models either: Google refuses a file ID for Meta's Muse models (capture
+	// google-cloud/responses-files), and takes the URI of an object in Cloud Storage for Gemini (capture
+	// google-cloud/generate-content-storage-files), as Bedrock takes the S3 URL of a file (capture
+	// aws/chat-completions-files).
 	bedrockFile := provider == ProviderAWS && !claude && (attachment.Kind == "file" || attachment.Kind == "input_file")
 	inS3 := bedrockFile && strings.HasPrefix(attachment.ID, "s3://")
-	if attachment.ID != "" && !inS3 && (claude && deployment.Hosting != CompanyAnthropic || CloudRunsModel(provider, deployment)) {
+	if attachment.ID != "" && !inS3 && !inGoogle && (gemini || claude && deployment.Hosting != CompanyAnthropic || CloudRunsModel(provider, deployment)) {
 		return attachmentRefusal(attachment.Path, " file IDs are not supported by "+subject)
 	}
-	if CloudRunsModel(provider, deployment) && !cloudFetchesURLs(deployment) && remoteURL(attachment.URL) {
+	if (gemini || CloudRunsModel(provider, deployment)) && !cloudFetchesURLs(deployment) && remoteURL(attachment.URL) {
 		return attachmentRefusal(attachment.Path, " URLs are not supported by "+subject+"; send the content inline")
 	}
 	// Bedrock's Chat Completions API reads the type of a file in the request from its filename alone,
@@ -153,11 +157,11 @@ func documentError(claude, gemini bool, formats DocumentFormats, attachment Atta
 	// Core sends a file URL on Chat Completions to Claude as a URL source and to Gemini in fileData,
 	// and fetches it itself for OpenAI's format. Google refuses a file URL without a media type,
 	// which core reads from file_type or the URL's extension (capture
-	// google-cloud/generate-content-files).
+	// google-cloud/generate-content-files). A file ID reaches Gemini as a URL too.
 	if attachment.URL != "" && !attachment.Responses && !claude && !gemini {
 		return attachmentRefusal(path, " file URLs on Chat Completions are not supported by "+subject+"; send the file in file_data or use Responses")
 	}
-	if attachment.FileType != "" && !claude && !(gemini && attachment.URL != "") {
+	if attachment.FileType != "" && !claude && !(gemini && attachment.Data == "") {
 		return attachmentRefusal(path, " file_type is not supported by "+subject+"; name the media type in a base64 data URL")
 	}
 	if len(formats.MediaTypes) == 0 {
@@ -304,21 +308,41 @@ func CloudRunsModel(provider schemas.ModelProvider, deployment Deployment) bool 
 	return (provider == ProviderAWS || provider == ProviderGoogleCloud) && deployment.Hosting != CompanyAnthropic
 }
 
-// cloudFetchesURLs reports whether the cloud that runs the deployment's model fetches a URL in a
+// cloudFetchesURLs reports whether AWS or Google, running the deployment's model, fetches a URL in a
 // request. Bedrock takes an image only inline or from S3 (capture aws/chat-completions-files), and
 // Agent Platform refuses an image URL for open models (capture google-cloud/chat-completions-files).
 // Google fetches a URL for Meta's Muse models, which read only images and PDFs (capture
 // google-cloud/responses-files), and for Gemini, which reads whatever it fetched, audio and video
-// included (capture google-cloud/generate-content-files). So only a Gemini deployment that reads
-// audio and video takes a URL: the catalog lists them only where its input price holds for them.
+// included (captures google-cloud/generate-content-files and google-ai-studio/count-tokens-files). So
+// only a Gemini deployment that reads audio and video takes a URL: the catalog lists them only where
+// its input price holds for them.
 func cloudFetchesURLs(deployment Deployment) bool {
-	switch schemas.ModelProvider(deployment.RouteID) {
-	case CoreProviderGoogleCloudMetaResponses:
-		return true
-	case CoreProviderGoogleCloudGenerateContent:
+	if deployment.runsGemini() {
 		return slices.Contains(deployment.InputModalities, "audio") && slices.Contains(deployment.InputModalities, "video")
 	}
-	return false
+	return schemas.ModelProvider(deployment.RouteID) == CoreProviderGoogleCloudMetaResponses
+}
+
+// aiStudioFiles is the address of the Files API of Google AI Studio. The URI of a file there is this
+// address and the file's name, which is files/ and an ID.
+const aiStudioFiles = "https://generativelanguage.googleapis.com/v1beta/"
+
+// geminiFile reports a file ID that names a file which the provider reads for Gemini: on Google AI
+// Studio the name or the URI that its Files API gives an uploaded file, and on Agent Platform the URI
+// of an object in Cloud Storage.
+func geminiFile(provider schemas.ModelProvider, id string) bool {
+	if provider == ProviderGoogleAIStudio {
+		return strings.HasPrefix(strings.TrimPrefix(id, aiStudioFiles), "files/")
+	}
+	return strings.HasPrefix(id, "gs://")
+}
+
+// GeminiFileURI is the URI of the file that a file ID names for Gemini (geminiFile).
+func GeminiFileURI(provider schemas.ModelProvider, id string) string {
+	if provider == ProviderGoogleAIStudio {
+		return aiStudioFiles + strings.TrimPrefix(id, aiStudioFiles)
+	}
+	return id
 }
 
 // remoteURL reports a URL that names content elsewhere, as a data URL does not.
@@ -327,13 +351,13 @@ func remoteURL(url string) bool {
 }
 
 // checkedMediaType returns the media type that a policy's input.mediaTypes checks for an
-// attachment on the deployment: the type that the attachment shows, or none for a URL that the
-// cloud fetches. Google reads what it fetched by its content, whatever the part or a declared type
+// attachment on the deployment: the type that the attachment shows, or none for a URL or a file ID
+// that Google fetches. It reads what it fetched by its content, whatever the part or a declared type
 // says: for Gemini, a web page that the request calls an image as text and an MP3 as audio, and for
-// Meta's Muse models a PDF at an image URL (captures google-cloud/generate-content-files and
-// google-cloud/responses-files).
-func checkedMediaType(provider schemas.ModelProvider, deployment Deployment, url string, shown inputfiles.MediaType) inputfiles.MediaType {
-	if remoteURL(url) && CloudRunsModel(provider, deployment) && cloudFetchesURLs(deployment) {
+// Meta's Muse models a PDF at an image URL (captures google-cloud/generate-content-files,
+// google-ai-studio/count-tokens-files and google-cloud/responses-files).
+func checkedMediaType(deployment Deployment, url string, shown inputfiles.MediaType) inputfiles.MediaType {
+	if (remoteURL(url) || shown.Value == "") && cloudFetchesURLs(deployment) {
 		return inputfiles.MediaType{}
 	}
 	return shown
@@ -377,7 +401,7 @@ func newAttachmentPair(selection routingSelection, value RequestPolicy) attachme
 
 // typeRefusal reports why the pair's policy refuses an attachment's media type, or nil.
 func (p attachmentPair) typeRefusal(attachment Attachment) error {
-	mediaType := checkedMediaType(p.selection.provider, *p.selection.deployment, attachment.URL, attachment.mediaType)
+	mediaType := checkedMediaType(*p.selection.deployment, attachment.URL, attachment.mediaType)
 	return p.policy.mediaTypeRefusal(attachment.Path, mediaType, attachment.mediaTypeErr)
 }
 

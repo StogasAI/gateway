@@ -1,0 +1,796 @@
+{
+	"shows": "On Agent Platform, Gemini 3.1 Flash-Lite takes a mediaResolution for each image and PDF of a message: an image counts more tokens at each level from low to ultra high, and as many without one as at high, and a PDF more at high than at low. It refuses ultra high for a PDF and a level that it does not know. For an image in a function's result it takes a level and counts as many tokens as without one, unlike the Gemini Developer API (google-ai-studio/count-tokens-function-media).",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "an image at low",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"inlineData": {
+										"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+										"mimeType": "image/png"
+									},
+									"mediaResolution": {
+										"level": "MEDIA_RESOLUTION_LOW"
+									}
+								},
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/0ao56tjkWZtFvwqfQgBGtQc2f5efYSg5O93w9rP5OComxdOEwPcYiBhikihsU8ls6CaWD3yzsYFzp6cVTljYPi4stQhOVX+h8MO8m4IaWJKbu7G7Yvah/Xyn4fnBZpYOma6s49/3c3pMrVLpNBhFM4F8UuxSlqZizjRg1q0sG56F37Dp5wK64dm98K8F6BLgQdy5rdgoqMTaW"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 260,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 262,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							},
+							{
+								"modality": "IMAGE",
+								"tokenCount": 256
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:55.330270Z",
+					"responseId": "11Ara56UFLnal7oPtqmb-Ag"
+				}
+			}
+		},
+		{
+			"name": "an image at medium",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"inlineData": {
+										"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+										"mimeType": "image/png"
+									},
+									"mediaResolution": {
+										"level": "MEDIA_RESOLUTION_MEDIUM"
+									}
+								},
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a18f8KfH89AWaPWpvkSM79mHXEzwP57lEmfQLvg3IJkKUE/2uNkib4pUGDJ1rUZvPNEtSKpz2/awXVrdi5CF8EP+BDtbXXwJjIdp5Hk15bX0O5KOuvyfhFcqW+6mT955ZeaQEbwVXgjPtsQfU9fPC6lLNVf87fnlzTxkK6FCGTsKwiwlCuA/92XiCLQJdUPXMPt5k2Bij7EhUXo="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 533,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 535,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							},
+							{
+								"modality": "IMAGE",
+								"tokenCount": 529
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:55.959766Z",
+					"responseId": "11Ara5bKOu22otQP6In5oAE"
+				}
+			}
+		},
+		{
+			"name": "an image at high",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"inlineData": {
+										"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+										"mimeType": "image/png"
+									},
+									"mediaResolution": {
+										"level": "MEDIA_RESOLUTION_HIGH"
+									}
+								},
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/O1wub2s3X0BUZ4DP/n4nz+uIJfSWfDxpNMAF6a1lvRhPNKw6ycfAUyDT7hj0yusoT0ZX7y7mMMMmU8gc9+L4XOi2DIr+VU6gyOfaL27spnpNM56bLN7mQ2z5x8MDP2pHY666M6dkY/suvc3rKh+reV/ghPRqJQ9BZGPT3x8rM5EOy0ueH6gIdKQwc4VY8WMrhBzvjkG9ZQQn7"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 1093,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 1095,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							},
+							{
+								"modality": "IMAGE",
+								"tokenCount": 1089
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:56.720339Z",
+					"responseId": "2FAra9P7K_XXsbwPy5SqwQY"
+				}
+			}
+		},
+		{
+			"name": "an image at ultra high",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"inlineData": {
+										"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+										"mimeType": "image/png"
+									},
+									"mediaResolution": {
+										"level": "MEDIA_RESOLUTION_ULTRA_HIGH"
+									}
+								},
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a19efKsgHxrju/6lDOAQXm9VxR8vGvC+SHjk5bMupn2S27qu1hstRTTYoCKZ8JMseWKYeiESQ1BckN82xv/BHFfEAG+jVqv9Rg+G/nutw2hFC4miRNWXLGLXI90Ip30C0hfVbzDsvwgoMciL5HFHWRJ2NMlGOQ0l9c0l68B11KWVdOdZvuNdx5SnqXQb1bhGBFStIKXQCyLdChCD"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 2213,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 2215,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "IMAGE",
+								"tokenCount": 2209
+							},
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:57.526427Z",
+					"responseId": "2VAra9uQII3bl7oP9ej9uAo"
+				}
+			}
+		},
+		{
+			"name": "an image at no level",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"inlineData": {
+										"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+										"mimeType": "image/png"
+									}
+								},
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/Lk/nADIJ6S3p0LagguimmLyjWmG6Y21qNh3RTYYUamtrdWh+fsx5mOLCEh9mxOs3rE5mrZAbucm2mWzIS0H4vrkz0+RALJn2RHovS+oASRW0ZrJUGWZW0RNonHSbdxxOEhLqKp/XxvUYWS4VJBJicxTbmDZRAkEI6Tj4bkMIjf6AWW1LkOOckYY5UnQMfBmPy+DZh2WV1Nh/B"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 1093,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 1095,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							},
+							{
+								"modality": "IMAGE",
+								"tokenCount": 1089
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:58.337358Z",
+					"responseId": "2lAra87LFIWUl7oPv7asaQ"
+				}
+			}
+		},
+		{
+			"name": "an image in a function's result at low",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open file-1. Reply with OK."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"name": "file-1"
+										},
+										"id": "call_0",
+										"name": "open_file"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_0",
+										"name": "open_file",
+										"parts": [
+											{
+												"inlineData": {
+													"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+													"mimeType": "image/png"
+												},
+												"mediaResolution": {
+													"level": "MEDIA_RESOLUTION_LOW"
+												}
+											}
+										],
+										"response": {}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Opens a file.",
+									"name": "open_file",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"name"
+										]
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a19tEcAa9TvJGD5qm/YwaDtID+bw6N/lRccD3SX5UnU7cw/qQfEQpqmgVWIx/ZjcQNPAVyoZCUPq9r3vAcrbRoAclWxs0/FCwSRkr8nPX/mcmusxoLDu345QXPF5u+gxVdnHmGCctXSKxSyR3syo5pTJNMm2uT7vXkGM1D3zdnmmXDyHkuH5V5yNZJIejZl1K/b/E+YTL60btcE="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 1140,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 1142,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 51
+							},
+							{
+								"modality": "IMAGE",
+								"tokenCount": 1089
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:59.095458Z",
+					"responseId": "21Ara-LpBbeaotQP5seL2Qk"
+				}
+			}
+		},
+		{
+			"name": "a PDF at low",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"inlineData": {
+										"data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMTAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0NyA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDIwIDUwIFRkIChUaGUgY29kZSBpcyA0NDE3LikgVGogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzMzggMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0MDgKJSVFT0YK",
+										"mimeType": "application/pdf"
+									},
+									"mediaResolution": {
+										"level": "MEDIA_RESOLUTION_LOW"
+									}
+								},
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/vsPQ9BZVg+XPeFkVOqA7TgPvHIm6PzLGpau/H+CIWo07RjdSpeAAwgw0x9HfNJRsXVmeW8bvzIsw7FYacPmtnsdfCJyta9khNqbHyjInXteoEBn/XngYSW1iQFv6yGW/MML0PmBkz+mWX8PDBe7oMtrEG6H18ZdBE8pcg8o1OtU3+vFiuM+MHlvOvLrq6FEQiMHLfB7244TE="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 256,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 258,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "IMAGE",
+								"tokenCount": 252
+							},
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:40:59.870391Z",
+					"responseId": "21Ara_ePNeSaotQPj-WT0Aw"
+				}
+			}
+		},
+		{
+			"name": "a PDF at high",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"inlineData": {
+										"data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMTAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0NyA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDIwIDUwIFRkIChUaGUgY29kZSBpcyA0NDE3LikgVGogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzMzggMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0MDgKJSVFT0YK",
+										"mimeType": "application/pdf"
+									},
+									"mediaResolution": {
+										"level": "MEDIA_RESOLUTION_HIGH"
+									}
+								},
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/X9QEQ+FxkGgFloH5aRn49vyNDlLvsqoK1AsNM80l1mE+Jo+bw8Z5YDH5ZmnZLx1peN4uwznOXHe+jJfLI3POaa+9U6T45UTSnsHa+O6+BdG35M6KANrQV65InxvRrQcA3J7cH0Z1Hs/h8kuWpxxzwQDGNkGkhv+GCC//Pg3ZO4fGSOqhMMFWVifCGc5f22rGHom3+586yKaUN"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 1087,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 1089,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							},
+							{
+								"modality": "IMAGE",
+								"tokenCount": 1083
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T04:41:00.751395Z",
+					"responseId": "3FAra6PuLc-rotQP9_KmqQE"
+				}
+			}
+		},
+		{
+			"name": "a PDF at ultra high",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"inlineData": {
+										"data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMTAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA0NyA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDIwIDUwIFRkIChUaGUgY29kZSBpcyA0NDE3LikgVGogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzMzggMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0MDgKJSVFT0YK",
+										"mimeType": "application/pdf"
+									},
+									"mediaResolution": {
+										"level": "MEDIA_RESOLUTION_ULTRA_HIGH"
+									}
+								},
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "media resolution ULTRA_HIGH is not supported for document content; supported levels are LOW, MEDIUM, HIGH",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "an unknown level",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"inlineData": {
+										"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg==",
+										"mimeType": "image/png"
+									},
+									"mediaResolution": {
+										"level": "MEDIA_RESOLUTION_HUGE"
+									}
+								},
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid value at 'contents[0].parts[0].media_resolution.level' (type.googleapis.com/google.cloud.aiplatform.v1.Part.MediaResolution.Level), ",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"field": "contents[0].parts[0].media_resolution.level",
+										"description": "Invalid value at 'contents[0].parts[0].media_resolution.level' (type.googleapis.com/google.cloud.aiplatform.v1.Part.MediaResolution.Level), "
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}
