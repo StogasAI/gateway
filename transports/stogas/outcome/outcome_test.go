@@ -89,6 +89,7 @@ func TestOf(t *testing.T) {
 		"Claude's window":                         {400, "", invalid, "prompt is too long: 215000 tokens > 200000 maximum", ContextLengthExceeded},
 		"Bedrock's window":                        {400, "", "ValidationException", "Input is too long for requested model.", ContextLengthExceeded},
 		"Gemini's window":                         {400, "", "INVALID_ARGUMENT", "The input token count (1048999) exceeds the maximum number of tokens allowed (1048576).", ContextLengthExceeded},
+		"Gemini's window without the count":       {400, "", "INVALID_ARGUMENT", "The input token count exceeds the maximum number of tokens allowed 1048576.", ContextLengthExceeded},
 		"Grok's window":                           {400, "invalid-argument", "", "This model's maximum prompt length is 131072 but the request contains 140000 tokens.", ContextLengthExceeded},
 		"Mistral's window":                        {400, "", "invalid_request_message_order", "Prompt contains 140000 tokens and 0 draft tokens, too large for model with 131072 maximum context length", ContextLengthExceeded},
 		"vLLM's window":                           {400, "", "BadRequestError", "This model's maximum context length is 32768 tokens. However, you requested 40000 tokens.", ContextLengthExceeded},

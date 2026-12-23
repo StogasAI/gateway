@@ -308,7 +308,7 @@ var sayings = []struct {
 	// model can have larger.
 	{"prompt is too long: ", "", ContextLengthExceeded},                                                 // Claude, on every hosting
 	{"input is too long for requested model", "", ContextLengthExceeded},                                // Bedrock
-	{"the input token count ", " exceeds the maximum number of tokens allowed", ContextLengthExceeded},  // Gemini
+	{"the input token count ", "exceeds the maximum number of tokens allowed", ContextLengthExceeded},   // Gemini, with the count or without
 	{"unable to submit request because the input token count is ", "", ContextLengthExceeded},           // Gemini
 	{"this model's maximum prompt length is ", "", ContextLengthExceeded},                               // Grok
 	{"prompt contains ", " maximum context length", ContextLengthExceeded},                              // Mistral
