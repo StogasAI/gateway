@@ -1,0 +1,1433 @@
+{
+	"shows": "OpenAI and Azure's GPT models answer 400 to a strict function with only a name, because its parameters do not say additionalProperties false. Claude and Meta's Muse Ember answer 400 for the same reason when it has an empty description and an object without properties. Grok, Kimi, Mistral, gpt-oss, Gemma, DeepSeek, GLM and Qwen call that one.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "openai chat",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true
+							}
+						}
+					],
+					"max_completion_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for function 'get_weather': In context=(), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "tools[0].function.parameters",
+						"code": "invalid_function_parameters"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai responses",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"strict": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_function_parameters",
+						"message": "Invalid schema for function 'get_weather': At schema path /, additionalProperties must be false for a strict schema",
+						"param": "tools[0].parameters",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true
+							}
+						}
+					],
+					"max_completion_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for function 'get_weather': In context=(), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "tools[0].function.parameters",
+						"code": "invalid_function_parameters"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"strict": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for function 'get_weather': In context=(), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "tools[0].parameters",
+						"code": "invalid_function_parameters"
+					}
+				}
+			}
+		},
+		{
+			"name": "claude",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"strict": true,
+							"description": "",
+							"input_schema": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.custom: For 'object' type, 'additionalProperties' must be explicitly set to false"
+					},
+					"request_id": "req_011CiJrGefsiZbTRn8QZ2ruC"
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"strict": true,
+							"description": "",
+							"parameters": {
+								"type": "object",
+								"properties": {}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_request",
+						"message": "parameters: 'additionalProperties' is required to be supplied and to be false.",
+						"param": null,
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4.7 on Azure",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "04a00bcc-62af-4efa-88a2-63e51cdde1eb",
+					"model": "grok-4.7",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call-02d2cffb-ee74-4137-8070-e91ddc7e5da1-0",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 72,
+						"completion_tokens": 6,
+						"total_tokens": 104,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 54,
+							"audio_tokens": 0,
+							"text_tokens": 72,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 26,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798037702,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k3.1-pro on Azure",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k3.1-pro",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-6b2be0c6ee4097b34d77e180",
+					"model": "Kimi-K3.1",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"reasoning_content": "Kimi needs to respond to User asking weather in Paris and specifically using tool. Available get_weather no args. Should use it. Should think about tool likely fixed returns Paris? I should invoke. Then respond with result concise. Should not mention location inability unless output. I'll call.",
+								"tool_calls": [
+									{
+										"id": "call_610f4afb89b04550abdaa69c",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 161,
+						"completion_tokens": 88,
+						"total_tokens": 249,
+						"reasoning_tokens": 60,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 60
+						}
+					},
+					"created": 1798037702,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-4 on Azure",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "e982440be1eb4c298067273c863e55f4",
+					"model": "mistral-large-4-latest",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "Y7zGSDgep",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 66,
+						"completion_tokens": 210,
+						"total_tokens": 276,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 201
+						}
+					},
+					"created": 1798037707,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200012,
+							"message": {
+								"content": null,
+								"reasoning": "We need to call get_weather.",
+								"reasoning_content": "We need to call get_weather.",
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{}\n",
+											"name": "get_weather"
+										},
+										"id": "call_326a8d38",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798037710,
+					"id": "c63dac0c-f8cb-4e8c-a844-bac6dcf9e141",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 27,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 120,
+						"prompt_tokens_details": null,
+						"total_tokens": 147
+					}
+				}
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{}",
+											"name": "get_weather"
+										},
+										"id": "call_ff5c67e5fb4f488482cc6eca",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798037712,
+					"id": "9ad6ce2c-06d0-4f1d-92e3-403a8a37a9c0",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 9,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 50,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 59
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{}",
+											"name": "get_weather"
+										},
+										"id": "call_f5f42867b21c43cbb2cbca81",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798037712,
+					"id": "54b39088-102a-4288-844d-c1a973ab6198",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 23,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 23,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 258,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"total_tokens": 281
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{}",
+											"name": "get_weather"
+										},
+										"id": "call_9ab77afce2004aadad510278",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798037712,
+					"id": "746dae56-30f1-4427-99c3-351144391dba",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 5,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 5,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 137,
+						"prompt_tokens_details": {
+							"cached_tokens": 128
+						},
+						"total_tokens": 142
+					}
+				}
+			}
+		},
+		{
+			"name": "xai/grok-4.7 on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"message": {
+								"content": "",
+								"reasoning_content": "The user wants the weather in Paris and explicitly asked to use the tool.",
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{}",
+											"name": "get_weather"
+										},
+										"id": "call-6151bb2b-6c89-4dc5-a95d-2abc1ca57829-0",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798037713,
+					"id": "01be8a96-d854-461e-a5df-888553efc40d",
+					"model": "xai/grok-4.7",
+					"object": "chat.completion",
+					"service_tier": "default",
+					"system_fingerprint": "fp_grok47_0",
+					"usage": {
+						"completion_tokens": 6,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 31,
+							"rejected_prediction_tokens": 0
+						},
+						"cost_in_usd_ticks": 0,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"num_sources_used": 0,
+						"prompt_tokens": 1282,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cached_tokens": 1280,
+							"image_tokens": 0,
+							"text_tokens": 1282
+						},
+						"total_tokens": 1319
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4.1-Flash-1017 on Chutes",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "c6b18d9f-2cd4-9460-a8ad-af8a41fb8323",
+					"object": "chat.completion",
+					"created": 1798037715,
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"reasoning_content": "The user wants the weather in Paris. I have a get_weather tool but it takes no parameters. Let me call it.",
+								"tool_calls": [
+									{
+										"index": 0,
+										"id": "call_00_o0jkTHfQAgReA6Z559X01564",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{}"
+										}
+									}
+								]
+							},
+							"logprobs": null,
+							"finish_reason": "tool_calls"
+						}
+					],
+					"system_fingerprint": null,
+					"usage": {
+						"prompt_tokens": 283,
+						"completion_tokens": 50,
+						"total_tokens": 333,
+						"prompt_tokens_details": {
+							"cached_tokens": 256,
+							"image_tokens": 0,
+							"text_tokens": 283
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 26,
+							"text_tokens": 23
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/DeepSeek-V4-Pro-0813 on Chutes",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "deepseek-ai/DeepSeek-V4-Pro-0813",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-d3e0d095-47ad-96e3-9f17-0eb8af2f5091",
+					"object": "chat.completion",
+					"created": 1798037716,
+					"model": "deepseek-v4-pro-0813",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user asks for weather in Paris and to use the tool. I need to call get_weather. But the schema shows no parameters, empty object properties. I'll call it.",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_91c3a20caacd4cc196c3a073",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 341,
+						"total_tokens": 407,
+						"completion_tokens": 66,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 37
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.2-Fast on Chutes",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-Fast",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-168b5bb3-d21e-99b1-86aa-ccd4aa07fe59",
+					"object": "chat.completion",
+					"created": 1798037719,
+					"model": "glm-5.2-fast-preview",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants to know the weather in Paris. I have a `get_weather` tool available, but looking at its parameters, it takes no parameters (empty properties object). So I can't specify a city. I'll just call the tool and see what it returns.",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_eac441a5b837453cbee8f7cb",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 145,
+						"total_tokens": 206,
+						"completion_tokens": 61,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 55
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.3 on Chutes",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.3",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-e3ce5d9b-2e0d-9b2e-9dfc-10a5b1cb3a8c",
+					"object": "chat.completion",
+					"created": 1798037722,
+					"model": "glm-5.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants to know the weather in Paris. I have a `get_weather` tool available, but looking at its schema, it doesn't take any parameters. That's odd, but I should just call it anyway since the tool doesn't accept parameters. The tool likely has some default or the parameters are handled elsewhere.\n\nLet me call the get_weather tool.",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_a98226772aa041faa2d15861",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 145,
+						"total_tokens": 223,
+						"completion_tokens": 78,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 73
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "moonshotai/Kimi-K2.7-Code on Chutes",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "moonshotai/Kimi-K2.7-Code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-59b5beb1-46b0-9511-9b67-797251cd1aed",
+					"object": "chat.completion",
+					"created": 1798037725,
+					"model": "kimi-k2.7-code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user is asking for the weather in Paris and wants me to use the tool. I see there is a get_weather tool available, but looking at its parameters, it doesn't take any arguments (empty object schema). Since the tool doesn't accept a location parameter, I should call it as is. It may be a demo tool that returns weather for a fixed location or sample data.",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_7e9cdf813f044438bb215801",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 136,
+						"completion_tokens": 90,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 46
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 77,
+							"text_tokens": 13
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-2.4T-A95B on Chutes",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-2.4T-A95B",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-593c72a9-bdae-97a2-ab5a-3dbbd4eec5c9",
+					"object": "chat.completion",
+					"created": 1798037727,
+					"model": "qwen3.8-2.4t-a95b",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user is asking about the weather in Paris and instructing me to use the tool. Let me check the get_weather function. This function doesn't take any parameters. I'll try calling it to see what it returns.",
+								"content": "I'll check the weather for you.\n\n",
+								"tool_calls": [
+									{
+										"id": "call_7c85521b7654425d9368bd4d",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 305,
+						"total_tokens": 375,
+						"completion_tokens": 70,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 305
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 45,
+							"text_tokens": 70
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "Qwen/Qwen3.8-Max-0902 on Chutes",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "Qwen/Qwen3.8-Max-0902",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Use the tool."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"strict": true,
+								"description": "",
+								"parameters": {
+									"type": "object",
+									"properties": {}
+								}
+							}
+						}
+					],
+					"max_completion_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-632d0a5d-9187-9d3a-bf31-0b8d825e5666",
+					"object": "chat.completion",
+					"created": 1798037731,
+					"model": "qwen3.8-max",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user asks for weather in Paris. The get_weather tool has no parameters. I should call it.\n\nIt's a single call, no dependencies. Let me call it.",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_536ba758be9044f18aa0dd8a",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 309,
+						"total_tokens": 361,
+						"completion_tokens": 52,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"text_tokens": 309
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 36,
+							"text_tokens": 52
+						}
+					}
+				}
+			}
+		}
+	]
+}

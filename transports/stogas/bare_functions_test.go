@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/tidwall/gjson"
@@ -16,12 +17,6 @@ import (
 func TestEveryModelTakesABareFunction(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "openai/bare-functions")
-	declared := func(tool gjson.Result) string {
-		if function := tool.Get("functionDeclarations.0"); function.Exists() {
-			return function.Raw
-		}
-		return tool.Raw
-	}
 	// took is the function that an exchange sent, which the provider answered with the status.
 	took := func(t *testing.T, name string, status int) string {
 		t.Helper()
@@ -29,20 +24,12 @@ func TestEveryModelTakesABareFunction(t *testing.T) {
 		if sent.Response.Status != status {
 			t.Fatalf("%s: answered %d, want %d", name, sent.Response.Status, status)
 		}
-		return declared(gjson.GetBytes(sent.Request.Body, "tools.0"))
+		return declaredFunction(gjson.GetBytes(sent.Request.Body, "tools.0"))
 	}
 	// gets checks the function that the provider gets, apart from what the gateway says about every function.
 	gets := func(t *testing.T, path, model, function, want string) {
 		t.Helper()
-		body := `{"model":"` + model + `","messages":[{"role":"user","content":"What is the weather in Paris?"}],"tools":[{"type":"function","function":` + function + `}]}`
-		if path == "/v1/responses" {
-			body = `{"model":"` + model + `","input":"What is the weather in Paris?","tools":[{"type":"function",` + function[1:] + `]}`
-		}
-		request, _, _ := providerBody(t, path, body)
-		got := declared(gjson.GetBytes(request["tools"], "0"))
-		for _, member := range []string{"eager_input_streaming", "strict"} {
-			got, _ = sjson.Delete(got, member)
-		}
+		got, _ := sjson.Delete(functionSent(t, path, model, function), "strict")
 		if !sameJSON(t, []byte(got), []byte(want)) {
 			t.Errorf("%s gets %s, took %s", model, got, want)
 		}
@@ -96,4 +83,59 @@ func TestEveryModelTakesABareFunction(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAStrictBareFunctionNeedsParameters sends a strict function with only a name. OpenAI and Azure refuse
+// it because nothing says that it takes no other arguments, and Claude and Muse refuse the form that they
+// get for the same reason, so the gateway adds nothing to it. The other models take that form.
+func TestAStrictBareFunctionNeedsParameters(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "openai/strict-bare-functions")
+	const chat, responses = "/v1/chat/completions", "/v1/responses"
+	for api, sent := range map[string]struct {
+		model  string
+		paths  []string
+		status int
+	}{
+		"openai chat":            {"openai-gpt-5.6-luna route:openai-chat-completions", []string{chat}, http.StatusBadRequest},
+		"openai responses":       {"openai-gpt-5.6-luna", []string{responses}, http.StatusBadRequest},
+		"azure chat":             {"azure-gpt-5.6-sol route:azure-chat-completions", []string{chat}, http.StatusBadRequest},
+		"azure responses":        {"azure-gpt-5.6-sol", []string{responses}, http.StatusBadRequest},
+		"claude":                 {"anthropic-claude-haiku-5-5", []string{chat, responses}, http.StatusBadRequest},
+		"muse on Agent Platform": {"google-cloud-muse-ember-1.1", []string{chat, responses}, http.StatusBadRequest},
+		"openai/gpt-oss-120b-maas on Agent Platform": {"google-cloud-gpt-oss-120b", []string{chat, responses}, http.StatusOK},
+		"xai/grok-4.7 on Agent Platform":             {"google-cloud-grok-4.7", []string{chat, responses}, http.StatusOK},
+		"mistral-large-4 on Azure":                   {"azure-mistral-large-4-v1", []string{chat, responses}, http.StatusOK},
+	} {
+		took := answered(t, recorded, api, sent.status)
+		if sent.status != http.StatusOK && !strings.Contains(string(took.Response.Body), "additionalProperties") {
+			t.Errorf("%s refused it for another reason: %s", api, took.Response.Body)
+		}
+		want := declaredFunction(gjson.GetBytes(took.Request.Body, "tools.0"))
+		for _, path := range sent.paths {
+			if got := functionSent(t, path, sent.model, `{"name":"get_weather","strict":true}`); !sameJSON(t, []byte(got), []byte(want)) {
+				t.Errorf("%s gets %s on %s, was sent %s", sent.model, got, path, want)
+			}
+		}
+	}
+}
+
+// functionSent returns the function that a provider gets for a client's.
+func functionSent(t *testing.T, path, model, function string) string {
+	t.Helper()
+	body := `{"model":"` + model + `","messages":[{"role":"user","content":"What is the weather in Paris?"}],"tools":[{"type":"function","function":` + function + `}]}`
+	if path == "/v1/responses" {
+		body = `{"model":"` + model + `","input":"What is the weather in Paris?","tools":[{"type":"function",` + function[1:] + `]}`
+	}
+	request, _, _ := providerBody(t, path, body)
+	sent, _ := sjson.Delete(declaredFunction(gjson.GetBytes(request["tools"], "0")), "eager_input_streaming")
+	return sent
+}
+
+// declaredFunction returns the function of a tool, which Gemini's format holds in a list.
+func declaredFunction(tool gjson.Result) string {
+	if function := tool.Get("functionDeclarations.0"); function.Exists() {
+		return function.Raw
+	}
+	return tool.Raw
 }
