@@ -1,9 +1,11 @@
 name: Rerun CI after a runner failure
 
 # GitHub sometimes starts no runner for a job ("The job was not acquired by Runner of type hosted
-# even after multiple attempts", December 16, 2026) or loses the runner during one. This runs such
-# jobs of the CI run of main's newest commit again, twice at most. A job that failed or was
-# cancelled any other way stops it, because a test failure needs a person.
+# even after multiple attempts") or loses the runner during one. This runs such jobs of the CI run
+# of main's newest commit again: twice at once and then every hour for a day, because a shortage
+# can last for hours, as on December 22, 2026. The job waits by itself, because GitHub skips most
+# starts of an hourly schedule. A job that failed or was cancelled any other way stops it, because
+# a test failure needs a person.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] reads the finished run's ID and commit, checks out nothing
     workflows: [CI]
@@ -12,15 +14,20 @@ on:
 
 permissions: {}
 
+# The next run that finishes ends the wait for this one.
+concurrency:
+  group: ci-rerun
+  cancel-in-progress: true
+
 jobs:
   rerun:
     if: >-
       github.event.workflow_run.event == 'push' &&
       (github.event.workflow_run.conclusion == 'failure' ||
       github.event.workflow_run.conclusion == 'cancelled') &&
-      github.event.workflow_run.run_attempt < 3
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
+      github.event.workflow_run.run_attempt < 27
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       actions: write
       checks: read
@@ -31,16 +38,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           COMMIT: ${{ github.event.workflow_run.head_sha }}
           # GitHub's messages for a job that got no runner or lost it.
           RUNNER_FAILED: was not acquired by Runner|lost communication with the server|runner has received a shutdown signal|runner encountered an error while running your job
         run: |
-          # A newer commit's run replaces this one.
-          newest=$(gh api "repos/$REPOSITORY/commits/main" --jq .sha)
-          if [ "$newest" != "$COMMIT" ]; then
-            echo "main has moved on to $newest"
-            exit 0
-          fi
+          # A newer commit's run replaces this one, and a person can have run it again.
+          stop_if_replaced() {
+            newest=$(gh api "repos/$REPOSITORY/commits/main" --jq .sha)
+            attempt=$(gh api "repos/$REPOSITORY/actions/runs/$RUN" --jq .run_attempt)
+            if [ "$newest" != "$COMMIT" ] || [ "$attempt" != "$ATTEMPT" ]; then
+              echo "Replaced by attempt $attempt or by $newest"
+              exit 0
+            fi
+          }
+          stop_if_replaced
           mapfile -t jobs < <(gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN/jobs?filter=latest&per_page=100" \
             --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
           if [ "${#jobs[@]}" -eq 0 ]; then
@@ -52,4 +64,9 @@ jobs:
               exit 0
             fi
           done
+          if [ "$ATTEMPT" -gt 2 ]; then
+            # A job then waits for a runner for up to 15 minutes, which makes an hour.
+            sleep 45m
+            stop_if_replaced
+          fi
           gh run rerun "$RUN" --failed --repo "$REPOSITORY"
