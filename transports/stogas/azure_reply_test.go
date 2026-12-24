@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -11,6 +12,13 @@ import (
 )
 
 func TestAzureServedOtherReadsOnlyAzuresOwnForm(t *testing.T) {
+	// Claude names the date of its snapshot, although Azure lists the version as 2.
+	var claude struct {
+		Model string `json:"model"`
+	}
+	if err := json.Unmarshal(exchange(t, providerCapture(t, "azure/claude-snapshot-name"), "a short answer").Response.Body, &claude); err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct {
 		name, version, served string
 		want                  bool
@@ -26,6 +34,10 @@ func TestAzureServedOtherReadsOnlyAzuresOwnForm(t *testing.T) {
 		{"gpt-5.6-sol", "2026-07-09", "gpt-5.6-terra-2026-07-09", true},
 		{"gpt-oss-120b", "1", "gpt-4o-2024-08-06", true},
 		{"claude-haiku-5-5", "2026-10-26", "claude-opus-4-8", true},
+		{"claude-haiku-4-5", "2", claude.Model, false},
+		{"claude-haiku-4-5", "20251001", claude.Model, false},
+		{"claude-haiku-4-5", "20251101", claude.Model, true},
+		{"claude-opus-4-5", "2", claude.Model, true},
 		// A reply that names no model, or the model without a version as Claude's does, proves
 		// nothing, and neither does a name in a form that Azure does not use today.
 		{"gpt-5.6-sol", "2026-07-09", "", false},

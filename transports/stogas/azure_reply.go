@@ -20,11 +20,16 @@ import (
 // Nothing moves a target to another model by itself.
 //
 // A reply that names no model proves nothing, and the target keeps serving: Claude's reply names
-// the model without its version, and some models' replies name neither.
+// the model without Azure's number for its version, and some models' replies name neither.
 
 // azureVersionedModel is the form in which Azure names a served model: the model's name, a hyphen,
 // and its version, which is a date or a number.
 var azureVersionedModel = regexp.MustCompile(`^.+-(?:\d{4}-\d{2}-\d{2}|\d+)$`)
+
+// claudeSnapshot is the date that Anthropic puts into the name of an older Claude model. Azure lists
+// it as the version of the model that Anthropic hosts, and a number for the one that Microsoft hosts,
+// whose reply names the date too: claude-haiku-4-5-20251001 for version 2.
+var claudeSnapshot = regexp.MustCompile(`^\d{8}$`)
 
 // azureServedOther reports whether served, the model that an Azure reply names, is another model
 // or version than the declared one. Only a name in Azure's own form is proof: a reply that names
@@ -33,6 +38,10 @@ var azureVersionedModel = regexp.MustCompile(`^.+-(?:\d{4}-\d{2}-\d{2}|\d+)$`)
 func azureServedOther(name, version, served string) bool {
 	served = strings.TrimSpace(served)
 	if served == "" || strings.EqualFold(served, name) || strings.EqualFold(served, name+"-"+version) {
+		return false
+	}
+	if date, found := strings.CutPrefix(strings.ToLower(served), strings.ToLower(name)+"-"); found &&
+		claudeSnapshot.MatchString(date) && !claudeSnapshot.MatchString(version) {
 		return false
 	}
 	return azureVersionedModel.MatchString(served)
