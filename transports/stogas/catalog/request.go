@@ -1182,10 +1182,15 @@ func (r *ResolvedRequest) ReleaseInput() {
 }
 
 // KeptJSON is the size of the JSON that the request keeps after ReleaseInput, and the number of the
-// values that it keeps apart: the fields of the client's request and of the one that its provider
-// takes, without the input, with each tool's own fields, the format that a configuration update
-// replaced, and the typed parameters that the provider's call keeps, without the tools.
-func (r *ResolvedRequest) KeptJSON() (bytes, values int) {
+// values that it keeps apart and of the objects among them: the fields of the client's request and
+// of the one that its provider takes, without the input, with each tool's own fields, the format that
+// a configuration update replaced, and the typed parameters that the provider's call keeps, without
+// the tools.
+func (r *ResolvedRequest) KeptJSON() (bytes, values, objects int) {
+	decoded := func(value []byte) {
+		inside, maps := rawjson.Values(value)
+		bytes, values, objects = bytes+len(value), values+inside, objects+maps
+	}
 	split := func(tools []map[string]json.RawMessage) {
 		for _, tool := range tools {
 			values += 1 + len(tool)
@@ -1205,13 +1210,13 @@ func (r *ResolvedRequest) KeptJSON() (bytes, values int) {
 	}
 	for name, value := range sent {
 		if name != "tools" {
-			bytes, values = bytes+len(value), values+rawjson.Values(value)
+			decoded(value)
 		}
 	}
 	if r.updates != nil {
-		bytes, values = bytes+len(r.updates.ownFormat), values+rawjson.Values(r.updates.ownFormat)
+		decoded(r.updates.ownFormat)
 	}
-	return bytes, values
+	return bytes, values, objects
 }
 
 // RestoredBytes is the memory of the values that go back into the request's reply.

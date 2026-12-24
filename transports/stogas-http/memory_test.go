@@ -58,8 +58,8 @@ func TestJSONStructureRejectionFitsAlreadyAdmittedScanMemory(t *testing.T) {
 
 // A request costs what it holds in each of its phases, and a step that does not fit changes nothing.
 func TestARequestCostsWhatItHolds(t *testing.T) {
-	const values, mib = 10_000, int64(1 << 20)
-	structure := int64(values) * requestJSONValueBytes
+	const values, objects, mib = 10_000, 8000, int64(1 << 20)
+	const structure = objects*requestJSONObjectBytes - 2*4*mib
 	admission := &requestMemoryAdmission{}
 	lease, _ := admission.acquire(1024)
 	costs := func(phase string, want, preparing, reply int64) {
@@ -79,10 +79,10 @@ func TestARequestCostsWhatItHolds(t *testing.T) {
 	costs("a small body", minimumRequestWeightBytes, 0, 0)
 	step(lease.resize(4 << 20))
 	costs("a body", 8*mib, 0, 0)
-	step(lease.admitJSON(values))
-	step(lease.admitJSON(values))
+	step(lease.admitJSON(values, objects))
+	step(lease.admitJSON(values, objects))
 	costs("a decoded body", 8*mib+structure, structure, 0)
-	if err := lease.admitJSON(int(requestMemoryBudgetBytes)); !errors.Is(err, errRequestMemoryCapacity) {
+	if err := lease.admitJSON(int(requestMemoryBudgetBytes), 0); !errors.Is(err, errRequestMemoryCapacity) {
 		t.Fatalf("too much structure: %v", err)
 	}
 	costs("refused structure", 8*mib+structure, structure, 0)
@@ -114,7 +114,7 @@ func TestARequestCostsWhatItHolds(t *testing.T) {
 	if !lease.ReserveResponse(1<<20, values) {
 		t.Fatal("a long reply was refused")
 	}
-	reply := replyByteCost*(1<<20+10<<10) + structure + 10*requestJSONValueBytes
+	reply := replyByteCost*(1<<20+10<<10) + (values+10)*requestJSONValueBytes
 	costs("a long reply", 10*mib+reply, 0, reply)
 
 	release, ok := lease.retain(100)
@@ -123,7 +123,7 @@ func TestARequestCostsWhatItHolds(t *testing.T) {
 	}
 	lease.release()
 	costs("an ended request", 100, 0, 0)
-	if lease.admitJSON(values) == nil || lease.ReserveResponse(1, 0) {
+	if lease.admitJSON(values, objects) == nil || lease.ReserveResponse(1, 0) {
 		t.Fatal("an ended request took memory")
 	}
 	release()
@@ -219,7 +219,7 @@ func TestCompetingJSONStructureAdmissionsCannotOvercommit(t *testing.T) {
 	var workers sync.WaitGroup
 	for _, lease := range leases {
 		workers.Go(func() {
-			if lease.admitJSON(values) == nil {
+			if lease.admitJSON(values, 0) == nil {
 				admitted.Add(1)
 			}
 		})

@@ -33,21 +33,22 @@ var (
 
 // admit, when supplied, reserves the decoded JSON structure before duplicate-name
 // bookkeeping, request fields or typed message arrays are materialized. It
-// receives the number of JSON values, including containers; member names and
-// string contents are not values.
+// receives the number of JSON values, including containers, and of the objects
+// among them, with each null in a list, since it decodes into a whole empty item.
+// Member names and string contents are not values.
 // Values borrow body storage; callers may replace fields but must not mutate it.
 // They spell names and types plainly (rawjson.Plain), so a search of their text finds each one.
-func DecodeRequestBody(body []byte, admit func(int) error) (map[string]json.RawMessage, error) {
+func DecodeRequestBody(body []byte, admit func(values, objects int) error) (map[string]json.RawMessage, error) {
 	if admit != nil {
-		values, _, err := scanRequestJSON(body, countRequestJSON)
+		values, objects, _, err := scanRequestJSON(body, countRequestJSON)
 		if err != nil {
 			return nil, requestJSONError(err)
 		}
-		if err := admit(values); err != nil {
+		if err := admit(values, objects); err != nil {
 			return nil, err
 		}
 	}
-	_, fields, err := scanRequestJSON(body, decodeRequestJSON)
+	_, _, fields, err := scanRequestJSON(body, decodeRequestJSON)
 	if err != nil {
 		return nil, requestJSONError(err)
 	}
@@ -128,7 +129,7 @@ func ValidateJSONObjectText(value string) bool {
 }
 
 func validateRequestJSON(body []byte) (int, error) {
-	values, _, err := scanRequestJSON(body, validateJSON)
+	values, _, _, err := scanRequestJSON(body, validateJSON)
 	return values, err
 }
 
@@ -145,7 +146,7 @@ const (
 	decodeRequestJSON
 )
 
-func scanRequestJSON(body []byte, mode requestJSONScanMode) (int, []requestJSONField, error) {
+func scanRequestJSON(body []byte, mode requestJSONScanMode) (values, objects int, fields []requestJSONField, err error) {
 	// The counting pass uses the same syntax/UTF-8/surrogate validation, but
 	// defers duplicate-name maps and field retention until their byte charge
 	// is admitted. The second pass always rejects duplicate names.
@@ -153,10 +154,8 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (int, []requestJSONF
 	request := mode != validateJSON
 	captureFields := mode == decodeRequestJSON
 	if request && decoder.PeekKind() != '{' {
-		return 0, nil, errors.New("expected JSON object")
+		return 0, 0, nil, errors.New("expected JSON object")
 	}
-	values := 0
-	var fields []requestJSONField
 	// name is the last member name of the request itself, in a buffer that all of them share.
 	var name []byte
 	start := -1
@@ -164,13 +163,13 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (int, []requestJSONF
 		// An empty container at the boundary is valid; its child values are not.
 		if decoder.StackDepth() > maxRequestJSONDepth {
 			if kind := decoder.PeekKind(); kind != '}' && kind != ']' {
-				return 0, nil, errors.New("JSON nesting exceeds limit")
+				return 0, 0, nil, errors.New("JSON nesting exceeds limit")
 			}
 		}
 		depth := decoder.StackDepth()
 		container, index := decoder.StackIndex(depth)
 		if request && depth == 2 && container == '[' && (string(name) == "messages" || string(name) == "input") && index >= maxRequestMessages && decoder.PeekKind() != ']' {
-			return 0, nil, errRequestMessageLimit
+			return 0, 0, nil, errRequestMessageLimit
 		}
 		if request && depth == 1 && container == '{' && index%2 == 0 && decoder.PeekKind() == '"' {
 			quoted, err := decoder.ReadValue()
@@ -178,7 +177,7 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (int, []requestJSONF
 				name, err = jsontext.AppendUnquote(name[:0], quoted)
 			}
 			if err != nil {
-				return 0, nil, err
+				return 0, 0, nil, err
 			}
 			continue
 		}
@@ -187,7 +186,7 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (int, []requestJSONF
 		}
 		token, err := decoder.ReadToken()
 		if err != nil {
-			return 0, nil, err
+			return 0, 0, nil, err
 		}
 		if start >= 0 && decoder.StackDepth() == 1 {
 			end := int(decoder.InputOffset())
@@ -198,8 +197,11 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (int, []requestJSONF
 		}
 		if kind := token.Kind(); kind != '}' && kind != ']' && !(kind == '"' && container == '{' && index%2 == 0) {
 			values++
+			if kind == '{' || kind == 'n' && container == '[' {
+				objects++
+			}
 			if values > MaxRequestJSONValues {
-				return 0, nil, errRequestJSONValueLimit
+				return 0, 0, nil, errRequestJSONValueLimit
 			}
 		}
 		if decoder.StackDepth() == 0 {
@@ -208,11 +210,11 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (int, []requestJSONF
 	}
 	if _, err := decoder.ReadToken(); !errors.Is(err, io.EOF) {
 		if err == nil {
-			return 0, nil, errors.New("trailing JSON value")
+			return 0, 0, nil, errors.New("trailing JSON value")
 		}
-		return 0, nil, err
+		return 0, 0, nil, err
 	}
-	return values, fields, nil
+	return values, objects, fields, nil
 }
 
 // invalidField refuses a field whose JSON is valid but which holds a value that the request does

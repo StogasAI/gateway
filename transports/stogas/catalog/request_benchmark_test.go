@@ -330,7 +330,7 @@ func BenchmarkRequestJSONAdmission(b *testing.B) {
 			}
 			b.Run(shape.name+"/"+phase, func(b *testing.B) {
 				rejection := errors.New("capacity unavailable")
-				admit := func(int) error {
+				admit := func(int, int) error {
 					if reject {
 						return rejection
 					}

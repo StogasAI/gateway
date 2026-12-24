@@ -362,7 +362,7 @@ func TestDenseJSONIsRejectedBeforeConfigurationFetchOrPolicyCompilation(t *testi
 			if field == "" {
 				field = "messages"
 			}
-			testRequestBody(ctx, `{"`+field+`":[`+strings.Repeat(`{},`, 6000)+`{}]}`)
+			testRequestBody(ctx, `{"`+field+`":[`+strings.Repeat(`{},`, 800)+`{}]}`)
 			ctx.memory, _ = server.memory.acquire(cap(ctx.body))
 			t.Cleanup(ctx.memory.release)
 			// No runtime/database is installed: reaching configuration fetch

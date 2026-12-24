@@ -33,6 +33,8 @@ type conversation struct {
 	// image is a JPEG in base64 that takes the place of last and declares another type, so that the gateway
 	// writes it again.
 	image string
+	// answer is the schema of the answer.
+	answer json.RawMessage
 }
 
 type conversationTool struct {
@@ -114,14 +116,23 @@ func measuredBody(t *testing.T, route catalog.Route, model string, c conversatio
 			items = append([]object{{"role": "system", "content": c.system}}, items...)
 		}
 		request["messages"], request["max_completion_tokens"] = items, 8000
+		if c.answer != nil {
+			request["response_format"] = object{"type": "json_schema", "json_schema": object{"name": "answer", "schema": c.answer}}
+		}
 	case catalog.RouteResponses:
 		request["input"], request["max_output_tokens"] = items, 8000
+		if c.answer != nil {
+			request["text"] = object{"format": object{"type": "json_schema", "name": "answer", "schema": c.answer}}
+		}
 		if c.system != "" {
 			request["instructions"] = c.system
 		}
 	case catalog.RouteMessages:
 		request["messages"], request["max_tokens"] = items, 8000
 		request["thinking"], request["output_config"] = object{"type": "adaptive"}, object{"effort": "high"}
+		if c.answer != nil {
+			request["output_config"] = object{"format": object{"type": "json_schema", "schema": c.answer}}
+		}
 		if c.system != "" {
 			request["system"] = []object{{"type": "text", "text": c.system, "cache_control": object{"type": "ephemeral"}}}
 		}
@@ -166,6 +177,12 @@ func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
 		}
 		return tools
 	}
+	// nested are properties whose objects nest as deep as a request may. They take up to 200 times their bytes.
+	nested := func(size int) string {
+		const depth = 110
+		property := strings.Repeat(`{"a":`, depth) + "{}" + strings.Repeat("}", depth)
+		return list(size/len(property), func(i int) string { return fmt.Sprintf(`"p%d":%s`, i, property) })
+	}
 	compiled := func(options redaction.Options) *redaction.Policy {
 		policy, err := redaction.CompilePolicy(options)
 		if err != nil {
@@ -192,9 +209,19 @@ func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
 			part := text[:size/200]
 			return conversation{tools: tools(100, part, `"a":{"type":"string","description":"`+part+`"}`), last: private}
 		}},
-		{name: "dense schemas", policy: replace, of: func(size int) conversation {
-			properties := list(size/64/100, func(i int) string { return fmt.Sprintf(`"p%d":{"type":"string","enum":["a","b","c"]}`, i) })
-			return conversation{tools: tools(100, "A tool.", properties), last: private}
+		{name: "nested schemas", policy: replace, of: func(size int) conversation {
+			return conversation{tools: tools(1, "A tool.", nested(size/8)), last: private}
+		}},
+		{name: "a nested schema of the answer", policy: replace, of: func(size int) conversation {
+			return conversation{answer: json.RawMessage(`{"type":"object","properties":{` + nested(size/8) + `}}`), last: private}
+		}},
+		{name: "free-form objects", policy: replace, of: func(size int) conversation {
+			const each = 100
+			properties := list(each, func(i int) string { return fmt.Sprintf(`"p%d":{"type":"object"}`, i) })
+			arguments := "{" + list(each, func(i int) string { return fmt.Sprintf(`"p%d":{"name":"value"}`, i) }) + "}"
+			count := size / 2 / len(arguments)
+			return conversation{tools: tools(count, "A tool.", properties),
+				turns: turns(count, conversationTurn{said: "Working.", arguments: arguments, result: "Done."}), last: private}
 		}},
 		{name: "loaded tools", policy: replace, only: catalog.RouteResponses, of: func(size int) conversation {
 			part := text[:size/200]

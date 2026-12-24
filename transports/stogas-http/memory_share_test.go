@@ -161,7 +161,7 @@ func TestMemoryShareCountsWhatTheRequestHolds(t *testing.T) {
 	held(lease.weight)
 	for _, step := range []func() error{
 		func() error { return lease.resize(2 << 20) },
-		func() error { return lease.admitJSON(10_000) },
+		func() error { return lease.admitJSON(10_000, 0) },
 		func() error { return lease.prepare(2<<20, 0) },
 		func() error { lease.hold(1 << 20); return nil },
 		func() error { lease.ReserveResponse(1<<20, 1_000); return nil },

@@ -43,7 +43,7 @@ func TestColdStateCannotConsumeRequestAdmissionHeadroom(t *testing.T) {
 		t.Fatal("idle state prevented a maximum request")
 	}
 	defer request.release()
-	if err := request.admitJSON(catalog.MaxRequestJSONValues); err != nil {
+	if err := request.admitJSON(catalog.MaxRequestJSONValues, catalog.MaxRequestJSONValues/4); err != nil {
 		t.Fatal("idle state prevented structural admission", err)
 	}
 	if err := request.prepare(bodyBytes, 0); err != nil {
@@ -82,7 +82,7 @@ func TestConfidentialMemoryConfigurationCanFitOneCompleteSession(t *testing.T) {
 				defer release()
 			}
 			request, ok := admission.acquire(bodyBytes)
-			if !ok || request.admitJSON(catalog.MaxRequestJSONValues) != nil {
+			if !ok || request.admitJSON(catalog.MaxRequestJSONValues, catalog.MaxRequestJSONValues/4) != nil {
 				t.Fatal("valid configuration refused maximum request")
 			}
 			defer request.release()

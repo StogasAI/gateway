@@ -14,19 +14,19 @@ import (
 
 func TestRequestJSONAdmissionCountsValuesBeforeMaterializingObjects(t *testing.T) {
 	for _, tc := range []struct {
-		body string
-		want int
+		body            string
+		values, objects int
 	}{
-		{`{}`, 1},
-		{`{"k":{},"list":[null,true,false,1,"{},[]"],"nested":[[]]}`, 10},
-		{`{"model":"example","messages":[{"role":"user","content":"[{},null]"},{"role":"assistant","content":""}]}`, 9},
+		{`{}`, 1, 1},
+		{`{"k":{},"list":[null,true,false,1,"{},[]"],"nested":[[]]}`, 10, 3},
+		{`{"model":"example","messages":[{"role":"user","content":"[{},null]"},{"role":"assistant","content":""}]}`, 9, 3},
 	} {
 		rejected := errors.New("no capacity")
 		calls := 0
-		fields, err := DecodeRequestBody([]byte(tc.body), func(values int) error {
+		fields, err := DecodeRequestBody([]byte(tc.body), func(values, objects int) error {
 			calls++
-			if values != tc.want {
-				t.Fatalf("JSON values = %d, want %d for %s", values, tc.want, tc.body)
+			if values != tc.values || objects != tc.objects {
+				t.Fatalf("%d JSON values and %d objects, want %d and %d for %s", values, objects, tc.values, tc.objects, tc.body)
 			}
 			return rejected
 		})
@@ -35,7 +35,7 @@ func TestRequestJSONAdmissionCountsValuesBeforeMaterializingObjects(t *testing.T
 		}
 	}
 	for _, body := range []string{`{"x":`, `{} {}`} {
-		_, err := DecodeRequestBody([]byte(body), func(int) error {
+		_, err := DecodeRequestBody([]byte(body), func(int, int) error {
 			t.Fatal("malformed JSON reached structure admission")
 			return nil
 		})
@@ -45,7 +45,7 @@ func TestRequestJSONAdmissionCountsValuesBeforeMaterializingObjects(t *testing.T
 	}
 	for _, body := range []string{`{"x":1,"x":2}`, `{"x":1,"\u0078":2}`, `{"nested":{"x":1,"x":2}}`} {
 		admitted := false
-		fields, err := DecodeRequestBody([]byte(body), func(int) error {
+		fields, err := DecodeRequestBody([]byte(body), func(int, int) error {
 			admitted = true
 			return nil
 		})
@@ -63,7 +63,7 @@ func TestRequestStructureLimitsRejectBeforeAdmission(t *testing.T) {
 			t.Fatalf("message boundary rejected for %s: %v", field, err)
 		}
 		// The parser must stop before reading an oversized or malformed next item.
-		if _, err := DecodeRequestBody([]byte(prefix+`,{"broken":`), func(int) error {
+		if _, err := DecodeRequestBody([]byte(prefix+`,{"broken":`), func(int, int) error {
 			t.Fatal("oversized message array reached decoded-memory admission")
 			return nil
 		}); !errors.Is(err, errRequestMessageLimit) {
@@ -75,7 +75,7 @@ func TestRequestStructureLimitsRejectBeforeAdmission(t *testing.T) {
 	if _, err := DecodeRequestBody([]byte(values+`]}`), nil); err != nil {
 		t.Fatalf("JSON value boundary rejected: %v", err)
 	}
-	if _, err := DecodeRequestBody([]byte(values+`,null]}`), func(int) error {
+	if _, err := DecodeRequestBody([]byte(values+`,null]}`), func(int, int) error {
 		t.Fatal("oversized JSON structure reached decoded-memory admission")
 		return nil
 	}); !errors.Is(err, errRequestJSONValueLimit) {
@@ -246,7 +246,7 @@ func FuzzValidateRequestJSONNeverPanics(f *testing.F) {
 			t.Fatalf("validator accepted bytes that are not valid UTF-8 JSON: %x", body)
 		}
 		if err == nil {
-			if fields, decodeErr := DecodeRequestBody(body, func(count int) error {
+			if fields, decodeErr := DecodeRequestBody(body, func(count, _ int) error {
 				if count != values {
 					t.Fatalf("admission scan count %d differs from strict validation %d", count, values)
 				}

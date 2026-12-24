@@ -52,14 +52,14 @@ func TestMembersAreFoundAtAnyDepth(t *testing.T) {
 }
 
 func TestValuesCountsWhatEachContainerHolds(t *testing.T) {
-	for source, want := range map[string]int{
-		``: 0, ` `: 0, `null`: 1, ` -2.5e+3 `: 1, `[]`: 1, `{}`: 1,
-		`"a\\\"b\\\\"`: 1, `"[1,{\"a\":2}]"`: 1, `["a:b","{","]"]`: 4,
-		`[1,-2, true ,"x",null]`:                    6,
-		`{"a":{"b":[{}, [ ]]},"c\"d" : "","e":[0]}`: 8,
+	for source, want := range map[string][2]int{
+		``: {}, ` `: {}, `null`: {1, 0}, ` -2.5e+3 `: {1, 0}, `[]`: {1, 0}, `{}`: {1, 1},
+		`"a\\\"b\\\\"`: {1, 0}, `"[1,{\"a\":2}]"`: {1, 0}, `["a:b","{","]"]`: {4, 0},
+		`[1,-2, true ,"x",null]`:                    {6, 0},
+		`{"a":{"b":[{}, [ ]]},"c\"d" : "","e":[0]}`: {8, 3},
 	} {
-		if got := Values([]byte(source)); got != want {
-			t.Errorf("%s holds %d values, want %d", source, got, want)
+		if values, objects := Values([]byte(source)); values != want[0] || objects != want[1] {
+			t.Errorf("%s holds %d values and %d objects, want %d", source, values, objects, want)
 		}
 	}
 }

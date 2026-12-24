@@ -32,7 +32,7 @@ const (
 	usualReplyCost = int64(384 * 1024)
 	// Bytes alone miss dense arrays of empty or short values, so each JSON value that is decoded
 	// costs the size of the largest fixed input item. That covers every form of it that a
-	// preparation holds at once.
+	// preparation holds at once, but for the objects in schemas.
 	requestJSONValueBytes = int64(max(
 		unsafe.Sizeof(openaiprovider.OpenAIMessage{}),
 		unsafe.Sizeof(schemas.ChatMessage{}),
@@ -40,7 +40,17 @@ const (
 		unsafe.Sizeof(schemas.ChatContentBlock{}),
 		unsafe.Sizeof(schemas.ResponsesMessageContentBlock{}),
 	))
+	// requestJSONObjectBytes is the cost of an object. Core decodes one of a schema into maps of Go, up
+	// to three at once, and a content block of Claude into half a kilobyte for each of its forms.
+	requestJSONObjectBytes = int64(1800)
 )
+
+// jsonCost is the cost of decoded JSON on top of preparationByteCost. That and the cost of the values
+// cover the objects of most bodies. A body of little but objects costs what these do, and 8 for each
+// byte, since only text takes 10.
+func jsonCost(bytes int64, values, objects int) int64 {
+	return max(int64(values)*requestJSONValueBytes, int64(objects)*requestJSONObjectBytes-2*bytes)
+}
 
 type memoryReservationClass uint8
 
@@ -154,11 +164,12 @@ type requestMemoryDiagnostics struct {
 	PreparingReservedBytes int64 `json:"preparingReservedBytes"`
 	ReplyReservedBytes     int64 `json:"replyReservedBytes"`
 
-	// The costs of a request's bytes and JSON values, and the least that a request costs.
+	// The costs of a request's bytes, JSON values and objects, and the least that a request costs.
 	HeldByteCost                   int64 `json:"heldByteCost"`
 	PreparationByteCost            int64 `json:"preparationByteCost"`
 	ReplyByteCost                  int64 `json:"replyByteCost"`
 	JSONValueCost                  int64 `json:"jsonValueCost"`
+	JSONObjectCost                 int64 `json:"jsonObjectCost"`
 	MinimumRequestReservationBytes int64 `json:"minimumRequestReservationBytes"`
 
 	// CapacityRefusals counts the requests refused because the budget was
@@ -357,10 +368,10 @@ func (l *requestMemoryLease) resize(bytes int) error {
 	return l.update(func(h *requestHolding) { h.held, h.preparing = heldByteCost*int64(bytes), 0 })
 }
 
-// admitJSON charges the JSON values of the body before any step decodes them.
-func (l *requestMemoryLease) admitJSON(values int) error {
+// admitJSON charges the JSON values of the body, and the objects among them, before any step decodes them.
+func (l *requestMemoryLease) admitJSON(values, objects int) error {
 	return l.update(func(h *requestHolding) {
-		h.values = int64(values) * requestJSONValueBytes
+		h.values = jsonCost(h.held/heldByteCost, values, objects)
 		h.preparing = h.values
 	})
 }
@@ -718,7 +729,7 @@ func (a *requestMemoryAdmission) diagnostics() requestMemoryDiagnostics {
 	out := requestMemoryDiagnostics{
 		BudgetBytes: a.budgetBytes(), StartBudgetBytes: a.startBudgetBytes(),
 		HeldByteCost: heldByteCost, PreparationByteCost: preparationByteCost, ReplyByteCost: replyByteCost,
-		JSONValueCost: requestJSONValueBytes, MinimumRequestReservationBytes: minimumRequestWeightBytes,
+		JSONValueCost: requestJSONValueBytes, JSONObjectCost: requestJSONObjectBytes, MinimumRequestReservationBytes: minimumRequestWeightBytes,
 	}
 	if a == nil {
 		return out

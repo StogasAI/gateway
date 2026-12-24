@@ -218,8 +218,8 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 // releaseInput drops the input of a pair whose preparation ended.
 func (p *providerPair) releaseInput(resolution *catalog.ResolvedRequest) {
 	resolution.ReleaseInput()
-	bytes, values := resolution.KeptJSON()
-	p.kept = heldByteCost*int64(bytes+resolution.RestoredBytes()) + requestJSONValueBytes*int64(values)
+	bytes, values, objects := resolution.KeptJSON()
+	p.kept = heldByteCost*int64(bytes+resolution.RestoredBytes()) + jsonCost(int64(bytes), values, objects)
 }
 
 // hold charges the request for what it keeps while it waits for a provider, its client or its

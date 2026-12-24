@@ -146,7 +146,8 @@ func (s *shareScenario) prepare(org string, work shareWork) (lease *requestMemor
 		return lease, err
 	}
 	defer ticket.leave()
-	if err := lease.admitJSON(work.values); err != nil {
+	// About every third value of a message or a schema is an object.
+	if err := lease.admitJSON(work.values, work.values/3); err != nil {
 		return lease, err
 	}
 	if err := lease.prepare(work.bytes, 0); err != nil {
