@@ -104,6 +104,20 @@ func (n *node) each(write func(*node) *node) *node {
 	return next
 }
 
+// within returns the members of a schema for Gemini with what write makes of each schema in them.
+func (n *node) within(write func(*node) *node) object {
+	next := slices.Clone(n.members)
+	for index := range next {
+		switch member := &next[index]; member.name {
+		case "additionalProperties", "items":
+			member.value = write(member.value)
+		case "$defs", "definitions", "anyOf", "oneOf", "prefixItems", "properties":
+			member.value = member.value.each(write)
+		}
+	}
+	return next
+}
+
 // append writes the node after a text.
 func (n *node) append(text []byte) []byte {
 	if n.text != "" {

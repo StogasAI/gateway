@@ -1,0 +1,4507 @@
+{
+	"shows": "Which lists Google refuses in a call that the request forces and in an answer in JSON, where a list takes the room of an item for each that it can have. The room is that of all lists of a function together, lists of lists multiply, minItems counts like maxItems, and a loop of references leaves no room for a list of itself or around it and little for others in it. Without the limits, which the descriptions then state, Google takes each. It also takes a long list in an optional call and in a strict one, and long lists in several functions. Gemini fills a list without its limit as well. Agent Platform says only that the request contains an invalid argument, and the Gemini Developer API that the schema has too many states.",
+	"recorded": "2026-12-24",
+	"exchanges": [
+		{
+			"name": "a forced call, up to 500 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 500
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 31,
+						"totalTokenCount": 31,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 31
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:48:49.625588Z",
+					"responseId": "cdwsa7SXJs-rotQP9_KmqQE"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 1000 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 1000
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 1000 texts, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "At most 1000 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 36,
+						"totalTokenCount": 36,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 36
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:48:51.817847Z",
+					"responseId": "c9wsa7f1MZTkl7oP2dWPuQY"
+				}
+			}
+		},
+		{
+			"name": "a forced call, at least 1000 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"minItems": 1000
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, at least 1000 texts, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "At least 1000 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 36,
+						"totalTokenCount": 36,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 36
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:48:52.997970Z",
+					"responseId": "dNwsa9L0PKWaotQPnriD2QQ"
+				}
+			}
+		},
+		{
+			"name": "a forced call, exactly 1000 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"minItems": 1000,
+												"maxItems": 1000
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, exactly 1000 texts, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "At least 1000 items.\nAt most 1000 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 46,
+						"totalTokenCount": 46,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 46
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:48:54.031783Z",
+					"responseId": "dtwsa6f4AenGl7oPkKjgwQY"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 1000 texts beside up to 5",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"long": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 1000
+											},
+											"short": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 5
+											}
+										},
+										"required": [
+											"long",
+											"short"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 1000 texts beside up to 5, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"long": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "At most 1000 items."
+											},
+											"short": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 5
+											}
+										},
+										"required": [
+											"long",
+											"short"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 42,
+						"totalTokenCount": 42,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 42
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:48:55.725871Z",
+					"responseId": "d9wsa--mLO6fl7oPhImLmA4"
+				}
+			}
+		},
+		{
+			"name": "a forced call, three lists of up to 200 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											},
+											"list_1": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											},
+											"list_2": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											}
+										},
+										"required": [
+											"list_0",
+											"list_1",
+											"list_2"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 63,
+						"totalTokenCount": 63,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 63
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:48:56.293902Z",
+					"responseId": "eNwsa474EfzasbwP8KKwUQ"
+				}
+			}
+		},
+		{
+			"name": "a forced call, five lists of up to 200 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											},
+											"list_1": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											},
+											"list_2": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											},
+											"list_3": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											},
+											"list_4": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											}
+										},
+										"required": [
+											"list_0",
+											"list_1",
+											"list_2",
+											"list_3",
+											"list_4"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, five lists of up to 200 texts, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "At most 200 items."
+											},
+											"list_1": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "At most 200 items."
+											},
+											"list_2": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "At most 200 items."
+											},
+											"list_3": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "At most 200 items."
+											},
+											"list_4": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "At most 200 items."
+											}
+										},
+										"required": [
+											"list_0",
+											"list_1",
+											"list_2",
+											"list_3",
+											"list_4"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 115,
+						"totalTokenCount": 115,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 115
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:48:57.814921Z",
+					"responseId": "edwsa8neMenGl7oP58rB6Ac"
+				}
+			}
+		},
+		{
+			"name": "a forced call, five functions with up to 200 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								},
+								{
+									"name": "look_1",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								},
+								{
+									"name": "look_2",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								},
+								{
+									"name": "look_3",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								},
+								{
+									"name": "look_4",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 200
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 143,
+						"totalTokenCount": 143,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 143
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:48:58.689342Z",
+					"responseId": "etwsa76JKty5sbwP2JK1wAE"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 20 lists of up to 20 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													},
+													"maxItems": 20
+												},
+												"maxItems": 20
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 37,
+						"totalTokenCount": 37,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 37
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:48:59.751093Z",
+					"responseId": "e9wsa_XrLdXgsbwP_fKbwQY"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 40 lists of up to 40 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													},
+													"maxItems": 40
+												},
+												"maxItems": 40
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 40 lists of up to 40 texts, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													},
+													"description": "At most 40 items."
+												},
+												"description": "At most 40 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 45,
+						"totalTokenCount": 45,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 45
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:01.961419Z",
+					"responseId": "fdwsa4vXOumbotQPuqeIuAk"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 70 objects",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"field_0": {
+															"type": "string"
+														},
+														"field_1": {
+															"type": "string"
+														},
+														"field_2": {
+															"type": "string"
+														}
+													},
+													"required": [
+														"field_0",
+														"field_1",
+														"field_2"
+													]
+												},
+												"maxItems": 70
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 56,
+						"totalTokenCount": 56,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 56
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:03.285632Z",
+					"responseId": "f9wsa8C3EYbXsbwPxM7v0Ac"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 200 objects",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"field_0": {
+															"type": "string"
+														},
+														"field_1": {
+															"type": "string"
+														},
+														"field_2": {
+															"type": "string"
+														}
+													},
+													"required": [
+														"field_0",
+														"field_1",
+														"field_2"
+													]
+												},
+												"maxItems": 200
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 200 objects, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"field_0": {
+															"type": "string"
+														},
+														"field_1": {
+															"type": "string"
+														},
+														"field_2": {
+															"type": "string"
+														}
+													},
+													"required": [
+														"field_0",
+														"field_1",
+														"field_2"
+													]
+												},
+												"description": "At most 200 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 61,
+						"totalTokenCount": 61,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 61
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:04.663594Z",
+					"responseId": "gNwsa6rAKJu9otQPkb6S6AQ"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 200 references to an object",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"$ref": "#/$defs/three"
+												},
+												"maxItems": 200
+											}
+										},
+										"required": [
+											"list_0"
+										],
+										"$defs": {
+											"three": {
+												"type": "object",
+												"properties": {
+													"field_0": {
+														"type": "string"
+													},
+													"field_1": {
+														"type": "string"
+													},
+													"field_2": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"field_0",
+													"field_1",
+													"field_2"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 200 references to an object, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"$ref": "#/$defs/three"
+												},
+												"description": "At most 200 items."
+											}
+										},
+										"required": [
+											"list_0"
+										],
+										"$defs": {
+											"three": {
+												"type": "object",
+												"properties": {
+													"field_0": {
+														"type": "string"
+													},
+													"field_1": {
+														"type": "string"
+													},
+													"field_2": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"field_0",
+													"field_1",
+													"field_2"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 61,
+						"totalTokenCount": 61,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 61
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:05.949098Z",
+					"responseId": "gdwsa-r2Ocvkl7oP37iXsQ8"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 200 times",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string",
+													"format": "date-time"
+												},
+												"maxItems": 200
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 200 times, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string",
+													"format": "date-time"
+												},
+												"description": "At most 200 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 39,
+						"totalTokenCount": 39,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 39
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:07.354543Z",
+					"responseId": "g9wsa-_RFZDPsbwP4ofumQY"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 250 dates",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string",
+													"format": "date"
+												},
+												"maxItems": 250
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 250 dates, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string",
+													"format": "date"
+												},
+												"description": "At most 250 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 37,
+						"totalTokenCount": 37,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 37
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T09:15:37.922658Z",
+					"responseId": "ueIsa6KoOO6Il7oPg5LIqQg"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 350 times of day",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string",
+													"format": "time"
+												},
+												"maxItems": 350
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 350 times of day, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string",
+													"format": "time"
+												},
+												"description": "At most 350 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 37,
+						"totalTokenCount": 37,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 37
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T09:15:39.400633Z",
+					"responseId": "u-Isa_m5GMyxotQPlaSDCA"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 400 durations",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string",
+													"format": "duration"
+												},
+												"maxItems": 400
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 400 durations, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string",
+													"format": "duration"
+												},
+												"description": "At most 400 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 37,
+						"totalTokenCount": 37,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 37
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T09:15:42.735532Z",
+					"responseId": "vuIsa6zyLN25otQPl9S_oAQ"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 500 identifiers",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string",
+													"format": "uuid"
+												},
+												"maxItems": 500
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 33,
+						"totalTokenCount": 33,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 33
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T09:15:43.377861Z",
+					"responseId": "v-Isa4WIF-OqotQPpvmh6Qc"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 100 of 26 words",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string",
+													"enum": [
+														"alpha",
+														"bravo",
+														"charlie",
+														"delta",
+														"echo",
+														"foxtrot",
+														"golf",
+														"hotel",
+														"india",
+														"juliett",
+														"kilo",
+														"lima",
+														"mike",
+														"november",
+														"oscar",
+														"papa",
+														"quebec",
+														"romeo",
+														"sierra",
+														"tango",
+														"uniform",
+														"victor",
+														"whiskey",
+														"xray",
+														"yankee",
+														"zulu"
+													]
+												},
+												"maxItems": 100
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 100 of 26 words, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string",
+													"enum": [
+														"alpha",
+														"bravo",
+														"charlie",
+														"delta",
+														"echo",
+														"foxtrot",
+														"golf",
+														"hotel",
+														"india",
+														"juliett",
+														"kilo",
+														"lima",
+														"mike",
+														"november",
+														"oscar",
+														"papa",
+														"quebec",
+														"romeo",
+														"sierra",
+														"tango",
+														"uniform",
+														"victor",
+														"whiskey",
+														"xray",
+														"yankee",
+														"zulu"
+													]
+												},
+												"description": "At most 100 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 82,
+						"totalTokenCount": 82,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 82
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:08.868683Z",
+					"responseId": "hNwsa8uCNcjOsbwPzJm2aQ"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 400 values of any kind",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {},
+												"maxItems": 400
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 400 values of any kind, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {},
+												"description": "At most 400 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 33,
+						"totalTokenCount": 33,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 33
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:10.701085Z",
+					"responseId": "htwsa53lKo3bl7oP9ej9uAo"
+				}
+			}
+		},
+		{
+			"name": "a forced call, a tree with any number of children",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"tree": {
+												"$ref": "#/$defs/node"
+											}
+										},
+										"required": [
+											"tree"
+										],
+										"$defs": {
+											"node": {
+												"type": "object",
+												"properties": {
+													"name": {
+														"type": "string"
+													},
+													"children": {
+														"type": "array",
+														"items": {
+															"$ref": "#/$defs/node"
+														}
+													}
+												},
+												"required": [
+													"name",
+													"children"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 194,
+						"totalTokenCount": 194,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 194
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T09:01:54.269686Z",
+					"responseId": "gt8sa_a6EJ2GlcIPxeCeoQ4"
+				}
+			}
+		},
+		{
+			"name": "a forced call, a tree with up to 5 children",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"tree": {
+												"$ref": "#/$defs/node"
+											}
+										},
+										"required": [
+											"tree"
+										],
+										"$defs": {
+											"node": {
+												"type": "object",
+												"properties": {
+													"name": {
+														"type": "string"
+													},
+													"children": {
+														"type": "array",
+														"items": {
+															"$ref": "#/$defs/node"
+														},
+														"maxItems": 5
+													}
+												},
+												"required": [
+													"name",
+													"children"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, a tree with up to 5 children, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"tree": {
+												"$ref": "#/$defs/node"
+											}
+										},
+										"required": [
+											"tree"
+										],
+										"$defs": {
+											"node": {
+												"type": "object",
+												"properties": {
+													"name": {
+														"type": "string"
+													},
+													"children": {
+														"type": "array",
+														"items": {
+															"$ref": "#/$defs/node"
+														},
+														"description": "At most 5 items."
+													}
+												},
+												"required": [
+													"name",
+													"children"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 265,
+						"totalTokenCount": 265,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 265
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T09:01:55.318388Z",
+					"responseId": "g98sa7S3E4eJlOoP2--YiQY"
+				}
+			}
+		},
+		{
+			"name": "a forced call, a tree with up to 100 texts in each node",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"tree": {
+												"$ref": "#/$defs/node"
+											}
+										},
+										"required": [
+											"tree"
+										],
+										"$defs": {
+											"node": {
+												"type": "object",
+												"properties": {
+													"children": {
+														"type": "array",
+														"items": {
+															"$ref": "#/$defs/node"
+														}
+													},
+													"texts": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														},
+														"maxItems": 100
+													}
+												},
+												"required": [
+													"children",
+													"texts"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, a tree with up to 100 texts in each node, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"tree": {
+												"$ref": "#/$defs/node"
+											}
+										},
+										"required": [
+											"tree"
+										],
+										"$defs": {
+											"node": {
+												"type": "object",
+												"properties": {
+													"children": {
+														"type": "array",
+														"items": {
+															"$ref": "#/$defs/node"
+														}
+													},
+													"texts": {
+														"type": "array",
+														"items": {
+															"type": "string"
+														},
+														"description": "At most 100 items."
+													}
+												},
+												"required": [
+													"children",
+													"texts"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 275,
+						"totalTokenCount": 275,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 275
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T09:15:45.732840Z",
+					"responseId": "weIsa6jdLNXXsbwPj9WHmQ8"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 500 texts beside a tree",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"texts": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 500
+											},
+											"tree": {
+												"$ref": "#/$defs/node"
+											}
+										},
+										"required": [
+											"texts",
+											"tree"
+										],
+										"$defs": {
+											"node": {
+												"type": "object",
+												"properties": {
+													"children": {
+														"type": "array",
+														"items": {
+															"$ref": "#/$defs/node"
+														}
+													},
+													"name": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"children",
+													"name"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 206,
+						"totalTokenCount": 206,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 206
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T09:15:46.483634Z",
+					"responseId": "wuIsa7LCHbnal7oPtqmb-Ag"
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 100 trees",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"tree": {
+												"type": "array",
+												"items": {
+													"$ref": "#/$defs/node"
+												},
+												"maxItems": 100
+											}
+										},
+										"required": [
+											"tree"
+										],
+										"$defs": {
+											"node": {
+												"type": "object",
+												"properties": {
+													"name": {
+														"type": "string"
+													},
+													"children": {
+														"type": "array",
+														"items": {
+															"$ref": "#/$defs/node"
+														}
+													}
+												},
+												"required": [
+													"name",
+													"children"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a forced call, up to 100 trees, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"tree": {
+												"type": "array",
+												"items": {
+													"$ref": "#/$defs/node"
+												},
+												"description": "At most 100 items."
+											}
+										},
+										"required": [
+											"tree"
+										],
+										"$defs": {
+											"node": {
+												"type": "object",
+												"properties": {
+													"name": {
+														"type": "string"
+													},
+													"children": {
+														"type": "array",
+														"items": {
+															"$ref": "#/$defs/node"
+														}
+													}
+												},
+												"required": [
+													"name",
+													"children"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 193,
+						"totalTokenCount": 193,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 193
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T09:01:56.690408Z",
+					"responseId": "hN8sa-iRKt7d4PoPlYOHWA"
+				}
+			}
+		},
+		{
+			"name": "an optional call, up to 2000 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 2000
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "AUTO"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "Hi! How can",
+										"thoughtSignature": "AY89a1/ZnPBqw/R2qeG/qTnHci1i0xDclL7jXmJynY/EycNdcBmxeEt7h+H8CJ4qrm6lV+2GV0JDasqNkrcUlEjbv6fVcMIXJywNHqdT5VoEbFFmJCnhrlhYU+MwZaeIgzo23b+1+0o33iQfQ6snWsiWAQu6gcDmpRAWLc6efOwmqkWiAT/xP6JvaclQuKTvtiLroljWQzwv/+2ZDvoK"
+									}
+								]
+							},
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 32,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 36,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 32
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:11.282947Z",
+					"responseId": "h9wsa8OiEbmbotQP4aSo0AU"
+				}
+			}
+		},
+		{
+			"name": "a strict call, up to 2000 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 2000
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "VALIDATED"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "Hi! How can",
+										"thoughtSignature": "AY89a185WVAZ4N5iQmws78J0txht7bO8o/kpwjtcisrWnmoawdwdP7lgOoGF3Qe61mBbcpk8m2VPLO3iDKe7cFvFgKErsuVo3EQNocDkSFtFnGHLIe0/ry92/+U2mASsV2SmRp0M6cNRB5bVCjnbH41AcuhdhvZxi1a5NFy8aIv3B+yhghfRJ0gNFrJZ8Q/tXUbT7Pjy5fBHR8iRgI2c"
+									}
+								]
+							},
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 32,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 36,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 32
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:11.914954Z",
+					"responseId": "h9wsa4rsN-nGl7oPkKjgwQY"
+				}
+			}
+		},
+		{
+			"name": "an answer, up to 300 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8,
+						"responseMimeType": "application/json",
+						"responseJsonSchema": {
+							"type": "object",
+							"properties": {
+								"list_0": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"maxItems": 300
+								}
+							},
+							"required": [
+								"list_0"
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "Here is the",
+										"thoughtSignature": "AY89a19+Z97Io/C0juwBtYAonGS0DKDxARNmpRLWDPem1MO2s2N9+cx+qxejtyydhgR7ThDYzhqtxGIkUgLOZuXrGej82INTHEhajE3z2WosyIbrgey2FJKkOOsX1MaYaGCmDJgK28arCSxfcqCUE915VXc0ZyHTQjlszsQhHWW1AxhynEIuYLcKXRAcu33j+sSpdtrsN+zDh3w8xGE="
+									}
+								]
+							},
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 80,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 84,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 80
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:21.028253Z",
+					"responseId": "kdwsa93cAeCbotQP-qu6iAM"
+				}
+			}
+		},
+		{
+			"name": "an answer, up to 600 texts",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8,
+						"responseMimeType": "application/json",
+						"responseJsonSchema": {
+							"type": "object",
+							"properties": {
+								"list_0": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"maxItems": 600
+								}
+							},
+							"required": [
+								"list_0"
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "an answer, up to 600 texts, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8,
+						"responseMimeType": "application/json",
+						"responseJsonSchema": {
+							"type": "object",
+							"properties": {
+								"list_0": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"description": "At most 600 items."
+								}
+							},
+							"required": [
+								"list_0"
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "Here is the",
+										"thoughtSignature": "AY89a18yU5flwNQaZYTt8jgefk0/lOIE/FgrOcZwqQ08DQ6UuuILJ54yg/4/fzRFGMs/Y9WPjBEe/5dVPK7mPX6SrFV0fCTWV6acbrGsSWrWXAyI6PaqYkJTzpbAa6M5+cydL8dRzhWwiX1Rdqd611MT4FYEwPxjzgkb++Z7IxytxNyS9lsNN/hNHbZ+mo9wQewRGRLeOYWzBt+paag="
+									}
+								]
+							},
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 83,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 87,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 83
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:26.153673Z",
+					"responseId": "ltwsa8mwCfCOsbwPjeXq-As"
+				}
+			}
+		},
+		{
+			"name": "an answer, up to 40 objects",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8,
+						"responseMimeType": "application/json",
+						"responseJsonSchema": {
+							"type": "object",
+							"properties": {
+								"list_0": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"field_0": {
+												"type": "string"
+											},
+											"field_1": {
+												"type": "string"
+											},
+											"field_2": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"field_0",
+											"field_1",
+											"field_2"
+										]
+									},
+									"maxItems": 40
+								}
+							},
+							"required": [
+								"list_0"
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "Here is",
+										"thoughtSignature": "AY89a197juvrj4Wu76CoGlHAvsaYbBExtMo8XVCQodPuJ7akNpqID19mL7lPwNLAcVLM9RAu3npJMjjMC5js2rPg/bWZvcxiGXaRfFM4cDrA909ccDN9HwiOGmZlTmQGvJA3yBtE8MfsxVrWgef7VU7ToUzzy0DHTUCqx+MZVAz7Y/vD2H5CgAIzxZ1eoKqjkLyb3VJH4/CUqwSVmNHf"
+									}
+								]
+							},
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 165,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 169,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 165
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:26.748152Z",
+					"responseId": "ltwsa_jULcmSl7oP25zfwQY"
+				}
+			}
+		},
+		{
+			"name": "an answer, up to 100 objects",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8,
+						"responseMimeType": "application/json",
+						"responseJsonSchema": {
+							"type": "object",
+							"properties": {
+								"list_0": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"field_0": {
+												"type": "string"
+											},
+											"field_1": {
+												"type": "string"
+											},
+											"field_2": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"field_0",
+											"field_1",
+											"field_2"
+										]
+									},
+									"maxItems": 100
+								}
+							},
+							"required": [
+								"list_0"
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "an answer, up to 100 objects, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8,
+						"responseMimeType": "application/json",
+						"responseJsonSchema": {
+							"type": "object",
+							"properties": {
+								"list_0": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"field_0": {
+												"type": "string"
+											},
+											"field_1": {
+												"type": "string"
+											},
+											"field_2": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"field_0",
+											"field_1",
+											"field_2"
+										]
+									},
+									"description": "At most 100 items."
+								}
+							},
+							"required": [
+								"list_0"
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "Here is",
+										"thoughtSignature": "AY89a1/MYIHOd9nbWF3X2IFPLPL7Zjhoij/B5aLYQjTYxAN2a1T/dqcFh/nIpdmaOcZ0RUgkWmwn1/Z8UkwErnM3hSiMRGSeRgA7OeY7lkiJsjA5h8KnnysL4kqCJononbwPu+VcPWAv6/Dy5l1mBQgw57oG32JFegbgVphn2187zYAI1y1pvAfXPdbQeY+rnU+fOpOL9qXuv4jhP6Md"
+									}
+								]
+							},
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 169,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 173,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 169
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T08:49:28.614419Z",
+					"responseId": "mNwsa5PAJYzrsbwP5fPPuQQ"
+				}
+			}
+		},
+		{
+			"name": "an answer, a tree with up to 5 children",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8,
+						"responseMimeType": "application/json",
+						"responseJsonSchema": {
+							"type": "object",
+							"properties": {
+								"tree": {
+									"$ref": "#/$defs/node"
+								}
+							},
+							"required": [
+								"tree"
+							],
+							"$defs": {
+								"node": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string"
+										},
+										"children": {
+											"type": "array",
+											"items": {
+												"$ref": "#/$defs/node"
+											},
+											"maxItems": 5
+										}
+									},
+									"required": [
+										"name",
+										"children"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "an answer, a tree with up to 5 children, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8,
+						"responseMimeType": "application/json",
+						"responseJsonSchema": {
+							"type": "object",
+							"properties": {
+								"tree": {
+									"$ref": "#/$defs/node"
+								}
+							},
+							"required": [
+								"tree"
+							],
+							"$defs": {
+								"node": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string"
+										},
+										"children": {
+											"type": "array",
+											"items": {
+												"$ref": "#/$defs/node"
+											},
+											"description": "At most 5 items."
+										}
+									},
+									"required": [
+										"name",
+										"children"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "Here is",
+										"thoughtSignature": "AY89a1/XaLuUwm6r/8A/vro7+MPTfmmyZic+Ve2NqJhxI+NI6JodT77zdX/Mc68VO8hkMiFZj7nRS8+pPw1SY8+mEhklzUNdJ8T2MQWPYdCwaTTfA0f5jgpQyW4rB1PWLErDgYLo9VSdOR375DXAsH9NMaazxKCCiaaFGuO4bnOaCyf9k39dXF0BteNhZOGogTQbfSq7hSsJavJuFG4="
+									}
+								]
+							},
+							"finishReason": "MAX_TOKENS"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 1195,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 1199,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1195
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						]
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"createTime": "2026-12-24T09:01:58.160312Z",
+					"responseId": "ht8sa7jkCYTClOoPi4rigQ4"
+				}
+			}
+		},
+		{
+			"name": "google-ai-studio: a forced call, up to 1000 texts",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"maxItems": 1000
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "The specified schema produces a constraint that has too many states for serving. Typical causes of this error are schemas with lots of text (for example, very long property or enum names), schemas with long array length limits (especially when nested), or schemas using complex value matchers (for example, integers or numbers with minimum/maximum bounds or strings with complex formats like date-time)",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "google-ai-studio: a forced call, up to 1000 texts, rewritten",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say hi."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 8
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "look_0",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"list_0": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "At most 1000 items."
+											}
+										},
+										"required": [
+											"list_0"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {},
+							"finishReason": "MAX_TOKENS",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 62,
+						"candidatesTokenCount": 4,
+						"totalTokenCount": 66,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 62
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "m9wsa5WBJdOio_UPgvuaoQM"
+				}
+			}
+		},
+		{
+			"name": "a whole call, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call save with the value [\"a\",\"b\",\"c\"], exactly as I wrote it."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "save",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"value": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												},
+												"description": "At most 1000 items."
+											}
+										},
+										"required": [
+											"value"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process in Executing the `save` Function**\n\nAlright, let's break down what I need to do here. The core instruction is to call a function named `save`. That's straightforward enough. The next crucial piece of information is the parameter that `save` requires: it's named `value`.\n\nNow, regarding the `value` itself, the request is very specific. It needs to be an array of strings, and the exact content must be `[\"a\", \"b\", \"c\"]`. The emphasis here is on \"exactly as I wrote it,\" which tells me there's no room for interpretation, no implicit type conversions, and no subtle reordering. I need to replicate that literal representation.\n\nSo, my internal checklist goes like this:\n\n1.  **Identify the target:** The function is `save`.\n2.  **Identify the required parameter:** It's `value`.\n3.  **Identify the precise value for the parameter:** It's `[\"a\", \"b\", \"c\"]`.\n4.  **Confirm data type:** The request specifies an array of strings, and `[\"a\", \"b\", \"c\"]` perfectly matches that requirement.\n5.  **Confirm literal accuracy:** The instruction \"Exactly as I wrote it\" means I must ensure the output matches `[\"a\", \"b\", \"c\"]` precisely, including the square brackets, commas, and the double quotes around each string element.\n\nGiven this, the construction of the function call becomes a direct translation of these requirements. I see the function name, I see the parameter name, and I see the exact, literal value the parameter must take. Therefore, the call will be structured to reflect this precisely.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "save",
+											"args": {
+												"value": [
+													"a",
+													"b",
+													"c"
+												]
+											},
+											"id": "call_16240483940038312510"
+										},
+										"thoughtSignature": "AY89a19kSRoqVt/odvh5RFkArbFvozmWuanQJ6VsUDQ4/7xaraAlz778+O2GzVQWi9xBjviXVqVFj0hhbaNpicnV9ofeBd4WPqRfTA/R4aoGoo89i+hWWbvtWnCDsdxOmvgaP5qLBCOBs4/rmBLD//0ZL9j4xl1+j/RhW1aM1AOmusF/pE9fnmy1LBE9nrhKggSYTzIOOSe27oHzfgZrrh/rlFP2cC/1bW1lvk7RogY4TtmlFde0qFUwsW1n/rtmnq2YW5YusKHkALObPCiVNKSxJ6fU4YT/Z6PrBkNxhQ1UIGWYHtJowenmn/hW7FYj8zMZfFecqD65PBvT0eh2j3x7PBKZ23tt6dh2QcE6VUJAxTah+910xwl0PQqtS5f4BmNnaSjNKNcy+sDUb/gHb0ZAc2zDIPpImbaw9+gGkX3efO50hDiPvzGc006RuAbxv06zLpd6U+bxs4zBVB9nregcmLVeff7XxQPDUvEmoUDuZLAFGRKoBuGH6l/1d0SGuF6AD5acBE710pPGx686IAGyo8Y71SjLqp8sYxNDFWUBxFWfmqTnG2Lo+sBdZUjyCDyugIgFR5R4F4fE05w9WB7r0XSWMdIADPRHqa0qFSxSaog0TgUcR1zWhxXILP4VZ7rJcrILf8EzCdoWPtZmhsA7eJ3Fo2qXWX39ByAGwQeQOdvh1iozOwxmkh0="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 45,
+						"candidatesTokenCount": 22,
+						"totalTokenCount": 185,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 45
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 22
+							}
+						],
+						"thoughtsTokenCount": 118
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T09:01:58.943320Z",
+					"responseId": "ht8sa9jJOYSp4PoPuO_yyAk"
+				}
+			}
+		}
+	]
+}

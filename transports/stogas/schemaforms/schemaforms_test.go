@@ -86,6 +86,7 @@ func TestSchemasGoInTheFormsThatProvidersRead(t *testing.T) {
 		{"google-ai-studio/count-tokens-schemas", "", forGemini, 58, 31},
 		{"google-cloud/generate-content-schemas", "", forGemini, 30, 10},
 		{"google-cloud/generate-content-objects", "", forGemini, 20, 2},
+		{"google-cloud/generate-content-grammars", "", forGemini, 21, 12},
 		{"openai/tool-schema-forms", "gemini on Agent Platform: ", forGemini, 11, 5},
 		{"openai/tool-schema-forms", "claude: ", ForClaude, 2, 14},
 	} {

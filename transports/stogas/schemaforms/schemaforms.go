@@ -52,6 +52,9 @@ func ForGemini(body []byte) ([]byte, *Objects) {
 		if objects {
 			next, reads = w.writeObjects(next, forced)
 		}
+		if forced || !arguments {
+			next = bounded(next, !arguments)
+		}
 		r.put(schema, w, next)
 		return reads
 	}

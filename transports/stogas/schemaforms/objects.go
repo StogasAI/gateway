@@ -318,16 +318,8 @@ func (w *objectWriter) object(n *node) *node {
 	}
 	// The client can have written one of the rules itself, and a schema with an address of its own has its own references.
 	w.stays = w.stays || holdsText(n) || holdsEntries(n) || n != w.root && n.hasOwnReferences()
-	next := slices.Clone(n.members)
-	for index := range next {
-		switch member := &next[index]; member.name {
-		case "additionalProperties", "items":
-			member.value = w.object(member.value)
-		case "$defs", "definitions", "anyOf", "oneOf", "prefixItems", "properties":
-			member.value = member.value.each(w.object)
-		}
-	}
-	if next = w.form(n, next); slices.Equal(next, n.members) {
+	next := w.form(n, n.within(w.object))
+	if slices.Equal(next, n.members) {
 		return n
 	}
 	made := objectOf(next...)
