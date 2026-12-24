@@ -116,6 +116,12 @@ func geminiRequest(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequ
 	if system := converted.SystemInstruction; system != nil && len(system.Parts) == 0 {
 		converted.SystemInstruction = nil // Of system messages that say nothing.
 	}
+	// A client that keeps only its last messages can start with a call, and so does an output that no call
+	// asked for. Google AI Studio refuses that without a turn of the user in front, which a space makes
+	// (capture google-ai-studio/generate-content-first-turns).
+	if contents := converted.Contents; request.Provider == catalog.ProviderGoogleAIStudio && len(contents) > 0 && contents[0].Role == geminiprovider.RoleModel {
+		converted.Contents = slices.Insert(contents, 0, geminiprovider.Content{Role: geminiprovider.RoleUser, Parts: []*geminiprovider.Part{{Text: " "}}})
+	}
 	nameGeminiFunctions(converted)
 	return converted, resolveMedia(attached, messages.attached)
 }

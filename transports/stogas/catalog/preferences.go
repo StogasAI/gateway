@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/bytedance/sonic"
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
@@ -518,8 +519,8 @@ func withoutResponsesPreferences(request *openaiprovider.OpenAIResponsesRequest)
 
 // keepCarriedContent leaves out of the messages what the deployment has no place for and no need
 // of, and writes the rest in the form that the deployment takes: message names, prompt cache marks,
-// the annotations and log probabilities of an earlier reply, an earlier refusal, and the IDs and
-// arguments of tool calls that the deployment does not take.
+// the annotations and log probabilities of an earlier reply, an earlier refusal, and the names, IDs
+// and arguments of tool calls that the deployment does not take.
 func (r *ResolvedRequest) keepCarriedContent() {
 	claude := UsesClaudeWire(r.Provider, r.Deployment.ModelID)
 	calls, marks := r.callForms(claude), r.takenCacheMarks()
@@ -617,10 +618,30 @@ func (r *ResolvedRequest) carryChatMessage(message *openaiprovider.OpenAIMessage
 		if calls.id != nil && call.ID != nil {
 			call.ID = new(calls.id(*call.ID, false))
 		}
-		if calls.arguments != nil && call.Custom == nil {
+		if call.Custom != nil {
+			call.Custom.Name = calledName(call.Custom.Name)
+			continue
+		}
+		call.Function.Name = calledName(call.Function.Name)
+		if calls.arguments != nil {
 			call.Function.Arguments = calls.arguments(call.Function.Arguments)
 		}
 	}
+}
+
+// calledName returns the name of an earlier call in the letters, digits, underscores and hyphens that every
+// provider takes. A model can call a tool that no request declares, such as container.exec, and OpenAI's Chat
+// Completions refuses that dot, and OpenAI, Azure and Meta refuse a colon (capture openai/undeclared-calls).
+func calledName(name *string) *string {
+	if name == nil {
+		return nil
+	}
+	return new(strings.Map(func(char rune) rune {
+		if char < utf8.RuneSelf && isAlphanumeric(byte(char)) || char == '-' {
+			return char
+		}
+		return '_'
+	}, *name))
 }
 
 // refusalAsText reports whether the deployment gets an earlier refusal as the text that the
@@ -674,6 +695,9 @@ func (r *ResolvedRequest) carryResponsesItem(item *schemas.ResponsesMessage, cla
 	}
 	if calls.id != nil && tool.CallID != nil {
 		tool.CallID = new(calls.id(*tool.CallID, clientTurnItem(item)))
+	}
+	if clientCallID(item) != "" || unaskedOutput(item) {
+		tool.Name = calledName(tool.Name)
 	}
 	if calls.arguments != nil && tool.Arguments != nil && item.Type != nil &&
 		(*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeMCPCall) {

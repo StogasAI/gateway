@@ -68,11 +68,35 @@ func (a OpenAIFormatAdapter) SanitizeRequest(state *State) error {
 	return nil
 }
 
+// joinTextParts makes one text of a whole reply whose content is a list of parts, as Mistral Medium 3.5
+// writes it on Azure when it refers to a tool or a tool's result (capture
+// azure/other-model-formats-tool-choice-none). Chat Completions has no part for such a reference, and
+// Azure itself leaves the references of Mistral Large 3 out of a whole reply (capture
+// azure/mistral-content-parts). Core joins the parts of a stream.
+func joinTextParts(reply *schemas.BifrostChatResponse) {
+	for _, choice := range reply.Choices {
+		if choice.ChatNonStreamResponseChoice == nil || choice.Message == nil || choice.Message.Content == nil || choice.Message.Content.ContentBlocks == nil {
+			continue
+		}
+		var text strings.Builder
+		for _, part := range choice.Message.Content.ContentBlocks {
+			if part.Type == schemas.ChatContentBlockTypeText && part.Text != nil {
+				text.WriteString(*part.Text)
+			}
+		}
+		joined := text.String()
+		choice.Message.Content = &schemas.ChatMessageContent{ContentStr: &joined}
+	}
+}
+
 // IngestResponse and IngestChunk give a reply of Bedrock the form of every other provider's
 // (bedrockReply, bedrockReasoning). On Chat Completions, DeepSeek V3.2 also leaves the opening tag of
 // its tool call markup at the end of the text before a call, which core's filter removes, holding
 // back a stream's text while it can still be that tag.
 func (a OpenAIFormatAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
+	if resp != nil && resp.ChatResponse != nil {
+		joinTextParts(resp.ChatResponse)
+	}
 	if bedrockResponses(state) && resp != nil && resp.ResponsesResponse != nil {
 		state.bedrockReply.correct(state, resp.ResponsesResponse)
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maximhq/bifrost/core/providers/gemini"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -24,6 +25,12 @@ func providerAnswered(status int, headers map[string]string, body string) *schem
 	failure := &schemas.BifrostError{ExtraFields: schemas.BifrostErrorExtraFields{RawResponse: json.RawMessage(body)}}
 	outcome.Read(failure, outcome.Head{Status: status, Headers: headers})
 	return failure
+}
+
+// unfinished is core's failure for a reply that Gemini could not finish, with words that no client gets.
+func unfinished(reason gemini.FinishReason) *schemas.BifrostError {
+	reply := gemini.GenerateContentResponse{Candidates: []*gemini.Candidate{{FinishReason: reason, FinishMessage: "Malformed function call: look("}}}
+	return reply.MalformedOutputError()
 }
 
 // failedState is a request whose pair calls Anthropic with the customer's own credential, or with
@@ -139,6 +146,16 @@ func TestWhatAClientGetsForAFailure(t *testing.T) {
 			500, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request."}},
 		{"a web page of a proxy", providerAnswered(502, nil, "<html>Bad gateway</html>"), true,
 			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request."}},
+		{"a call that Gemini could not write", unfinished("MALFORMED_FUNCTION_CALL"), true,
+			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The model wrote a function call that the provider could not read."}},
+		{"a reply that Gemini could not write", unfinished("MALFORMED_RESPONSE"), false,
+			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The model wrote a reply that the provider could not read."}},
+		{"a call without tools", unfinished("UNEXPECTED_TOOL_CALL"), false,
+			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The model called a tool that the request does not offer."}},
+		{"calls without an end", unfinished("TOO_MANY_TOOL_CALLS"), false,
+			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The model called too many tools in a row."}},
+		{"a missing signature", unfinished("MISSING_THOUGHT_SIGNATURE"), false,
+			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider misses a thought signature in the conversation."}},
 		{"no capacity", providerAnswered(503, nil, `{"error":{"code":503,"message":"The model is overloaded.","status":"UNAVAILABLE"}}`), false,
 			503, answer{"type": "upstream_error", "code": "upstream_capacity_unavailable", "message": "The provider is temporarily unavailable."}},
 		{"an overload", providerAnswered(529, nil, `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`), false,

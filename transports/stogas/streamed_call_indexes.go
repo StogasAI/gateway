@@ -6,17 +6,17 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// streamedCallIndexes numbers apart the tool calls of a Chat Completions stream whose server streams
-// several calls at one index, as Gemma 4's on Google Cloud does at index 0: the first delta of each
-// call names the function under its own ID, and the arguments follow in deltas with neither (capture
-// google-cloud/chat-completions-fields). A client joins deltas by index, as the API defines, so it
-// would get such calls as one call with their arguments run together. A delta that names a function
-// under an ID other than the one at its index starts a new call at the next free index, and the
-// later deltas at that index follow it there. The indexes of a server that numbers its calls apart
-// stay as they are. A stream has one choice, because the gateway refuses n other than 1.
+// streamedCallIndexes numbers the tool calls of a Chat Completions stream from 0 in the order in which
+// they start. Gemma 4's server on Google Cloud gives a call the place of its function among the
+// request's tools instead, so a lone call of the second function has the index 1, and two calls of one
+// function share an index (capture google-cloud/chat-completions-call-indexes). A client joins deltas
+// by index, as the API defines, so it would get those two as one call with their arguments run
+// together. The first delta of a call has its ID and its function, and the arguments can follow in deltas
+// without either: a delta with an ID other than the one at its index starts a new call, and the later
+// deltas at that index follow it. A stream has one choice, because the gateway refuses n other than 1.
 type streamedCallIndexes struct {
 	calls map[uint16]streamedCallIndex // by the index that the server sent
-	next  uint16                       // above every index that the client has seen
+	next  uint16                       // how many calls the client has seen
 }
 
 type streamedCallIndex struct {
@@ -44,15 +44,13 @@ func (indexes *streamedCallIndexes) number(response *schemas.BifrostChatResponse
 			}
 			current, known := indexes.calls[call.Index]
 			switch {
-			case !known:
-				current = streamedCallIndex{id: id, index: max(call.Index, indexes.next)}
-			case id != "" && current.id == "":
-				current.id = id
-			case id != "" && id != current.id && call.Function.Name != nil && *call.Function.Name != "":
+			case !known, id != "" && current.id != "" && id != current.id:
 				current = streamedCallIndex{id: id, index: indexes.next}
+				indexes.next++
+			case current.id == "":
+				current.id = id
 			}
 			indexes.calls[call.Index] = current
-			indexes.next = max(indexes.next, current.index+1)
 			call.Index = current.index
 		}
 		stream.Delta.ToolCalls = joinCallDeltas(stream.Delta.ToolCalls)

@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -295,7 +296,7 @@ func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostRespons
 				if text := state.gemini.text; text != "" || len(assistant.ToolCalls) == 0 {
 					message.Content.ContentStr = &text
 				}
-				details, err := state.gemini.ownToolDetails(assistant.ReasoningDetails, len(assistant.ToolCalls) > 0, true)
+				details, err := state.gemini.ownToolDetails(assistant.ReasoningDetails, true)
 				if err != nil {
 					return err
 				}
@@ -305,12 +306,15 @@ func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostRespons
 				geminiCalls(assistant.ToolCalls)
 			}
 		}
-		state.gemini.countSearches(state, resp.ChatResponse.Usage)
+		state.gemini.correctUsage(state, resp.ChatResponse.Usage)
 	}
 	return a.OpenAIAdapter.IngestResponse(state, resp, bifrostErr)
 }
 
 func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
+	if state != nil && chunk != nil && chunk.BifrostError != nil && chunk.BifrostError.ExtraFields.BilledUsage == nil {
+		chunk.BifrostError.ExtraFields.BilledUsage = state.gemini.kept
+	}
 	if state != nil && chunk != nil && chunk.BifrostChatResponse != nil {
 		whole := chunk.BifrostChatResponse.ExtraFields.RawResponse != nil
 		if err := state.gemini.read(state, &chunk.BifrostChatResponse.ExtraFields, time.Now()); err != nil {
@@ -330,7 +334,7 @@ func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 					stream.Delta.Content = &text
 				}
 				stream.Delta.Annotations = state.gemini.annotations(state)
-				details, err := state.gemini.ownToolDetails(stream.Delta.ReasoningDetails, len(stream.Delta.ToolCalls) > 0, choice.FinishReason != nil)
+				details, err := state.gemini.ownToolDetails(stream.Delta.ReasoningDetails, choice.FinishReason != nil)
 				if err != nil {
 					return err
 				}
@@ -339,7 +343,13 @@ func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 				geminiCalls(stream.Delta.ToolCalls)
 			}
 		}
-		state.gemini.countSearches(state, chunk.BifrostChatResponse.Usage)
+		state.gemini.correctUsage(state, chunk.BifrostChatResponse.Usage)
+		// Core gives no chunk but the last one the usage, which Google AI Studio reports with every event.
+		// Once one of Gemini's own tools has run, the events count the output anew, and only the last one has
+		// the whole count and says what Gemini searched.
+		if state.gemini.before.PromptTokenCount > 0 && state.Resolution.Deployment.SupportsCancellation && len(geminiBuiltInTools(state)) == 0 {
+			state.MarkRunningUsage()
+		}
 	}
 	return a.OpenAIAdapter.IngestChunk(state, chunk)
 }
@@ -452,8 +462,8 @@ func geminiReasoning(resolution *catalog.ResolvedRequest, details []schemas.Chat
 
 // geminiCalls gives each function call the client's name of its function, and the ID without the thought
 // signature that core joins to it, which would not fit the gateway's limit or another provider's, and which
-// the call's reasoning detail carries. A call for which Gemini states no arguments has an empty object, as
-// OpenAI gives it.
+// the call's reasoning detail carries. The arguments lose the line ends and indents in which Google writes a
+// whole reply, and a call for which Gemini states none has an empty object, as OpenAI gives it.
 func geminiCalls(calls []schemas.ChatAssistantMessageToolCall) {
 	for index := range calls {
 		if id := calls[index].ID; id != nil {
@@ -462,7 +472,9 @@ func geminiCalls(calls []schemas.ChatAssistantMessageToolCall) {
 		if name := calls[index].Function.Name; name != nil {
 			calls[index].Function.Name = schemas.Ptr(clientFunctionName(*name))
 		}
-		if arguments := calls[index].Function.Arguments; arguments == "" || arguments == "null" {
+		var arguments bytes.Buffer
+		_ = json.Compact(&arguments, []byte(calls[index].Function.Arguments)) // Google wrote them, or nothing.
+		if calls[index].Function.Arguments = arguments.String(); arguments.Len() == 0 || arguments.String() == "null" {
 			calls[index].Function.Arguments = "{}"
 		}
 	}

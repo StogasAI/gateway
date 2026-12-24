@@ -554,7 +554,7 @@ func (r *ResolvedRequest) KeepReadableHistory() {
 	case r.responses != nil && r.responses.Input.OpenAIResponsesRequestInputArray != nil:
 		input := r.readableResponsesInput(r.responses.Input.OpenAIResponsesRequestInputArray)
 		if !r.takesUnaskedOutputs() {
-			input = callsForOutputs(input, r.responses.Tools)
+			input = callsForOutputs(input)
 		}
 		if r.WireRoute() != RouteResponses || UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
 			input = resultsBehindCalls(input)

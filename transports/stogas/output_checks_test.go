@@ -75,6 +75,7 @@ func TestToolCallChecksFollowEachToolSchema(t *testing.T) {
 		{"integer written as a decimal", [][2]string{{"lookup", `{"q":"a","limit":2.0}`}}, "1 0 - -"},
 		{"undeclared property", [][2]string{{"lookup", `{"q":"a","extra":true}`}}, "1 1 - -"},
 		{"tool without a schema", [][2]string{{"free", `{"anything":[1,2]}`}}, "1 0 - -"},
+		{"undeclared tool", [][2]string{{"look", `{"q":"a"}`}}, "1 1 - -"},
 		{"one bad call of two", [][2]string{{"lookup", `{"q":"a"}`}, {"lookup", `{}`}}, "2 1 - -"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

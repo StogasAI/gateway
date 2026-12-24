@@ -83,26 +83,16 @@ func TestAnUnaskedOutputGetsACall(t *testing.T) {
 		hello = `{"role":"user","content":"Hello."}`
 		news  = `{"type":"function_call_output","id":"fco_1","status":"completed","name":"check_inbox","namespace":"mail","output":"New mail."}`
 	)
-	made := func(id, namespace string) string {
-		return `{"type":"function_call","call_id":"` + id + `","name":"check_inbox",` + namespace + `"arguments":"{}"},` +
+	made := func(id string) string {
+		return `{"type":"function_call","call_id":"` + id + `","name":"check_inbox","namespace":"mail","arguments":"{}"},` +
 			`{"type":"function_call_output","id":"fco_1","status":"completed","call_id":"` + id + `","output":"New mail."}`
 	}
-	declared := []schemas.ResponsesTool{{
-		Type: schemas.ResponsesToolTypeNamespace, Name: schemas.Ptr("mail"),
-		ResponsesToolNamespace: &schemas.ResponsesToolNamespace{Tools: []schemas.ResponsesTool{{
-			Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("check_inbox"), ResponsesToolFunction: &schemas.ResponsesToolFunction{},
-		}}},
-	}}
 	const client = `{"type":"function_call","call_id":"output_1","name":"open","arguments":"{}"},{"type":"function_call_output","call_id":"output_1","output":"done"}`
-	for _, test := range []struct {
-		name, input, want string
-		tools             []schemas.ResponsesTool
-	}{
-		{"alone", news, made("output_1", ""), nil},
-		{"between messages", hello + "," + news + "," + hello, hello + "," + made("output_1", "") + "," + hello, nil},
-		{"several", news + "," + hello + "," + news, made("output_1", "") + "," + hello + "," + made("output_2", ""), nil},
-		{"an ID that the client uses", news + "," + client, made("output_2", "") + "," + client, nil},
-		{"a declared namespace", news, made("output_1", `"namespace":"mail",`), declared},
+	for _, test := range []struct{ name, input, want string }{
+		{"alone", news, made("output_1")},
+		{"between messages", hello + "," + news + "," + hello, hello + "," + made("output_1") + "," + hello},
+		{"several", news + "," + hello + "," + news, made("output_1") + "," + hello + "," + made("output_2")},
+		{"an ID that the client uses", news + "," + client, made("output_2") + "," + client},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var input, want []schemas.ResponsesMessage
@@ -111,14 +101,14 @@ func TestAnUnaskedOutputGetsACall(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := callsForOutputs(input, test.tools); !reflect.DeepEqual(got, want) {
+			if got := callsForOutputs(input); !reflect.DeepEqual(got, want) {
 				sent, _ := json.Marshal(got)
 				t.Errorf("sent %s, want [%s]", sent, test.want)
 			}
 		})
 	}
 	input := callOrderItems(t, "user 1, call a, result a")
-	if got := callsForOutputs(input, nil); &got[0] != &input[0] || len(got) != len(input) {
+	if got := callsForOutputs(input); &got[0] != &input[0] || len(got) != len(input) {
 		t.Error("an input without such an output was copied")
 	}
 }

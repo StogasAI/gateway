@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html"
 	"net/http"
 	"reflect"
@@ -29,11 +30,28 @@ func geminiToolsRequest(question, tools, rest string) string {
 		`}],"max_output_tokens":2000,"reasoning":{"effort":"low","summary":"auto"},"store":false,"tools":[` + tools + `]` + rest + `}`
 }
 
-// geminiRequestOf asks the question of a recorded request of its model with a client's tools, in a stream
-// where the recorded exchange is one.
+// geminiRequestOf asks the question of a recorded request of its provider and model with a client's tools,
+// in a stream where the recorded exchange is one.
 func geminiRequestOf(t *testing.T, recorded providerExchange, tools string) string {
 	t.Helper()
-	return strings.Replace(geminiToolsRequest(geminiAsked(t, recorded), tools, geminiStreamField(recorded)), geminiToolsModel, recorded.model(t), 1)
+	return geminiModelOf(t, recorded, geminiToolsRequest(geminiAsked(t, recorded), tools, geminiStreamField(recorded)))
+}
+
+// geminiModelOf has a request ask the provider and the model of a recorded one.
+func geminiModelOf(t *testing.T, recorded providerExchange, request string) string {
+	t.Helper()
+	return strings.Replace(request, "google-cloud-"+geminiToolsModel, recorded.Provider+"-"+recorded.model(t), 1)
+}
+
+// geminiStreamRequest asks for a stream from the provider and the model of a recorded one, with its tools.
+func geminiStreamRequest(t *testing.T, recorded providerExchange) string {
+	t.Helper()
+	request := geminiToolsRequest("hi", geminiClientTools(t, recorded), `,"stream":true`)
+	if !gjson.GetBytes(recorded.Request.Body, "tools").Exists() {
+		// Gemini can call a function that only the conversation holds.
+		request = `{"stream":true,` + geminiClientOf(t, geminiResponsesPath, "google-cloud-"+geminiToolsModel, recorded)[1:]
+	}
+	return geminiModelOf(t, recorded, request)
 }
 
 const (
@@ -205,12 +223,15 @@ func geminiClientTools(t *testing.T, recorded providerExchange) string {
 	}
 	var tools []string
 	for _, tool := range asked.Tools {
-		for kind := range tool {
+		for kind, declared := range tool {
 			definition := map[string]string{
 				"googleSearch": `{"type":"web_search"}`, "enterpriseWebSearch": `{"type":"enterprise_web_search"}`, "googleMaps": `{"type":"google_maps"}`,
-				"urlContext": `{"type":"web_fetch"}`, "codeExecution": geminiCodeInterpreter, "functionDeclarations": geminiResponsesFunction,
+				"urlContext": `{"type":"web_fetch"}`, "codeExecution": geminiCodeInterpreter,
 				"retrieval": `{"type":"vertex_ai_search","engine":"projects/{project}/locations/global/collections/default_collection/engines/stogas-contract-app"}`,
 			}[kind]
+			if kind == "functionDeclarations" {
+				definition = geminiClientFunctions(t, declared, geminiResponsesPath)
+			}
 			if definition == "" {
 				t.Fatalf("%s: no tool of a client is %s", recorded.Name, kind)
 			}
@@ -220,6 +241,28 @@ func geminiClientTools(t *testing.T, recorded providerExchange) string {
 		}
 	}
 	return strings.Join(tools, ",")
+}
+
+// geminiClientFunctions writes recorded function declarations as a client of an interface would.
+func geminiClientFunctions(t *testing.T, declarations json.RawMessage, path string) string {
+	t.Helper()
+	var declared []struct {
+		Name                 string          `json:"name"`
+		Description          string          `json:"description"`
+		ParametersJSONSchema json.RawMessage `json:"parametersJsonSchema"`
+	}
+	if err := json.Unmarshal(declarations, &declared); err != nil {
+		t.Fatal(err)
+	}
+	form := `{"type":"function","name":%s,"description":%s,"strict":false,"parameters":%s}`
+	if path == geminiChatPath {
+		form = `{"type":"function","function":{"name":%s,"description":%s,"parameters":%s}}`
+	}
+	functions := make([]string, len(declared))
+	for index, one := range declared {
+		functions[index] = fmt.Sprintf(form, encodeJSON(t, one.Name), encodeJSON(t, one.Description), one.ParametersJSONSchema)
+	}
+	return strings.Join(functions, ",")
 }
 
 // geminiAsked returns the question of a recorded request.
@@ -484,13 +527,19 @@ func TestGeminiGroundsWithADataStore(t *testing.T) {
 // covers each cost.
 func TestGeminiBillsWhatItsToolsRead(t *testing.T) {
 	catalogtest.UseFallback(t)
-	recorded := providerCapture(t, "google-cloud/generate-content-built-in-tools")
-	for name, tool := range map[string]string{
-		"Google Search": `{"type":"web_search"}`, "Google Search in a stream": `{"type":"web_search"}`,
-		"URL context": `{"type":"web_fetch"}`, "code execution": `{"type":"code_interpreter","container":{"type":"auto"}}`,
+	const search, fetch = `{"type":"web_search"}`, `{"type":"web_fetch"}`
+	for _, test := range []struct{ capture, exchange, tool string }{
+		{"google-cloud/generate-content-built-in-tools", "Google Search", search},
+		{"google-cloud/generate-content-built-in-tools", "Google Search in a stream", search},
+		{"google-cloud/generate-content-built-in-tools", "URL context", fetch},
+		{"google-cloud/generate-content-built-in-tools", "code execution", geminiCodeInterpreter},
+		{"google-ai-studio/generate-content-url-context", "three pages", fetch},
+		{"google-ai-studio/generate-content-url-context", "three pages in a stream", fetch},
+		{"google-ai-studio/generate-content-code-execution", "a run that failed", geminiCodeInterpreter},
+		{"google-ai-studio/generate-content-code-execution", "a drawing in a stream", geminiCodeInterpreter},
 	} {
-		t.Run(name, func(t *testing.T) {
-			took := exchange(t, recorded, name)
+		t.Run(test.capture+": "+test.exchange, func(t *testing.T) {
+			took := exchange(t, providerCapture(t, test.capture), test.exchange)
 			body := took.Response.Body
 			if events := took.Response.Events; events != nil {
 				body = events[len(events)-1]
@@ -504,7 +553,7 @@ func TestGeminiBillsWhatItsToolsRead(t *testing.T) {
 			if err := json.Unmarshal(body, &report); err != nil {
 				t.Fatal(err)
 			}
-			call := callGemini(t, geminiResponsesPath, geminiRequestOf(t, took, tool), took)
+			call := callGemini(t, geminiResponsesPath, geminiRequestOf(t, took, test.tool), took)
 			if err := call.state.Adapter.CalculateUpstreamCost(call.state); err != nil {
 				t.Fatal(err)
 			}
@@ -512,13 +561,67 @@ func TestGeminiBillsWhatItsToolsRead(t *testing.T) {
 			if billed := meterQuantity(findMeterEstimate(call.state.FinalMeters, billing.MeterInputTokens)); billed != strconv.Itoa(input) {
 				t.Fatalf("billed %q input tokens, Google counted %d: %#v", billed, input, call.state.FinalMeters)
 			}
-			if (tool == `{"type":"web_search"}`) == (report.UsageMetadata.ToolUsePromptTokenCount > 0) {
+			if (test.tool == search) == (report.UsageMetadata.ToolUsePromptTokenCount > 0) {
 				t.Fatalf("the recording counts %d tool tokens", report.UsageMetadata.ToolUsePromptTokenCount)
 			}
 			if compareMoneyStrings(call.state.Hold.EstimatedUpstreamCostUSD, call.state.UpstreamCostUSD) < 0 {
 				t.Fatalf("hold %s does not cover the cost %s", call.state.Hold.EstimatedUpstreamCostUSD, call.state.UpstreamCostUSD)
 			}
 		})
+	}
+}
+
+// TestGoogleAIStudioBillsNoInputForASearch leaves out of a reply's input what a search of the web or of
+// Google Maps found, which Google AI Studio counts with the input of its tools and does not bill
+// (https://aistudio.google.com/docs/pricing), for the record and for the client. The count of a reply that
+// also read a page or ran code cannot be told apart, so it costs input, as it does on Google Cloud, which
+// counts nothing of a search.
+func TestGoogleAIStudioBillsNoInputForASearch(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const (
+		search = `{"toolCall":{"toolType":"GOOGLE_SEARCH_WEB","args":{"queries":["q"]},"id":"a"},"thoughtSignature":"c2ln"}`
+		silent = `{"toolCall":{"toolType":"GOOGLE_SEARCH_WEB","args":{},"id":"a"},"thoughtSignature":"c2ln"}`
+		places = `{"toolCall":{"toolType":"GOOGLE_MAPS","args":{"queries":["q"]},"id":"b"},"thoughtSignature":"c2ln"}`
+		fetch  = `{"toolCall":{"toolType":"URL_CONTEXT","args":{"urls":["https://example.com/"]},"id":"c"},"thoughtSignature":"c2ln"}`
+		run    = `{"executableCode":{"language":"PYTHON","code":"1","id":"d"}}`
+		web    = `{"type":"web_search"}`
+		pages  = `{"type":"web_fetch"}`
+		maps   = `{"type":"google_maps"}`
+		all    = 150
+	)
+	for name, test := range map[string]struct {
+		tools, parts string
+		studio       int
+	}{
+		"a search":                     {web, search, 100},
+		"a search without a query":     {web, silent, 100},
+		"Google Maps":                  {maps, places, 100},
+		"a page":                       {pages, fetch, all},
+		"code":                         {geminiCodeInterpreter, run, all},
+		"a search and a page":          {web + "," + pages, search + "," + fetch, all},
+		"a search and code":            {web + "," + geminiCodeInterpreter, search + "," + run, all},
+		"no tool, with an earlier one": {web + "," + pages, `{"text":"Hm."}`, all},
+	} {
+		for provider, want := range map[string]int{"google-ai-studio": test.studio, "google-cloud": all} {
+			for _, stream := range []bool{false, true} {
+				reply := geminiEvent(geminiCandidate("STOP", test.parts+`,{"text":"One."}`), `"usageMetadata":{"promptTokenCount":100,"toolUsePromptTokenCount":50,"candidatesTokenCount":10,"totalTokenCount":160}`)
+				request := strings.Replace(geminiToolsRequest("hi", test.tools, ""), "google-cloud-"+geminiToolsModel, provider+"-gemini-3.8-flash", 1)
+				if stream {
+					request = strings.Replace(request, "{", `{"stream":true,`, 1)
+				}
+				call, err := runGemini(t, geminiResponsesPath, request, geminiEvents(reply))
+				if err != nil || call.failure != nil {
+					t.Fatalf("%s on %s, stream=%t: %v %+v", name, provider, stream, err, call.failure)
+				}
+				if err := call.state.Adapter.CalculateUpstreamCost(call.state); err != nil {
+					t.Fatal(err)
+				}
+				usage := call.responses(t).Usage
+				if billed := meterQuantity(findMeterEstimate(call.state.FinalMeters, billing.MeterInputTokens)); billed != strconv.Itoa(want) || usage.InputTokens != want || usage.TotalTokens != want+10 {
+					t.Errorf("%s on %s, stream=%t: billed %s, the client reads %d of %d, want %d", name, provider, stream, billed, usage.InputTokens, usage.TotalTokens, want)
+				}
+			}
+		}
 	}
 }
 
@@ -562,22 +665,23 @@ func geminiOwnToolItems(reply *schemas.BifrostResponsesResponse) []string {
 
 // TestGeminiGetsItsOwnToolsBackAsGoogleTookThem sends a recorded reply that called Gemini's own tool and
 // a function back as a client got it, with the function's result, and the body must equal the recorded
-// request that Agent Platform answered: each part of Gemini's own tool with its signature, before the
+// request that Google answered: each part of Gemini's own tool with its signature, before the
 // function's call, which gets Google's placeholder where Gemini signed only its own tool's parts. The
 // client carries the parts as one encrypted reasoning item, whole and in a stream, under the ID of the
 // first call, so that the items of two steps have different IDs.
 func TestGeminiGetsItsOwnToolsBackAsGoogleTookThem(t *testing.T) {
 	catalogtest.UseFallback(t)
-	recorded := providerCapture(t, "google-cloud/generate-content-tool-combination")
-	for _, test := range []struct{ first, next, tool string }{
-		{"URL context beside a function", "the parts sent back", `{"type":"web_fetch"}`},
-		{"Google Search beside a function", "the search sent back", `{"type":"web_search"}`},
+	for _, test := range []struct{ provider, first, next, tool string }{
+		{"google-cloud", "URL context beside a function", "the parts sent back", `{"type":"web_fetch"}`},
+		{"google-cloud", "Google Search beside a function", "the search sent back", `{"type":"web_search"}`},
+		{"google-ai-studio", "URL context beside a function", "the parts sent back", `{"type":"web_fetch"}`},
 	} {
-		t.Run(test.first, func(t *testing.T) {
+		t.Run(test.provider+"/"+test.first, func(t *testing.T) {
 			tools := geminiResponsesFunction + "," + test.tool
+			recorded := providerCapture(t, test.provider+"/generate-content-tool-combination")
 			first, next := exchange(t, recorded, test.first), exchange(t, recorded, test.next)
 			question := geminiAsked(t, first)
-			reply := callGemini(t, geminiResponsesPath, geminiToolsRequest(question, tools, ""), first).responses(t)
+			reply := callGemini(t, geminiResponsesPath, geminiRequestOf(t, first, tools), first).responses(t)
 			if items := geminiOwnToolItems(reply); len(items) != 1 {
 				t.Fatalf("the reply holds Gemini's own tools in %d items", len(items))
 			}
@@ -587,9 +691,9 @@ func TestGeminiGetsItsOwnToolsBackAsGoogleTookThem(t *testing.T) {
 			}) {
 				t.Errorf("no reasoning item has the ID of the first call, %q", call)
 			}
-			step := callGemini(t, geminiResponsesPath, geminiStepRequest(geminiNextStep(t, question, reply), tools), next)
+			step := callGemini(t, geminiResponsesPath, geminiModelOf(t, first, geminiStepRequest(geminiNextStep(t, question, reply), tools)), next)
 			if !sameJSON(t, step.sent, next.Request.Body) {
-				t.Fatalf("sent %s, Agent Platform took %s", step.sent, next.Request.Body)
+				t.Fatalf("sent %s, Google took %s", step.sent, next.Request.Body)
 			}
 			// Google names the search of the step before again, which this reply did not run.
 			if err := step.state.Adapter.CalculateUpstreamCost(step.state); err != nil {
@@ -602,7 +706,7 @@ func TestGeminiGetsItsOwnToolsBackAsGoogleTookThem(t *testing.T) {
 	}
 	t.Run("a stream", func(t *testing.T) {
 		tools := geminiResponsesFunction + `,{"type":"web_fetch"}`
-		first := exchange(t, recorded, "URL context beside a function in a stream")
+		first := exchange(t, providerCapture(t, "google-cloud/generate-content-tool-combination"), "URL context beside a function in a stream")
 		question := geminiAsked(t, first)
 		reply := callGemini(t, geminiResponsesPath, geminiToolsRequest(question, tools, `,"stream":true`), first).responses(t)
 		var want []json.RawMessage
@@ -1064,106 +1168,141 @@ func TestGeminiShowsTheCallsOfItsOwnTools(t *testing.T) {
 		maps, store        = catalog.HostedToolGoogleMaps, catalog.HostedToolVertexAISearch
 		argentina          = `"Argentina won the 2022 FIFA Worl…"`
 		missing            = "https://example.com/missing-page URL_RETRIEVAL_STATUS_ERROR (failed)"
+		writesJSON         = `run "import json\n\nresult = {\"sum\": 51…" -> "{\"sum\": 5117}\n"`
 	)
-	for _, test := range []struct {
+	type shown struct {
 		capture, exchange string
 		items             []string
 		// logged are the calls of the record by their types, and called the tools that got content.
 		logged string
 		called []catalog.HostedTool
-	}{
-		{"built-in-tools", "Google Search", []string{`search "who won the 2022 FIFA World Cup" in 2 pages`, argentina}, "web_search_call", []catalog.HostedTool{search}},
-		{"built-in-tools", "Google Search in a stream", []string{`search "who won the 2022 fifa world cup" in 2 pages`, argentina}, "web_search_call", []catalog.HostedTool{search}},
-		{"several-searches", "one search after another", []string{`search "number of confirmed moons of Sat…" in 2 pages`, `search "who discovered Saturn recent moo…"`,
-			`"Saturn has 274 confirmed moons, …"`}, "web_search_call web_search_call", []catalog.HostedTool{search}},
-		{"several-searches", "one search after another in a stream", []string{`search "number of confirmed moons of Sat…" in 3 pages`, `search "\"moons of Saturn\" \"most recently…"`,
-			`"Saturn has 293 confirmed moons, …"`}, "web_search_call web_search_call", []catalog.HostedTool{search}},
-		{"grounding-tools", "Web Grounding for Enterprise", []string{`search "winner of 2022 FIFA World Cup" in 2 pages`, argentina}, "web_search_call", []catalog.HostedTool{enterprise}},
-		{"grounding-tools", "Web Grounding for Enterprise in a stream", []string{`search "who won the 2022 FIFA World Cup" in 2 pages`, argentina}, "web_search_call", []catalog.HostedTool{enterprise}},
-		{"tool-combination", "Google Search beside a function", []string{`search "who won the 2026 FIFA World Cup …"`, `get_weather {"city":"Madrid"}`}, "web_search_call function_call", []catalog.HostedTool{search}},
-		{"tool-combination", "the search sent back", []string{`"Spain won the 2026 FIFA World Cu…"`}, "", nil},
+	}
+	for provider, tests := range map[string][]shown{
+		"google-cloud": {
+			{"built-in-tools", "Google Search", []string{`search "who won the 2022 FIFA World Cup" in 2 pages`, argentina}, "web_search_call", []catalog.HostedTool{search}},
+			{"built-in-tools", "Google Search in a stream", []string{`search "who won the 2022 fifa world cup" in 2 pages`, argentina}, "web_search_call", []catalog.HostedTool{search}},
+			{"several-searches", "one search after another", []string{`search "number of confirmed moons of Sat…" in 2 pages`, `search "who discovered Saturn recent moo…"`,
+				`"Saturn has 274 confirmed moons, …"`}, "web_search_call web_search_call", []catalog.HostedTool{search}},
+			{"several-searches", "one search after another in a stream", []string{`search "number of confirmed moons of Sat…" in 3 pages`, `search "\"moons of Saturn\" \"most recently…"`,
+				`"Saturn has 293 confirmed moons, …"`}, "web_search_call web_search_call", []catalog.HostedTool{search}},
+			{"grounding-tools", "Web Grounding for Enterprise", []string{`search "winner of 2022 FIFA World Cup" in 2 pages`, argentina}, "web_search_call", []catalog.HostedTool{enterprise}},
+			{"grounding-tools", "Web Grounding for Enterprise in a stream", []string{`search "who won the 2022 FIFA World Cup" in 2 pages`, argentina}, "web_search_call", []catalog.HostedTool{enterprise}},
+			{"tool-combination", "Google Search beside a function", []string{`search "who won the 2026 FIFA World Cup …"`, `get_weather {"city":"Madrid"}`}, "web_search_call function_call", []catalog.HostedTool{search}},
+			{"tool-combination", "the search sent back", []string{`"Spain won the 2026 FIFA World Cu…"`}, "", nil},
 
-		{"built-in-tools", "URL context", []string{"fetch " + missing, "fetch https://example.com/", `"The titles are:\n\n*   **https://e…"`}, "web_fetch_call web_fetch_call", []catalog.HostedTool{fetch}},
-		{"built-in-tools", "URL context in a stream", []string{"fetch https://example.com/", "fetch " + missing, `"The title of each page is as fol…"`}, "web_fetch_call web_fetch_call", []catalog.HostedTool{fetch}},
-		{"tool-combination", "URL context beside a function in a stream", []string{"fetch https://example.com/", `get_weather {"city":"Paris"}`}, "web_fetch_call function_call", []catalog.HostedTool{fetch}},
+			{"built-in-tools", "URL context", []string{"fetch " + missing, "fetch https://example.com/", `"The titles are:\n\n*   **https://e…"`}, "web_fetch_call web_fetch_call", []catalog.HostedTool{fetch}},
+			{"built-in-tools", "URL context in a stream", []string{"fetch https://example.com/", "fetch " + missing, `"The title of each page is as fol…"`}, "web_fetch_call web_fetch_call", []catalog.HostedTool{fetch}},
+			{"tool-combination", "URL context beside a function in a stream", []string{"fetch https://example.com/", `get_weather {"city":"Paris"}`}, "web_fetch_call function_call", []catalog.HostedTool{fetch}},
 
-		{"code-execution", "a stream", []string{`"I will generate a list of the fi…"`, `run "def get_primes(n):\n    primes = …" -> "First 50 primes: [2, 3, 5, 7, 11…"`,
-			`"The sum of the first 50 prime nu…"`}, "code_interpreter_call", []catalog.HostedTool{code}},
-		{"code-execution", "a run that failed", []string{`run "print(1/0)" -> "\nTraceback (most recent call las…" (failed)`, `"The execution resulted in a **Ze…"`}, "code_interpreter_call", []catalog.HostedTool{code}},
-		{"code-execution", "fences in the code and its output", []string{`run "print(\"` + "```" + `\\nhi\\n` + "```" + `\")" -> "` + "```" + `\nhi\n` + "```" + `\n"`, `"done."`}, "code_interpreter_call", []catalog.HostedTool{code}},
-		{"code-execution", "an answer in JSON", []string{`run "def is_prime(n):\n    if n < 2:\n …" -> "5117\n"`, `"{\"sum\": 5117}"`}, "code_interpreter_call", []catalog.HostedTool{code}},
-		{"code-execution", "an answer in JSON in a stream", []string{`run "def is_prime(n):\n    if n < 2:\n …" -> "5117\n"`, `"{\"sum\": 5117}"`}, "code_interpreter_call", []catalog.HostedTool{code}},
-		{"code-execution", "a table that code writes", []string{`run "import csv\n\nwith open('cities.cs…" -> "ok\n" -> "Bern,1\r\nRome,2\r\n"`, `"done"`}, "code_interpreter_call", []catalog.HostedTool{code}},
+			{"url-context", "three pages in a stream", []string{"fetch https://www.iana.org/no-such-page URL_RETRIEVAL_STATUS_ERROR (failed)",
+				"fetch http://www.iana.org/help/example-domains", "fetch https://www.iana.org/about", `"Here are the summaries for the r…"`},
+				"web_fetch_call web_fetch_call web_fetch_call", []catalog.HostedTool{fetch}},
 
-		{"grounding-tools", "Grounding with Google Maps", []string{`"Here are two coffee shops locate…"`}, "google_maps_call", []catalog.HostedTool{maps}},
-		{"grounding-tools", "Grounding with Google Maps in a stream", []string{`"Here are two coffee shops locate…"`}, "google_maps_call", []catalog.HostedTool{maps}},
-		{"grounding-tools", "Google Search beside Grounding with Google Maps", []string{`"Here are two coffee shops locate…"`}, "google_maps_call", []catalog.HostedTool{maps}},
-		{"data-store", "a data store", []string{`"The Tamsin Point lighthouse is *…"`}, "vertex_ai_search_call", []catalog.HostedTool{store}},
-		{"data-store", "a data store in a stream", []string{`"The Tamsin Point lighthouse is 4…"`}, "vertex_ai_search_call", []catalog.HostedTool{store}},
-		{"data-store", "a request that searches nothing", []string{`"4"`}, "", nil},
-		// One call runs each query on the web and in the data store.
-		{"data-store", "Google Search beside a data store", []string{`search "Tamsin Point lighthouse height" "2022 FIFA World Cup winner" in 2 pages`, `"\"Tamsin Point lighthouse\" is a *…"`},
-			"web_search_call vertex_ai_search_call", []catalog.HostedTool{search, store}},
+			{"code-execution", "a stream", []string{`"I will generate a list of the fi…"`, `run "def get_primes(n):\n    primes = …" -> "First 50 primes: [2, 3, 5, 7, 11…"`,
+				`"The sum of the first 50 prime nu…"`}, "code_interpreter_call", []catalog.HostedTool{code}},
+			{"code-execution", "a run that failed", []string{`run "print(1/0)" -> "\nTraceback (most recent call las…" (failed)`, `"The execution resulted in a **Ze…"`}, "code_interpreter_call", []catalog.HostedTool{code}},
+			{"code-execution", "fences in the code and its output", []string{`run "print(\"` + "```" + `\\nhi\\n` + "```" + `\")" -> "` + "```" + `\nhi\n` + "```" + `\n"`, `"done."`}, "code_interpreter_call", []catalog.HostedTool{code}},
+			{"code-execution", "an answer in JSON", []string{`run "def is_prime(n):\n    if n < 2:\n …" -> "5117\n"`, `"{\"sum\": 5117}"`}, "code_interpreter_call", []catalog.HostedTool{code}},
+			{"code-execution", "an answer in JSON in a stream", []string{`run "def is_prime(n):\n    if n < 2:\n …" -> "5117\n"`, `"{\"sum\": 5117}"`}, "code_interpreter_call", []catalog.HostedTool{code}},
+			{"code-execution", "a table that code writes", []string{`run "import csv\n\nwith open('cities.cs…" -> "ok\n" -> "Bern,1\r\nRome,2\r\n"`, `"done"`}, "code_interpreter_call", []catalog.HostedTool{code}},
+
+			{"grounding-tools", "Grounding with Google Maps", []string{`"Here are two coffee shops locate…"`}, "google_maps_call", []catalog.HostedTool{maps}},
+			{"grounding-tools", "Grounding with Google Maps in a stream", []string{`"Here are two coffee shops locate…"`}, "google_maps_call", []catalog.HostedTool{maps}},
+			{"grounding-tools", "Google Search beside Grounding with Google Maps", []string{`"Here are two coffee shops locate…"`}, "google_maps_call", []catalog.HostedTool{maps}},
+			{"data-store", "a data store", []string{`"The Tamsin Point lighthouse is *…"`}, "vertex_ai_search_call", []catalog.HostedTool{store}},
+			{"data-store", "a data store in a stream", []string{`"The Tamsin Point lighthouse is 4…"`}, "vertex_ai_search_call", []catalog.HostedTool{store}},
+			{"data-store", "a request that searches nothing", []string{`"4"`}, "", nil},
+			// One call runs each query on the web and in the data store.
+			{"data-store", "Google Search beside a data store", []string{`search "Tamsin Point lighthouse height" "2022 FIFA World Cup winner" in 2 pages`, `"\"Tamsin Point lighthouse\" is a *…"`},
+				"web_search_call vertex_ai_search_call", []catalog.HostedTool{search, store}},
+		},
+		"google-ai-studio": {
+			{"url-context", "a page at another address", []string{"fetch http://www.iana.org/help/example-domains", `"http://www.iana.org/help/example…"`},
+				"web_fetch_call", []catalog.HostedTool{fetch}},
+			{"url-context", "three pages", []string{"fetch https://www.iana.org/about", "fetch http://www.iana.org/help/example-domains",
+				"fetch https://www.iana.org/no-such-page URL_RETRIEVAL_STATUS_ERROR (failed)", `"* http://www.iana.org/help/examp…"`},
+				"web_fetch_call web_fetch_call web_fetch_call", []catalog.HostedTool{fetch}},
+			{"url-context", "three pages in a stream", []string{"fetch https://www.iana.org/no-such-page URL_RETRIEVAL_STATUS_ERROR (failed)",
+				"fetch http://www.iana.org/help/example-domains", "fetch https://www.iana.org/about", `"* http://www.iana.org/help/examp…"`},
+				"web_fetch_call web_fetch_call web_fetch_call", []catalog.HostedTool{fetch}},
+			{"tool-combination", "URL context beside a function", []string{"fetch https://www.iana.org/help/example-domains", `get_weather {"city":"Paris"}`},
+				"web_fetch_call function_call", []catalog.HostedTool{fetch}},
+			{"tool-combination", "URL context beside a function in a stream", []string{"fetch https://www.iana.org/help/example-domains", `get_weather {"city":"Paris"}`},
+				"web_fetch_call function_call", []catalog.HostedTool{fetch}},
+			{"tool-combination", "the parts sent back", []string{`"The title of the page is \"Exampl…"`}, "", nil},
+
+			{"code-execution", "a stream", []string{`"I will write and execute a Pytho…"`, `run "def is_prime(n):\n    if n < 2:\n …" -> "Primes: [2, 3, 5, 7, 11, 13, 17,…"`,
+				`"The sum of the first 50 prime nu…"`}, "code_interpreter_call", []catalog.HostedTool{code}},
+			{"code-execution", "a run that failed", []string{`run "print(1/0)" -> "OpenBLAS WARNING - could not det…" (failed)`, `"ZeroDivisionError"`}, "code_interpreter_call", []catalog.HostedTool{code}},
+			{"code-execution", "fences in the code and its output", []string{`run "print(\"` + "```" + `\\nhi\\n` + "```" + `\")" -> "` + "```" + `\nhi\n` + "```" + `\n"`, `"done."`}, "code_interpreter_call", []catalog.HostedTool{code}},
+			{"code-execution", "a table that code writes", []string{`run "import csv\n\ndata = [[\"Bern\", 1],…" -> "ok\n" -> "Bern,1\r\nRome,2\r\n"`, `"done"`}, "code_interpreter_call", []catalog.HostedTool{code}},
+			{"code-execution", "an answer in JSON", []string{`run "def is_prime(n):\n    if n < 2:\n …" -> "5117\n"`, writesJSON, `"{\"sum\": 5117}"`},
+				"code_interpreter_call code_interpreter_call", []catalog.HostedTool{code}},
+			{"code-execution", "an answer in JSON in a stream", []string{`run "def get_primes(n):\n    primes = …" -> "5117\n"`, writesJSON, `"{\"sum\": 5117}"`},
+				"code_interpreter_call code_interpreter_call", []catalog.HostedTool{code}},
+		},
 	} {
-		t.Run(test.exchange, func(t *testing.T) {
-			took := exchange(t, providerCapture(t, "google-cloud/generate-content-"+test.capture), test.exchange)
-			call := callGemini(t, geminiResponsesPath, geminiRequestOf(t, took, geminiClientTools(t, took)), took)
-			output, written := call.responses(t).Output, 0
-			if items := geminiItems(output); !slices.Equal(items, test.items) {
-				t.Errorf("the client gets\n%s\nwant\n%s", strings.Join(items, "\n"), strings.Join(test.items, "\n"))
-			}
-			for index := range output {
-				written += responsesItemTextMaterial(&output[index]).output
-			}
-			if counted := call.state.textMaterial.output; counted != written {
-				t.Errorf("the record counts %d bytes of text, and the client gets %d", counted, written)
-			}
-			// Google names the pages with the end of the reply, after the event that ended their search.
-			for _, chunk := range call.chunks {
-				if event := chunk.BifrostResponsesStreamResponse; event.Item != nil && *event.Item.Type == schemas.ResponsesMessageTypeWebSearchCall &&
-					event.Item.Action.ResponsesWebSearchToolCallAction.Sources != nil {
-					t.Errorf("%s holds pages that Google had not named", event.Type)
+		for _, test := range tests {
+			t.Run(provider+"/"+test.exchange, func(t *testing.T) {
+				took := exchange(t, providerCapture(t, provider+"/generate-content-"+test.capture), test.exchange)
+				call := callGemini(t, geminiResponsesPath, geminiRequestOf(t, took, geminiClientTools(t, took)), took)
+				output, written := call.responses(t).Output, 0
+				if items := geminiItems(output); !slices.Equal(items, test.items) {
+					t.Errorf("the client gets\n%s\nwant\n%s", strings.Join(items, "\n"), strings.Join(test.items, "\n"))
 				}
-			}
-			// The usage counts each query for the web, and keeps the thoughts that Google counts apart.
-			queries, reply := 0, call.responses(t)
-			for _, item := range output {
-				if *item.Type == schemas.ResponsesMessageTypeWebSearchCall {
-					queries += len(item.Action.ResponsesWebSearchToolCallAction.Queries)
+				for index := range output {
+					written += responsesItemTextMaterial(&output[index]).output
 				}
-			}
-			last := took.Response.Body
-			if took.Response.Events != nil {
-				last = took.Response.Events[len(took.Response.Events)-1]
-			}
-			thoughts := gjson.GetBytes(last, "usageMetadata.thoughtsTokenCount").Int()
-			counted := gjson.GetMany(encodeJSON(t, reply), "usage.output_tokens_details.reasoning_tokens", "tool_usage.web_search.num_requests")
-			if counted[0].Int() != thoughts || counted[1].Int() != int64(queries) || counted[1].Exists() != (queries > 0) {
-				t.Errorf("the usage counts %s tokens of thoughts and %s queries, want %d and %d", counted[0].Raw, counted[1].Raw, thoughts, queries)
-			}
-			var logged []string
-			hosted := 0
-			for _, one := range call.state.loggedToolCalls() {
-				logged = append(logged, one.Type)
-				if one.Type != string(schemas.ResponsesMessageTypeFunctionCall) {
-					hosted++
+				if counted := call.state.textMaterial.output; counted != written {
+					t.Errorf("the record counts %d bytes of text, and the client gets %d", counted, written)
 				}
-				streamed := took.Response.Events != nil
-				if one.StartedAt.IsZero() == streamed || one.DoneAt.IsZero() == streamed || one.DoneAt.Before(one.StartedAt) {
-					t.Errorf("a %s runs from %v to %v", one.Type, one.StartedAt, one.DoneAt)
+				// Google names the pages with the end of the reply, after the event that ended their search.
+				for _, chunk := range call.chunks {
+					if event := chunk.BifrostResponsesStreamResponse; event.Item != nil && *event.Item.Type == schemas.ResponsesMessageTypeWebSearchCall &&
+						event.Item.Action.ResponsesWebSearchToolCallAction.Sources != nil {
+						t.Errorf("%s holds pages that Google had not named", event.Type)
+					}
 				}
-				if streamed && one.DoneAt.Before(call.state.FirstOutputAt) {
-					t.Errorf("the first output comes at %v, after a %s that ended at %v", call.state.FirstOutputAt, one.Type, one.DoneAt)
+				// The usage counts each query for the web, and keeps the thoughts that Google counts apart.
+				queries, reply := 0, call.responses(t)
+				for _, item := range output {
+					if *item.Type == schemas.ResponsesMessageTypeWebSearchCall {
+						queries += len(item.Action.ResponsesWebSearchToolCallAction.Queries)
+					}
 				}
-			}
-			if ran := call.state.responsesToolCalls - call.state.responsesClientCalls; strings.Join(logged, " ") != test.logged || int(ran) != hosted {
-				t.Errorf("the record lists %q and counts %d calls of hosted tools, want %q", logged, ran, test.logged)
-			}
-			want := call.state.Resolution.CalledDataHandling(func(tool catalog.HostedTool) bool { return slices.Contains(test.called, tool) })
-			if got := call.state.providerAttemptInputs()[0].DataHandling; string(got) != string(loggedDataHandling(&want)) {
-				t.Errorf("the content went as %s, want %s", got, loggedDataHandling(&want))
-			}
-		})
+				last := took.Response.Body
+				if took.Response.Events != nil {
+					last = took.Response.Events[len(took.Response.Events)-1]
+				}
+				thoughts := gjson.GetBytes(last, "usageMetadata.thoughtsTokenCount").Int()
+				counted := gjson.GetMany(encodeJSON(t, reply), "usage.output_tokens_details.reasoning_tokens", "tool_usage.web_search.num_requests")
+				if counted[0].Int() != thoughts || counted[1].Int() != int64(queries) || counted[1].Exists() != (queries > 0) {
+					t.Errorf("the usage counts %s tokens of thoughts and %s queries, want %d and %d", counted[0].Raw, counted[1].Raw, thoughts, queries)
+				}
+				var logged []string
+				hosted := 0
+				for _, one := range call.state.loggedToolCalls() {
+					logged = append(logged, one.Type)
+					if one.Type != string(schemas.ResponsesMessageTypeFunctionCall) {
+						hosted++
+					}
+					streamed := took.Response.Events != nil
+					if one.StartedAt.IsZero() == streamed || one.DoneAt.IsZero() == streamed || one.DoneAt.Before(one.StartedAt) {
+						t.Errorf("a %s runs from %v to %v", one.Type, one.StartedAt, one.DoneAt)
+					}
+					if streamed && one.DoneAt.Before(call.state.FirstOutputAt) {
+						t.Errorf("the first output comes at %v, after a %s that ended at %v", call.state.FirstOutputAt, one.Type, one.DoneAt)
+					}
+				}
+				if ran := call.state.responsesToolCalls - call.state.responsesClientCalls; strings.Join(logged, " ") != test.logged || int(ran) != hosted {
+					t.Errorf("the record lists %q and counts %d calls of hosted tools, want %q", logged, ran, test.logged)
+				}
+				want := call.state.Resolution.CalledDataHandling(func(tool catalog.HostedTool) bool { return slices.Contains(test.called, tool) })
+				if got := call.state.providerAttemptInputs()[0].DataHandling; string(got) != string(loggedDataHandling(&want)) {
+					t.Errorf("the content went as %s, want %s", got, loggedDataHandling(&want))
+				}
+			})
+		}
 	}
 }
 
@@ -1279,7 +1418,9 @@ func TestGeminiShowsCallsThatNoRecordingHolds(t *testing.T) {
 		"code of an unknown language without an outcome": {[]string{`{"executableCode":{"language":"RUST"}}`, `{"codeExecutionResult":{}}`, text}, []string{`run "" (failed)`, `"One."`}, 1},
 		"code without a result":                          {[]string{text, code("a", "print(1)")}, []string{`"One."`, `run "print(1)" (incomplete)`}, 1},
 		"a search beside a run":                          {[]string{call("a", search, searchFor), code("b", "print(1)"), ran("b", "OK", "1"), result("a", search), text}, []string{`search "q"`, `run "print(1)" -> "1"`, `"One."`}, 2},
+		"a search beside a run without IDs":              {[]string{call("", search, searchFor), code("", "print(1)"), result("", search), ran("", "OK", "1"), text}, []string{`search "q"`, `run "print(1)" -> "1"`, `"One."`}, 2},
 		"a search without a result":                      {[]string{call("a", search, searchFor), text}, []string{`search "q" (failed)`, `"One."`}, 1},
+		"the result of one search of two":                {[]string{call("a", search, searchFor), call("b", search, `{"queries":["r"]}`), result("b", search), text}, []string{`search "q" (failed)`, `search "r"`, `"One."`}, 2},
 		"a search without a query":                       {[]string{call("a", search, `{}`), result("a", search), text}, []string{`search`, `"One."`}, 1},
 		"a fetch without a result":                       {[]string{call("a", "URL_CONTEXT", `{"urls":["https://example.com/"]}`), text}, []string{`fetch https://example.com/ (failed)`, `"One."`}, 1},
 		"a fetch without an address":                     {[]string{call("a", "URL_CONTEXT", `{"urls":[""," "]}`), result("a", "URL_CONTEXT"), text}, []string{`"One."`}, 0},
@@ -1328,15 +1469,17 @@ func TestGeminiShowsCallsThatNoRecordingHolds(t *testing.T) {
 		}
 	}
 	// Each signature of the code and of the answer comes in a reasoning item of its own.
-	for name, took := range providerCapture(t, "google-cloud/generate-content-code-execution") {
-		signed := 0
-		for _, item := range callGemini(t, geminiResponsesPath, geminiRequestOf(t, took, geminiCodeInterpreter), took).responses(t).Output {
-			if item.ResponsesReasoning != nil && item.EncryptedContent != nil {
-				signed++
+	for _, provider := range []string{"google-cloud", "google-ai-studio"} {
+		for name, took := range providerCapture(t, provider+"/generate-content-code-execution") {
+			signed := 0
+			for _, item := range callGemini(t, geminiResponsesPath, geminiRequestOf(t, took, geminiCodeInterpreter), took).responses(t).Output {
+				if item.ResponsesReasoning != nil && item.EncryptedContent != nil {
+					signed++
+				}
 			}
-		}
-		if gave := strings.Count(encodeJSON(t, took.Response), `"thoughtSignature"`); signed != gave || gave == 0 {
-			t.Errorf("%s: the client gets %d of %d signatures", name, signed, gave)
+			if gave := strings.Count(encodeJSON(t, took.Response), `"thoughtSignature"`); signed != gave || gave == 0 {
+				t.Errorf("%s: %s: the client gets %d of %d signatures", provider, name, signed, gave)
+			}
 		}
 	}
 }

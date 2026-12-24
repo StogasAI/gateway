@@ -19,8 +19,8 @@ import (
 
 // TestGoogleAIStudioGetsEachCallInTheCustomersName sends a customer's request to the version of the
 // Gemini Developer API that has every field, with the customer's key in its header and never in the URL,
-// and with the name of this gateway, which Google's guide for partners asks of every gateway
-// (https://aistudio.google.com/docs/partner-integration). No other header says anything about the client.
+// with the time that this gateway waits, and with its name, which Google's guide for partners asks of every
+// gateway (https://aistudio.google.com/docs/partner-integration). No other header says anything about the client.
 func TestGoogleAIStudioGetsEachCallInTheCustomersName(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for _, test := range []struct{ path, client, called string }{
@@ -36,7 +36,7 @@ func TestGoogleAIStudioGetsEachCallInTheCustomersName(t *testing.T) {
 		}
 		want := http.Header{
 			"Content-Length": {fmt.Sprint(len(call.sent))}, "Content-Type": {"application/json"},
-			"X-Goog-Api-Client": {"stogas-gateway/" + strings.TrimPrefix(GatewayVersion, "v")}, "X-Goog-Api-Key": {"customer-key"},
+			"X-Goog-Api-Client": {"stogas-gateway/" + strings.TrimPrefix(GatewayVersion, "v")}, "X-Goog-Api-Key": {"customer-key"}, "X-Server-Timeout": {"1800"},
 		}
 		if strings.Contains(test.client, `"stream"`) {
 			want["Accept"], want["Cache-Control"] = []string{"text/event-stream"}, []string{"no-cache"}
@@ -49,8 +49,8 @@ func TestGoogleAIStudioGetsEachCallInTheCustomersName(t *testing.T) {
 		}
 	}
 	call, err := runGemini(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}]}`, geminiEvents(geminiEvent(geminiCandidate("STOP", `{"text":"Hi."}`), geminiUsage)))
-	if name := call.headers.Values(googleClientHeader); err != nil || name != nil {
-		t.Errorf("Agent Platform, which does not ask for the name, got %q, %v", name, err)
+	if name, seconds := call.headers.Values(googleClientHeader), call.headers.Get("X-Server-Timeout"); err != nil || name != nil || seconds != "1800" {
+		t.Errorf("Agent Platform, which does not ask for the name, got %q and %q seconds, %v", name, seconds, err)
 	}
 }
 
@@ -134,6 +134,41 @@ func TestGoogleAIStudioSendsWhatGoogleCounted(t *testing.T) {
 	if compared["thinking=false took=true"] != len(clients) || compared["thinking=true took=true"] != 16 || compared["thinking=true took=false"] != 4 {
 		t.Errorf("compared %v", compared)
 	}
+}
+
+// TestGoogleAIStudioTakesTheCallsOfItsModelsBack sends the calls of each model back as a client got them, with
+// their results, and the body must equal the request that the Developer API answered: with the signature of the
+// first call, or Google's placeholder from a client that kept no reasoning. Google refused a changed signature.
+func TestGoogleAIStudioTakesTheCallsOfItsModelsBack(t *testing.T) {
+	catalogtest.UseFallback(t)
+	models := providerCapture(t, "google-ai-studio/generate-content-models")
+	signatures := providerCapture(t, "google-ai-studio/generate-content-thought-signatures")
+	if refused := exchange(t, signatures, "a changed signature").Response.Status; refused != http.StatusBadRequest {
+		t.Fatalf("Google answered %d to a changed signature", refused)
+	}
+	back := func(model string, calls, next providerExchange, rest string, kept bool) {
+		t.Helper()
+		if next.Response.Status != http.StatusOK {
+			t.Fatalf("%s: Google answered %d", model, next.Response.Status)
+		}
+		reply := callGemini(t, geminiChatPath, geminiClient(t, calls, geminiChatPath), calls).reply.ChatResponse
+		message := reply.Choices[0].Message
+		if !kept {
+			message.Reasoning, message.ReasoningDetails = nil, nil
+		}
+		client := strings.Replace(geminiCallsBack(t, model, message), "google-cloud-", "google-ai-studio-", 1)
+		if sent := googleBody(t, geminiChatPath, strings.TrimSuffix(client, "}")+rest+"}"); !sameJSON(t, sent, next.Request.Body) {
+			t.Errorf("%s: sent %s, Google took %s", next.Name, sent, next.Request.Body)
+		}
+	}
+	const forJSON = `,"response_format":{"type":"json_schema","json_schema":{"name":"weather","schema":{"type":"object","properties":{"Paris":{"type":"string"},"Rome":{"type":"string"}},` +
+		`"required":["Paris","Rome"],"additionalProperties":false}}},"stream":true`
+	for _, model := range []string{"gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-helium"} {
+		back(model, exchange(t, models, model+": calls"), exchange(t, models, model+": the results in a stream, for JSON"), forJSON, true)
+	}
+	calls := exchange(t, signatures, "calls")
+	back("gemini-3.5-flash-lite", calls, exchange(t, signatures, "their signature"), "", true)
+	back("gemini-3.5-flash-lite", calls, exchange(t, signatures, "the placeholder"), "", false)
 }
 
 // TestASignatureOfGoogleCloudStaysThere moves a conversation from Google Cloud to Google AI Studio, which

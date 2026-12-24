@@ -1,0 +1,659 @@
+{
+	"shows": "On Agent Platform's generateContent, the result of URL context lists how the fetch of each address ended, also in a stream, and a page at another address under the address of the call.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "a page at another address",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Read these pages in one call. Then say in one short sentence for each what it is about, or that it cannot be read:\nhttp://www.iana.org/help/example-domains"
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"tools": [
+						{
+							"urlContext": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Summarizing the IANA Example Domains Page**\n\nAlright, the task is clear: I need to visit a specific URL – `http://www.iana.org/help/example-domains` – and then condense its content into a single, concise sentence. My goal here is to capture the essence of what that page is all about, as if I'm explaining it to a peer who also understands the intricacies of domain name systems.\n\nHere’s how I’m going to approach this:\n\n1.  **Accessing the Information:** First things first, I need to actually *get* the content of the page. For this, I'll employ the `google_browse` tool. This is my go-to for navigating and retrieving information from web pages. I'll input the provided URL directly into it.\n\n2.  **Deconstructing the Content:** Once I have the text from the page, the real work begins. I’ll meticulously read through it, paying close attention to headings, introductory paragraphs, and any recurring themes. My aim is to understand the *purpose* of this specific IANA page. What is it trying to communicate? What kind of information does it offer?\n\n3.  **Distilling to a Single Sentence:** This is the crucial synthesis step. I’ll take all the insights gathered from my analysis and distill them down to their absolute core. I need to find that single, most important idea that defines the page. It has to be a complete thought, a standalone statement that accurately represents the page's content. I'm looking for clarity and brevity, avoiding jargon where possible unless it’s contextually necessary for an expert audience.\n\n*Self-Correction/Refinement:*\n\nAs I go through this, I'll be mindful of potential pitfalls. If the initial read is unclear, I'll re-read specific sections. If my first attempt at a summary feels too broad or too narrow, I’ll adjust it. The key is to ensure the sentence is not just *descriptive* but also *informative* and directly reflects the page’s primary function. I’m aiming for a summary that, even to another expert, would immediately tell them what they'd find if they visited the link.\n\n",
+										"thought": true
+									},
+									{
+										"thoughtSignature": "CAISwgUBjz1rX9bzCqlSMpVDADbafVNiEkDxX5IWPgugroz/1W+zj7Gljpz7Od7V5AXdir0XByTOvILqjZK9AFzSTr9HL9NnmZxOnqmgBA0z01VpaPfP4q+1OTr+1GWWxTZYMVQJ9i2iUMURzG0JBCzHOgMsOPtnKoQq2BakOkwqGCP/4cSxYo8zIBgxAOyvsoMFXeLAAR7QqYIUvGR4Ytv5o27ExyqlhDEDEY67Zn2FbFL0LP7ZuoijOu+7Px9gvQAfegVp6yjQ27R4Y/lJI95YstsZeez0wXNfY3fqPDPnIDLx0SBnLsEsxgir052mevRUlPqv1bShBcRPscHvTc0AfV0mpmLEFlzxkZCmzOHP9jUjOp/kvpFbovbBZHuJy0+b5P3e8TU4HIrfbHc1nWixtBS8ssRoGyl0QuVMapIXHpeD6oyNXFERP0Z0X+bmBJdzeXZyRQYO3k7ZWVjOfTG7A/TtgteMa5U2I8APAc2gxhR48ZOay1XEuU8IhASMPHVmJgm8mhLgNnmWs829t9eXGW3IicNFPkzOsfJhpBbdU6tfrWd5pGo2Gh7vpV/CS4KyW+8P4GKijCjgT4z8johkq2GB0T5lQRM1Y/ebwSaHXZXhEleAIOkZp6Nw8LQgIxDqv5MD2i32twAa/IiTIsJzE9WPDlIegY5/DtPc5/mkW/OQyMatn1wbPOsWOVuoxnbtHm2Ikzsiu5TTzeL+z7xxlnp0j0vBQOWyac2+wf7YHoOzi1dxzOs+ZN1AmJ+UyIUR7ZiP/Lclz5YlnE5/0KKPHB4RRFaTRBOzHxdDgXkB344pcde2xWtn1Qf2YqjpjeEYbEyoriH5JM07oQdJP19EBQE+CUUQjIUQi9WomlwE6afIob7iUTkTriik3jXOTdclWmCMVg03DBzOZxFKoJn3PhfNytMYUa4SZeWYFeApUrQFHsuk",
+										"toolCall": {
+											"id": "call_1357828370237214762",
+											"toolType": "URL_CONTEXT",
+											"args": {
+												"urls": [
+													"http://www.iana.org/help/example-domains"
+												]
+											}
+										}
+									},
+									{
+										"thoughtSignature": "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",
+										"toolResponse": {
+											"id": "call_1357828370237214762",
+											"toolType": "URL_CONTEXT",
+											"response": {
+												"url_metadata": [
+													{
+														"retrieved_url": "http://www.iana.org/help/example-domains",
+														"url_retrieval_status": "URL_RETRIEVAL_STATUS_SUCCESS"
+													}
+												]
+											}
+										}
+									},
+									{
+										"text": "**My Thought Process for Generating Your Summary**\n\nSo, my primary task here is to distill the essence of that provided URL into a single, concise sentence. The content itself is quite straightforward; it clarifies that domain names such as \"example.com\" and \"example.org\" aren't available for actual registration. They're specifically set aside, reserved, as it were, for use in documentation and as illustrative examples, ensuring they're always there for demonstration without any risk of being taken. Based on this clear explanation, I've gathered sufficient information to formulate the required summary.\n\n",
+										"thought": true
+									},
+									{
+										"text": "http://www.iana.org/help/example-domains: This page explains that specific domains like \"example.com\" are reserved by IANA for documentation and illustrative purposes and are not available for public registration.",
+										"thoughtSignature": "AY89a18RavEzIblrA9TEHBsQvQHbVNdbAmG1/Ov5Evi8AtvWnrdMK/+f81iFhYHaysvxc3R8QsdD27otKolXGUYhfk+IBi3Wme9kWaFYYsFPmIQSFh9uNx9P00r21GLV/4auBnTk1QcOQmfjvdVrj4X39izMCM9UW/gIncStBtMp0TGnedBz6c0PplbZ/ZuMiEgr4GofuodLxDo8vSQfEZrwqjuaD8nHtLkLRQBSRbfAs+typCaaRPr8oy2e0LZiVFTXHXhZP6y4Lvn0xinJwWyuTC0Yk3jL2GvtewbT2CwwG+ZHlSYTqbzn7cpU7xnOfy+c5uysB5ucHG6Q2+h5tUQLZ1yAv6nIx3a4VbG8pZJWmjeQGbQ73vv+IlNenGlxtVne6DHgTBxt9TojdMX9pfRD3Dkr64/hZRrdMNSpMBf/hI9kvOt62Wn/nJA+iUmm2tJwGoeOZmehyiBS7fInllBi7oSx4KU0B2Gs5P7NRPycDPHI+1v2Bei4VgnXS79dynjet4e58WJTyZlWddjsJ7UEs3a2JBD7y09pEX+39rlmhlbS8LjKdSk1cxCRBLZSjqFWdzUVeLcF5O1/z4FBrg=="
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"web": {
+											"uri": "http://www.iana.org/help/example-domains",
+											"title": "Example Domains"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 213,
+											"text": "http://www.iana.org/help/example-domains: This page explains that specific domains like \"example.com\" are reserved by IANA for documentation and illustrative purposes and are not available for public registration."
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							},
+							"urlContextMetadata": {
+								"urlMetadata": [
+									{
+										"retrievedUrl": "http://www.iana.org/help/example-domains",
+										"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_SUCCESS"
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 41,
+						"candidatesTokenCount": 49,
+						"totalTokenCount": 594,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 41
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 49
+							}
+						],
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 337
+							}
+						],
+						"toolUsePromptTokenCount": 337,
+						"thoughtsTokenCount": 167
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T21:43:04.736336Z",
+					"responseId": "aEAsa9D4LOmbotQPuqeIuAk"
+				}
+			}
+		},
+		{
+			"name": "three pages",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Read these pages in one call. Then say in one short sentence for each what it is about, or that it cannot be read:\nhttp://www.iana.org/help/example-domains\nhttps://www.iana.org/about\nhttps://www.iana.org/no-such-page"
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"tools": [
+						{
+							"urlContext": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Internal Monologue on Processing Your Request**\n\nAlright, the user has presented me with a clear objective: I need to visit three specific URLs, and for each, I'm to provide a concise, single-sentence summary of its content. If, for any reason, I'm unable to successfully retrieve and process the content from a given URL, I must explicitly state that.\n\nMy first step is to meticulously examine each of the provided URLs to understand what I'm dealing with and to anticipate any potential issues.\n\n*   The first URL, `http://www.iana.org/help/example-domains`, appears to be a page dedicated to explaining or listing example domains. This should be straightforward.\n*   The second URL, `https://www.iana.org/about`, looks like an \"About Us\" page for IANA (Internet Assigned Numbers Authority). Again, this should be a standard content retrieval and summarization task.\n*   The third URL, `https://www.iana.org/no-such-page`, is particularly interesting. The name itself, \"no-such-page,\" strongly suggests that this URL will likely lead to an error page, such as a 404 Not Found. I need to be prepared for this possibility and have a clear way to articulate that I could not read the content due to its non-existent nature.\n\nWith the URLs analyzed and my understanding of the task solidified, my next logical action is to formulate the execution plan. The core operation here involves retrieving web content, and for that, I'll be employing the `google_browse` tool. I need to make a specific call to this tool, providing it with the list of the three URLs I've just reviewed. This will initiate the process of fetching the necessary data from each address, allowing me to then proceed with the summarization or error reporting as required.\n\n",
+										"thought": true
+									},
+									{
+										"thoughtSignature": "CAIS8wUBjz1rX27dcfk8m8CST2LPjwN5OyTYsoOzvhwvpHAKYHICjHEVojj+KZDiA9nOfxrRetZzy0MIgYO5N/Gtd/m5Ptn7erXzMuSkMK0/WHdh+xSesDBnl/kxq7UGgiF/gPS9BJZNoR4NxmpryHbV5NZ+FR4jK8P6ffGOSMHdnlvjHPgyJ5EHCMvMwKf5S0hPI+5JUWntIqBJJKNIVU64uJipY9LmzkiUGMd8ND4VbtZr33clerUtQ9uJIK3San8I++7G0/V+scXoNVBOvn8Jho1A6Cpe/CsrUqbFTS8MDAWANFS3imivKZeR5eAWtI5xbuBa3XXK3cugpHFYpMKrGSvzDTIqww2xOed+nHh6cuYeGPbkdEcFMEmBhKnRWojENf9tVRrxW2SUJRMg0Qug6mVy4npdlp4K/XjMzUeJTNk0p027bB9K5AZZyiHhALFu0PF7jAhy/fjP7lsckxbedtNrKjfRfr3prM7PipyFC0euKBRBaC5RzClaptpyMyYqydroinQ4QPNJA1P1JtAuVXIYUUEQgu8yEaaRnLkayypSs8geRki800lu9YLVsyGXBwXgMNsCWvP2+qbX9tXFFwVtdqQsBjRHXHE2+XwUzRu/CJxRtinm+lJDd7W3mgJPO/hgmcpd6yOWvQzO8rp13Q0X7M3C4wJw6YEaMS9mAGBl7eEzXUH7uB4MnMZu0RmUQ/H/W3o7xlf1DRIdaXpTGBs7KIXTj7aNv8tZPkOWWWSrifw1dyJPP/RLucaBSX2ufYeDDZlbfrS4MVHVe9Dh7Nsc2+DSpOtwnCbmvE1xitIUAjhxuL/FU5dP2t4qmHq01tHLY/JhUhn34WBEUBe0N2QQMnwwkjGpwE+aIhhipX23GiERkhUVBjOnhQ5ZG7CNgqEOYfBXLoAaj4Sr7PDI0LLOurAe+IONA0DsD6w0VvuCZJHlQjQOq7P1W1XEDwguHw/thL4vBNDZmDVIIL0d/0mrqvjRIvBqp86Y9+M68y8ndJrZlQ==",
+										"toolCall": {
+											"id": "call_14993979055310161574",
+											"toolType": "URL_CONTEXT",
+											"args": {
+												"urls": [
+													"https://www.iana.org/no-such-page",
+													"http://www.iana.org/help/example-domains",
+													"https://www.iana.org/about"
+												]
+											}
+										}
+									},
+									{
+										"thoughtSignature": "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",
+										"toolResponse": {
+											"id": "call_14993979055310161574",
+											"toolType": "URL_CONTEXT",
+											"response": {
+												"url_metadata": [
+													{
+														"retrieved_url": "https://www.iana.org/about",
+														"url_retrieval_status": "URL_RETRIEVAL_STATUS_SUCCESS"
+													},
+													{
+														"url_retrieval_status": "URL_RETRIEVAL_STATUS_SUCCESS",
+														"retrieved_url": "http://www.iana.org/help/example-domains"
+													},
+													{
+														"url_retrieval_status": "URL_RETRIEVAL_STATUS_ERROR",
+														"retrieved_url": "https://www.iana.org/no-such-page"
+													}
+												]
+											}
+										}
+									},
+									{
+										"text": "**My Internal Monologue on Processing IANA URLs**\n\nAlright, let's break down these IANA URLs. I've received the output from the tool, and my primary task is to synthesize this information as if it were my own thought process, tailored for someone who deeply understands the intricacies of internet infrastructure, much like myself.\n\nFirst, I'm looking at `http://www.iana.org/help/example-domains`. My immediate thought is about the practical implications of domain name registration. This URL clearly outlines that domains like `example.com` and `example.org` are specifically set aside. They're not just hypothetical; they are reserved for documentation and demonstration purposes. This is crucial because it means they are fundamentally unavailable for actual registration. Anyone considering them for a live website would be met with a non-starter. It's a best practice I'm aware of, ensuring these specific domains remain unambiguous placeholders for educational content and technical examples.\n\nNext, I turn my attention to `https://www.iana.org/about`. This page, as expected, delves into the core mission and function of IANA. My understanding here is that IANA serves as the linchpin for maintaining the authoritative public registries. What this really signifies is their responsibility for critical internet technical identifiers. This encompasses domain names, IP addresses, and protocol parameters. The overarching goal, which is paramount to global internet operations, is to ensure seamless interoperability across the entire network. It’s about standardization and coordination on a global scale, something I appreciate the profound importance of.\n\nNow, for the third URL: `https://www.iana.org/no-such-page`. This is where I need to be precise. The tool output *did* attempt to access it. However, instead of content, it returned an error message: \"I'm sorry. I'm not able to access the website(s) you've provided.\" The `source_title` itself, `https://www.iana.org/no-such-page`, strongly implies a non-existent page. The snippet reinforces this by indicating an access failure. Therefore, the most accurate interpretation from my perspective is that this URL could not be read because it doesn't exist or is inaccessible. It's a 404 scenario, plain and simple. It's important to acknowledge the failure to retrieve content rather than try to summarize non-existent information.\n\nSo, my plan solidifies: I'll present the clear, informative content from the first two URLs and then directly state the inability to access or find the third, acknowledging the tool's feedback.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Here are the summaries for the requested pages:\n\n*   **http://www.iana.org/help/example-domains**: This page explains that specific domains, such as example.com, are reserved for documentation and illustrative use rather than registration.\n*   **https://www.iana.org/about**: This page describes IANA’s role in maintaining authoritative registries for Internet technical identifiers like IP addresses and domain names to ensure global network interoperability.\n*   **https://www.iana.org/no-such-page**: This page cannot be read because it does not exist.",
+										"thoughtSignature": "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"
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"urlContextMetadata": {
+								"urlMetadata": [
+									{
+										"retrievedUrl": "https://www.iana.org/about",
+										"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_SUCCESS"
+									},
+									{
+										"retrievedUrl": "http://www.iana.org/help/example-domains",
+										"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_SUCCESS"
+									},
+									{
+										"retrievedUrl": "https://www.iana.org/no-such-page",
+										"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_ERROR"
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 65,
+						"candidatesTokenCount": 123,
+						"totalTokenCount": 1826,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 65
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 123
+							}
+						],
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1063
+							}
+						],
+						"toolUsePromptTokenCount": 1063,
+						"thoughtsTokenCount": 575
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-23T21:43:08.940351Z",
+					"responseId": "bEAsa7-yOenGl7oP-tCH-Qo"
+				}
+			}
+		},
+		{
+			"name": "three pages in a stream",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Read these pages in one call. Then say in one short sentence for each what it is about, or that it cannot be read:\nhttp://www.iana.org/help/example-domains\nhttps://www.iana.org/about\nhttps://www.iana.org/no-such-page"
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"tools": [
+						{
+							"urlContext": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"thoughtSignature": "CAISwAYBjz1rX2QrzCnSes0jzEKwf0PBxNnD0KkKZxKpzWbVaPPsbQx068pbA3CZvFybMsbRR1nxSqMiBsne4CEJA1RRtqnPJOat+jnwGOWFZzF6JsSdqkDXT6WePzDF3PuzTEE/iPHkPP7TAXG0B1GvkcgIM1KqWiW+yhSNAbAbg9CsbRvsDhmb6UX4iHBWcuAmWtFpmLcqp+Z+kDpl52JJQnylLyU3wdHj25e9750+qBu2MJh5l6+Qcg6vFNcPtNAjrZcBfkyBnvFY8+UUWDwJw17xxHTTWMijfwuRd0WniHqw/VbYDCvjqfwNK71lgbp4GGnG58ELDaO3hmdF9FeOboo9KMNej7MbSjzrWiPVkjL8cryLipNbq46z+FrsVeKvVhP7ZcTZS8ACLc+GtpCXzjuUG3asTwjqdRTBQJcWKpGy1icw5E7zGU58vwn2A4U7Gs0eU8r1KfUmaCi0qQjLBjENiYuTXlE6XF2IDvw0uwWpif10FtgDtwR2/4BaCpYiSue06tpz2YbjUYeRIaQc+lGgmPws1xEAMvpmn6sy1wEYhwRdt4USRdmQ+aohOPGnEo7tCJACQmIbzjJrlF7EeGncMUE9cnXjtnYMHUJqMw7e8ZkZqEiFQoJSl7cV82sLff9E49luiAMvI2Oo+KsyPnT9VcDwr6hvk9TA+AE7l0v9HKCML6H8trl+k7liPmS9OgV56gUWFDT3fS1rTAyPQpuZzS4wSQBynCpunCuEoYuulIigJMVg6LvoomkjXUnQrLbPvPpInrbIXIE/BM70qtOwg/5Whug/2Fp/yQY+sdSLBwjFCBNIkKGKpb/qRTT5wfr0U8GG4ARr6NQnTRQ+npyI2R0AAdPsJCFqV/2s9eoq7dvOyh4mB384tHMdAC541ML79TsFDPCImfq0OE92Pcj0/OoZpqBX0qlSdCCEBP05L569m6ii9ZfAobCInvHaN4t5vQ1Hnoijhxgd8tea4A/yZHwovwLT7u3GDfTr/LuTNwL7QDoY4bOJVTu4bmF4P+PURO5mCQbP5hJt/3O+6pPTSIY1menzBNoBo+FoHJbjNRSDTK/F1V5foMKDkVtaOansPFjCEGmB3JQqfT+surPg",
+											"toolCall": {
+												"id": "call_17197472117701667545",
+												"toolType": "URL_CONTEXT",
+												"args": {
+													"urls": [
+														"https://www.iana.org/no-such-page",
+														"http://www.iana.org/help/example-domains",
+														"https://www.iana.org/about"
+													]
+												}
+											}
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:43:15.638809Z",
+						"responseId": "c0Asa9n-JqDll7oP6tfq0Qo"
+					},
+					{
+						"candidates": [
+							{
+								"urlContextMetadata": {
+									"urlMetadata": [
+										{
+											"retrievedUrl": "https://www.iana.org/about",
+											"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_SUCCESS"
+										},
+										{
+											"retrievedUrl": "http://www.iana.org/help/example-domains",
+											"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_SUCCESS"
+										},
+										{
+											"retrievedUrl": "https://www.iana.org/no-such-page",
+											"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_ERROR"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:43:15.638809Z",
+						"responseId": "c0Asa9n-JqDll7oP6tfq0Qo"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"thoughtSignature": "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",
+											"toolResponse": {
+												"id": "call_17197472117701667545",
+												"toolType": "URL_CONTEXT",
+												"response": {
+													"url_metadata": [
+														{
+															"url_retrieval_status": "URL_RETRIEVAL_STATUS_SUCCESS",
+															"retrieved_url": "https://www.iana.org/about"
+														},
+														{
+															"retrieved_url": "http://www.iana.org/help/example-domains",
+															"url_retrieval_status": "URL_RETRIEVAL_STATUS_SUCCESS"
+														},
+														{
+															"url_retrieval_status": "URL_RETRIEVAL_STATUS_ERROR",
+															"retrieved_url": "https://www.iana.org/no-such-page"
+														}
+													]
+												}
+											}
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:43:15.638809Z",
+						"responseId": "c0Asa9n-JqDll7oP6tfq0Qo"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "Here"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:43:15.638809Z",
+						"responseId": "c0Asa9n-JqDll7oP6tfq0Qo"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " are the summaries for the requested pages:\n\n*   **http://www.iana.org/help/example-"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:43:15.638809Z",
+						"responseId": "c0Asa9n-JqDll7oP6tfq0Qo"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "domains**: This page explains that specific domains like \"example.com\" are reserved for use in documentation and illustrative examples rather than for public"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:43:15.638809Z",
+						"responseId": "c0Asa9n-JqDll7oP6tfq0Qo"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " registration.\n*   **https://www.iana.org/about**: This page outlines the role of the Internet Assigned"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:43:15.638809Z",
+						"responseId": "c0Asa9n-JqDll7oP6tfq0Qo"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " Numbers Authority (IANA) in managing the technical identifiers that ensure the Internet functions as a globally cohesive network."
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:43:15.638809Z",
+						"responseId": "c0Asa9n-JqDll7oP6tfq0Qo"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "\n*   **https://www.iana.org/no-such-page**: This page cannot be read because"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:43:15.638809Z",
+						"responseId": "c0Asa9n-JqDll7oP6tfq0Qo"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " it does not exist [1.3]."
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:43:15.638809Z",
+						"responseId": "c0Asa9n-JqDll7oP6tfq0Qo"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "AY89a1/GkBgTcXqTfBccGanJBN2pyCK44dCtpe3WcSw3a/na8YEJAsTsuQpS4vO0CTswoicuxQ/ZLZJeY5xu1+In9tSaj3hyKZSsf8tUD3p9IIbAr3+2kJ9j7MDwW65Iim5PpYVuUuuWLZG/ZsRmZXEykVtyLrrDdteruYWBS4sohCZxrpKbGMTtQt9a1tlgIRatzygbgAQ485x7or9vcgju5DB+eBV5HNULq4XA2B0OYfok5MMtdG3rlX6ZLseMP1ViIYahxoTVBjB0puK9fD84WjhmgryO/QAGN53efk6RpzSORFoASba7IERAvDW5g2k9/Vd3OcrvGrETUsFpLo9kWPqnrXFf+rkrKRg4mBUmK5HK6l9EAnO7l+dLlc5KW2G88pfE/QmDgrNPqYNqndsA0YMT+4rjGL+UP8IsOXZK+qOXA3u2NXORzFHq4IuSSfyCL894Et9CkFVwYFgzyMeknr6XTSTA656NSDMPKGzienVJB0uwVDNHIhtYNtiYB2CbeEA6JmcoLpjyvQsE6ZpsfxIBIPp8m8o3ORdO3wmFyIuL4KVB3L7Gv9OL1wayEfyfrb8Jb+SyCGefQYpz2iOpXNfukUzN9hPlk64Jtcv0uomd06esSsP4gwtlZJUsZdoyih6//4b3bn2pLOm+Uercsql7B/oA7tzrnF8nDHhZ8oZmfulh7nxbsQtmxiKcFhde0hXQowT4UKfHwyGtGeIZY+gsrYv8weto5wFnWMsM0L93c++hzCGe8xp566vWzJQtdeeV62IYB+H8xZWCgpiDSShkMB3Oi03ZCRF3fSP99VNcNcCfTocCYMC7+Aap2psiFPejyXKf+WvE4KAKyy0LCi38SzzWTVBY/jTyMlmLFsz+saCLkgGYVEn6b9o3UWi3nANdHfCwRqEhKU9BllLf71Jx442vd/afEsW0lUn0oM3u45pXgcbxk1ftnhGUJdpub924FLPNnTOhiFfe/LoB8ZTNOYzS7Hw1ysS/+si+75sq8x2Rkv3GYug8Q/Ww4MA7BnviTMMCyf8nViGvcxEbj0jZOGzNXXIczz+wH/PoUzB3xDRAX50nfQ8FM/wMx0IBIzWP5nypVkjqGZQ1at/JtF1de2am8QMlX7OuHBoxDfj2VwDnfw=="
+										}
+									]
+								},
+								"finishReason": "STOP",
+								"groundingMetadata": {
+									"groundingChunks": [
+										{
+											"web": {
+												"uri": "http://www.iana.org/help/example-domains",
+												"title": "Example Domains"
+											}
+										},
+										{
+											"web": {
+												"uri": "https://www.iana.org/about",
+												"title": "About us - Internet Assigned Numbers Authority"
+											}
+										}
+									],
+									"groundingSupports": [
+										{
+											"segment": {
+												"startIndex": 53,
+												"endIndex": 258,
+												"text": "**http://www.iana.org/help/example-domains**: This page explains that specific domains like \"example.com\" are reserved for use in documentation and illustrative examples rather than for public registration"
+											},
+											"groundingChunkIndices": [
+												0
+											]
+										},
+										{
+											"segment": {
+												"startIndex": 264,
+												"endIndex": 477,
+												"text": "**https://www.iana.org/about**: This page outlines the role of the Internet Assigned Numbers Authority (IANA) in managing the technical identifiers that ensure the Internet functions as a globally cohesive network"
+											},
+											"groundingChunkIndices": [
+												1
+											]
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 65,
+							"candidatesTokenCount": 139,
+							"totalTokenCount": 1541,
+							"trafficType": "ON_DEMAND",
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 65
+								}
+							],
+							"candidatesTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 139
+								}
+							],
+							"toolUsePromptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 1063
+								}
+							],
+							"toolUsePromptTokenCount": 1063,
+							"thoughtsTokenCount": 274
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:43:15.638809Z",
+						"responseId": "c0Asa9n-JqDll7oP6tfq0Qo"
+					}
+				]
+			}
+		}
+	]
+}

@@ -21,16 +21,16 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "chatcmpl-EyBI2iTklHOts0X9yVvwBSrpXKsU7",
+					"id": "chatcmpl-EyOO6QrMtvBuGyXASIN0mcUITD719",
 					"object": "chat.completion",
-					"created": 1798011786,
+					"created": 1798062134,
 					"model": "gpt-5.4-nano-2026-03-17",
 					"choices": [
 						{
 							"index": 0,
 							"message": {
 								"role": "assistant",
-								"content": "OK.",
+								"content": "OK",
 								"refusal": null,
 								"annotations": []
 							},
@@ -39,8 +39,8 @@
 					],
 					"usage": {
 						"prompt_tokens": 10,
-						"completion_tokens": 5,
-						"total_tokens": 15,
+						"completion_tokens": 4,
+						"total_tokens": 14,
 						"prompt_tokens_details": {
 							"cached_tokens": 0,
 							"audio_tokens": 0
@@ -77,16 +77,16 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "chatcmpl-EyBI382XgHpcC8DfsCs2TpzIqtq0P",
+					"id": "chatcmpl-EyOO7IDwV0Zi66GDFza358tIlzIf4",
 					"object": "chat.completion",
-					"created": 1798011787,
+					"created": 1798062135,
 					"model": "gpt-5.4-nano-2026-03-17",
 					"choices": [
 						{
 							"index": 0,
 							"message": {
 								"role": "assistant",
-								"content": "OK.",
+								"content": "OK",
 								"refusal": null,
 								"annotations": []
 							},
@@ -95,8 +95,8 @@
 					],
 					"usage": {
 						"prompt_tokens": 10,
-						"completion_tokens": 5,
-						"total_tokens": 15,
+						"completion_tokens": 4,
+						"total_tokens": 14,
 						"prompt_tokens_details": {
 							"cached_tokens": 0,
 							"audio_tokens": 0
@@ -172,8 +172,8 @@
 							}
 						}
 					],
-					"created": 1798011790,
-					"id": "chatcmpl-EyBI6CvTFJarVymJP2appnAB7nRUr",
+					"created": 1798062136,
+					"id": "chatcmpl-EyOO8hv81NNftiTqAS8FuunjVK4D3",
 					"model": "gpt-5.6-sol-2026-07-09",
 					"object": "chat.completion",
 					"prompt_filter_results": [
@@ -204,7 +204,7 @@
 						}
 					],
 					"routing": {
-						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r2-dp0-prefill"
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r8-dp0-prefill"
 					},
 					"service_tier": "default",
 					"system_fingerprint": null,
@@ -287,8 +287,8 @@
 							}
 						}
 					],
-					"created": 1798011790,
-					"id": "chatcmpl-EyBI6D440o0XkibaHeW5LayTA6Jol",
+					"created": 1798062137,
+					"id": "chatcmpl-EyOO9MyObYDVnID9aiiX1m87EPmFV",
 					"model": "gpt-5.6-sol-2026-07-09",
 					"object": "chat.completion",
 					"prompt_filter_results": [
@@ -319,7 +319,7 @@
 						}
 					],
 					"routing": {
-						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r2-dp0-prefill"
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r9-dp0-prefill"
 					},
 					"service_tier": "default",
 					"system_fingerprint": null,
@@ -362,7 +362,7 @@
 				"status": 200,
 				"body": {
 					"model": "claude-haiku-4-5-20251001",
-					"id": "msg_011CiJHLnHHvbn2LB2pJL8aW",
+					"id": "msg_011CiKPL37SjayuueHRtFeHe",
 					"type": "message",
 					"role": "assistant",
 					"content": [
@@ -413,7 +413,7 @@
 				"status": 200,
 				"body": {
 					"model": "claude-haiku-4-5-20251001",
-					"id": "msg_011CiJHLogd99dZS2c4ZxcEG",
+					"id": "msg_011CiKPL4fD5WPpwbxcHenHa",
 					"type": "message",
 					"role": "assistant",
 					"content": [
@@ -480,8 +480,8 @@
 							}
 						}
 					],
-					"created": 1798011792,
-					"id": "30faa410-35b5-470d-bf4a-5073de0e8fcd",
+					"created": 1798062139,
+					"id": "02ab1cd6-1f10-48a3-a7ad-1bbecbb4a523",
 					"metadata": {
 						"weight_version": "default"
 					},
@@ -541,8 +541,8 @@
 							}
 						}
 					],
-					"created": 1798011793,
-					"id": "f34d12c0-fc63-47ee-bfc6-b062451c89a1",
+					"created": 1798062140,
+					"id": "0e99b400-6957-407c-9d47-86f81ef35121",
 					"metadata": {
 						"weight_version": "default"
 					},
@@ -600,7 +600,7 @@
 								"parts": [
 									{
 										"text": "OK.",
-										"thoughtSignature": "AY89a1+orHnjnHYLvHexoA7Ns0DYZ131dB+HvngcWKC1HBo4RULimU2bQz0ojOarQ6P8cpGSD62LfZYpwSSYKWsY2GVkS1HIOKQVKGbtfy8QrbwIeC9liaz27Y9+dkIUqCSo+GOHgY3oz5kH06DShJmcXpyY1Tb+XZYH5OVPKAhp66wbzT2mT7bZb46erwtAWqHRNvzgWZ9EwFva5XM="
+										"thoughtSignature": "AY89a18/x2NdjKxvJ81axBXs7eHzXaImaxH+CAOqYrgUoeL4nG4MFREJUpOsbhZElpNTtJ8wmKZt2qkuYJfylQmpTrn9VZp9R6KlKDWRBBGJ4nHJtjmqGGXPrCvLmmCOITzM1FX/nT8JC3xIGLtAkW1eMdEB6P+8zr8sZhTxQztmJUtHoMHiIJ6mY1rrZhc7IyvaYZTR2TCiuUfE2bmr"
 									}
 								]
 							},
@@ -626,8 +626,8 @@
 						]
 					},
 					"modelVersion": "gemini-3.5-flash-lite",
-					"createTime": "2026-12-23T07:43:13.148644Z",
-					"responseId": "kXsra6SJCenGl7oP-tCH-Qo"
+					"createTime": "2026-12-23T21:42:20.355731Z",
+					"responseId": "PEAsa5PbFeiz4_UPg8GQyA8"
 				}
 			}
 		},
@@ -668,7 +668,7 @@
 								"parts": [
 									{
 										"text": "OK.",
-										"thoughtSignature": "AY89a1961rF1TnSnKJuX4h7HqabsmJex6n5lhvy3rhvh0jEJKVnscTgQh0OrwIV6WL6WMD7ENB/pc7sQxzRR30YyQJd7T6WC6eSoUnBiQAAeqdOK2EZE8kbqYMATSQwmpNaRorwuX9p1Cxn+RwuywgML2RFBD8TTzSRz6QCIrAm3rgjwPs4cBp8xIni9vMmP8/bbFtCs7g2MCdvThxzM"
+										"thoughtSignature": "AY89a1/YjV2wQbGGskQmrMwRnsUs/wuBqPJXKhzbjWhbqdB3giBlfa3IaJ7WGQiq9LNU8J9wiaLeicrtLQsB8qXL4I31/O2Mlls/mKFtvlqyq4lCjGmB3ILqgWHOgiwOMUOdrjyUjaUK6dgeSudQcOuozHEz5cvT0HQdYegLN1ciUB2p2JQR4NBndLFeQ8gzarNYJUrtBQjWS+8YW7UV"
 									}
 								]
 							},
@@ -694,91 +694,133 @@
 						]
 					},
 					"modelVersion": "gemini-3.5-flash-lite",
-					"createTime": "2026-12-23T07:43:13.678091Z",
-					"responseId": "kXsra8uxKe6fl7oPhImLmA4"
+					"createTime": "2026-12-23T21:42:21.136761Z",
+					"responseId": "PUAsa7msCL-M4_UP6LKEuAk"
 				}
 			}
 		},
 		{
-			"name": "google ai studio count plain",
+			"name": "google ai studio plain",
 			"provider": "google-ai-studio",
 			"request": {
-				"path": "/v1beta/models/gemini-3.5-flash-lite:countTokens",
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
 				"body": {
-					"generateContentRequest": {
-						"model": "models/gemini-3.5-flash-lite",
-						"contents": [
-							{
-								"parts": [
-									{
-										"text": "Reply with OK."
-									}
-								],
-								"role": "user"
-							}
-						],
-						"generationConfig": {
-							"maxOutputTokens": 64,
-							"thinkingConfig": {
-								"includeThoughts": true,
-								"thinkingLevel": "LOW"
-							}
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
 						}
-					}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"store": false
 				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"totalTokens": 5,
-					"promptTokensDetails": [
+					"candidates": [
 						{
-							"modality": "TEXT",
-							"tokenCount": 5
+							"content": {
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "EqMBCqABAVjVB3sdFFqR4D7YRFd5GHVN9UuPH9OCDjXmAWFGrvvEJDzA0Pj5x9qZp6tq5npPq68LIxFI8oRBqO1wN3LyzABeDGDOTp1jAGnBKXDIY9lrWjt+1+MCwquEqiPvH7sc18b1r2vvldp3EklSpzGbRbPEhnCdjBbRRL0AmZJmYUmjJ0ObPOk1XNPKrdPt5j6Aq2uPFMU0yiKNC16VhPyMnQ=="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
 						}
-					]
+					],
+					"usageMetadata": {
+						"promptTokenCount": 5,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 7,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 5
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "PkAsa-n9A4ylo_UPvK2jkAQ"
 				}
 			}
 		},
 		{
-			"name": "google ai studio count padded",
+			"name": "google ai studio padded",
 			"provider": "google-ai-studio",
 			"request": {
-				"path": "/v1beta/models/gemini-3.5-flash-lite:countTokens",
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
 				"body": {
-					"generateContentRequest": {
-						"model": "models/gemini-3.5-flash-lite",
-						"contents": [
-							{
-								"parts": [
-									{
-										"text": "Reply with OK."
-									}
-								],
-								"role": "user"
-							}
-						],
-						"generationConfig": {
-							"maxOutputTokens": 64,
-							"thinkingConfig": {
-								"includeThoughts": true,
-								"thinkingLevel": "LOW"
-							}
+					"model": "gemini-3.5-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
 						}
-					}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"store": false
 				},
-				"padding": 274
+				"padding": 294
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"totalTokens": 5,
-					"promptTokensDetails": [
+					"candidates": [
 						{
-							"modality": "TEXT",
-							"tokenCount": 5
+							"content": {
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "EqQBCqEBAVjVB3tgFgmAqIit6PcWLZc7cmYE6vXUBigpf0SX40V+G+P2EfcXi7F3uhNrfeN8TjUnaQe/XMNa9bQEXFa5uVxbyHJvumdfrVe1w1S0y63xkTWY0yMQnzLAWYjvDE9eXmeUCkZa0/+H4jJYpNGUKOQykv3N7sn9a0lp2gEGJIppFDQkXDocYIQzWVRS5KBn3PO/Srq8OV591hkKToncdko="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
 						}
-					]
+					],
+					"usageMetadata": {
+						"promptTokenCount": 5,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 7,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 5
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "PkAsa_PALpKsuMYPvNHsyAs"
 				}
 			}
 		},
@@ -801,9 +843,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "4132b4c5-1a3c-92a0-ab46-94673993a39b",
+					"id": "b8fc654b-37fd-97f1-ac38-82e661b3457d",
 					"object": "chat.completion",
-					"created": 1798011795,
+					"created": 1798062144,
 					"model": "deepseek-v4.1-flash-1017",
 					"choices": [
 						{
@@ -811,7 +853,7 @@
 							"message": {
 								"role": "assistant",
 								"content": "OK",
-								"reasoning_content": "We need answer just OK. Need comply."
+								"reasoning_content": "The user just wants me to reply with OK. Simple."
 							},
 							"logprobs": null,
 							"finish_reason": "stop"
@@ -820,15 +862,15 @@
 					"system_fingerprint": null,
 					"usage": {
 						"prompt_tokens": 34,
-						"completion_tokens": 12,
-						"total_tokens": 46,
+						"completion_tokens": 15,
+						"total_tokens": 49,
 						"prompt_tokens_details": {
 							"cached_tokens": 0,
 							"image_tokens": 0,
 							"text_tokens": 34
 						},
 						"completion_tokens_details": {
-							"reasoning_tokens": 9,
+							"reasoning_tokens": 12,
 							"text_tokens": 2
 						}
 					}
@@ -855,9 +897,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "91651e38-fb69-9874-9558-922833b59da0",
+					"id": "3d706439-35bd-937f-aedc-83fb1655afe4",
 					"object": "chat.completion",
-					"created": 1798011796,
+					"created": 1798062146,
 					"model": "deepseek-v4.1-flash-1017",
 					"choices": [
 						{
@@ -865,7 +907,7 @@
 							"message": {
 								"role": "assistant",
 								"content": "OK",
-								"reasoning_content": ""
+								"reasoning_content": "The user just says \"Reply with OK.\" I should reply with OK."
 							},
 							"logprobs": null,
 							"finish_reason": "stop"
@@ -874,15 +916,15 @@
 					"system_fingerprint": null,
 					"usage": {
 						"prompt_tokens": 34,
-						"completion_tokens": 3,
-						"total_tokens": 37,
+						"completion_tokens": 18,
+						"total_tokens": 52,
 						"prompt_tokens_details": {
 							"cached_tokens": 0,
 							"image_tokens": 0,
 							"text_tokens": 34
 						},
 						"completion_tokens_details": {
-							"reasoning_tokens": 0,
+							"reasoning_tokens": 15,
 							"text_tokens": 2
 						}
 					}

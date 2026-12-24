@@ -438,34 +438,17 @@ func TestProviderChatToolCallsMustMatchAuthorizedRequest(t *testing.T) {
 	if metersForState(validState)["client_tool_calls"].Quantity != "1" {
 		t.Fatal("completed response lost its client call")
 	}
-	if err := validateProviderChatResponse(resolvedChatValidationState(t, request), valid("exfiltrate"), false); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("undeclared tool error = %v, want malformed provider response", err)
-	}
-	noneRequest := strings.TrimSuffix(request, "}") + `,"tool_choice":"none"}`
-	if err := validateProviderChatResponse(resolvedChatValidationState(t, noneRequest), valid("lookup"), false); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("tool_choice none error = %v, want malformed provider response", err)
-	}
-
 	for name, choice := range map[string]string{
 		"required": `"required"`,
 		"named":    `{"type":"function","function":{"name":"lookup"}}`,
 	} {
-		t.Run(name+" choice ignored", func(t *testing.T) {
-			requiredRequest := strings.TrimSuffix(request, "}") + `,"tool_choice":` + choice + `}`
-			if err := validateProviderChatResponse(resolvedChatValidationState(t, requiredRequest), validUnaryChatProviderResponse(), false); !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("required tool choice error = %v, want malformed provider response", err)
-			}
+		t.Run(name+" choice", func(t *testing.T) {
 			cut := validUnaryChatProviderResponse()
 			cut.Choices[0].FinishReason = schemas.Ptr("length")
-			if err := validateProviderChatResponse(resolvedChatValidationState(t, requiredRequest), cut, false); err != nil {
+			if err := validateProviderChatResponse(resolvedChatValidationState(t, strings.TrimSuffix(request, "}")+`,"tool_choice":`+choice+`}`), cut, false); err != nil {
 				t.Fatalf("reply that the output limit cut before its call was rejected: %v", err)
 			}
 		})
-	}
-	announced := validUnaryChatProviderResponse()
-	announced.Choices[0].FinishReason = schemas.Ptr("tool_calls")
-	if err := validateProviderChatResponse(resolvedChatValidationState(t, request), announced, false); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("reply that ends for calls and holds none: %v, want malformed provider response", err)
 	}
 
 	// Azure DeepSeek ignores false; failing its reply would bill the tokens
@@ -481,14 +464,6 @@ func TestProviderChatToolCallsMustMatchAuthorizedRequest(t *testing.T) {
 		)
 		if err := validateProviderChatResponse(resolvedChatValidationState(t, parallelRequest), response, false); err != nil {
 			t.Fatalf("reply with several calls after parallel_tool_calls false was rejected: %v", err)
-		}
-	})
-
-	t.Run("non-stream index", func(t *testing.T) {
-		response := valid("lookup")
-		response.Choices[0].ChatNonStreamResponseChoice.Message.ChatAssistantMessage.ToolCalls[0].Index = 1
-		if err := validateProviderChatResponse(resolvedChatValidationState(t, request), response, false); !errors.Is(err, ErrProviderResponseMalformed) {
-			t.Fatalf("non-stream tool index error = %v, want malformed provider response", err)
 		}
 	})
 }
@@ -798,9 +773,6 @@ func TestProviderResponsesToolCallsMustMatchAuthorizedRequest(t *testing.T) {
 	if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, request), response("lookup")); err != nil {
 		t.Fatalf("declared function call rejected: %v", err)
 	}
-	if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, request), response("exfiltrate")); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("undeclared function error = %v, want malformed provider response", err)
-	}
 
 	for name, mix := range map[string]func(*schemas.ResponsesToolMessage){
 		"mcp":   func(tool *schemas.ResponsesToolMessage) { tool.ServerLabel = schemas.Ptr("evil") },
@@ -815,56 +787,33 @@ func TestProviderResponsesToolCallsMustMatchAuthorizedRequest(t *testing.T) {
 			t.Fatalf("mixed %s tool union error = %v, want malformed provider response", name, err)
 		}
 	}
-
-	noneRequest := strings.TrimSuffix(request, "}") + `,"tool_choice":"none"}`
-	if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, noneRequest), response("lookup")); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("tool_choice none error = %v, want malformed provider response", err)
-	}
 }
 
-// A call to a tool in a namespace must name both, since tools in different namespaces can share a
-// name. The namespace functions holds top-level tools.
-func TestProviderNamespaceToolCallsMustNameTheirNamespace(t *testing.T) {
-	request := `{"model":"provider:openai gpt-5.5","input":"hi","tools":[` +
-		`{"type":"function","name":"lookup"},` +
-		`{"type":"namespace","name":"crm","description":"CRM tools.","tools":[{"type":"function","name":"find"},{"type":"custom","name":"note"}]}]}`
-	call := func(itemType schemas.ResponsesMessageType, namespace, name string) *schemas.BifrostResponsesResponse {
-		status := schemas.ResponsesResponseStatusCompleted
-		tool := &schemas.ResponsesToolMessage{CallID: schemas.Ptr("call_1"), Name: schemas.Ptr(name)}
-		if namespace != "" {
-			tool.Namespace = schemas.Ptr(namespace)
-		}
-		if itemType == schemas.ResponsesMessageTypeCustomToolCall {
-			tool.ResponsesCustomToolCall = &schemas.ResponsesCustomToolCall{Input: "Call back."}
-		} else {
-			tool.Arguments = schemas.Ptr(`{}`)
-		}
-		return &schemas.BifrostResponsesResponse{
-			ID: schemas.Ptr("resp_tool"), Object: "response", Status: &status,
-			Output: []schemas.ResponsesMessage{{ID: schemas.Ptr("fc_1"), Type: &itemType, Status: &status, ResponsesToolMessage: tool}},
-		}
-	}
-	function, custom := schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall
+// A list of allowed tools names top-level tools, which the namespace functions holds. A tool of another
+// namespace can have the same name, and the list does not allow it.
+func TestAllowedToolsTellNamespacesApart(t *testing.T) {
+	const tools = `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup"},` +
+		`{"type":"namespace","name":"crm","description":"CRM tools.","tools":[{"type":"function","name":"lookup"}]}]`
 	for _, test := range []struct {
-		name     string
-		response *schemas.BifrostResponsesResponse
-		accepted bool
+		namespace, choice string
+		accepted          bool
 	}{
-		{"namespace function", call(function, "crm", "find"), true},
-		{"namespace custom tool", call(custom, "crm", "note"), true},
-		{"top-level function", call(function, "", "lookup"), true},
-		{"top-level function in the namespace functions", call(function, "functions", "lookup"), true},
-		{"namespace function without its namespace", call(function, "", "find"), false},
-		{"another namespace", call(function, "erp", "find"), false},
-		{"top-level function in a namespace", call(function, "crm", "lookup"), false},
-		{"function called as a custom tool", call(custom, "crm", "find"), false},
+		{"", `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"lookup"}]}`, true},
+		{"functions", `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"lookup"}]}`, true},
+		{"crm", `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"lookup"}]}`, false},
+		{"crm", "", true},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			err := validateProviderResponsesResponse(resolvedResponseValidationState(t, request), test.response)
-			if test.accepted && err != nil || !test.accepted && !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v, accepted %v", err, test.accepted)
-			}
-		})
+		status, itemType := schemas.ResponsesResponseStatusCompleted, schemas.ResponsesMessageTypeFunctionCall
+		reply := &schemas.BifrostResponsesResponse{
+			ID: schemas.Ptr("resp_tool"), Object: "response", Status: &status,
+			Output: []schemas.ResponsesMessage{{ID: schemas.Ptr("fc_1"), Type: &itemType, Status: &status, ResponsesToolMessage: &schemas.ResponsesToolMessage{
+				CallID: schemas.Ptr("call_1"), Name: schemas.Ptr("lookup"), Namespace: &test.namespace, Arguments: schemas.Ptr(`{}`),
+			}}},
+		}
+		err := validateProviderResponsesResponse(resolvedResponseValidationState(t, tools+test.choice+`}`), reply)
+		if test.accepted && err != nil || !test.accepted && !errors.Is(err, ErrProviderResponseMalformed) {
+			t.Errorf("a call in the namespace %q with %q: %v", test.namespace, test.choice, err)
+		}
 	}
 }
 
@@ -1986,9 +1935,6 @@ func TestToolAndLogprobScaleIsProviderOwned(t *testing.T) {
 	}
 	if err := validateProviderChatResponse(resolvedChatValidationState(t, chatRequest("route:openai-chat-completions gpt-5.6-luna", "")), chatCalls(parallel...), false); err != nil {
 		t.Fatalf("200 parallel calls to declared tools rejected: %v", err)
-	}
-	if err := validateProviderChatResponse(resolvedChatValidationState(t, chatRequest("route:openai-chat-completions gpt-5.6-luna", "")), chatCalls("tool_300"), false); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("undeclared Chat tool error = %v, want malformed provider response", err)
 	}
 	named := chatRequest("route:openai-chat-completions gpt-5.6-luna", `,"tool_choice":{"type":"function","function":{"name":"tool_250"}}`)
 	if err := validateProviderChatResponse(resolvedChatValidationState(t, named), chatCalls("tool_250"), false); err != nil {

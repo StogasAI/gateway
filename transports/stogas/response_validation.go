@@ -141,13 +141,14 @@ func chatFinishReason(state *State, reason string) string {
 }
 
 // readChatStop checks what a choice says about its end beside the finish reason: the stop sequence
-// that Claude reached and the details of its refusal. No other provider documents these fields.
+// that Claude reached and the details of its refusal. No other provider documents these fields, and
+// Gemini's reply says the second in its own.
 func readChatStop(state *State, choice *schemas.BifrostResponseChoice) bool {
 	if reply := choice.ChatNonStreamResponseChoice; reply != nil {
 		reply.StopString = nil // core's old name for the stop sequence
 	}
 	if !stateUsesClaudeWire(state) {
-		choice.StopSequence, choice.StopDetails = nil, nil
+		choice.StopSequence, choice.StopDetails = nil, state.gemini.refusal(stringValue(choice.FinishReason))
 		return true
 	}
 	if choice.StopDetails != nil && (choice.FinishReason == nil || *choice.FinishReason != "refusal") {

@@ -183,7 +183,6 @@ func TestBridgedRequestsRefuseWhatChatCompletionsLacks(t *testing.T) {
 		{"file URL", `"input":[{"role":"user","content":[{"type":"input_file","file_url":"https://example.com/a.pdf"}]}]`, "file URLs are not supported"},
 		{"custom tool in a namespace", `"tools":[{"type":"namespace","name":"crm","description":"CRM tools.","tools":[{"type":"custom","name":"note"}]}]`, "custom tools"},
 		{"empty namespace", `"tools":[{"type":"namespace","name":"crm","description":"CRM tools.","tools":[]}]`, "tools[0].tools must be a non-empty array"},
-		{"call to an undeclared namespace", `"input":[{"type":"function_call","call_id":"call_1","namespace":"crm","name":"find","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"none"}]`, "calls to namespace tools that tools does not list"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			body := `{"model":"chutes-glm-5.2","input":"hi",` + test.body + `}`

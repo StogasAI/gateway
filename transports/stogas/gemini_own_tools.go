@@ -34,6 +34,9 @@ type geminiHostedCalls struct {
 	// Google Maps.
 	search           *schemas.ResponsesMessage
 	searches, places geminiQueries
+	// searched reports a search of the web or of Google Maps, and consumed another tool, such as a page
+	// fetch, whose results Google bills as input.
+	searched, consumed bool
 	// at is when the last event came, which is zero for a whole reply, and place is how many bytes of its text
 	// stand before the part that is read.
 	at    time.Time
@@ -137,23 +140,28 @@ func (c *geminiHostedCalls) wait(id string, call *geminiHostedCall) {
 
 // answer ends the calls that a result names.
 func (c *geminiHostedCalls) answer(state *State, result *geminiprovider.ToolResponse) {
+	var ended []*geminiHostedCall
 	c.waiting = slices.DeleteFunc(c.waiting, func(call *geminiHostedCall) bool {
-		if call.id != result.ID || call.runsCode() {
-			return false
+		ends := call.id == result.ID && !call.runsCode()
+		if ends {
+			ended = append(ended, call)
 		}
+		return ends
+	})
+	unread := geminiUnreadPages(result, len(ended))
+	for _, call := range ended {
 		state.finishResponsesToolCall(call.logged, time.Now())
 		if call.item == nil {
-			return true
+			continue
 		}
 		call.item.Status = schemas.Ptr(schemas.ResponsesResponseStatusCompleted)
-		if failure := geminiFetchFailure(call.item, result); failure != "" {
+		if fetch := call.item.Action.ResponsesWebFetchToolCallAction; fetch != nil && unread[fetch.URL] != "" {
 			// The event that started the item can still hold its message.
 			message := *call.item.ResponsesToolMessage
-			message.ResponsesWebFetchCall = &schemas.ResponsesWebFetchCall{ResultType: "web_fetch_tool_result_error", ErrorCode: &failure}
+			message.ResponsesWebFetchCall = &schemas.ResponsesWebFetchCall{ResultType: "web_fetch_tool_result_error", ErrorCode: schemas.Ptr(unread[fetch.URL])}
 			call.item.Status, call.item.ResponsesToolMessage = schemas.Ptr("failed"), &message
 		}
-		return true
-	})
+	}
 }
 
 // startRun starts a run of code, which has no container that a client could name.
@@ -218,6 +226,12 @@ func (c *geminiHostedCalls) start(state *State, tool catalog.HostedTool, message
 	if tool == catalog.HostedToolEnterpriseWebSearch {
 		kind = schemas.ResponsesMessageTypeWebSearchCall
 	}
+	switch tool {
+	case catalog.HostedToolWebSearch, catalog.HostedToolEnterpriseWebSearch, catalog.HostedToolGoogleMaps:
+		c.searched = true
+	default:
+		c.consumed = true
+	}
 	state.responsesToolCalls++
 	state.recordHostedCall(tool)
 	state.observeProviderOutput(answerOutput)
@@ -237,18 +251,24 @@ func geminiCallsOwnTool(chunk *schemas.BifrostChatResponse) bool {
 	return kept && strings.Contains(event, `"toolCall"`)
 }
 
-// geminiFetchFailure is why Google could not read the page that a call fetches, or "".
-func geminiFetchFailure(call *schemas.ResponsesMessage, result *geminiprovider.ToolResponse) string {
-	fetch := call.Action.ResponsesWebFetchToolCallAction
+// geminiUnreadPages gives the addresses of a call whose page Google could not read, each with the reason.
+// The list begins with how the fetch of each address ended. Where an address leads elsewhere, as
+// https://go.dev does to https://go.dev/, Google Cloud keeps that of the call, and Google AI Studio lists
+// the page under its own and, behind all pages, that of the call as an error (captures
+// google-cloud/generate-content-url-context and google-ai-studio/generate-content-url-context). Google AI
+// Studio shows an address that the model repeats once in the call and twice in the list, so beside one, the
+// failure of another page can pass for a success.
+func geminiUnreadPages(result *geminiprovider.ToolResponse, addresses int) map[string]string {
+	unread := map[string]string{}
 	pages, _ := result.Response["url_metadata"].([]any)
-	for _, entry := range pages {
+	for _, entry := range pages[:min(len(pages), addresses)] {
 		page, _ := entry.(map[string]any)
-		status, _ := page["url_retrieval_status"].(string)
-		if fetch != nil && page["retrieved_url"] == fetch.URL && status != "URL_RETRIEVAL_STATUS_SUCCESS" {
-			return status
+		address, _ := page["retrieved_url"].(string)
+		if status, _ := page["url_retrieval_status"].(string); status != "URL_RETRIEVAL_STATUS_SUCCESS" {
+			unread[address] = status
 		}
 	}
-	return ""
+	return unread
 }
 
 func geminiCodeOutput(text string) schemas.ResponsesCodeInterpreterOutput {

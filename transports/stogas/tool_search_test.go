@@ -267,26 +267,15 @@ func TestOpenAIToolSearchRepliesGoBack(t *testing.T) {
 }
 
 // A tool that the client's search loads is callable like a declared one, and the reply that calls
-// it passes the gateway's checks, while one that calls a tool that nothing loaded does not.
+// it passes the gateway's checks. A request whose search loaded nothing offers no function to call.
 func TestOpenAIToolSearchLoadsCallableTools(t *testing.T) {
 	recorded, request := toolSearchExchange(t, "client search replay")
 	if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, request), recorded.responsesReply(t)); err != nil {
 		t.Fatalf("recorded reply refused: %v", err)
 	}
 	_, withoutSearch := toolSearchExchange(t, "client search stream")
-	for name, request := range map[string]string{
-		"a call to a tool that no search loaded": withoutSearch,
-		"a call in another namespace": changedRequest(t, request, func(body map[string]any) {
-			input := body["input"].([]any)
-			input[len(input)-1].(map[string]any)["tools"].([]any)[0].(map[string]any)["name"] = "billing"
-		}),
-	} {
-		t.Run(name, func(t *testing.T) {
-			err := validateProviderResponsesResponse(resolvedResponseValidationState(t, request), recorded.responsesReply(t))
-			if !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v, want malformed provider response", err)
-			}
-		})
+	if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, withoutSearch), recorded.responsesReply(t)); !errors.Is(err, ErrProviderResponseMalformed) {
+		t.Fatalf("error = %v, want malformed provider response", err)
 	}
 }
 

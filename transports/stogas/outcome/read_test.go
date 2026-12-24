@@ -103,7 +103,13 @@ func TestEveryRecordedRefusalIsRead(t *testing.T) {
 			return PermissionError
 		case strings.HasPrefix(name, "google-ai-studio/rejected-key: "):
 			return AuthenticationError
-		case strings.HasPrefix(name, "google-cloud/openai-responses-access: "):
+		// A project without billing has no quota for some models. Google refuses a tool that such a project lacks
+		// in the words of a rate limit, and so does OpenAI on Google Cloud a project that it has not approved.
+		case strings.HasPrefix(name, "google-ai-studio/generate-content-free-tier: Gemini 4 "):
+			return OverBudget
+		case strings.HasPrefix(name, "google-ai-studio/generate-content-free-tier: "),
+			strings.HasPrefix(name, "google-ai-studio/generate-content-daily-limit: "),
+			strings.HasPrefix(name, "google-cloud/openai-responses-access: "):
 			return RateLimited
 		case strings.HasPrefix(name, "aws/chat-completions-in-region-limits: ") && strings.HasSuffix(name, " max_tokens at the maximum"),
 			strings.HasPrefix(name, "google-cloud/chat-completions-limits: ") && strings.HasSuffix(name, " max_tokens at the deployment's limit"),
@@ -111,6 +117,8 @@ func TestEveryRecordedRefusalIsRead(t *testing.T) {
 			return ContextLengthExceeded
 		case status == http.StatusInternalServerError:
 			return ProviderError
+		case status == http.StatusGatewayTimeout:
+			return Timeout
 		}
 		return InvalidRequest
 	}
@@ -324,6 +332,7 @@ func TestReadStopsInADeepError(t *testing.T) {
 func TestReadKeepsTheProvidersWait(t *testing.T) {
 	const retryInfo = `{"error":{"code":429,"message":"Quota exceeded","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"13.5s"}]}}`
 	in := time.Now().Add(time.Minute).UTC().Format(http.TimeFormat)
+	spentDay := string(recordedRefusals(t)["google-ai-studio/generate-content-daily-limit: a reply"].body)
 	for name, test := range map[string]struct {
 		headers  map[string]string
 		body     string
@@ -333,6 +342,7 @@ func TestReadKeepsTheProvidersWait(t *testing.T) {
 		"seconds":                         {map[string]string{"retry-after": "1.5"}, `{}`, 1500, 1500},
 		"a date":                          {map[string]string{"Retry-After": in}, `{}`, 50_000, 60_000},
 		"Google's detail":                 {nil, retryInfo, 13_500, 13_500},
+		"the rest of a day's limit":       {nil, spentDay, 37_101_000, 37_101_000},
 		"a header before Google's detail": {map[string]string{"Retry-After": "0"}, retryInfo, 0, 0},
 		"none":                            {nil, `{}`, 0, 0},
 		"no number":                       {map[string]string{"Retry-After": "soon"}, `{}`, 0, 0},

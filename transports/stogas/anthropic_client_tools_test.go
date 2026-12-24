@@ -173,8 +173,8 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 	}
 }
 
-// Claude calls Anthropic's tools as it calls a function, so a reply's call is checked against the
-// tools that the request declared and its tool_choice allows, and policies read their names.
+// Claude calls Anthropic's tools as it calls a function, so the client gets each call as a function's, one
+// of a tool that the request does not declare too (TestAReplyCallsWhatTheRequestLeavesOpen).
 func TestAnthropicClientToolCallsAreFunctionCalls(t *testing.T) {
 	const claude = `{"model":"anthropic-claude-sonnet-4-6","input":"hi",`
 	call := func(name, arguments string) *schemas.BifrostResponsesResponse {
@@ -195,8 +195,8 @@ func TestAnthropicClientToolCallsAreFunctionCalls(t *testing.T) {
 		"bash":                {both, call("bash", `{"command":"ls -la"}`), false},
 		"bash restart":        {both, call("bash", `{"restart":true}`), false},
 		"text editor":         {both, call("str_replace_based_edit_tool", `{"command":"view","path":"/repo/a.txt"}`), false},
-		"an undeclared tool":  {claude + `"tools":[` + anthropicBashTool + `]}`, call("str_replace_based_edit_tool", `{"command":"view","path":"a"}`), true},
-		"the older name":      {both, call("str_replace_editor", `{"command":"view","path":"a"}`), true},
+		"an undeclared tool":  {claude + `"tools":[` + anthropicBashTool + `]}`, call("str_replace_based_edit_tool", `{"command":"view","path":"a"}`), false},
+		"the older name":      {both, call("str_replace_editor", `{"command":"view","path":"a"}`), false},
 		"a tool not chosen":   {both[:len(both)-1] + `,"tool_choice":{"type":"function","name":"bash"}}`, call("str_replace_based_edit_tool", `{"command":"view","path":"a"}`), true},
 		"tools turned off":    {both[:len(both)-1] + `,"tool_choice":"none"}`, call("bash", `{"command":"ls"}`), true},
 		"arguments not JSON":  {both, call("bash", `ls -la`), false},

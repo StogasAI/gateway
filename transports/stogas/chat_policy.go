@@ -1061,15 +1061,12 @@ func validateChatToolCalls(state *State, raw json.RawMessage, path string, valid
 		if err := rejectUnsupportedInputKeys(definition, definitionPath, "name", input); err != nil {
 			return err
 		}
-		name, err := requiredInputString(definition, "name", definitionPath, false)
-		if err != nil {
-			return err
-		}
-		if err := validateName(name, definitionPath+".name"); err != nil {
-			return err
-		}
-		// A model does not always write its arguments as the JSON object that they should be
+		// A model can call a tool by another name than any that a request declares, and does not always
+		// write its arguments as the JSON object that they should be
 		// (catalog.ResolvedRequest.KeepCarriedPreferences).
+		if _, err := requiredInputString(definition, "name", definitionPath, false); err != nil {
+			return err
+		}
 		if _, err := requiredInputString(definition, input, definitionPath, true); err != nil {
 			return err
 		}

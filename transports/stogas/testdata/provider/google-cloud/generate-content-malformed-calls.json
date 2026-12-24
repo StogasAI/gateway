@@ -1,0 +1,200 @@
+{
+	"shows": "On Agent Platform's generateContent, Gemini 3.8 Flash ends some calls of a function whose argument is a list of open objects at MALFORMED_FUNCTION_CALL: the reply holds no call, no text and no finishMessage, whole and in a stream, and reports the tokens of the call as output.",
+	"recorded": "2026-12-24",
+	"exchanges": [
+		{
+			"name": "a whole reply",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Invoke the tool with arguments 'Incident Title' (title), 'Impact' (select: Low/Medium/High). Add 3 rows for made-up incidents."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Create pages in Notion.",
+									"name": "create_pages",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"pages": {
+												"type": "array",
+												"maxItems": 100,
+												"items": {
+													"type": "object"
+												}
+											}
+										},
+										"required": [
+											"pages"
+										]
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model"
+							},
+							"finishReason": "MALFORMED_FUNCTION_CALL"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 64,
+						"candidatesTokenCount": 115,
+						"totalTokenCount": 179,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 64
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 115
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-24T04:23:58.849373Z",
+					"responseId": "Xp4sa93rM8PisbwPmY3XUQ"
+				}
+			}
+		},
+		{
+			"name": "a stream",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Invoke the tool with arguments 'Incident Title' (title), 'Impact' (select: Low/Medium/High). Add 3 rows for made-up incidents."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Create pages in Notion.",
+									"name": "create_pages",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"pages": {
+												"type": "array",
+												"maxItems": 100,
+												"items": {
+													"type": "object"
+												}
+											}
+										},
+										"required": [
+											"pages"
+										]
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-24T04:24:17.460177Z",
+						"responseId": "cZ4sa5GLHPXK4PoPkreKuAk"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model"
+								},
+								"finishReason": "MALFORMED_FUNCTION_CALL"
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 64,
+							"candidatesTokenCount": 115,
+							"totalTokenCount": 179,
+							"trafficType": "ON_DEMAND",
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 64
+								}
+							],
+							"candidatesTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 115
+								}
+							]
+						},
+						"modelVersion": "gemini-3.8-flash",
+						"createTime": "2026-12-24T04:24:17.460177Z",
+						"responseId": "cZ4sa5GLHPXK4PoPkreKuAk"
+					}
+				]
+			}
+		}
+	]
+}

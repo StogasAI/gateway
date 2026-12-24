@@ -17,6 +17,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
 )
 
 // outputStart is the position of the provider's event whose output is a stream's first chunk, of
@@ -96,13 +97,15 @@ func recordedOutputStart(t *testing.T, recorded providerExchange, form clientFor
 		}
 	case strings.Contains(path, ":streamGenerateContent"):
 		// The gateway reads the calls of Gemini's own tools, which core leaves out, from the event itself.
-		request := geminiToolsRequest("hi", geminiClientTools(t, recorded), `,"stream":true`)
-		state, err := resolveGoogleState(t, geminiResponsesPath, strings.Replace(request, geminiToolsModel, recorded.model(t), 1))
+		state, err := resolveGoogleState(t, geminiResponsesPath, geminiStreamRequest(t, recorded))
 		if err != nil {
 			t.Fatalf("%s: %v", recorded.Name, err)
 		}
 		stream := gemini.NewGeminiStreamState()
 		for index, data := range recorded.Response.Events {
+			if gjson.GetBytes(data, "error").Exists() {
+				break // Google broke the stream off.
+			}
 			reply := &gemini.GenerateContentResponse{}
 			decode(data, reply)
 			chunks, failed, _ := reply.ToBifrostChatCompletionStream(stream)
@@ -223,10 +226,31 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"google-cloud/chat-completions-grok: xai/grok-4.20-reasoning parallel calls in a stream":                                                     {0, 0, 0},
 		"google-cloud/chat-completions-grok-4: xai/grok-4.6 parallel calls in a stream":                                                              {0, 0, 0},
 		"google-cloud/chat-completions-grok-4: xai/grok-4.7 parallel calls in a stream":                                                              {0, 0, 0},
-		"openai/search-models-chat: stream":                                                                                                          {0, 0, 0},
-		"openai/tool-call-cut-at-output-limit: chat stream":                                                                                          {0, 0, 0},
-		"openai/custom-tools: openai chat stream":                                                                                                    {0, 0, 0},
-		"openai/custom-tools: azure chat stream":                                                                                                     {1, 1, 1},
+		"google-cloud/chat-completions-call-indexes: openai/gpt-oss-120b-maas the second function, streamed":                                         {1, 1, 11},
+		"google-cloud/chat-completions-call-indexes: openai/gpt-oss-120b-maas both functions, streamed":                                              {1, 1, 22},
+		"google-cloud/chat-completions-call-indexes: openai/gpt-oss-120b-maas one function twice, streamed":                                          {1, 1, 13},
+		"google-cloud/chat-completions-call-indexes: google/gemma-4-26b-a4b-it-maas the second function, streamed":                                   {1, 1, 1},
+		"google-cloud/chat-completions-call-indexes: google/gemma-4-26b-a4b-it-maas both functions, streamed":                                        {1, 1, 1},
+		"google-cloud/chat-completions-call-indexes: google/gemma-4-26b-a4b-it-maas one function twice, streamed":                                    {1, 1, 1},
+		"google-cloud/chat-completions-call-indexes: deepseek-ai/deepseek-v4.1-flash-1017-maas the second function, streamed":                        {1, 1, 1},
+		"google-cloud/chat-completions-call-indexes: deepseek-ai/deepseek-v4.1-flash-1017-maas both functions, streamed":                             {1, 1, 1},
+		"google-cloud/chat-completions-call-indexes: deepseek-ai/deepseek-v4.1-flash-1017-maas one function twice, streamed":                         {1, 1, 1},
+		"google-cloud/chat-completions-call-indexes: zai-org/glm-5.2-maas the second function, streamed":                                             {1, 1, 1},
+		"google-cloud/chat-completions-call-indexes: zai-org/glm-5.2-maas both functions, streamed":                                                  {1, 1, 1},
+		"google-cloud/chat-completions-call-indexes: zai-org/glm-5.2-maas one function twice, streamed":                                              {1, 1, 1},
+		"openai/undeclared-calls: google/gemma-4-26b-a4b-it-maas on Agent Platform: a function that is gone, streamed":                               {1, 1, 1},
+		"openai/undeclared-calls: deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform: a function that is gone, streamed":                    {1, 1, 1},
+		"openai/undeclared-calls: zai-org/glm-5.2-maas on Agent Platform: a function that is gone, streamed":                                         {1, 1, 1},
+		"openai/undeclared-calls: mistral-large-4 on Azure: a function that is gone, streamed":                                                       {2, 2, 11},
+		"azure/mistral-content-parts: mistral-large-4 sources, streamed":                                                                             {2, 2, 102},
+		"azure/mistral-content-parts: mistral-large-4 low, streamed":                                                                                 {2, 2, 19},
+		"azure/mistral-content-parts: mistral-large-4 high, streamed":                                                                                {2, 2, 13},
+		"azure/mistral-content-parts: mistral-medium-3-5 sources, streamed":                                                                          {1, 1, 1},
+		"azure/mistral-content-parts: mistral-large-3 sources, streamed":                                                                             {1, 1, 1},
+		"openai/search-models-chat: stream":                 {0, 0, 0},
+		"openai/tool-call-cut-at-output-limit: chat stream": {0, 0, 0},
+		"openai/custom-tools: openai chat stream":           {0, 0, 0},
+		"openai/custom-tools: azure chat stream":            {1, 1, 1},
 		// Models that stream readable reasoning send it before the answer or the call. DeepSeek V4
 		// Pro on Chutes sends its role with its first reasoning.
 		"aws/chat-completions-stream: stream with usage":                                            {1, 1, 46},
@@ -247,19 +271,41 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"chutes/stream-usage: deepseek-ai/DeepSeek-V4-Pro-0813":                                     {0, 0, 18},
 
 		// Gemini sends no event before its first text, thought or call, also of a tool of its own.
-		"google-cloud/generate-content-built-in-tools: Google Search in a stream":                          {0, 0, 0},
-		"google-cloud/generate-content-built-in-tools: URL context in a stream":                            {0, 0, 0},
-		"google-cloud/generate-content-cache-control: gemini-3.1-flash-lite: cache writes off in a stream": {0, 0, 0},
-		"google-cloud/generate-content-code-execution: a stream":                                           {0, 0, 0},
-		"google-cloud/generate-content-code-execution: fences in the code and its output":                  {0, 0, 0},
-		"google-cloud/generate-content-code-execution: a drawing in a stream":                              {0, 0, 0},
-		"google-cloud/generate-content-code-execution: an answer in JSON in a stream":                      {0, 0, 0},
-		"google-cloud/generate-content-code-sent-back: an answer that ran code, streamed":                  {0, 0, 0},
-		"google-cloud/generate-content-grounding-tools: Web Grounding for Enterprise in a stream":          {0, 0, 0},
-		"google-cloud/generate-content-quotes: a quoted poem in a stream":                                  {0, 0, 0},
-		"google-cloud/generate-content-quotes: quoted code after wide characters in a stream":              {0, 0, 0},
-		"google-cloud/generate-content-several-searches: one search after another in a stream":             {0, 0, 0},
-		"google-cloud/generate-content-tool-combination: URL context beside a function in a stream":        {0, 0, 0},
+		"google-ai-studio/generate-content-code-execution: a stream":                                         {0, 0, 0},
+		"google-ai-studio/generate-content-code-execution: fences in the code and its output":                {0, 0, 0},
+		"google-ai-studio/generate-content-code-execution: a drawing in a stream":                            {0, 0, 0},
+		"google-ai-studio/generate-content-code-execution: an answer in JSON in a stream":                    {0, 0, 0},
+		"google-ai-studio/generate-content-models: gemini-3.1-flash-lite: the results in a stream, for JSON": {0, 0, 0},
+		"google-ai-studio/generate-content-models: gemini-3.5-flash-lite: the results in a stream, for JSON": {0, 0, 0},
+		"google-ai-studio/generate-content-models: gemini-3.6-flash: the results in a stream, for JSON":      {0, 0, 0},
+		"google-ai-studio/generate-content-models: gemini-3.8-flash: the results in a stream, for JSON":      {0, 0, 0},
+		"google-ai-studio/generate-content-models: gemini-4-hydrogen: the results in a stream, for JSON":     {0, 0, 0},
+		"google-ai-studio/generate-content-models: gemini-helium: the results in a stream, for JSON":         {0, 0, 0},
+		"google-ai-studio/generate-content-request-fields: gemini-3.5-flash-lite: a limit of 64 in a stream": {0, 0, 0},
+		"google-ai-studio/generate-content-quotes: a withheld quote in a stream":                             {0, 0, 0},
+		"google-ai-studio/generate-content-quotes: a quoted poem in a stream":                                {0, 0, 0},
+		"google-ai-studio/generate-content-quotes: quoted code after wide characters in a stream":            {0, 0, 0},
+		"google-ai-studio/generate-content-tool-combination: URL context beside a function in a stream":      {0, 0, 0},
+		"google-ai-studio/generate-content-url-context: three pages in a stream":                             {0, 0, 0},
+		"google-cloud/generate-content-built-in-tools: Google Search in a stream":                            {0, 0, 0},
+		"google-cloud/generate-content-built-in-tools: URL context in a stream":                              {0, 0, 0},
+		"google-cloud/generate-content-cache-control: gemini-3.1-flash-lite: cache writes off in a stream":   {0, 0, 0},
+		"google-cloud/generate-content-code-execution: a stream":                                             {0, 0, 0},
+		"google-cloud/generate-content-code-execution: fences in the code and its output":                    {0, 0, 0},
+		"google-cloud/generate-content-code-execution: a drawing in a stream":                                {0, 0, 0},
+		"google-cloud/generate-content-code-execution: an answer in JSON in a stream":                        {0, 0, 0},
+		"google-cloud/generate-content-code-sent-back: an answer that ran code, streamed":                    {0, 0, 0},
+		"google-cloud/generate-content-grounding-tools: Web Grounding for Enterprise in a stream":            {0, 0, 0},
+		"google-cloud/generate-content-quotes: a withheld quote in a stream":                                 {0, 0, 0},
+		"google-cloud/generate-content-quotes: a quoted poem in a stream":                                    {0, 0, 0},
+		"google-cloud/generate-content-quotes: quoted code after wide characters in a stream":                {0, 0, 0},
+		"google-cloud/generate-content-several-searches: one search after another in a stream":               {0, 0, 0},
+		"google-cloud/generate-content-tool-combination: URL context beside a function in a stream":          {0, 0, 0},
+		"openai/undeclared-calls: gemini on Agent Platform: a function that is gone, streamed":               {0, 0, 0},
+		"google-ai-studio/generate-content-undeclared-calls: a function that is gone, streamed":              {0, 0, 0},
+		"google-ai-studio/generate-content-undeclared-calls: a function that is gone, streamed, and told so": {0, 0, 0},
+		"google-ai-studio/generate-content-undeclared-calls: no tool at all, streamed":                       {0, 0, 0},
+		"google-cloud/generate-content-url-context: three pages in a stream":                                 {0, 0, 0},
 		// A call of Google Maps or of a data store has no item that a client could get, so its reply
 		// starts with the text.
 		"google-cloud/generate-content-data-store: a data store in a stream":                    {2, 2, 2},
@@ -268,6 +314,11 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		// while the model was still thinking.
 		"google-cloud/generate-content-stream: stream with thought summaries":                     {0, 0, 1},
 		"google-cloud/generate-content-session-id: gemini-3.1-flash-lite: session_id in a stream": {0, 0, never},
+		// Google ended this one at its deadline, while the model was still thinking.
+		"google-ai-studio/generate-content-server-timeout: google-ai-studio, standard: 20 seconds, streamed": {0, 0, never},
+		"google-ai-studio/generate-content-server-timeout: google-cloud, standard: 1 seconds, streamed":      {0, 0, 0},
+		// Gemini could not write its call, and gave nothing.
+		"google-cloud/generate-content-malformed-calls: a stream": {never, never, never},
 
 		// A Responses stream starts with response.created and response.in_progress. The event that
 		// starts a hosted tool's call is the first output, although its query, its results or its

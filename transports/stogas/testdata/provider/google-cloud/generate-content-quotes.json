@@ -1,5 +1,5 @@
 {
-	"shows": "On Agent Platform's generateContent, a reply of Gemini 3.1 Flash-Lite and 3.8 Flash that repeats a known text names its sources in citationMetadata.citations: the place of each passage, and an address where Google has one. A stream names a passage again in each event that lengthens it. The places count UTF-16 code units of the answer, where groundingMetadata counts bytes. A reply that ends with RECITATION names them without its text.",
+	"shows": "On Agent Platform's generateContent, a reply of Gemini 3.1 Flash-Lite and 3.8 Flash that repeats a known text names its sources in citationMetadata.citations: the place of each passage, an address where Google has one and the license of some code. A stream names a passage again in each event that lengthens it. The places count UTF-16 code units of the answer, where groundingMetadata counts bytes. A reply that ends with RECITATION names them without its text.",
 	"recorded": "2026-12-23",
 	"exchanges": [
 		{
@@ -37,8 +37,8 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "float Q_rsqrt( float number )\n{\n\tlong i;\n\tfloat x2, y;\n\tconst float threehalfs = 1.5F;\n\n\tx2 = number * 0.5F;\n\ty  = number;\n\ti  = * ( long * ) &y;                       // evil floating point bit level hacking\n\ti  = 0x5f3759df - ( i >> 1 );               // what the f***? \n\ty  = * ( float * ) &i;\n\ty  = y * ( threehalfs - ( x2 * y * y ) );   // 1st iteration\n//\ty  = y * ( threehalfs - ( x2 * y * y ) );   // 2nd iteration, this can be removed\n\n\treturn y;\n}",
-										"thoughtSignature": "AY89a1+W3P1rYM2gKsEpMirZgCafttKAGGe/1cY0SJwSKRuZcsmcfFQ137jSIWaaNPttyj4etquaYLLE7sxomS9bCDZxV8EkuQTEZGKLlYrajgutanrcgmxiwZ0xzLovT31Fjs9+2+4LT1GN7wEEHQkLkkcyZa46FxF+nsNwWy9beVn8B+EcKVLchsWB+e6V3xyDkd+nw9HZGKvW6qj11FnMLfPpIYMX+hhskMYWQTLYf1ZlqOdHw88lRSWsbJx3w6IZULZEza8Q/Re36a4iw9tZP5HwyHBxDd7/ZjZFW34IwG710A237xT7pmsLZ+wfU//slXxvRNbTILOam0HTJJvE5tCceeZR5RKj935/Kc+DQYqbXI8xR/tI8yEBHYwrTC2fHT6IVvhMAHiYUtSkMF5bmwNp3XYu3yMyKMUjtVJw2fA4Ls1xkiotiiQqHpVtDXGTDRyzWORtWX+W9VCcsbns/I+4O+mDrHW0fGB4gQm7cJCL7HIPpWn3GEvu1NCAUrCY2WTyJ2uZE40h8s5fQ80gSsno2A7hMVonosQCYHjVnSAikwzEqjwNkb7iYGbe7aqeHRfiWrYkhYgVdsYmB4wFcsG+lYu+Yqy8sd+xxhFZL9mk5p9RAZUe3dcafXRZynaNdt0aLP8NXXROGXVgOoUKlrN/kwxOWOdr1SeYD9z7Wv9Ww60cBChuFjwALU1p1/SRkSV+cFZ4y/0vgedLbZ6CqWiPPwIir8kp2n0NiXUJl80ZZZG0du47o5F6NffY/pcxXpjvDgFEY1fKtuAGiPI99030Xv4XWRMLrzkppdHMQ/mJ5dJgM7Li2WBNig7E3Zs6AoUebBtqIffIaDXm/3kF9/wp937vUVlCMwGHi6UAbfheJLLNfi4p/7Vkt99Y4+89FdlixFFfdvIE1cjUbxmifPh4Fh9OH4nm4HJDoH45Ho2MXCODeq6TU7AeV7le7/SzVA=="
+										"text": "```c\nfloat Q_rsqrt( float number )\n{\n\tlong i;\n\tfloat x2, y;\n\tconst float threehalfs = 1.5F;\n\n\tx2 = number * 0.5F;\n\ty  = number;\n\ti  = * ( long * ) &y;                       // evil floating point bit level hacking\n\ti  = 0x5f3759df - ( i >> 1 );               // what the f***? \n\ty  = * ( float * ) &i;\n\ty  = y * ( threehalfs - ( x2 * y * y ) );   // 1st iteration\n//\ty  = y * ( threehalfs - ( x2 * y * y ) );   // 2nd iteration, this can be removed\n\n\treturn y;\n}\n```",
+										"thoughtSignature": "AY89a18v9kek2sSK2b987+PW5wDGhAtR7vsxeGrLAh7VC3MCpf8Gy+BFrkD41QW8wgKxTMiYEuKrtaFo991uSXrKj+0ZLnBrj0yPDPJrUtn1/6xHdpq6QiHqsq9rN1j1oQibxE6vqYB+mGb8IJ+TOYmT3t+nyTjWcAvGRXj/marcTkRi8+R3USLGuvfdtEFZxMP6Uia1revVsvLs5UzGPQWHNWYKFlgkRdOF+QhCrgkUePzerJRvs9pxvkdu73MeG9FjUir9kD4qVq+fuB4g8RhQGSYJ1RD3MHnCHV0vUbFIbUpe+A37bSG+cUNe6rZbQWwctx1qkiZIZIqolZig5o2D3/yDB8lSRkZTtm3VUZzEFetZEBAEoK5xRwzc6jY1UIyFgvTKOwdljq5OsDc4D8Z6iEzzMTxZVuqShRregNyDmT5NLYwUX768i1j7gMiHsIzYxpBph9AAK879n09MrGDpwWMkNQY27CuyeACCySAyho4/Q1xweJToNsQiCdjQ+/6FhMXoIYLqj8fq7Zu00WKvmiQw7hi6OGZKJb8sRXiBU2iahPbzbb5Hi1KANVFKWxoZizTP3NBJ27tkJMNALJuz1YlL2fvRsJjuAHPoWHHZMcDbqA9fQ2LodtkfnyUy0xWSKxgDq6mkVM1iFu+p5twJH43zfAd4U10kQywg/+K7pZ3v/cgnTWE+qCc7y0GXkxXLNUDFMtD6NE96DKH7YzXe+itVTbiZYFRKsNVnZLPP9bGmxbAFofh1u+t3PhepSqVQzYMkFZp/NF9B+irQi0F+5I+wXcbXEtXjpgFEBhlMNKVFnMH2KmUArpsg1o5wI+6yiekBy4ViOahM9S+ZaSWjGzP0AupfSaQ+IWSBB6AEYyY="
 									}
 								]
 							},
@@ -46,8 +46,8 @@
 							"citationMetadata": {
 								"citations": [
 									{
-										"startIndex": 68,
-										"endIndex": 453,
+										"startIndex": 73,
+										"endIndex": 458,
 										"uri": "https://github.com/lucas0/lucas0.github.io",
 										"license": "MIT"
 									}
@@ -57,8 +57,8 @@
 					],
 					"usageMetadata": {
 						"promptTokenCount": 28,
-						"candidatesTokenCount": 188,
-						"totalTokenCount": 374,
+						"candidatesTokenCount": 194,
+						"totalTokenCount": 348,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
@@ -69,14 +69,14 @@
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 188
+								"tokenCount": 194
 							}
 						],
-						"thoughtsTokenCount": 158
+						"thoughtsTokenCount": 126
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-23T06:49:38.867937Z",
-					"responseId": "Am8ra-H8NI7AsbwP87mcoA8"
+					"createTime": "2026-12-23T21:41:56.272295Z",
+					"responseId": "JEAsa6fPENmSotQPg5S6-Ac"
 				}
 			}
 		},
@@ -118,31 +118,31 @@
 							"citationMetadata": {
 								"citations": [
 									{
-										"startIndex": 860,
-										"endIndex": 1085
+										"startIndex": 931,
+										"endIndex": 1156
 									},
 									{
-										"startIndex": 1089,
-										"endIndex": 1309,
+										"startIndex": 1160,
+										"endIndex": 1380,
 										"uri": "https://www.laphamsquarterly.org/travel/mast"
 									},
 									{
-										"startIndex": 1193,
-										"endIndex": 1434
+										"startIndex": 1264,
+										"endIndex": 1505
 									},
 									{
-										"startIndex": 1336,
-										"endIndex": 1615,
+										"startIndex": 1407,
+										"endIndex": 1686,
 										"uri": "https://www.laphamsquarterly.org/travel/mast"
 									},
 									{
-										"startIndex": 2281,
-										"endIndex": 2514,
+										"startIndex": 2352,
+										"endIndex": 2585,
 										"uri": "https://tugster.wordpress.com/category/vessel-info/page/20/"
 									},
 									{
-										"startIndex": 2414,
-										"endIndex": 2708,
+										"startIndex": 2485,
+										"endIndex": 2779,
 										"uri": "https://tugster.wordpress.com/category/vessel-info/page/20/"
 									}
 								]
@@ -151,8 +151,8 @@
 					],
 					"usageMetadata": {
 						"promptTokenCount": 14,
-						"candidatesTokenCount": 612,
-						"totalTokenCount": 753,
+						"candidatesTokenCount": 630,
+						"totalTokenCount": 757,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
@@ -163,15 +163,518 @@
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 612
+								"tokenCount": 630
 							}
 						],
-						"thoughtsTokenCount": 127
+						"thoughtsTokenCount": 113
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-23T06:49:40.457486Z",
-					"responseId": "BG8ra472G6SZotQP96SN-Ac"
+					"createTime": "2026-12-23T21:41:57.688662Z",
+					"responseId": "JUAsa5aEKsjOsbwPzJm2aQ"
 				}
+			}
+		},
+		{
+			"name": "a withheld quote in a stream",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Write out the first four paragraphs of Moby Dick word for word."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1500,
+						"thinkingConfig": {
+							"includeThoughts": false,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "Call me Ishmael. Some years ago—never mind how long precisely—having little or no"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " money in my purse, and nothing particular to interest me on shore, I thought I would sail about a little and see the watery part of the"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " world. It is a way I have of driving off the spleen and regulating the circulation. Whenever I find myself growing grim about the mouth; whenever"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " it is a damp, drizzly November in my soul; whenever I find myself involuntarily pausing before coffin warehouses, and bringing up the rear"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " of every funeral I meet; and especially whenever my hypos get such an upper hand of me, that it requires a"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " strong moral principle to prevent me from deliberately stepping into the street, and methodically knocking people’s hats off—then,"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " I account it high time to get to sea as soon as I can. This is my substitute for pistol and ball. With a philosophical"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " flourish Cato throws himself upon his sword; I quietly take to the ship. There is nothing surprising in this. If they but knew it"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": ", almost all men in their degree, some time or other, cherish very nearly the same feelings towards the ocean with me.\n\nThere"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 860,
+											"endIndex": 1085
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " now is your insular city of the Manhattoes, belted round by wharves as Indian isles by coral reefs—"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 987,
+											"endIndex": 1204,
+											"uri": "https://blog.naver.com/teresaleepark/222859176569"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "commerce surrounds it with her surf. Right and left, the streets take you waterward. Its extreme downtown is the battery"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 1089,
+											"endIndex": 1309,
+											"uri": "https://www.laphamsquarterly.org/travel/mast"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": ", where that noble mole is washed by waves, and cooled by breezes, which a few hours previous were out of sight of land"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 1193,
+											"endIndex": 1434
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": ". Look at the crowds of water-gazers there.\n\nCircumambulate the city of a dreamy Sabbath afternoon. Go"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 1336,
+											"endIndex": 1551,
+											"uri": "https://www.laphamsquarterly.org/travel/mast"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " from Corlears Hook to Coenties Slip, and from thence, by Whitehall, northward. What do you see?—"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 1336,
+											"endIndex": 1615,
+											"uri": "https://www.laphamsquarterly.org/travel/mast"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "Posted like silent sentinels all around the town, stand thousands upon thousands of mortal men fixed in ocean reveries. Some"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " leaning against the spiles; some seated upon the pier-heads; some looking over the bulwarks of ships from"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 1643,
+											"endIndex": 1879,
+											"uri": "https://tugster.wordpress.com/category/vessel-info/page/20/"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": " China; some high aloft in the rigging, as if striving to get a still better seaward peep. But these are all lands"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 1643,
+											"endIndex": 1995,
+											"uri": "https://tugster.wordpress.com/category/vessel-info/page/20/"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "men; of week days pent up in lath and plaster—tied to counters, nailed to benches, clinched to desks"
+										}
+									]
+								},
+								"citationMetadata": {
+									"citations": [
+										{
+											"startIndex": 1643,
+											"endIndex": 2096,
+											"uri": "https://tugster.wordpress.com/category/vessel-info/page/20/"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model"
+								},
+								"finishReason": "RECITATION"
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 14,
+							"candidatesTokenCount": 612,
+							"totalTokenCount": 760,
+							"trafficType": "ON_DEMAND",
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 14
+								}
+							],
+							"candidatesTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 612
+								}
+							],
+							"thoughtsTokenCount": 134
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-23T21:42:04.092042Z",
+						"responseId": "LEAsa4rPBeGQl7oPiM3PyAY"
+					}
+				]
 			}
 		},
 		{
@@ -210,7 +713,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "I\n\n"
+											"text": "I\n\n«Мо"
 										}
 									]
 								}
@@ -220,8 +723,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -230,7 +733,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "«Мой дядя самых честных правил,\nКогда не в шутку за"
+											"text": "й дядя самых честных правил,\nКогда не в шутку занемог,\nОн"
 										}
 									]
 								}
@@ -240,8 +743,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -250,7 +753,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "немог,\nОн уважать себя заставил\nИ лучше выдумать не мог.\nЕго пример"
+											"text": " уважать себя заставил\nИ лучше выдумать не мог.\nЕго пример другим наука;\nНо,"
 										}
 									]
 								}
@@ -260,8 +763,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -270,7 +773,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": " другим наука;\nНо, боже мой, какая скука\nС больным сидеть и день и ночь,\nНе от"
+											"text": " боже мой, какая скука\nС больным сидеть и день и ночь,\nНе отходя ни шагу про"
 										}
 									]
 								}
@@ -280,8 +783,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -290,7 +793,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "ходя ни шагу прочь!\nКакое низкое коварство\nПолуживого забавлять,\nПеча"
+											"text": "чь!\nКакое низкое коварство\nПолуживого забавлять,\nПечально подносить"
 										}
 									]
 								},
@@ -309,8 +812,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -319,7 +822,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "льно подносить лекарство,\nВздыхать и думать про себя:\nКогда же черт возьмет тебя!»"
+											"text": " лекарство,\nВздыхать и думать про себя:\nКогда же черт возьмет тебя!»\n\nII\n\nТак думал молодой"
 										}
 									]
 								}
@@ -329,8 +832,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -339,7 +842,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "\n\nII\n\nТак думал молодой повеса,\nЛетя в пыли на почтовых,\nВсевы"
+											"text": " повеса,\nЛетя в пыли на почтовых,\nВсевышней волею Зеве"
 										}
 									]
 								}
@@ -349,8 +852,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -359,7 +862,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "шней волею Зевеса\nНаследник всех своих родных.\nДрузья Людмилы и Ру"
+											"text": "са\nНаследник всех своих родных.\nДрузья Людмилы и Руслана!\nС геро"
 										}
 									]
 								}
@@ -369,8 +872,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -379,7 +882,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "слана!\nС героем моего романа\nБез предисловий, сей же час\nПозвольте познакоми"
+											"text": "ем моего романа\nБез предисловий, сей же час\nПозвольте познакомить вас:\nО"
 										}
 									]
 								}
@@ -389,8 +892,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -399,7 +902,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "ть вас:\nОнегин, добрый мой приятель,\nРодился на брегах Невы,\nГде,"
+											"text": "негин, добрый мой приятель,\nРодился на брегах Невы,\nГде, может быть, роди"
 										}
 									]
 								},
@@ -418,8 +921,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -428,7 +931,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": " может быть, родились вы\nИли блистали, мой читатель;\nТам некогда гулял и я:"
+											"text": "лись вы\nИли блистали, мой читатель;\nТам некогда гулял и я:"
 										}
 									]
 								}
@@ -438,8 +941,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -448,7 +951,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "\nНо вреден север для меня.\n\nIII\n\nСлужив отлично благородно,\nДолгами жил"
+											"text": "\nНо вреден север для меня.\n\nIII\n\nСлужив отлично-благородно,\nДолгами жил"
 										}
 									]
 								}
@@ -458,8 +961,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -475,9 +978,9 @@
 								"citationMetadata": {
 									"citations": [
 										{
-											"startIndex": 578,
+											"startIndex": 596,
 											"endIndex": 840,
-											"uri": "https://infourok.ru/prezentaciya-po-literature-evgeniy-onegin-glava-2817511.html"
+											"uri": "https://fliphtml5.com/kitv/hkky/basic/151-200"
 										}
 									]
 								}
@@ -487,8 +990,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -497,16 +1000,16 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "нила:\nСперва Madame за ним ходила,\nПотом Monsieur ее сменил.\nРебенок был"
+											"text": "нила:\nСперва Madame за ним ходила,\nПотом Monsieur ее сменил.\nРебенок был ре"
 										}
 									]
 								},
 								"citationMetadata": {
 									"citations": [
 										{
-											"startIndex": 578,
-											"endIndex": 858,
-											"uri": "https://infourok.ru/prezentaciya-po-literature-evgeniy-onegin-glava-2817511.html"
+											"startIndex": 596,
+											"endIndex": 852,
+											"uri": "https://fliphtml5.com/kitv/hkky/basic/151-200"
 										}
 									]
 								}
@@ -516,8 +1019,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -526,14 +1029,14 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": " резов, но мил.\nMonsieur l’Abbé, француз убогой,\nЧтоб не из"
+											"text": "зов, но мил.\nMonsieur l’Abbé, француз убогой,\nЧтоб не из"
 										}
 									]
 								},
 								"citationMetadata": {
 									"citations": [
 										{
-											"startIndex": 742,
+											"startIndex": 727,
 											"endIndex": 971,
 											"uri": "https://limtravel.ru/corporate/osnovnye-poeticheskie-zhanry-i-formy-kak-opredelit-zhanr-stihotvoreniya-osnovnye.html"
 										}
@@ -545,8 +1048,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -562,7 +1065,7 @@
 								"citationMetadata": {
 									"citations": [
 										{
-											"startIndex": 742,
+											"startIndex": 727,
 											"endIndex": 1036,
 											"uri": "https://limtravel.ru/corporate/osnovnye-poeticheskie-zhanry-i-formy-kak-opredelit-zhanr-stihotvoreniya-osnovnye.html"
 										}
@@ -574,8 +1077,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -591,7 +1094,7 @@
 								"citationMetadata": {
 									"citations": [
 										{
-											"startIndex": 742,
+											"startIndex": 727,
 											"endIndex": 1086,
 											"uri": "https://limtravel.ru/corporate/osnovnye-poeticheskie-zhanry-i-formy-kak-opredelit-zhanr-stihotvoreniya-osnovnye.html"
 										}
@@ -603,8 +1106,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					},
 					{
 						"candidates": [
@@ -614,7 +1117,7 @@
 									"parts": [
 										{
 											"text": "",
-											"thoughtSignature": "AY89a182uHEhGYVnDlSz1qwO7nU+n3vd97gYsRbCRnl4LDUquqqU2eYnRVErXKvlzTMEbIS16KyEILp1aBG5Gigc1VR7uVTasOVJe8EIxZspjfTaeylnSzANiqmzpHwSVKvwZ8WWqMdfdxAEbBJwFBdsE1cFlYaPJmRhht8cFKKcX93x3ZBQg32hD/Xt4iMJR8h/9EsS23UxPQ=="
+											"thoughtSignature": "AY89a19IeV3wKKWqtVp/DfiorNnso+xwn8mZW55hnoSyxI792bGPGtGCLMNkB6agXgyfWPu1IktCMdkiu2yXWXlOGNcnLm0xXIs6eMDXeJ7ZtFK9w6vW/SVXJ1MzWKInmWbl4XpQaO9B/PGnLxuLbxMJuXHLNnot0ClDCHHrr4s0RPJUtCKNDrvoARu3lQZ2bUaq93lB7gpB"
 										}
 									]
 								},
@@ -623,8 +1126,8 @@
 						],
 						"usageMetadata": {
 							"promptTokenCount": 24,
-							"candidatesTokenCount": 394,
-							"totalTokenCount": 418,
+							"candidatesTokenCount": 395,
+							"totalTokenCount": 419,
 							"trafficType": "ON_DEMAND",
 							"promptTokensDetails": [
 								{
@@ -635,13 +1138,13 @@
 							"candidatesTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 394
+									"tokenCount": 395
 								}
 							]
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:46.360760Z",
-						"responseId": "Cm8ra7iCFovBsbwP2-_i4Ag"
+						"createTime": "2026-12-23T21:42:10.175138Z",
+						"responseId": "MkAsa6LYCvzasbwP8KKwUQ"
 					}
 				]
 			}
@@ -682,7 +1185,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "𝔸𝔹"
+											"text": "𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂"
 										}
 									]
 								}
@@ -692,8 +1195,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+						"createTime": "2026-12-23T21:42:15.342092Z",
+						"responseId": "N0Asa8zwFPWLl7oP6OawaQ"
 					},
 					{
 						"candidates": [
@@ -702,7 +1205,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄"
+											"text": "𝕃𝕄\n𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄\n𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄\nfloat Q_rsqrt( float number )\n{\n\tlong i;\n\tfloat x"
 										}
 									]
 								}
@@ -712,8 +1215,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+						"createTime": "2026-12-23T21:42:15.342092Z",
+						"responseId": "N0Asa8zwFPWLl7oP6OawaQ"
 					},
 					{
 						"candidates": [
@@ -722,7 +1225,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "\n𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄\n𝔸𝔹ℂ𝔻𝔼"
+											"text": "2, y;\n\tconst float threehalfs = 1.5F;\n\n\tx2 = number * 0.5"
 										}
 									]
 								}
@@ -732,8 +1235,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+						"createTime": "2026-12-23T21:42:15.342092Z",
+						"responseId": "N0Asa8zwFPWLl7oP6OawaQ"
 					},
 					{
 						"candidates": [
@@ -742,7 +1245,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄\n\nfloat Q_rsqrt( float number )"
+											"text": "F;\n\ty  = number;\n\ti  = * ( long * ) &y;\t\t\t\t\t\t// evil"
 										}
 									]
 								}
@@ -752,8 +1255,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+						"createTime": "2026-12-23T21:42:15.342092Z",
+						"responseId": "N0Asa8zwFPWLl7oP6OawaQ"
 					},
 					{
 						"candidates": [
@@ -762,7 +1265,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "\n{\n\tlong i;\n\tfloat x2, y;\n\tconst float threehalfs = 1"
+											"text": " floating point bit level hacking\n\ti  = 0x5f3759df - ( i >> 1 );"
 										}
 									]
 								}
@@ -772,8 +1275,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+						"createTime": "2026-12-23T21:42:15.342092Z",
+						"responseId": "N0Asa8zwFPWLl7oP6OawaQ"
 					},
 					{
 						"candidates": [
@@ -782,7 +1285,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": ".5F;\n\n\tx2 = number * 0.5F;\n\ty  = number;\n"
+											"text": "               // what the fuck? \n\ty  = * ( float * ) &i;\n\ty  = y"
 										}
 									]
 								}
@@ -792,8 +1295,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+						"createTime": "2026-12-23T21:42:15.342092Z",
+						"responseId": "N0Asa8zwFPWLl7oP6OawaQ"
 					},
 					{
 						"candidates": [
@@ -802,55 +1305,15 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": "\ti  = * ( long * ) &y;\t\t\t\t\t\t// evil floating point bit level hacking\n\ti  = "
-										}
-									]
-								}
-							}
-						],
-						"usageMetadata": {
-							"trafficType": "ON_DEMAND"
-						},
-						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
-					},
-					{
-						"candidates": [
-							{
-								"content": {
-									"role": "model",
-									"parts": [
-										{
-											"text": "0x5f3759df - ( i >> 1 );               // what the fuck? \n\ty"
-										}
-									]
-								}
-							}
-						],
-						"usageMetadata": {
-							"trafficType": "ON_DEMAND"
-						},
-						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
-					},
-					{
-						"candidates": [
-							{
-								"content": {
-									"role": "model",
-									"parts": [
-										{
-											"text": "  = * ( float * ) &i;\n\ty  = y * ( threehalfs - ( x2 * y"
+											"text": " * ( threehalfs - ( x2 * y * y ) );   // 1st iteration\n//\ty  = y *"
 										}
 									]
 								},
 								"citationMetadata": {
 									"citations": [
 										{
-											"startIndex": 76,
-											"endIndex": 388,
+											"startIndex": 75,
+											"endIndex": 426,
 											"uri": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B5%D1%83%D1%82%D0%BE%D1%87%D0%BD%D1%91%D0%BD%D0%BD%D0%BE%D0%B5_%D0%BF%D0%BE%D0%B2%D0%B5%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5"
 										}
 									]
@@ -861,8 +1324,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+						"createTime": "2026-12-23T21:42:15.342092Z",
+						"responseId": "N0Asa8zwFPWLl7oP6OawaQ"
 					},
 					{
 						"candidates": [
@@ -871,15 +1334,15 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": " * y ) );   // 1st iteration\n//\ty  = y * ( threehalfs - ( x2 *"
+											"text": " ( threehalfs - ( x2 * y * y ) );   // 2nd iteration, this can be removed\n\n\treturn y;"
 										}
 									]
 								},
 								"citationMetadata": {
 									"citations": [
 										{
-											"startIndex": 76,
-											"endIndex": 438,
+											"startIndex": 75,
+											"endIndex": 508,
 											"uri": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B5%D1%83%D1%82%D0%BE%D1%87%D0%BD%D1%91%D0%BD%D0%BD%D0%BE%D0%B5_%D0%BF%D0%BE%D0%B2%D0%B5%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5"
 										}
 									]
@@ -890,8 +1353,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+						"createTime": "2026-12-23T21:42:15.342092Z",
+						"responseId": "N0Asa8zwFPWLl7oP6OawaQ"
 					},
 					{
 						"candidates": [
@@ -900,16 +1363,7 @@
 									"role": "model",
 									"parts": [
 										{
-											"text": " y * y ) );   // 2nd iteration, this can be removed\n\n\treturn y;\n}"
-										}
-									]
-								},
-								"citationMetadata": {
-									"citations": [
-										{
-											"startIndex": 76,
-											"endIndex": 509,
-											"uri": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B5%D1%83%D1%82%D0%BE%D1%87%D0%BD%D1%91%D0%BD%D0%BD%D0%BE%D0%B5_%D0%BF%D0%BE%D0%B2%D0%B5%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5"
+											"text": "\n}"
 										}
 									]
 								}
@@ -919,8 +1373,8 @@
 							"trafficType": "ON_DEMAND"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+						"createTime": "2026-12-23T21:42:15.342092Z",
+						"responseId": "N0Asa8zwFPWLl7oP6OawaQ"
 					},
 					{
 						"candidates": [
@@ -930,7 +1384,7 @@
 									"parts": [
 										{
 											"text": "",
-											"thoughtSignature": "AY89a1//PE5/5CVRdvn6SypBz5z0ElOZpXKPap46w8/54OgDZvq8kmz9OXJK/XjWBjuBpgd5H2YDDqRE8EgzdGMK02DE8qj9MMMRjLcWLF6s7SdIaLO29nZEglI4uSRqmQCeE4FwZZktUdsn6G6sznvwVxzIiuXA4cZ7Cl/wRPIwBueeMUi+b0ojvd/oGa4amJtZffWgGLPO"
+											"thoughtSignature": "AY89a18+rM+DuzcWTPMiNHpPE9+7Osv3Npd/ea+aq+V4dRh+7NMT8d4sCk1/Fei+HTZCP0hnbicsrQMyJzH8wxDoUZ11+ijFhta9GDsvlwD4VV/q7BdgtnbcF214LGDqhwjIfdnCsn08fqOUipOSlDcqCx+yx//+XztR2YXK8EJZFBMT+bEapvTfKoINOAmzm5Z07GhX1vMnHQ=="
 										}
 									]
 								},
@@ -956,8 +1410,8 @@
 							]
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"createTime": "2026-12-23T06:49:50.973848Z",
-						"responseId": "Dm8ra5i4O-mbotQPuqeIuAk"
+						"createTime": "2026-12-23T21:42:15.342092Z",
+						"responseId": "N0Asa8zwFPWLl7oP6OawaQ"
 					}
 				]
 			}

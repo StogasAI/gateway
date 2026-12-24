@@ -222,15 +222,38 @@ func UnwrapDefaultNamespace(request *schemas.BifrostResponsesRequest) (*schemas.
 // namespace's description before its own, and an input call to it takes that name. The tools of the
 // namespace functions, in which OpenAI's models call top-level tools, keep their names. The request
 // that comes back maps each new name to the namespace and name that a call returns with
-// (NamespaceToolAliases). ctx may be nil, which gives the 64-character name limit of OpenAI's
-// interfaces.
+// (NamespaceToolAliases). An input call to a tool that the request no longer declares takes its new
+// name too, and no call keeps a namespace, both of which core leaves to the interface. ctx may be nil,
+// which gives the 64-character name limit of OpenAI's interfaces.
 func FlattenNamespaces(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest) (*schemas.BifrostResponsesRequest, error) {
 	request, err := UnwrapDefaultNamespace(request)
 	if err != nil {
 		return nil, err
 	}
 	request, bifrostErr := providerutils.FlattenResponsesNamespaceTools(ctx, request)
-	return request, namespaceToolsError(bifrostErr)
+	if bifrostErr != nil {
+		return nil, namespaceToolsError(bifrostErr)
+	}
+	limit := providerutils.ResolveToolNameLimit(ctx, schemas.ResolveBaseProvider(ctx, request.Provider), request.Model)
+	namespaced := func(item schemas.ResponsesMessage) bool {
+		return clientCallID(&item) != "" && item.ResponsesToolMessage.Namespace != nil
+	}
+	if !slices.ContainsFunc(request.Input, namespaced) {
+		return request, nil
+	}
+	flat := *request
+	flat.Input = slices.Clone(request.Input)
+	for index, item := range flat.Input {
+		if namespaced(item) {
+			call := *item.ResponsesToolMessage
+			if namespace := *call.Namespace; call.Name != nil && namespace != "" && namespace != providerutils.DefaultToolNamespace {
+				call.Name = new(providerutils.NamespaceToolAlias(namespace, *call.Name, limit))
+			}
+			call.Namespace = nil
+			flat.Input[index].ResponsesToolMessage = &call
+		}
+	}
+	return &flat, nil
 }
 
 // FlattensNamespaces reports whether the deployment gets the tools of namespaces on Responses under

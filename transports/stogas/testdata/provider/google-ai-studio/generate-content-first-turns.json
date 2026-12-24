@@ -1,0 +1,809 @@
+{
+	"shows": "The Gemini Developer API refuses a conversation that starts with a function call, which Agent Platform takes (google-cloud/generate-content-conversations), and takes it behind a turn of the user that holds a space. It takes one that starts with the text of the model with and without that turn.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "gemini-3.1-flash-lite: a function call first",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_1",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Please ensure that function call turn comes immediately after a user turn or after a function response turn.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.5-flash-lite: a function call first",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_1",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Please ensure that function call turn comes immediately after a user turn or after a function response turn.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.6-flash: a function call first",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.6-flash:generateContent",
+				"body": {
+					"model": "gemini-3.6-flash",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_1",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Please ensure that function call turn comes immediately after a user turn or after a function response turn.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: a function call first",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:generateContent",
+				"body": {
+					"model": "gemini-4-hydrogen",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_1",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Please ensure that function call turn comes immediately after a user turn or after a function response turn.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-helium: a function call first",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-helium:generateContent",
+				"body": {
+					"model": "gemini-helium",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_1",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Please ensure that function call turn comes immediately after a user turn or after a function response turn.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: a space and a function call",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": " "
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_1",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Reflecting on the Current Weather in Paris**\n\nAs I check the current atmospheric conditions in Paris, I note that the weather is bright and pleasant, featuring sunny skies and a comfortable temperature of 21 degrees Celsius.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The current weather in Paris is sunny with a temperature of 21°C. Is there anything else I can help you with?",
+										"thoughtSignature": "EugHCuUHAVjVB3vQ4PhmoojMbuRnZ2SA35wv/q3sPGA7fAgAplZAx0vMD5iGT/UsXiEWscZUbS1kVrcBnF4KMPkWdkGIus7tC56VEja0hvFs5vZ4kQHG+/A8zo8g+KXu9cTLW3d+0Fnf9MpwNAQit1RhbsU6xcXAEK47ipocdk3ry7ARgjvcZA4MnnkXLYvzmN/JLRC/XC12k533OoMmPIsAG/cKDH4H/8g445UgtcJqIs4K93PO6oE2GbOuyratxNqnA/+AQ78ZkOFywhWPL3bkVu7vkZTicSEy0rsQEXC84SDiDopWX0aXJexitNzkzgA3JV+u7HfYjR1N1ivnIyU477Zbf9L88IZUuzJxpKcpNuf3ldXtPM5lyw0DruCh+GjuvuQhlAr+4GK2h4CKFGCC3dISdXor36Ma+bXC4pcX2uit3nZKnhiJrPWTRXqY8kI37AR32wUf3lP/FK75JGqRARQH9IxhWL7e80xEoct8UFdxkKq5KMm1Ors0LsaCjEefoTjnSkRkhwPtIU1i3sK8FAW2siTUgaShLgbhVyuW7hqv4WOL+8pzoRiPLLcHY2lFdrJJMsE25XPtr3/rJdUbtNRioqhUsvcR2i9TrcIYGbl9APh1kwvrkshAirJoV+ry4/LpqNtB+qR0C5rzbCN0+f78JWVzRuaeTDWJsfzdUmVEC0RxFhhB2daGjEStKBd3RKvwctmGC3+EP+qZVe4FtdZQtlATdx7dLiT+ph70TjmPHUgV6iskrPiHqr9Zim+L7dAKGsMZYDMu72BBY0I5ShtFQ3CVY8z3pCrFZPuHreJLVWuf9rpxfDJSKTRGM97WRF8rFmtDrTcK6wm3l0d04h40jfe4VUL13LTkgYTEcIyfBzCmPbR+OnkjLkInhYu3OWbQrl4I7uh1taR7c4e8c07SwQHABbyot62RTTfvcA3IumBNMBH2tUWaNw+6dZYpNeIinsoB0DBljDHJAINmGBvyRGr9cMcFBmcVz0shEWbwegBW1whwdNN0qvBk5rdgcoG5vQfF/4Dm/hezIfsW0mCEk1s+0wWTwrK34uIvPuC4dh/hVheny1wEtl8/73ySnFwzfCiwAmvAyI8VvYWyQTU1SRT0d0ccIssNTjdyIJ2Uku6Q98yAFI64rfXhTIrvKzO2dscwNueuzqf9sZpFFWLrqK2WTWgGJJ+X0XGZA81XmCN9AX/UXg/8bN90Mcd25nLLppV72/t45rECJic8gQ3mRneNQikLQB+IDWhWJqLmcqCdNzjuH8CmrOI8jMDNhYniECB67IThMgTkMyZvujcWoTkz3MMJoALKDZclB2jjJoKFKDWDjg=="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 81,
+						"candidatesTokenCount": 27,
+						"totalTokenCount": 314,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 81
+							}
+						],
+						"thoughtsTokenCount": 206,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "Q1wsa9WTEPvNytMP556CqQI"
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: a space and a function call",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:generateContent",
+				"body": {
+					"model": "gemini-4-hydrogen",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": " "
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"thoughtSignature": "skip_thought_signature_validator",
+									"functionCall": {
+										"id": "call_1",
+										"args": {
+											"city": "Paris"
+										},
+										"name": "get_weather"
+									}
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 21 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "The user did not provide any specific instructions or questions"
+									},
+									{
+										"text": ". The previous action checked the weather in Paris, which is **Sunny, 21°C**. \n\nHow can I help you today?",
+										"thoughtSignature": "EsYBCsMBAVjVB3va83gES4+wTDionYZYBNMHVYycdIG/y9bcx5l5z0UWrb/kDYHjUppRuZTAAQSRRMyCnmpOcRBHmY+D45NL2LKKoZ6oWjEeO6AZXHmFmFbYaYexF0memoQPZ0XL6TyqQT9I+39Coo5VnErMsC3EMCjPvW47fv96diXh+c/FizS8mM+J+qv1K5CEXaTa6HTGJNZQEqxTVZ2ZlLXFAeeRWf3W3o/1YGAntdOfZZCdWjUOSsKKtnBoQfmxd5z0t1oP"
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 133,
+						"candidatesTokenCount": 41,
+						"totalTokenCount": 174,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 133
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 41
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-4-hydrogen",
+					"responseId": "sVwsa6GjCMjExdIP_PbtiQ4"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: the model's text first",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Which color do you like?"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"text": "Blue. Repeat it."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**My Preference for Blue**\n\nAs I reflect on the question of my favorite color, my thoughts immediately settle on blue. It is a hue that resonates deeply with me, symbolizing clarity, depth, and a sense of calm reassurance. When considering the options, blue stands out as my definitive choice, capturing a timeless and versatile appeal that I readily embrace.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Blue.",
+										"thoughtSignature": "EsYFCsMFAVjVB3tWjPbc6ZyEuLrCMwwSAz/It/DLZvuV48RIZYe73BnKdYCHzyA2OfrQ39Xrxfu6rDoykAAowCGn9AjxN+N+DGTuu7USTvxnHaEwOEGl9UDVkyInzXFzi7ReHfScA+fVWHEub3t1LwfHPtJ8AOMdiajLBXPtQA4mUGV+R3c0Yw7MEvg5OSjk8Uce5CPl2xVFQeppLIoWmzMwB7Jao+nFaZoTeF+I1JCTCeMUgV7H6bYRvf9R6YneFfolFeLUYewzzkqLyzEwHSrpqC+imHqaYXQbo08WON+ot/gHsa5qyOrRaCJHFJMPxTu907VQh9S0frnAK+0GPaklHuXWapRUlfcsedVrngs7b3+msGoVxRHkWx73nqYpiP7eLwhs6kAOSA3lc28inI937xIBve9dEA8SnnBmjEXyIbmzYlqtQay8Q3Nm6n5I1V+g3JVNTsp6y1Kk0XRiDvICIsyMAzO3sJh/YKf9nWaZ/Nt/smD64mx2i8ZOF4l8Z5LJdw5bmdU8zIb3dEsk+M9VVXd18EraGQ2m7+Iifp44DFgafZJ/XwAEublqOsCsw19oGSOGqONQEbntbanYV2SqiJzoDDtoirX/RE9lzfWP4EvwlISvJLNGwkJuOy2Te4a7RTimNBwDC3R/JgUzUAZa6zJPLY+em9lOcNFwq/rFe93IczjmRiOmcyMEUeNsHubZKv9m0ldc0OHcUNieWRW6z3VXQ4gLF7cmz6AlH+j1ZS/s0LD9gF9zFqedJudB2SYUSn3Ap7rXCBzOJPyUNX5qnICgNxA8xONWsuyHuQ/WE3j8DM7O4Sk8ulEdkWS3BZ98E0qsJeHDaE8dVs4pofChiFiowXh+urIQi3fQpgb7g43UITmcB7UcXbNr+ezjnIoEsEJqSzzDsISdo8jv6dm9cDtyNvPgSE1Xhnn3P/+LMGRnjAJLoBs="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 13,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 148,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 13
+							}
+						],
+						"thoughtsTokenCount": 133,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "tlwsa6XwJrvLxdIPooCp4A8"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: a space and the model's text",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": " "
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Which color do you like?"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"text": "Blue. Repeat it."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Processing the Request and Formulating a Response**\n\nAs I parse the user's input and specific instructions, I realize the task is exceptionally straightforward: the user has provided the single word \"Blue\" and explicitly commanded me to \"Repeat it.\" There is no complex analysis required, no ambiguity to resolve, and no need to overcomplicate the output. My immediate thought is to simply comply with the direct directive while maintaining precision. Therefore, I will mirror the input back to the user exactly as requested.\n\n",
+										"thought": true
+									},
+									{
+										"text": "Blue.",
+										"thoughtSignature": "EukECuYEAVjVB3vV/T0Iz+2dzeLeofAY9sHlEhn3ggTcyN12giKHEbt/NBZ7QH5RW/jbOSM+1PYAh7mlSoscBqhIbxxSSCnTpC9iQrhGwtmpm0AD+N+90etgMWTzU+2TLr0qyVpUTt3Z8r+syBsbNSxUIg/4rt6R4M79A0Nkj/z0up8KL9exRGplHxKM7O5VvSqPT9MyL31QeGt85Qi/iiIG+ysAMvWOLV3xamqsPwAyJZKHEVMz5KYP4fLF/2Kk2+mgZze7hBu644agwRLyZn4k25nqX115Vy0luUAWnNqL67WTE6mX2KKDHcQdtbDKRFKvtHlPDv/8tFyTwE83R1n0ZFeq6yA4REWM+VqsdOFij3hHWXgsFzfKCfDxTRtNdEqLPMrv5CBHI2dynvjZdvt9RSoqWzsxxoCx0bKTHvsSsFHR7uP6C1WZfhCjrDarWLPxR8OT7rl87c6RkHaVFO8waW1hHs2rOGdKyJPM1fIaZ3kYqhONaRe6XzIqcXnzY+RNmHy0/i0+o4XpTomIQfBYjLC6Xb/StAgshidbSvLKOwrapuMElr6+SBtiId6hTkzo5+GQkgcRNvkmjvy7ZI+qFfIDRnFWyfSSgxNeF1MeP+Z5F9iFuuNYEtuHGkj8keJZGr25PHbXNLjcijLwV46gCGcBxyqGVbgTMHGRIpCLZP54BvyBLVqkNmdS6jrcr5D8yxX3Gv9B2erz9k7xjvfORNX3McRhnpuYSRjN025VuG87nMEgQ5c5WVOSE5dQn5ri/MKZio54hQLxwgp04cef9ppfEl9LBKuAFMtFAa6DM41j1QaYnQ57dPI="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 15,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 129,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 15
+							}
+						],
+						"thoughtsTokenCount": 112,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "uFwsa72DGrKbo_UPiJz7sAg"
+				}
+			}
+		}
+	]
+}

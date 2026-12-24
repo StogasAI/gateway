@@ -14,7 +14,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -37,9 +36,8 @@ func ofType(kind, things string) string {
 // ChatGap returns the first part of a Responses request that ChatRequest cannot carry, in the
 // order of the request's fields and then of its input, or nil when it carries the whole request.
 // Chat Completions has no namespaces, so the caller flattens namespace tools into function tools
-// before the conversion (UnwrapDefaultNamespaceTools and FlattenResponsesNamespaceTools in
-// providers/utils), which renames each input call to a declared namespace tool. A namespace tool
-// therefore counts by its tools, and a call in input by the tool that it names.
+// before the conversion (catalog.FlattenNamespaces), which renames each input call in a namespace. A
+// namespace tool therefore counts by its tools.
 func ChatGap(request *schemas.BifrostResponsesRequest) *Gap {
 	if request == nil {
 		return nil
@@ -47,12 +45,8 @@ func ChatGap(request *schemas.BifrostResponsesRequest) *Gap {
 	if gap := responsesParamsChatGap(request.Params); gap != nil {
 		return gap
 	}
-	var tools []schemas.ResponsesTool
-	if request.Params != nil {
-		tools = request.Params.Tools
-	}
 	for i := range request.Input {
-		if gap := responsesItemChatGap(&request.Input[i], "input["+strconv.Itoa(i)+"]", tools); gap != nil {
+		if gap := responsesItemChatGap(&request.Input[i], "input["+strconv.Itoa(i)+"]"); gap != nil {
 			return gap
 		}
 	}
@@ -134,26 +128,7 @@ func responsesToolChatGap(tool *schemas.ResponsesTool, path string) *Gap {
 	return nil
 }
 
-// NamespacedCallDeclared reports whether a call's namespace holds top-level tools or is a namespace
-// in tools with a function of the call's name, which the flattening renames the call to.
-func NamespacedCallDeclared(tools []schemas.ResponsesTool, namespace string, name *string) bool {
-	if namespace == "" || namespace == providerutils.DefaultToolNamespace {
-		return true
-	}
-	for _, tool := range tools {
-		if tool.Type != schemas.ResponsesToolTypeNamespace || tool.Name == nil || *tool.Name != namespace || tool.ResponsesToolNamespace == nil {
-			continue
-		}
-		for _, member := range tool.ResponsesToolNamespace.Tools {
-			if member.Type == schemas.ResponsesToolTypeFunction && member.Name != nil && name != nil && *member.Name == *name {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func responsesItemChatGap(item *schemas.ResponsesMessage, path string, tools []schemas.ResponsesTool) *Gap {
+func responsesItemChatGap(item *schemas.ResponsesMessage, path string) *Gap {
 	switch kind := responsesItemType(item); kind {
 	case schemas.ResponsesMessageTypeMessage, schemas.ResponsesMessageTypeRefusal:
 		place, role := userParts, schemas.ResponsesInputMessageRoleUser
@@ -177,13 +152,8 @@ func responsesItemChatGap(item *schemas.ResponsesMessage, path string, tools []s
 			}
 		}
 	case schemas.ResponsesMessageTypeFunctionCall:
-		if call := item.ResponsesToolMessage; call != nil {
-			if call.Namespace != nil && !NamespacedCallDeclared(tools, *call.Namespace, call.Name) {
-				return &Gap{path + ".namespace", "calls to namespace tools that tools does not list"}
-			}
-			if call.Async != nil && *call.Async {
-				return &Gap{path + ".async", "async tools"}
-			}
+		if call := item.ResponsesToolMessage; call != nil && call.Async != nil && *call.Async {
+			return &Gap{path + ".async", "async tools"}
 		}
 	case schemas.ResponsesMessageTypeFunctionCallOutput:
 		if gap := responsesContentChatGap(item.Content, path+".content", toolParts); gap != nil {

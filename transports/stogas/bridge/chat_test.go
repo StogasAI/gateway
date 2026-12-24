@@ -55,11 +55,6 @@ func TestChatGapNamesWhatChatCompletionsCannotCarry(t *testing.T) {
 				{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("find")}, {Type: schemas.ResponsesToolTypeCustom, Name: schemas.Ptr("query")},
 			}},
 		}}}}, "tools[1].tools[1].type", "custom tools"},
-		{"call to an undeclared namespace", schemas.BifrostResponsesRequest{
-			Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{{Type: schemas.ResponsesToolTypeNamespace, Name: schemas.Ptr("crm"),
-				ResponsesToolNamespace: &schemas.ResponsesToolNamespace{Tools: []schemas.ResponsesTool{{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("find")}}}}}},
-			Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &schemas.ResponsesToolMessage{Name: schemas.Ptr("f"), Namespace: schemas.Ptr("crm")}}},
-		}, "input[0].namespace", "calls to namespace tools that tools does not list"},
 		{"output text in a user message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser, text(schemas.ResponsesOutputMessageContentTypeText))}},
 			"input[0].content[0].type", "output_text parts in user messages"},
 		{"audio in a system message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleSystem,

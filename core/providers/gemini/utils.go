@@ -1143,9 +1143,9 @@ func (response *GenerateContentResponse) MalformedOutputError() *schemas.Bifrost
 	if response == nil || len(response.Candidates) == 0 || response.Candidates[0] == nil {
 		return nil
 	}
+	response.FinishCalls(false)
 	reason := response.Candidates[0].FinishReason
-	if reason != FinishReasonMalformedFunctionCall && reason != FinishReasonMalformedResponse &&
-		reason != FinishReasonUnexpectedToolCall && reason != FinishReasonTooManyToolCalls && reason != FinishReasonMissingThoughtSignature {
+	if !reason.unfinished() {
 		return nil
 	}
 	message := "gemini returned " + string(reason) + " with no usable output"

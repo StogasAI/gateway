@@ -429,6 +429,8 @@ type ResolvedRequest struct {
 	// tools are the hosted tools that the request lists, lets the model call and lets reach its
 	// content.
 	tools hostedToolUse
+	// clientCalls reports whether the request's input holds a call of a function or a custom tool.
+	clientCalls bool
 	// accountOptions are the account options of the pair's credential that apply to the deployment.
 	accountOptions []string
 	// credentialKind is the kind of the pair's credential (RequestInput.CredentialKind).
@@ -1263,6 +1265,12 @@ func (r *ResolvedRequest) RawTools() []map[string]json.RawMessage {
 	return r.pricing.RawTools
 }
 
+// HoldsClientCalls reports whether the conversation holds a call of a function or a custom tool, or can hold
+// one in the turns that its provider keeps.
+func (r *ResolvedRequest) HoldsClientCalls() bool {
+	return r != nil && (r.clientCalls || r.providerState.Held != "")
+}
+
 // CallableTools lists the tools that the model may call, with the tools of each namespace in its
 // place: the request's own tools, then those that a tool search in its input loaded.
 func (r *ResolvedRequest) CallableTools() []NamespacedTool {
@@ -1747,6 +1755,9 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 		}
 		resolution.chat = &request
 		resolution.tools = variants.tools
+		resolution.clientCalls = slices.ContainsFunc(request.Messages, func(message openaiprovider.OpenAIMessage) bool {
+			return message.OpenAIChatAssistantMessage != nil && len(message.ToolCalls) > 0
+		})
 		resolution.providerState = variants.providerState.on(resolution.Deployment)
 		resolution.requestedTier = variants.tier
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
@@ -1846,6 +1857,9 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		resolution.responses = &request
 		resolution.keepClaudeWebToolVersions()
 		resolution.tools = variants.tools
+		resolution.clientCalls = slices.ContainsFunc(request.Input.OpenAIResponsesRequestInputArray, func(item schemas.ResponsesMessage) bool {
+			return item.Type != nil && (*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeCustomToolCall)
+		})
 		resolution.providerState = variants.providerState.on(resolution.Deployment)
 		resolution.requestedTier = variants.tier
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)

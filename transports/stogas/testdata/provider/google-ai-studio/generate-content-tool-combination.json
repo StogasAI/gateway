@@ -1,0 +1,654 @@
+{
+	"shows": "On the Gemini Developer API, a reply holds each call of Gemini's own tools and its result as signed parts, beside a call of a function and in a stream too, when toolConfig.includeServerSideToolInvocations asks for them. Google takes them back beside the function's result, refuses one without its signature, and refuses functions beside its own tools without that field.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "URL context beside a function",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open https://www.iana.org/help/example-domains and read it, and call get_weather for Paris. Do both before you answer. Then answer with the title of the page and the weather."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						},
+						{
+							"urlContext": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**My Action Plan**\n\nI've determined that I need to execute two distinct tasks to fulfill your request: first, I must retrieve the page title from the IANA example domains URL, and second, I need to fetch the current weather conditions for Paris. To accomplish this, I will use the `google:browse` tool for the webpage and the `get_weather` function for the city's meteorological data. Once I have successfully gathered both pieces of information, I will synthesize them into a comprehensive final response for you.\n\n",
+										"thought": true
+									},
+									{
+										"thoughtSignature": "EtIFCs8FCAISygUBWNUHe32k73ammzGShQdw0ztAxD6hf12aTTDdvheh451GWOh+JQfA+7Sbz0VPXT8gi4JWdjS0fW0I+5JP/c0hMquVCSn30gyW2GuJRtjiwXcD+j0OQNr1rles+UPPsu5TNNv0qNwbKosOyXeWz2GJQdMe/ETRJPWLRn062Hct7fb8wx/YJzsaDueD3qKGy77QHuIv+wbfBMEIw0+Z22wbw4pJiT6sNYT55tL4V5PvNINurbWEoxoUeyxDImfaqDeG4SiDE6rOV2MyTtRFkvkV5dINc1j2Jwuw8hnbNnviP6ICM4de4k95k5oqatgBbFeM0cJneGc8BcS2ZrlrNwNcGI7EPsOhnJ0EmyHflPTDqmvpAnUktTw5vOK3icvjdedpvBIBfDsMQ3vuIV8r9DbPgi1hCbWWEEZZmNdmBiL8wn3uvtN9toOI1S0k2e8UD2n2ldWxfyQJI71jo5fIcSA8WYcHie4YsDPjhPb0r/JocYBUz3olotKihaFP3FQ1ZrsHzreDT/x2/fEY2hqCaMjepumecrPfhbHx01rUNQIBzvRiwUkP2nz/uTxdOU1FRofVcoR2hYsktcG1LYTvaG8fngJph9z9tQmCTMMyw+aBrX4NkfKKC3B1KzFWEuDObryR7kR+iYHdlWynIA9FHTKe9xcy+5l8X1+mTJnrRgoJ+RBtxnuvfPVcYfYAMFot3jUwAK+YBwfFbTey3cPbScbVh1qFNeYKiNAOGskdDg+V5FTaqMm0Thju76wZ7LrLBtwGRapCj3XFZHsFk7jvunuHyWgFiwHbt5e0o09jODdYGd7t91yF78jWk/01nX2om28m5HheS/yOL5bwOJA5O6PV0rD3yeKaENvjJsHT0yKGTwRlVA8s2Op9of0cG67xmdkppaW0zgX6RS2rtr3YBIRN7YXzqgh3ogcqU/8Rem5yviBns4nW3HO0RbE=",
+										"toolCall": {
+											"toolType": "URL_CONTEXT",
+											"args": {
+												"urls": [
+													"https://www.iana.org/help/example-domains"
+												]
+											},
+											"id": "call_5252998355165428179"
+										}
+									},
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Paris"
+											},
+											"id": "call_5252998355165429500"
+										}
+									},
+									{
+										"thoughtSignature": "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",
+										"toolResponse": {
+											"toolType": "URL_CONTEXT",
+											"response": {
+												"url_metadata": [
+													{
+														"url_retrieval_status": "URL_RETRIEVAL_STATUS_SUCCESS",
+														"retrieved_url": "https://www.iana.org/help/example-domains"
+													}
+												]
+											},
+											"id": "call_5252998355165428179"
+										}
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"urlContextMetadata": {
+								"urlMetadata": [
+									{
+										"retrievedUrl": "https://www.iana.org/help/example-domains",
+										"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_SUCCESS"
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 89,
+						"candidatesTokenCount": 40,
+						"totalTokenCount": 243,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 89
+							}
+						],
+						"thoughtsTokenCount": 114,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "Pjosa9OKHcbjytMPjKqbkQs"
+				}
+			}
+		},
+		{
+			"name": "URL context beside a function in a stream",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open https://www.iana.org/help/example-domains and read it, and call get_weather for Paris. Do both before you answer. Then answer with the title of the page and the weather."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						},
+						{
+							"urlContext": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"thoughtSignature": "EpEGCo4GCAISiQYBWNUHe8Z8ybDxUqXxWBKpCvnhUalzq3ArSpYLZbyCvBM03pWLRMGncZzLG2eHgoI3gU/G2iG3Z38RblDt3TbffHE0qbnNzuc3zbquTGIb1ovXRoGK6SO3BolOER9MPUnSicQeGSmfyffRys6p4XVVezAFTZ1qvJWfLltMiUCt0617Ewilbmc2KgXor9A7Hasaa3IhbpfCMnRggdBc6rjNXF0JjwguuSNuwRtsonQjobmvqPaNDeb2GiozIlMysduzaa1CTmxWguhmN/umjclUbPfSlXHRq9hew/0nI1HG0f702crcniNMbAlCYjVbUq/zWfGM7MWBE80rCpEwNbxdbFFDHH3Jj8rCWh8NDGP15rOeIB38KYf5NLp0sTbk5gRjP0EAoQQwSz/ZvoNOdnoY02wfT8dPx3ppU8YwHV1Vq3eHxzvkN55P7uDDrQJTSraeclOVvy0e6NGArL9i43zCIBWv5EMGw6nXt+Qpk78ABrRj8CfDHukU2qv1EolrvsdADppW3BSOf7VgE2Rk98mw0lNc71x/kLrQPhZ3DVzdVkq0/7kSbMRSm2m4iMTngmsKwYNUDY23oRNa1irvQp4fDCpgIze9ouu7fBvetbQv1yD4giv2vaCyRNJXtdUJ9k0M9FawMJD5tMT8fkwTG6TWnhsQY5LL/eV0EIXJvRlPVxy2nbEZkGs0qH9XqnPdZJmQcAilkKiPDbFvBkaGDc/5S19LPHmGzTtMY4yfiIxWuGJU7/uOmVoAaK6ZxldCaBttA3u8l9KgRBaewQpQrqkTudTtjC4sOYhocWt57GPSo3uYEJbmHF4OQuDg/Jb227YHqy8+aTai+YuSkQT7lEdZ4rW2QWSw0cITtIXtmSf+KpE7zxlmCeBxs7tAgERdrsK0Hb7wE69J7jPGMzAb7CtIQgSKc4WtFyHfUk5je8Ieg4/QLyphSTDtdDoyJb66Vz4058X7TL6xR2o1Ujf45cYAbvhObu+Lj8OReNA6Oe36uvPrvikY9qUlw8uwBKX54fvCnL+yWv/RFxs=",
+											"toolCall": {
+												"toolType": "URL_CONTEXT",
+												"args": {
+													"urls": [
+														"https://www.iana.org/help/example-domains"
+													]
+												},
+												"id": "call_4389014497777036966"
+											}
+										},
+										{
+											"functionCall": {
+												"name": "get_weather",
+												"args": {
+													"city": "Paris"
+												},
+												"id": "call_4389014497777035945"
+											}
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 89,
+							"candidatesTokenCount": 40,
+							"totalTokenCount": 233,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 89
+								}
+							],
+							"thoughtsTokenCount": 104,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "QDosa_ilCo2ko_UPtpjEkAQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"thoughtSignature": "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",
+											"toolResponse": {
+												"toolType": "URL_CONTEXT",
+												"response": {
+													"url_metadata": [
+														{
+															"url_retrieval_status": "URL_RETRIEVAL_STATUS_SUCCESS",
+															"retrieved_url": "https://www.iana.org/help/example-domains"
+														}
+													]
+												},
+												"id": "call_4389014497777036966"
+											}
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "STOP",
+								"urlContextMetadata": {
+									"urlMetadata": [
+										{
+											"retrievedUrl": "https://www.iana.org/help/example-domains",
+											"urlRetrievalStatus": "URL_RETRIEVAL_STATUS_SUCCESS"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 89,
+							"candidatesTokenCount": 40,
+							"totalTokenCount": 233,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 89
+								}
+							],
+							"thoughtsTokenCount": 104,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "QDosa_ilCo2ko_UPtpjEkAQ"
+					}
+				]
+			}
+		},
+		{
+			"name": "the parts sent back",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open https://www.iana.org/help/example-domains and read it, and call get_weather for Paris. Do both before you answer. Then answer with the title of the page and the weather."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"thoughtSignature": "EtIFCs8FCAISygUBWNUHe32k73ammzGShQdw0ztAxD6hf12aTTDdvheh451GWOh+JQfA+7Sbz0VPXT8gi4JWdjS0fW0I+5JP/c0hMquVCSn30gyW2GuJRtjiwXcD+j0OQNr1rles+UPPsu5TNNv0qNwbKosOyXeWz2GJQdMe/ETRJPWLRn062Hct7fb8wx/YJzsaDueD3qKGy77QHuIv+wbfBMEIw0+Z22wbw4pJiT6sNYT55tL4V5PvNINurbWEoxoUeyxDImfaqDeG4SiDE6rOV2MyTtRFkvkV5dINc1j2Jwuw8hnbNnviP6ICM4de4k95k5oqatgBbFeM0cJneGc8BcS2ZrlrNwNcGI7EPsOhnJ0EmyHflPTDqmvpAnUktTw5vOK3icvjdedpvBIBfDsMQ3vuIV8r9DbPgi1hCbWWEEZZmNdmBiL8wn3uvtN9toOI1S0k2e8UD2n2ldWxfyQJI71jo5fIcSA8WYcHie4YsDPjhPb0r/JocYBUz3olotKihaFP3FQ1ZrsHzreDT/x2/fEY2hqCaMjepumecrPfhbHx01rUNQIBzvRiwUkP2nz/uTxdOU1FRofVcoR2hYsktcG1LYTvaG8fngJph9z9tQmCTMMyw+aBrX4NkfKKC3B1KzFWEuDObryR7kR+iYHdlWynIA9FHTKe9xcy+5l8X1+mTJnrRgoJ+RBtxnuvfPVcYfYAMFot3jUwAK+YBwfFbTey3cPbScbVh1qFNeYKiNAOGskdDg+V5FTaqMm0Thju76wZ7LrLBtwGRapCj3XFZHsFk7jvunuHyWgFiwHbt5e0o09jODdYGd7t91yF78jWk/01nX2om28m5HheS/yOL5bwOJA5O6PV0rD3yeKaENvjJsHT0yKGTwRlVA8s2Op9of0cG67xmdkppaW0zgX6RS2rtr3YBIRN7YXzqgh3ogcqU/8Rem5yviBns4nW3HO0RbE=",
+									"toolCall": {
+										"toolType": "URL_CONTEXT",
+										"args": {
+											"urls": [
+												"https://www.iana.org/help/example-domains"
+											]
+										},
+										"id": "call_5252998355165428179"
+									}
+								},
+								{
+									"thoughtSignature": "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",
+									"toolResponse": {
+										"toolType": "URL_CONTEXT",
+										"response": {
+											"url_metadata": [
+												{
+													"url_retrieval_status": "URL_RETRIEVAL_STATUS_SUCCESS",
+													"retrieved_url": "https://www.iana.org/help/example-domains"
+												}
+											]
+										},
+										"id": "call_5252998355165428179"
+									}
+								},
+								{
+									"functionCall": {
+										"name": "get_weather",
+										"args": {
+											"city": "Paris"
+										},
+										"id": "call_5252998355165429500"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_5252998355165429500",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 27 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						},
+						{
+							"urlContext": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Thought Process and Execution Summary**\n\nI have successfully completed all required actions to address the request. First, I identified the title of the target page as \"Example Domains\" [1.1]. Second, I retrieved the current weather conditions in Paris, confirming it is \"Sunny, 27 C\". Having gathered and verified both pieces of information, I am now fully prepared to deliver the final response to the user.\n\n",
+										"thought": true
+									},
+									{
+										"text": "The title of the page is \"Example Domains\", and the weather in Paris is currently Sunny, 27°C.",
+										"thoughtSignature": "EoMDCoADAVjVB3txRItX8jh/bPE+nYN7UjsxxEVucsVHIBkNzLtPTTtSx+G1W2qdFu2aMNn+KVMb09mukNYAaFSb8UAkB2ySinFQTJ7aBUgBRhMtvOBz72OcL3oHFd9Y9eDhImh8P0oy1SNrwND5Gzbd2+oI//7YbPLAf9d/5Ok1RH1Jt0qqy2Dbaum0uPN+3b/KsiR/7IjCZGs9TIYVAGMEq/SLVNVbV/KE60xLPytCcmLZ/zFS7cqXmS3kk3gAGDTCrPlYpxtXJnVl0cVQXtaooeV9DEiNjLqO3OdRo6SZPdCBID+IQA0pJC0ghQ10+StTE1mXlzt2Y1a3hetX8TmPIDrjxGDG/Cx+6DRhP6WytVGH0GE2vlkm6dl9AziwMngrboxnAvM4mnFP5FMpazFnd/c+B+5/9wCuAJmxkia+FnZ1whyYD81vTcZoC7iD+YmWUYxQW2vnvyugsvG9w7Q2ZVRbq9pQXoPFWjuSmzDkfAq01j6sxD0Lh4zy3QB6FSOGrZiN"
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"web": {
+											"uri": "https://www.iana.org/help/example-domains",
+											"title": "Example Domains"
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 42,
+											"text": "The title of the page is \"Example Domains\""
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 623,
+						"candidatesTokenCount": 29,
+						"totalTokenCount": 705,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 623
+							}
+						],
+						"thoughtsTokenCount": 53,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "QDosa7i5MpOko_UP0aK_-A8"
+				}
+			}
+		},
+		{
+			"name": "a part without its signature",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open https://www.iana.org/help/example-domains and read it, and call get_weather for Paris. Do both before you answer. Then answer with the title of the page and the weather."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"toolCall": {
+										"toolType": "URL_CONTEXT",
+										"args": {
+											"urls": [
+												"https://www.iana.org/help/example-domains"
+											]
+										},
+										"id": "call_5252998355165428179"
+									}
+								},
+								{
+									"toolResponse": {
+										"toolType": "URL_CONTEXT",
+										"response": {
+											"url_metadata": [
+												{
+													"url_retrieval_status": "URL_RETRIEVAL_STATUS_SUCCESS",
+													"retrieved_url": "https://www.iana.org/help/example-domains"
+												}
+											]
+										},
+										"id": "call_5252998355165428179"
+									}
+								},
+								{
+									"functionCall": {
+										"name": "get_weather",
+										"args": {
+											"city": "Paris"
+										},
+										"id": "call_5252998355165429500"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_5252998355165429500",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 27 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						},
+						{
+							"urlContext": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "contents[1].parts[0]: Tool call part is missing thought_signature.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "functions beside its own tools without the field",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Open https://www.iana.org/help/example-domains and read it, and call get_weather for Paris. Do both before you answer. Then answer with the title of the page and the weather."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						},
+						{
+							"urlContext": {}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Please enable tool_config.include_server_side_tool_invocations to use Built-in tools with Function calling.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		}
+	]
+}

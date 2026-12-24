@@ -1,14 +1,17 @@
 package stogas
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -137,6 +140,260 @@ func (c geminiCall) view(refused error) string {
 	return strings.Join(slices.DeleteFunc(append(append([]string{text.String()}, calls...), end, usage), func(piece string) bool { return piece == "" }), " | ")
 }
 
+// geminiClient writes a recorded request of one turn as a client of an interface would, or returns "" where the
+// interface cannot state it: Gemini's own tools are on Responses alone, and a seed and stop sequences on Chat
+// Completions.
+func geminiClient(t *testing.T, recorded providerExchange, path string) string {
+	t.Helper()
+	var asked struct {
+		Model    string
+		Contents []struct {
+			Role  string
+			Parts []struct {
+				Text                 string
+				InlineData, FileData *struct{ Data, FileURI, MimeType string }
+			}
+		}
+		GenerationConfig struct {
+			MaxOutputTokens    int
+			Temperature, TopP  *float64
+			Seed               *int
+			StopSequences      []string
+			ResponseJSONSchema json.RawMessage
+			ThinkingConfig     struct {
+				IncludeThoughts bool
+				ThinkingLevel   string
+			}
+		}
+		ServiceTier string
+		Tools       []map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(recorded.Request.Body, &asked); err != nil {
+		t.Fatal(err)
+	}
+	chat, config := path == geminiChatPath, asked.GenerationConfig
+	ownTools := slices.ContainsFunc(asked.Tools, func(tool map[string]json.RawMessage) bool { return tool["functionDeclarations"] == nil })
+	if chat && ownTools || !chat && (config.Seed != nil || config.StopSequences != nil) {
+		return ""
+	}
+	quoted := func(value any) string { return encodeJSON(t, value) }
+	var turns []string
+	for _, content := range asked.Contents {
+		var parts []string
+		for _, part := range content.Parts {
+			kind := map[bool]string{true: "text", false: "input_text"}[chat]
+			if content.Role == "model" && !chat {
+				kind = "output_text"
+			}
+			written := `{"type":"` + kind + `","text":` + quoted(part.Text) + `}`
+			if file := cmp.Or(part.InlineData, part.FileData); file != nil {
+				url := cmp.Or(file.FileURI, "data:"+file.MimeType+";base64,"+file.Data)
+				form := map[string][2]string{
+					"image": {`{"type":"image_url","image_url":{"url":%[1]s}}`, `{"type":"input_image","image_url":%[1]s}`},
+					"video": {`{"type":"video_url","video_url":{"url":%[1]s}}`, `{"type":"input_video","video_url":%[1]s}`},
+					"audio": {`{"type":"input_audio","input_audio":{"data":%[2]s,"format":"wav"}}`, `{"type":"input_audio","audio_url":%[1]s}`},
+				}[strings.Split(file.MimeType, "/")[0]]
+				if form[0] == "" {
+					form = [2]string{`{"type":"file","file":{"filename":"note","file_data":%[1]s}}`, `{"type":"input_file","filename":"note","file_data":%[1]s}`}
+				}
+				if strings.HasPrefix(file.FileURI, "https://www.youtube.com/") {
+					form = [2]string{`{"type":"video_url","video_url":{"url":%[1]s}}`, `{"type":"input_video","video_url":%[1]s}`}
+				} else if file.FileURI != "" {
+					form = [2]string{`{"type":"file","file":{"file_url":%[1]s}}`, `{"type":"input_file","file_url":%[1]s}`}
+				}
+				written = strings.ReplaceAll(strings.ReplaceAll(form[map[bool]int{true: 0, false: 1}[chat]], "%[1]s", quoted(url)), "%[2]s", quoted(file.Data))
+			}
+			parts = append(parts, written)
+		}
+		turns = append(turns, `{"role":"`+cmp.Or(map[string]string{"model": "assistant"}[content.Role], content.Role)+`","content":[`+strings.Join(parts, ",")+`]}`)
+	}
+	fields := map[string]any{
+		"model": recorded.Provider + "-" + asked.Model + map[string]string{"flex": "-flex", "priority": "-fast"}[asked.ServiceTier],
+		"input": json.RawMessage("[" + strings.Join(turns, ",") + "]"), "max_output_tokens": config.MaxOutputTokens, "store": false,
+	}
+	effort := strings.ToLower(config.ThinkingConfig.ThinkingLevel)
+	fields["reasoning"] = map[string]any{"effort": effort, "summary": map[bool]string{true: "auto", false: "none"}[config.ThinkingConfig.IncludeThoughts]}
+	if config.ResponseJSONSchema != nil {
+		fields["text"] = map[string]any{"format": map[string]any{"type": "json_schema", "name": "answer", "schema": config.ResponseJSONSchema}}
+	}
+	if chat {
+		fields["messages"], fields["max_completion_tokens"] = fields["input"], fields["max_output_tokens"]
+		fields["reasoning"] = map[string]any{"effort": effort, "display": map[bool]string{true: "summarized", false: "omitted"}[config.ThinkingConfig.IncludeThoughts]}
+		delete(fields, "input")
+		delete(fields, "max_output_tokens")
+		if config.Seed != nil {
+			fields["seed"] = config.Seed
+		}
+		if config.StopSequences != nil {
+			fields["stop"] = config.StopSequences
+		}
+	}
+	if config.Temperature != nil {
+		// The penalties are sent too, which Google refuses.
+		fields["temperature"], fields["top_p"], fields["frequency_penalty"], fields["presence_penalty"] = config.Temperature, config.TopP, 0.2, 0.1
+	}
+	if recorded.Response.Events != nil {
+		fields["stream"] = true
+	}
+	if len(asked.Tools) > 0 {
+		tools := geminiClientTools(t, recorded)
+		if chat {
+			tools = geminiClientFunctions(t, asked.Tools[0]["functionDeclarations"], path)
+		}
+		fields["tools"] = json.RawMessage("[" + tools + "]")
+	}
+	return quoted(fields)
+}
+
+// geminiSaid is what a client should read of a recorded reply, in the form of geminiCall.view, and the tokens that
+// the request is charged, in the form of geminiCharged.
+func geminiSaid(t *testing.T, recorded providerExchange, path string) (view, charged string) {
+	t.Helper()
+	var said []string
+	var calls []string
+	text := ""
+	parts, _ := geminiRecordedReply(t, recorded)
+	for _, part := range parts {
+		if part.FunctionCall != nil {
+			calls = append(calls, part.FunctionCall.Name+encodeJSON(t, part.FunctionCall.Args))
+		} else if !part.Thought {
+			text += part.Text
+		}
+	}
+	last := recorded.Response.Body
+	if events := recorded.Response.Events; events != nil {
+		last = events[len(events)-1]
+	}
+	count := func(name string) int64 { return gjson.GetBytes(last, "usageMetadata."+name+"TokenCount").Int() }
+	input, output, thoughts := count("prompt")+count("toolUsePrompt"), count("candidates"), count("thoughts")
+	finish := gjson.GetBytes(last, "candidates.0.finishReason").Str
+	end := map[string]string{"STOP": "completed", "MAX_TOKENS": "incomplete: max_output_tokens", "RECITATION": "incomplete: content_filter",
+		"MALFORMED_FUNCTION_CALL": "provider_error"}[finish]
+	if path == geminiChatPath {
+		end = map[string]string{"STOP": "stop", "MAX_TOKENS": "length", "RECITATION": "content_filter", "MALFORMED_FUNCTION_CALL": "provider_error"}[finish]
+		if len(calls) > 0 && finish == "STOP" {
+			end = "tool_calls"
+		}
+	}
+	if text != "" {
+		said = append(said, text)
+	}
+	said = append(append(said, calls...), end, fmt.Sprintf("%d+%d", input, output+thoughts))
+	if finish == "RECITATION" && text == "" && recorded.Provider == "google-ai-studio" {
+		return strings.Join(said, " | "), "0 0 0 0"
+	}
+	return strings.Join(said, " | "), fmt.Sprintf("%d %d %d %d", input-count("cachedContent"), count("cachedContent"), output, thoughts)
+}
+
+// TestGeminiAnswersRealRequests has clients of both interfaces ask what recordings of both of Google's APIs
+// answer. Google gets each request as it was recorded, and the client the text, the calls and the end of the
+// reply. The request costs the tokens that the last event reports, at the tier that ran, which the hold covers,
+// and nothing where Google AI Studio withheld the whole reply.
+func TestGeminiAnswersRealRequests(t *testing.T) {
+	catalogtest.UseFallback(t)
+	answered := map[string]int{}
+	for _, capture := range []string{"google-ai-studio/generate-content-code-execution", "google-ai-studio/generate-content-files",
+		"google-ai-studio/generate-content-implicit-caching", "google-ai-studio/generate-content-models", "google-ai-studio/generate-content-quotes",
+		"google-ai-studio/generate-content-request-fields", "google-ai-studio/generate-content-service-tiers", "google-ai-studio/generate-content-tool-combination",
+		"google-ai-studio/generate-content-trailing-model-turn", "google-ai-studio/generate-content-url-context",
+		"google-cloud/generate-content-code-execution", "google-cloud/generate-content-implicit-caching", "google-cloud/generate-content-malformed-calls",
+		"google-cloud/generate-content-quotes", "google-cloud/generate-content-trailing-model-turn", "google-cloud/generate-content-url-context"} {
+		for name, took := range providerCapture(t, capture) {
+			if took.Response.Status != http.StatusOK || strings.Contains(string(took.Request.Body), `"functionResponse"`) {
+				continue // Other tests send the results of functions.
+			}
+			for _, path := range []string{geminiChatPath, geminiResponsesPath} {
+				client := geminiClient(t, took, path)
+				if client == "" {
+					continue
+				}
+				t.Run(capture+": "+name+path, func(t *testing.T) {
+					call := callGemini(t, path, client, took)
+					if !sameJSON(t, call.sent, took.Request.Body) {
+						t.Fatalf("sent %s, Google took %s", call.sent, took.Request.Body)
+					}
+					said, charged := geminiSaid(t, took, path)
+					if got := call.view(nil); got != said {
+						t.Errorf("the client reads %q, want %q", got, said)
+					}
+					if err := call.state.Adapter.CalculateUpstreamCost(call.state); err != nil {
+						t.Fatal(err)
+					}
+					if got := geminiCharged(call.state); got != charged {
+						t.Errorf("charged %s, want %s", got, charged)
+					}
+					if compareMoneyStrings(call.state.Hold.EstimatedUpstreamCostUSD, call.state.UpstreamCostUSD) < 0 {
+						t.Errorf("hold %s does not cover the cost %s", call.state.Hold.EstimatedUpstreamCostUSD, call.state.UpstreamCostUSD)
+					}
+					// Google ran a request for Priority at Standard, because the project has no billing.
+					settled := ExecutionDeployment(call.state).ID
+					if want := strings.TrimSuffix(call.state.Resolution.Deployment.ID, "-fast"); settled != want {
+						t.Errorf("settled at %s, want %s", settled, want)
+					}
+				})
+				answered[took.Provider+path]++
+			}
+		}
+	}
+	if answered["google-ai-studio"+geminiChatPath] < 30 || answered["google-ai-studio"+geminiResponsesPath] < 40 || answered["google-cloud"+geminiResponsesPath] < 20 {
+		t.Errorf("the recordings answer %v", answered)
+	}
+}
+
+// TestAClientLearnsWhyGoogleStoppedAReply has both interfaces pass on Google's reason and message for an answer
+// that it withheld or cut and for a prompt that it blocked, and nothing of the kind for any other end.
+func TestAClientLearnsWhyGoogleStoppedAReply(t *testing.T) {
+	catalogtest.UseFallback(t)
+	var withheld bytes.Buffer
+	if err := json.Compact(&withheld, exchange(t, providerCapture(t, "google-ai-studio/generate-content-quotes"), "a withheld quote").Response.Body); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ name, event, want string }{
+		{"a passage that Google withheld", withheld.String(),
+			`{"type":"refusal","category":"RECITATION","explanation":` + gjson.Get(withheld.String(), "candidates.0.finishMessage").Raw + `}`},
+		{"no message", geminiEvent(geminiCandidate("SAFETY"), geminiUsage), `{"type":"refusal","category":"SAFETY"}`},
+		{"an answer that a filter cut", geminiEvent(geminiCandidate("MODEL_ARMOR", `{"text":"Hi"}`), geminiUsage), `{"type":"refusal","category":"MODEL_ARMOR"}`},
+		{"an account that Google limits", geminiEvent(geminiCandidate("PUP_LIMITED_DISABLED"), geminiUsage), `{"type":"refusal","category":"PUP_LIMITED_DISABLED"}`},
+		{"a blocked prompt", geminiEvent(`"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}`, geminiUsage),
+			`{"type":"refusal","category":"PROHIBITED_CONTENT","explanation":"Google blocked the prompt."}`},
+		{"a blocked prompt with a message", geminiEvent(`"promptFeedback":{"blockReason":"SAFETY","blockReasonMessage":"Rephrase it."}`, geminiUsage),
+			`{"type":"refusal","category":"SAFETY","explanation":"Rephrase it."}`},
+		{"a finished reply", geminiEvent(`"candidates":[{"content":{"role":"model","parts":[{"text":"Hi"}]},"finishReason":"STOP","finishMessage":"Done."}]`, geminiUsage), "null"},
+		{"the output limit", geminiEvent(geminiCandidate("MAX_TOKENS", `{"text":"Hi"}`), geminiUsage), "null"},
+	} {
+		for _, path := range []string{geminiChatPath, geminiResponsesPath} {
+			for _, stream := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s%s/stream %t", test.name, path, stream), func(t *testing.T) {
+					call, err := runGemini(t, path, geminiRequestWithTool("google-ai-studio-"+gjson.Get(test.event, "modelVersion").Str, path, stream), geminiEvents(test.event))
+					if err != nil {
+						t.Fatal(err)
+					}
+					var stated []*schemas.ResponsesStopDetails
+					if reply := call.reply; reply != nil {
+						if path == geminiChatPath {
+							stated = append(stated, reply.ChatResponse.Choices[0].StopDetails)
+						} else {
+							stated = append(stated, reply.ResponsesResponse.StopDetails)
+						}
+					}
+					for _, chunk := range call.chunks {
+						if reply := chunk.BifrostChatResponse; reply != nil && len(reply.Choices) > 0 && reply.Choices[0].FinishReason != nil {
+							stated = append(stated, reply.Choices[0].StopDetails)
+						}
+						if event := chunk.BifrostResponsesStreamResponse; event != nil &&
+							(event.Type == schemas.ResponsesStreamResponseTypeCompleted || event.Type == schemas.ResponsesStreamResponseTypeIncomplete) {
+							stated = append(stated, event.Response.StopDetails)
+						}
+					}
+					if len(stated) != 1 || encodeJSON(t, stated[0]) != test.want {
+						t.Errorf("the client reads %s, want %s", encodeJSON(t, stated), test.want)
+					}
+				})
+			}
+		}
+	}
+}
+
 // TestGeminiRepliesEndAsGoogleSays gives both interfaces the ends of Google's replies, whole and streamed
 // alike. Every reason is one that Google documents, or one that it could add.
 func TestGeminiRepliesEndAsGoogleSays(t *testing.T) {
@@ -188,6 +445,18 @@ func TestGeminiRepliesEndAsGoogleSays(t *testing.T) {
 			geminiEvent(geminiCandidate("", word)),
 			geminiEvent(`"candidates":[{"finishReason":"MALFORMED_FUNCTION_CALL","finishMessage":"Malformed function call: look("}]`, geminiUsage),
 		}, "Hi | " + failed + " | 9+4", "Hi | " + failed + " | 9+4"},
+		{"calls without a name", ended("MALFORMED_FUNCTION_CALL", `{"functionCall":{}}`), failed + " | 9+4", failed + " | 9+4"},
+
+		// A client can still run a whole call.
+		{"a call beside one that cannot be read", ended("MALFORMED_FUNCTION_CALL", word, call), `Hi | look{"at":"sky"} | tool_calls | 9+4`, `Hi | look{"at":"sky"} | completed | 9+4`},
+		{"a call before one that cannot be read", []string{
+			geminiEvent(geminiCandidate("", call)),
+			geminiEvent(`"candidates":[{"finishReason":"MALFORMED_FUNCTION_CALL","finishMessage":"Malformed function call: look("}]`, geminiUsage),
+		}, `look{"at":"sky"} | tool_calls | 9+4`, `look{"at":"sky"} | completed | 9+4`},
+		{"too many calls", ended("TOO_MANY_TOOL_CALLS", call, strings.Replace(call, "call_1", "call_2", 1)),
+			strings.Repeat(`look{"at":"sky"} | `, 2) + "tool_calls | 9+4", strings.Repeat(`look{"at":"sky"} | `, 2) + "completed | 9+4"},
+		{"a call before a filter", []string{geminiEvent(geminiCandidate("", call)), geminiEvent(geminiCandidate("SAFETY"), geminiUsage)},
+			`look{"at":"sky"} | ` + filtered + " | 9+4", `look{"at":"sky"} | incomplete: ` + filtered + " | 9+4"},
 
 		// Google blocks a prompt without a candidate, and reports usage in the same event or after it.
 		{"a blocked prompt", []string{geminiEvent(blocked, geminiUsage)}, filtered + " | 9+4", "incomplete: " + filtered + " | 9+4"},
@@ -210,7 +479,7 @@ func TestGeminiRepliesEndAsGoogleSays(t *testing.T) {
 		{"text after a filter", []string{geminiEvent(geminiCandidate("SAFETY", word)), geminiEvent(geminiCandidate("STOP", word)), geminiEvent(geminiUsage)}, filtered + " | 9+4", "incomplete: " + filtered + " | 9+4"},
 		{"text after a blocked prompt", []string{geminiEvent(blocked), geminiEvent(geminiCandidate("STOP", word)), geminiEvent(noReason, geminiUsage)}, filtered + " | 9+4", "incomplete: " + filtered + " | 9+4"},
 
-		// A stream that breaks off is a lost connection, charged what it had reported.
+		// A stream that breaks off is a lost connection, charged what it had reported on Agent Platform.
 		{"nothing", []string{}, lost, lost},
 		{"no candidate", []string{geminiEvent(`"candidates":[]`, geminiUsage)}, lost + " | 9+4", lost + " | 9+4"},
 		{"null for a candidate", []string{geminiEvent(`"candidates":[null]`, geminiUsage)}, lost + " | 9+4", lost + " | 9+4"},
@@ -239,14 +508,15 @@ func TestGeminiRepliesEndAsGoogleSays(t *testing.T) {
 	} {
 		for _, provider := range []string{"google-cloud", "google-ai-studio"} {
 			for path, want := range map[string]string{geminiChatPath: test.chat, geminiResponsesPath: test.responses} {
-				if provider == "google-ai-studio" && strings.Contains(want, failed) {
-					// It bills nothing of the event that fails a reply (TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays).
-					want = strings.TrimSuffix(want, " | 9+4")
+				streamed := want
+				if provider == "google-ai-studio" && (strings.Contains(want, failed) || strings.Contains(want, lost)) {
+					// It bills nothing of either (TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays).
+					streamed = strings.TrimSuffix(want, " | 9+4")
 				}
 				t.Run(test.name+"/"+provider+path+"/streamed", func(t *testing.T) {
 					call, err := runGemini(t, path, geminiRequestWithTool(provider+"-gemini-3.8-flash", path, true), geminiEvents(test.events...))
-					if got := call.view(err); got != want {
-						t.Fatalf("the client gets %q, want %q", got, want)
+					if got := call.view(err); got != streamed {
+						t.Fatalf("the client gets %q, want %q", got, streamed)
 					}
 				})
 				if len(test.events) != 1 {
@@ -255,6 +525,8 @@ func TestGeminiRepliesEndAsGoogleSays(t *testing.T) {
 				if at := strings.Index(want, lost); at >= 0 {
 					// A whole reply cannot break off, so one that does not say why it ended is no reply.
 					want = strings.Replace(want[at:], lost, "upstream_response_invalid", 1)
+				} else {
+					want = streamed
 				}
 				t.Run(test.name+"/"+provider+path+"/whole", func(t *testing.T) {
 					call, err := runGemini(t, path, geminiRequestWithTool(provider+"-gemini-3.8-flash", path, false), geminiEvents(test.events...))
@@ -379,30 +651,41 @@ func TestGeminiErrorsInsideAStream(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
 		quota    = `{"error":{"code":429,"message":"Resource exhausted. Please try again later.","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"7s"}]}}`
-		overload = `{"error":{"code":503,"message":"The model is overloaded. Please try again later.","status":"UNAVAILABLE"}}`
+		overload = `{"error":{"code":503,"message":"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.","status":"UNAVAILABLE"}}`
 		internal = `{"error":{"code":500,"message":"An internal error has occurred.","status":"INTERNAL"}}`
 	)
 	begun := geminiEvent(geminiCandidate("", `{"text":"Hi"}`), geminiUsage)
+	recorded := answered(t, providerCapture(t, "google-ai-studio/generate-content-server-timeout"), "google-ai-studio, standard: 20 seconds, streamed", http.StatusOK)
+	var deadline []string
+	for _, event := range recorded.Response.Events {
+		var line bytes.Buffer
+		if err := json.Compact(&line, event); err != nil {
+			t.Fatal(err)
+		}
+		deadline = append(deadline, line.String())
+	}
 	for _, test := range []struct {
 		name   string
 		events []string
-		want   string
-		status int
-		wait   int64
+		// usage is what Agent Platform charges. Google AI Studio bills nothing of a stream that broke off.
+		want, usage string
+		status      int
+		wait        int64
 	}{
-		{"a rate limit after text", []string{begun, quota}, "Hi | rate_limited | 9+4", 429, 7000},
-		{"an overload after text", []string{begun, overload}, "Hi | provider_unavailable | 9+4", 503, 0},
-		{"a failure at once", []string{internal}, "provider_error", 500, 0},
-		{"a deadline after text", []string{begun, `{"error":{"code":504,"message":"Deadline expired before operation could complete.","status":"DEADLINE_EXCEEDED"}}`}, "Hi | timeout | 9+4", 504, 0},
-		{"a cancellation", []string{begun, `{"error":{"code":499,"message":"The operation was cancelled.","status":"CANCELLED"}}`}, "Hi | provider_error | 9+4", 499, 0},
-		{"an error without a code", []string{begun, `{"error":{"message":"Something broke."}}`}, "Hi | provider_error | 9+4", 0, 0},
+		{"a rate limit after text", []string{begun, quota}, "Hi | rate_limited", " | 9+4", 429, 7000},
+		// Google AI Studio writes the error once more behind the event, as the body of an answer (December 24, 2026).
+		{"an overload after text", []string{begun, overload + "\r\n\r\n" + overload}, "Hi | provider_unavailable", " | 9+4", 503, 0},
+		{"a failure at once", []string{internal}, "provider_error", "", 500, 0},
+		{"a deadline while the model thinks", deadline, "timeout", " | 22+485", 504, 0},
+		{"a cancellation", []string{begun, `{"error":{"code":499,"message":"The operation was cancelled.","status":"CANCELLED"}}`}, "Hi | provider_error", " | 9+4", 499, 0},
+		{"an error without a code", []string{begun, `{"error":{"message":"Something broke."}}`}, "Hi | provider_error", " | 9+4", 0, 0},
 	} {
-		for _, provider := range []string{"google-cloud", "google-ai-studio"} {
+		for provider, want := range map[string]string{"google-cloud": test.want + test.usage, "google-ai-studio": test.want} {
 			for _, path := range []string{geminiChatPath, geminiResponsesPath} {
 				t.Run(test.name+"/"+provider+path, func(t *testing.T) {
 					call, err := runGemini(t, path, geminiRequestWithTool(provider+"-gemini-3.8-flash", path, true), geminiEvents(test.events...))
-					if got := call.view(err); got != test.want {
-						t.Fatalf("the client gets %q, want %q", got, test.want)
+					if got := call.view(err); got != want {
+						t.Fatalf("the client gets %q, want %q", got, want)
 					}
 					status := 0
 					if call.failure.StatusCode != nil {
@@ -434,6 +717,7 @@ func TestGeminiCountsWhatItsRepliesReport(t *testing.T) {
 		{"a cached prompt", `"promptTokenCount":100,"cachedContentTokenCount":80,"candidatesTokenCount":10,"totalTokenCount":110`, "", "20 80 10 0"},
 		{"a cached prompt and input of a tool", `"promptTokenCount":100,"cachedContentTokenCount":80,"toolUsePromptTokenCount":50,"candidatesTokenCount":10,"totalTokenCount":160`, "", "70 80 10 0"},
 		{"a prompt that is all cached", `"promptTokenCount":100,"cachedContentTokenCount":100,"candidatesTokenCount":10,"totalTokenCount":110`, "", "0 100 10 0"},
+		{"more cached than the whole input", `"promptTokenCount":100,"cachedContentTokenCount":900,"candidatesTokenCount":10,"totalTokenCount":110`, "", "100 0 10 0"},
 		{"counts by modality", `"promptTokenCount":300,"candidatesTokenCount":10,"totalTokenCount":310,"promptTokensDetails":[{"modality":"TEXT","tokenCount":42},{"modality":"IMAGE","tokenCount":258}],"candidatesTokensDetails":[{"modality":"TEXT","tokenCount":10}]`, "", "300 0 10 0"},
 		{"no count of the answer", `"promptTokenCount":100,"totalTokenCount":100`, "", "100 0 0 0"},
 		{"no total", `"promptTokenCount":100,"candidatesTokenCount":10`, "", "100 0 10 0"},
@@ -462,6 +746,20 @@ func TestGeminiCountsWhatItsRepliesReport(t *testing.T) {
 				if got := geminiCharged(call.state); got != test.want {
 					t.Errorf("%s: charged %s, want %s", name, got, test.want)
 				}
+				var usage *schemas.BifrostLLMUsage
+				if call.reply != nil {
+					usage = call.reply.ChatResponse.Usage
+				}
+				for _, chunk := range call.chunks {
+					usage = cmp.Or(chunk.BifrostChatResponse.Usage, usage)
+				}
+				cached := 0
+				if usage.PromptTokensDetails != nil {
+					cached = usage.PromptTokensDetails.CachedReadTokens
+				}
+				if charged := strings.Fields(test.want)[1]; charged != strconv.Itoa(cached) {
+					t.Errorf("%s: the client reads %d cached tokens, want %s", name, cached, charged)
+				}
 			}
 		}
 	}
@@ -469,8 +767,10 @@ func TestGeminiCountsWhatItsRepliesReport(t *testing.T) {
 
 // TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays charges a reply that Google stopped as the table in its
 // billing guide says (https://aistudio.google.com/docs/billing): its input when the safety filters did or
-// when a stream had begun, the output of the events before its end, and nothing of its last event. Google
-// Cloud's price list charges every answer, so there each costs what it reports.
+// when a stream had begun, the output of the events before its end, and nothing of its last event. A stream
+// that broke off costs what it held at the last event from which Google can continue it
+// (https://aistudio.google.com/docs/long-decode?generate-content=true#understand-billing). Google Cloud's
+// price list charges every answer, so there each costs what it reports.
 func TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
@@ -506,7 +806,7 @@ func TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays(t *testing.T) {
 		{"TOO_MANY_TOOL_CALLS", nothing, begun},
 		{"MISSING_THOUGHT_SIGNATURE", nothing, begun},
 		{"a blocked prompt", nothing, ""},
-		{unknown, all, ""},
+		{unknown, nothing, ""},
 	} {
 		ended, apart := geminiEvent(geminiCandidate(test.end, word), last), []string{geminiEvent(geminiCandidate("", word), first), geminiEvent(geminiCandidate(test.end, word)), geminiEvent(last)}
 		switch test.end {
@@ -541,13 +841,17 @@ func TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays(t *testing.T) {
 						// Nothing tells what a failed stream had cost before its end.
 						want = map[string]string{"google-ai-studio": nothing, "google-cloud": all}[provider]
 					case call.failure != nil && name == "before its usage":
-						want = begun // The gateway reads no more of a stream that failed.
+						// The gateway reads no more of a stream that failed, and an end without usage reads as a break.
+						want = map[string]string{"google-ai-studio": nothing, "google-cloud": begun}[provider]
 					}
 					if err := call.state.Adapter.CalculateUpstreamCost(call.state); err != nil {
 						t.Fatal(err)
 					}
 					if got := geminiCharged(call.state); got != want {
 						t.Fatalf("charged %s, want %s", got, want)
+					}
+					if provider == "google-cloud" && call.state.RunningUsage() {
+						t.Fatal("the call would stop with its client, which Google Cloud's prices do not account for")
 					}
 				})
 			}
@@ -560,9 +864,124 @@ func TestGoogleAIStudioBillsAStoppedReplyAsGoogleSays(t *testing.T) {
 		if err := silent.state.Adapter.CalculateUpstreamCost(silent.state); err != nil {
 			t.Fatal(err)
 		}
-		if got := geminiCharged(silent.state); got != nothing {
-			t.Fatalf("%s without usage: charged %s", test.end, got)
+		if got := geminiCharged(silent.state); got != nothing || silent.state.RunningUsage() {
+			t.Fatalf("%s without usage: charged %s, stops with its client: %t", test.end, got, silent.state.RunningUsage())
 		}
+	}
+
+	event := func(token, usage string) string {
+		return geminiEvent(strings.TrimSuffix(geminiCandidate("", word), "}]")+token+"}]", usage)
+	}
+	ended := func(finish string) string { return geminiEvent(geminiCandidate(finish, word), last) }
+	const token = `,"continuationToken":"dG9rZW4="`
+	for name, test := range map[string]struct {
+		events        []string
+		studio, cloud string
+	}{
+		"a break":                       {[]string{event("", first), event("", last)}, nothing, all},
+		"an error":                      {[]string{event("", first), event("", last), `{"error":{"code":503,"message":"This model is overloaded.","status":"UNAVAILABLE"}}`}, nothing, all},
+		"a break behind a token":        {[]string{event(token, first), event("", last)}, begun, all},
+		"a break at a token":            {[]string{event("", first), event(token, last)}, all, all},
+		"an end behind a token":         {[]string{event(token, first), ended("STOP")}, all, all},
+		"a filter behind a token":       {[]string{event(token, first), ended("RECITATION")}, begun, all},
+		"a failed end behind the token": {[]string{event(token, first), ended("MALFORMED_RESPONSE")}, begun, all},
+	} {
+		for provider, want := range map[string]string{"google-ai-studio": test.studio, "google-cloud": test.cloud} {
+			call, err := runGemini(t, geminiChatPath, geminiRequestWithTool(provider+"-gemini-3.8-flash", geminiChatPath, true), geminiEvents(test.events...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := call.state.Adapter.CalculateUpstreamCost(call.state); err != nil {
+				t.Fatal(err)
+			}
+			if got := geminiCharged(call.state); got != want {
+				t.Errorf("%s on %s: charged %s, want %s", name, provider, got, want)
+			}
+		}
+	}
+}
+
+// TestGoogleAIStudioStopsWithItsClient lets the client of each recorded stream leave while Gemini writes. The
+// gateway then ends the call and charges what an event had reported, because on Google AI Studio each one
+// counts the reply so far (the catalog's supportsCancellation). Once one of Gemini's own tools has run, the
+// events count the output anew until the last one, so a request with such a tool runs on, and so does each
+// request on Google Cloud, whose usage comes at the end.
+func TestGoogleAIStudioStopsWithItsClient(t *testing.T) {
+	catalogtest.UseFallback(t)
+	stopped := 0
+	for id, capture := range providerCaptures(t) {
+		for name, recorded := range capture {
+			if recorded.Response.Events == nil || !strings.Contains(recorded.Request.Path, ":streamGenerateContent") {
+				continue
+			}
+			state, err := resolveGoogleState(t, geminiResponsesPath, geminiStreamRequest(t, recorded))
+			if err != nil {
+				t.Fatalf("%s: %s: %v", id, name, err)
+			}
+			if recorded.Provider != "google-ai-studio" || len(geminiBuiltInTools(state)) > 0 {
+				if _, err := runCall(t, state, answerAsGoogle(recorded)); err != nil || state.RunningUsage() {
+					t.Errorf("%s: %s: stops with its client: %t, %v", id, name, state.RunningUsage(), err)
+				}
+				continue
+			}
+			written, reported := recorded, []string{}
+			written.Response.Events = nil
+			for _, event := range recorded.Response.Events {
+				if gjson.GetBytes(event, "error").Exists() || gjson.GetBytes(event, "candidates.0.finishReason").Exists() {
+					break
+				}
+				count := func(name string) int64 { return gjson.GetBytes(event, "usageMetadata."+name+"TokenCount").Int() }
+				written.Response.Events = append(written.Response.Events, event)
+				reported = append(reported, fmt.Sprint(count("prompt"), 0, count("candidates"), count("thoughts")))
+			}
+			if len(reported) == 0 {
+				continue
+			}
+			stopped++
+			left := make(chan struct{})
+			gateway, ctx, request, _ := prepareCall(t, state, func(w http.ResponseWriter, call *http.Request) {
+				answerAsGoogle(written)(w, call)
+				w.(http.Flusher).Flush()
+				<-call.Context().Done()
+				close(left)
+			})
+			stream, failure := gateway.Stream(ctx, request)
+			if failure != nil {
+				t.Fatalf("%s: %s: %+v", id, name, failure)
+			}
+			ended := false
+			take := func(chunk *schemas.BifrostStreamChunk) {
+				if err := state.Adapter.IngestChunk(state, chunk); err != nil {
+					t.Fatalf("%s: %s: %v", id, name, err)
+				}
+				if ended = ended || chunk.BifrostError != nil; state.RunningUsage() {
+					ctx.Cancel()
+				}
+			}
+			for _, chunk := range stream.Started {
+				take(chunk)
+			}
+			for chunk := range stream.Chunks {
+				take(chunk)
+			}
+			if !ended {
+				take(StoppedCallChunk(ctx))
+			}
+			select {
+			case <-left:
+			case <-time.After(5 * time.Second):
+				t.Fatalf("%s: %s: the call ran on without its client", id, name)
+			}
+			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+				t.Fatal(err)
+			}
+			if got := geminiCharged(state); outcome.Of(state.BifrostError) != outcome.Cancelled || !slices.Contains(reported, got) {
+				t.Fatalf("%s: %s: ended as %s for %s, want what an event reported of %q", id, name, outcome.Of(state.BifrostError), got, reported)
+			}
+		}
+	}
+	if stopped == 0 {
+		t.Fatal("no recorded stream can stop")
 	}
 }
 
@@ -581,7 +1000,13 @@ func geminiCharged(state *State) string {
 func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 	catalogtest.UseFallback(t)
 	quoted := 0
-	for name, took := range providerCapture(t, "google-cloud/generate-content-quotes") {
+	recorded := map[string]providerExchange{}
+	for _, provider := range []string{"google-cloud", "google-ai-studio"} {
+		for name, took := range providerCapture(t, provider+"/generate-content-quotes") {
+			recorded[provider+": "+name] = took
+		}
+	}
+	for name, took := range recorded {
 		var want []geminiCited
 		var answer strings.Builder
 		type passage struct {
@@ -597,7 +1022,7 @@ func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 			var reply struct {
 				Candidates []struct {
 					Content          struct{ Parts []geminiPart }
-					CitationMetadata struct{ Citations []passage }
+					CitationMetadata struct{ Citations, CitationSources []passage }
 				}
 			}
 			if err := json.Unmarshal(body, &reply); err != nil {
@@ -606,7 +1031,8 @@ func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 			for _, part := range reply.Candidates[0].Content.Parts {
 				answer.WriteString(part.Text)
 			}
-			for _, next := range reply.Candidates[0].CitationMetadata.Citations {
+			named := reply.Candidates[0].CitationMetadata
+			for _, next := range append(named.Citations, named.CitationSources...) {
 				if last := len(grown) - 1; last >= 0 && grown[last].StartIndex == next.StartIndex && grown[last].URI == next.URI {
 					grown[last] = next
 				} else {
@@ -625,10 +1051,10 @@ func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 			}
 		}
 		quoted += len(want)
-		model := gjson.GetBytes(took.Request.Body, "model").String()
+		model := took.Provider + "-" + gjson.GetBytes(took.Request.Body, "model").String()
 		for path, body := range map[string]string{
-			geminiChatPath:      `{"model":"google-cloud-` + model + `","messages":[{"role":"user","content":"hi"}]` + geminiStreamField(took) + `}`,
-			geminiResponsesPath: `{"model":"google-cloud-` + model + `","input":"hi"` + geminiStreamField(took) + `}`,
+			geminiChatPath:      `{"model":"` + model + `","messages":[{"role":"user","content":"hi"}]` + geminiStreamField(took) + `}`,
+			geminiResponsesPath: `{"model":"` + model + `","input":"hi"` + geminiStreamField(took) + `}`,
 		} {
 			if got := callGemini(t, path, body, took).cited(t); !slices.Equal(got, want) {
 				t.Errorf("%s%s: the reply cites %q, want %q", name, path, got, want)
@@ -639,10 +1065,10 @@ func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 		t.Fatalf("the recordings quote %d sources", quoted)
 	}
 
-	// What no recording holds, with the list that Google AI Studio documents, whose places count bytes.
-	event := func(finish, text, field, passages string) string {
+	// What no recording holds.
+	event := func(finish, text, passages string) string {
 		candidate := strings.TrimSuffix(geminiCandidate(finish, text), "}]")
-		return geminiEvent(candidate+`,"citationMetadata":{"`+field+`":[`+passages+`]}}]`, geminiUsage)
+		return geminiEvent(candidate+`,"citationMetadata":{"citations":[`+passages+`]}}]`, geminiUsage)
 	}
 	at := func(start, end int, rest string) string {
 		return fmt.Sprintf(`{"startIndex":%d,"endIndex":%d%s}`, start, end, rest)
@@ -659,49 +1085,48 @@ func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 		events []string // one event is also a whole reply
 		want   []geminiCited
 	}{
-		{"places in bytes", []string{event("STOP", zurich, "citationSources", at(8, 12, a)+","+at(13, 22, b))}, []geminiCited{named("𝕏", "a"), named("ist groß", "b")}},
-		{"places in code units", []string{event("STOP", zurich, "citations", at(7, 9, a)+","+at(10, 18, b))}, []geminiCited{named("𝕏", "a"), named("ist groß", "b")}},
-		{"a start that Google leaves out", []string{event("STOP", zurich, "citations", `{"endIndex":6`+a+`}`)}, []geminiCited{named("Zürich", "a")}},
-		{"a title and a license", []string{event("STOP", zurich, "citations", at(0, 6, a+`,"title":"A guide","license":"mit"`))},
+		{"places in code units", []string{event("STOP", zurich, at(7, 9, a)+","+at(10, 18, b))}, []geminiCited{named("𝕏", "a"), named("ist groß", "b")}},
+		{"a start that Google leaves out", []string{event("STOP", zurich, `{"endIndex":6`+a+`}`)}, []geminiCited{named("Zürich", "a")}},
+		{"a title and a license", []string{event("STOP", zurich, at(0, 6, a+`,"title":"A guide","license":"mit"`))},
 			[]geminiCited{{"Zürich", "https://example.com/a", "A guide (mit)"}}},
-		{"a source without an address", []string{event("STOP", zurich, "citations", at(0, 6, "")+","+at(0, 6, b))}, []geminiCited{named("Zürich", "b")}},
-		{"an address that is no link", []string{event("STOP", zurich, "citations", at(0, 6, `,"uri":"javascript:alert(1)"`)+","+at(0, 6, `,"uri":"gs://bucket/a"`))}, nil},
-		{"a passage that ends behind the text", []string{event("STOP", zurich, "citations", at(10, 900, a))}, []geminiCited{named("ist groß.", "a")}},
-		{"a passage of withheld text", []string{event("RECITATION", `{"text":""}`, "citations", at(3, 90, a))}, nil},
-		{"the same passage twice", []string{event("STOP", zurich, "citations", at(0, 6, a)+","+at(0, 6, a))}, []geminiCited{named("Zürich", "a")}},
-		{"one source of two passages", []string{event("STOP", zurich, "citations", at(0, 6, a)+","+at(10, 18, a))}, []geminiCited{named("Zürich", "a"), named("ist groß", "a")}},
-		{"two sources of one passage", []string{event("STOP", zurich, "citations", at(0, 6, a)+","+at(0, 6, b))}, []geminiCited{named("Zürich", "a"), named("Zürich", "b")}},
-		{"no passage", []string{event("STOP", zurich, "citations", "")}, nil},
+		{"a source without an address", []string{event("STOP", zurich, at(0, 6, "")+","+at(0, 6, b))}, []geminiCited{named("Zürich", "b")}},
+		{"an address that is no link", []string{event("STOP", zurich, at(0, 6, `,"uri":"javascript:alert(1)"`)+","+at(0, 6, `,"uri":"gs://bucket/a"`))}, nil},
+		{"a passage that ends behind the text", []string{event("STOP", zurich, at(10, 900, a))}, []geminiCited{named("ist groß.", "a")}},
+		{"a passage of withheld text", []string{event("RECITATION", `{"text":""}`, at(3, 90, a))}, nil},
+		{"the same passage twice", []string{event("STOP", zurich, at(0, 6, a)+","+at(0, 6, a))}, []geminiCited{named("Zürich", "a")}},
+		{"one source of two passages", []string{event("STOP", zurich, at(0, 6, a)+","+at(10, 18, a))}, []geminiCited{named("Zürich", "a"), named("ist groß", "a")}},
+		{"two sources of one passage", []string{event("STOP", zurich, at(0, 6, a)+","+at(0, 6, b))}, []geminiCited{named("Zürich", "a"), named("Zürich", "b")}},
+		{"no passage", []string{event("STOP", zurich, "")}, nil},
 		{"null for the list", []string{geminiEvent(strings.TrimSuffix(geminiCandidate("STOP", zurich), "}]")+`,"citationMetadata":null}]`, geminiUsage)}, nil},
-		{"beside a call", []string{event("STOP", zurich+`,{"functionCall":{"id":"call_1","name":"look","args":{}}}`, "citations", at(0, 6, a))}, []geminiCited{named("Zürich", "a")}},
+		{"beside a call", []string{event("STOP", zurich+`,{"functionCall":{"id":"call_1","name":"look","args":{}}}`, at(0, 6, a))}, []geminiCited{named("Zürich", "a")}},
 		{"a passage that grows", []string{
-			event("", `{"text":"Zürich 𝕏"}`, "citations", at(0, 6, a)),
-			event("", `{"text":" ist"}`, "citations", at(0, 13, a)+","+at(10, 13, b)),
-			event("", `{"text":" groß"}`, "citations", at(10, 18, b)),
+			event("", `{"text":"Zürich 𝕏"}`, at(0, 6, a)),
+			event("", `{"text":" ist"}`, at(0, 13, a)+","+at(10, 13, b)),
+			event("", `{"text":" groß"}`, at(10, 18, b)),
 			geminiEvent(geminiCandidate("STOP", `{"text":"."}`), geminiUsage),
 		}, []geminiCited{named("Zürich 𝕏 ist", "a"), named("ist groß", "b")}},
 		{"two passages from one place, of which one grows", []string{
-			event("", `{"text":"Zürich 𝕏"}`, "citations", at(0, 6, a)+","+at(0, 6, b)),
-			event("STOP", `{"text":" ist"}`, "citations", at(0, 13, a)),
+			event("", `{"text":"Zürich 𝕏"}`, at(0, 6, a)+","+at(0, 6, b)),
+			event("STOP", `{"text":" ist"}`, at(0, 13, a)),
 		}, []geminiCited{named("Zürich", "b"), named("Zürich 𝕏 ist", "a")}},
 		{"another passage of the same source", []string{
-			event("", `{"text":"Zürich 𝕏"}`, "citations", at(0, 6, a)),
-			event("STOP", `{"text":" ist"}`, "citations", at(10, 13, a)),
+			event("", `{"text":"Zürich 𝕏"}`, at(0, 6, a)),
+			event("STOP", `{"text":" ist"}`, at(10, 13, a)),
 		}, []geminiCited{named("Zürich", "a"), named("ist", "a")}},
 		{"a passage that grows to the end", []string{
-			event("", `{"text":"Zürich 𝕏 ist"}`, "citationSources", at(13, 16, a)),
-			event("STOP", `{"text":" groß."}`, "citationSources", at(13, 22, a)),
+			event("", `{"text":"Zürich 𝕏 ist"}`, at(10, 13, a)),
+			event("STOP", `{"text":" groß."}`, at(10, 18, a)),
 		}, []geminiCited{named("ist groß", "a")}},
 		{"a passage named after the end", []string{
 			geminiEvent(geminiCandidate("STOP", zurich), geminiUsage),
-			event("", "", "citations", at(0, 6, a)),
+			event("", "", at(0, 6, a)),
 		}, []geminiCited{named("Zürich", "a")}},
 		{"a passage before a signature", []string{
-			event("", `{"text":"Zürich"}`, "citations", at(0, 6, a)),
+			event("", `{"text":"Zürich"}`, at(0, 6, a)),
 			geminiEvent(geminiCandidate("STOP", `{"text":"","thoughtSignature":"c2ln"}`), geminiUsage),
 		}, []geminiCited{named("Zürich", "a")}},
 		{"a passage before a call", []string{
-			event("", `{"text":"Zürich"}`, "citations", at(0, 6, a)),
+			event("", `{"text":"Zürich"}`, at(0, 6, a)),
 			geminiEvent(geminiCandidate("STOP", `{"functionCall":{"id":"call_1","name":"look","args":{}},"thoughtSignature":"c2ln"}`), geminiUsage),
 		}, []geminiCited{named("Zürich", "a")}},
 	} {

@@ -1,0 +1,259 @@
+{
+	"shows": "On the Gemini Developer API, Gemini 3.1 Flash-Lite continues the text of a model turn that ends the conversation, and Gemini 3.5 Flash-Lite, 3.6 Flash, Gemini 4 Hydrogen and Gemini Helium refuse the request.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "gemini-3.1-flash-lite: a trailing model turn",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Name one primary color. Answer with one short sentence."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "The primary color I name is"
+								}
+							],
+							"role": "model"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 500,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": " red."
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 19,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 21,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 19
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "Nz8sa8XsKOvt5NoPiM-foQQ"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.5-flash-lite: a trailing model turn",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Name one primary color. Answer with one short sentence."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "The primary color I name is"
+								}
+							],
+							"role": "model"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 500,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Requests ending with a model turn are not supported.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.6-flash: a trailing model turn",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.6-flash:generateContent",
+				"body": {
+					"model": "gemini-3.6-flash",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Name one primary color. Answer with one short sentence."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "The primary color I name is"
+								}
+							],
+							"role": "model"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 500,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Requests ending with a model turn are not supported.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: a trailing model turn",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:generateContent",
+				"body": {
+					"model": "gemini-4-hydrogen",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Name one primary color. Answer with one short sentence."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "The primary color I name is"
+								}
+							],
+							"role": "model"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 500,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Requests ending with a model turn are not supported.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-helium: a trailing model turn",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-helium:generateContent",
+				"body": {
+					"model": "gemini-helium",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Name one primary color. Answer with one short sentence."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "The primary color I name is"
+								}
+							],
+							"role": "model"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 500,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Requests ending with a model turn are not supported.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		}
+	]
+}

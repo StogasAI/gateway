@@ -1,0 +1,1085 @@
+{
+	"shows": "On the Gemini Developer API, Gemini 3.1 and 3.5 Flash-Lite take every thinking level from MINIMAL to HIGH, 3.6 Flash MINIMAL and HIGH, and 3.8 Flash not MINIMAL. All take stop sequences, 3.1 Flash-Lite also a temperature, topP and a seed, and 3.5 Flash-Lite a seed. Google refuses a frequency or presence penalty for both Flash-Lite models, which Agent Platform takes for 3.1. A stream that reaches maxOutputTokens ends with MAX_TOKENS and at most that many tokens of thoughts and answer.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "gemini-3.1-flash-lite: MINIMAL",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Count from 1 to 9, one number to a line. Write END after 5."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"temperature": 0.4,
+						"topP": 0.9,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "1\n2\n3\n4\n5\n",
+										"thoughtSignature": "ErYBCrMBAVjVB3vMHZiRDaVsXLM7WEfKpcUeoI0HAltA/iyVSv+kl1dBJuxmVE9NYJWY4XK3ly8sYSksAL3E8QD30R8bThMs+q/nwOCVGRHBwxejUa77buCiufrq2ZGWt+NAEa9ueyIflp1Ysw0fbf/2wpC2NPBVKnffSNgPxPkTEnfvQiaMQwQEky1b0NOlthFj2ZT+b4dZ/CNdHn6I/XZ2W16cikXrdFLalaUb/QM1wzvu2jP0KZc="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 21,
+						"candidatesTokenCount": 10,
+						"totalTokenCount": 31,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "8T8sa7uKA8m9ytMPsuLp8Ac"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: LOW",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Count from 1 to 9, one number to a line. Write END after 5."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"temperature": 0.4,
+						"topP": 0.9,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Sequence and Process Breakdown**\n\n1\n2\n3\n4\n5\nEND\n6\n7\n8\n9\n\n",
+										"thought": true
+									},
+									{
+										"text": "1\n2\n3\n4\n5\n",
+										"thoughtSignature": "Er4ECrsEAVjVB3scTlmS/hCSGV4pZzkKAeAiyft2YwXQdd9q3McYRWnBLP1EBNaL8Lx+EDP7cxiz07hHKdOcXswo2uowCgQhCxPDb7Y/LrVxdvugGeuhKo1jBlqv6rWp1M1vBIQSn5UXmhMQWE7aqe/kV974YI13JWChcVP/Mk9tVrc/uFQjlIopr+f5g1Iu3/+bTROuPREfB2T1donTSqS2TaXXaZNJNSxCaBv8Xy3MnemczW71vVsCV9vBvnw19z/GxTZzns6P9l+++UqMMlEJiCeoBc9Dc4qngTKpTMwSvkSFgot9qVL0KdA3ZlG00aLOPhAY8t1HMJRgVHigPfLamnmIF3k/t2JQwjjEGGsdnov2nQwckeh86pTS7HhftmbCCRU2Hhc/1RSykdDT0rvJ923Jk/YJfHgAHmRL/3JtFVzLjEmEMYHxk7p/ilxXCYnCIKmom6+H9bHb+7TWUdNcf+7jYWWAtxyY5WsyoIuI/VdAuaWX+FqKp+0jmwcDlps2S93z2f2c9LqHCIwjmzYT7I1GCdR8Pd/H8ZCNVGBm1kPhIhVJWEe0OuFEccOv+k5U/Fnj2z2EWbPBBl5BD4fpoY7bSAwAhjqykLvJVqM9uKHd1wHtDk3hOdNRaQrCcw3z7QkkL0BOXCaWPFK5GzHbYf9jH+HkIbBoWvL7nMlRG0NaxJmfDlwhpivFW5xne8j0LgKihgFgiMy3YUTVKyk7yExeqZ2rDfFYxx98sjx2Xk9gN+hqBByTXWHQHjBxtw=="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 21,
+						"candidatesTokenCount": 10,
+						"totalTokenCount": 172,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"thoughtsTokenCount": 141,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "8T8sa8HIFqiPwbUP2d27mQU"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: MEDIUM",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Count from 1 to 9, one number to a line. Write END after 5."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"temperature": 0.4,
+						"topP": 0.9,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MEDIUM"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**My Thought Process for Counting and Formatting**\n\nWhen approaching this task, I broke down the requirements to ensure strict adherence. First, I needed to count from 1 to 9, placing each number on its own line. Second, I had to insert the word \"END\" immediately after the number 5. \n\nAfter drafting the sequence—listing numbers 1 through 5, placing \"END\" on the next line, and then continuing with numbers 6 through 9—I performed a self-check against the constraints. I verified that the count spanned 1 to 9, that every element was strictly on a single line, and that \"END\" was positioned correctly right after 5. Everything was aligned and ready.\n\n",
+										"thought": true
+									},
+									{
+										"text": "1\n2\n3\n4\n5\n",
+										"thoughtSignature": "Er8DCrwDAVjVB3veY6KXLvuPzw0zDPuS01b7RATc7FjBBYIH+a316gbsI67TPhA+LreUTXKfP8cd8uX4pA8XKBeFDTpWaXo7FiF+e4dLJz4RiVDcW8Yk7ysUuD1IgzCAVqzyLJviRtgupLM5HFjYBkWAkaMYApMuZuIZ521AlkFcQsx7vW+KFdiWgVdQtye+2DkSuWXfLfxP9/hwgJaTSZE4Al564Pe1yjCh02VoXBAsbSxMuznGc3X44m3TrOwQEhpsxVqcLtMi6fHrurEyvxULE0pXuqXnh26W5jvslhPwtrc7/+T/cMGL4Au7qwVS5iX4EHmQzH1/wpQ44PEd4skC9wEXH5UOH+MQiU7uuK/UduOQVwePuffDrSY8dw4sejGcNqZkWqLVPUNGfPzyASsGxWqTIEjG54GRu9CbW8dF9H4RaZUGnhfq0qMsgcYGNIw1oT1i7xby4LurECDyfwedIGPYnTWdnuMW0bqCCuQATi2uvNFexMsPF12EWBmk/d4Y+z3PJmQa0+tqpkJ5re7nsronTpEr+FEA+DS9Xr6Z23bpI4usHFMjMFAB6ojipw4Gws9/DgnwXeZWIJy8CLiG"
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 21,
+						"candidatesTokenCount": 10,
+						"totalTokenCount": 136,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"thoughtsTokenCount": 105,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "8j8sa4T-KvTjytMPoprJgAc"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: HIGH",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Count from 1 to 9, one number to a line. Write END after 5."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"temperature": 0.4,
+						"topP": 0.9,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "HIGH"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**My Counting Process**\n\n1\n2\n3\n4\n5\nEND\n6\n7\n8\n9\n\n",
+										"thought": true
+									},
+									{
+										"text": "1\n2\n3\n4\n5\n",
+										"thoughtSignature": "EqAFCp0FAVjVB3ukL1BRa0stB4FbX4KSSftIvhZe3UTMxAsgkc88HDNTI39AvqOu5G62UhEzzJBjSlXW3MB9b2d89kzCd/mVUzzxWrwaeQZg3fSM5qLaRxJKtvDP4e9I1ZZLoNVlcZl3I+w5SdZvrmVC/nKEXpYqRiSp0H7GGo6+2ZXnljQ29APIIuMNtVsxaMad/HX03bP2sZf5msV8lCM+cJ0k08EQag+arX3G1lBioKIMPR17AqCWJ/IvDxVHqO6J++bzPwf3M283xGJJVz+AAMl2oHgzS+XnopK7A2O2xgQgkeFiQy/P92Sij8l7nq5EAsEFppomlfGW+Hm2d2CNr2ffTzNK3Su2sLZ4uaE6g5psIILU9iXBADNpY8PFQDGeu5uELS0iHfJWIzxPmwdhJ4SmbZT5TCOM3cFNP5ZMLCsfOaxAuN/orEYdhy0GTQcVtM5Acqg6QSN6vWwEXGEqqTkY53aeOzzmYZpCpzRG+pCzD9Qn8JvOUVBjHvunEA/If5snbFNEjiMx4n2y9DPxu71QPW2NSIFOgbLIOm59WPulAkpJtCelaz6fVj3vzKSe5OVuYm4MOQirmSlhOJn+4hdvqBnI4QiYw0bLX+Z0Wl4RyvNXHteodyfjxh7Dyo4jE+zOeT3+XMRU5DwrRGN4aQ8xpfE//X9q/daJYE4jiOrHhzx7NxQAi6aXtGhNMqmNlAql54FuG1mFII0151HyMVEVlhs3o++vvK2LkIddV+aUF0qsgc+mBPnW0+O1hqo2DSiTVBWQ/uKT1uD4nCz1ChP/ySBiG9orr9/jwU0Lmlhbq0Ku81KSnjmYeEt1hta1emRmFEDKVIKDj5h2r9GxHneLKZFId9YdK5+fhMzfRddjaQG216fhDU+B8p452gAv"
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 21,
+						"candidatesTokenCount": 10,
+						"totalTokenCount": 203,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"thoughtsTokenCount": 172,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "-D8sa4vXMrygytMPgMmekAs"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.5-flash-lite: MINIMAL",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Count from 1 to 9, one number to a line. Write END after 5."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "1\n2\n3\n4\n5\n",
+										"thoughtSignature": "EqQBCqEBAVjVB3u8nwHp/8n9nKfBXvhfRM4MltvDF4wmEefIhC53fWTEcGV1j/uYIDMaSZrQ9UqkH8dCjpli1jLEgK3QCZ4EQx3KC0qXdzK/RweSgEdx4ucG5VWchsHd7og4ZvWFKF01f45SrMe+9hc3/uBVc0+j90ttDIIrJVROdleAg3OlAN5nhDxFSxWmGR1rScoVOYqXcIsYcZMeF7BoOnhVKRU="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 21,
+						"candidatesTokenCount": 10,
+						"totalTokenCount": 31,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "8Dosa73uJojI0_gPzoG6uQ8"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.5-flash-lite: LOW",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Count from 1 to 9, one number to a line. Write END after 5."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Execution of the Count Sequence**\n\n1\n2\n3\n4\n5\nEND\n6\n7\n8\n9\n\n",
+										"thought": true
+									},
+									{
+										"text": "1\n2\n3\n4\n5\n",
+										"thoughtSignature": "EqcFCqQFAVjVB3vgoRdqqlKGenj7bMWqjxVyednaTD1xy6O73H0Va41oJb9nuGD7RnOMEktwTY98p+foVnI/bDR1EzeR/L21x0GyX7ef0QZGx5dm0xgFFU8Bw0VqPQd3uVHKRLBKtOKqrc8RUM9ZhSNV/FNSa8WWYuMrq2UJhFI52rQvkm3TVdDA3a6YJTxOPEF5xPlw6a3HomatO8gphsa9FGnrRn36zV2AX7wU91o+HsHKxYsMwCLowbJWQrfUsOfmFBp7xnCnyb+yrS2EdaA5DAJ1xaFr+IlMiZGXixLfICgGGzvJlw+qtRxQps4KCeMR9SkngVN+U69rQx1QrVPWlSLwBHYE95pdJIMUSnQRkyzFHmpJlnvmVe4NbX8YUtUH7ApBygnsn93WhUtjtL40ZMIFBN1TzGTfEbWeJtdZve5nqEs/pMzDx3JDkiE0VlvStAcB0Sj9Ayyrx53o6RbhU04+8Ldz+Ae+K7HZbV+Je5EQDDUSu6U2X/krQ6LTQ0rETSTBJH4otQcYoqr5SQB1uWuCVLo9xn186gIyLYVj+7TzkHIuL/ujolBaNCiYLUnofZmg843b67KfX+RupemImnYJWtVR6wYFS2WX7aEX3PUdzjFF9D0UdZ2gdG8RZ6UYZFmbv6wUL16COZSq8AyC92lb3IcvfPjGjxzkAiM0t4Ithrc09Z5RTEuYgdH0GXOgk/YajFxDuMu6Dlyk8nEYKn29NaFSqdjSF6NMKmH2wbv50+eQbmu3vAoXMEjwYeFmsI9sGd24ZKLbzg564nSSMHElic3Dly8QTuDUOAOnCA8bVbOvMV+yNadosV8bj0UWVItPwWEZz2VOcytufxLAmZ6u3ZWgWxWfgkHjSwjnIWizOOCKmIhRaNE8mvUp11GeHMQGjzXK7w=="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 21,
+						"candidatesTokenCount": 10,
+						"totalTokenCount": 201,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"thoughtsTokenCount": 170,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "8Tosa8uKLPn8wbUP3oam0Ag"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.5-flash-lite: MEDIUM",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Count from 1 to 9, one number to a line. Write END after 5."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MEDIUM"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**My Counting Process**\n\nAs I review the task, I realize I need to methodically count from one to nine, ensuring each digit is placed on its own line. Following the instructions precisely, I must also insert the word \"END\" immediately after the number five to mark the halfway point of my sequence. \n\n1\n2\n3\n4\n5\nEND\n6\n7\n8\n9\n\n",
+										"thought": true
+									},
+									{
+										"text": "1\n2\n3\n4\n5\n",
+										"thoughtSignature": "Ep0FCpoFAVjVB3tBFYPPyrnc7GS7NxsJYZVyugCQHfAUAdGf0cDLdXiMfZrZlQpiU1LTfECzpKRNGjm0iEZxr1J/gNEIrTwHe5h+m7Kxv5zbxPU6uKvm+SI72jE6DmehvmFwNKuB4X0cHwo+JRI+4/NTJk30DV+/r158ZryOn96xp5KqJJ/DAY5ATQKNdL7pOSdvC8Rlv5QS43z6MXXqUjxOhjtGDvdk+2k09fplbWMjr/JXJz6bfajsvnrk8AxWLG3BGjNaejDCN4BI1RQYNaG+msaX0j0lZRqDjZvEX3tz67Uoe1seSdDU18UgDrnrnzraeIbUTpBGqiQKh0/Nx6nklZAglpb0MB6/9R5oVI+dHE/SKIys8P+abWvU4oNO+bBd0tEE5pzf/bbUnaIrHE4Usv5/SQbSE6GrZFoWQiUxq8Uvcq+Zgtfg9WiSwPmZccImA45ckfj8ny6HpOKnTWsf9V5f7Yfnr4bhsenucHVmp6gwKwGvIlzxLVtg6fhy1irsz5uiRNMhlt4l9+N42a2SBhpzEUMmL0pfpSQ3dT4hPqElTOYTvXvGy1bZbzIDDbADeHQM3YimS9/LKeRmLA/tH3duqf1D/ipev61KSgi2gXeHyfwoLUvsJuvc1dPn27B4x29ItJPY3/dQ4G8P5f9RmcAyKXr2B+unnfRo17SxLkTKzzyEXVGOcWf3TzhQ6JRs3k7Kc/24URTUzDhT2WAtWEm0NH22jK9j30onjHJ0XKKoP0hnko0kdSr3rO7lzc2uRuMkHommoV1VZL0NfjuVXea9QN5NQkX9vV3Z9r6rnl11cg29tY2TGUdwLfISPTv/9pch0RBEyYkqd4lV1Zo1tn4B2QK2e2erzK6mh7xcJz7w8JVjq1AEnosNrNTL"
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 21,
+						"candidatesTokenCount": 10,
+						"totalTokenCount": 194,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"thoughtsTokenCount": 163,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "_zosa-6GGLmF1sgP4sXr0Qo"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.5-flash-lite: HIGH",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Count from 1 to 9, one number to a line. Write END after 5."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "HIGH"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Sequential Counting Process**\n\n1\n2\n3\n4\n5\nEND\n6\n7\n8\n9\n\n",
+										"thought": true
+									},
+									{
+										"text": "1\n2\n3\n4\n5\n",
+										"thoughtSignature": "EsUKCsIKAVjVB3sEX5lWxG9+CR4fPL8ZuVoRoatnYg3vNiurtqHgBVl/vdzxjDeSXRmo8Oyjt333IUcNFLPYXscVgKtk5y7bjLIyyxyo869VdeXDh5qgDhuxFRudvnny3lBCR1eUQ2xwwUGaBblTB37eONMf2J7iYTbKIjr6ZQVTDWxyQEBQs0GIkUk/X70/cXcNpZc8dlzv8w/hupP+f/WUestdSNK3PLO939EAtjptiwbfsnbsszewpkSCyK7EsvfkoMZBqjMc95tziXLCVpO8IQj0I/3oPoo8/3fOD6X+BYphP1uppx6dyLwUy3j7f+hfyycc4ar7voAuB7letabwJMsKZCi2rcVf42WdqnYnq9PJx+m+YDK4fqGMsil+kqLv2KZS3IXhmoeKnETqLy/tW06X7TySQ9azAsfbfijIhLKYLOOQ9Uk6Wg5qOlk2UgBHVUS3PvnrKHNNDxT5oyalOWt3Y0vrcTckacFeYg9C0gh047A+O3psKJkFioHZILMpvE6gtcjLn8jjUjGmfVh1xGegBPbAnTBplYycR13FMA+27cX7VEk385e6Ni7mw6u5C4ypDT+PCh4l4+PT3qlIaowkyr1DfI657hIFMU1AGESgESGrm1eU5GneuHslnkB7qrwXh9Jo9fEg5TU+tMG0cgd9hewlMMz2cM65xas9QuvUqWNGfNWMKwI34YTmVpnHb0nNn5tsnJtFiq1JQ6tdehQypPV2DpISUvoVAuHvarV/6Wdo2k/+gjswndj1W4mBtC/wW6EhWpifAtTiipBxAzfzt/XT4aMUWnsooiTy1Y7ugmhAM9J/xWhTg8b2kj4lmtk45/VYZB95hzoFmd/ieMevT62myiVFs2ZuFt3TPB4aOlGaD3/4irr3bpaMSZJG2PnvvGGxIXjdzRGqrA5N00F22JQHYpNte4AzHZvMHZYxTUo9KZis+CX0nFXECOQXsgVYbPh7hBR+xu/5teMYpygDmzj28RKl5EvH/KwVjyu6n9t+aQ/ZyyV9Nfu1vJ7337fesT7cMGdqYu0pvhRHx0VKZmQdw4DboP0Pnc8K6iAtihsuGZi1N+WBBCYiG+VohMu83yowq4nue+F6aTIb25bstpmR0OmvfdURkrJg+szM5N6Jjw+LQRuSJ6PxPD7t/K6ysdslfQeIlhk40vMptWT/LlzNZmk1trrRdbpyjIjJrZmPGPMbjvwgTlfbiK9j4xFUBf62RA6i2O7p4m0M8tGCppDTp0SiamQp7bmUKnhF4ishv28AzSTJMEOE5zs8wxw2u/v82TnsUT9o81VqduhRYpfM18kl+HnBZc1OsfigrVMIBHJVFQW+rNh94Pe6i020nfOzdRM56jXj3ZreEJQZqkGZsWzJWj8bhX/SxfGBZSQ967KK15Ko5erBza5tIe4qPyn91+kAZ32rQNfoKL1SdYxY5Izm3gK/oPL0Y1hv7nG9Y8yXnkkPDp8jqgFvvHJ4TYkZH7jz7njVf+gSq3XlB1TNJxo7nIYdn0o6PO22/qIC8dc8hlwo1Ak7swzWS/9JYaydvEHwhZKOtsyHbXtngWdTs//CZ1BeuUlqU9V8dHIOQ8oyxczlu4x8grJCVYNi+uMRLbc65dO6DDauE1FI7826csmsT52ci5rWVsmXDQHXnbtjom89uTn0pdfArm7e/wrLZx3I91lAwZTqLVF8LteeJjsLwexFt5NMtTiyjjiFATJz6vq76DRRxPpB5lckY60zI9WN8le8UApNfclt8yaaOWI85au80Ro24oc/NVSi5rnfjbSmmSnAHwPkMApVrgU="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 21,
+						"candidatesTokenCount": 10,
+						"totalTokenCount": 473,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"thoughtsTokenCount": 442,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "Bjssa5neJqXhytMP5u7OsQQ"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.6-flash: MINIMAL",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.6-flash:generateContent",
+				"body": {
+					"model": "gemini-3.6-flash",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Count from 1 to 9, one number to a line. Write END after 5."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"stopSequences": [
+							"END"
+						],
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "1\n2\n3\n4\n5\n",
+										"thoughtSignature": "Eq0BCqoBAVjVB3vwjXsYIPt0objRHEZTGwjEa4/LtZdBGOB+dX8e9HW8505uvBuMkZsfBQwXV1pwJDT/3WYMoP0ZglOgqmvJVcjA5zJVPqVV0vnojn0LOaQRyBCqvy5XelxsSKT7MVS2bafwFVugSTPf/2rVZrtpR1TUXEFCpusk9u0nKKfdpcjV06DdPu5XCFksISPKFxf+Ko03TLynQy/+/C1seCDHRglXfGDlJ2o="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 21,
+						"candidatesTokenCount": 10,
+						"totalTokenCount": 31,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.6-flash",
+					"responseId": "CDssa__FMZ-lo_UP2d-X-A8"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.6-flash: HIGH",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.6-flash:generateContent",
+				"body": {
+					"model": "gemini-3.6-flash",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Count from 1 to 9, one number to a line. Write END after 5."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"stopSequences": [
+							"END"
+						],
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "HIGH"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**My Sequential Counting Process**\n\nAs I worked through this task, my primary objective was to systematically count from one to nine while adhering to a couple of specific formatting rules. First, I needed to ensure that each number occupied its own line. Second, I had to insert the word \"END\" immediately after the number five. \n\nTo execute this, I mentally mapped out the sequence: I started with the foundational integers one through four, placed the midpoint five, injected my required transition marker (\"END\"), and then smoothly resumed the sequence from six through nine. Reviewing my work, I confirmed that all constraints were met precisely in order.\n\n",
+										"thought": true
+									},
+									{
+										"text": "1\n2\n3\n4\n5\n",
+										"thoughtSignature": "EucFCuQFAVjVB3vyQ6xH05+yDeAnwjZOFygT1isFqC6zfps1MCmoxsbV4U5RR2DXza8pcU11Y6nH4tmpi5ymjd2+6vT+EAbhhEcadJkD3rx2P8tkzIEnxjSY19y8KiNMZXoBA+8xaMqjcUqvABYy0mQNwe0RTvgRy/EDegNeh5Kk+K6XcmL6hDBh0kLjofjcrX+xh6+bXrwDdXB0bnJwoB+fC67DrMEsAjMxlv3gb9F79hm1S6fyVQJJLoGcAq0z7IUCvHnDB3jYHe9TiSnxdY97sRmNo2egnmSm9QLoSnRWeOseK2yDsBXDFbKhaQqrebw1MKZE5qOvGlz/SjeyBikT5WJj3a49n/j4nerTH1STuzQe1eWt/qhdWxYFUDtFkyv687A6hLccpn1MBQ5WDI43RHSXmFc57Gn1HRuCNur1q+oCUoWqknNSiTBSzDvpi7iYeerBv/s0Xs/8J4rc3hxXw+tyEihrbvu7pGey32zNkjhi/z2TXAFHjgXL8E0cFTn/d2/9oBejTRsfji9p+/JBLJqkYYAMQu7r3INsE6Vl07zs6wjhLabbn7MxdWERPgk8cl4Y2yuakljnHtrD0zeSquoo2Bxk/eS9kzBk3+RUTLPeG9DrKrjmzYOyIzUlYketUixlWf6vBLAEhBPlqFYB/8JrNPIQ+xXBx/U1Rwkf1z4p9jubevGVXi2hU8/tcJluGT3Jai0AERhZBYW+xWsXofJyB5CNYcxLKACgUxV3tOQIj+ptsUvkt5XdIUxcXWbINrd1dVVC/m+bXkn+T6vh8Nwc34jGQs2fBkaA1jskTXPgSCcNFY27oFnCrIFU7V+cypkmIandl7WyZTSBTQrfIv6OmSv1bK8V2P5JWcNNojUPjt1gXoCxnBnFWaACOslGK3Nc7beirB+2dyNHl5XXKnCx7PR7WlgH/vMNTGMbs89KExzH3TCSvVwygig4ggkBFSlH6zrVYvEs8bGre11X0fu/xX97S+Y="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 21,
+						"candidatesTokenCount": 10,
+						"totalTokenCount": 243,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						],
+						"thoughtsTokenCount": 212,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.6-flash",
+					"responseId": "Dzssa6GxE7CTytMPhuakyQc"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: MINIMAL",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Count from 1 to 9, one number to a line. Write END after 5."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Thinking level MINIMAL is not supported for this model. Please retry with other thinking level.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: frequencyPenalty",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						},
+						"frequencyPenalty": 0.2
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Penalty is not enabled for this model",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: presencePenalty",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						},
+						"presencePenalty": 0.2
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Penalty is not enabled for this model",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.5-flash-lite: frequencyPenalty",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						},
+						"frequencyPenalty": 0.2
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Penalty is not enabled for this model",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.5-flash-lite: presencePenalty",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 200,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						},
+						"presencePenalty": 0.2
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Penalty is not enabled for this model",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.5-flash-lite: a limit of 64 in a stream",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Tell a long story about a lighthouse."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "###"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 9,
+							"candidatesTokenCount": 1,
+							"totalTokenCount": 10,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 9
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "yT4sa-CGBcyiytMPidGdkAU"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " Part I: The Salt on the Stone\n\nThe tower was built of square-"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 9,
+							"candidatesTokenCount": 17,
+							"totalTokenCount": 26,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 9
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "yT4sa-CGBcyiytMPidGdkAU"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "cut granite blocks hauled up the cliffs by windlass and brute muscle in the winter of 1842. By"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 9,
+							"candidatesTokenCount": 41,
+							"totalTokenCount": 50,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 9
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "yT4sa-CGBcyiytMPidGdkAU"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " the turn of the century, the sea had scoured the mortar from the lower tiers until the"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 9,
+							"candidatesTokenCount": 60,
+							"totalTokenCount": 69,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 9
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "yT4sa-CGBcyiytMPidGdkAU"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "EqMBCqABAVjVB3uNTRApEb8tgmEqamWNUvWcal0CwWj49+Q3RdpkONueE3qepsnyUgiTMkDCOjJSGUllpafwTq4TFrmsZHvCun4k3YxiSCtHkH2oCEqUArD9OiyEBxpO8sA7IIbnFrPmZAdJxB08fwuTCToBD+Vjss2LiDpphHzwJ/CSQY6eDUF6W0MT+msSzK9qL89Sg2PqGQmYMSPYXcO0gPxXfw=="
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "MAX_TOKENS",
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 9,
+							"candidatesTokenCount": 60,
+							"totalTokenCount": 69,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 9
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "yT4sa-CGBcyiytMPidGdkAU"
+					}
+				]
+			}
+		}
+	]
+}

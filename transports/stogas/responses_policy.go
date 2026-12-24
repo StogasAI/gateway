@@ -2245,21 +2245,11 @@ func validateResponsesToolCallInput(state *State, item map[string]json.RawMessag
 	if err := validateProviderToolCallID(callID, path+".call_id"); err != nil {
 		return err
 	}
-	name, err := requiredInputString(item, "name", path, false)
-	if err != nil {
+	// A model can call a tool by another name than any that the request declares, and does not always write
+	// its arguments as the JSON object that they should be (catalog.ResolvedRequest.KeepCarriedPreferences).
+	if _, err := requiredInputString(item, "name", path, false); err != nil {
 		return err
 	}
-	if err := validateName(name, path+".name"); err != nil {
-		return err
-	}
-	namespace := responsesCallNamespace(item)
-	// The flattened tools keep no namespace, so a call to an undeclared one would lose its own
-	// (PrepareProviderRequest).
-	if namespace != "" && state != nil && state.Resolution.FlattensNamespaces() && !responsesNamespaceDeclares(state, namespace, name) {
-		return invalidRequest(path + ".name must name a tool in namespace " + namespace + " in tools for the selected deployment")
-	}
-	// A model does not always write its arguments as the JSON object that they should be
-	// (catalog.ResolvedRequest.KeepCarriedPreferences).
 	if _, err := requiredInputString(item, payloadField, path, true); err != nil {
 		return err
 	}
@@ -2650,16 +2640,6 @@ func responsesCallNamespace(item map[string]json.RawMessage) string {
 	return namespace
 }
 
-// responsesNamespaceDeclares reports whether a request declares a function tool in a namespace.
-func responsesNamespaceDeclares(state *State, namespace, name string) bool {
-	for _, entry := range catalog.ResponsesToolList(state.Resolution.RawTools()) {
-		if entry.Namespace == namespace && rawString(entry.Tool["name"]) == name && rawString(entry.Tool["type"]) == "function" {
-			return true
-		}
-	}
-	return false
-}
-
 // validateResponsesToolCallOutputInput checks the output of a client tool. A function's output can name the
 // function, and then needs no call: OpenAI takes one that no call asked for, such as a message that Codex
 // passes on from another of its threads (capture openai/outputs-without-calls).
@@ -2681,12 +2661,6 @@ func validateResponsesToolCallOutputInput(state *State, item map[string]json.Raw
 	if err := optionalInputStrings(item, path, "name", "namespace"); err != nil {
 		return err
 	}
-	name, named := rawStringValue(item["name"])
-	if named {
-		if err := validateName(name, path+".name"); err != nil {
-			return err
-		}
-	}
 	if _, answers := item["call_id"]; answers || kind != "function" {
 		callID, err := requiredInputString(item, "call_id", path, false)
 		if err != nil {
@@ -2695,7 +2669,7 @@ func validateResponsesToolCallOutputInput(state *State, item map[string]json.Raw
 		if err := validation.output(callID, kind, path); err != nil {
 			return err
 		}
-	} else if !named {
+	} else if name, _ := rawStringValue(item["name"]); strings.TrimSpace(name) == "" {
 		return invalidRequest(path + " needs the call_id of the call that it answers, or the name of its function when no call asked for it")
 	}
 	if err := validateResponsesToolOutput(state, item["output"], path+".output"); err != nil {

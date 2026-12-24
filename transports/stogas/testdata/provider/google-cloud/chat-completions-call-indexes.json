@@ -1,0 +1,6530 @@
+{
+	"shows": "On Agent Platform's Chat Completions API, Gemma 4 26B A4B and GLM-5.2 give each call of a whole reply the place of its function among the request's tools as its index, and Gemma 4 does so in a stream too: a lone call of the second function has the index 1, and two calls of one function share an index. gpt-oss-120b, DeepSeek V4.1 Flash 1017 and the streams of GLM-5.2 number the calls from 0 in their order.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "openai/gpt-oss-120b-maas the second function",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Rome? Call the function."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": "We need to call get_time for Rome.",
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Rome\"}",
+											"name": "get_time"
+										},
+										"id": "call_4d276a5dff8c49aeb708c369",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065910,
+					"id": "f12cc4fb-a3bf-47b0-984a-15955351672c",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 37,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 152,
+						"prompt_tokens_details": null,
+						"total_tokens": 189
+					}
+				}
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas the second function, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Rome? Call the function."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant",
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": "We",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " need",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " to",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " call",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " get",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": "_time",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " with",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " city",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " Rome",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": ".",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"city\": \"Rome\"}",
+												"name": "get_time"
+											},
+											"id": "call_b9b7a1b35033436290529e70",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 200012
+							}
+						],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [],
+						"created": 1798065910,
+						"id": "ef8af483-40b8-41a2-817c-374380e8f529",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 38,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 152,
+							"prompt_tokens_details": null,
+							"total_tokens": 190
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas both functions",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it in Rome? Call both functions at once."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": "We need to call get_weather for Paris and get_time for Rome. Use function calls.",
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call_1ce243f27b1548649b789cea",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065911,
+					"id": "c41e3815-8d6f-433f-83ab-ba634b2e6330",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 42,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 162,
+						"prompt_tokens_details": null,
+						"total_tokens": 204
+					}
+				}
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas both functions, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it in Rome? Call both functions at once."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant",
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": "We",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " need",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " to",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " call",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " two",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " functions",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": ":",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " get",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": "_weather",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " for",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " Paris",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": ",",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " get",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": "_time",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " for",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " Rome",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": ".",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " Use",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " function",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " calls",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": ".",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"city\": \"Paris\"}",
+												"name": "get_weather"
+											},
+											"id": "call_c63fd1d2c511412398bedc32",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 200012
+							}
+						],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [],
+						"created": 1798065911,
+						"id": "c50a4e09-5eb3-435f-af5c-b04a2f712fc9",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 49,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 162,
+							"prompt_tokens_details": {
+								"cached_tokens": 128
+							},
+							"total_tokens": 211
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas one function twice",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Paris and in Rome? Call the function twice at once."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": "We need to call get_time for Paris and Rome. Use function calls.",
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_time"
+										},
+										"id": "call_bb626ef31a6c4bf2adfa32b2",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065911,
+					"id": "0786f719-e70a-444a-bafc-f76f8419a187",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 43,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 158,
+						"prompt_tokens_details": null,
+						"total_tokens": 201
+					}
+				}
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas one function twice, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Paris and in Rome? Call the function twice at once."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant",
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": "We",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " need",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " to",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " call",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " get",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": "_time",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " twice",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": ".",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " Use",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " function",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " calls",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": ".",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"city\": \"Paris\"}",
+												"name": "get_time"
+											},
+											"id": "call_1834da670b7e434695372c3b",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 200012
+							}
+						],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [],
+						"created": 1798065912,
+						"id": "3e9bcbda-62d1-4d6e-922c-32e3512010d2",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 40,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 158,
+							"prompt_tokens_details": null,
+							"total_tokens": 198
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas the second function",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Rome? Call the function."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Rome\"}",
+											"name": "get_time"
+										},
+										"id": "call_c6fe1d569f014c389771c73f",
+										"index": 1,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065912,
+					"id": "d4e0ede2-3deb-4e56-a62d-1b0adcbd41ea",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 15,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 118,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 133
+					}
+				}
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas the second function, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Rome? Call the function."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant",
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "bd6508a7-b21a-46b7-869b-4148b9fb1f3c",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_dfb0995bbb4d4680840e0140",
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065912,
+						"id": "bd6508a7-b21a-46b7-869b-4148b9fb1f3c",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"city\": \"Rome\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065913,
+						"id": "bd6508a7-b21a-46b7-869b-4148b9fb1f3c",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 50
+							}
+						],
+						"created": 1798065913,
+						"id": "bd6508a7-b21a-46b7-869b-4148b9fb1f3c",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [],
+						"created": 1798065913,
+						"id": "bd6508a7-b21a-46b7-869b-4148b9fb1f3c",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 15,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 118,
+							"prompt_tokens_details": {
+								"cached_tokens": 4
+							},
+							"total_tokens": 133
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas both functions",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it in Rome? Call both functions at once."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call_b39c0840e11c46838708e43e",
+										"index": 0,
+										"type": "function"
+									},
+									{
+										"function": {
+											"arguments": "{\"city\": \"Rome\"}",
+											"name": "get_time"
+										},
+										"id": "call_712ebe5a77694d81baa68306",
+										"index": 1,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065913,
+					"id": "d53032c6-d7c2-47d5-b5e2-45f25c35b80d",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 29,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 128,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 157
+					}
+				}
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas both functions, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it in Rome? Call both functions at once."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant",
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065914,
+						"id": "d5cf9120-8705-4565-834a-24c5c0029e29",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_weather"
+											},
+											"id": "call_2b1327eac0ba4452bce7320a",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065914,
+						"id": "d5cf9120-8705-4565-834a-24c5c0029e29",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"city\": \"Paris\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065914,
+						"id": "d5cf9120-8705-4565-834a-24c5c0029e29",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_a856d72c4a3d44f695e807cd",
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065914,
+						"id": "d5cf9120-8705-4565-834a-24c5c0029e29",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"city\": \"Rome\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065914,
+						"id": "d5cf9120-8705-4565-834a-24c5c0029e29",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 50
+							}
+						],
+						"created": 1798065914,
+						"id": "d5cf9120-8705-4565-834a-24c5c0029e29",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [],
+						"created": 1798065914,
+						"id": "d5cf9120-8705-4565-834a-24c5c0029e29",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 29,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 128,
+							"prompt_tokens_details": {
+								"cached_tokens": 4
+							},
+							"total_tokens": 157
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas one function twice",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Paris and in Rome? Call the function twice at once."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_time"
+										},
+										"id": "call_7184118d7094439c90b04d51",
+										"index": 1,
+										"type": "function"
+									},
+									{
+										"function": {
+											"arguments": "{\"city\": \"Rome\"}",
+											"name": "get_time"
+										},
+										"id": "call_6f6fdf8544a443298a87f4cf",
+										"index": 1,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065914,
+					"id": "6e3685c5-c8cd-407d-ba9e-1859658c1b5f",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 29,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 124,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 153
+					}
+				}
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas one function twice, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Paris and in Rome? Call the function twice at once."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant",
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065915,
+						"id": "be6ef293-b3fe-4b1a-b96a-849ecb183c63",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_1ccfb2314587445abe6a8c24",
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065915,
+						"id": "be6ef293-b3fe-4b1a-b96a-849ecb183c63",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"city\": \"Paris\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065915,
+						"id": "be6ef293-b3fe-4b1a-b96a-849ecb183c63",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_1179400cb09d43eca78eeb10",
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065915,
+						"id": "be6ef293-b3fe-4b1a-b96a-849ecb183c63",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"city\": \"Rome\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065915,
+						"id": "be6ef293-b3fe-4b1a-b96a-849ecb183c63",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 50
+							}
+						],
+						"created": 1798065915,
+						"id": "be6ef293-b3fe-4b1a-b96a-849ecb183c63",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [],
+						"created": 1798065915,
+						"id": "be6ef293-b3fe-4b1a-b96a-849ecb183c63",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 29,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 124,
+							"prompt_tokens_details": {
+								"cached_tokens": 4
+							},
+							"total_tokens": 153
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas the second function",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Rome? Call the function."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Rome\"}",
+											"name": "get_time"
+										},
+										"id": "call_6b2093f3528048d58cbe438e",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065915,
+					"id": "f23daaa7-8050-4480-8ec8-5c8bc3a10184",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 38,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 38,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 335,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"total_tokens": 373
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas the second function, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Rome? Call the function."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant"
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065916,
+						"id": "34017398-aa30-4b95-8ae4-d2654a115b76",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "\n\n",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065916,
+						"id": "34017398-aa30-4b95-8ae4-d2654a115b76",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_b403e72c319f45c99861fd45",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065916,
+						"id": "34017398-aa30-4b95-8ae4-d2654a115b76",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065916,
+						"id": "34017398-aa30-4b95-8ae4-d2654a115b76",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"city\": \"Ro",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065916,
+						"id": "34017398-aa30-4b95-8ae4-d2654a115b76",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "me\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065916,
+						"id": "34017398-aa30-4b95-8ae4-d2654a115b76",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"reasoning_content": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 1
+							}
+						],
+						"created": 1798065916,
+						"id": "34017398-aa30-4b95-8ae4-d2654a115b76",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [],
+						"created": 1798065916,
+						"id": "34017398-aa30-4b95-8ae4-d2654a115b76",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 38,
+							"completion_tokens_details": {
+								"reasoning_tokens": 0
+							},
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 335,
+							"prompt_tokens_details": {
+								"cached_tokens": 256
+							},
+							"total_tokens": 373
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas both functions",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it in Rome? Call both functions at once."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "I'll check both for you at the same time.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call_f72ce2fb59ec4780a232eef4",
+										"index": 0,
+										"type": "function"
+									},
+									{
+										"function": {
+											"arguments": "{\"city\": \"Rome\"}",
+											"name": "get_time"
+										},
+										"id": "call_656251bcc8ef4e858e8bee38",
+										"index": 1,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065916,
+					"id": "abb9c40a-f4e4-449b-800b-64c6969e02dc",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 77,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 77,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 345,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"total_tokens": 422
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas both functions, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it in Rome? Call both functions at once."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant"
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "I",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "'ll get",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " both for you",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " at",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " once",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": ".",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_weather"
+											},
+											"id": "call_a8bbf0dddd624317b64afc53",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"city\": \"Paris\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_d7c37114fbac4de7b808e49f",
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"city\": \"Ro",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "me\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"reasoning_content": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 1
+							}
+						],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [],
+						"created": 1798065917,
+						"id": "350907bd-fc9d-4d11-b96e-e7c639b22a3b",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 75,
+							"completion_tokens_details": {
+								"reasoning_tokens": 0
+							},
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 345,
+							"prompt_tokens_details": {
+								"cached_tokens": 256
+							},
+							"total_tokens": 420
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas one function twice",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Paris and in Rome? Call the function twice at once."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "I'll check the local time in both cities at once.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_time"
+										},
+										"id": "call_f9d6dcf145984fd2991cd642",
+										"index": 0,
+										"type": "function"
+									},
+									{
+										"function": {
+											"arguments": "{\"city\": \"Rome\"}",
+											"name": "get_time"
+										},
+										"id": "call_39e9e3d99b574169b9fd8762",
+										"index": 1,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065917,
+					"id": "5091b15b-2869-4ce7-8acd-0441b5bb0c0f",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 77,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 77,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 341,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"total_tokens": 418
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas one function twice, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Paris and in Rome? Call the function twice at once."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant"
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065918,
+						"id": "9261d1a4-7c60-47cd-a975-fa9298904464",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "\n\n",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065918,
+						"id": "9261d1a4-7c60-47cd-a975-fa9298904464",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_20f006a281b4413390b46f62",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065918,
+						"id": "9261d1a4-7c60-47cd-a975-fa9298904464",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065918,
+						"id": "9261d1a4-7c60-47cd-a975-fa9298904464",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"city\": \"Paris\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065918,
+						"id": "9261d1a4-7c60-47cd-a975-fa9298904464",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_a8f4c14b956b41f681f03f8d",
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065918,
+						"id": "9261d1a4-7c60-47cd-a975-fa9298904464",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065918,
+						"id": "9261d1a4-7c60-47cd-a975-fa9298904464",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"city\": \"Rome\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065918,
+						"id": "9261d1a4-7c60-47cd-a975-fa9298904464",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"reasoning_content": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 1
+							}
+						],
+						"created": 1798065918,
+						"id": "9261d1a4-7c60-47cd-a975-fa9298904464",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [],
+						"created": 1798065918,
+						"id": "9261d1a4-7c60-47cd-a975-fa9298904464",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 66,
+							"completion_tokens_details": {
+								"reasoning_tokens": 0
+							},
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 341,
+							"prompt_tokens_details": {
+								"cached_tokens": 256
+							},
+							"total_tokens": 407
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas the second function",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Rome? Call the function."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Rome\"}",
+											"name": "get_time"
+										},
+										"id": "call_c96e9620ee774555b93bcbe9",
+										"index": 1,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065919,
+					"id": "992d3401-2edb-42c8-8519-aa7e2c3a8dfd",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 12,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 217,
+						"prompt_tokens_details": {
+							"cached_tokens": 192
+						},
+						"total_tokens": 229
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas the second function, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Rome? Call the function."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant"
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065919,
+						"id": "0fd85bfb-5de8-484a-93ba-c9ec689764da",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_09923d0faed84830a60fb210",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065919,
+						"id": "0fd85bfb-5de8-484a-93ba-c9ec689764da",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065919,
+						"id": "0fd85bfb-5de8-484a-93ba-c9ec689764da",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"city\": ",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065919,
+						"id": "0fd85bfb-5de8-484a-93ba-c9ec689764da",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"R",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065919,
+						"id": "0fd85bfb-5de8-484a-93ba-c9ec689764da",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "ome",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065919,
+						"id": "0fd85bfb-5de8-484a-93ba-c9ec689764da",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065919,
+						"id": "0fd85bfb-5de8-484a-93ba-c9ec689764da",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "}",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065919,
+						"id": "0fd85bfb-5de8-484a-93ba-c9ec689764da",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"reasoning_content": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 154829
+							}
+						],
+						"created": 1798065919,
+						"id": "0fd85bfb-5de8-484a-93ba-c9ec689764da",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [],
+						"created": 1798065919,
+						"id": "0fd85bfb-5de8-484a-93ba-c9ec689764da",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 12,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 217,
+							"prompt_tokens_details": {
+								"cached_tokens": 192
+							},
+							"total_tokens": 229
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas both functions",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it in Rome? Call both functions at once."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "I'll fetch both the weather in Paris and the time in Rome simultaneously for you!",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call_a8c48f443f4e44288612327f",
+										"index": 0,
+										"type": "function"
+									},
+									{
+										"function": {
+											"arguments": "{\"city\": \"Rome\"}",
+											"name": "get_time"
+										},
+										"id": "call_d452c04466cd4600a6eeb39f",
+										"index": 1,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065920,
+					"id": "74d5aa51-2e4f-4924-85ec-1cb904ef401b",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 39,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 227,
+						"prompt_tokens_details": {
+							"cached_tokens": 192
+						},
+						"total_tokens": 266
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas both functions, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris, and what time is it in Rome? Call both functions at once."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant"
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "I",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "'ll",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " call",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " both",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " functions",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " at",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " the",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " same",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " time",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " since",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " they",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "'re",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " independent",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " of",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " each",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " other",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "!",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_weather"
+											},
+											"id": "call_5f35628c15c64727857111e9",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"city\": ",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"Paris",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "}",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_428a61585ddc452fb30f1231",
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"city\": ",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"R",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "ome",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "}",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"reasoning_content": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 154829
+							}
+						],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [],
+						"created": 1798065921,
+						"id": "777feb17-b0b4-4d45-a2c8-f3bdef0b9649",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 39,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 227,
+							"prompt_tokens_details": {
+								"cached_tokens": 192
+							},
+							"total_tokens": 266
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas one function twice",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Paris and in Rome? Call the function twice at once."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "I'll check the local time in both Paris and Rome simultaneously!",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_time"
+										},
+										"id": "call_f0dc70ea40d44349b774e27f",
+										"index": 1,
+										"type": "function"
+									},
+									{
+										"function": {
+											"arguments": "{\"city\": \"Rome\"}",
+											"name": "get_time"
+										},
+										"id": "call_e186ce5da0df4c4c826bc725",
+										"index": 1,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798065922,
+					"id": "9c556a71-32eb-4e0e-875c-9774559706cf",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 35,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 223,
+						"prompt_tokens_details": {
+							"cached_tokens": 192
+						},
+						"total_tokens": 258
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas one function twice, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Returns the local time in a city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Paris and in Rome? Call the function twice at once."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant"
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "I",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "'ll",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " check",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " the",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " time",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " in",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " both",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " cities",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": " simultaneously",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "!",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_40582e910e9c4cda84a15cd4",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"city\": ",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"Paris",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "}",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_time"
+											},
+											"id": "call_7fe590cfca94420182c52735",
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"city\": ",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"R",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "ome",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "}",
+												"name": null
+											},
+											"id": null,
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"reasoning_content": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 154829
+							}
+						],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [],
+						"created": 1798065922,
+						"id": "15708593-336c-46a8-acb3-606686f5762c",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 32,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 223,
+							"prompt_tokens_details": {
+								"cached_tokens": 192
+							},
+							"total_tokens": 255
+						}
+					}
+				]
+			}
+		}
+	]
+}

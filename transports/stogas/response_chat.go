@@ -144,15 +144,14 @@ func validateProviderChatToolCalls(state *State, calls []schemas.ChatAssistantMe
 	}
 	seen := make(map[uint16]struct{}, len(calls))
 	seenIDs := make(map[string]struct{}, len(calls))
-	for position, call := range calls {
-		// A reply's calls have no index on OpenAI's wire; core numbers Claude's by position.
-		if !streaming && call.Index != 0 && int(call.Index) != position {
-			return ErrProviderResponseMalformed
+	for position := range calls {
+		call := &calls[position]
+		// OpenAI gives the calls of a whole reply no index. Gemma 4 and GLM-5.2 on Google Cloud give each
+		// the place of its function among the request's tools (streamedCallIndexes).
+		if !streaming {
+			call.Index = uint16(position)
 		}
 		index := call.Index
-		if !streaming {
-			index = uint16(position)
-		}
 		if int(index) >= maxProviderResponseItems {
 			return ErrProviderResponseMalformed
 		}
@@ -191,7 +190,7 @@ func validateProviderChatToolCalls(state *State, calls []schemas.ChatAssistantMe
 			name = call.Custom.Name
 		}
 		if name != nil && !providerChatToolNameAllowed(state, kind, *name) {
-			return ErrProviderResponseMalformed
+			return errToolNotAllowed(*name)
 		}
 		named := name != nil && *name != ""
 		if !streaming && (call.Type == nil || id == "" || !named) {
@@ -365,10 +364,13 @@ func validateProviderChatToolCompletion(state *State, finishReason string) error
 			}
 		}
 		if !cut && providerToolCallRequired(state) && toolCalls == 0 {
-			return ErrProviderResponseMalformed
+			return errNoToolCalled
 		}
 	}
-	if !cut && (finishReason == string(schemas.BifrostFinishReasonToolCalls)) != (toolCalls > 0) {
+	if announced := finishReason == string(schemas.BifrostFinishReasonToolCalls); !cut && announced != (toolCalls > 0) {
+		if announced {
+			return errCallMissing
+		}
 		return ErrProviderResponseMalformed
 	}
 	return nil
@@ -376,5 +378,5 @@ func validateProviderChatToolCompletion(state *State, finishReason string) error
 
 func providerChatToolNameAllowed(state *State, kind schemas.ResponsesToolType, name string) bool {
 	return state != nil && state.Resolution != nil && state.Resolution.WireView().Route == catalog.RouteChat &&
-		state.providerTools().names[providerToolName{kind: kind, name: name}]
+		state.providerTools().allows(providerToolName{kind: kind, name: name})
 }

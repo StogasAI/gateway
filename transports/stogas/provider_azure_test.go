@@ -3,6 +3,7 @@ package stogas
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/bytedance/sonic"
+	"github.com/tidwall/gjson"
+
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -489,6 +492,99 @@ func resolveRecordedAzureRequest(t *testing.T, recorded providerExchange) (*cata
 	request["model"], _ = json.Marshal(deployment)
 	body, _ := json.Marshal(request)
 	return catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/chat/completions", Body: body})
+}
+
+// TestMistralAnswersInParts replays what Mistral's models on Azure answer. Large 4 streams its reasoning as
+// parts of a list, and the event of the last piece can also hold the whole answer, the finish reason and the
+// usage. Large 3 and Medium 3.5 refer to a tool or its result in parts of their own. The client gets every word
+// of the answer on both interfaces, whole and streamed, and the reasoning apart from it.
+func TestMistralAnswersInParts(t *testing.T) {
+	catalogtest.UseFallback(t)
+	replies := providerCapture(t, "azure/mistral-content-parts")
+	const referred = "mistral-medium-3-5 after a call 1"
+	replies[referred] = exchange(t, providerCapture(t, "azure/other-model-formats-tool-choice-none"), referred)
+	inOneEvent := 0
+	for name, recorded := range replies {
+		var text, reasoning strings.Builder
+		var usage gjson.Result
+		read := func(content gjson.Result) {
+			text.WriteString(content.Str)
+			for _, part := range content.Array() {
+				text.WriteString(part.Get("text").Str)
+				for _, piece := range part.Get("thinking").Array() {
+					reasoning.WriteString(piece.Get("text").Str)
+				}
+			}
+		}
+		streamed := ""
+		if recorded.Response.Events == nil {
+			read(gjson.GetBytes(recorded.Response.Body, "choices.0.message.content"))
+			usage = gjson.GetBytes(recorded.Response.Body, "usage")
+		}
+		for _, event := range recorded.Response.Events {
+			streamed = `,"stream":true`
+			before := text.Len()
+			read(gjson.GetBytes(event, "choices.0.delta.content"))
+			if reported := gjson.GetBytes(event, "usage"); reported.IsObject() {
+				usage = reported
+				if before == 0 && text.Len() > 0 {
+					inOneEvent++
+				}
+			}
+		}
+		request := gjson.ParseBytes(recorded.Request.Body)
+		question := request.Get("messages.0.content").Raw
+		start := `{"model":"` + azureOtherFormatDeployments[request.Get("model").Str] + `"` + streamed
+		for path, end := range map[string]string{"/v1/chat/completions": "stop", "/v1/responses": "completed"} {
+			t.Run(name+" "+path, func(t *testing.T) {
+				body := start + `,"messages":[{"role":"user","content":` + question + `}]}`
+				if path == "/v1/responses" {
+					body = start + `,"input":` + question + `}`
+				}
+				call, err := runCall(t, resolveAzureState(t, path, body), answerAsGoogle(recorded))
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := fmt.Sprintf("%s | %s | %d+%d", text.String(), end, usage.Get("prompt_tokens").Int(), usage.Get("completion_tokens").Int())
+				if got := call.view(nil); got != want {
+					t.Errorf("the client gets\n%s\nwant\n%s", got, want)
+				}
+				if got := call.reasoning(t); got != reasoning.String() {
+					t.Errorf("the client gets the reasoning\n%s\nwant\n%s", got, reasoning.String())
+				}
+			})
+		}
+	}
+	if len(replies) != 11 || inOneEvent == 0 {
+		t.Fatalf("%d replies, of which %d hold the answer and the usage in one event", len(replies), inOneEvent)
+	}
+}
+
+// reasoning joins the text of the reasoning in a client's reply, whole or streamed.
+func (c geminiCall) reasoning(t *testing.T) string {
+	t.Helper()
+	var text strings.Builder
+	switch {
+	case c.reply != nil && c.reply.ChatResponse != nil:
+		if assistant := c.reply.ChatResponse.Choices[0].Message.ChatAssistantMessage; assistant != nil {
+			text.WriteString(stringValue(assistant.Reasoning))
+		}
+	case len(c.chunks) > 0 && c.chunks[0].BifrostChatResponse != nil:
+		for _, chunk := range c.chunks {
+			for _, choice := range chunk.BifrostChatResponse.Choices {
+				text.WriteString(stringValue(choice.Delta.Reasoning))
+			}
+		}
+	default:
+		for _, item := range c.responses(t).Output {
+			if *item.Type == schemas.ResponsesMessageTypeReasoning {
+				for _, block := range item.Content.ContentBlocks {
+					text.WriteString(*block.Text)
+				}
+			}
+		}
+	}
+	return text.String()
 }
 
 // TestAzureOtherFormatsStateWhatAzureTook compares the sampling fields that the catalog states for

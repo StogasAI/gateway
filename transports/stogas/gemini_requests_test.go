@@ -260,8 +260,10 @@ func TestGeminiGetsMessagesAsGoogleTookThem(t *testing.T) {
 			}
 			for _, provider := range []string{"google-cloud", "google-ai-studio"} {
 				if provider == "google-cloud" && (strings.HasPrefix(capture, "google-ai-studio") && name == "docx") ||
-					provider == "google-ai-studio" && strings.Contains(string(recorded.Request.Body), "gs://") {
-					continue // Agent Platform reads no Word document, and the Developer API nothing in Cloud Storage.
+					provider == "google-ai-studio" && (strings.Contains(string(recorded.Request.Body), "gs://") || strings.HasSuffix(name, " first")) {
+					// Agent Platform reads no Word document, and the Developer API nothing in Cloud Storage and no
+					// conversation that starts with a call (TestAConversationStartsWithACall).
+					continue
 				}
 				for _, at := range []string{geminiChatPath, geminiResponsesPath} {
 					if at == geminiChatPath && strings.HasPrefix(name, "a PDF") {
@@ -274,6 +276,27 @@ func TestGeminiGetsMessagesAsGoogleTookThem(t *testing.T) {
 							t.Fatalf("a client that asks %s\nsends %s\nwhere Google took %s", client, got, want)
 						}
 					})
+				}
+			}
+		}
+	}
+}
+
+// TestAConversationStartsWithACall sends conversations that start with the model, as a client does that keeps only
+// its last messages, to both of Google's APIs. Agent Platform takes them. The Developer API refuses a call at the
+// start, and gets the turn of the user in front with which it took them.
+func TestAConversationStartsWithACall(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "google-ai-studio/generate-content-first-turns")
+	const model = "gemini-3.1-flash-lite"
+	for first, status := range map[string]int{"a function call": http.StatusBadRequest, "the model's text": http.StatusOK} {
+		sent := answered(t, recorded, model+": "+first+" first", status)
+		took := answered(t, recorded, model+": a space and "+first, http.StatusOK)
+		for _, path := range []string{geminiChatPath, geminiResponsesPath} {
+			for provider, want := range map[string]providerExchange{"google-cloud": sent, "google-ai-studio": took} {
+				client := geminiClientOf(t, path, provider+"-"+model, sent)
+				if got, want := geminiAsks(t, googleBody(t, path, client)), geminiAsks(t, want.Request.Body); got != want {
+					t.Errorf("%s first on %s%s: sent %s, want %s", first, provider, path, got, want)
 				}
 			}
 		}
@@ -900,7 +923,7 @@ func TestGeminiGetsSamplingFieldsThatItReads(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for model, want := range map[string]string{
 		"google-cloud-gemini-3.1-flash-lite":     `{"temperature":0,"topP":0,"seed":0,"frequencyPenalty":0,"presencePenalty":0}`,
-		"google-ai-studio-gemini-3.1-flash-lite": `{"temperature":0,"topP":0,"seed":0,"frequencyPenalty":0,"presencePenalty":0}`,
+		"google-ai-studio-gemini-3.1-flash-lite": `{"temperature":0,"topP":0,"seed":0}`,
 		"google-ai-studio-gemini-3.8-flash":      `{"seed":0}`,
 		"google-ai-studio-gemini-4-hydrogen":     `{}`,
 		"google-ai-studio-gemini-helium":         `{}`,

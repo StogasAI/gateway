@@ -62,7 +62,7 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 		return nil, err
 	}
 	// The checks leave out the extra fields that a provider or core wrote.
-	converted.ProviderExtraFields = state.gemini.extraFields()
+	converted.ProviderExtraFields, converted.StopDetails = state.gemini.extraFields(), state.gemini.refusal(state.chatFinishReason)
 	return &schemas.BifrostResponse{ResponsesResponse: converted}, nil
 }
 
@@ -174,6 +174,7 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 		}
 		if event == s.terminal {
 			event.Response.ProviderExtraFields = s.state.gemini.extraFields()
+			event.Response.StopDetails = s.state.gemini.refusal(s.state.chatFinishReason)
 		}
 		converted[i] = &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: event}
 	}

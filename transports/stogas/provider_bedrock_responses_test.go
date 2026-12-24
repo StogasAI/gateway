@@ -449,8 +449,6 @@ func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 		{"tool search", ask + `"tools":[{"type":"tool_search"}]`, "Only function and namespace tools are supported for AWS deployments"},
 		{"a shell", ask + `"tools":[{"type":"shell"}]`, "Only function and namespace tools are supported for AWS deployments"},
 		{"no tool call although tools are listed", ask + `"tool_choice":"none","tools":[` + bedrockWeatherTool + `]`, "can call a tool even when `tool_choice` is `none`"},
-		{"a call in a namespace that tools does not list", `"input":[{"type":"function_call","call_id":"call_1","namespace":"crm","name":"find","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"none"}],"tools":[` + bedrockWeatherTool + `]`,
-			"must name a tool in namespace crm in tools for the selected deployment"},
 		{"a stored reply", ask + `"store":true`, "store needs one of OpenAI's models"},
 		{"an earlier reply", ask + `"previous_response_id":"resp_1"`, "previous_response_id needs one of OpenAI's models"},
 		{"a conversation", ask + `"conversation":"conv_1"`, "conversation needs one of OpenAI's models"},

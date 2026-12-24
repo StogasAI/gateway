@@ -1,0 +1,539 @@
+{
+	"shows": "Google reads the header X-Server-Timeout as the seconds that a request may take. The Developer API ends an answer after 10 or 20 with 504 DEADLINE_EXCEEDED, a stream that has begun too, and Agent Platform an unstreamed one after 1. There, a stream goes on, and Flex refuses less than 15. With 1800, the most that the guide to Flex allows, a request runs on both.",
+	"recorded": "2026-12-24",
+	"exchanges": [
+		{
+			"name": "google-ai-studio, standard: 10 seconds",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.6-flash:generateContent",
+				"body": {
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Print the integers from 1 to 5000, one per line."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 20000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				},
+				"headers": {
+					"X-Server-Timeout": "10"
+				}
+			},
+			"response": {
+				"status": 504,
+				"body": {
+					"error": {
+						"code": 504,
+						"message": "Deadline expired before operation could complete.",
+						"status": "DEADLINE_EXCEEDED"
+					}
+				}
+			}
+		},
+		{
+			"name": "google-ai-studio, standard: 20 seconds, streamed",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.6-flash:streamGenerateContent?alt=sse",
+				"body": {
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Prove in five different ways that there are infinitely many primes of the form 4k + 1."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 20000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "HIGH"
+						}
+					}
+				},
+				"headers": {
+					"X-Server-Timeout": "20"
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "**Formulating five distinct prime proofs**\n\nI am organizing my approach to construct five distinct proofs demonstrating that infinitely many primes exist in the form $4k+1$. I am currently structuring the arguments, drawing from quadratic reciprocity, cyclotomic polynomials, and Euclid's original method to ensure each proof offers a genuinely unique perspective for an expert.\n\n",
+											"thought": true
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"totalTokenCount": 173,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"thoughtsTokenCount": 151,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.6-flash",
+						"responseId": "xGQsa8nNHMf8ytMP6v7H2Aw"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "**Applying algebraic and analytic techniques**\n\nI am now refining the specific mechanisms for each proof, focusing on Gaussian integer factorization to show splitting behavior and exploring Dirichlet-style analytic properties using L-functions to guarantee infinitely many $4k+1$ primes.\n\n",
+											"thought": true
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"totalTokenCount": 507,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"thoughtsTokenCount": 485,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.6-flash",
+						"responseId": "xGQsa8nNHMf8ytMP6v7H2Aw"
+					},
+					{
+						"error": {
+							"code": 504,
+							"message": "Deadline expired before operation could complete.",
+							"status": "DEADLINE_EXCEEDED"
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "google-ai-studio, standard: 1800 seconds",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.6-flash:generateContent",
+				"body": {
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 20000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				},
+				"headers": {
+					"X-Server-Timeout": "1800"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Reflecting on the task requirements, I realized my role was to process a very simple instruction—to evaluate the input, determine the appropriate output, and formulate a concise response.** Looking at the provided thoughts, I see a clear, linear progression: the input was analyzed as a request to reply with \"OK,\" the necessary output was identified as that exact string, and the final response was formulated accordingly. My thought process is simply to acknowledge this straightforward exchange by outputting the requested confirmation.\n\n",
+										"thought": true
+									},
+									{
+										"text": "OK.",
+										"thoughtSignature": "EuQCCuECAVjVB3uv7oIvFadozW0yEG++7IEhk0ck5XDD4Cl21Kpr1ArmBLAg+snsFvm5mEoH7ifcomJlAFMeka0b2nSUGQaNhao1WplAi8NQj1pqEnWkEnbDpwoMh5D9jznBL2PZsief5pHavihJtypUF8/aH5gc2yyJPbcYaDu6gv6sOpEkiwJyGd5ni6TuCpv1b+tOZijfr7k4nKV/eYX2ptu58ZNU+n6iYuZaIg3NHUZlT7RgZzatr1+mCoD+i36eYGiaq7SBbWfffnsExTQ5wDXwJGFBiOcr9LwecnxPj8K9kCuX9hAVwDcdfdGXsc/3Sw/G7EUXMf9TfDstmQ8IOQSeZWAlYW0hc98/ZO5GMv0bi0bpmKJPcCL7yvRVGTKH6DxaSXW/WB9kULil2/+YT52hYdPYk2MaGA4crrEnH78db1CDU/cJvWCDVNZLyo8+XT6qZwamu1c/bM1NY64REwf/dsc="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 5,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 56,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 5
+							}
+						],
+						"thoughtsTokenCount": 49,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.6-flash",
+					"responseId": "VGQsa_24G7_8ytMPkKP0mQ4"
+				}
+			}
+		},
+		{
+			"name": "google-cloud, standard: 1 seconds",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Print the integers from 1 to 5000, one per line."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 5000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				},
+				"headers": {
+					"X-Server-Timeout": "1"
+				}
+			},
+			"response": {
+				"status": 504,
+				"body": {
+					"error": {
+						"code": 504,
+						"message": "Deadline expired before operation could complete.",
+						"status": "DEADLINE_EXCEEDED"
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud, standard: 1 seconds, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Print the integers from 1 to 5000, one per line."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 5000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				},
+				"headers": {
+					"X-Server-Timeout": "1"
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "Here are the integers from 1 to 5000, one per line:\n\n1\n2\n3"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-24T00:13:21.616338Z",
+						"responseId": "oWMsa5LPJYiFsbwPoaWbmAM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-24T00:13:21.616338Z",
+						"responseId": "oWMsa5LPJYiFsbwPoaWbmAM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": "14\n15\n16\n17\n18\n19\n20\n21\n"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-24T00:13:21.616338Z",
+						"responseId": "oWMsa5LPJYiFsbwPoaWbmAM"
+					}
+				]
+			}
+		},
+		{
+			"name": "google-cloud, standard: 1800 seconds",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 5000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				},
+				"headers": {
+					"X-Server-Timeout": "1800"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process**\n\nRight, so the user has sent me a very direct instruction: \"Reply with OK.\" My primary task here is to understand and adhere to that instruction precisely.\n\nGiven the absolute clarity and specificity of the request, any deviation would be a misinterpretation. I need to acknowledge their directive and provide the exact response they've asked for.\n\nTherefore, my immediate thought is: the most accurate and appropriate response is simply \"OK.\" No elaboration, no further questions, just the requested acknowledgment. I'll execute that.\n\n",
+										"thought": true
+									},
+									{
+										"text": "OK",
+										"thoughtSignature": "AY89a19C+DVa4gvQoc0X2j+k7S6fWzfWYvhoHQXEO22GWNtg4lw9x7wmqAGMXkiJT8TjSORXOut2GeU0P5GDcM9zkRGkV8deE+d5LVJHmHDmXUet3e7f+hjfcYKy0o4Qj/sKf5cnqALdBPDZjIRryuyX6ltNz+CP8w2gcHHSGyUgZ2osBE+UsRpRkDa9CqDVWo8SJpEnUp24umAbljQSoIhjwHoxXgFqNyhw9yOz2mOpm1OBCCg7HD4E0dFutBQcNwHtKbtRF1nWLciJ0Ufl/u7UJULOCHwVc81+kjfw/v2LEpTFnl26YGvHo25CIJ9vJHKlXs77m0Zh75cY6Sua+i9oZHVNGwnClHvDq6u91Mvoi0H/U9CDn4WJJhzpwsz3gI3gj9LM2+E64F1OHXSQXNkaB57Z4lmI2TnObY3PJAUUGftHqRtsI2LMKnbM0/IiL+p6dzsNpX3ENFgDbJR/Jt+3v0Tji/a4K9n63rfwyOp+sdI0g/4meJfB8Zsd5ilAgPKRBcNKp133pFtOKO5F0CyGtWE9zHEj1gDeMe+2YTld02xdcuH8qqhipxMuWt00nyIHnjCIxsRET8IgOpJKtnQ45ijjaZYVJgSy6wYmZwPCcyPL5Tq+Okeu7kp6PCoYUoCCyzM6UZuQv0CQEm92jwbuXT/mICn5+hpgXytOQuQR3hod9qe9YauKCz8F7a2Roc2hsSeIYVXhd7gjnbhW3PASagc+KhLfhvCFQzAwjS7n3ZiE3loO/t68/+yMBQpteBS62sny4W10M13wn0NgzCU2rpAj4EuD2C9OSWiC/kyzCOxs+rgLGo1IE4DiswTb9S4UUuUpdGscOc1XsjNuY8yhg2HcPj4QdOfYrPhCSZJTasgGPp3b4gJkdoniAsPA7mPgv4ekEO+MFv7HaDEs3Ddde7YmLhFUPrd/WqBC1WctTRkHYpfsyc4GdeLU/aM2ncPN0ep2R2NB4uWmV22t0msTiZyXvoUfKArXFGVbfCZBrhBh66RSuwRpRH1HePmfAEQ="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 4,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 159,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						],
+						"thoughtsTokenCount": 154
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T00:13:22.698269Z",
+					"responseId": "omMsa53PKozrsbwP5fPPuQQ"
+				}
+			}
+		},
+		{
+			"name": "google-cloud, flex: 1 seconds",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Print the integers from 1 to 5000, one per line."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 5000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				},
+				"headers": {
+					"X-Server-Timeout": "1",
+					"X-Vertex-AI-LLM-Shared-Request-Type": "flex"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "The server timeout must be at least 15 seconds.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "google-cloud, flex: 1800 seconds",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 5000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				},
+				"headers": {
+					"X-Server-Timeout": "1800",
+					"X-Vertex-AI-LLM-Shared-Request-Type": "flex"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process on Your Request**\n\nAlright, so I received your instruction. My first step was to meticulously analyze exactly what you asked for. You were quite clear and concise, stating only: \"Reply with OK.\" The core constraint here was the absolute specificity of your request; you wanted a single, definitive word: \"OK.\" Therefore, the only logical and appropriate action was to comply with that instruction precisely. My process then moved to formulating the output, which, given the directness of your command, meant simply generating the word \"OK.\" Finally, as a matter of course, I reviewed this intended output against my safety guidelines and policies. Since it's a benign, straightforward execution of your instruction, there were no issues or concerns to flag.\n\n",
+										"thought": true
+									},
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1+VzD34LSkGL6gsbytwlUAzaLS3j7/0zhI+6PyeNpDZXOZiJbRhVaxQ9EjrVfTAV7PxKgWepmMdH/AO4bvK3F1ol/jdQdketfdBL92weH/WrliNlYBAHNMgH1qzLniYzi3BMOD0p1nLUI/7zRM8uH7qQShOaavZN6mmGPjGeS6jXKq/sWsR/V5Agf+kX7myESkzD50at0nY8CdW3JAzfzlOE+sY6utIGZ/VfR2bZo/tK5cm7hDBgbLGPyC/1ySutCYWm1FtI2inHL3z3aianobiCc946CuMo9b8dbLcW8AU26EMxImuRciwElY/Qq0zjrHLvqmGb5ElVTslsTsJKgaRAW2xJbFNnw1gWD7m2IbvD2EiyrZwCIU50icKF0GpbniJK0kIoACzEvGSKXMk/f+JxxqOaFB9ejnV9F+33ovY6G+IC6JTUD1wbghmfA6+fo+ELPzNIT+JN/bJgei6yt+SknE9T3K3ULN8rt1YPs+YXkWDqYrTtH6JD3BFbFaCP+EXxGf6+WUFy3AQ4sk2yR2Tgs34oIR4M7apeV1cVQDFbhxaXoAhb8O4+8AV46fyPfxx+X+c07BuWHnS9EXXOGKjEVrSmp4iIRGHuemW5OL8l91Tc4VW8Gta3TOptSb3tecJupYAYYQQsg1kYyK1yZaGO+25rsSFFMSYom1LHNtkb4QTImJIYXYzV0ve5wYvUBXy7/2HkQ8l/RqUJcZiUPUO69g4jZ8lk82bLHRAsu2e++l4pdhZLQp/xcVB"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 4,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 113,
+						"trafficType": "ON_DEMAND_FLEX",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						],
+						"thoughtsTokenCount": 107
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T00:13:24.640812Z",
+					"responseId": "pGMsa6yOJ-nGl7oP2PS-6Qw"
+				}
+			}
+		}
+	]
+}

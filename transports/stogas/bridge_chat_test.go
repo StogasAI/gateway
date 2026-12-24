@@ -553,16 +553,17 @@ func TestChatBridgeKeepsAssistantCacheBreakpoints(t *testing.T) {
 }
 
 func TestChatBridgeRefusesBadReplies(t *testing.T) {
-	body := `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Find a1."}],` + chatBridgeTools + `}`
-	for _, test := range []struct {
-		name     string
+	const ask = `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Find a1."}],` + chatBridgeTools
+	for name, test := range map[string]struct {
+		body     string
 		response *schemas.BifrostResponse
 	}{
-		{"a Chat Completions reply", &schemas.BifrostResponse{ChatResponse: validUnaryChatProviderResponse()}},
-		{"a call to an undeclared tool", chatBridgeReply(functionCallItem("fc_1", "call_1", "missing", `{}`))},
+		"a Chat Completions reply": {ask + `}`, &schemas.BifrostResponse{ChatResponse: validUnaryChatProviderResponse()}},
+		"a call outside the allowed tools": {ask + `,"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{"name":"lookup"}}]}}}`,
+			chatBridgeReply(functionCallItem("fc_1", "call_1", "missing", `{}`))},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			state := chatBridgeState(t, body)
+		t.Run(name, func(t *testing.T) {
+			state := chatBridgeState(t, test.body)
 			if err := state.Adapter.IngestResponse(state, test.response, nil); !errors.Is(err, ErrProviderResponseMalformed) {
 				t.Fatalf("error = %v", err)
 			}

@@ -4696,6 +4696,14 @@
 						"model": "models/gemini-4-hydrogen",
 						"contents": [
 							{
+								"parts": [
+									{
+										"text": " "
+									}
+								],
+								"role": "user"
+							},
+							{
 								"role": "model",
 								"parts": [
 									{
@@ -4736,11 +4744,11 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"totalTokens": 90,
+					"totalTokens": 96,
 					"promptTokensDetails": [
 						{
 							"modality": "TEXT",
-							"tokenCount": 90
+							"tokenCount": 96
 						}
 					]
 				}
@@ -7531,6 +7539,14 @@
 						"model": "models/gemini-4-hydrogen",
 						"contents": [
 							{
+								"parts": [
+									{
+										"text": " "
+									}
+								],
+								"role": "user"
+							},
+							{
 								"role": "model",
 								"parts": [
 									{
@@ -7563,11 +7579,11 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"totalTokens": 70,
+					"totalTokens": 76,
 					"promptTokensDetails": [
 						{
 							"modality": "TEXT",
-							"tokenCount": 70
+							"tokenCount": 76
 						}
 					]
 				}

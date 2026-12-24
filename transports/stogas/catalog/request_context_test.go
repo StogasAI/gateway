@@ -129,6 +129,45 @@ func TestExpandedBodyMemoryDenialDoesNotRestartSelection(t *testing.T) {
 	}
 }
 
+// TestARequestKnowsWhetherItsConversationHoldsACall reads calls of the client's tools in each kind of
+// conversation, also once the input is gone and in the request that a translated deployment gets. OpenAI can
+// keep turns with calls, which the gateway cannot read.
+func TestARequestKnowsWhetherItsConversationHoldsACall(t *testing.T) {
+	loadTestCatalog(t)
+	const openai, translated = "provider:openai gpt-5.5", "chutes-glm-5.2"
+	for _, test := range []struct {
+		model, conversation string
+		holds               bool
+	}{
+		{openai, `"messages":[{"role":"user","content":"tool_calls"},{"role":"assistant","content":"No.","tool_calls":null}]`, false},
+		{openai, `"messages":[{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"look","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"No."}]`, true},
+		{openai, `"messages":[{"role":"assistant","tool_calls":[{"id":"call_1","type":"custom","custom":{"name":"note","input":"hi"}}]},{"role":"tool","tool_call_id":"call_1","content":"No."}]`, true},
+		{openai, `"input":[{"role":"user","content":"function_call"},{"type":"web_search_call","id":"ws_1","status":"completed","action":{"type":"search","query":"go"}}]`, false},
+		{openai, `"input":[{"type":"custom_tool_call","call_id":"call_1","name":"note","input":"hi"},{"type":"custom_tool_call_output","call_id":"call_1","output":"No."}]`, true},
+		{openai, `"input":"hi","previous_response_id":"resp_1"`, true},
+		{translated, `"input":"function_call"`, false},
+		{translated, `"input":[{"type":"function_call","call_id":"call_1","name":"look","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"No."}]`, true},
+	} {
+		path := "/v1/responses"
+		if strings.HasPrefix(test.conversation, `"messages"`) {
+			path = "/v1/chat/completions"
+		}
+		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: []byte(`{"model":"` + test.model + `",` + test.conversation + `}`),
+			CredentialKind: func(schemas.ModelProvider, int) string { return CredentialStored }})
+		if err != nil {
+			t.Fatalf("%s: %v", test.conversation, err)
+		}
+		if err := resolved.Translate(); err != nil {
+			t.Fatal(err)
+		}
+		before := resolved.HoldsClientCalls()
+		resolved.ReleaseInput()
+		if client, wire := resolved.ClientView().HoldsClientCalls(), resolved.WireView().HoldsClientCalls(); before != test.holds || client != test.holds || wire != test.holds {
+			t.Errorf("%s holds a call: %t, and once its input is gone %t for the client and %t for %s", test.conversation, before, client, wire, test.model)
+		}
+	}
+}
+
 func TestReleaseInputPreservesIndependentResponseParameters(t *testing.T) {
 	body := []byte(`{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]}],"instructions":"Keep answers short","parallel_tool_calls":false,"tools":[{"type":"function","name":"check","parameters":{"type":"object","properties":{}}}]}`)
 	resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: body})

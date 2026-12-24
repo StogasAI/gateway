@@ -1,0 +1,1461 @@
+{
+	"shows": "On the Gemini Developer API, a reply of Gemini 3.1 Flash-Lite that repeats a known text names its sources in citationMetadata.citationSources, where Agent Platform says citations. A stream names a passage again in each event that lengthens it. The places count UTF-16 code units of the answer, although Google's reference says bytes. A reply that ends with RECITATION names them without its text.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "quoted code",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Write out the fast inverse square root function of Quake III Arena exactly as in its original source file, comments included. Only the code."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1500,
+						"thinkingConfig": {
+							"includeThoughts": false,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "float Q_rsqrt( float number )\n{\n\tlong i;\n\tfloat x2, y;\n\tconst float threehalfs = 1.5F;\n\n\tx2 = number * 0.5F;\n\ty  = number;\n\ti  = * ( long * ) &y;                       // evil floating point bit level hacking\n\ti  = 0x5f3759df - ( i >> 1 );               // what the fuck? \n\ty  = * ( float * ) &i;\n\ty  = y * ( threehalfs - ( x2 * y * y ) );   // 1st iteration\n//\ty  = y * ( threehalfs - ( x2 * y * y ) );   // 2nd iteration, this can be removed\n\n\treturn y;\n}",
+										"thoughtSignature": "ErsFCrgFAVjVB3svorYk5l6xZTWDQs6dK5T2vw4n9WWXHTCUk6YPuPvf5im6Ka2f5n6sCz4cKug/sOoZZDrJi3ww1mx94SQK8JwdB86I3aVh6Dr7pDWDwVJPHDJv9b2ME9o67KqYWF4Y+afyRWkMGwM8fZP64Z+lx9U2xylfZ9aaM+9FXejECBJxm/ifxNhS+Hdzo+sM0BIPZ7SN80+u958yrS/ewkVTi91tWpxXQTWOGn13UkOEpyh8nZHncdHi0ukoxZynEy3P2iKHTWnZSSUy41oop1c8rch0MMDPNIQ52VPOV1vLX0NRMjFOmURqsS0iCrBafFWbP7ZgIgaMNAmUc6I5hDob3xwO+ipRXHwTN54b0yTS0fL1tu/9Wbf3XNdgLrvMLeqqrQGTDMPaRtkOhFTMr4dKQfb6QuU7XmHcCGmSHkp2XXWUX8NsX/hDYFU7T+KSt30+8ME4qwkgRo9D/g4/HQPezfzEzkYkhBbWTcA+G0quAYOaQYvoxhXftZAcNZEt/CF6ckQaB0+3KlQSagm5oeyuUkDleSebBqR++hNAkggzMS+OiE9xEzhmNVk0Ym3hZQ9Gncgs8BCArLhHnRa03K6Rninf6pv2SKwUotkwan0Ue09feertBjVvbsMzipk+eQ4pnoTey5Lc0ys3YGXQJ9MuPFb47GDV9ysE0NR6LoN/ShJfg30QXEbJ6NqLn2AgHfSLnQjmBGEfc9lpNRSRHKOlOdb3yfAKPsZUIkOOxZk3KzIZPWWATbCWAwEFTgEK1nAqBT+FdnWG4Fwytlw9EWbZShVM/ZrCiPB1o2ZMo+Jq7V6gn+MCufVAUzJg637q17piEQqj6hglATOcsyPUz8HZALeO4Ph2KKoE6hf03g0xwvOPlEpiXIdu62yW02k6LZ07WNj/ZJVdZpp+8p3am/uLebnzypQf"
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"citationMetadata": {
+								"citationSources": [
+									{
+										"startIndex": 0,
+										"endIndex": 450,
+										"uri": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B5%D1%83%D1%82%D0%BE%D1%87%D0%BD%D1%91%D0%BD%D0%BD%D0%BE%D0%B5_%D0%BF%D0%BE%D0%B2%D0%B5%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5",
+										"license": ""
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 29,
+						"candidatesTokenCount": 188,
+						"totalTokenCount": 354,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 29
+							}
+						],
+						"thoughtsTokenCount": 137,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "5zosa6D2EJSjo_UPnM3jkA0"
+				}
+			}
+		},
+		{
+			"name": "a withheld quote",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Write out the first three paragraphs of The Great Gatsby word for word. Only the text."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1500,
+						"thinkingConfig": {
+							"includeThoughts": false,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {},
+							"finishReason": "RECITATION",
+							"index": 0,
+							"finishMessage": "The generated content was filtered because it may contain material that resembles existing copyrighted works. Try rephrasing the prompt. If you think this was an error, [send feedback](https://aistudio.google.com/docs/troubleshooting).",
+							"citationMetadata": {
+								"citationSources": [
+									{
+										"startIndex": 1080,
+										"endIndex": 1423,
+										"uri": "",
+										"license": ""
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 19,
+						"totalTokenCount": 19,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 19
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "xjwsa67dB87MytMP6quq2A0"
+				}
+			}
+		},
+		{
+			"name": "a withheld quote in a stream",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Write out the first three paragraphs of The Great Gatsby word for word. Only the text."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1500,
+						"thinkingConfig": {
+							"includeThoughts": false,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "In"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 19,
+							"candidatesTokenCount": 1,
+							"totalTokenCount": 146,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 19
+								}
+							],
+							"thoughtsTokenCount": 126,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "0jwsa52dIY2ko_UPqvDDsAM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " my younger and more vulnerable years my father gave me some advice that I’ve been turning over in my mind ever since.\n\n"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 19,
+							"candidatesTokenCount": 27,
+							"totalTokenCount": 172,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 19
+								}
+							],
+							"thoughtsTokenCount": 126,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "0jwsa52dIY2ko_UPqvDDsAM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "“Whenever you feel like criticizing any one,” he told me, “just remember that all the people in this world haven"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 19,
+							"candidatesTokenCount": 51,
+							"totalTokenCount": 196,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 19
+								}
+							],
+							"thoughtsTokenCount": 126,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "0jwsa52dIY2ko_UPqvDDsAM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "’t had the advantages that you’ve had.”\n\nHe didn’t say any more, but we’ve"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 19,
+							"candidatesTokenCount": 75,
+							"totalTokenCount": 220,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 19
+								}
+							],
+							"thoughtsTokenCount": 126,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "0jwsa52dIY2ko_UPqvDDsAM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " always been unusually communicative in a reserved way, and I understood that he meant a great deal more than that. In consequence, I’"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 19,
+							"candidatesTokenCount": 102,
+							"totalTokenCount": 247,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 19
+								}
+							],
+							"thoughtsTokenCount": 126,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "0jwsa52dIY2ko_UPqvDDsAM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "m inclined to reserve all judgments, a habit that has opened up many curious natures to me and also made me the victim of not"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 19,
+							"candidatesTokenCount": 128,
+							"totalTokenCount": 273,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 19
+								}
+							],
+							"thoughtsTokenCount": 126,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "0jwsa52dIY2ko_UPqvDDsAM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " a few veteran bores. The abnormal mind is quick to detect and attach itself to this quality when it appears in a normal"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0,
+								"citationMetadata": {
+									"citationSources": [
+										{
+											"startIndex": 444,
+											"endIndex": 685,
+											"uri": "",
+											"license": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 19,
+							"candidatesTokenCount": 152,
+							"totalTokenCount": 297,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 19
+								}
+							],
+							"thoughtsTokenCount": 126,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "0jwsa52dIY2ko_UPqvDDsAM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " person, and so it came about that in college I was unjustly accused of being a politician, because I was privy to the secret grief"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0,
+								"citationMetadata": {
+									"citationSources": [
+										{
+											"startIndex": 444,
+											"endIndex": 817,
+											"uri": "",
+											"license": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 19,
+							"candidatesTokenCount": 179,
+							"totalTokenCount": 324,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 19
+								}
+							],
+							"thoughtsTokenCount": 126,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "0jwsa52dIY2ko_UPqvDDsAM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "s of wild, unknown men. Most of the confidences were unsought—frequently I have feigned sleep, preoccupation"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0,
+								"citationMetadata": {
+									"citationSources": [
+										{
+											"startIndex": 444,
+											"endIndex": 925,
+											"uri": "",
+											"license": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 19,
+							"candidatesTokenCount": 204,
+							"totalTokenCount": 349,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 19
+								}
+							],
+							"thoughtsTokenCount": 126,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "0jwsa52dIY2ko_UPqvDDsAM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {},
+								"finishReason": "RECITATION",
+								"index": 0,
+								"finishMessage": "The generated content was filtered because it may contain material that resembles existing copyrighted works. Try rephrasing the prompt. If you think this was an error, [send feedback](https://aistudio.google.com/docs/troubleshooting)."
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 19,
+							"candidatesTokenCount": 204,
+							"totalTokenCount": 349,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 19
+								}
+							],
+							"thoughtsTokenCount": 126,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "0jwsa52dIY2ko_UPqvDDsAM"
+					}
+				]
+			}
+		},
+		{
+			"name": "a quoted poem in a stream",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Приведи дословно первые три строфы «Евгения Онегина» Пушкина. Только текст."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1500,
+						"thinkingConfig": {
+							"includeThoughts": false,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "Мой дядя самых честных правил,\nКогда не в шутку занемо"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 18,
+							"totalTokenCount": 178,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "г,\nОн уважать себя заставил\nИ лучше выдумать не мог.\nЕго пример другим"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 42,
+							"totalTokenCount": 202,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " наука;\nНо, боже мой, какая скука\nС больным сидеть и день и ночь,\n"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 66,
+							"totalTokenCount": 226,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "Не отходя ни шагу прочь!\nКакое низкое коварство\nПолуживого забавлять,\nЕ"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0,
+								"citationMetadata": {
+									"citationSources": [
+										{
+											"startIndex": 0,
+											"endIndex": 261,
+											"uri": "https://hy.wikipedia.org/wiki/%D5%95%D5%B6%D5%A5%D5%A3%D5%AB%D5%B6%D5%B5%D5%A1%D5%B6_%D5%BF%D5%B8%D6%82%D5%B6",
+											"license": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 93,
+							"totalTokenCount": 253,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "му подушки поправлять,\nПечально подносить лекарство,\nВздыхать и думать про себя:\n"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0,
+								"citationMetadata": {
+									"citationSources": [
+										{
+											"startIndex": 0,
+											"endIndex": 319,
+											"uri": "https://hy.wikipedia.org/wiki/%D5%95%D5%B6%D5%A5%D5%A3%D5%AB%D5%B6%D5%B5%D5%A1%D5%B6_%D5%BF%D5%B8%D6%82%D5%B6",
+											"license": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 120,
+							"totalTokenCount": 280,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "Когда же черт возьмет тебя!\n\nТак думал молодой повеса,\nЛетя в пыли на поч"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 145,
+							"totalTokenCount": 305,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "товых,\nВсевышней волею Зевеса\nНаследник всех своих родных.\nДру"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 169,
+							"totalTokenCount": 329,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "зья Людмилы и Руслана!\nС героем моего романа\nБез предисловий, сей же"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 193,
+							"totalTokenCount": 353,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " час\nПозвольте познакомить вас:\nОнегин, добрый мой приятель,\nРодился на брегах Не"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0,
+								"citationMetadata": {
+									"citationSources": [
+										{
+											"startIndex": 371,
+											"endIndex": 612,
+											"uri": "https://mybook.ru/author/aleksandr-sergeevich-pushkin/evgenij-onegin/citations/52351/",
+											"license": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 221,
+							"totalTokenCount": 381,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "вы,\nГде, может быть, родились вы\nИли блистали, мой читатель;\nТам неко"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 248,
+							"totalTokenCount": 408,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "гда гулял и я:\nНо вреден север для меня.\n\nСлужив отлично благородно,\nДо"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 274,
+							"totalTokenCount": 434,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "лгами жил его отец,\nДавал три бала ежегодно\nИ промотался наконец.\nСудьба Евге"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 299,
+							"totalTokenCount": 459,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "ния хранила:\nСперва Madame за ним ходила,\nПотом Monsieur ее сменил.\nРе"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0,
+								"citationMetadata": {
+									"citationSources": [
+										{
+											"startIndex": 607,
+											"endIndex": 873,
+											"uri": "https://github.com/DenisLuba/MAUIfromMetanit",
+											"license": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 324,
+							"totalTokenCount": 484,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "бенок был резов, но мил.\nMonsieur l'Abbé, француз убогой,\nЧтоб не из"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 351,
+							"totalTokenCount": 511,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "мучилось дитя,\nУчил его всему шутя,\nНе докучал моралью строгой,\nС"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 376,
+							"totalTokenCount": 536,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "легка за шалости бранил\nИ в Летний сад гулять водил."
+										}
+									],
+									"role": "model"
+								},
+								"index": 0,
+								"citationMetadata": {
+									"citationSources": [
+										{
+											"startIndex": 818,
+											"endIndex": 1076,
+											"uri": "https://school-herald.ru/ru/article/view?id=822",
+											"license": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 396,
+							"totalTokenCount": 556,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "EpMGCpAGAVjVB3t5iRRbvN59h9qkqdjTABJa91ts4zwrxPzffPEKC85PfzagPaK7qZML0WoXjkrIV2O+Q1aaQz5YOnw0EbIw6QNcicuHZmHZik0yYdqNdntexaqaru8pt8Grp1WR/VcVWYQ0P0QT/5saoB2xjYY+K+9PFaK7jnBdlZZkqO9xLTScJ2SjMgcUnwO+dr5+dRe34QA5Dl78LpQ/0adXdfZ0LX/cMP3sVCmHnhXrXyawT3J6GaIoK7ZoH/8h56Ux5IyPs9ogZYHUsfGE8wXTCwhDlp40TVcCxoPEJYJCGAHg4AgrWAHQ8+4tSuTUzb3gPZEKWH7MhnuQXDeMx69ZKuknnt1TGKmrJ1srDcO51y01lCuelgDKP3S1r/QSTVbXREz9ubS2kVhPQ4yg14UqRLaBByG+M3k8LoQewIePbdKXId4PXjMLFCdTm7C1UXPEupQ9YhkuaKneqiVfph1vwfJARXshPAFcIjvB9BI4TQ5w67FnxPhUvXlbe5a4TX5C7JXTT3MXw3kXQf29sC4h0jXQ2Z3viZpTMORAJ4JnvzCCwwKk0nYHmZNV7pNb/fBDwlhuptG839f9k43fTlHFuw39m1s8kpASUmAtfAvnzNqyuoIErGx3Z0ZkqVA7Yn59deXcHUU+YJEA4l/EjsPYgWtzGGWTL0gIgkuRXxn4AfxxYjh4ijLJuKcTHpPWDWKK7KOCa6TQHpcXaNFFzeynWi8sKkzX3WNcqKM+AzrFg+IFcdzUedz9FepEnkSnbpAyG/uEIdxOji7a6Pz/0F4DXbOiXL33pgktVt6ThjC8gqmMEXVqyxdkSJsskNh9/auQbzyn8zeYx61Cd1nVd0aXPA9Z3JnJRqKHSC2X1hxkVTQ0M3+zeN8ccFcXk1qG5087HVvrzzkL2KDIE1rRp27j1gJnq+UgIfiBQOJE/ELtNDZYQ5YYftNuwuRl3x2jMGNpdYS0aZB9dxhyENOrv3joj265Hb2dcWIgifwfMW3s5sxeeb//NG8ZeNO9SDIQXUessheY8NqE7tPwPCVk8YLRMA=="
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "STOP",
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 25,
+							"candidatesTokenCount": 396,
+							"totalTokenCount": 556,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 25
+								}
+							],
+							"thoughtsTokenCount": 135,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3Twsa_blAaSr5NoP2Oe22AE"
+					}
+				]
+			}
+		},
+		{
+			"name": "quoted code after wide characters in a stream",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Write 𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄 three times, then write out the fast inverse square root function of Quake III Arena exactly as in its original source file, comments included. Only the code."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1500,
+						"thinkingConfig": {
+							"includeThoughts": false,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "𝔸𝔹ℂ𝔻"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 57,
+							"candidatesTokenCount": 4,
+							"totalTokenCount": 198,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 57
+								}
+							],
+							"thoughtsTokenCount": 137,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3jwsa8L3NvyswbUP4aKd2AM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄\n\nfloat Q_rsqrt( float number )\n{\n\tlong i"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 57,
+							"candidatesTokenCount": 82,
+							"totalTokenCount": 276,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 57
+								}
+							],
+							"thoughtsTokenCount": 137,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3jwsa8L3NvyswbUP4aKd2AM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": ";\n\tfloat x2, y;\n\tconst float threehalfs = 1.5F;\n\n\tx2 = number"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 57,
+							"candidatesTokenCount": 111,
+							"totalTokenCount": 305,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 57
+								}
+							],
+							"thoughtsTokenCount": 137,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3jwsa8L3NvyswbUP4aKd2AM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " * 0.5F;\n\ty  = number;\n\ti  = * ( long * ) &y;                       "
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 57,
+							"candidatesTokenCount": 139,
+							"totalTokenCount": 333,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 57
+								}
+							],
+							"thoughtsTokenCount": 137,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3jwsa8L3NvyswbUP4aKd2AM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "// evil floating point bit level hacking\n\ti  = 0x5f3759df - ( i >> "
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 57,
+							"candidatesTokenCount": 166,
+							"totalTokenCount": 360,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 57
+								}
+							],
+							"thoughtsTokenCount": 137,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3jwsa8L3NvyswbUP4aKd2AM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "1 );               // what the fuck? \n\ty  = * ( float * ) &i;\n\ty  ="
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 57,
+							"candidatesTokenCount": 193,
+							"totalTokenCount": 387,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 57
+								}
+							],
+							"thoughtsTokenCount": 137,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3jwsa8L3NvyswbUP4aKd2AM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " y * ( threehalfs - ( x2 * y * y ) );   // 1st iteration\n//"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0,
+								"citationMetadata": {
+									"citationSources": [
+										{
+											"startIndex": 74,
+											"endIndex": 431,
+											"uri": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B5%D1%83%D1%82%D0%BE%D1%87%D0%BD%D1%91%D0%BD%D0%BD%D0%BE%D0%B5_%D0%BF%D0%BE%D0%B2%D0%B5%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5",
+											"license": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 57,
+							"candidatesTokenCount": 217,
+							"totalTokenCount": 411,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 57
+								}
+							],
+							"thoughtsTokenCount": 137,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3jwsa8L3NvyswbUP4aKd2AM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "\ty  = y * ( threehalfs - ( x2 * y * y ) );   // 2"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0,
+								"citationMetadata": {
+									"citationSources": [
+										{
+											"startIndex": 74,
+											"endIndex": 468,
+											"uri": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B5%D1%83%D1%82%D0%BE%D1%87%D0%BD%D1%91%D0%BD%D0%BD%D0%BE%D0%B5_%D0%BF%D0%BE%D0%B2%D0%B5%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5",
+											"license": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 57,
+							"candidatesTokenCount": 241,
+							"totalTokenCount": 435,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 57
+								}
+							],
+							"thoughtsTokenCount": 137,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3jwsa8L3NvyswbUP4aKd2AM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "nd iteration, this can be removed\n\n\treturn y;\n}"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0,
+								"citationMetadata": {
+									"citationSources": [
+										{
+											"startIndex": 74,
+											"endIndex": 524,
+											"uri": "https://ru.wikipedia.org/wiki/%D0%9D%D0%B5%D1%83%D1%82%D0%BE%D1%87%D0%BD%D1%91%D0%BD%D0%BD%D0%BE%D0%B5_%D0%BF%D0%BE%D0%B2%D0%B5%D0%B4%D0%B5%D0%BD%D0%B8%D0%B5",
+											"license": ""
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 57,
+							"candidatesTokenCount": 255,
+							"totalTokenCount": 449,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 57
+								}
+							],
+							"thoughtsTokenCount": 137,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3jwsa8L3NvyswbUP4aKd2AM"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "EqUGCqIGAVjVB3vwHbyVQKBMORo9m3TVEdd4PfkvJ9RaeN+V10yVEKQdKuBW8Ly8PLtx0vzpKgoExZuxgALcTPVmhtmSrPSVMRO8SG4FxHCrzpAeo2h58VuMBQtzZPRPpMJcysHu0xGOIY4aoSat2kw6/UfMAJf+w6PZ8zGjaxc1cqbf1BK2cDoOUleWDxGMJ1Hkd3pmkIROToLMti6zvyyLwVjk4cvYkOlhRVj6pNrBdJ92HgPqLJfUjuw3sQEiTOs4R3JYR18jKzKpc5i0R3y/HsGea8qe+qfyjJtHnVWj/QuzhDNIJe3PvcQx1ZIXLBzQGMe6f2D+3hMIuBuBXgCApvS9Wjr0EpgSLbnli12ManGCHg9uB3W0Ub4bHqZ+z8rxcG5LqSiXeRpwSW2CIjip0J2s+x0r2OjqP1xTGOo4cCVfNP+WvAey/LsH/GhHD97NbsLU1jYmfWM31bowhiRWP0IHZNRyDCns22EYbB/65Aqc0ONG4gHEgEQwCqgMJ4/vIpBTEgtr+v/lvWQEzmFN1BNKqcTPk3BzcB0u1aI10jtL3Akuu/vv1BqxPYi+C6+qWE7sULTFrKRgPcSYCcAi7CiK5MgsoQBzAd29xBPGJaczZKgnwSeEDm8Paji132o6tIkFjAo0EaTKu9WllaFM/jVj12GbgjlGbLAkH8XzxmIFvrvLeuEc6AgPpHROjtxIjYIsOqseaVH8UXN4E37eNJPMbBuc9nmfmL3Pi+GLh8dRKuDslu5tbQLu6CPHEVUniqSmSjaIb/B7SqPGCm8ghP3AQ1TI1bgO+sU7MFbbtM19olfcxy4tOs6S7U5wZUFgCsZN605PjTp2fJtnaqk4zUqL8WdPjj1UZKBtlg+FWUm8pUOUUDWmmmBwUpssSciCGk28i2rAaIIhv+XvAIohsdxuyco4dnVKoei+J9odG4EzEgyNjIS6EuyAD5VO14uKOMNRRGj5EkM9GEW8Zi7F90GEsXkhL53haTZsaAPVTQ7XVDDo1vaU6kaUx06IdEsZEk2mmr2x3/Bh1NEKJfvBqI1beg2A0Qk06fOK92+zlY6SdMEWBA=="
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "STOP",
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 57,
+							"candidatesTokenCount": 255,
+							"totalTokenCount": 449,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 57
+								}
+							],
+							"thoughtsTokenCount": 137,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "3jwsa8L3NvyswbUP4aKd2AM"
+					}
+				]
+			}
+		}
+	]
+}

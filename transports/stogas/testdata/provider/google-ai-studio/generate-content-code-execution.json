@@ -1,0 +1,1405 @@
+{
+	"shows": "On the Gemini Developer API, Gemini 3.1 Flash-Lite gives the code that it ran, what the code printed, why a run failed and each file that it wrote in parts of their own, whole and in a stream, also when it answers in JSON.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "a stream",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say in a few words what you will do. Then run code to compute the sum of the first 50 prime numbers. Then state the sum."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"codeExecution": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "I will write and execute a Python script to identify the first 50 prime numbers and calculate their total"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 32,
+							"candidatesTokenCount": 21,
+							"totalTokenCount": 185,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 32
+								}
+							],
+							"thoughtsTokenCount": 132,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "Tjosa-OJOPvNytMPoJTU-Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " sum.\n\n"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 32,
+							"candidatesTokenCount": 24,
+							"totalTokenCount": 188,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 32
+								}
+							],
+							"thoughtsTokenCount": 132,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "Tjosa-OJOPvNytMPoJTU-Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"executableCode": {
+												"language": "PYTHON",
+												"code": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nnum = 2\nwhile len(primes) < 50:\n    if is_prime(num):\n        primes.append(num)\n    num += 1\n\nprime_sum = sum(primes)\nprint(f\"Primes: {primes}\")\nprint(f\"Sum: {prime_sum}\")",
+												"id": "call_17355249029125438173"
+											},
+											"thoughtSignature": "Et4FCtsFAVjVB3sja20u2hf8eCgqaTPejP034Mm6+kQ39mdUSrfjDICrez70sQrhNhe28m7JXj1S+hjXH0oUZTFaur3jROXo1ActB3+/93ohT5zydRIOyCCjZFRhUfyNQQeIGQuh48BTvCEfMiCoi4CdN0FOknGWJnBVy1D5mdxiJMs0umvO/uKoALcKMfH/AAMKK5je5wmQpRH5DMOdhY6eLNR1F0qM8LAJ3TT+WiomKX9+TRqRktY9mm9rtG0Ws6Wbgc75T+4yn8g6PE5qYcPMGT6HDX9+ZIZAL3JL6CLMukfby5OwXqcdJXB0M/l9qOra+6x0Z7frs+XrOvBz3pQhnudfhNXEThKSD0QjLd4vkOh/KzDr13MWrYsajmPlFj0fUUEpwJtxxdaBOCRNzp6tQt/TLZ7aSpuBKrz0sod/VD6wBjZnnxDMhFHFuMZYbyuoxbW8nqCawEAr+EwFEkJ9dAi9AO4CpLOAKJ9I4mB/CSpI6Pl/8vhqhzv+Mq90YU5Zjv5jP1pXAsPS6enyyyo6XLNze/llZWXAJTA/r+Noyn68TuQ0s1W1+nEN8rgT1NlcBzw/L9Sygo/3xmruZKgr++5p4Qu7yhEwslFmdXS9A93rkpYr6PwEhmL6UIkuPsWPjWXofPspvEFQ39tqOI8VkZ7yVdVfJI0hXysl8dsepQM7QSfCIDbo2csajy/4Uze0WokYu6JpHcCTqVtWVKmoS1J4mmuW13pFIU+vLyJqVUhvlXuXNana667yO3JaSD7NT9WSmHW1L36gqsv2XasxwrQGTOiozWoQi4TEpjaigwz/fDwYQlQRVUV9SSMZdkjqGB7nlINFwchLNoAdnDBl38DT3CGMuEQrGh9TnJbJmj3flpvExgfvKS3TnEeuhPZa4FPJMSHe4TLmeNbnEtGHCUkHY4STMD9KgZ+zCowBs9LuJcUEwPCwRQrVjUp2T7BGNSKW6ElcehYu4vxuL8Q="
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 32,
+							"candidatesTokenCount": 170,
+							"totalTokenCount": 334,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 32
+								}
+							],
+							"thoughtsTokenCount": 132,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "Tjosa-OJOPvNytMPoJTU-Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"codeExecutionResult": {
+												"outcome": "OUTCOME_OK",
+												"output": "Primes: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229]\nSum: 5117\n",
+												"id": "call_17355249029125438173"
+											}
+										}
+									],
+									"role": "model"
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 32,
+							"totalTokenCount": 32,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 32
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "Tjosa-OJOPvNytMPoJTU-Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "The"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 32,
+							"candidatesTokenCount": 1,
+							"totalTokenCount": 33,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 32
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "Tjosa-OJOPvNytMPoJTU-Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " sum of the first 50 prime numbers is 5,117."
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 32,
+							"candidatesTokenCount": 18,
+							"totalTokenCount": 50,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 32
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "Tjosa-OJOPvNytMPoJTU-Ag"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": ""
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "STOP",
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 164,
+							"candidatesTokenCount": 188,
+							"totalTokenCount": 1049,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 164
+								}
+							],
+							"toolUsePromptTokenCount": 565,
+							"toolUsePromptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 565
+								}
+							],
+							"thoughtsTokenCount": 132,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "Tjosa-OJOPvNytMPoJTU-Ag"
+					}
+				]
+			}
+		},
+		{
+			"name": "a run that failed",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Run exactly this Python code, once: print(1/0). Then name the error in a few words."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"codeExecution": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Python Error Analysis and Execution**\n\nAs I analyze the task, I see I need to address two distinct directives: executing the specific Python code `print(1/0)` and identifying the resulting error. \n\nFirst, I look at the code snippet itself. When the Python interpreter evaluates the expression `1/0`, it encounters a mathematical impossibility—integer division by zero. Because this operation is undefined in standard arithmetic and programming, Python immediately halts execution of the statement and raises a specific built-in exception to signal the failure. \n\nTo answer your second question directly, the name of the error produced by this code is a `ZeroDivisionError`.\n\n",
+										"thought": true
+									},
+									{
+										"executableCode": {
+											"language": "PYTHON",
+											"code": "print(1/0)",
+											"id": "call_7089987618029788586"
+										},
+										"thoughtSignature": "EtYECtMEAVjVB3txK9q54NRQ5ZTYy7iszl9i2JwrKE+mkTyRItBxxIkPLmjxG56YYD4usDDIzMe1xGJxm7tWdIL78yt9cUoop6tYdc5ysbHKV9WH0MJmcRIpKpn517bh6SsbBJLpX/VDKxFj8H5AyXg9zGPhHgCPGJCMunXJ40IkA0Y3infQG+iGUFveqdsrvNc8X7YJpSKmcCD6Eh+I+TBc+aA8P0vxjpoQyTdXS6DYoKhtdj5G2mDMBxeQOHWL5vui8kTEfqRT2HO054H7F2+8s57xBTorbwpZtW+AxmpEyqKz4bqibfi4P+w01CGEtDth204VLNo0f6y7zeovhK+zTo76WYJAf2NQmWv1ttETOGkjTl/hw8x4hLmr5S6oWBHeZLYUDEUMZASc2W2/9ylxibyem/B+NnI4nicghpoHmuucqRKUPSVxIqo9okTRimm1V5dr75Kgf+JxPRhg/JJgaqxQXbo1f50zEoGPDpx7RnkESXdDM2WIBN1Zz9MItRUykZ5ZgONBJn5XRGcud8b0PMww5TKlwzZ5lZos8722dXuuXs8dG7NvYYmgw1fWyA6bUF8kbjCpFQ6rP3XY9p6RAwyhvoa2DA0eGvG6AcyiOo3Zoo8n/emb4RDif39pBnIGssCI55n9cJLTD+f+4/fmNNtP+PoSthpAWPnsrny9JEEpCJWkFAwcgRNlbqzW41O2rl8lb0a/9LJD5wbW8flxqD0ITlwhoNH+9/P24nPSVkDEih9auALMnTRpV8Y2j5x4MH90Nm5TIIi88muRpsScjX4eRZZX3A=="
+									},
+									{
+										"codeExecutionResult": {
+											"outcome": "OUTCOME_FAILED",
+											"output": "OpenBLAS WARNING - could not determine the L2 cache size on this system, assuming 256k\ndivision by zero\nTraceback (most recent call last):\n  File \"/usr/bin/entry/named_interpreters/python/interpreter\", line 98, in _run_python\n    exec(code, exec_scope)  # pylint: disable=exec-used\n    ^^^^^^^^^^^^^^^^^^^^^^\n  File \"<string>\", line 1, in <module>\nZeroDivisionError: division by zero\n",
+											"id": "call_7089987618029788586"
+										}
+									},
+									{
+										"text": "**Encountered a ZeroDivisionError**\n\nThe code ran as expected, resulting in a `ZeroDivisionError`, which I now need to concisely summarize as requested.\n\n",
+										"thought": true
+									},
+									{
+										"text": "ZeroDivisionError",
+										"thoughtSignature": "ErUCCrICAVjVB3vVkpPaXCIkjVJyrVXY2Q+7RX4QkFmtkjIErAyPQbxYpC4wsPDoo2z9jQK2O9FCGwWPV6dHXwlEoLPt2uBFuTV+OwWn4EsCYxOqsWtAKmxMHxj1IpBTWn7rDSOby8scYQY47MZcegIoS8+csVf2W3NnSDN8yNTXI+KGAwPVJve/W5CPJQ6uXoa2aUk3ANGidfNeQ5xBUrb804MCm4Xljqhb8sc5h0hulBFopwqj3SC99RgbpV3JfBD4p4IReG/e130vEBALYD+xjVxCLpWJH0hMtxrW4eUCOHkny8rdqu7gS+4+idEjLnZNI187FnxkYllGvpL8Bzl0nimFX83eHrWTlpXqdFMeMVWQlkOMjA5QrZxviGG1d+g1x1yDIQYrDrfOb4r+HICBRn5a8QnN"
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 143,
+						"candidatesTokenCount": 22,
+						"totalTokenCount": 587,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 143
+							}
+						],
+						"toolUsePromptTokenCount": 276,
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 276
+							}
+						],
+						"thoughtsTokenCount": 146,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "UDosa7qMIuunxdIPoefa4AY"
+				}
+			}
+		},
+		{
+			"name": "fences in the code and its output",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Run exactly this Python code: print(\"```\\nhi\\n```\"). Then answer: done."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"codeExecution": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"executableCode": {
+												"language": "PYTHON",
+												"code": "print(\"```\\nhi\\n```\")",
+												"id": "call_16866820287962024543"
+											},
+											"thoughtSignature": "EvcECvQEAVjVB3vVZHBg7ZJTf/24mZgUAA0/UrNqN0MWVjquyGc0TdZCzs2+j85FtxGYzAYrWj0mwnagK+2nFANUaKCuYs5vZwt4johsXlNf+DhtZSOqzeVWmBpapn+7fdwyPB2agfYdCkLzFFuT/W8p6uQSDdyEhAfVic+8x9b3pzVoq182yve9RkfU4CKttr4KyvsDvaTtFZJh9GS02HmREfOdFVkhyksIlmXkX9xXW9S9uIskfMF6I6WabLMxJq5OfiDB+kk+380aOGTOf+pnYzSMK3vysI8rnDMyXdmVAD5u0+zguSjvkU8Bau+iRmXjSso+IAWgvIRZ6nO4eo21gR5WlSB+C0+RpOV81iTlxP5818eEuSJPr6U9fMXB2Tjrx6roixB6jhiIND9SdNyNSLNz110kBtRvzoxQa/QmModaA9Ouecy5cuny+xyVdqIUq88BDTwlnS2dOQnVix24fzPQ3NUZMZquHIpzQXqBhHsW0IK3mFrO1KhT3YNkZMeXJBZ8D0zEwR6M4XzY3cHvTBJCIP82kzRlmUJPRWuYEVkYLBgACuEwEc4NC6PVURuC0i5vYicm/ehhVqWxSD+EMM/HgYMlAGJpU7YpFlxjOjMokE4fZkrp64q3fG+26R9iwTeARYzlXBLsSzi+QpTtNQlxYNT/WY8pb2wXViFv7IpUWwUazST9S0HOu5mMgw82B6xttINfV7viOCFeOS40rekqeU3aRqBqnah09neBiElSUrAqAmwu6MjNNcrCHDnqenZZnNi1skI0DxLC6UdTiQO0emESufzTP/tU6TCRpeHyhT0NXILMN29tmZeydFw1ctuhEmI+2w=="
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"candidatesTokenCount": 23,
+							"totalTokenCount": 153,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"thoughtsTokenCount": 108,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "VTosa5TqAdvj0_gP3ZqvgAU"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"codeExecutionResult": {
+												"outcome": "OUTCOME_OK",
+												"output": "```\nhi\n```\n",
+												"id": "call_16866820287962024543"
+											}
+										}
+									],
+									"role": "model"
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"totalTokenCount": 22,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "VTosa5TqAdvj0_gP3ZqvgAU"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "done."
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"candidatesTokenCount": 2,
+							"totalTokenCount": 42,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"thoughtsTokenCount": 18,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "VTosa5TqAdvj0_gP3ZqvgAU"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "EpwCCpkCAVjVB3udbgOPszGU/3T5+i6QmUdyhfgw/knpSk/1C9KFXsXLEs5V8lSlJvlN7fAwIPfJSyyAoH56ToRYxVwu6ETekhYOLa8L5Tv4m9SEPS51maPZHCLJBG+rk2ZW6CqMSGKlPFJ1kT/+DrLUKYBpWTfdiAq+P/qRg//kQLeU6UonKPotQN0UcFkF9Swvkf9tQ51O+TOM/Ny/MhNJcledM8+ItUr1uyRQO0ukbaFWwW1X8OGZbXbOS5l387NCzfqq81WXWAatIUyeSEO22CsGk2ChuiKRx3hzw6dbJsOSFweBAjrmOzkFgWlgypqQNoA0lWKhwonwyulvxgEd1MXej32s+SqNleFGns1JQvymWrS2wPRXPB140uQ="
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "STOP",
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 130,
+							"candidatesTokenCount": 25,
+							"totalTokenCount": 438,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 130
+								}
+							],
+							"toolUsePromptTokenCount": 157,
+							"toolUsePromptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 157
+								}
+							],
+							"thoughtsTokenCount": 126,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "VTosa5TqAdvj0_gP3ZqvgAU"
+					}
+				]
+			}
+		},
+		{
+			"name": "a drawing",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Run Python that draws the line y = x for x from 0 to 3 with matplotlib as a figure of 1 by 1 inch at 40 dpi, without axes, and shows it. Then say in one short sentence what it shows."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"codeExecution": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Configuring a minimal 1x1 inch Matplotlib plot to draw the line $y = x$ without axes.**\n\nTo achieve this, I need to set up a Matplotlib figure with exact physical dimensions of 1 by 1 inch at a resolution of 40 DPI, which yields a precise 40x40 pixel canvas. Next, I'll generate the domain for $x$ from 0 to 3 using `numpy` and plot $y = x$. Finally, to meet the strict aesthetic requirements, I will completely suppress the axes using `axis('off')` and adjust the layout to remove any default padding so the line spans the exact bounds of the tiny canvas.\n\n",
+										"thought": true
+									},
+									{
+										"executableCode": {
+											"language": "PYTHON",
+											"code": "import matplotlib.pyplot as plt\n\n# Create figure with specific size (1x1 inch) and DPI (40)\nfig = plt.figure(figsize=(1, 1), dpi=40)\nax = fig.add_axes([0, 0, 1, 1])  # Occupy the full figure area\n\n# Plot y = x from 0 to 3\nx = [0, 3]\ny = [0, 3]\nax.plot(x, y)\n\n# Remove axes\nax.axis('off')\n\n# Display the plot\nplt.show()",
+											"id": "call_8007893397105653291"
+										},
+										"thoughtSignature": "EvUDCvIDAVjVB3uqdIb1MPnkmMTwzsB1KQLpf9zapdbgAPlho1HNH6RlPeCrxn75XYKFR7ZukoBzPVCW8M3Livr7llCVOA2WYaizL5guzmHI0Jx9++G3naolklUIE5EMfkfWUe47l7rjDIDPXUlwBZ0K6+SfEQLH20W+7MHZU1Iy/Wfy5e4FGK5J+MuukrAK2owXNkcN1w6bLgYTKrSEX70r50ykNP/zVj4dYTMq6E5sLbDU/hSq6jPx2iWjCmYmlCFC2i5XvKnfKSzsgRDD7zO2eqz7pACKFh1Qg/A6wyCyZVoAauI//ccLaTTuU1rD6mr2wdK0u43cYOgf+zjjOr6pE4A3IAcsOmlH5xJ2z4+oiS+TY22Hzyie3jfwHJQM4NYKs5MeedHds7B1oPNj65sz+SNoWjgPxMoGrB1TGXTHIFBrsa0gPpuV//GwUW/GTbD6UngLjW5VryaVrEn2qnMirUd8FpjOGeEo8h6i56n0DLOyUQT03GYazDyZRqXg3WZA+/CEwUx2tfkUHHga56eq10vXSmx/ZVdRtwZsnQac39Iyg3azEDuNW7Tc1eH0HkUmFBHZSTQmgUxuKh3tyd4JPFahjlRG9rayXqPGuv3Zngpacpjl89NEnRbCpmsVf2Nt1xqaEc9ngiUuVD/UcN9+cHzT0Ri7"
+									},
+									{
+										"codeExecutionResult": {
+											"outcome": "OUTCOME_OK",
+											"id": "call_8007893397105653291"
+										}
+									},
+									{
+										"inlineData": {
+											"mimeType": "image/png",
+											"data": "iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAYAAACM/rhtAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90bGliIHZlcnNpb24zLjEwLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvc2/+5QAAAAlwSFlzAAAGJwAABicBTVTYxwAAAQNJREFUeJzN2StyAlEQhtE78QhcFDaaPbCcbCXbSLGMaEQ0WAxoWMCJSCqVSg0wj/voT/7q6O4OUuCeWgP6Opyvabs7ppQCAg/na3p9/0zr1fJ7EKj96WLz9mF/uvxuYYB9OIIAb+EIALyHozHwEY6GwCE4GgGH4mgAHIOjMnAsjorAKTgqAafiqACcg6MwcC6OgsAcOAoBc+EoAMyJIzMwN46MwBI4MgFL4cgALIljJrA0jhnAGjgmAmvhmACsiWMksDaOEcAWOAYCW+EYAGyJ4wGwNY47wAg4bgCj4OgBRsLxDxgNxx9gRBw/wKg46GC7O6b1aplenhdtD9Q9dcR+Q3wBtx6dx1BKQAUAAAAASUVORK5CYII=",
+											"displayName": "output_2026-12-23-21-17-12-206997.png"
+										}
+									},
+									{
+										"text": "**Generating the Final Output**\n\nHaving successfully written and executed the code to plot the line $y=x$ under the precise constraints of a 1x1 inch canvas, 40 dpi resolution, and stripped of all axes, I am now ready to formulate and deliver the final one-sentence description as requested.\n\n",
+										"thought": true
+									},
+									{
+										"text": "This image shows a simple diagonal line representing the linear function y = x.",
+										"thoughtSignature": "EuUCCuICAVjVB3uYovvzV7W0xX/JSSXxjFlYztre/F4H94ueH0t2QoM6fMjiPIDkq6RIvUfC3it8Xc4dTq4O01iofbU9jjPqI5ZCPRh+p7AXSQOYL27i6ktTw61H5xIbhcu8auGgcjwl7GKnNBrpgahPRCTgqUX+RzrM8p/psQL30Z7evLJeL85qurrRhWhWQX6FW+RdMRrFB1P7N30lzCSO3G4MdtD8+RmPyhAk2dEitLwGvoPQO022DLwE737yzlId3W10Z9bneeV+k7yhKzEeDNfEjhzDC2mncbCKm59TcVSm2V7RWOe9n+VwLFIBYm9n8ClKihjfxNvb1u+CtcsiVLUGJafeqg3otewoYhow8H3uXUZALoM4v8dFmFIkkZA5saZ3/bjNvGbJcKaquXTQcr/QpwOqu9ORS4PqRCtFQmEnXPn/e0xXD8daa/PXsbnCwNc1K6VpQhWROD9k+VF+kr6YQVBZ"
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 154,
+						"candidatesTokenCount": 160,
+						"totalTokenCount": 1897,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 154
+							}
+						],
+						"toolUsePromptTokenCount": 1440,
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "IMAGE",
+								"tokenCount": 1089
+							},
+							{
+								"modality": "TEXT",
+								"tokenCount": 351
+							}
+						],
+						"thoughtsTokenCount": 143,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "Vjosa_XoCcW-xdIPhIqOkAo"
+				}
+			}
+		},
+		{
+			"name": "a drawing in a stream",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Run Python that draws the line y = x for x from 0 to 3 with matplotlib as a figure of 1 by 1 inch at 40 dpi, without axes, and shows it. Then say in one short sentence what it shows."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"codeExecution": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"executableCode": {
+												"language": "PYTHON",
+												"code": "import matplotlib.pyplot as plt\nimport numpy as np\n\n# Create the figure with specified size and DPI\nfig = plt.figure(figsize=(1, 1), dpi=40)\nax = fig.add_axes([0, 0, 1, 1])  # Occupy the whole figure\n\n# Plot y = x from 0 to 3\nx = np.linspace(0, 3, 100)\ny = x\nax.plot(x, y)\n\n# Remove axes\nax.axis('off')\n\n# Save to a buffer or display (the tool environment will handle display)\nplt.show()",
+												"id": "call_9175944829484428957"
+											},
+											"thoughtSignature": "EogFCoUFAVjVB3tT6Tau1g+WZygrjXVpoCEyPk4BGL5jMRDpZooRWkEvHriiDUtfSkp0xhKZj6nnxxnq41JTv4ICIx2jgL/CXP7r8ga4b2MIiX9eetP80PUULW28nEfMQ7Tnd5ErC++WHIy7uEVc2C6RPTX84Wi77jZeZFYlntwqyklbjJ9e/dZJxQ+OWgj10ZU7D/oGkevTLLSRp2JmY0flKWdwYL0c3+IlqpxTx1f5OA2dIowV2CGIIamukwATRRx2Z859+OqBjVwqXBAg/nLqAp0tEaA8GmEjCMdnKMf3aU5SXLtXahtBEKsU98v36qfFj8y1Fkbq3NjuIq6YIVnxY9mYdPAtUxcKfkDXZzpPQfGK6ICiReaXjf80aa87ffnNRzYaJOGQeXVgVgX6TpGfdDHu9PTX2yOnF61aUdybwJWnutJcn5tAqNID7iccr+d6LwD2QQ/RDFWu9yuPk1pDMwIBrU3Gj5Pj4qKpRS8eGoISvil4XJqpSZUtkK1jQ9fo4jv06gWhTOCDOVz+ZdV27Xfo/rbthbiNQ8Rl+QPt6FIOqjBhiaKWEj0WfmA3RwCIo5eI6iqy12A9He+iK+dR5vYwoAyJIxEqYHUpGmRLTaUYPC5em0foqf+iw+RmBL4jXFx9G9VuPq2+EgRDVCl5el6eUal7Y5tu6AZCGlwFqRlqBe7P6RlMAfkV+m9fhCkDp/guJ9q6cyEpYWheIBSnUXMXyyKbxnZXCkR30NLq48xooG788f0HGjH1WxnkrPCsUx+l0D+EgWO/zB/IyOwrV4RQqPeovBlq2v9bSfPXe5vQxLTpKSnu6c73V3sHEEyefM7PFtNl3uB18WByeAGxd8ryujQjJcWG"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 53,
+							"candidatesTokenCount": 154,
+							"totalTokenCount": 320,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 53
+								}
+							],
+							"thoughtsTokenCount": 113,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "iDosa6y-ManjytMPrI_DsAQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"codeExecutionResult": {
+												"outcome": "OUTCOME_OK",
+												"id": "call_9175944829484428957"
+											}
+										},
+										{
+											"inlineData": {
+												"mimeType": "image/png",
+												"data": "iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAYAAACM/rhtAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90bGliIHZlcnNpb24zLjEwLjEsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvc2/+5QAAAAlwSFlzAAAGJwAABicBTVTYxwAAARlJREFUeJzN2b0NwjAQQOELAyBKKmpKhmAdRmENxBjUNJSkpgktWeBR8KOATIhj++5eabn4FFs6yakAxHETa0Co+trK/ngREYfA+trKZneS1WL2WMBR5+bGenvg3Nzea26AIRw4Af7CgQNgHw6MgXXT9uLAEPj6cnXT9u4zAf471m7qwBgcKANjcaAIHIMDJeBYHCgAU3BQGJiKg4LAHDgoBMyFgwLAnDjIDBwyW2PLBhw6W2PLAsx9rN2SgSVxkAgsjYMEoAYORgK1cDACqImDSKA2DiKAFjgYCLTCwQCgJQ7+AEvM1th+AkvN1tiCQC84CACt79x3H0BvOOgAPeLgCfSKA6gA9seLrBYzWc6npu/ToSrw/RviDkF6nUUfkc0GAAAAAElFTkSuQmCC",
+												"displayName": "output_2026-12-23-21-18-01-593810.png"
+											}
+										}
+									],
+									"role": "model"
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 53,
+							"totalTokenCount": 53,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 53
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "iDosa6y-ManjytMPrI_DsAQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "The image displays a simple diagonal line representing the function y = x."
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 1142,
+							"candidatesTokenCount": 14,
+							"totalTokenCount": 1212,
+							"promptTokensDetails": [
+								{
+									"modality": "IMAGE",
+									"tokenCount": 1089
+								},
+								{
+									"modality": "TEXT",
+									"tokenCount": 53
+								}
+							],
+							"thoughtsTokenCount": 56,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "iDosa6y-ManjytMPrI_DsAQ"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "Et4DCtsDAVjVB3tB8FHs7JEqIIP24YP6Xgiv8iZD3yv4HdCXI0xYXFQE6Otxe1kH7lmWULx3gG4Bdf2DL96EQPSrmCmQTHYhYLH6SuBEy7+I2LFlQP+JRRb886EY9Vh1wM95s1QMLnOMu5WbQpnjurTXA/Au5A8o72TknWU+XsSn38vJqwNIEOn0s3a/MaInhGNfPIx+eE7vN/TjwlQ2emCDb/C7qcxBz0FVYdq+X5unwFURBlMz8m7LL5TNxUijT1/pr3hbdZfbHdvY+7fAI3OZNKLZ8OxTm5Wy6FBBIm3z6PaxRXTT9CZH0VU5inz4CPb0YaDjLlMj5FrA5LNXRPh6lwZWGOIag9OXFeENV4lDctnmJnb64cHM/P4LUOvU5T8fD7RiKcA+HKNIu4LJ8YJZvwzjgNeCOjsaztduEoCPpPrnMxijZ2M7xM672UaF4spawZgMu4csJN1G+kcHu6wDh8iRWe/OYHnf97lg5eORvijpkSzj8IDrozCtrr65jsc/lmtU3N1Eg3KoXEGHlxT1fuy47H1EctuXylelBeuGZT5l/aK9p2cmyrR+qzT4hIijBt/NE88IBqZ0wHh1Ry5aV+g429fiF/VdZxWU9ce258uIUqjTMyxgsFOaQrg9nw=="
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "STOP",
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 1255,
+							"candidatesTokenCount": 168,
+							"totalTokenCount": 3053,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 166
+								},
+								{
+									"modality": "IMAGE",
+									"tokenCount": 1089
+								}
+							],
+							"toolUsePromptTokenCount": 1461,
+							"toolUsePromptTokensDetails": [
+								{
+									"modality": "IMAGE",
+									"tokenCount": 1089
+								},
+								{
+									"modality": "TEXT",
+									"tokenCount": 372
+								}
+							],
+							"thoughtsTokenCount": 169,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "iDosa6y-ManjytMPrI_DsAQ"
+					}
+				]
+			}
+		},
+		{
+			"name": "a table that code writes",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Run Python that writes the file cities.csv with two rows (Bern,1 and Rome,2) and prints ok. Then say done."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"codeExecution": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Executing the File Creation and Output Request**\n\nI need to approach this task systematically to ensure all constraints are met precisely. First, I must write and execute a Python script that generates the desired CSV file. To satisfy the file content requirement, I'll structure the data so that it writes two specific rows—\"Bern,1\" and \"Rome,2\"—into a file named `cities.csv`. Once the file I/O operations are successfully handled within the script, I need to ensure the standard output explicitly prints the string \"ok\". Finally, upon confirming the successful execution of the code, I will output \"done\" as requested to signal the completion of the entire process.\n\n",
+										"thought": true
+									},
+									{
+										"executableCode": {
+											"language": "PYTHON",
+											"code": "import csv\n\ndata = [[\"Bern\", 1], [\"Rome\", 2]]\n\nwith open(\"cities.csv\", \"w\", newline=\"\") as f:\n    writer = csv.writer(f)\n    writer.writerows(data)\n\nprint(\"ok\")",
+											"id": "call_3434761838382050139"
+										},
+										"thoughtSignature": "EqIECp8EAVjVB3v73TEyY9rztltQVodGGYkbOjAQ0qoTodNcxZs4RjKvM/1QL/PvxcNIBGIHL5sz4jYIzeFif4Qgewl1DyZH8+ko0vEOJ//inqIPKhb2ZDZEj+5VGr6/wGrLkhORdezg8Z5q49E72+VAKpjIAre5eJ/Miz32Ikm4lESWl+4sCAWeGjuqXPuAg6lvBfSAA/OygeJQDg+Ghd+bQm4TulEhJNb49jRkV72hdhcsSZ0n1bCAsqBKTMOi1kpDbXY0NhUg9QZKNiRqV1xPn1c8snlwPVnIEmH9vtvhN6KwRpHcCD/+yQO+1X0VptD7W6gaMg5DvD2NddwDmT2Ac1tAdjawhlatK9bRrcUM/DufG9hplgzcFGF/1CdjVq0LiFqARIiiCY7RYYDZ73oe8spJT8lk75Zjr2+sMFaX0QLtxcIR05HYDlbGXzL/GONDsz4Ac3P1SxzbU8RtZWEve/Dd4U54X9Eb3YQmTqfSzvpE/tglV7baaFuwDvMZ+RiW9rHgB2pesVo1urCvcbkep0hta9dFh4Jqz5NvHmsYBHx5r/SHe8WcdRWz0P0BEIrlVErcLqVJeLhaaWvAK6xtYn6IW2N9lTF+8OaQWeFUzskdUeaNLPHl/kPIYpmgnWJx0Poo8Q5iCcNJ1/EHTsATz9hnITCRCUGscQxaMGOgibuko/aN/2w9xGZSM4YvQqEkwoop3loHfJVm9zamE+UlejGg"
+									},
+									{
+										"codeExecutionResult": {
+											"outcome": "OUTCOME_OK",
+											"output": "ok\n",
+											"id": "call_3434761838382050139"
+										}
+									},
+									{
+										"inlineData": {
+											"mimeType": "text/csv",
+											"data": "QmVybiwxDQpSb21lLDINCg==",
+											"displayName": "cities.csv"
+										}
+									},
+									{
+										"text": "**Code Execution Complete**\n\nThe code has executed successfully, generating the file and outputting \"ok\". With that task completed, my only remaining step is to simply respond with \"done\".\n\n",
+										"thought": true
+									},
+									{
+										"text": "done",
+										"thoughtSignature": "EpsCCpgCAVjVB3uzW+yHq0R0R7FCPzcF+YtYXk9DbI2W/Y/owRFz+36fGH5wpMoNq0WpMS++Js2t6l45ufSRHux+oLm7RcqszZdj85Duy5xn614KvAISL6EAzZSrQld5Rpm6sHU2D+od0/J6AJ5VdwnO7Gfr3Al/kYG+ClfUVudmt9MLzZPdGBDWXVZHGmv/Gw6Aq9J3Lska1ZssXckuXTrbCKfi34uiPWhYkrw2IpRN4r0FNaVUMIksQNsQOebzjQG927SVvxUtlyElK7fMVmWfd7u8/K0ez6vk2yWjJeNmMkRiaT+GbJ+Gi2ilXA/cPnh4x0pqn32FVmp2CaD76IWMrTdqejMC0/SDE0oHcSGgViKEu6ffdQSRsZW3ug=="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 144,
+						"candidatesTokenCount": 72,
+						"totalTokenCount": 602,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 144
+							}
+						],
+						"toolUsePromptTokenCount": 249,
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 249
+							}
+						],
+						"thoughtsTokenCount": 137,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "ijosa_zRKPDjytMP1bzwuAE"
+				}
+			}
+		},
+		{
+			"name": "an answer in JSON",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Use Python to compute the sum of the first 50 prime numbers. Answer with the sum."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"codeExecution": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						},
+						"responseMimeType": "application/json",
+						"responseJsonSchema": {
+							"type": "object",
+							"properties": {
+								"sum": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"sum"
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Calculating the Sum of the First 50 Prime Numbers**\n\nI need to compute the sum of the first 50 prime numbers and present the result strictly as a valid JSON object following a specific schema (`{\"sum\": <integer>}`). To accomplish this, my thought process is to systematically generate the first 50 prime numbers—starting from 2, 3, 5, 7, and continuing upwards by testing for primality—and then accumulate their total sum. Once the calculation is complete, I will format the final integer value into the required JSON structure without any extraneous text, markdown formatting outside of the requested bold header, or commentary, ensuring the output is fully parseable.\n\n",
+										"thought": true
+									},
+									{
+										"executableCode": {
+											"language": "PYTHON",
+											"code": "def is_prime(n):\n    if n < 2:\n        return False\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            return False\n    return True\n\nprimes = []\nnum = 2\nwhile len(primes) < 50:\n    if is_prime(num):\n        primes.append(num)\n    num += 1\n\nprint(sum(primes))",
+											"id": "call_6675708710744986523"
+										},
+										"thoughtSignature": "EpIECo8EAVjVB3t6krZdnmMyuA1Fk8IGLbQfF39SkVBYGmh+sg94evg9EDm7K+ebXUan8WgCx6cv36KOkAaTkY+xHGHMOrGc8HqS6BfgqCvoLjWKhBJKxm52mqfqmWbgWoqIEyI/HPvuihKS+iKfqNenIu//XuILH/Hu4YCbykFmoQNP3ave0SMd6w1qprv9giStlsRC4X9TJi/1GrpeYOxREK0NjKv1h4VlyXGSrGDIdjfZuZgbwZ2EP92RDrx4Wdhu0g75l18E64KFsNkKnp+T/QLnQfsXeQVAR4fzskHfZckOqJDie7E+QCkNg7yYJcNuOU6yJSt0xfAzRaCdD7QY7zvITive/8hyI4fMiN0YabDRm8e3x3gdpMpgrxihp4I3du6jSMOGOpqtqTIUIPwW9IuhslhAsJvObDKrohHZVlNMP/fTyG11ga30vA4NwHJKvAu67D4sU9i1p0N3L6CkbQf7KOavgsGal3N1rhWL3wYguaJz3eTWqF7C77fn21nATHHJVsm36aS1F5DCrepCrEoHBn3dBSS5S0zAn8FuPyka8qdndW7Op7+6YO/v//SlIGAPrSwaUeKNLY6RqbHc6/fy8mOSIhsXlIvJx/kDU4kogrTyrSM6SZFDJLfedrAWdeVyPaHWkSMZPXczq1P6txG1gYQye9REW440sWJ+TgmWsNjhgjgEciREkrtzTlNfpSo="
+									},
+									{
+										"codeExecutionResult": {
+											"outcome": "OUTCOME_OK",
+											"output": "5117\n",
+											"id": "call_6675708710744986523"
+										}
+									},
+									{
+										"text": "**Calculating the Sum and Formatting the Output**\n\nI have determined that the total sum is 5117. To present this result correctly according to the required specifications, I need to structure it as a JSON object, resulting in `{\"sum\": 5117}`.\n\n",
+										"thought": true
+									},
+									{
+										"executableCode": {
+											"language": "PYTHON",
+											"code": "import json\n\nresult = {\"sum\": 5117}\nprint(json.dumps(result))",
+											"id": "call_12273113461577771549"
+										},
+										"thoughtSignature": "EvABCu0BAVjVB3u7PGouTU28ip9hwdLH0GCF+YcTKH3zXpAPYZJDn/L+YkFZZT9m2NPcA86S5xNIGWapU2xRkNK6ys2zXa2Jf20lGvZhihyM5qrGFargYVHYCMfbGZg48IaBZzWgsJAgHiJlR+zjrRlJ9fwqySNHN49DVBcfCUaseHVG55XFdeCs5zMIkSpC8Lnl+IaEYok0H5y21JuUXDN3/ZGZM65hchsWt+Er4+s2jRm9ngzfdi922XB48aSpH7aYy79DWuYqH6UAcXfe+/EWfdwbiz1SrO17ej8p2HnEonmA1n4uJbnjAvrQgwCau0TO"
+									},
+									{
+										"codeExecutionResult": {
+											"outcome": "OUTCOME_OK",
+											"output": "{\"sum\": 5117}\n",
+											"id": "call_12273113461577771549"
+										}
+									},
+									{
+										"text": "**Completion and Verification** The result is ready, and I must now ensure that there are no newlines or extraneous text in the final output.\n\n",
+										"thought": true
+									},
+									{
+										"text": "{\"sum\": 5117}",
+										"thoughtSignature": "EvEBCu4BAVjVB3t73tb/QRaqJMPrnKJmCcyqYRWsTKuqqnwsP36r31Rz/xO7HqtlGNqv8l3kp0g9h2EMr6uMJMXODugxtqyevxxR9ondzLaaJ58mDXpF+J/W+7wPU/qcxccHjHg6E+99g/8E6ciG4Fwi8BElAh/zj04X/WDHWV71mMM88oGUfwqyU4qIsqOHvoETU9EZGHHNO/ONbzYNh6KG3EFHkOm1t2jIQ8eAQPg8b+p9v+v1UuWiT45r5U0VfX7Rv7XZowwUCD9UfRdiMt83mKI+9vOUq/cNUaL+CT74P55foG0G0kJKq9vx/T/ZXOt9Zg=="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 142,
+						"candidatesTokenCount": 166,
+						"totalTokenCount": 1083,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 142
+							}
+						],
+						"toolUsePromptTokenCount": 641,
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 641
+							}
+						],
+						"thoughtsTokenCount": 134,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "4Tosa9uVA6GCytMP7OzhqAg"
+				}
+			}
+		},
+		{
+			"name": "an answer in JSON in a stream",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Use Python to compute the sum of the first 50 prime numbers. Answer with the sum."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"codeExecution": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						},
+						"responseMimeType": "application/json",
+						"responseJsonSchema": {
+							"type": "object",
+							"properties": {
+								"sum": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"sum"
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"executableCode": {
+												"language": "PYTHON",
+												"code": "def get_primes(n):\n    primes = []\n    num = 2\n    while len(primes) < n:\n        for i in range(2, int(num**0.5) + 1):\n            if num % i == 0:\n                break\n        else:\n            primes.append(num)\n        num += 1\n    return primes\n\nfirst_50_primes = get_primes(50)\ntotal_sum = sum(first_50_primes)\nprint(total_sum)",
+												"id": "call_4156582112432914752"
+											},
+											"thoughtSignature": "EpEFCo4FAVjVB3tcLgGuMgaHPHrYZdF7T44uzve2lf6kFlqLmKIlNZ3hawwaEeKHCdx1I0n07gC1FVflRvWiHLk08YarBvJQQz784t27m0y7YlMooZrfpVYG1VssxIM1uymjVaChyD0JUqp7YJ1TWd7rKaQLZsZC7SahaBG637NQrBBOKiswMDhr1GpPeXnXq9OMDYzbqf72mS3RsZ0AJjK5ERlTfKP7nOsFLFg5jrhpaQ19PHN01qULdzoT5K3fGlCC5AzzewmtriEibr0vPh0xwJ2VdCUFr2YCyTZpUczw47X4+Pt+OO+xFq4N9pd1FxAK0zZFoJdSKmO8l6+wYJZdUzUq0OR4gESk2u7LrjQzeBWog4ZQiZO8CedVP1GvflOpBKyxUJ+fJ7Lxga/xwy675CDj6ag8mbn6QNXgp0t5dXw5tVA5LdR5cICq785GpbPF3XLKuqv5TeYDJwZIO2d55tJ3ut246ofeEaBL5QjhBrczR/XxjCngcE+uIayN1xxkYr++ThdnjcT3uGvqT7ZR8JRCiLYFlxPLcUMfGfuFPBAUvbnfSUX4fBIedVbf0zCq2snES0eTkyCM0xdoJPIlJEzSj26gNvljjdGaWKOjifPujthPz5PPphphlCZSGzrMOlRBiWMQN8MgrqL3lsFE1rmWZystNxaB1aXjEnICl4B7wFyy5UE5lvVauIItmARlh2gXerJBkJeQq9LvvNtj4TDEw0wvIGtb2enLESyYBN36m2XBtDtZdb4W2nmVLK3EBKQRHRSYV5Rxv2A+ud1aS/HVWRydUxun2z88pZV3NIFaxOeTqbSE4B1C5KdEVGZfXGhgxXedlM8uSEUHBFW7NHQ5HPPjfJjEPrKakhI0wnyY"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 21,
+							"candidatesTokenCount": 133,
+							"totalTokenCount": 260,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 21
+								}
+							],
+							"thoughtsTokenCount": 106,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "5Tosa7zvGJq0xdIPkNDGiQw"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"codeExecutionResult": {
+												"outcome": "OUTCOME_OK",
+												"output": "5117\n",
+												"id": "call_4156582112432914752"
+											}
+										}
+									],
+									"role": "model"
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 21,
+							"totalTokenCount": 21,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 21
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "5Tosa7zvGJq0xdIPkNDGiQw"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"executableCode": {
+												"language": "PYTHON",
+												"code": "import json\n\nresult = {\"sum\": 5117}\nprint(json.dumps(result))",
+												"id": "call_12651274157379328191"
+											},
+											"thoughtSignature": "EroDCrcDAVjVB3swCxKHbmau5DlR15cP+eWu1vZNsoTIZVwN8xqR9TCCQnFcxVqpHmi4KysdMwQFq5xmItaOkgeQuo9CPYOEPoOX3vt/g/6beVY0B8Z47f1xXYBibscTGau6ku6MbdepLXjocnEzD0nAqgVPjASNqRUyzSowR69j64OZpfhVKnW9s88oWeGC2m3SeDviawax2I3u4VbKqVi1BrXH9gWAOIrKadekXbq3aODMUHtZqH3B//H1TgSTFeGL7HmTqw+t6xqhIAPhM490E21WdzIZ5NobPrRUZqHk1/dDq9JsFWhO6DzsUG0BMZagg5cJe7zyNTjo5Lqv07UxzeMRW50A3KS11e7DY5fWTUozjxd37GWXW00O3N3/c6g/sRqKqhAvSl+wm00dIjK1ZMLAiNkeSLcwZFAdzQ2ecWhTnNR/82B/8LCEDPEQ7Exk5Zjn6oDg+4PQJii+SsEtYDomWbJvJ9zw9lnHU96BI75Xt99/zYuXeGqNayx2dIH20fIkgu1R4kkVVE9Uwkve3OjpHbG7RYlKrxmAEA7+0xLAtc8OPWHdQ3VrNrQCNaAfVYIV5kxTi2ZY1w=="
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 21,
+							"candidatesTokenCount": 169,
+							"totalTokenCount": 682,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 21
+								}
+							],
+							"toolUsePromptTokenCount": 308,
+							"toolUsePromptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 308
+								}
+							],
+							"thoughtsTokenCount": 184,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "5Tosa7zvGJq0xdIPkNDGiQw"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"codeExecutionResult": {
+												"outcome": "OUTCOME_OK",
+												"output": "{\"sum\": 5117}\n",
+												"id": "call_12651274157379328191"
+											}
+										}
+									],
+									"role": "model"
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 21,
+							"candidatesTokenCount": 169,
+							"totalTokenCount": 682,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 21
+								}
+							],
+							"toolUsePromptTokenCount": 308,
+							"toolUsePromptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 308
+								}
+							],
+							"thoughtsTokenCount": 184,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "5Tosa7zvGJq0xdIPkNDGiQw"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "{\"sum\":"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 21,
+							"candidatesTokenCount": 169,
+							"totalTokenCount": 682,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 21
+								}
+							],
+							"toolUsePromptTokenCount": 308,
+							"toolUsePromptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 308
+								}
+							],
+							"thoughtsTokenCount": 184,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "5Tosa7zvGJq0xdIPkNDGiQw"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " 5117}"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 21,
+							"candidatesTokenCount": 169,
+							"totalTokenCount": 682,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 21
+								}
+							],
+							"toolUsePromptTokenCount": 308,
+							"toolUsePromptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 308
+								}
+							],
+							"thoughtsTokenCount": 184,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "5Tosa7zvGJq0xdIPkNDGiQw"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "EvoBCvcBAVjVB3sdbPsHA57GNSq2LxxNEBKSCtSDOquO/CgsFn+nxXmvbTBCcUbCqC5W1Ng+k21jvDaM1TKnTE/tXwTosqa/fnGaPaN4dlpTuyOtmIHJM4wRDY9gdN1HUDkLy2LLr02+eFLudVORci4cEcG8OOvi1xJssWy+vJYbsC0bdOEISnNsy9v5FbZQHFGF1NysF/Zjb+ZLDwmaws9Rk66L9MYPBA+8gyv+RQI2FIAGHMxm+6qMNI8a73ocQW2y3+fyVXkdkqfgoOUvaqb3rbx8vWZoBYRMBHUisVZPMYUHQR332Iyzi2F7XpxQblTvobXg9sNPOJXOvg=="
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "STOP",
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 205,
+							"candidatesTokenCount": 178,
+							"totalTokenCount": 1316,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 205
+								}
+							],
+							"toolUsePromptTokenCount": 739,
+							"toolUsePromptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 739
+								}
+							],
+							"thoughtsTokenCount": 194,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "5Tosa7zvGJq0xdIPkNDGiQw"
+					}
+				]
+			}
+		}
+	]
+}

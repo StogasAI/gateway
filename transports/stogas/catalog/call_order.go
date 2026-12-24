@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/bridge"
 )
 
 // callOrder writes the items of a Responses input with the result of each client tool call right behind the
@@ -106,9 +105,10 @@ func (r *ResolvedRequest) takesUnaskedOutputs() bool {
 }
 
 // callsForOutputs puts a call without arguments before each function output that answers none, such as a
-// message that Codex passes on from another of its threads, and takes the function's name off the output. The
-// text so stays the result of a tool, which models trust less than a message of the user.
-func callsForOutputs(input []schemas.ResponsesMessage, tools []schemas.ResponsesTool) []schemas.ResponsesMessage {
+// message that Codex passes on from another of its threads, and moves the function's name and namespace from
+// the output to the call. The text so stays the result of a tool, which models trust less than a message of
+// the user.
+func callsForOutputs(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
 	var written []schemas.ResponsesMessage
 	var taken map[string]bool
 	made := 0
@@ -133,10 +133,7 @@ func callsForOutputs(input []schemas.ResponsesMessage, tools []schemas.Responses
 		}
 		id := "output_" + strconv.Itoa(made)
 		output := item.ResponsesToolMessage
-		call := schemas.ResponsesToolMessage{CallID: &id, Name: output.Name, Arguments: new("{}")}
-		if output.Namespace != nil && bridge.NamespacedCallDeclared(tools, *output.Namespace, output.Name) {
-			call.Namespace = output.Namespace
-		}
+		call := schemas.ResponsesToolMessage{CallID: &id, Name: output.Name, Namespace: output.Namespace, Arguments: new("{}")}
 		output.CallID, output.Name, output.Namespace = &id, nil, nil
 		written = append(written, schemas.ResponsesMessage{
 			Type: new(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &call,

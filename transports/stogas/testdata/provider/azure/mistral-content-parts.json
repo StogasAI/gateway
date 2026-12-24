@@ -1,0 +1,4943 @@
+{
+	"shows": "On Azure, Mistral Large 4 streams its reasoning as thinking parts in a list of content. The event of the last piece can also hold a text part with the start of the answer, or with all of it beside the finish reason and the usage. A whole reply counts the reasoning tokens and leaves the reasoning out. Mistral Large 3 streams a reference to a tool's result as a part too, which a whole reply leaves out. Mistral Medium 3.5 without reasoning writes only text.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "mistral-large-4 sources",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "search",
+								"description": "Searches the web.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"query": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"query"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Who won the Nobel Peace Prize in 2024? Search once, then answer in one sentence and cite the sources."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "search",
+										"arguments": "{\"query\":\"Nobel Peace Prize 2024\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "{\"0\":{\"url\":\"https://en.wikipedia.org/wiki/2024_Nobel_Peace_Prize\",\"title\":\"2024 Nobel Peace Prize\",\"snippets\":[[\"The 2024 Nobel Peace Prize was awarded to Nihon Hidankyo.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"},\"1\":{\"url\":\"https://en.wikipedia.org/wiki/2023_Nobel_Peace_Prize\",\"title\":\"2023 Nobel Peace Prize\",\"snippets\":[[\"The 2023 Nobel Peace Prize was awarded to Narges Mohammadi.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"}}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "c032f9df225e4c1b8429eae4975d5a9b",
+					"model": "mistral-large-4-latest",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The 2024 Nobel Peace Prize was awarded to **Nihon Hidankyo**, the Japanese organization of atomic bomb survivors (hibakusha) from Hiroshima and Nagasaki, in recognition of its efforts to achieve a world free of nuclear weapons and its witness testimony about the horrors of nuclear war.\n\n**Source:** Wikipedia, \"2024 Nobel Peace Prize\" — https://en.wikipedia.org/wiki/2024_Nobel_Peace_Prize"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 280,
+						"completion_tokens": 547,
+						"total_tokens": 827,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 449
+						}
+					},
+					"created": 1798067429,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-4 sources, streamed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "search",
+								"description": "Searches the web.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"query": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"query"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Who won the Nobel Peace Prize in 2024? Search once, then answer in one sentence and cite the sources."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "search",
+										"arguments": "{\"query\":\"Nobel Peace Prize 2024\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "{\"0\":{\"url\":\"https://en.wikipedia.org/wiki/2024_Nobel_Peace_Prize\",\"title\":\"2024 Nobel Peace Prize\",\"snippets\":[[\"The 2024 Nobel Peace Prize was awarded to Nihon Hidankyo.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"},\"1\":{\"url\":\"https://en.wikipedia.org/wiki/2023_Nobel_Peace_Prize\",\"title\":\"2023 Nobel Peace Prize\",\"snippets\":[[\"The 2023 Nobel Peace Prize was awarded to Narges Mohammadi.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"}}"
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "The search result shows"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the 2024"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " Nobel Peace Prize was"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " awarded to Nih"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "on Hidankyo"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ". Let me search"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " once"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " more to"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " get more details and"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " another"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " source for"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " confirmation. Actually"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", the user said"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " \"Search once\""
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " - so I should"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " only search once"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " and then"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " answer. But"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " I want"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " to make"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " sure I have good"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " sources"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ". Let me check"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " - the user said"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " \"Search once,"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " then answer in one"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " sentence and cite the"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " sources.\"\n\nI already"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " searched once. The"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " result from"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " Wikipedia says Nih"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "on Hidankyo"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " won"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ". However, to"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " provide"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " a proper citation"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", I might want"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " more"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " details. But"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the user specifically"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " said \""
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "Search once\" -"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " so"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " I should respect"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " that constraint"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " and answer now"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " with"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the one search"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " result I"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " have.\n\nActually,"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " let me reconsider."
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " The user said \""
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "Search once\" which"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " could mean \""
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "do"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " one search\" -"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " which I"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "'ve done. Now"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " I need to answer"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " in one sentence and"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " cite the"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " source"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ". The source is"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " Wikipedia"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "."
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " But maybe I should"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " provide"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " a more authoritative"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " source."
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " However, since"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " instruction"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " is to search once"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", I'll"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " work"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " with what I have"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ".\n\nN"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "ihon Hidank"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "yo is the Japanese"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " organization"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " of"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " atomic bomb"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " survivors (Hib"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "ak"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "us"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "ha)"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " -"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " N"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "ihon Hidank"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "yo is the Japan"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " Confeder"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "ation of"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " A"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "- and H-b"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "omb Su"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "fferers"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " Organizations.\n\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "Let me answer"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " in one sentence citing"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the source."
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "The 2024"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " Nobel Peace Prize was"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " awarded to **N"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "ihon Hidank"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "yo**,"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " the Japanese organization of"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " atomic bomb survivors ("
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "Hibakus"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "ha), in"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " recognition"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " of"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " its"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " efforts to achieve"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " a world free"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " of nuclear"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " weapons and for bearing"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " witness"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " to the hor"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "rors of nuclear"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " war"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": ". (["
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "Wikipedia](https"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "://en.wikipedia.org"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "/wiki/2024"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "_Nobel_P"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "eace_Pri"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "72cb4cbc55dd480cb226f65f1d411519",
+						"object": "chat.completion.chunk",
+						"created": 1798067433,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "ze))"
+								},
+								"finish_reason": "stop"
+							}
+						],
+						"usage": {
+							"prompt_tokens": 280,
+							"total_tokens": 638,
+							"completion_tokens": 358,
+							"prompt_tokens_details": {
+								"cached_tokens": 0
+							},
+							"completion_tokens_details": {
+								"reasoning_tokens": 275
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "mistral-medium-3-5 sources",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-medium-3-5",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "search",
+								"description": "Searches the web.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"query": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"query"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Who won the Nobel Peace Prize in 2024? Search once, then answer in one sentence and cite the sources."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "search",
+										"arguments": "{\"query\":\"Nobel Peace Prize 2024\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "{\"0\":{\"url\":\"https://en.wikipedia.org/wiki/2024_Nobel_Peace_Prize\",\"title\":\"2024 Nobel Peace Prize\",\"snippets\":[[\"The 2024 Nobel Peace Prize was awarded to Nihon Hidankyo.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"},\"1\":{\"url\":\"https://en.wikipedia.org/wiki/2023_Nobel_Peace_Prize\",\"title\":\"2023 Nobel Peace Prize\",\"snippets\":[[\"The 2023 Nobel Peace Prize was awarded to Narges Mohammadi.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"}}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "72c1a72425bf4843ae255939b5296368",
+					"model": "mistral-medium-3-5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The 2024 Nobel Peace Prize was awarded to **Nihon Hidankyo** ([Wikipedia](https://en.wikipedia.org/wiki/2024_Nobel_Peace_Prize))."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 318,
+						"completion_tokens": 45,
+						"total_tokens": 363,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						}
+					},
+					"created": 1798067448,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-medium-3-5 sources, streamed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-medium-3-5",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "search",
+								"description": "Searches the web.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"query": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"query"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Who won the Nobel Peace Prize in 2024? Search once, then answer in one sentence and cite the sources."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "search",
+										"arguments": "{\"query\":\"Nobel Peace Prize 2024\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "{\"0\":{\"url\":\"https://en.wikipedia.org/wiki/2024_Nobel_Peace_Prize\",\"title\":\"2024 Nobel Peace Prize\",\"snippets\":[[\"The 2024 Nobel Peace Prize was awarded to Nihon Hidankyo.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"},\"1\":{\"url\":\"https://en.wikipedia.org/wiki/2023_Nobel_Peace_Prize\",\"title\":\"2023 Nobel Peace Prize\",\"snippets\":[[\"The 2023 Nobel Peace Prize was awarded to Narges Mohammadi.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"}}"
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "The"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " 202"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "4 Nobel Peace Prize"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " was awarded to **"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "Nihon Hid"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "ankyo** (["
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "W"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "ikipedia](https://"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "en.wikipedia.org/wiki"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "/202"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "4_Nobel_P"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "eace_Pri"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "d4f2a08517c74b44a56fb5974a51a584",
+						"object": "chat.completion.chunk",
+						"created": 1798067450,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "ze))."
+								},
+								"finish_reason": "stop"
+							}
+						],
+						"usage": {
+							"prompt_tokens": 318,
+							"total_tokens": 363,
+							"completion_tokens": 45,
+							"prompt_tokens_details": {
+								"cached_tokens": 0
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "mistral-large-3 sources",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-3",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "search",
+								"description": "Searches the web.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"query": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"query"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Who won the Nobel Peace Prize in 2024? Search once, then answer in one sentence and cite the sources."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "search",
+										"arguments": "{\"query\":\"Nobel Peace Prize 2024\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "{\"0\":{\"url\":\"https://en.wikipedia.org/wiki/2024_Nobel_Peace_Prize\",\"title\":\"2024 Nobel Peace Prize\",\"snippets\":[[\"The 2024 Nobel Peace Prize was awarded to Nihon Hidankyo.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"},\"1\":{\"url\":\"https://en.wikipedia.org/wiki/2023_Nobel_Peace_Prize\",\"title\":\"2023 Nobel Peace Prize\",\"snippets\":[[\"The 2023 Nobel Peace Prize was awarded to Narges Mohammadi.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"}}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6c189bbf5b6e4a1cb92f652ef99df433",
+					"model": "mistral-large-3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "As of the latest information, the **2024 Nobel Peace Prize was awarded to Nihon Hidankyo** ."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 306,
+						"completion_tokens": 31,
+						"total_tokens": 337,
+						"audio_prompt_tokens": 0
+					},
+					"created": 1798067451,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-3 sources, streamed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-3",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "search",
+								"description": "Searches the web.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"query": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"query"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Who won the Nobel Peace Prize in 2024? Search once, then answer in one sentence and cite the sources."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "search",
+										"arguments": "{\"query\":\"Nobel Peace Prize 2024\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "{\"0\":{\"url\":\"https://en.wikipedia.org/wiki/2024_Nobel_Peace_Prize\",\"title\":\"2024 Nobel Peace Prize\",\"snippets\":[[\"The 2024 Nobel Peace Prize was awarded to Nihon Hidankyo.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"},\"1\":{\"url\":\"https://en.wikipedia.org/wiki/2023_Nobel_Peace_Prize\",\"title\":\"2023 Nobel Peace Prize\",\"snippets\":[[\"The 2023 Nobel Peace Prize was awarded to Narges Mohammadi.\"]],\"description\":null,\"date\":\"2024-11-26T17:39:55.057454\",\"source\":\"wikipedia\"}}"
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "As"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " of the"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " latest information, the"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " **202"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "4 Nobel Peace Prize"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " was awarded"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " to N"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "ihon"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " Hidank"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "yo**"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": " "
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "reference",
+											"reference_ids": [
+												0
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "c5fb469aafce4f1caa54ed7c4aa10fd8",
+						"object": "chat.completion.chunk",
+						"created": 1798067452,
+						"model": "mistral-large-3",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "."
+								},
+								"finish_reason": "stop"
+							}
+						],
+						"usage": {
+							"prompt_tokens": 306,
+							"total_tokens": 337,
+							"completion_tokens": 31
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "mistral-large-4 low",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 17 times 23? Answer with the number."
+						}
+					],
+					"max_tokens": 1000,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "16406a66878648f3bc16b5d6522bbbc8",
+					"model": "mistral-large-4-latest",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "391"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 28,
+						"completion_tokens": 23,
+						"total_tokens": 51,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 19
+						}
+					},
+					"created": 1798067371,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-4 low, streamed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 17 times 23? Answer with the number."
+						}
+					],
+					"max_tokens": 1000,
+					"reasoning_effort": "low",
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "The user wants"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " me to calculate"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 17 times "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "23 and"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " provide just"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the number.\n\n17"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " × 23 ="
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " ?\n\nLet"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " me calculate:\n17"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " × 20 ="
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 340\n17"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " × 3 ="
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 51\n340"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " + 51 ="
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 391\n\nSo"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 17 × "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "23 = 391"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "0488c1b6b4e945689a1ec91654ea4b49",
+						"object": "chat.completion.chunk",
+						"created": 1798067372,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "."
+												}
+											],
+											"closed": true
+										},
+										{
+											"type": "text",
+											"text": "391"
+										}
+									]
+								},
+								"finish_reason": "stop"
+							}
+						],
+						"usage": {
+							"prompt_tokens": 28,
+							"total_tokens": 93,
+							"completion_tokens": 65,
+							"prompt_tokens_details": {
+								"cached_tokens": 0
+							},
+							"completion_tokens_details": {
+								"reasoning_tokens": 61
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "mistral-large-4 high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 17 times 23? Answer with the number."
+						}
+					],
+					"max_tokens": 1000,
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "e1ee85483ebb4ff9a10c27b109f0761a",
+					"model": "mistral-large-4-latest",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "391"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 28,
+						"completion_tokens": 41,
+						"total_tokens": 69,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 37
+						}
+					},
+					"created": 1798067373,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-4 high, streamed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 17 times 23? Answer with the number."
+						}
+					],
+					"max_tokens": 1000,
+					"reasoning_effort": "high",
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "We"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " need answer simple"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " multiplication."
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " Need"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " answer with"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " number."
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 17*"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "23 = 391"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ". Need"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " final only"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "."
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "19c5600d928c482788f38c9b8813528f",
+						"object": "chat.completion.chunk",
+						"created": 1798067374,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": []
+										},
+										{
+											"type": "text",
+											"text": "391"
+										}
+									]
+								},
+								"finish_reason": "stop"
+							}
+						],
+						"usage": {
+							"prompt_tokens": 28,
+							"total_tokens": 55,
+							"completion_tokens": 27,
+							"prompt_tokens_details": {
+								"cached_tokens": 0
+							},
+							"completion_tokens_details": {
+								"reasoning_tokens": 23
+							}
+						}
+					}
+				]
+			}
+		}
+	]
+}

@@ -101,6 +101,15 @@ func TestTraceExportKeepsEveryTextOfRecordedReplies(t *testing.T) {
 			bodies := &traceBodies{}
 			if len(exchange.Response.Events) > 0 {
 				for _, event := range exchange.Response.Events {
+					if requestInterface == "chat_completions" {
+						// A client gets a chunk as core reads it, which joins the parts in which Mistral's
+						// models stream their content.
+						chunk := &schemas.BifrostChatResponse{}
+						if err := schemas.Unmarshal(event, chunk); err != nil {
+							t.Fatalf("%s %q: %v", file, exchange.Name, err)
+						}
+						event, _ = schemas.Marshal(chunk)
+					}
 					bodies.events = append(bodies.events, event)
 				}
 				if !streamedTextLeaves(exchange.Response.Events, requestInterface, want) {
@@ -228,6 +237,20 @@ func streamedTextLeaves(events []json.RawMessage, requestInterface string, leave
 							add(prefix+key, value)
 						}
 					case []any:
+						if key == "content" {
+							for _, part := range value {
+								part, _ := part.(map[string]any)
+								text, _ := part["text"].(string)
+								add(prefix+key, text)
+								pieces, _ := part["thinking"].([]any)
+								for _, piece := range pieces {
+									piece, _ := piece.(map[string]any)
+									text, _ := piece["text"].(string)
+									add(prefix+"reasoning", text)
+								}
+							}
+							continue
+						}
 						if key != "tool_calls" {
 							textLeaves(value, key, true, leaves)
 							continue

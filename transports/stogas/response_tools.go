@@ -109,7 +109,7 @@ func validateProviderResponsesOutput(state *State, response *schemas.BifrostResp
 	}
 	if terminal && state != nil && !cut {
 		if providerToolCallRequired(state) && state.responsesDeclaredCalls == 0 {
-			return ErrProviderResponseMalformed
+			return errNoToolCalled
 		}
 	}
 	// Beside a call of a client's tool Claude leaves its own tools' calls to the next request. Any
@@ -1273,9 +1273,11 @@ func validateProviderResponsesItem(state *State, item *schemas.ResponsesMessage)
 		}
 		if item.Role != nil || item.Phase != nil || item.Content != nil || item.ResponsesReasoning != nil ||
 			item.ResponsesToolMessage == nil || item.ResponsesToolMessage.Name == nil ||
-			validateProviderResponsesToolMessage(state, item.ResponsesToolMessage, *item.Type) != nil ||
-			!providerResponsesToolNameAllowed(state, kind, providerCallNamespace(item.ResponsesToolMessage), *item.ResponsesToolMessage.Name) {
+			validateProviderResponsesToolMessage(state, item.ResponsesToolMessage, *item.Type) != nil {
 			return providerResponsesItem{}, ErrProviderResponseMalformed
+		}
+		if name := *item.ResponsesToolMessage.Name; !providerResponsesToolNameAllowed(state, kind, providerCallNamespace(item.ResponsesToolMessage), name) {
+			return providerResponsesItem{}, errToolNotAllowed(name)
 		}
 		observed.name = *item.ResponsesToolMessage.Name
 		observed.namespace = providerCallNamespace(item.ResponsesToolMessage)
@@ -2854,6 +2856,9 @@ type providerToolSet struct {
 	types map[schemas.ResponsesToolType]bool
 	// names holds the declared tools that tool_choice lets the provider call by name.
 	names map[providerToolName]bool
+	// open holds the kinds of client tools that the request offers, or that its conversation called,
+	// without a tool_choice that says which of them the model may call.
+	open map[schemas.ResponsesToolType]bool
 	// web holds the enabled hosted web tools in request order.
 	web []providerWebTool
 	// mcpDeclared holds the labels of the MCP servers that the request declares, and mcp those
@@ -2893,7 +2898,7 @@ func (s *State) providerTools() *providerToolSet {
 
 func readProviderTools(resolution *catalog.ResolvedRequest) *providerToolSet {
 	tools := &providerToolSet{types: map[schemas.ResponsesToolType]bool{}, names: map[providerToolName]bool{},
-		mcpDeclared: map[string]bool{}, mcp: map[string]bool{}}
+		open: map[schemas.ResponsesToolType]bool{}, mcpDeclared: map[string]bool{}, mcp: map[string]bool{}}
 	if resolution == nil {
 		return tools
 	}
@@ -2975,9 +2980,26 @@ func readProviderTools(resolution *catalog.ResolvedRequest) *providerToolSet {
 		}
 		if selected == nil || selected[name] {
 			tools.names[name] = true
+			tools.open[name.kind] = tools.open[name.kind] || selected == nil
+		}
+	}
+	if selected == nil && resolution.HoldsClientCalls() {
+		for _, kind := range []schemas.ResponsesToolType{schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom} {
+			tools.types[kind], tools.open[kind] = true, true
 		}
 	}
 	return tools
+}
+
+// allows reports whether a reply may call a client tool. A model can call one that the request does not
+// declare, most often one that earlier turns called. The client gets such a call as the model wrote it, as
+// it gets wrong arguments: agents answer that there is no such tool, and then every model calls a declared
+// one (capture openai/undeclared-calls), while a refusal would end the agent's run after the provider billed
+// it. An agent also sends its conversation without tools, for a summary or a last answer, and Gemini calls
+// one there too (capture google-ai-studio/generate-content-undeclared-calls). A call that nothing in the
+// request asks for, or that its tool_choice leaves out, fails the reply.
+func (t *providerToolSet) allows(tool providerToolName) bool {
+	return t.names[tool] || t.open[tool.kind]
 }
 
 // chatToolName names a Chat Completions tool, or the tool that a tool_choice names: a function or
@@ -3039,7 +3061,7 @@ func providerResponsesToolTypeAllowed(state *State, wanted schemas.ResponsesTool
 }
 
 func providerResponsesToolNameAllowed(state *State, kind schemas.ResponsesToolType, namespace, name string) bool {
-	return providerResponsesToolTypeAllowed(state, kind) && state.providerTools().names[providerToolName{kind, namespace, name}]
+	return providerResponsesToolTypeAllowed(state, kind) && state.providerTools().allows(providerToolName{kind, namespace, name})
 }
 
 // providerCallNamespace returns the namespace of a provider's call to a client tool. The namespace

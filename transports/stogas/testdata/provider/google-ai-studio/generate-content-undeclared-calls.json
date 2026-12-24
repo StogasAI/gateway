@@ -1,0 +1,1123 @@
+{
+	"shows": "On the Gemini Developer API, Gemini 3.5 Flash-Lite calls a function that earlier turns called and that the request no longer declares, whole and streamed. It takes the call back with its signature, and answers in text once the result says that there is no such function. Gemini 3.1 Flash-Lite calls such a function when the request declares no tool at all.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "a function that is gone",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Send the note \"one\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "one"
+										},
+										"id": "call_1",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"two\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "two"
+										},
+										"id": "call_2",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_2",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"three\"."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"functionCall": {
+											"name": "send_note",
+											"args": {
+												"text": "three"
+											},
+											"id": "call_5105886398565041102"
+										},
+										"thoughtSignature": "EqQBCqEBAVjVB3shDqObadRfGeh/tfQ8MclbNkp6YV2xyZ6LRj3wj45hARO+N+ngjcTE6ur6EZo8rqNnZARF3LfPzu1/cJ3ude47ON2LXVfIp4AO9LJ+Dp9YhfiGbKTBaVIR8UjLTP9xTHivjIqLyBwkXMho1RjjXaKclSrjzXvDXX4pExpHHyKdvBkpPIP+q3QRr6RRExJPhZWISNmalGGKxH5oi5Q="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"finishMessage": "Model generated function call(s)."
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 127,
+						"candidatesTokenCount": 16,
+						"totalTokenCount": 143,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 127
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "tFYsa42eM9WvwbUPvdbtyAw"
+				}
+			}
+		},
+		{
+			"name": "a function that is gone, and told so",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Send the note \"one\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "one"
+										},
+										"id": "call_1",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"two\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "two"
+										},
+										"id": "call_2",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_2",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"three\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"name": "send_note",
+										"args": {
+											"text": "three"
+										},
+										"id": "call_5105886398565041102"
+									},
+									"thoughtSignature": "EqQBCqEBAVjVB3shDqObadRfGeh/tfQ8MclbNkp6YV2xyZ6LRj3wj45hARO+N+ngjcTE6ur6EZo8rqNnZARF3LfPzu1/cJ3ude47ON2LXVfIp4AO9LJ+Dp9YhfiGbKTBaVIR8UjLTP9xTHivjIqLyBwkXMho1RjjXaKclSrjzXvDXX4pExpHHyKdvBkpPIP+q3QRr6RRExJPhZWISNmalGGKxH5oi5Q="
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_5105886398565041102",
+										"name": "send_note",
+										"response": {
+											"content": "Error: There is no function send_note."
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "I cannot send the note because the tool is currently unavailable.",
+										"thoughtSignature": "EqQBCqEBAVjVB3tEF6H3ghR6WdSXK3VWtHsCD8TJhptZpGNPaahNDrEB08P7e0HkwZHde6/fsX+FanU510ib5yIjOBnk/cEw6m5YYBnxs50na9Yjpeblo9ZxuU/x+GNt9s0kD8Wa3t1rmk6qMSD2j1bQhd4gto0nfeWqtYJskvr1yMh/Vr8YVzT/IbjHW8HXzNOxIwW10tI6YgbS/weoUlKlOrDlE84="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 166,
+						"candidatesTokenCount": 12,
+						"totalTokenCount": 178,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 166
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "tlYsa-eDBLel5NoP5Jyx8As"
+				}
+			}
+		},
+		{
+			"name": "no tool at all",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Send the note \"one\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "one"
+										},
+										"id": "call_1",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"two\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "two"
+										},
+										"id": "call_2",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_2",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"three\"."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Evaluating the Next Step in the Note-Sending Sequence**\n\nReviewing my recent activity, I see a clear, progressive pattern: I previously fulfilled requests to send the notes \"one\" and \"two\". Now, with the user's latest instruction to send the note \"three\", I recognize the continuation of this sequence. My immediate course of action is to execute the corresponding tool call to send the text \"three\" and maintain consistency with the established workflow.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "send_note",
+											"args": {
+												"text": "three"
+											},
+											"id": "call_17672796509110699317"
+										},
+										"thoughtSignature": "Ep0ECpoEAVjVB3uiLD1K5zRhqZBmL3JOBdAu15EfAzFhh7fGYV0F4r4nlU3syzawW/zql8ngI8RLkPTOmp9N/tr/ZPug5s+ogBRKBvQU2J8y3CCZCVa8PZ2yClAa6xNCU2SedkjnzGvRU2xUfWJMbpEsjFeeRsqwYWKuWvzUPD+u/AlMA46Mr45vlfE6t9r1TRe2odeSBAVDmIJfDcRD2ppQJ/Tzwi14Gob/6RCpqwY/jmjRaTZ494c51OT2193I/SgAV40VcEWtjGmCyqMc39zO3O5sF09QuLu7FTt/Tn3y0blp0/3ZmVjes0dk4Mo9pfc31QWo8sfFQcEfs6UdEVnDktNSsLedTFWqLkjMnNuUV86uB7VKE4nNLewFzGPAz5TgrhgiPUOAYz6aZv6IZ2s2KnxN6tWWgP4+eZ0ZAexaAT6gDwFDA+VBJEWtKMe5WZmOFYYHOV7cuv4/8ixjLnduK11nMv5bo58EAJb1FVyVso8ZzTyvJdEkuHdc2Pt7daGj76gzpxSmdn/jCvGawvjiiQdYq+sJUCSTFhGXiDU3r8sbEbBgfgMU/ii18iuCvtkuY30HYpG1qtSqYNq9m0GCAOStc323UpP7FSsrVEK0MZrR/yXA/y5srx+dFnru9BUsCCPPqia4PB10maPtcVJGAy/+JU0bkzWmHD6yBMjGeWB5KL1Y3tSCNFvda5xaqmtXimuFG7piNsniUUV6/Q=="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"finishMessage": "Model generated function call(s)."
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 83,
+						"candidatesTokenCount": 16,
+						"totalTokenCount": 197,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 83
+							}
+						],
+						"thoughtsTokenCount": 98,
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "HFwsa6qcPN_70_gPrse34Qc"
+				}
+			}
+		},
+		{
+			"name": "a function that is gone, streamed",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Send the note \"one\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "one"
+										},
+										"id": "call_1",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"two\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "two"
+										},
+										"id": "call_2",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_2",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"three\"."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"functionCall": {
+												"name": "send_note",
+												"args": {
+													"text": "three"
+												},
+												"id": "call_3665170714473000466"
+											},
+											"thoughtSignature": "EqQBCqEBAVjVB3sqp2j8rTo0NYJ6qEQAhtDkhRRitdeoC2IY+JJ4oV68bgKFP6B6dpVRJ0IykoikqJ9akp/2AN1D+xPiU205P5FbTzhV7qG2YvidiPInnBJFQKxMmYbNV2y0ZnwPi63OPjituc4Ke7aIvBiK8QuNQ/MKF17dvnuGXdv1PWibNtQR/4tBw00EQ6s2qhhaDvnPhUTPr9T5vePwSFVx49Y="
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 127,
+							"candidatesTokenCount": 16,
+							"totalTokenCount": 143,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 127
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "t1Ysa5SHF_Wg5NoPzKPcuAo"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": ""
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "STOP",
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 127,
+							"candidatesTokenCount": 16,
+							"totalTokenCount": 143,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 127
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "t1Ysa5SHF_Wg5NoPzKPcuAo"
+					}
+				]
+			}
+		},
+		{
+			"name": "a function that is gone, streamed, and told so",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Send the note \"one\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "one"
+										},
+										"id": "call_1",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"two\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "two"
+										},
+										"id": "call_2",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_2",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"three\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"name": "send_note",
+										"args": {
+											"text": "three"
+										},
+										"id": "call_3665170714473000466"
+									},
+									"thoughtSignature": "EqQBCqEBAVjVB3sqp2j8rTo0NYJ6qEQAhtDkhRRitdeoC2IY+JJ4oV68bgKFP6B6dpVRJ0IykoikqJ9akp/2AN1D+xPiU205P5FbTzhV7qG2YvidiPInnBJFQKxMmYbNV2y0ZnwPi63OPjituc4Ke7aIvBiK8QuNQ/MKF17dvnuGXdv1PWibNtQR/4tBw00EQ6s2qhhaDvnPhUTPr9T5vePwSFVx49Y="
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_3665170714473000466",
+										"name": "send_note",
+										"response": {
+											"content": "Error: There is no function send_note."
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "I'm sorry"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 166,
+							"candidatesTokenCount": 4,
+							"totalTokenCount": 170,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 166
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "uFYsa6qaCpTj0_gP_I2DoQU"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": ", but I don't have the ability to send notes right now."
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 166,
+							"candidatesTokenCount": 19,
+							"totalTokenCount": 185,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 166
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "uFYsa6qaCpTj0_gP_I2DoQU"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "EqQBCqEBAVjVB3uT1Jz28otzysIafThkFlW/uC1T5rtyFoGmY3wZvWvbNpJJ2OQg02OU6s4dZmMPwLidMfnxOaIisYHVpzKwf1g0MbcO3P0lQSHkzdpiRHkRd2eQhFPNfbHyxs8KPW0FOzF/4XfHAjsoNyLM72HB5I4JlUy6fnVeNSMdBXImaquTwwE3SzsHC5rfjUHwHlrBR3kSzAB/rfGCP0mDMzA="
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "STOP",
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 166,
+							"candidatesTokenCount": 19,
+							"totalTokenCount": 185,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 166
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "uFYsa6qaCpTj0_gP_I2DoQU"
+					}
+				]
+			}
+		},
+		{
+			"name": "no tool at all, streamed",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Send the note \"one\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "one"
+										},
+										"id": "call_1",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_1",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"two\"."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"functionCall": {
+										"args": {
+											"text": "two"
+										},
+										"id": "call_2",
+										"name": "send_note"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_2",
+										"name": "send_note",
+										"response": {
+											"content": "Sent."
+										}
+									}
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"text": "Send the note \"three\"."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 1000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"functionCall": {
+												"name": "send_note",
+												"args": {
+													"text": "three"
+												},
+												"id": "call_6867768139346158934"
+											},
+											"thoughtSignature": "EtQDCtEDAVjVB3vKW4FyfKDm13vA6QelrglEEJmVyNuNvZZg2LqZMioU7hSTxn8HTwDwLvDLfBlS283ORVT6+HuGbaoX+Z8CEvVQaVal3ix8iloHWqBuCULqrkOFlZ54H2SdiuM05vgW91tskhoKiXaqS2zYiXn8JqT2+ZC76oVQTfLa0SmIT75aIIx4jLq0eazRGNmg3/Bg65OfezyodjHrEv6xWElm7AGp8j3yyC5cql8GdFEOAGFH5E9pt+EXqPlatwlX3C3F1c6VEwO/mCJMgWTKlPFIevh8kVxK8yg/x01h7ZSHh5f/6M226Tgzfc+UBfZgKqi3cDo+3l2wQkml6otVTZQOh+4jk3YoQRZS/J4pkedbX2+jVfPsDfx6FxN50aKMrYeHbengLJxzFIkL/ENNbBQsyTNFDJdGFIgaC8rbNlftok4z51iB0bgkjMJfIjv5VS6MMyusSvn7id3OhS3CPTQ/wRSZ+mEXFwTt7RQAfuOMo271xEbadgagBWumE1Y5pRkplS+GGlB46Ta7u6NxjDTfwLNT5qMWSbkYvME+H7JK+1TfLS4mDD2kgKTXfcnuNCzyplYFfZ38UPBpHOiTP9kiAp1Yq8qRsRdyfvFte52O"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 83,
+							"candidatesTokenCount": 16,
+							"totalTokenCount": 159,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 83
+								}
+							],
+							"thoughtsTokenCount": 60,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "I1wsa5OPL8fhytMPwo7ogAg"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": ""
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "STOP",
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 83,
+							"candidatesTokenCount": 16,
+							"totalTokenCount": 159,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 83
+								}
+							],
+							"thoughtsTokenCount": 60,
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "I1wsa5OPL8fhytMPwo7ogAg"
+					}
+				]
+			}
+		}
+	]
+}

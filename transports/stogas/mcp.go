@@ -517,7 +517,7 @@ func validateProviderResponsesMCPItem(state *State, item *schemas.ResponsesMessa
 	// A call or an approval request names a tool that the request lets the model call, which is
 	// what the request's policies read.
 	if tool.Name != nil && checkMCPCallDeclared(declaredMCPTools(state.Resolution.RawTools()), *tool.ServerLabel, *tool.Name, "") != nil {
-		return ErrProviderResponseMalformed
+		return errToolNotAllowed(*tool.Name)
 	}
 	if tool.Name != nil {
 		observed.mcpTool = *tool.Name
@@ -526,7 +526,7 @@ func validateProviderResponsesMCPItem(state *State, item *schemas.ResponsesMessa
 	approved := *item.Type == schemas.ResponsesMessageTypeMCPCall && tool.ResponsesMCPApprovalResponse != nil &&
 		tool.ResponsesMCPApprovalResponse.ApprovalRequestID != ""
 	if *item.Type != schemas.ResponsesMessageTypeMCPListTools && !approved && !state.providerTools().mcp[*tool.ServerLabel] {
-		return ErrProviderResponseMalformed
+		return errToolNotAllowed(observed.mcpTool)
 	}
 	if !validProviderMCPCallFields(tool) {
 		return ErrProviderResponseMalformed

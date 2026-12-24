@@ -242,9 +242,8 @@ func TestEveryModelReadsAnOutputThatNoCallAskedFor(t *testing.T) {
 		}
 	}
 	for name, want := range map[string]string{
-		`""`:            "input[0].name must contain only letters, digits, underscores, or hyphens",
-		`"check inbox"`: "input[0].name must contain only letters, digits, underscores, or hyphens",
-		`7`:             "input[0].name has an invalid type or value",
+		`""`: "input[0] needs the call_id of the call that it answers, or the name of its function when no call asked for it",
+		`7`:  "input[0].name has an invalid type or value",
 	} {
 		unnamed := strings.Replace(mail, `"check_inbox"`, name, 1)
 		if err := requestCheckError(t, "/v1/responses", `{"model":"openai-gpt-5.6-luna","input":[`+unnamed+`]}`); err == nil || err.Error() != want {

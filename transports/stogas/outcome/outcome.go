@@ -295,6 +295,8 @@ var sayings = []struct {
 	// has for a month: https://aistudio.google.com/docs/billing#spend-caps
 	{"your project has exceeded its monthly spending cap", "", OverBudget},
 	{"your billing account has exceeded its monthly spending cap", "", OverBudget},
+	// The same, for a model that the project's plan leaves out, which no wait brings back.
+	{"you exceeded your current quota", "limit: 0,", OverBudget},
 	{"inference_geo ", " is not allowed for this workspace", PermissionError},
 	// Bedrock, as a 400, for an account that AWS blocked from every model.
 	{"error 002: access to bedrock models is not allowed for this account", "", PermissionError},

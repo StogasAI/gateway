@@ -50,6 +50,15 @@ const googleClientHeader = "x-goog-api-client"
 
 func googleClient() string { return "stogas-gateway/" + strings.TrimPrefix(GatewayVersion, "v") }
 
+// googleTimeoutHeader names the seconds that Google gives a call of Gemini. Without it, the Gemini Developer
+// API ends every call after 10 minutes, streams too, and Agent Platform one on Flex, where a call can wait
+// for capacity that long (capture google-ai-studio/generate-content-server-timeout). googleTimeout is the
+// most that Google documents (https://docs.cloud.google.com/gemini/platform/models/flex-paygo).
+const (
+	googleTimeoutHeader = "X-Server-Timeout"
+	googleTimeout       = "1800"
+)
+
 // googleAIStudioBaseURL is the host of the Gemini Developer API. Requests take its v1beta version,
 // which has every field and tool that Google documents, while v1 refuses labels.
 func googleAIStudioBaseURL(config Config) string {
@@ -114,8 +123,11 @@ func newCoreProvider(name, api schemas.ModelProvider, baseURL string, transport 
 	config.NetworkConfig.DefaultRequestTimeoutInSeconds = int(billing.GatewayRequestLifetime.Seconds())
 	config.NetworkConfig.Transport = transport
 	config.NetworkConfig.BetaHeaderOverrides = claudeBetaOverrides
+	if api == schemas.Gemini {
+		config.NetworkConfig.ExtraHeaders = map[string]schemas.SecretVar{googleTimeoutHeader: literalSecret(googleTimeout)}
+	}
 	if name == catalog.ProviderGoogleAIStudio {
-		config.NetworkConfig.ExtraHeaders = map[string]schemas.SecretVar{googleClientHeader: literalSecret(googleClient())}
+		config.NetworkConfig.ExtraHeaders[googleClientHeader] = literalSecret(googleClient())
 	}
 	if name != api {
 		config.CustomProviderConfig = &schemas.CustomProviderConfig{CustomProviderKey: string(name), BaseProviderType: api}
@@ -315,9 +327,12 @@ func readFailure(ctx *schemas.BifrostContext, failure *schemas.BifrostError) {
 		// Core can return before its transport does, which then says so only on the context.
 		failure.Error.Error = &utils.NotSentError{Err: failure.Error.Error}
 	}
-	// Google AI Studio reports usage with the end of a reply that Gemini could not finish and bills none of
-	// it, only what the events before had reported (geminiReply.billed).
 	if state, _ := StateFrom(ctx); state != nil && state.Resolution != nil && state.Resolution.Provider == catalog.ProviderGoogleAIStudio {
+		if failure.ExtraFields.BilledUsage == nil {
+			return // Google AI Studio bills nothing of a stream that broke off (geminiReply.kept).
+		}
+		// It reports usage with the end of a reply that Gemini could not finish and bills none of it, only
+		// what the events before had reported (geminiReply.billed).
 		failure.ExtraFields.BilledUsage = nil
 	}
 	attachReportedUsage(ctx, failure)
@@ -332,9 +347,9 @@ func readStreamFailure(ctx *schemas.BifrostContext, response *schemas.BifrostRes
 }
 
 // attachReportedUsage has the failure of a call state the usage that its stream had reported. Core
-// does so only where it ended the stream itself. No provider documents that a turn which broke off
-// is free, none can tell a lost connection from a caller that left, and Stogas's own account pays
-// what was charged either way.
+// does so only where it ended the stream itself. Apart from Google AI Studio, no provider documents that
+// a turn which broke off is free, none can tell a lost connection from a caller that left, and Stogas's
+// own account pays what was charged either way.
 func attachReportedUsage(call *schemas.BifrostContext, failure *schemas.BifrostError) {
 	if failure == nil || failure.ExtraFields.BilledUsage != nil {
 		return

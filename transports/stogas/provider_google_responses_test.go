@@ -535,15 +535,6 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 		if restored == nil || *restored.Name != "get_weather" || restored.Namespace == nil || *restored.Namespace != "weather" {
 			t.Fatalf("the client gets the call as %+v", restored)
 		}
-		// A call in a namespace that the tools no longer declare would reach Google with its
-		// namespace, under a name that no flattened tool has.
-		undeclared := `{"model":"google-cloud-muse-ember-1.1","input":[{"role":"user","content":"What is the weather in Paris?"},` +
-			`{"type":"function_call","call_id":"call_1","namespace":"weather","name":"get_weather","arguments":"{\"city\":\"Paris\"}"},` +
-			`{"type":"function_call_output","call_id":"call_1","output":"Sunny, 21 C"}],` +
-			`"tools":[{"type":"function","name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}]}`
-		if _, err := resolveGoogleState(t, "/v1/responses", undeclared); err == nil || !strings.Contains(err.Error(), "must name a tool in namespace weather in tools") {
-			t.Fatalf("a call in an undeclared namespace gets %v", err)
-		}
 	})
 	for _, name := range []string{"web search", "remote MCP server", "custom tool", "tool search"} {
 		t.Run(name, func(t *testing.T) {

@@ -24,6 +24,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 const (
@@ -70,8 +72,10 @@ func googleBody(t *testing.T, path, body string) []byte {
 }
 
 // sameOnGoogleAIStudio requires that a request for Gemini on Google Cloud has the same body on Google AI
-// Studio, whose generateContent is the same but for the end user, the logs of a project, and what the
-// API does not have: Gemini 3.5 Flash, two of the hosted tools and the objects of Cloud Storage.
+// Studio, whose generateContent is the same but for the end user, the logs of a project, the penalties, which
+// it refuses for Gemini 3.1 Flash-Lite too (capture google-ai-studio/generate-content-request-fields), the turn
+// of the user in front of a conversation that starts with the model (TestAConversationStartsWithACall), and
+// what the API does not have: Gemini 3.5 Flash, two of the hosted tools and the objects of Cloud Storage.
 func sameOnGoogleAIStudio(t *testing.T, path, body string, sent []byte) {
 	t.Helper()
 	studio := strings.Replace(body, `"model":"google-cloud-gemini-`, `"model":"google-ai-studio-gemini-`, 1)
@@ -85,6 +89,16 @@ func sameOnGoogleAIStudio(t *testing.T, path, body string, sent []byte) {
 		t.Fatalf("Google AI Studio does not take what Google Cloud does: %v", err)
 	}
 	there, _ := sentToGoogle(t, state)
+	if gjson.GetBytes(sent, "contents.0.role").Str == "model" {
+		if there, err = sjson.DeleteBytes(there, "contents.0"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, penalty := range []string{"frequencyPenalty", "presencePenalty"} {
+		if sent, err = sjson.DeleteBytes(sent, "generationConfig."+penalty); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var cloud, own map[string]json.RawMessage
 	if err := errors.Join(json.Unmarshal(sent, &cloud), json.Unmarshal(there, &own)); err != nil {
 		t.Fatal(err)
@@ -196,6 +210,13 @@ func runGemini(t *testing.T, path, body string, answer http.HandlerFunc) (gemini
 	if err != nil {
 		t.Fatal(err)
 	}
+	return runCall(t, state, answer)
+}
+
+// prepareCall takes a client's request to Google or Azure from its hold to its call, for a server that
+// answers for the provider and gives the requests that it got.
+func prepareCall(t *testing.T, state *State, answer http.HandlerFunc) (providers, *schemas.BifrostContext, *schemas.BifrostRequest, <-chan geminiCall) {
+	t.Helper()
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +233,7 @@ func runGemini(t *testing.T, path, body string, answer http.HandlerFunc) (gemini
 		t.Fatal(err)
 	}
 	ctx := testCallContext(t, state)
-	account := providerAccount{key: schemas.Key{Value: literalSecret("customer-key")}}
+	account := providerAccount{key: schemas.Key{Value: literalSecret("customer-key"), AzureKeyConfig: &schemas.AzureKeyConfig{Endpoint: literalSecret(server.URL)}}}
 	if state.Resolution.Provider == catalog.ProviderGoogleCloud {
 		account.key.Value, account.url = literalSecret(signedByGateway), server.URL
 		account.signIn = func(context.Context) (signer, error) {
@@ -230,6 +251,14 @@ func runGemini(t *testing.T, path, body string, answer http.HandlerFunc) (gemini
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatal(err)
 	}
+	return gateway, ctx, request, calls
+}
+
+// runCall runs a client's request to Google or Azure from its hold to its last check, against a server
+// that answers for the provider.
+func runCall(t *testing.T, state *State, answer http.HandlerFunc) (geminiCall, error) {
+	t.Helper()
+	gateway, ctx, request, calls := prepareCall(t, state, answer)
 	// Gemini runs every request as Chat Completions.
 	if request.RequestType != schemas.ChatCompletionStreamRequest {
 		reply, failure := gateway.Call(ctx, request)
@@ -243,6 +272,7 @@ func runGemini(t *testing.T, path, body string, answer http.HandlerFunc) (gemini
 		if err := ValidateCompletedExecution(state); err != nil {
 			return call, err
 		}
+		var err error
 		call.reply, err = BridgedResponse(state, reply)
 		return call, err
 	}

@@ -297,15 +297,16 @@ func TestRecordedReasoningStreamKeepsEachEventsEncryptedReasoning(t *testing.T) 
 // TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt replays the recorded questions that
 // need get_weather under tool_choice none, fresh and after an earlier call (captures
 // aws/chat-completions-tool-choice-none, azure/other-model-formats-tool-choice-none,
-// chutes/tool-choice-none, google-cloud/generate-content-tool-choice-none,
-// google-cloud/chat-completions-tool-choice-none, google-cloud/chat-completions-grok,
-// google-cloud/chat-completions-grok-4 and google-cloud/responses-tools). The gateway sends tool_choice none with tools to each deployment of
+// chutes/tool-choice-none, google-ai-studio/generate-content-tool-choice-none,
+// google-cloud/generate-content-tool-choice-none, google-cloud/chat-completions-tool-choice-none,
+// google-cloud/chat-completions-grok, google-cloud/chat-completions-grok-4 and
+// google-cloud/responses-tools). The gateway sends tool_choice none with tools to each deployment of
 // a model that answered thirty questions in text, fifteen of them after an earlier call, and refuses
 // it before it holds funds for each one of a model that called the tool, wrote the call or answered
-// fewer questions. Agent Platform holds none of Gemini and the open models to none, and Chutes most
-// of its models, a different few in each run, so the gateway refuses it on these routes. Of the
-// partner models on Agent Platform, Muse Spark 1.3, both Grok 4.20 models and Grok 4.7 answered
-// every question in text, and Grok 4.6 called the tool.
+// fewer questions. Google holds no Gemini model to none on either of its APIs, nor an open model on
+// Agent Platform, and Chutes does not hold most of its models to it, a different few in each run, so
+// the gateway refuses it on these routes. Of the partner models on Agent Platform, Muse Spark 1.3,
+// both Grok 4.20 models and Grok 4.7 answered every question in text, and Grok 4.6 called the tool.
 func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) {
 	catalogtest.UseFallback(t)
 	// The catalog deployments of each recorded model on Bedrock and Azure: the profiles of every
@@ -347,7 +348,7 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 	models := map[string]int{}
 	for _, id := range []string{
 		"aws/chat-completions-tool-choice-none", "azure/other-model-formats-tool-choice-none",
-		"chutes/tool-choice-none", "google-cloud/generate-content-tool-choice-none",
+		"chutes/tool-choice-none", "google-ai-studio/generate-content-tool-choice-none", "google-cloud/generate-content-tool-choice-none",
 		"google-cloud/chat-completions-tool-choice-none", "google-cloud/chat-completions-grok",
 		"google-cloud/chat-completions-grok-4", "google-cloud/responses-tools",
 	} {
@@ -388,7 +389,9 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 		}
 		models[id] = len(asked)
 	}
-	for _, google := range []string{"google-cloud/generate-content-tool-choice-none", "google-cloud/chat-completions-tool-choice-none"} {
+	for _, google := range []string{
+		"google-ai-studio/generate-content-tool-choice-none", "google-cloud/generate-content-tool-choice-none", "google-cloud/chat-completions-tool-choice-none",
+	} {
 		if leaked[google] != models[google] {
 			t.Fatalf("%s: %d of %d models called the tool under none", google, leaked[google], models[google])
 		}
@@ -397,7 +400,8 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 		t.Fatalf("%d of %d Chutes models called the tool under none", leaked[chutes], models[chutes])
 	}
 	// GLM-5.2 answered in text in the recording and called the tool in another run.
-	refused := []string{"google-cloud-gemini-3.8-flash", "google-cloud-gemini-3.8-flash-eu", "google-cloud-gemini-4-hydrogen"}
+	refused := []string{"google-cloud-gemini-3.8-flash", "google-cloud-gemini-3.8-flash-eu", "google-cloud-gemini-4-hydrogen",
+		"google-ai-studio-gemini-3.1-flash-lite", "google-ai-studio-gemini-3.8-flash", "google-ai-studio-gemini-helium"}
 	// A deployment that Stogas does not serve is refused before its tool choice is read.
 	if catalogtest.FallbackServes(t, string(catalog.ProviderChutes)) {
 		refused = append(refused, "chutes-glm-5.2", "chutes-glm-5.2-unknown-hosted")

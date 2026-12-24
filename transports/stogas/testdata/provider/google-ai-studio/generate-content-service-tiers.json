@@ -1,0 +1,194 @@
+{
+	"shows": "The Gemini Developer API runs a request without a tier at Standard and one with serviceTier flex at Flex, and names the tier that ran in usageMetadata.serviceTier. For a project without billing it runs serviceTier priority at Standard.",
+	"recorded": "2026-12-23",
+	"exchanges": [
+		{
+			"name": "standard",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "EqMBCqABAVjVB3vDtov3V1ORpAfmt+m2N5TDzSqKjwt9jhtCRULx6LK9G/ixnH/fj/zX2Y+GjJxS/piJdLE/i1W3kTAwol8gDD5SmrIg+/6uh+N4v8Ouvn5zmY/wwSLkX/b2jgtGa6aD0WYso6ixwIdo1Y3AVr5IEHthAb8VdCtwLFlxg4ywL+03BEOVIcwwLR9NMA2Pp3njU2Njcy+LoRh7ZUfoTQ=="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 5,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 7,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 5
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "9zosa8OHCPOyytMP5Y6e0As"
+				}
+			}
+		},
+		{
+			"name": "flex",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"serviceTier": "flex"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "EqQBCqEBAVjVB3tRITFjmTf4QGnjixLpMn2H8DrJVgoqR6GVZt6OlzkeT23/ox6mlZ0J2j6SG3B7ea03c5KrET+EgjI2HHR3P3ru/b9r3m2NLJssrdifhEBfoKIBOFoPz49AgbWz8hlnFn6BoL0K13sbOPCoQZn38P/93Lig00ewVFnevRuthJzrfmOf7z+zmeEWB/WbXM5t1pK4iYimWz1OoC5gx9s="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 5,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 7,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 5
+							}
+						],
+						"serviceTier": "flex"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "9zosa9PtKfqlo_UPqvSMoA8"
+				}
+			}
+		},
+		{
+			"name": "priority",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 64,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"serviceTier": "priority"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "EqQBCqEBAVjVB3toLv2mw2xkeLwVpF6IjoUt4Vgy/RBZuIbM+GoIpHB/GiGEHuzrHQckPvz3ybPgCWWNw7OhmpAuTRTi78x5rrkBh5/OmthggixnwZ39ZVaRijQl+vVFKdlrHsT72XCeP3SZpu/Ja4kGlISiYCgcY8HFGm6LdzqjTEpYv5BrqaU+W3CPK3b53NShswDg7EWN2zxB2CUGvz58SeTOjGc="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 5,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 7,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 5
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "-zosa6qJM8buiLMPqf-FqAQ"
+				}
+			}
+		}
+	]
+}

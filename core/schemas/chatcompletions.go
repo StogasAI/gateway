@@ -1890,6 +1890,21 @@ type ChatAssistantMessageToolCall struct {
 	ThoughtSignature *string `json:"thoughtSignature,omitempty"` // Databricks' wire field for a Gemini signature; Bifrost carries it in ID after "_ts_"
 }
 
+// UnmarshalJSON reads a negative index as 0. Agent Platform gives a call of Gemma 4 the place of its
+// function among the request's tools, which is -1 for a function that the request does not declare.
+func (tc *ChatAssistantMessageToolCall) UnmarshalJSON(data []byte) error {
+	type Alias ChatAssistantMessageToolCall
+	aux := struct {
+		*Alias
+		Index int `json:"index"`
+	}{Alias: (*Alias)(tc)}
+	if err := Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	tc.Index = uint16(max(aux.Index, 0))
+	return nil
+}
+
 // customToolCallWire encodes a tool call without its function object when it is a custom call.
 // Only messages that carry a custom call pay for it; see customToolCallsWire.
 type customToolCallWire ChatAssistantMessageToolCall
@@ -2086,6 +2101,9 @@ func (d *ChatStreamResponseChoiceDelta) UnmarshalJSON(data []byte) error {
 	}
 
 	if err := Unmarshal(data, &aux); err != nil {
+		if joined := joinContentParts(data); joined != nil {
+			return d.UnmarshalJSON(joined)
+		}
 		return err
 	}
 
