@@ -188,6 +188,7 @@ type State struct {
 	bedrockDSML *bedrockprovider.DSMLStreamFilter
 	// bedrockReply is what the gateway changed in a reply of Bedrock's Responses API.
 	bedrockReply bedrockReply
+	jsonAnswer   jsonAnswer
 }
 
 // ResponseError preserves an upstream failure when final Stogas processing also

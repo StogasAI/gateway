@@ -80,7 +80,9 @@ func (c geminiCall) view(refused error) string {
 	}
 	if c.reply != nil && c.reply.ChatResponse != nil {
 		choice := c.reply.ChatResponse.Choices[0]
-		text.WriteString(stringValue(choice.ChatNonStreamResponseChoice.Message.Content.ContentStr))
+		if content := choice.ChatNonStreamResponseChoice.Message.Content; content != nil {
+			text.WriteString(stringValue(content.ContentStr))
+		}
 		if assistant := choice.ChatNonStreamResponseChoice.Message.ChatAssistantMessage; assistant != nil {
 			for _, one := range assistant.ToolCalls {
 				call(one.Function.Name, one.Function.Arguments)

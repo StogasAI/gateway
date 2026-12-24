@@ -1,6 +1,9 @@
 package stogas
 
-import "github.com/maximhq/bifrost/core/schemas"
+import (
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
+)
 
 // OpenAI's models and Gemini take a function without a description, and read missing parameters as none. Other
 // models refuse one or the other: gpt-oss on Google Cloud needs the description, and Claude, Meta's models,
@@ -23,6 +26,20 @@ func wholeResponsesFunctions(params *schemas.ResponsesParameters) {
 				tool.ResponsesToolFunction = &schemas.ResponsesToolFunction{}
 			}
 			leaveNothingOut(&tool.Description, &tool.ResponsesToolFunction.Parameters)
+		}
+	}
+}
+
+// looseChatFunctions takes the mark strict from the functions for Google Cloud's gpt-oss. None of its servers holds a
+// call to a schema, and some end a request with the mark with 500 (capture
+// google-cloud/chat-completions-strict-functions).
+func looseChatFunctions(resolution *catalog.ResolvedRequest, params *schemas.ChatParameters) {
+	if resolution.CoreProvider() != catalog.CoreProviderGoogleCloudChatCompletions || resolution.Deployment.Capabilities.StructuredOutputs {
+		return
+	}
+	for _, tool := range params.Tools {
+		if tool.Function != nil {
+			tool.Function.Strict = nil
 		}
 	}
 }

@@ -1,0 +1,525 @@
+{
+	"shows": "On Agent Platform's Chat Completions API, some servers of gpt-oss-120b fail a request whose function is marked strict, with a 500 that names structure_info. The model takes the same function without the mark, and Gemma 4 26B, DeepSeek V4.1 Flash, GLM-5.2 and Grok 4.7 take it with the mark.",
+	"recorded": "2026-12-24",
+	"exchanges": [
+		{
+			"name": "openai/gpt-oss-120b-maas, strict",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_tokens": 1000,
+					"reasoning_effort": "low",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Look it up."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								},
+								"strict": true
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 500,
+				"body": [
+					{
+						"error": {
+							"code": 500,
+							"message": "Internal server error: structure_info not used with HarmonyParser",
+							"status": "INTERNAL"
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_tokens": 1000,
+					"reasoning_effort": "low",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Look it up."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200012,
+							"message": {
+								"content": null,
+								"reasoning": "We need to call function.",
+								"reasoning_content": "We need to call function.",
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\n  \"city\": \"Paris\"\n}\n",
+											"name": "get_weather"
+										},
+										"id": "call_3ecd594c",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798122276,
+					"id": "26000172-5269-4816-9292-2b0731278b31",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 34,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 129,
+						"prompt_tokens_details": null,
+						"total_tokens": 163
+					}
+				}
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas, strict",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Look it up."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								},
+								"strict": true
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call_e9c0d9f6fc0946e19fc3bc7b",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798122277,
+					"id": "0eecfef0-681f-49b7-9b85-8b4324622a00",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 15,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 73,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 88
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas, strict",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Look it up."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								},
+								"strict": true
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "I'll look that up for you.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call_db48d1447a4e4de68ff3fc7e",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798122278,
+					"id": "31e3074e-8db0-4555-b05b-f70e3d116f7f",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 46,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 46,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 285,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"total_tokens": 331
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas, strict",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Look it up."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								},
+								"strict": true
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call_4a6d61c5254b4f1f9a04bd6f",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798122279,
+					"id": "9b0c37f6-adb0-4817-bafe-2f3e11448e7a",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 11,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 164,
+						"prompt_tokens_details": null,
+						"total_tokens": 175
+					}
+				}
+			}
+		},
+		{
+			"name": "xai/grok-4.7, strict",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"max_tokens": 1000,
+					"reasoning_effort": "low",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Look it up."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								},
+								"strict": true
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"message": {
+								"content": "",
+								"reasoning_content": "I will look up the current weather in Paris.",
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\":\"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call-06dbc712-cf20-4905-9d6d-ce751e14e776-0",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798122279,
+					"id": "e5660b81-b80e-4c75-92f2-8f85035514f7",
+					"model": "xai/grok-4.7",
+					"object": "chat.completion",
+					"service_tier": "default",
+					"system_fingerprint": "fp_grok47_0",
+					"usage": {
+						"completion_tokens": 12,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 15,
+							"rejected_prediction_tokens": 0
+						},
+						"cost_in_usd_ticks": 0,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"num_sources_used": 0,
+						"prompt_tokens": 1307,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cached_tokens": 0,
+							"image_tokens": 0,
+							"text_tokens": 1307
+						},
+						"total_tokens": 1334
+					}
+				}
+			}
+		}
+	]
+}

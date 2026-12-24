@@ -1,6 +1,6 @@
 {
-	"shows": "OpenAI and Azure's GPT models answer 400 to a strict function with only a name, because its parameters do not say additionalProperties false. Claude and Meta's Muse Ember answer 400 for the same reason when it has an empty description and an object without properties. Grok, Kimi, Mistral, gpt-oss, Gemma, DeepSeek, GLM and Qwen call that one.",
-	"recorded": "2026-12-23",
+	"shows": "OpenAI and Azure's GPT models answer 400 to a strict function with only a name, because its parameters do not say additionalProperties false. Claude and Meta's Muse Ember answer 400 for the same reason when it has an empty description and an object without properties. Grok, Kimi, Mistral, Gemma, DeepSeek, GLM and Qwen call that one.",
+	"recorded": "2026-12-24",
 	"exchanges": [
 		{
 			"name": "openai chat",
@@ -461,85 +461,6 @@
 					"created": 1798037707,
 					"object": "chat.completion",
 					"prompt_filter_results": null
-				}
-			}
-		},
-		{
-			"name": "openai/gpt-oss-120b-maas on Agent Platform",
-			"provider": "google-cloud",
-			"request": {
-				"path": "/locations/global/endpoints/openapi/chat/completions",
-				"body": {
-					"model": "openai/gpt-oss-120b-maas",
-					"messages": [
-						{
-							"role": "user",
-							"content": "What is the weather in Paris? Use the tool."
-						}
-					],
-					"tools": [
-						{
-							"type": "function",
-							"function": {
-								"name": "get_weather",
-								"strict": true,
-								"description": "",
-								"parameters": {
-									"type": "object",
-									"properties": {}
-								}
-							}
-						}
-					],
-					"max_completion_tokens": 1000,
-					"reasoning_effort": "low"
-				}
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"choices": [
-						{
-							"finish_reason": "tool_calls",
-							"index": 0,
-							"logprobs": null,
-							"matched_stop": 200012,
-							"message": {
-								"content": null,
-								"reasoning": "We need to call get_weather.",
-								"reasoning_content": "We need to call get_weather.",
-								"role": "assistant",
-								"tool_calls": [
-									{
-										"function": {
-											"arguments": "{}\n",
-											"name": "get_weather"
-										},
-										"id": "call_326a8d38",
-										"type": "function"
-									}
-								]
-							}
-						}
-					],
-					"created": 1798037710,
-					"id": "c63dac0c-f8cb-4e8c-a844-bac6dcf9e141",
-					"metadata": {
-						"weight_version": "default"
-					},
-					"model": "openai/gpt-oss-120b-maas",
-					"object": "chat.completion",
-					"usage": {
-						"completion_tokens": 27,
-						"extra_properties": {
-							"google": {
-								"traffic_type": "ON_DEMAND"
-							}
-						},
-						"prompt_tokens": 120,
-						"prompt_tokens_details": null,
-						"total_tokens": 147
-					}
 				}
 			}
 		},

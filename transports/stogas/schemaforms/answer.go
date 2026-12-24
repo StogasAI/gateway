@@ -8,20 +8,31 @@ import (
 	"github.com/tidwall/sjson"
 )
 
-// Beside functions, some of Gemini's models call one where their answer in JSON is due, and another after its
-// result, so that an agent never reaches its end. Where a request forces a call, Google takes no JSON format at
-// all (capture google-cloud/generate-content-answers-beside-functions). So Gemini gives such an answer by a
-// function that only the gateway knows, and has to call that one or another. Google holds it to the schema of the
-// answer all the same.
+// Beside functions, many models give no answer in JSON, or never call one. Some of Gemini's models call a function
+// where their answer is due, and another after its result, so that an agent never reaches its end, and Google takes
+// no JSON format at all where a request forces a call (capture google-cloud/generate-content-answers-beside-functions).
+// The servers of most open models hold all that the model writes to the format, so that it can never call a
+// function, and others drop the format (capture openai/json-answers-beside-functions). So these models give such an
+// answer by a function that only the gateway knows, and have to call that one or another. A request that has the
+// model call one of the client's functions gets no answer, so there the format only goes.
 
-// answerProperty is the only property of that function, which holds the answer. Where a request has no schema for
+// answerProperty is the only property of a function that takes the answer in one. Where a request has no schema for
 // it, Gemini's small models write plain text into a property of another name.
 const answerProperty = "json"
 
+// answerFunction returns the name of that function, which no other of the request has.
+func answerFunction(declared map[string]bool) string {
+	name := "final_answer"
+	for number := 2; declared[name]; number++ {
+		name = "final_answer_" + strconv.Itoa(number)
+	}
+	return name
+}
+
 const answerDescription = "Gives the final answer to the user. Call it as soon as no other function has to be called first."
 
-// answerAsCall returns a request in which Gemini gives its answer in JSON by a function, and the name of that. A
-// request that has it call one of the client's functions gets no answer, so there the format only goes.
+// answerAsCall returns a request in which Gemini gives its answer in JSON by a function, and the name of that.
+// Google holds the call to the schema of the answer.
 func answerAsCall(body []byte) ([]byte, string) {
 	const format, mode = "generationConfig.responseMimeType", "toolConfig.functionCallingConfig.mode"
 	calls := gjson.GetBytes(body, mode).Str
@@ -50,10 +61,7 @@ func answerAsCall(body []byte) ([]byte, string) {
 		if schema == "" {
 			schema = `{"type":"object"}`
 		}
-		name = "final_answer"
-		for number := 2; declared[name]; number++ {
-			name = "final_answer_" + strconv.Itoa(number)
-		}
+		name = answerFunction(declared)
 		next, err = sjson.SetRawBytes(next, functions+".-1", []byte(`{"name":"`+name+`","description":"`+answerDescription+`","parametersJsonSchema":`+schema+`}`))
 		if err == nil {
 			next, err = sjson.SetBytes(next, mode, "ANY")

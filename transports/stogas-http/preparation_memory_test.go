@@ -199,6 +199,7 @@ func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
 		policy *redaction.Policy
 		of     func(size int) conversation
 		only   catalog.Route
+		open   bool // Whether only a request to an open model takes this form.
 	}{
 		{name: "one text", policy: replace, of: func(size int) conversation { return conversation{last: private + text[:size]} }},
 		{name: "small messages", policy: replace, of: func(size int) conversation {
@@ -214,6 +215,10 @@ func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
 		}},
 		{name: "a nested schema of the answer", policy: replace, of: func(size int) conversation {
 			return conversation{answer: json.RawMessage(`{"type":"object","properties":{` + nested(size/8) + `}}`), last: private}
+		}},
+		// An open model gives its answer by a function, which takes it as a text if its schema names no properties.
+		{name: "a function for the answer", policy: replace, open: true, of: func(size int) conversation {
+			return conversation{tools: tools(1, "A tool.", ""), answer: json.RawMessage(`{"type":"array","items":{"type":"object","properties":{` + nested(size/8) + `}}}`), last: private}
 		}},
 		{name: "free-form objects", policy: replace, of: func(size int) conversation {
 			const each = 100
@@ -308,9 +313,9 @@ func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
 	defer debug.SetGCPercent(debug.SetGCPercent(2))
 	for _, shape := range shapes {
 		for _, route := range []catalog.Route{catalog.RouteChat, catalog.RouteResponses, catalog.RouteMessages} {
-			for _, model := range []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-luna", "anthropic-claude-sonnet-4-6", "google-cloud-gemini-3.5-flash"} {
+			for _, model := range []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-luna", "anthropic-claude-sonnet-4-6", "google-cloud-gemini-3.5-flash", "chutes-glm-5.2"} {
 				claude := strings.HasPrefix(model, "anthropic-")
-				if route == catalog.RouteMessages && !claude || shape.only != "" && (route != shape.only || claude || strings.HasPrefix(model, "google-")) {
+				if route == catalog.RouteMessages && !claude || shape.open != strings.HasPrefix(model, "chutes-") || shape.only != "" && (route != shape.only || claude || strings.HasPrefix(model, "google-")) {
 					continue
 				}
 				name := fmt.Sprintf("%s for %s on %s", shape.name, model, route)

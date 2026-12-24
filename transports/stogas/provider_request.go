@@ -79,6 +79,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 			chatAllowedTools(chat.Params)
 			if !resolution.RunsGeminiModel() {
 				wholeChatFunctions(chat.Params)
+				looseChatFunctions(resolution, chat.Params)
 			}
 		}
 		if otherFormat {
@@ -140,6 +141,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		return bodyRefusal(bifrostErr)
 	}
 	settings.ServiceTier = resolution.RequestedTier()
+	state.jsonAnswer = jsonAnswer{}
 	switch {
 	case resolution.RunsGeminiModel():
 		body, state.gemini.forms = schemaforms.ForGemini(body)
@@ -148,6 +150,9 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		body = schemaforms.ForClaude(body)
 	case resolution.RunsGemmaOnBedrock():
 		body = schemaforms.ForGemma(body)
+	// OpenAI's models give an answer in JSON beside functions themselves.
+	case request.ChatRequest != nil && !resolution.RunsOpenAIModel():
+		body, state.jsonAnswer.by = schemaforms.ForChat(body, resolution.Deployment.Capabilities.ToolChoice)
 	}
 	if resolution.Prewarms() {
 		var err error

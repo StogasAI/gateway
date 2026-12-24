@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -97,15 +98,14 @@ func TestAStrictBareFunctionNeedsParameters(t *testing.T) {
 		paths  []string
 		status int
 	}{
-		"openai chat":            {"openai-gpt-5.6-luna route:openai-chat-completions", []string{chat}, http.StatusBadRequest},
-		"openai responses":       {"openai-gpt-5.6-luna", []string{responses}, http.StatusBadRequest},
-		"azure chat":             {"azure-gpt-5.6-sol route:azure-chat-completions", []string{chat}, http.StatusBadRequest},
-		"azure responses":        {"azure-gpt-5.6-sol", []string{responses}, http.StatusBadRequest},
-		"claude":                 {"anthropic-claude-haiku-5-5", []string{chat, responses}, http.StatusBadRequest},
-		"muse on Agent Platform": {"google-cloud-muse-ember-1.1", []string{chat, responses}, http.StatusBadRequest},
-		"openai/gpt-oss-120b-maas on Agent Platform": {"google-cloud-gpt-oss-120b", []string{chat, responses}, http.StatusOK},
-		"xai/grok-4.7 on Agent Platform":             {"google-cloud-grok-4.7", []string{chat, responses}, http.StatusOK},
-		"mistral-large-4 on Azure":                   {"azure-mistral-large-4-v1", []string{chat, responses}, http.StatusOK},
+		"openai chat":                    {"openai-gpt-5.6-luna route:openai-chat-completions", []string{chat}, http.StatusBadRequest},
+		"openai responses":               {"openai-gpt-5.6-luna", []string{responses}, http.StatusBadRequest},
+		"azure chat":                     {"azure-gpt-5.6-sol route:azure-chat-completions", []string{chat}, http.StatusBadRequest},
+		"azure responses":                {"azure-gpt-5.6-sol", []string{responses}, http.StatusBadRequest},
+		"claude":                         {"anthropic-claude-haiku-5-5", []string{chat, responses}, http.StatusBadRequest},
+		"muse on Agent Platform":         {"google-cloud-muse-ember-1.1", []string{chat, responses}, http.StatusBadRequest},
+		"xai/grok-4.7 on Agent Platform": {"google-cloud-grok-4.7", []string{chat, responses}, http.StatusOK},
+		"mistral-large-4 on Azure":       {"azure-mistral-large-4-v1", []string{chat, responses}, http.StatusOK},
 	} {
 		took := answered(t, recorded, api, sent.status)
 		if sent.status != http.StatusOK && !strings.Contains(string(took.Response.Body), "additionalProperties") {
@@ -115,6 +115,30 @@ func TestAStrictBareFunctionNeedsParameters(t *testing.T) {
 		for _, path := range sent.paths {
 			if got := functionSent(t, path, sent.model, `{"name":"get_weather","strict":true}`); !sameJSON(t, []byte(got), []byte(want)) {
 				t.Errorf("%s gets %s on %s, was sent %s", sent.model, got, path, want)
+			}
+		}
+	}
+}
+
+// TestGptOssOnGoogleCloudGetsNoStrictFunction sends a strict function to each model that takes Chat Completions on
+// Agent Platform. Some of Google's servers of gpt-oss-120b fail on the mark, which no server of it acts on, so the
+// gateway leaves it out there. The other models get the function as the client marks it.
+func TestGptOssOnGoogleCloudGetsNoStrictFunction(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "google-cloud/chat-completions-strict-functions")
+	deployments := map[string]string{"xai/grok-4.7": "google-cloud-grok-4.7"}
+	maps.Copy(deployments, googleOpenModels)
+	for model, deployment := range deployments {
+		strict, taken := exchange(t, recorded, model+", strict"), model+", strict"
+		if model == "openai/gpt-oss-120b-maas" {
+			answered(t, recorded, taken, http.StatusInternalServerError)
+			taken = model
+		}
+		want := gjson.GetBytes(answered(t, recorded, taken, http.StatusOK).Request.Body, "tools.0").Raw
+		function := gjson.GetBytes(strict.Request.Body, "tools.0.function").Raw
+		for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
+			if got := functionSent(t, path, deployment, function); !sameJSON(t, []byte(got), []byte(want)) {
+				t.Errorf("%s gets %s on %s, want %s", deployment, got, path, want)
 			}
 		}
 	}
