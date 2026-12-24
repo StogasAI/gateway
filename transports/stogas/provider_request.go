@@ -145,6 +145,8 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	// A Messages request holds Claude's own form of a schema, which Anthropic checks.
 	case !resolution.Messages && catalog.UsesClaudeWire(resolution.Provider, resolution.Deployment.ModelID):
 		body = schemaforms.ForClaude(body)
+	case resolution.RunsGemmaOnBedrock():
+		body = schemaforms.ForGemma(body)
 	}
 	if resolution.Prewarms() {
 		var err error
