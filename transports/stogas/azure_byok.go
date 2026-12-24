@@ -121,23 +121,38 @@ func credentialTarget(deployment catalog.Deployment) billing.UpstreamTarget {
 	}
 }
 
-// BindAccount gives a pair the tag of the provider account that its credential reaches
-// (billing.KeyConfigSnapshot.AccountTag), which binds the encrypted reasoning that the pair returns
-// and takes back. An Azure pair reaches the deployment that serves it in the cached credential, of
-// which the database gives one, until its hold chooses the live one (BindHeldAccount).
-func BindAccount(snapshot *billing.KeyConfigSnapshot, resolution *catalog.ResolvedRequest) {
-	provider, index, endpoint := string(resolution.Provider), resolution.CredentialIndex, ""
-	if provider == "azure" && snapshot.UsesBYOK(provider, index) {
-		if credential := snapshot.Credentials[provider][index].Credential; credential != nil {
-			// The cache holds the one deployment that serves the target, which the hold also takes
-			// unless it changed since, so the body names it before the hold. An invalid name fails there.
-			if bindings := credential.AzureBindingLookup()(credentialTarget(resolution.Deployment)); len(bindings) > 0 {
-				endpoint = bindings[0].Endpoint
-				_ = resolution.SetWireModel(bindings[0].DeploymentName)
+// CredentialAccount gives the tag of the provider account that a credential reaches for a deployment
+// (billing.KeyConfigSnapshot.AccountTag), which binds what a pair returns encrypted and takes back. An
+// Azure pair reaches the deployment that serves it in the cached credential, of which the database
+// gives one, until its hold chooses the live one (BindHeldAccount).
+func CredentialAccount(snapshot *billing.KeyConfigSnapshot) func(schemas.ModelProvider, int, catalog.Deployment) string {
+	return func(provider schemas.ModelProvider, index int, deployment catalog.Deployment) string {
+		tag, _ := credentialAccount(snapshot, provider, index, deployment)
+		return tag
+	}
+}
+
+func credentialAccount(snapshot *billing.KeyConfigSnapshot, provider schemas.ModelProvider, index int, deployment catalog.Deployment) (tag, azureDeployment string) {
+	endpoint := ""
+	if provider == schemas.Azure && snapshot.UsesBYOK(string(provider), index) {
+		if credential := snapshot.Credentials[string(provider)][index].Credential; credential != nil {
+			if bindings := credential.AzureBindingLookup()(credentialTarget(deployment)); len(bindings) > 0 {
+				endpoint, azureDeployment = bindings[0].Endpoint, bindings[0].DeploymentName
 			}
 		}
 	}
-	resolution.SetAccountTag(snapshot.AccountTag(provider, index, endpoint))
+	return snapshot.AccountTag(string(provider), index, endpoint), azureDeployment
+}
+
+// BindAccount gives a pair the tag of its account (CredentialAccount), and an Azure pair the name of its
+// deployment: the cache holds the one that serves the target, which the hold also takes unless it
+// changed since, so the body names it before the hold. An invalid name fails there.
+func BindAccount(snapshot *billing.KeyConfigSnapshot, resolution *catalog.ResolvedRequest) {
+	tag, azureDeployment := credentialAccount(snapshot, resolution.Provider, resolution.CredentialIndex, resolution.Deployment)
+	resolution.SetAccountTag(tag)
+	if azureDeployment != "" {
+		_ = resolution.SetWireModel(azureDeployment)
+	}
 }
 
 // BindHeldAccount binds an Azure pair to the deployment that its hold chose and reports whether

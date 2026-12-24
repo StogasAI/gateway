@@ -316,6 +316,7 @@ var sayings = []struct {
 	{"prompt contains ", " maximum context length", ContextLengthExceeded},                              // Mistral
 	{"this model's maximum context length is ", "", ContextLengthExceeded},                              // vLLM
 	{"the input (", " is longer than the model's context length", ContextLengthExceeded},                // SGLang
+	{"prompt tokens (", ") exceed model maximum (", ContextLengthExceeded},                              // OpenAI's models on Bedrock
 	{"requested token count exceeds the model's maximum context length of ", "", ContextLengthExceeded}, // Google's open models
 	{"range of input length should be ", "", ContextLengthExceeded},                                     // Alibaba, behind Chutes
 

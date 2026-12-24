@@ -1,0 +1,30 @@
+# Bedrock keeps a request for GPT-6.1 Sol in US East (N. Virginia) at its second endpoint,
+# bedrock-mantle. From there bedrock-runtime runs the model through inference profiles alone. It
+# costs what the US inference profile does.
+# Prices from the AWS Price List (AmazonBedrockFoundationModels, "OpenAI GPT-6.1 Sol"), reviewed
+# 2026-12-23:
+# https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/index.json
+# Region, limits and features from its model card, reviewed 2026-12-23:
+# https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-1-sol.html
+deployments:
+  modelId: gpt-6.1-sol
+  routeIds: [aws-bedrock-mantle-openai-responses]
+  upstream:
+    model: openai.gpt-6.1-sol
+    inferenceGeo: us-east-1
+    regions: [us-east-1]
+  dataHandling:
+    storageLocation: US
+  pricing:
+    input_tokens:
+      per_mill_tokens: '2.2'
+      per_mill_context_gt_272k: '4.4'
+    cached_input_tokens:
+      per_mill_tokens: '0.11'
+      per_mill_context_gt_272k: '0.22'
+    cache_write_input_tokens:
+      per_mill_tokens: '2.75'
+      per_mill_context_gt_272k: '5.5'
+    output_tokens:
+      per_mill_tokens: '11'
+      per_mill_context_gt_272k: '16.5'

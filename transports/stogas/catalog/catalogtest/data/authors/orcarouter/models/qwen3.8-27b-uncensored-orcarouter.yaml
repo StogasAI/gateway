@@ -3,7 +3,6 @@
 models:
   authorId: orcarouter
   name: Qwen3.8 27B Uncensored
-  groupIds: [qwen3.8-27b-uncensored]
   contextWindowTokens: 262144
   maxOutputTokens: 65536
   inputModalities: [text, image, video]
@@ -12,5 +11,5 @@ models:
   reasoningEfforts: [low, medium, xhigh]
   openWeights: true
   weightsUrl: https://huggingface.co/orcarouter/Qwen3.8-27B-Uncensored
-  refusalsRemoved: true
+  refusalsRemovedFrom: qwen3.8-27b
   releaseDate: 2026-08-18

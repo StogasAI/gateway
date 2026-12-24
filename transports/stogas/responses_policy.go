@@ -119,7 +119,7 @@ func validateCommonResponsesPolicy(state *State) error {
 	}
 	for _, format := range state.Resolution.UpdatedFormats() {
 		if _, err := validateResponsesTextFormat(format.Raw, format.Path); err != nil {
-			return err
+			return catalog.ItemError(err)
 		}
 	}
 	if err := validateResponsesTextConfig(state, raw["text"]); err != nil {
@@ -513,26 +513,26 @@ func validateAnthropicClientTool(tool map[string]json.RawMessage, path, name str
 	return validateResponsesToolCacheControl(tool["cache_control"], path+".cache_control")
 }
 
-// responsesLocalToolsSupported reports whether the deployment takes OpenAI's shell, apply_patch and
-// computer tools. The client runs each, they cost only their tokens, and their calls and results
-// replay in input without stored state (live, November 12, 2026, and capture openai/computer-use).
-// Azure's are unreviewed.
-func responsesLocalToolsSupported(state *State) bool {
-	return state != nil && state.Resolution != nil && state.Resolution.Route == catalog.RouteResponses &&
-		state.Resolution.Provider == schemas.OpenAI
+// takesTypedTool reports whether the deployment takes a tool that OpenAI's models call by its type
+// (catalog.ResolvedRequest.TakesTypedTool).
+func takesTypedTool(state *State, tool catalog.TypedTool) bool {
+	return state != nil && state.Resolution.TakesTypedTool(tool)
 }
 
-// responsesCompactionSupported reports whether the deployment takes OpenAI's compaction
-// (catalog.ResolvedRequest.ServesCompaction).
-func responsesCompactionSupported(state *State) bool {
-	return state != nil && state.Resolution.ServesCompaction()
+// typedToolInput refuses an input item of a typed tool that the deployment does not take.
+func typedToolInput(state *State, itemType string, tool catalog.TypedTool) error {
+	if takesTypedTool(state, tool) {
+		return nil
+	}
+	return invalidRequest(catalog.UnsupportedTypedTool("The input item type "+itemType, tool))
 }
 
-// responsesToolSearchSupported reports whether the deployment takes OpenAI's tool search: OpenAI's
-// and Azure's Responses APIs, on which a search and the tools that it loads replay in input without
-// stored state (captures openai/tool-search and azure/tool-search). A search costs only its tokens.
-func responsesToolSearchSupported(state *State) bool {
-	return state != nil && state.Resolution != nil && catalog.ServesToolSearch(state.Resolution.Provider, state.Resolution.Route)
+// compactionInput refuses an item of OpenAI's compaction on a deployment that does not take it.
+func compactionInput(state *State) error {
+	if state != nil && state.Resolution.ServesCompaction("input") {
+		return nil
+	}
+	return invalidRequest(catalog.UnsupportedCompaction("input"))
 }
 
 // validateResponsesToolSearchTool checks a tool_search tool. OpenAI runs the search over the
@@ -1340,11 +1340,15 @@ func hostedToolOffered(state *State, rawTool map[string]json.RawMessage) error {
 	if !hosted || state == nil || state.Resolution == nil {
 		return nil
 	}
-	deployment := state.Resolution.Deployment
-	if _, ok := deployment.HostedTools[tool]; ok {
+	if _, ok := state.Resolution.Deployment.HostedTools[tool]; ok {
 		return nil
 	}
-	return invalidRequest(string(tool) + " is not available on deployment " + deployment.ID + ". Remove the tool or choose another deployment.")
+	return unavailableTool(state, string(tool))
+}
+
+// unavailableTool refuses a tool that the deployment does not take.
+func unavailableTool(state *State, name string) error {
+	return invalidRequest(name + " is not available on deployment " + state.Resolution.Deployment.ID + ". Remove the tool or choose another deployment.")
 }
 
 // responsesHasHostedTool reports whether a request lists a hosted tool whose calls max_tool_calls
@@ -1571,7 +1575,7 @@ func validateResponsesToolSelectorType(state *State, selector map[string]json.Ra
 			return toolType, nil
 		}
 	case schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
-		if responsesLocalToolsSupported(state) {
+		if tool, typed := catalog.TypedToolOf(selector); typed && takesTypedTool(state, tool) {
 			return toolType, nil
 		}
 	case schemas.ResponsesToolTypeFileSearch, schemas.ResponsesToolTypeCodeInterpreter, schemas.ResponsesToolTypeImageGeneration:
@@ -1760,6 +1764,13 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 					return err
 				}
 			}
+		case string(schemas.ResponsesMessageTypeAgentMessage):
+			if err := validateResponsesAgentMessageInput(state, item, path); err != nil {
+				return err
+			}
+			if !validation.answering() {
+				turn.message()
+			}
 		case "function_call":
 			if err := validateResponsesToolCallInput(state, item, path, "function", &validation); err != nil {
 				return err
@@ -1795,18 +1806,27 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 		case "shell_call", "apply_patch_call":
 			// A deployment that does not read a hosted shell's steps never gets them, as with other
 			// hosted tools (catalog.ResolvedRequest.KeepReadableHistory).
-			hosted := itemType == "shell_call" && hostedShellCallInput(item)
-			if !hosted && !responsesLocalToolsSupported(state) {
-				return invalidRequest(itemType + " input items are supported only for OpenAI deployments")
+			tool, client := catalog.TypedToolOf(item)
+			if client {
+				if err := typedToolInput(state, itemType, tool); err != nil {
+					return err
+				}
 			}
+			hosted := !client
 			if err := validateResponsesLocalToolCallInput(item, path, itemType, hosted, &validation); err != nil {
 				return err
 			}
 			turn.call()
 		case "shell_call_output", "apply_patch_call_output":
 			hosted := itemType == "shell_call_output" && validation.hostedShells[rawString(item["call_id"])]
-			if !hosted && !responsesLocalToolsSupported(state) {
-				return invalidRequest(itemType + " input items are supported only for OpenAI deployments")
+			if !hosted {
+				tool := catalog.ShellTool
+				if itemType == "apply_patch_call_output" {
+					tool = catalog.ApplyPatchTool
+				}
+				if err := typedToolInput(state, itemType, tool); err != nil {
+					return err
+				}
 			}
 			if err := validateResponsesLocalToolOutputInput(item, path, itemType, hosted, &validation); err != nil {
 				return err
@@ -1817,16 +1837,16 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 				turn.result(rawString(item["call_id"]))
 			}
 		case "computer_call":
-			if !responsesLocalToolsSupported(state) {
-				return invalidRequest(itemType + " input items are supported only for OpenAI deployments")
+			if err := typedToolInput(state, itemType, catalog.ComputerTool); err != nil {
+				return err
 			}
 			if err := validateResponsesComputerCallInput(item, path, &validation); err != nil {
 				return err
 			}
 			turn.call()
 		case "computer_call_output":
-			if !responsesLocalToolsSupported(state) {
-				return invalidRequest(itemType + " input items are supported only for OpenAI deployments")
+			if err := typedToolInput(state, itemType, catalog.ComputerTool); err != nil {
+				return err
 			}
 			if err := validateResponsesComputerOutputInput(state, item, path, &validation); err != nil {
 				return err
@@ -1877,8 +1897,9 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			}
 			turn.call()
 		case "tool_search_call", "tool_search_output":
-			if !responsesToolSearchSupported(state) {
-				return invalidRequest(itemType + " input items are supported only for OpenAI and Azure OpenAI deployments")
+			tool, _ := catalog.TypedToolOf(item)
+			if err := typedToolInput(state, itemType, tool); err != nil {
+				return err
 			}
 			callID, err := validateResponsesToolSearchInput(item, path, itemType, &validation)
 			if err != nil {
@@ -1890,8 +1911,8 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 				turn.call()
 			}
 		case "compaction":
-			if !responsesCompactionSupported(state) {
-				return invalidRequest(compactionUnsupported)
+			if err := compactionInput(state); err != nil {
+				return err
 			}
 			if err := validateResponsesCompactionInput(state, item, path); err != nil {
 				return err
@@ -1899,8 +1920,8 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 			turn.output()
 		case catalog.CompactionTriggerItem:
 			// It asks for a compaction of the input before it. That it comes last is OpenAI's rule.
-			if !responsesCompactionSupported(state) {
-				return invalidRequest(compactionUnsupported)
+			if err := compactionInput(state); err != nil {
+				return err
 			}
 			if err := rejectUnsupportedInputKeys(item, path, "type", "id"); err != nil {
 				return err
@@ -2231,6 +2252,9 @@ func validateResponsesToolCallInput(state *State, item map[string]json.RawMessag
 	if messagesRequest(state) {
 		// A Messages request can mark a tool call as a cache breakpoint.
 		allowed = append(allowed, "cache_control")
+	} else if kind == "function" {
+		// A reply names the encrypted arguments of a call here (bindEncryptedArguments).
+		allowed = append(allowed, "encrypted_function_args")
 	}
 	if err := rejectUnsupportedInputKeys(item, path, allowed...); err != nil {
 		return err
@@ -2254,6 +2278,55 @@ func validateResponsesToolCallInput(state *State, item map[string]json.RawMessag
 		return err
 	}
 	return validation.call(callID, kind, path)
+}
+
+// validateResponsesAgentMessageInput checks what one of the client's agents wrote to another
+// (catalog/agent_messages.go). Only the provider account that encrypted a message reads it, so its
+// ciphertext must come back as a reply of that account returned it.
+func validateResponsesAgentMessageInput(state *State, item map[string]json.RawMessage, path string) error {
+	if err := rejectUnsupportedInputKeys(item, path, "type", "id", "author", "recipient", "content"); err != nil {
+		return err
+	}
+	if err := validateResponsesInputItemIdentity(item, path); err != nil {
+		return err
+	}
+	if err := optionalInputStrings(item, path, "author", "recipient"); err != nil {
+		return err
+	}
+	parts, err := rawjson.Array(item["content"])
+	if err != nil || len(parts) == 0 {
+		return invalidRequest(path + ".content must be a non-empty array of content parts")
+	}
+	for index, raw := range parts {
+		partPath := fmt.Sprintf("%s.content[%d]", path, index)
+		part, err := rawjson.Object(raw)
+		if err != nil {
+			return invalidRequest(partPath + " must be an object")
+		}
+		switch rawString(part["type"]) {
+		case "input_text":
+			if err := rejectUnsupportedInputKeys(part, partPath, "type", "text"); err != nil {
+				return err
+			}
+			if _, ok := rawjson.String(part["text"]); !ok {
+				return invalidRequest(partPath + ".text must be a string")
+			}
+		case catalog.EncryptedPart:
+			if err := rejectUnsupportedInputKeys(part, partPath, "type", "encrypted_content"); err != nil {
+				return err
+			}
+			encrypted, err := requiredInputString(part, "encrypted_content", partPath, false)
+			if err != nil {
+				return err
+			}
+			if err := state.Resolution.CheckCiphertext(catalog.MessageCiphertext, encrypted, partPath+".encrypted_content"); err != nil {
+				return err
+			}
+		default:
+			return invalidRequest(partPath + ".type must be input_text or encrypted_content")
+		}
+	}
+	return rejectBlankClaudeMessage(state, string(schemas.ResponsesInputMessageRoleUser), item["content"], path+".content")
 }
 
 // validateResponsesToolSearchInput checks a tool_search_call or tool_search_output that a reply
@@ -2339,13 +2412,6 @@ func validateResponsesLoadedTools(raw json.RawMessage, path string) error {
 		}
 	}
 	return nil
-}
-
-// hostedShellCallInput reports whether a replayed shell_call ran in a container.
-func hostedShellCallInput(item map[string]json.RawMessage) bool {
-	environment, _ := rawObject(item["environment"])
-	kind := rawString(environment["type"])
-	return kind != "" && kind != "local"
 }
 
 // codeInterpreterCallShape is a code interpreter call that a reply returned: its code, its container

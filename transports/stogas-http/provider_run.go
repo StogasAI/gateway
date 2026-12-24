@@ -204,10 +204,10 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 		}
 		defer r.share.leave()
 		if request, err = resolution.ToBifrost(pair.ctx); err != nil {
-			return err
+			return resolution.ClientError(err)
 		}
 		if err := stogas.PrepareProviderRequest(pair.ctx, state, request); err != nil {
-			return err
+			return resolution.ClientError(err)
 		}
 	}
 	pair.request = request
@@ -282,7 +282,8 @@ func (r *providerRun) screen(resolution *catalog.ResolvedRequest) error {
 // prepareBody runs the pair's local steps up to its provider body: its credential's policy, its
 // provider account, the request's checks, the hold's estimate and the body. They reach no database
 // and no provider, and read no secret but the credential that planning prepared.
-func (r *providerRun) prepareBody(pair *providerPair, resolution *catalog.ResolvedRequest) (*schemas.BifrostRequest, error) {
+func (r *providerRun) prepareBody(pair *providerPair, resolution *catalog.ResolvedRequest) (_ *schemas.BifrostRequest, err error) {
+	defer func() { err = resolution.ClientError(err) }()
 	state := r.state
 	selected, err := r.keyConfig.PolicyForCredential(string(resolution.Provider), resolution.CredentialIndex, r.credential.EncryptionKeys, r.startedAt)
 	if err != nil {

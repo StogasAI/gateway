@@ -1172,3 +1172,8 @@ locations:
   ZW:
     name: Zimbabwe
     kind: country
+  aws-us-east-1:
+    name: AWS US East (N. Virginia)
+    kind: cloud_region
+    provider: aws
+    in: US

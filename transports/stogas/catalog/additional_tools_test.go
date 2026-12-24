@@ -14,7 +14,7 @@ func hoisted(t *testing.T, body string) (map[string]json.RawMessage, error) {
 	if err := json.Unmarshal([]byte(body), &rawData); err != nil {
 		t.Fatal(err)
 	}
-	_, err := takeSettingItems(rawData)
+	_, _, err := takeSettingItems(rawData)
 	return rawData, err
 }
 

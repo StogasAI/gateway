@@ -377,15 +377,15 @@ func copyRates(rates map[string]string) map[string]string {
 	return copied
 }
 
-// ExecutionDeployment returns the deployment that prices the request. A Fast request that the
-// provider ran at Standard gets the Standard price; any other report keeps the authorized
+// ExecutionDeployment returns the deployment that prices the request. A Fast or Ultrafast request that
+// the provider ran at Standard gets the Standard price; any other report keeps the authorized
 // deployment, so provider metadata cannot raise the price or retarget the request.
 func ExecutionDeployment(state *State) catalog.Deployment {
 	if state == nil || state.Resolution == nil {
 		return catalog.Deployment{}
 	}
 	selected := state.Resolution.Deployment
-	if selected.Upstream.ServiceTier != catalog.TierFast || state.ActualTier != catalog.TierStandard {
+	if state.ActualTier != catalog.TierStandard || !catalog.FallsBackToStandard(selected.Upstream.ServiceTier) {
 		return selected
 	}
 	if standard, ok := catalog.StandardTierDeployment(state.Resolution.Provider, state.Resolution.WireRoute(), selected); ok {

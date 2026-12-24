@@ -1,0 +1,27 @@
+# Bedrock keeps a request for GPT-5.5 in US East (N. Virginia) at its second endpoint,
+# bedrock-mantle. From there bedrock-runtime runs the model through inference profiles alone. It
+# costs what the US inference profile does.
+# Prices from the AWS Price List (AmazonBedrockFoundationModels, "OpenAI GPT-5.5"), reviewed
+# 2026-12-23:
+# https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/index.json
+# Region, limits and features from its model card, reviewed 2026-12-23:
+# https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-55.html
+deployments:
+  modelId: gpt-5.5-2026-04-23
+  routeIds: [aws-bedrock-mantle-openai-responses]
+  upstream:
+    model: openai.gpt-5.5
+    inferenceGeo: us-east-1
+    regions: [us-east-1]
+  dataHandling:
+    storageLocation: US
+  pricing:
+    input_tokens:
+      per_mill_tokens: '5.5'
+      per_mill_context_gt_272k: '11'
+    cached_input_tokens:
+      per_mill_tokens: '0.55'
+      per_mill_context_gt_272k: '1.1'
+    output_tokens:
+      per_mill_tokens: '33'
+      per_mill_context_gt_272k: '49.5'

@@ -28,8 +28,9 @@ const (
 	// GeminiReasoning is Gemini's thought signatures, each of a function call or of the text of a
 	// reply, which only the provider account that produced them takes back (BindGeminiSignature).
 	GeminiReasoning
-	// ModelReasoning is the encrypted reasoning of Meta's Muse models, and of Grok on Bedrock, which
-	// only the model and the provider account that produced it take back (BindEncryptedReasoning).
+	// ModelReasoning is the encrypted reasoning of Meta's Muse models, and of Grok and OpenAI's models
+	// on Bedrock, which only the model and the provider account that produced it take back
+	// (BindEncryptedReasoning).
 	ModelReasoning
 )
 
@@ -37,7 +38,7 @@ const (
 // gateway leaves out the history that the deployment does not take back, as Anthropic leaves out
 // thinking that the current model cannot read, so that a conversation can move to another model or
 // account. Of encrypted reasoning and Gemini's signatures, it takes back only what its own account
-// produced, and of Meta's and Grok's only what its own model produced (BindEncryptedReasoning,
+// produced, and of ModelReasoning only what its own model produced (BindEncryptedReasoning,
 // BindGeminiSignature).
 func (r *ResolvedRequest) ReadsReasoning(format ReasoningFormat) bool {
 	if r == nil {
@@ -48,14 +49,14 @@ func (r *ResolvedRequest) ReadsReasoning(format ReasoningFormat) bool {
 		return UsesClaudeWire(r.Provider, r.Deployment.ModelID)
 	case EncryptedReasoning:
 		// Only OpenAI's own models return it, and they take it back only on Responses.
-		return r.RunsOpenAIModel() && r.Deployment.ReasoningSupported && r.WireRoute() == RouteResponses
+		return r.RunsOpenAIModel() && !r.runsOpenAIOnBedrock() && r.Deployment.ReasoningSupported && r.WireRoute() == RouteResponses
 	case GeminiReasoning:
 		// Every Gemini model takes the signatures of another and drops the thoughts that it cannot
 		// read, as Flash-Lite models do with those of other models
 		// (testdata/provider/google-cloud/generate-content-thought-signatures.json).
 		return r.RunsGeminiModel()
 	case ModelReasoning:
-		return r.RunsMetaModel() || r.runsBedrockGrok()
+		return r.RunsMetaModel() || r.runsBedrockGrok() || r.runsOpenAIOnBedrock() && r.Deployment.ReasoningSupported
 	case PlainReasoning:
 		// The other models return reasoning as text, and Azure's and Chutes' take it back after an
 		// answer and beside a tool call (testdata/provider/azure/open-model-reasoning-history.json,
@@ -99,7 +100,8 @@ const geminiSignaturePrefix = "gemini:"
 // same form, whose account tag also names the model (boundAccount). Each of Meta's Muse models
 // refused the reasoning of the others with invalid_reasoning_replay (capture
 // google-cloud/responses-reasoning), and Bedrock refuses reasoning that "was created for a different
-// account or model".
+// account or model". Each of its endpoints reads only its own of OpenAI's models, whose names there
+// differ, as global.openai.gpt-6-luna and openai.gpt-6-luna do.
 const modelReasoningPrefix = "model:"
 
 // boundFormats are the formats of reasoning that the gateway binds.
@@ -177,9 +179,9 @@ func (r *ResolvedRequest) RebindAccount(tag string) bool {
 }
 
 // BindEncryptedReasoning returns encrypted reasoning that the deployment returned, bound to the
-// account that produced it, and Meta's and Grok's also to the model, so that a later request sends
-// it only to that account and model (KeepReadableHistory). Without an account, it returns the
-// content as it is, which no deployment takes back.
+// account that produced it, and ModelReasoning also to the model, so that a later request sends it
+// only to that account and model (KeepReadableHistory). Without an account, it returns the content as
+// it is, which no deployment takes back.
 func (r *ResolvedRequest) BindEncryptedReasoning(content string) string {
 	if r == nil || r.accountTag == "" || content == "" || boundReasoning(content) {
 		return content
@@ -244,25 +246,39 @@ type OtherAccountError struct{ APIError }
 
 func (e OtherAccountError) Unwrap() error { return e.APIError }
 
-// BindCompaction returns the encrypted content of a compaction that the deployment returned, bound
-// to the account that produced it in the form of encrypted reasoning (encryptedReasoningPrefix),
-// so that a later request sends it only to that account (OwnCompaction).
-func (r *ResolvedRequest) BindCompaction(content string) string {
-	if r == nil || r.accountTag == "" || content == "" || boundReasoning(content) || !r.ServesCompaction() {
-		return content
+// ciphertextFormat is the form that binds what OpenAI's models encrypt beside their reasoning, a
+// compaction or a message to an agent: that of their reasoning, which the same server encrypts and
+// reads.
+func (r *ResolvedRequest) ciphertextFormat() ReasoningFormat {
+	if r.runsOpenAIOnBedrock() {
+		return ModelReasoning
 	}
-	return encryptedReasoningPrefix + r.accountTag + ":" + content
+	return EncryptedReasoning
 }
 
-// OwnCompaction returns the provider's content of a compaction item that the pair's account
-// produced (BindCompaction). Each account decrypts only its own, and a compaction holds the
-// conversation that it replaced, so the request cannot go without it as it can without reasoning.
-func (r *ResolvedRequest) OwnCompaction(content string) (string, bool) {
-	account, provider, ok := cutBoundReasoning(content, encryptedReasoningPrefix)
-	if !ok || r == nil || r.accountTag == "" || account != r.accountTag || !r.ServesCompaction() {
+// BindCiphertext returns the encrypted content of a compaction or of a message to an agent that the
+// deployment returned, bound to what reads it (ciphertextFormat), so that a later request sends it only
+// there (OwnCiphertext).
+func (r *ResolvedRequest) BindCiphertext(content string) string {
+	if r == nil || r.accountTag == "" || content == "" || boundReasoning(content) ||
+		!r.Deployment.servesOpenAIModel(r.Provider, r.Route, openAIResponsesProviders...) {
+		return content
+	}
+	format := r.ciphertextFormat()
+	return boundReasoningPrefix(format) + r.boundAccount(format) + ":" + content
+}
+
+// OwnCiphertext returns the provider's content of a compaction or of a message to an agent that the
+// pair encrypted (BindCiphertext). Each account decrypts only its own, and a request cannot go without
+// the conversation that a compaction replaced, or without an agent's message, as it can without
+// reasoning.
+func (r *ResolvedRequest) OwnCiphertext(content string) (string, bool) {
+	if r == nil || r.accountTag == "" || !r.Deployment.servesOpenAIModel(r.Provider, r.Route, openAIResponsesProviders...) {
 		return "", false
 	}
-	return provider, true
+	format := r.ciphertextFormat()
+	account, provider, ok := cutBoundReasoning(content, boundReasoningPrefix(format))
+	return provider, ok && account == r.boundAccount(format)
 }
 
 // OpenRouter names the provider whose reasoning an entry holds in its format: Claude's is
@@ -280,8 +296,8 @@ func otherProviderFormat(format string) bool {
 // chatReasoningDetailFormat is the format of a Chat Completions reasoning detail. Claude's thinking
 // is signed text and its redacted thinking is encrypted data without an ID. OpenAI's encrypted
 // reasoning keeps the ID of its item or the account that BindEncryptedReasoning bound it to, so a
-// client can drop the ID, which OpenAI takes it back without. Meta's and Grok's encrypted reasoning
-// keeps the account and model, and Gemini's signatures the account, that the gateway bound them to.
+// client can drop the ID, which OpenAI takes it back without. ModelReasoning keeps the account and
+// model, and Gemini's signatures the account, that the gateway bound them to.
 // OpenRouter's format overrides the shape: its Claude data may carry an ID, and another provider's
 // data may lack one. Text without a signature is plain. Signed or encrypted reasoning of another
 // provider's format, and a detail of another type, have no format, and no deployment takes them
@@ -321,10 +337,9 @@ func chatReasoningDetailFormat(detail schemas.ChatReasoningDetails) ReasoningFor
 }
 
 // responsesReasoningFormat is the format of a Responses reasoning item. Its encrypted content holds
-// a Claude block, Gemini's signature, or the encrypted reasoning of OpenAI's or Meta's models or of
-// Grok, and an item without it holds plain reasoning text in its content. An item with neither has no
-// format, and no deployment takes it back: a summary is what a client shows, not reasoning that a
-// model continues from.
+// a Claude block, Gemini's signature, EncryptedReasoning or ModelReasoning, and an item without it
+// holds plain reasoning text in its content. An item with neither has no format, and no deployment
+// takes it back: a summary is what a client shows, not reasoning that a model continues from.
 func responsesReasoningFormat(item *schemas.ResponsesMessage) ReasoningFormat {
 	if reasoning := item.ResponsesReasoning; reasoning != nil && reasoning.EncryptedContent != nil && *reasoning.EncryptedContent != "" {
 		switch content := *reasoning.EncryptedContent; {
@@ -623,8 +638,8 @@ func (r *ResolvedRequest) declaresMCPServer(item *schemas.ResponsesMessage) bool
 }
 
 // clientTurnItem reports whether an input item is on the client's side of the conversation: a
-// message of another role than the assistant's, or a client tool's result, which ends the
-// assistant's turn.
+// message of another role than the assistant's or of another agent, or a client tool's result, which
+// ends the assistant's turn.
 func clientTurnItem(item *schemas.ResponsesMessage) bool {
 	if item.Role != nil && *item.Role != schemas.ResponsesInputMessageRoleAssistant {
 		return true
@@ -633,7 +648,8 @@ func clientTurnItem(item *schemas.ResponsesMessage) bool {
 		return false
 	}
 	switch *item.Type {
-	case schemas.ResponsesMessageTypeFunctionCallOutput, schemas.ResponsesMessageTypeCustomToolCallOutput,
+	case schemas.ResponsesMessageTypeAgentMessage,
+		schemas.ResponsesMessageTypeFunctionCallOutput, schemas.ResponsesMessageTypeCustomToolCallOutput,
 		schemas.ResponsesMessageTypeComputerCallOutput, schemas.ResponsesMessageTypeLocalShellCallOutput,
 		schemas.ResponsesMessageTypeApplyPatchCallOutput, schemas.ResponsesMessageTypeToolSearchOutput,
 		schemas.ResponsesMessageTypeMCPApprovalResponses:
@@ -675,6 +691,14 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 	if emptyAssistantMessage(&item) && (!r.RunsOpenAIModel() || r.WireRoute() != RouteResponses) {
 		return item, false, true
 	}
+	if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeAgentMessage {
+		message, changed := r.readableAgentMessage(item)
+		return message, true, changed
+	}
+	if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeFunctionCall {
+		call, changed := readableFunctionCall(item)
+		return call, true, changed
+	}
 	if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeCompaction {
 		// The request's checks refused another account's compaction for the account that they knew.
 		// An Azure pair whose hold then chose another deployment sends the item as it came, and
@@ -682,7 +706,7 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 		if item.ResponsesReasoning == nil || item.ResponsesReasoning.EncryptedContent == nil {
 			return item, true, false
 		}
-		content, ok := r.OwnCompaction(*item.ResponsesReasoning.EncryptedContent)
+		content, ok := r.OwnCiphertext(*item.ResponsesReasoning.EncryptedContent)
 		if !ok {
 			return item, true, false
 		}

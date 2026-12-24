@@ -29,9 +29,13 @@ const (
 	SurfaceResponses
 )
 
+// The fields that every turn of a conversation repeats come before the conversation, so that their
+// values keep their numbers when a later turn adds others (Restorer): the model's encrypted reasoning
+// names the old ones, and the provider's cache starts with these fields. A prediction is new in every
+// request.
 var (
-	chatTextFields      = [...]string{"messages", "tools", "functions", "response_format", "web_search_options", "prediction", "context_management", "stop", "stop_sequences"}
-	responsesTextFields = [...]string{"input", "instructions", "tools", "text", "context_management", "stop", "stop_sequences"}
+	chatTextFields      = [...]string{"tools", "functions", "response_format", "web_search_options", "context_management", "stop", "stop_sequences", "messages", "prediction"}
+	responsesTextFields = [...]string{"instructions", "tools", "text", "context_management", "stop", "stop_sequences", "input"}
 )
 
 // jsonSpan is the source range of one value and what its walk measured of its text.
@@ -139,6 +143,9 @@ func (r *Redactor) RedactRequestFields(raw map[string]json.RawMessage, surface S
 	type update struct {
 		field string
 		value json.RawMessage
+	}
+	if surface == SurfaceResponses && r.policy.at(partUnknown, ActionRestore) != nil {
+		r.startNumbers(raw["input"])
 	}
 	baseItems, baseInput := r.items, r.input
 	var updates []update
@@ -342,6 +349,10 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 			if encrypted, err = jsonStringHasText(source, position); err != nil {
 				return position, err
 			}
+			if encrypted && !r.reply && kind == jsonKeyEncryptedContent && sealedPart(source, start, context) == "encrypted_content" {
+				end, _, _ := jsonStringEnd(source, position)
+				r.numberApart(source[position:end])
+			}
 		case jsonKeyType:
 			itemType = ""
 			if source[position] == '"' {
@@ -500,10 +511,11 @@ func (r *Redactor) member(context jsonValueContext, key jsonKeyKind, source []by
 		}
 		return jsonContextGeneral, opening == '{' || opening == '['
 	case jsonKeyOpaque, jsonKeyEncryptedContent, jsonKeySignature:
-		// Only its provider reads such a value. In a request it is one only where replies hold it:
-		// anywhere else, the same key is a name like any other.
+		// Only its provider reads such a value. In a request it is one only where replies hold it, and in
+		// a part of a message that holds ciphertext: anywhere else, the same key is a name like any other.
 		return jsonContextGeneral, opening != '"' || !r.reply && context != jsonContextReasoningDetail &&
-			context != jsonContextResponsesInputItem && context != jsonContextProviderResults
+			context != jsonContextResponsesInputItem && context != jsonContextProviderResults &&
+			!(key == jsonKeyEncryptedContent && sealedPart(source, start, context) != "")
 	case jsonKeyLogProbs:
 		return jsonContextGeneral, false
 	case jsonKeyData:
@@ -749,7 +761,7 @@ func (r *Redactor) redactJSONText(source []byte, start, end int, form jsonForm, 
 		text = appendDecoded(make([]byte, 0, len(encoded)), encoded[1:len(encoded)-1])
 	case jsonRaw:
 		if r.asciiOnly {
-			text = viewDocument(encoded).text
+			text = viewDocument(encoded, nil).text
 		}
 	}
 	baseItems, baseExpansion := r.items, r.expansion
@@ -1166,6 +1178,17 @@ func requestFieldPart(field string, value []byte) Part {
 		return PartUser
 	}
 	return PartTools
+}
+
+// sealedPart returns the type of the object at start when it is a part of a message that holds
+// ciphertext as its encrypted_content: a message to an agent, or Claude's compaction, which carries a
+// task budget there beside its summary.
+func sealedPart(source []byte, start int, context jsonValueContext) string {
+	_, kind, _ := objectRoleAndType(source, start)
+	if context != jsonContextContentBlock || kind != "encrypted_content" && kind != "compaction" {
+		return ""
+	}
+	return kind
 }
 
 // objectPart is the part of a request that a message, or an item of a Responses input, belongs

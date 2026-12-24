@@ -119,6 +119,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 				return err
 			}
 		}
+		responses, state.bedrockReply.namespaces = resolution.RenameReservedNamespaces(responses)
 		if !resolution.RunsOpenAIModel() && responses.Params != nil {
 			wholeResponsesFunctions(responses.Params)
 		}
@@ -464,7 +465,7 @@ func otherModelFormat(resolution *catalog.ResolvedRequest) bool {
 		}
 		return true
 	case catalog.ProviderAWS:
-		return resolution.CoreProvider() != catalog.ProviderAWS
+		return resolution.CoreProvider() != catalog.ProviderAWS && !resolution.RunsOpenAIModel()
 	case catalog.ProviderGoogleCloud:
 		return resolution.CoreProvider() == catalog.CoreProviderGoogleCloudChatCompletions
 	}
@@ -762,7 +763,7 @@ func responsesProviderBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 		return restoreStrictTools(body, hosting, strict)
 	case schemas.OpenAI, catalog.CoreProviderGoogleCloudMetaResponses, catalog.CoreProviderGoogleCloudOpenAIResponses:
 		return prepareOpenAIResponsesBody(ctx, request, streaming)
-	case catalog.CoreProviderAWSResponses:
+	case catalog.CoreProviderAWSResponses, catalog.CoreProviderAWSOpenAIResponses:
 		return prepareBedrockResponsesBody(ctx, request, streaming)
 	case schemas.Azure:
 		if schemas.IsAnthropicModelFamily(ctx, request.Model) {

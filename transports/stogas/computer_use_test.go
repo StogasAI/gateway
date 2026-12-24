@@ -297,7 +297,7 @@ func TestComputerRequestChecks(t *testing.T) {
 		{"Anthropic's computer tool", request(`{"type":"computer_20251124","name":"computer","display_width_px":1024,"display_height_px":768}`, ""),
 			"Only function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, remote MCP, and priced hosted web search tools are supported"},
 		{"the computer tool on Azure", model(request(`{"type":"computer"}`, ""), "azure-gpt-5.5-2026-04-23"),
-			"Only function, custom, namespace, tool_search, and remote MCP tools are supported for Azure deployments"},
+			"The tool computer is supported only for OpenAI's models on OpenAI and AWS"},
 		{"the computer tool on Claude", model(request(`{"type":"computer"}`, ""), "anthropic-claude-sonnet-4-6"), "computer tools are not supported"},
 		{"a forced computer tool", withChoice(`{"type":"computer"}`), ""},
 		{"a forced computer tool that the request does not declare", strings.Replace(withChoice(`{"type":"computer"}`), `{"type":"computer"}]`, `{"type":"function","name":"look"}]`, 1),
@@ -361,9 +361,9 @@ func TestComputerRequestChecks(t *testing.T) {
 		{"pending safety checks without ID", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","actions":[],"pending_safety_checks":[{}]}`),
 			"input[1].pending_safety_checks[0].id is required"},
 		{"computer items on Claude", model(request(`{"type":"function","name":"look"}`, `,`+call), "anthropic-claude-sonnet-4-6"),
-			"computer_call input items are supported only for OpenAI deployments"},
+			"The input item type computer_call is supported only for OpenAI's models on OpenAI and AWS"},
 		{"computer items on Azure", model(request(`{"type":"function","name":"look"}`, `,`+call), "azure-gpt-5.5-2026-04-23"),
-			"computer_call input items are supported only for OpenAI deployments"},
+			"The input item type computer_call is supported only for OpenAI's models on OpenAI and AWS"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := validateResolvedResponses(t, test.body)

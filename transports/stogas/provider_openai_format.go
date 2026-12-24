@@ -200,47 +200,29 @@ func bedrockReasoningText(reasoning string) (*string, []schemas.ChatReasoningDet
 }
 
 func (OpenAIFormatAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
-	toolType := catalog.CanonicalResponsesToolType(rawString(tool["type"]))
-	custom := takesCustomTools(state)
+	rawType := rawString(tool["type"])
+	toolType := catalog.CanonicalResponsesToolType(rawType)
 	switch toolType {
 	case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom, schemas.ResponsesToolTypeNamespace:
 		// Anthropic's client tools read as functions, which only Claude takes.
-		_, anthropicTool := catalog.AnthropicClientToolName(rawString(tool["type"]))
-		if !anthropicTool && (custom || toolType != schemas.ResponsesToolTypeCustom) {
+		_, anthropicTool := catalog.AnthropicClientToolName(rawType)
+		if !anthropicTool && (toolType != schemas.ResponsesToolTypeCustom || takesCustomTools(state)) {
 			return nil
 		}
+	}
+	if typed, ok := catalog.TypedToolOf(tool); ok {
+		if takesTypedTool(state, typed) {
+			return nil
+		}
+		return invalidRequest(catalog.UnsupportedTypedTool("The tool "+string(typed), typed))
 	}
 	// The only hosted tool that the catalog offers on these routes is remote MCP, which Azure's
 	// Responses API runs as OpenAI's own does.
 	if err := hostedToolOffered(state, tool); err != nil {
 		return err
 	}
-	if rawString(tool["type"]) == "mcp" && responsesMCPSupported(state) {
+	if rawType == "mcp" && responsesMCPSupported(state) {
 		return nil
 	}
-	if toolType == schemas.ResponsesToolTypeToolSearch && responsesToolSearchSupported(state) {
-		return nil
-	}
-	supported := "function and namespace"
-	switch {
-	case responsesToolSearchSupported(state):
-		supported = "function, custom, namespace, tool_search, and remote MCP"
-	case custom:
-		supported = "function, custom, and namespace"
-	}
-	return invalidRequest("Only " + supported + " tools are supported for " + providerName(state) + " deployments")
-}
-
-// providerName is the name of the deployment's provider in a message.
-func providerName(state *State) string {
-	if state == nil || state.Resolution == nil {
-		return "Azure"
-	}
-	switch state.Resolution.Provider {
-	case catalog.ProviderAWS:
-		return "AWS"
-	case catalog.ProviderGoogleCloud:
-		return "Google Cloud"
-	}
-	return "Azure"
+	return unavailableTool(state, "The tool type "+rawType)
 }

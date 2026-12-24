@@ -58,9 +58,11 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 	}
 	converted := bridge.ResponsesReply(chat, state.gemini.calls.started...)
 	restoreNamespaceToolCalls(state.Resolution.NamespaceToolAliases(), &schemas.BifrostResponse{ResponsesResponse: converted})
-	if err := validateProviderResponsesResponse(convertedChecks(state), converted); err != nil {
+	checks := convertedChecks(state)
+	if err := validateProviderResponsesResponse(checks, converted); err != nil {
 		return nil, err
 	}
+	bindOutput(checks, converted.Output)
 	// The checks leave out the extra fields that a provider or core wrote.
 	converted.ProviderExtraFields, converted.StopDetails = state.gemini.extraFields(), state.gemini.refusal(state.chatFinishReason)
 	return &schemas.BifrostResponse{ResponsesResponse: converted}, nil
@@ -175,7 +177,9 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 		if event == s.terminal {
 			event.Response.ProviderExtraFields = s.state.gemini.extraFields()
 			event.Response.StopDetails = s.state.gemini.refusal(s.state.chatFinishReason)
+			bindOutput(s.checks, event.Response.Output)
 		}
+		event.Item = bindEncryptedArguments(s.checks, event.Item)
 		converted[i] = &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: event}
 	}
 	return converted, nil

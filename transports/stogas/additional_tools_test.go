@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
 // codexLiteRequest is the request that Codex sends for a model whose metadata selects Responses
@@ -68,5 +70,39 @@ func TestCodexLiteToolsAreDeclaredTools(t *testing.T) {
 	request = strings.Replace(request, `"name":"exec_command"}`, `"name":"missing"}`, 1)
 	if err := requestCheckError(t, "/v1/responses", request); err == nil || err.Error() != "tool_choice selects an unknown function tool" {
 		t.Fatalf("named choice of an undeclared tool: %v", err)
+	}
+}
+
+// A refusal counts the items of the client's input, whose checks no longer hold those that only declare
+// tools or change settings.
+func TestRefusalsCountTheClientsItems(t *testing.T) {
+	const (
+		tools  = `{"type":"additional_tools","role":"developer","tools":[]},`
+		update = `{"type":"configuration_update","reasoning":{"effort":"low"}},`
+		hi     = `{"role":"user","content":"hi"},`
+		openAI = "provider:openai gpt-5.6-luna"
+	)
+	const other = `{"role":"robot","content":"hi"}`
+	for _, test := range []struct{ name, model, items, want string }{
+		{"none taken out", openAI, hi + other, "input[1].role"},
+		{"one before", openAI, tools + hi + other, "input[2].role"},
+		{"two before, one of them between", openAI, tools + hi + update + other, "input[3].role"},
+		{"side by side", openAI, hi + tools + update + tools + other, "input[4].role"},
+		{"only after", openAI, hi + other + "," + tools + update + `{"role":"user","content":"hi"}`, "input[1].role"},
+		{"a value of another type", openAI, tools + hi + `{"role":"user","content":[{"type":"input_text","text":1}]}`, "input[2].content[0].text"},
+		{"a part that Chat Completions lacks", "chutes-glm-5.2", tools + hi + `{"role":"user","content":[{"type":"input_file","file_id":"file-1"}]}`, "input[2].content[0]"},
+		{"an approval without its request", openAI, tools + hi + `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`, "input[2]"},
+		{"a call of an image that OpenAI keeps", "azure-gpt-5.6-sol", tools + hi + `{"type":"image_generation_call","id":"ig_1","status":"completed"}`, "input[2]"},
+		{"an update's format of another type", openAI, tools + hi + `{"type":"configuration_update","text":{"format":{"type":"json_schema","name":"a","schema":1}}},` + hi[:len(hi)-1], "input[2].text.format.schema"},
+		{"an update's format without a name", openAI, tools + hi + `{"type":"configuration_update","text":{"format":{"type":"json_schema","schema":{}}}},` + hi[:len(hi)-1], "input[2].text.format"},
+		{"a format that a later update replaces", openAI, tools + `{"type":"configuration_update","text":{"format":{"type":"json_schema","schema":{}}}},` + hi + `{"type":"configuration_update","text":{"format":{"type":"text"}}},` + hi[:len(hi)-1], "input[1].text.format"},
+		{"the update itself", openAI, tools + hi + `{"type":"configuration_update","reasoning":{"effort":"huge"}},` + hi[:len(hi)-1], "input[2].reasoning.effort"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := requestCheckError(t, "/v1/responses", `{"model":"`+test.model+`","input":[`+test.items+`]}`)
+			if refusal := catalog.PublicError(err); err == nil || !strings.Contains(refusal.Message, test.want) || refusal.Param != "" && !strings.HasPrefix(refusal.Param, test.want) {
+				t.Fatalf("refusal = %q of %q, want it to name %s", refusal.Message, refusal.Param, test.want)
+			}
+		})
 	}
 }

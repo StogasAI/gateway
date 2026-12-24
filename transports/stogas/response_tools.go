@@ -2401,6 +2401,14 @@ func validateProviderResponsesToolValueEvent(state *State, response *schemas.Bif
 	if !ok || item.done || item.value == nil || item.valueDone {
 		return ErrProviderResponseMalformed
 	}
+	// OpenAI and Azure send an encrypted argument whole, when the value ends, without a delta before it
+	// (capture openai/agent-messages). The item that follows must hold the same value.
+	ends := func(value *string) bool {
+		if value != nil && item.value.Len() == 0 && !appendProviderBuffer(item.value, *value) {
+			return false
+		}
+		return value != nil && item.value.String() == *value
+	}
 	switch response.Type {
 	case schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta,
 		schemas.ResponsesStreamResponseTypeCustomToolCallInputDelta,
@@ -2419,21 +2427,19 @@ func validateProviderResponsesToolValueEvent(state *State, response *schemas.Bif
 		return nil
 	case schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone:
 		// The item's end says whether the provider finished the call, and so whether these must be a JSON object.
-		if response.Arguments == nil || item.value.String() != *response.Arguments {
+		if !ends(response.Arguments) {
 			return ErrProviderResponseMalformed
 		}
 	case schemas.ResponsesStreamResponseTypeCustomToolCallInputDone:
-		if response.Input == nil || item.value.String() != *response.Input ||
-			!validProviderText(*response.Input, maxProviderResponseBodySize, true) {
+		if !ends(response.Input) || !validProviderText(*response.Input, maxProviderResponseBodySize, true) {
 			return ErrProviderResponseMalformed
 		}
 	case schemas.ResponsesStreamResponseTypeApplyPatchCallOperationDiffDone:
-		if response.Diff == nil || item.value.String() != *response.Diff ||
-			!validProviderText(*response.Diff, maxProviderResponseBodySize, true) {
+		if !ends(response.Diff) || !validProviderText(*response.Diff, maxProviderResponseBodySize, true) {
 			return ErrProviderResponseMalformed
 		}
 	case schemas.ResponsesStreamResponseTypeCodeInterpreterCallCodeDone:
-		if response.Code == nil || item.value.String() != *response.Code {
+		if !ends(response.Code) {
 			return ErrProviderResponseMalformed
 		}
 	default:
@@ -2872,6 +2878,8 @@ type providerToolSet struct {
 	hostedShell, localShell bool
 	// codeCalls reports whether an enabled web tool lets Claude's code call it.
 	codeCalls bool
+	// encrypted holds the parameters that a function's schema asks to have encrypted.
+	encrypted map[providerToolName][]string
 }
 
 // providerToolName names a declared tool. A tool in a namespace other than functions goes by its
@@ -2889,6 +2897,11 @@ type providerWebTool struct {
 	allowed, blocked map[string]bool
 }
 
+// encryptedParameters names the parameters that a declared function asks to have encrypted.
+func (s *State) encryptedParameters(namespace, name string) []string {
+	return s.providerTools().encrypted[providerToolName{schemas.ResponsesToolTypeFunction, namespace, name}]
+}
+
 func (s *State) providerTools() *providerToolSet {
 	if s.providerToolSet == nil {
 		s.providerToolSet = readProviderTools(s.Resolution.WireView())
@@ -2898,7 +2911,8 @@ func (s *State) providerTools() *providerToolSet {
 
 func readProviderTools(resolution *catalog.ResolvedRequest) *providerToolSet {
 	tools := &providerToolSet{types: map[schemas.ResponsesToolType]bool{}, names: map[providerToolName]bool{},
-		open: map[schemas.ResponsesToolType]bool{}, mcpDeclared: map[string]bool{}, mcp: map[string]bool{}}
+		open: map[schemas.ResponsesToolType]bool{}, mcpDeclared: map[string]bool{}, mcp: map[string]bool{},
+		encrypted: map[providerToolName][]string{}}
 	if resolution == nil {
 		return tools
 	}
@@ -2976,6 +2990,10 @@ func readProviderTools(resolution *catalog.ResolvedRequest) *providerToolSet {
 					tools.localShell = tools.localShell || hosted != catalog.HostedToolShell
 				}
 				continue
+			case schemas.ResponsesToolTypeFunction:
+				if parameters := catalog.EncryptedParameters(tool); parameters != nil {
+					tools.encrypted[name] = parameters
+				}
 			}
 		}
 		if selected == nil || selected[name] {

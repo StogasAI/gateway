@@ -210,11 +210,11 @@ func validateActualExecutionReport(state *State, serviceTier *schemas.BifrostSer
 	if state == nil || state.Resolution == nil {
 		return nil
 	}
-	// Fast may run at Standard: OpenAI and Azure fall back above the Fast ramp rate and bill
-	// Standard. Every other tier must run as selected, and every report must agree.
+	// Fast and Ultrafast may run at Standard: OpenAI and Azure fall back above the Fast ramp rate and
+	// bill Standard. Every other tier must run as selected, and every report must agree.
 	if reported := catalog.ReportedTier(state.Resolution.Provider, state.Resolution.Deployment, serviceTier, speed); reported != "" {
 		selected := state.Resolution.Deployment.Upstream.ServiceTier
-		if reported != selected && (selected != catalog.TierFast || reported != catalog.TierStandard) ||
+		if reported != selected && (reported != catalog.TierStandard || !catalog.FallsBackToStandard(selected)) ||
 			state.ActualTier != "" && state.ActualTier != reported {
 			return ErrProviderExecutionMismatch
 		}

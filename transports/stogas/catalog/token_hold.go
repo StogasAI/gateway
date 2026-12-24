@@ -364,6 +364,9 @@ func collectContent(raw json.RawMessage, stats *inputHoldStats) {
 				case "redacted_thinking":
 					collectReasoningObject(object, "data", stats)
 					continue
+				case EncryptedPart:
+					collectReasoningObject(object, "encrypted_content", stats)
+					continue
 				}
 				collectTextObject(object, stats)
 				continue

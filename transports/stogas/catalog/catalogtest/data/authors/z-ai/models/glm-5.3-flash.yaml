@@ -1,0 +1,13 @@
+models:
+  authorId: z-ai
+  name: GLM-5.3 Flash
+  groupIds: [glm-5]
+  contextWindowTokens: 1048576
+  maxOutputTokens: 131072
+  inputModalities: [text, image, video]
+  outputModalities: [text]
+  reasoning: required
+  reasoningEfforts: [low, high, max]
+  openWeights: true
+  weightsUrl: https://huggingface.co/zai-org/GLM-5.3-Flash
+  releaseDate: 2026-08-26

@@ -372,7 +372,7 @@ func TestToolSearchRequestChecks(t *testing.T) {
 		{"a loaded output schema that is not an object", request(clientSearch, output(`[{"type":"function","name":"find","output_schema":"text"}]`)),
 			"input[2].tools[0].output_schema must be an object"},
 		{"search items on Claude", strings.Replace(request(`{"type":"function","name":"find"}`, `,`+clientCall), "provider:openai gpt-5.5", "anthropic-claude-sonnet-4-6", 1),
-			"tool_search_call input items are supported only for OpenAI and Azure OpenAI deployments"},
+			"The input item type tool_search_call is supported only for OpenAI's models on OpenAI, Azure, AWS and Google Cloud"},
 		{"image search", request(`{"type":"web_search","search_content_types":["text","image"]}`, ""), ""},
 		{"an unknown content type", request(`{"type":"web_search","search_content_types":["video"]}`, ""),
 			"tools[0].search_content_types must be an array of text and image"},

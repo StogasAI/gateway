@@ -1,6 +1,7 @@
 package stogashttp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -138,6 +139,94 @@ func TestFailureActionFor(t *testing.T) {
 		localCause(catalog.OtherAccountError{}) != catalog.AccountFailure ||
 		localCause(errors.New("the adapter cannot convert the request")) != catalog.DeploymentFailure {
 		t.Fatal("local failures have the wrong cause")
+	}
+}
+
+// Only the account that wrote a compaction or a message to an agent reads it, on Bedrock only through the
+// model that wrote it. A request that holds one goes to that pair, whatever its place in the order, with
+// the one call that it may make.
+func TestCiphertextFindsItsAccount(t *testing.T) {
+	stored := func(id string) billing.CredentialSelection {
+		return billing.CredentialSelection{Mode: "stored", Credential: &billing.CachedCredential{ID: id, EncryptedSecret: "sealed"}}
+	}
+	// Routing asks only the first credentials of a class about a deployment when nothing sets them apart.
+	var many []billing.CredentialSelection
+	for i := range 12 {
+		many = append(many, stored(fmt.Sprintf("openai-%d", i)))
+	}
+	keyConfig := &billing.KeyConfigSnapshot{PolicySnapshot: billing.PolicySnapshot{Config: &policy.Config{}}, Credentials: map[string][]billing.CredentialSelection{"openai": many}}
+	indexes := make([]int, len(many))
+	for i := range indexes {
+		indexes[i] = i
+	}
+	const cipher = "gAAAABrTzVh8dQ2mX0aLr5tYk3nWc7bUe9pSg1fHj4oKi6lMq_ZvNxBwDyCsRuTgEhFaJPbQcOdIeAtGrKsLm=="
+	bound := func(index int) string { return "openai:" + keyConfig.AccountTag("openai", index, "") + ":" + cipher }
+	message := func(content string) string {
+		return `{"type":"agent_message","author":"/root","recipient":"/root/find","content":[{"type":"input_text","text":"Task"},{"type":"encrypted_content","encrypted_content":"` + content + `"}]}`
+	}
+	compaction := func(content string) string {
+		return `{"type":"compaction","encrypted_content":"` + content + `"}`
+	}
+	resolve := func(items string, account func(schemas.ModelProvider, int, catalog.Deployment) string) (*catalog.ResolvedRequest, error) {
+		return catalog.ResolveRequest(catalog.RequestInput{
+			Method: http.MethodPost, Path: "/v1/responses", AvailableCredentials: map[string][]int{"openai": indexes}, CredentialAccount: account,
+			CredentialClass: func(schemas.ModelProvider, int) int { return 0 },
+			Body:            []byte(`{"model":"provider:openai gpt-6.1-sol","input":[{"type":"additional_tools","role":"developer","tools":[]},{"role":"user","content":"hi"},` + items + `]}`),
+		})
+	}
+	prepare := func(resolution *catalog.ResolvedRequest) (dryRunCall, error) {
+		client := newTestRequest(t)
+		run := &providerRun{server: &Server{}, client: client, startedAt: time.Now(), keyConfig: keyConfig, plan: resolution}
+		var err error
+		if run.request, run.state, run.cancel, err = newRequestContext(client, run.startedAt, resolution, run.credential, ""); err != nil {
+			t.Fatal(err)
+		}
+		defer run.cancel()
+		return run.server.dryRunCall(run, resolution)
+	}
+	accounts := stogas.CredentialAccount(keyConfig)
+	for name, test := range map[string]struct {
+		items  string
+		serves int
+	}{
+		"nothing":                    {`{"role":"user","content":"go on"}`, 0},
+		"a message of the first":     {message(bound(0)), 0},
+		"a message of a later one":   {message(bound(11)), 11},
+		"a compaction of a late one": {compaction(bound(7)), 7},
+		"several of one account":     {compaction(bound(5)) + "," + message(bound(5)) + "," + message(bound(5)), 5},
+	} {
+		resolution, err := resolve(test.items, accounts)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if resolution.CredentialIndex != test.serves {
+			t.Errorf("%s: the credential %d serves, want %d", name, resolution.CredentialIndex, test.serves)
+		}
+		if call, err := prepare(resolution); err != nil || bytes.Contains(call.Body, []byte("openai:")) || strings.Contains(test.items, cipher) != bytes.Contains(call.Body, []byte(cipher)) {
+			t.Errorf("%s: the provider gets %s, %v", name, call.Body, err)
+		}
+	}
+	for name, test := range map[string]struct{ items, path string }{
+		"another account's message":    {message("openai:acct-of-somebody:" + cipher), "input[2].content[1].encrypted_content"},
+		"another account's compaction": {compaction("openai:acct-of-somebody:" + cipher), "input[2].encrypted_content"},
+		"an unbound message":           {message(cipher), "input[2].content[1].encrypted_content"},
+		"messages of two accounts":     {message(bound(0)) + "," + message(bound(0)) + "," + message(bound(1)), "input[4].content[1].encrypted_content"},
+	} {
+		_, err := resolve(test.items, accounts)
+		if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != 400 || refusal.Param != test.path {
+			t.Errorf("%s: the refusal is %+v, want one of %s", name, refusal, test.path)
+		}
+		// The checks of a pair refuse the same, as for an Azure credential whose deployment moved since.
+		resolution, err := resolve(test.items, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if name == "messages of two accounts" {
+			continue // The first credential reads the first two.
+		}
+		if _, err := prepare(resolution); err == nil || catalog.PublicError(err).Param != test.path || localCause(err) != catalog.AccountFailure {
+			t.Errorf("%s: the pair's checks answer %v, want a refusal of %s", name, err, test.path)
+		}
 	}
 }
 
@@ -851,7 +940,7 @@ func TestProviderCallsTakeTheKeyExchangeOfTheirRoute(t *testing.T) {
 		want              *fasthttp.Client
 	}{
 		{"aws-claude-fable-5-1-anthropic-hosted", "aws-claude-platform-messages", clients.PostQuantum},
-		{"aws-claude-fable-5-1", "aws-bedrock-messages", clients.HybridOrP384},
+		{"aws-claude-fable-5-1", "aws-bedrock-runtime-messages", clients.HybridOrP384},
 	} {
 		resolution := mustResolvedRequest(t, "/v1/chat/completions", `{"model":"`+test.deployment+`","messages":[{"role":"user","content":"Hi"}]}`)
 		if resolution.Deployment.RouteID != test.route || resolution.CoreProvider() != catalog.ProviderAWS {

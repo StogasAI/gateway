@@ -742,6 +742,7 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 			{"type":"tool_search_output","id":"tso_1","execution":"server","call_id":null,"tools":[]},
 			{"type":"mcp_call","id":"mcp_1","server_label":"docs","name":"search","arguments":"{}","output":"found"},
 			{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true},
+			{"type":"agent_message","id":"amsg_1","author":"/root/find","recipient":"/root","content":[{"type":"input_text","text":"FINAL_ANSWER"},{"type":"encrypted_content","encrypted_content":"opaque"}]},
 			{"type":"function_call_output","name":"check_inbox","namespace":"mail","output":[{"type":"input_text","text":"A call."},{"type":"input_audio","audio_url":{"media_type":"audio/wav","size":9,"sha256":"cd"}}]}],
 			"tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}},{"type":"web_search","search_context_size":"low"}]}`
 		wantInput := `[
@@ -773,6 +774,7 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 				{"type":"server_tool_call_response","server_tool_call_response":{"type":"tool_search","execution":"server","call_id":null,"tools":[]}},
 				{"type":"server_tool_call","id":"mcp_1","name":"search","server_tool_call":{"type":"mcp","server_label":"docs","name":"search","arguments":"{}","output":"found"}}]},
 			{"role":"tool","parts":[{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]},
+			{"role":"user","parts":[{"type":"text","content":"FINAL_ANSWER","author":"/root/find","recipient":"/root"},{"type":"encrypted_content","encrypted_content":"opaque","author":"/root/find","recipient":"/root"}]},
 			{"role":"tool","parts":[{"type":"tool_call_response","name":"check_inbox","namespace":"mail","response":[{"type":"input_text","text":"A call."},{"type":"input_audio","audio_url":{"media_type":"audio/wav","size":9,"sha256":"cd"}}]}]}]`
 		output := `[
 			{"type":"reasoning","id":"rs_2","summary":[],"content":[{"type":"reasoning_text","text":"Think."}]},

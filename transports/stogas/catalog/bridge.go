@@ -442,11 +442,13 @@ func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) error {
 	if input, ok := raw["input"]; ok && request.Input.UnmarshalJSON(input) != nil {
 		return nil
 	}
-	// A translated request gets no earlier call of a hosted tool (KeepReadableHistory).
+	// A translated request gets no earlier call of a hosted tool, and an agent's message as a user
+	// message (KeepReadableHistory).
 	items := request.Input.OpenAIResponsesRequestInputArray
 	shells := hostedShellCalls(items)
 	for index := range items {
-		if _, hosted := hostedCallTool(&items[index], shells); hosted {
+		_, hosted := hostedCallTool(&items[index], shells)
+		if hosted || items[index].Type != nil && *items[index].Type == schemas.ResponsesMessageTypeAgentMessage {
 			items[index] = schemas.ResponsesMessage{}
 		}
 	}

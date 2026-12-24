@@ -1,0 +1,17 @@
+models:
+  authorId: deepseek
+  name: DeepSeek V4.1 Flash 1017
+  groupIds: [deepseek-v4.1-flash]
+  contextWindowTokens: 1048576
+  maxOutputTokens: 393216
+  inputModalities: [text, image]
+  outputModalities: [text]
+  reasoning: optional
+  reasoningEfforts: [low, high, max]
+  reasoningEffortAliases:
+    xhigh: high
+  openWeights: true
+  weightsUrl: https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017
+  snapshot: 2026-10-17
+  releaseDate: 2026-10-17
+  succeeds: deepseek-v4-flash-0731

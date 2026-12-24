@@ -83,6 +83,10 @@ type requestVariants struct {
 	tools hostedToolUse
 	// providerState is what the request keeps or reads in its provider account.
 	providerState ProviderState
+	// settingItems are the input items that the checks of the request do not see.
+	settingItems settingItems
+	// ciphertexts are what only the pair that wrote it reads (boundCiphertexts).
+	ciphertexts []accountCiphertext
 	// updates are the configuration updates of a Responses request.
 	updates *configurationUpdates
 	// tier is the tier that the request's service_tier names (ResolvedRequest.RequestedTier).
@@ -482,6 +486,13 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 	// a request that no credential is left for.
 	var missingOptions []string
 	var routedOut []billing.RefusedBy
+	// A pair whose provider account did not write the request's ciphertext leaves it to the one that did.
+	// otherAccount is the refusal of the first, for a request that no credential of that account is left for.
+	readers := variants.ciphertexts
+	if input.CredentialAccount == nil {
+		readers = nil
+	}
+	var otherAccount error
 	// A pair that needs an encryption key the request did not send cannot
 	// serve it, so it leaves before it takes a place among the deployment's
 	// pairs, as a pair that a filter excludes does. Its candidate stays
@@ -539,7 +550,8 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			pools[selection.provider] = pool
 		}
 		places := pool.all
-		if !trace.recording() {
+		// Credentials of one class reach accounts of their own.
+		if !trace.recording() && len(readers) == 0 {
 			places = pool.first
 			if input.CredentialHolders != nil && len(pool.all) > maxPairs {
 				if holders, only := input.CredentialHolders(selection.provider, *selection.deployment); only {
@@ -581,6 +593,19 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 			}
 			storage, options := reach.storage, reach.options
 			targetPassed = true
+			if len(readers) > 0 {
+				pair := template
+				pair.SetAccountTag(input.CredentialAccount(selection.provider, index, *selection.deployment))
+				if i := slices.IndexFunc(readers, func(ciphertext accountCiphertext) bool {
+					_, own := pair.OwnCiphertext(ciphertext.content)
+					return !own
+				}); i >= 0 {
+					if otherAccount == nil {
+						otherAccount = pair.CheckCiphertext(readers[i].kind, readers[i].content, readers[i].path)
+					}
+					continue
+				}
+			}
 			if fileID != nil && !byok {
 				fileIDManaged = true
 				continue
@@ -843,6 +868,9 @@ func planRequest(input RequestInput, route Route, model string, preference Routi
 		}
 		return nil, routingRefusal(routedOut)
 	}
+	if len(candidates.filtered) == 0 && otherAccount != nil {
+		return nil, otherAccount
+	}
 	ordered, ties, err := candidates.finish(preference)
 	if err != nil {
 		return nil, err
@@ -948,7 +976,9 @@ func (e *MissingKeysError) Unwrap() error { return e.error }
 // take resolves the pair that follows a failure of the given cause, recording failure as the
 // previous pair's local error. A pair that waits, or fails its credential check or body
 // preparation, uses its slot. With no pair left, take returns the error that fail kept.
-func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest, error) {
+func (p *requestPlan) take(failure error, cause FailureCause) (resolved *ResolvedRequest, err error) {
+	taken := p.variants.settingItems
+	defer func() { err = taken.clientError(err) }()
 	if failure != nil && StopsPlan(failure) {
 		return nil, failure
 	}

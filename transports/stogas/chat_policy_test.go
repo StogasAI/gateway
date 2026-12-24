@@ -1779,10 +1779,10 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"shell choice with a name", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell"}],"tool_choice":{"type":"shell","name":"shell"}}`, "tool_choice.name is not supported"},
 		{"allowed apply_patch without the tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell"}],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"apply_patch"}]}}`, "tool_choice.tools[0] selects an undeclared apply_patch tool"},
 		{"max tool calls with shell only", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell"}],"max_tool_calls":1}`, "max_tool_calls needs a hosted tool whose calls it caps"},
-		{"azure shell", `{"model":"azure-gpt-5.6-sol","input":"hi","tools":[{"type":"shell"}]}`, "Only function, custom, namespace, tool_search, and remote MCP tools are supported for Azure deployments"},
+		{"azure shell", `{"model":"azure-gpt-5.6-sol","input":"hi","tools":[{"type":"shell"}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
 		{"anthropic shell", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"shell"}]}`, "Only function, namespace, bash_20250124, text_editor_20250728, web_fetch"},
 		{"anthropic apply patch", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"apply_patch"}]}`, "Only function, namespace, bash_20250124, text_editor_20250728, web_fetch"},
-		{"anthropic shell call", `{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "shell_call input items are supported only for OpenAI deployments"},
+		{"anthropic shell call", `{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "The input item type shell_call is supported only for OpenAI's models on OpenAI and Google Cloud"},
 		{"shell call without output", `{"model":"provider:openai gpt-5.5","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}}]}`, "shell tool calls require one matching output"},
 		{"shell call followed by a message", `{"model":"provider:openai gpt-5.5","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"role":"user","content":"hi"}]}`, "shell tool calls require one matching output in the same stateless input"},
 		{"shell output without call", `{"model":"provider:openai gpt-5.5","input":[{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "input[0].call_id must match a client tool call in the input"},
@@ -2101,12 +2101,15 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 			gpt := routeID == string(catalog.CoreProviderGoogleCloudOpenAIResponses)
 			cloudGemini := provider == catalog.ProviderGoogleCloud && !cloudClaude && !openModel && !meta && !gpt
 			gemini := cloudGemini || provider == catalog.ProviderGoogleAIStudio
-			bedrockResponses := routeID == "aws-bedrock-responses" || routeID == "aws-bedrock-mantle-responses"
-			// Bedrock's Chat Completions and Responses APIs and Google Cloud's APIs for Gemini, open
-			// models, Meta's models and OpenAI's, which serve the models of other authors, have core
-			// providers of their own.
+			bedrockGPT := provider == catalog.ProviderAWS && strings.HasSuffix(routeID, "-openai-responses")
+			bedrockResponses := provider == catalog.ProviderAWS && strings.HasSuffix(routeID, "-responses")
+			// Bedrock's Chat Completions API and its Responses APIs for OpenAI's models and for
+			// others, and Google Cloud's APIs for Gemini, open models, Meta's models and OpenAI's,
+			// which serve the models of other authors, have core providers of their own.
 			coreProvider := provider
 			switch {
+			case bedrockGPT:
+				coreProvider = catalog.CoreProviderAWSOpenAIResponses
 			case bedrockResponses:
 				coreProvider = catalog.CoreProviderAWSResponses
 			case provider == catalog.ProviderAWS && !cloudClaude:
@@ -2326,20 +2329,24 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 								t.Fatalf("wire speed = %q, want %q", wire.Speed, wantSpeed)
 							}
 						case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
-							wantInferenceGeo, wantVersion, wantSpeed := "", "", ""
+							wantInferenceGeo, wantVersion, wantSpeed, wantTier := "", "", "", ""
 							switch {
 							case source.Hosting == hostingAnthropic:
 								wantInferenceGeo = source.Upstream.InferenceGeo
 							case source.Hosting == hostingGoogle && cloudClaude:
 								wantVersion = "vertex-2023-10-16"
 							}
-							// Gemini takes its tier in a header (TestGeminiSendsTheTierThatGoogleRan).
+							// Gemini takes its tier in a header (TestGeminiSendsTheTierThatGoogleRan), and
+							// Bedrock names one only for OpenAI's Ultrafast.
 							if source.Upstream.ServiceTier == "fast" && cloudClaude {
 								wantSpeed = "fast"
 							}
-							if wire.ServiceTier != "" || wire.Speed != wantSpeed || wire.InferenceGeo != wantInferenceGeo || wire.AnthropicVersion != wantVersion {
-								t.Fatalf("wire cloud Claude axes = tier:%q speed:%q geo:%q version:%q, want speed:%q geo:%q version:%q",
-									wire.ServiceTier, wire.Speed, wire.InferenceGeo, wire.AnthropicVersion, wantSpeed, wantInferenceGeo, wantVersion)
+							if source.Upstream.ServiceTier == "ultrafast" && bedrockGPT {
+								wantTier = "ultrafast"
+							}
+							if wire.ServiceTier != wantTier || wire.Speed != wantSpeed || wire.InferenceGeo != wantInferenceGeo || wire.AnthropicVersion != wantVersion {
+								t.Fatalf("wire cloud axes = tier:%q speed:%q geo:%q version:%q, want tier:%q speed:%q geo:%q version:%q",
+									wire.ServiceTier, wire.Speed, wire.InferenceGeo, wire.AnthropicVersion, wantTier, wantSpeed, wantInferenceGeo, wantVersion)
 							}
 						case catalog.ProviderChutes:
 							if wire.MaxCompletionTokens != 2048 || wire.MaxTokens != 0 || wire.ServiceTier != "" || wire.InferenceGeo != "" || wire.Speed != "" {

@@ -114,7 +114,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		// The test default sorts by release date, so the newest model of a
 		// group leads and the older ones follow.
 		{name: "every model of a group", model: "group:gpt-6", credentials: map[string][]int{"openai": {0}},
-			removed: []string{"no_credential azure"}, pairs: 4, reached: 3},
+			removed: []string{"no_credential aws", "no_credential azure"}, pairs: 4, reached: 3},
 		{name: "a deployments list of the key", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			base: compose(`{}`, `{"routing":{"deployments":{"allow":["azure-gpt-5.6-sol-eu"]}}}`),
 			removed: []string{
@@ -179,6 +179,14 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				"filter azure/azure-gpt-5.6-sol-us#0 @0 deployment.upstream.deploymentType == 'global_standard'",
 				"filter openai/openai-gpt-5.6-sol#0 @0 deployment.upstream.deploymentType == 'global_standard' unknown",
 			}, pairs: 1, reached: 1},
+		// A provider can have several routes. AWS has Amazon Bedrock's and that of Claude Platform on AWS.
+		{name: "every route of a provider", model: "provider:aws claude-fable-5-1", credentials: map[string][]int{"aws": {0}}, pairs: 3, reached: 3},
+		{name: "a provider's routes by the start of their IDs", model: "provider:aws claude-fable-5-1", credentials: map[string][]int{"aws": {0}},
+			base:    compose(`{"routing":{"filter":"route.id.startsWith('aws-bedrock-')","sort":[{"by":"deployment.id"}]}}`),
+			removed: []string{"filter aws/aws-claude-fable-5-1-anthropic-hosted#0 @0 route.id.startsWith('aws-bedrock-')"}, pairs: 2, reached: 2},
+		{name: "a provider's routes by a list of the key", route: RouteResponses, model: "provider:aws gpt-6.1-sol", credentials: map[string][]int{"aws": {0}},
+			base:    compose(`{}`, `{"routing":{"routes":{"allow":["aws-bedrock-mantle-openai-responses"]}}}`),
+			removed: []string{"lists aws/aws-gpt-6.1-sol @1", "lists aws/aws-gpt-6.1-sol-us @1"}, pairs: 1, reached: 1},
 		{name: "credentials beyond one policy's pairs", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1, 2, 3}},
 			removed: []string{"pair_limit openai/openai-gpt-5.6-sol#3"}, pairs: 3, reached: 3},
 		{name: "credentials beyond a deployment's pairs", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1, 2, 3, 4}},

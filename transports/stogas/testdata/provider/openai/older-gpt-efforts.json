@@ -1,0 +1,2985 @@
+{
+	"shows": "On OpenAI's Responses API, GPT-5.1, GPT-5.3 Codex and GPT-5.4 nano answer without reasoning unless a request sets an effort, and take none, which OpenAI's page of GPT-5.3 Codex does not list, with a temperature and a top_p. The last two take xhigh, and all three refuse minimal and max and obey a system message.",
+	"recorded": "2026-12-24",
+	"exchanges": [
+		{
+			"name": "gpt-5.1-2025-11-13 without an effort",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.1-2025-11-13",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076489,
+					"created_at": 1798076489,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0e604313fc30486a016b2c78490a7487d2800f6a9868e8083d",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.1-2025-11-13",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0e604313fc30486a016b2c78499b7c87d29c841ad50085f694",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 12,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 21
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-2025-11-13 none",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.1-2025-11-13",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "none"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076490,
+					"created_at": 1798076490,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_01970757aabd218e016b2c7849ec4087d2b796e082cb11f664",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.1-2025-11-13",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_01970757aabd218e016b2c784a5fa887d287ad6f9de9e567f0",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 12,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 21
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-2025-11-13 minimal",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.1-2025-11-13",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "minimal"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "unsupported_value",
+						"message": "Unsupported value: 'minimal' is not supported with the 'gpt-5.1-2025-11-13' model. Supported values are: 'none', 'low', 'medium', and 'high'.",
+						"param": "reasoning.effort",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-2025-11-13 low",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.1-2025-11-13",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "low"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076491,
+					"created_at": 1798076491,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_021ac54ba540624d016b2c784acea887d283469b947a43bf7b",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.1-2025-11-13",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "gAAAAABrLHhLcKw5ZsUsLO850w75JWl6orajJUVESfpKMxbO_L7qQuA-k1HDf28KgXEnQYtdwgzIC4-k_tRZiQcnEHKG1AN7nFQg3IADvo8T4YYXtN1gUu-8FCXbw871zFcujt9MAAgLbP8fIeWv75hqWffwtqt7ws6g44Yc1MF4-txM7Lse0Io3c9FTNEYOx7zURWvYvmRl0lu4XBaIvYCAXxBGayI419hD6mCa_KokYiCXtJh2wOEX9F0u2c_Wuob2KrHZoW1Eg0-GhRpUWre8dWl56UDEDr6ePsy1XHMitG9yrr1ldPz5GM7-cSwOJE3GdJ9Z_P6HwOBFRVJs9J_LrzW1flHZM1WNevDRtcfA__zUWupI9taxc1adhso0G0gaivyd1kH2c61zkyynCt8slhMzVrpzb5oB9aveTCjWPN28gozhYsZqmtAFEG-Rex-NEhpdsJ_taCGmkuwBdgtvCAGMP5w9VHgu4FIpBDYm4BlrkXxC8Tuj5fFTK3UENzz3IynCggIl5IUimFlKiBuohHcCwFYtx-iLkVE1_up714us9yx5WF-EIc_JkitCs9v2KAlCYIrVov9TGWE82LIKJ1DRbF4h40pHBk7JyV_Zhsd6nh0rYOqy0vNNN-hYBAaJEnQKvsPzqqavw-K_ygvyhdA6xfw_7NVTuMse8c9-phRaEXEFMt-GxL9YuZ-5nIV6hQf6t_gr4q8SZCq9JPIIGAKR0W74Q4hQE8eFA98S16mLYjo-zN0nWqBi53PY5Zo_k8BsuDnnGBTDrORcdVpxKM4UeTFSSwsVXgf5xfSXAXH1F0AtXCwOe1xuUWrO0yqgGMbk21y_e5u3tCElOxOIA62Do-8VZjZjUdV8064KVltSttYNRD8L4WuEzNDTJZscjEm68ecy_esBBZZzPktlkyAPuvryYunQW2baar_GHKSeCnQJtIMdu2Bju4uYh6Z3TkbahV0PXftoLz1r0H-dwB4fxTXQtDaVAm9sstEAq4mbzE4qrvSr4HKdeRBqrQC5_wwGXiceib_bJXq6L32puiIIvw922pvndY1qfRBDxNsWF8IIh7iWK4jA5c0LvkgajmkgERwnL_kGpgCpLwTu5WV70G8fNeyNiWmFxVojKOewFqE7kSc-OZE7WQnGd_r6OKBPMlDEJlQTnBSHIkGUglrwgakp0UtY8GrU41iaDDnhluKyfQ2xKEYcVuhTE_jnMATg3ajraaxuJUuPG2dackgt494XxKMy2Fr8pLY9qvYt0TCR74v4z78dlsERKtLKxFx-OL1t2k9-I0rJPoLaCAO--IpEIPskezgxAqfAmEf9eiQnkp4Gd3EmXFjILPRha7gIElXFqa6VL0yqEfzQlOHusNsSUP-n4RzUKeInHGMmefamNCPo_SXPJO6m_WjKYqDN1Ja4K2geF_OMibDujYSrms2S6ld_3mCqc9H_2HrY-j3i76JR7SXVY292dy1ZDVDQwjmc7A9HkgfNeCOfpC7Z3KI71-2_C8JsCakxKUmzxo8ZrZJ1UF5OahPBIq-zSWt5B3l9SS1om_N1mDwwGQkJDRfteBBcgOpZVfQlcDijPmCtwPxMK5aBdK9ktt1Ig9nHdEzWL-mmUMtoBhldQMJfYOokQtjhMVcDKVgUpXY8Eb4HjbOUTMksaE4enzRBEJcqrOqImQYM7_E88qkPLKvxUSHKx_kWjpTiXz8rreYMWzvn_AMbF0pSWH9UMYUQQ3JDalrT",
+							"id": "rs_021ac54ba540624d016b2c784b508487d2bb3e4c329c847433",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_021ac54ba540624d016b2c784b659887d294a016fa075a1bc2",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 12,
+						"output_tokens_details": {
+							"reasoning_tokens": 4
+						},
+						"total_tokens": 21
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-2025-11-13 medium",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.1-2025-11-13",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "medium"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"completed_at": null,
+					"created_at": 1798076491,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_090db2daa58ad3da016b2c784bb26887d2a80b7a918eff9b15",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.1-2025-11-13",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "gAAAAABrLHhMQvqGRH8tzQfsZP15HXCxq1jeWEjkMhh2vP8k7js7a1ALlSNLNn6wQdrNKrW8RjYmlA5bYmTjYf8OTskgFCk1l3ySoy7nT_IxQBaahDMN8NEfygi2XleIz3-unY1EPbtGYQb7nTSyOaBjZCELod3H-ocJLIgxm7BFYA70EPDXICWuMvgbSq-ZrtBjMwpAAmtTlc_9koZj5E5EvIMl9M2N2ZXJ4aFRljBNKJJ69s7Z92v1lOP9vSRpdLNbKkAqa9V8cP8v8XNIpYGBTrfEr6gMbq5-VR4O2uxTepJDeJ26QSqVI2lurIZTgwbVnf7eioBcbGPLNWhAc5kkKDbUNO4SQPC32pNxMJb_7ALItYMvaMDiH5F4YwLPFnSlXd5D-akNGKy_OLQKZxvISlOuYh6a5Hxa6CybTaDMmPynpKlmf6lAsBExBeLCyQLWS13l1aOVjXSSzJIq0rDm6EJkXZxWWY3GAKZAG9bkrzFIlz9sz1xmFaMQnz23a-dGHAcaQEiwpfdrcXJ8Hb6Skj2vhuU2SIAy490hDmGAJmy3goIzkglsGhFR3sgdKbSyrJ85z56M7cHFdckllTeSFjhLkffG0f9I2BKxjRqrWh4MGuAxIa-JrmjLxTMprFAHy4_zbeQ47-7dnW-077066ryDMpvNPQ7gSJjmyOaqwUcuBS0yXjQLnIkpNuH38C-lAh0pPMCDwCeI94X7dGBkO5Vh5QZpQStaQ5fP0Az5LE-6KxWVyCht3CjongJM3aKZhwqVtzd49YQ0rPEoaHZfnQF4BLYcHvfSzuyzbEHyQ95GJYlYMaKVah_39sPZONGNMZWqX132OLP-KruBQS1nXPi11EGy8TruBzjBhzIsiS-eySCQmHjUk9ioL__SKJKZvnE34uufHJ8beSpmvIasreiW7Ny5vO5Ad-riZ9BTEvBcWqHpVgo8aN_QC8rfhLgnQIoyVZkQXQC6svDnoTreo4159lJVh0CJ_JjIksCQ4OjiCRusOF7sh1O_1JWQHgw5hmPE5PUDgy6nTjPSzVEr-PQg6YdWBEGvx8B0ViWUAbK7Z51HnOmqqYVf4lfv3or4qTmGKfSZYFLe9KNTF-IVEIPR0f4cL_zBUaaoFHBOBV2wwentlVAEWQM5mTITEQ73sLs4NuDBNsUk1BDWcbq3p6EZj7Ua0kj-HpkSIEoYDOTSzWY9VgkbcwNI2lhfP4LMSE_QH2qU7u1LC8gUSugY3MQB1qmU-PfZLCWK4n9r1-rjQbfO8j3Rvy1Nlbg7J7yPhsVwMpLsGRfOvFXaiumnr211GSIhlTvyKTIqvINiVmUQUx4AlQLrl8zpMRfm5qRtR89btFPATruf6ZxRrFG-M6cjSJVcFiThlsv-d4ZcmA3PQkFEKZ92pADQSxnYl-hv4m7BKRp8xM1HzklAbZurCnVMLJI5myupnV27MxBatwGX7ZXDf0fHGPXss1R_5FRAKkTkiR5-KMYoTLywLJDCjRKkgnJ3yx_VOhFnR7YgI1dMzHFVjvcxj1EQyY74IFuZ6WpZYoUq5CvZFSgBhzIdDi-TkBSYlhltdyJoQey4WuPxNHcsKFpqxUcuzqk69XsqshCGuCa737VbyWFwx7RkS466vpKW26HHfBa8rz3CEx-2A8ulIUVopFQwBosqHC-GFTSdzexvlnUeqrZuWocxYrWp-e1_pJz3SjrvvkxnrN_5Cx3Fe9WI3xotn2tm_FyC-it76jsvoE-Go_zhvY6BclKjXEoFxIhzNsQoRG0mWw-Vx3XFbTK4pwA3xSjr1ngDYMetbkc9wA_ZTS2dCSPwHXh9DLLaUIe_vDjCVvz_XtC06xVDjjkmJDLX7eLrnSWNOUl_6nmn",
+							"id": "rs_090db2daa58ad3da016b2c784c582087d2a13bc09e97c402d2",
+							"summary": [],
+							"type": "reasoning"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "incomplete",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 0,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 0,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 0
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-2025-11-13 high",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.1-2025-11-13",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "high"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"completed_at": null,
+					"created_at": 1798076492,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0de6fc9d1350331c016b2c784c75d887d2b6097e018c8b0c74",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.1-2025-11-13",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "gAAAAABrLHhMv2Bwf-x9uPfkIPW9ilVOuOtzVsyOqGj5roSs0jyDDWYTPhsHST3WiFNxjekf4G82g5mK2j_MtQVJYkdaRyFYF6XgZqc1wyWbfTfVuXINiSDpm7xQCOt0iASiFiEVa31HyHMMi56Fl7s_VLYASuY89gAYSUiTu5Js-ZUDtQps5nCpaSXqjfEx9K3R7yDaQBit_Isi9OiVV3XoWRLDnIDDEdIy5tCWUdEULDf9n1Ktwywsx7LPIMtal7Kcd8-QGCFfUods0b0TMgqIbw4JB631bbGHjtzTNimpJeTn9elBbR3AUEM9f-8bNE01p5cbJw8l_XPD3-YGqm1Knz8Fx2g8ccx96AybbIJK0lGufdZpCHdT950Im4FE9rgg3bjhx9xeiWbGgbvtEC2d8vJc6BKoqZD6ef3cAspm1Emh95wTW9Byrq4GgKhxU_lA4rUrBRaJlg_itxCDyaffCsqTbu5TMsvgv4cj_q7nJ9qvpSbgFLrZYX4vCVaWffsMLgLlHlI7VPy-bN51dyl5irrNYEdxb51DroSYXAeXljrMvHb9CFNhXigCMX_BykbGIJPQDvQnuwmnCrXMTyYh4lQeyABDMmnZH-uu-Y8zBZLYTeM9SKbVTp3rpTLH1x5AoaJ2KTqQxKJhiYhU_zYjQ6R3XoMCfHA4WFTQ9B5-u3jtxvJ2d5wSUaQW4Rj_QKQCsgCl4fBZKTHRlH8wf7rgCxagF4oGzHRsVPxoCP8cTuMkJN7woWIhZtKwCJua8VP_Jc3rOs54VfwXtUEr01yGmbvK6wvK8DCCzrsQDGlqCnvbX2eiSlbH0zLYCTrew3-Qu5obfRy6owlupSKZv4aBaBNJUcaVsb2ZCwwlwYuHy7AiBowj-QEgES55Bex0tQLvDMpsxb7pCKW2goav4r8BuoZhNZi9kmFrvH2aFGzkc_agQxKyNsLYc1iRybyZfnertTZ6yb4Q3UNLQKD_QPCt8cBtUL7SPy-ptaBwNxOhKE1K0bMaim68ZPLZ6-2OW71TI1APtYqEZLP7EpuNP24M0cc5qbwj5P6pWPv28YZvV_osJOCM1hmv6ny9NiZPAXscXTfE25Ls9mbNN2lFow4GJPhsx19P99s_ZHu64ptSYhjZx3HhhMJiO01491dN-V9IPp25X7HSTaBATvZv2hIp5opQ9qdoAyhRF8MPCt32LybapxADwIouG4rwcCzbQ7KB6NtaRdptr0Y03q1LjYFk6QFVCPWE-PYbTJIo6T2pw29rFtBxUKKNjEOvLmb0wa73VrhidHWFKokBmrSaPHRNBejs1408vHL1Sv4MJAbLARBaF_-LiBv9VFGQ5bdhVeG_KDGEUDYUgmgE2M6cxJq-RenuT5m8hAVFUZwS0f7649nzOZSmoU9Shy2rCdBKeeBj2e86paRrPKFSetpMK2-rT5kQPSTrxig7YcY5NauxItCrpLJWjpJQ2bDePEUvHt0pcA0CsSalrrqDjMfEPQjS-v6cJiLP7Reiuwopgu0YXZ143STVBcYI2llgHW3I-lYSM845ylnQjgN0f0mddyQqlgnDjhpM0MJcBfQeSWNQ3HtZxh7Vi7a-bXnLyzqGSjaOYWFlfb7ePoA-9_v05DivFpqyASX2iqhx-xb4i7MSNa1W7qrLXBGPBi-j-rs_m4c46VGJNsn-eZkThEOTIr2vAb1LtMtF87Du4Fqt9YlEYnwxkVuS9bQvggHn7od89FEBTXdHW_c8x9fknCjJlNkocYyzqpz5HSj5gv6w8KueNDcEp2scnwPsoSgGEL4eJ8qBw0ndgKwsBpgoS6oUqM9khP-v8_4d2A==",
+							"id": "rs_0de6fc9d1350331c016b2c784cc33087d2beff487280e668b4",
+							"summary": [],
+							"type": "reasoning"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "high",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "incomplete",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 0,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 0,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 0
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-2025-11-13 xhigh",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.1-2025-11-13",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "xhigh"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "unsupported_value",
+						"message": "Unsupported value: 'xhigh' is not supported with the 'gpt-5.1-2025-11-13' model. Supported values are: 'none', 'low', 'medium', and 'high'.",
+						"param": "reasoning.effort",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-2025-11-13 max",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.1-2025-11-13",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "max"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "unsupported_value",
+						"message": "Unsupported value: 'max' is not supported with the 'gpt-5.1-2025-11-13' model. Supported values are: 'none', 'low', 'medium', and 'high'.",
+						"param": "reasoning.effort",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-2025-11-13 a system message",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.1-2025-11-13",
+					"store": false,
+					"input": [
+						{
+							"role": "system",
+							"content": "Answer every message with the word PINEAPPLE alone."
+						},
+						{
+							"role": "user",
+							"content": "Say hi."
+						}
+					],
+					"max_output_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076493,
+					"created_at": 1798076493,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_00f7a2828415f0ae016b2c784d197487d2b4c4100d1c7f592c",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"max_tool_calls": null,
+					"model": "gpt-5.1-2025-11-13",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "PINEAPPLE",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_00f7a2828415f0ae016b2c784da4d087d2b6f1b0c3c6b627ad",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 24,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 37
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-2025-11-13 a temperature and a top_p",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.1-2025-11-13",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"temperature": 0.5,
+					"top_p": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076494,
+					"created_at": 1798076494,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0e94acd0aa6b3cb4016b2c784e0a3c87d28439aebac697697a",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.1-2025-11-13",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0e94acd0aa6b3cb4016b2c784e74bc87d28692e3d115f3124d",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 0.5,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.5,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 12,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 21
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex without an effort",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076495,
+					"created_at": 1798076494,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0d29debbe248d469016b2c784ec27487d2b72bfd9bf20d7b13",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.3-codex",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi!",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0d29debbe248d469016b2c784f12a487d29534d3e12f9d1c5b",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex none",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "none"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076495,
+					"created_at": 1798076495,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0c1515365d94d4ff016b2c784f5ac887d2a2f8cd9a8b8224c0",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.3-codex",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi!",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0c1515365d94d4ff016b2c784fb75487d28b3d1544ded66f1c",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex minimal",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "minimal"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "unsupported_value",
+						"message": "Unsupported value: 'minimal' is not supported with the 'gpt-5.3-codex' model. Supported values are: 'none', 'low', 'medium', 'high', and 'xhigh'.",
+						"param": "reasoning.effort",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex low",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "low"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076496,
+					"created_at": 1798076496,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0328232942fc303f016b2c7850090887d2b4fb05d955b19f61",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.3-codex",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi!",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0328232942fc303f016b2c7850492087d2b3c6e32de99b8581",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex medium",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "medium"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076496,
+					"created_at": 1798076496,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_02380c60bc2e02c2016b2c7850809487d29c6f929716e77afd",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.3-codex",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi!",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_02380c60bc2e02c2016b2c7850d14487d28cbb37293a64dfd7",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex high",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "high"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076497,
+					"created_at": 1798076497,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_071918a81f24814c016b2c7851090487d2b7a2c8637d081a99",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.3-codex",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi!",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_071918a81f24814c016b2c78515a8487d29427875229914f12",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "high",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex xhigh",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "xhigh"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": null,
+					"created_at": 1798076497,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_038bbde6dcd36d4c016b2c7851baa487d2a545b906bcf864b1",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.3-codex",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "gAAAAABrLHhSmLcqRaOR3m-OHt-oF7Q-K9q3Kjb55E8cu95cqeleRLQUW9z34FnBV3Zcb_95FwlS4liXLYGRUGVUa9Z63PIE0D7gjgjS8CrK6AaG9ZCd3XQnZ28nExM0mxPTrhU8LG6VfUu6qIqcfC23PV18-qSpQLA2YIlM1gwiEMxYhiykoUd5KJ801kQ39JLzoR0vzEAQje_eIj3_10Po3K1j-r4eg6bC7ElWWd7A6dvzirxMTiUO3EIm-Lp6OQlk1KP-HAynbrqhMuuOlIrq7lFMY0hdhxGsf9VO122OwwFFOoGW0mWq4DSS1C5DFXhJw6p8RA3psrchKOr7PeqKeam4THlKXlzA7bubGX4Zqk8LMIBDLgPR6S3CZ-jTtNKRXbwVAnTcz5sDBxfIsDHqCHsAsZXiX-ew9fkpiFQFNFhvqyvWJDBSCvIy_Xo2o2RnucBlE_VGYND8r1wNaHTpgTqZYSqfylj2mcTij9lJnQAFQXYl8V0aCORmdNjXxfRblvv3NBiHdQWTiL6Qvq1D3CQaHtWfpiMcyYPTUJQhePNyWxp6HPXUGaOhg3g13Efm0hDWmn4Ddkevs8NDU2T9i4a7tL43plOgFb36jBfBtOweFoORO0vOMN2GeNJTZl3SlImxXrv8553JNdfZyUBhlz6_vdQ7TqQWkQmqj1ilRPxuyHYXULvidKI2YV8SOpB10_baqswWzgSacd2VUfoUe3amxGncGhAK7Nn-llSjcRPPiBV-8-B_hLZVM5P1RDKSev-Oibj69aTjR3w4JAmxSrmK6Jc5dIVrQq2wg1uSNeomo7zK8XALwDFXFqhbsXpRvJZIT4lluMBc1_GR05yr_2TjtFYF5iF7V0NQy1ONjwJ7vskgeQxiOuXIaw-v9Bx_famZZaxmiOIJFf3BEbOg7LxMLhb9-oGQSVZgrZJ6EnEuiX1YcwASIfw3BtrJKFurO1zfK-PhRLiZ5qayll4D4dEgzHsWpiMKTfQ7mcUOx_hJ9IKiQtHdp_NQk7Dtd6GHnebkQ78ewCwjstROt9UY7JQEJYfGSh_r03uDHUCWdOJMR-gqTJdAL4UbHYIqH821SwupluyAI9EejSyPfoNDNzGJXdxw4GraxxgF0ZPfAzjVaByyzDI377uW17NfoIZCYL1_PjfUaifTCjnKjy9ZVsLewvMmFAeLKQcQpfZ8-AVwxUDtbNwo7M7rmRE2WpiFKaw2WMMVkVrXh8LVZbm0D5gKYaoVhQYPDCLdHmsVdtgufWyZJ9auSkaSmiQ1nrRtYEF2X9KBtL6MiwmCgDsPIibJdlRdy3OU_j4zBN_jQglPjd_UfJHfBixdsXXuCRhAgZqWhU6To0K9KLwJcsJ2j6dgpkvmzhwlyH4jFFxfTjCry6OQELeXFoT6TyV4TIPmbIDlFHhyn8dX00cC_P_AtxQdsOyvaf46vprH6ahO1a4nWbcQ7joJDVgGy89uLQ5_D0bhX8LbbUGjiKWTCeJy2Qf4r85AjGTH9AB4ZI2Gc10IZgppedtiz_UdNHoCQpifFtiaMoFXhqYfEiqNIfekG69656dHF9PZ6fj7Sv8b0MgtowsE2EkZkWUvP8O7Ri-_QjpADm9Zsctf3NjYN6jCP2c1yQ_HXCJjCJex8yax_MCx5SojSUeTETTu5kL8TulJH5N6R9z1JFGfXnO5POcA4OILJLDY-m3vS0Y6vL2f5W5hGXhp4hSZdQGt2wbqXEWZ7FPVUsO1ThmrsUxPyalomYKjhhdz9ssX-ZwvwK_X7RIWj1LOoigkaNhyxZzxHGN6-RJWcAQfF07uXGHrJU1axoaN0gsT96h3kl6CD4pOZYgQFoiJ6xvGVP9iV38JJma8u4-0SyUV6zUm1AZG7pO16ohIcfjAkZKbZvTtu4Hi5wt59QYnL2ZXs-s-I6o3ba7CJeN9aq3mqZWpT20dW1TanBaC2WfCSlPHfn4od5J45FcV2lQiVRGGFCRWyGcO0Yqpy-gE8nGHHhPgoSUpFZMa38EnoNrH4OpId5k9p7ALfJprme1Pl2o87dXxB--mxH8HpXW9WN3LPJy5J-0hFFj1eV85RBjwAzhui_zDKWSHU2z2q08vi1736bUHGQqgi0dAt-tO9EeMTLkdcmQjmY-E8akoYCyEp_i29hO-wz4Wc_k_rUBy0jkvD3dnPsy3wtTNXDYYN3WNy08aH6ypCcRoTcdHtKjXYGfk4aZQHFrG8c0zTCrli_IfBUToDsfFMRDxc92zd423falK_rluyQgfqQq6DSyNbNKJdF-ltpKWySrLu75BQVtF27V9l9IkMeMTbJhyWpKL",
+							"id": "rs_038bbde6dcd36d4c016b2c78526d3887d285c5fff4f134b8ee",
+							"summary": [],
+							"type": "reasoning"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "xhigh",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "incomplete",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 16,
+						"output_tokens_details": {
+							"reasoning_tokens": 16
+						},
+						"total_tokens": 25
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex max",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "max"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "unsupported_value",
+						"message": "Unsupported value: 'max' is not supported with the 'gpt-5.3-codex' model. Supported values are: 'none', 'low', 'medium', 'high', and 'xhigh'.",
+						"param": "reasoning.effort",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex a system message",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"input": [
+						{
+							"role": "system",
+							"content": "Answer every message with the word PINEAPPLE alone."
+						},
+						{
+							"role": "user",
+							"content": "Say hi."
+						}
+					],
+					"max_output_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076499,
+					"created_at": 1798076498,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_04f00d6d0f43c0f5016b2c78529f1887d2a9e05c75e9bd4fab",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"max_tool_calls": null,
+					"model": "gpt-5.3-codex",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "PINEAPPLE",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_04f00d6d0f43c0f5016b2c7852e63087d2ab63b95bea5293a9",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 24,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 7,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 31
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex a temperature and a top_p",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"temperature": 0.5,
+					"top_p": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076499,
+					"created_at": 1798076499,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_030b0e0910901aea016b2c7853494c87d2aeaf6ce66d94c904",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.3-codex",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi!",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_030b0e0910901aea016b2c785399d887d297cd1e3199b59c37",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 0.5,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.5,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano-2026-03-17 without an effort",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano-2026-03-17",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076500,
+					"created_at": 1798076499,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0d59adcc8b6e0ac8016b2c7853d8c487d2acde58d209b81e14",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! 👋 How can I help you today?",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0d59adcc8b6e0ac8016b2c7854123887d28cec391bb27533d4",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 15,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 24
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano-2026-03-17 none",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano-2026-03-17",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "none"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076501,
+					"created_at": 1798076500,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0826a8646ff96dc7016b2c78544d4087d29da23342e672cfcd",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! 👋 How can I help you today?",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0826a8646ff96dc7016b2c7854d61887d29d20982f767633bf",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 15,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 24
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano-2026-03-17 minimal",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano-2026-03-17",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "minimal"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "unsupported_value",
+						"message": "Unsupported value: 'minimal' is not supported with the 'gpt-5.4-nano-2026-03-17' model. Supported values are: 'none', 'low', 'medium', 'high', and 'xhigh'.",
+						"param": "reasoning.effort",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano-2026-03-17 low",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano-2026-03-17",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "low"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076501,
+					"created_at": 1798076501,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_087d0134fd86bb9d016b2c7855350c87d283ac0eae74280249",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! 👋 How can I help you today?",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_087d0134fd86bb9d016b2c785558a887d299908b5a347f8e7c",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 15,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 24
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano-2026-03-17 medium",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano-2026-03-17",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "medium"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076502,
+					"created_at": 1798076501,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_01b8ecf258c5fa17016b2c7855aef087d2bccf50ae9477b60c",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! 👋 How can I help you today?",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_01b8ecf258c5fa17016b2c7855d9e087d291589446530462bb",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 15,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 24
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano-2026-03-17 high",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano-2026-03-17",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "high"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076502,
+					"created_at": 1798076502,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_07c22e6e24421d22016b2c7856293087d29f6d2529eecd3bd8",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! 👋 How can I help you today?",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_07c22e6e24421d22016b2c78564aec87d2baf735cadae02c0a",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "high",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 15,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 24
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano-2026-03-17 xhigh",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano-2026-03-17",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "xhigh"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076503,
+					"created_at": 1798076502,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_05fe7dda5777c691016b2c7856b34087d2af08d90c13fb0ec5",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! 👋 How can I help you today?",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_05fe7dda5777c691016b2c7856de3487d2b510a91d04b732a4",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "xhigh",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 15,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 24
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano-2026-03-17 max",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano-2026-03-17",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"reasoning": {
+						"effort": "max"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "unsupported_value",
+						"message": "Unsupported value: 'max' is not supported with the 'gpt-5.4-nano-2026-03-17' model. Supported values are: 'none', 'low', 'medium', 'high', and 'xhigh'.",
+						"param": "reasoning.effort",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano-2026-03-17 a system message",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano-2026-03-17",
+					"store": false,
+					"input": [
+						{
+							"role": "system",
+							"content": "Answer every message with the word PINEAPPLE alone."
+						},
+						{
+							"role": "user",
+							"content": "Say hi."
+						}
+					],
+					"max_output_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076503,
+					"created_at": 1798076503,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0a3b2c93d330a07e016b2c78574eb087d2a08b8ce7a454a09c",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "PINEAPPLE",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0a3b2c93d330a07e016b2c78577af887d2b8d9935c3db9fa91",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 24,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 7,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 31
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano-2026-03-17 a temperature and a top_p",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano-2026-03-17",
+					"store": false,
+					"input": "Say hi.",
+					"max_output_tokens": 16,
+					"temperature": 0.5,
+					"top_p": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798076504,
+					"created_at": 1798076503,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_009bef2e68f8d2d3016b2c7857ba5c87d2aaf9ea51533577a3",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! 👋 How can I help you today?",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_009bef2e68f8d2d3016b2c7857f5d087d2923a1576cceba8c7",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 0.5,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.5,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 15,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 24
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		}
+	]
+}

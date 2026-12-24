@@ -332,6 +332,8 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		// A Responses stream starts with response.created and response.in_progress. The event that
 		// starts a hosted tool's call is the first output, although its query, its results or its
 		// image come only after the tool has run.
+		"openai/agent-messages: openai: a marked argument in a stream":  {2, 2, 2},
+		"openai/agent-messages: azure: a marked argument in a stream":   {2, 2, 2},
 		"openai/code-interpreter: a streamed run":                       {2, 2, 2},
 		"openai/computer-use: a streamed call":                          {2, 2, 2},
 		"openai/file-search: a streamed search":                         {2, 2, 2},

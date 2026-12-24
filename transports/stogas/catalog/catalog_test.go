@@ -596,13 +596,15 @@ func TestModelFieldTerms(t *testing.T) {
 		return slices.Sorted(maps.Keys(seen))
 	}
 	for field, want := range map[string][]string{
-		"gpt-5.5-2026-04-23":                              {"azure", "openai"},
-		"openai/gpt-5.5-2026-04-23":                       {"azure", "openai"},
-		"Open_AI/GPT-5.5-2026-04-23":                      {"azure", "openai"},
+		"gpt-5.5-2026-04-23":                              {"aws", "azure", "openai"},
+		"openai/gpt-5.5-2026-04-23":                       {"aws", "azure", "openai"},
+		"Open_AI/GPT-5.5-2026-04-23":                      {"aws", "azure", "openai"},
 		"provider:openai gpt-5.5-2026-04-23":              {"openai"},
 		"gpt-5.5-2026-04-23 provider:open-ai":             {"openai"},
 		"route:openai-responses model:gpt-5.5-2026-04-23": {"openai"},
 		"deployment:openai-gpt-5.5-2026-04-23":            {"openai"},
+		"provider:bedrock gpt-5.5-2026-04-23":             {"aws"},
+		"route:aws-bedrock-mantle-openai-responses":       {"aws"},
 		"provider:gcp claude-haiku-4.5":                   {"google-cloud"},
 		"provider:gcp claude-opus-4.6":                    {},
 		"author:anthropic provider:anthropic":             {"anthropic"},
@@ -1940,15 +1942,15 @@ func TestSnapshotValidationKeepsBedrockRegionsToTheirPlace(t *testing.T) {
 // bedrock-mantle runs no inference profile, so a deployment there lists its Regions, and each route
 // of AWS serves either Claude or the other models, and either Amazon's hosting or Anthropic's.
 func TestCloudSelectorsKeepAWSRoutesApart(t *testing.T) {
-	const claude, gemma = "anthropic.claude-opus-5-5", "google.gemma-4-31b"
+	const claude, gemma, gpt = "anthropic.claude-opus-5-5", "google.gemma-4-31b", "openai.gpt-6.1-sol"
 	for _, test := range []struct {
 		route, hosting, model, upstream, geo string
 		regions                              []string
 		served                               bool
 	}{
 		{"aws-bedrock-mantle-messages", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, true},
-		{"aws-bedrock-messages", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, true},
-		{"aws-bedrock-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, true},
+		{"aws-bedrock-runtime-messages", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, true},
+		{"aws-bedrock-runtime-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, true},
 		{"aws-bedrock-mantle-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, false},
 		{"aws-bedrock-mantle-chat-completions", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, false},
 		{"aws-bedrock-mantle-responses", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, false},
@@ -1958,8 +1960,13 @@ func TestCloudSelectorsKeepAWSRoutesApart(t *testing.T) {
 		{"aws-bedrock-mantle-responses", "amazon", "gemma-4-31b", gemma, "us", []string{"us-east-1", "us-west-2"}, true},
 		{"aws-bedrock-mantle-chat-completions", "amazon", "gemma-4-31b", gemma, "us", []string{"us-east-1"}, true},
 		{"aws-bedrock-mantle-messages", "amazon", "gemma-4-31b", gemma, "us", []string{"us-east-1"}, false},
-		{"aws-bedrock-responses", "amazon", "grok-4.7", "us.xai.grok-4.7", "us", nil, true},
+		{"aws-bedrock-runtime-responses", "amazon", "grok-4.7", "us.xai.grok-4.7", "us", nil, true},
 		{"aws-bedrock-mantle-responses", "amazon", "grok-4.7", "us.xai.grok-4.7", "us", nil, false},
+		{"aws-bedrock-runtime-openai-responses", "amazon", "gpt-6.1-sol", "us." + gpt, "us", nil, true},
+		{"aws-bedrock-mantle-openai-responses", "amazon", "gpt-6.1-sol", gpt, "us-east-1", []string{"us-east-1"}, true},
+		{"aws-bedrock-mantle-openai-responses", "amazon", "gpt-6.1-sol", "us." + gpt, "us", nil, false},
+		{"aws-bedrock-runtime-openai-responses", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, false},
+		{"aws-bedrock-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, false},
 	} {
 		err := validateCloudSelector("test", "aws", "amazon", &compiledDeployment{
 			Hosting: test.hosting, ModelID: test.model, Routes: map[string]compiledDeploymentRoute{test.route: {}},

@@ -1,0 +1,4 @@
+groups:
+  authorId: deepseek
+  name: 'DeepSeek V4.1 Flash'
+  parentIds: [deepseek-v4.1, deepseek-v4-flash]

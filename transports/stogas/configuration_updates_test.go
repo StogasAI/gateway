@@ -481,7 +481,7 @@ func TestMalformedConfigurationUpdatesAreRefused(t *testing.T) {
 			want := test.want
 			if model == "azure-deepseek-v4-flash-0423" && strings.Contains(test.item, "xml") {
 				// A deployment on Chat Completions reads the format in effect first.
-				want = "text.format.type: Chat Completions deployments do not support the xml text format"
+				want = "input[2].text.format.type: Chat Completions deployments do not support the xml text format"
 			}
 			if err == nil || catalog.PublicError(err).Message != want || catalog.PublicError(err).StatusCode != 400 {
 				t.Errorf("%s with %s and the item%s: error %v, want %q", model, test.fields, test.item, err, want)

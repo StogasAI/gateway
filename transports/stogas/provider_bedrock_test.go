@@ -20,7 +20,7 @@ var awsRegions = []string{
 	"us-east-1", "us-east-2", "us-west-1", "us-west-2", "ca-central-1", "sa-east-1",
 	"eu-central-1", "eu-north-1", "eu-west-1", "eu-west-2", "eu-west-3",
 	"ap-northeast-1", "ap-northeast-2", "ap-northeast-3", "ap-south-1", "ap-southeast-1", "ap-southeast-2",
-	"af-south-1", "ap-east-1", "ap-south-2", "ap-southeast-3", "ca-west-1", "eu-central-2", "eu-south-1", "il-central-1", "me-central-1",
+	"af-south-1", "ap-east-1", "ap-south-2", "ap-southeast-3", "ap-southeast-4", "ca-west-1", "eu-central-2", "eu-south-1", "eu-south-2", "il-central-1", "me-central-1",
 }
 
 // TestBedrockReachesEachDeploymentOnlyFromItsRegions takes a credential in every Region to every
@@ -39,12 +39,14 @@ func TestBedrockReachesEachDeploymentOnlyFromItsRegions(t *testing.T) {
 		t.Fatal(err)
 	}
 	endpoints := map[string]struct{ host, service string }{
-		"aws-bedrock-messages":                {"bedrock-runtime.%.amazonaws.com", "bedrock"},
-		"aws-bedrock-chat-completions":        {"bedrock-runtime.%.amazonaws.com", "bedrock"},
-		"aws-bedrock-responses":               {"bedrock-runtime.%.amazonaws.com", "bedrock"},
-		"aws-bedrock-mantle-messages":         {"bedrock-mantle.%.api.aws", "bedrock-mantle"},
-		"aws-bedrock-mantle-chat-completions": {"bedrock-mantle.%.api.aws", "bedrock-mantle"},
-		"aws-bedrock-mantle-responses":        {"bedrock-mantle.%.api.aws", "bedrock-mantle"},
+		"aws-bedrock-runtime-messages":         {"bedrock-runtime.%.amazonaws.com", "bedrock"},
+		"aws-bedrock-runtime-chat-completions": {"bedrock-runtime.%.amazonaws.com", "bedrock"},
+		"aws-bedrock-runtime-responses":        {"bedrock-runtime.%.amazonaws.com", "bedrock"},
+		"aws-bedrock-runtime-openai-responses": {"bedrock-runtime.%.amazonaws.com", "bedrock"},
+		"aws-bedrock-mantle-messages":          {"bedrock-mantle.%.api.aws", "bedrock-mantle"},
+		"aws-bedrock-mantle-chat-completions":  {"bedrock-mantle.%.api.aws", "bedrock-mantle"},
+		"aws-bedrock-mantle-responses":         {"bedrock-mantle.%.api.aws", "bedrock-mantle"},
+		"aws-bedrock-mantle-openai-responses":  {"bedrock-mantle.%.api.aws", "bedrock-mantle"},
 	}
 	secrets := map[string]string{}
 	for _, region := range awsRegions {

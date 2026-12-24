@@ -2,7 +2,6 @@
 models:
   authorId: coder3101
   name: Gemma 4 31B IT Heretic
-  groupIds: [gemma-4-31b-uncensored]
   contextWindowTokens: 262144
   maxOutputTokens: 65536
   inputModalities: [text, image, video]
@@ -10,5 +9,5 @@ models:
   reasoning: optional
   openWeights: true
   weightsUrl: https://huggingface.co/coder3101/gemma-4-31B-it-heretic
-  refusalsRemoved: true
+  refusalsRemovedFrom: gemma-4-31b
   releaseDate: 2026-04-02

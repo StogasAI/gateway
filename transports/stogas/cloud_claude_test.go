@@ -298,7 +298,7 @@ func TestCloudTargetServesOnlyItsHostingsAndTheRegionsWhereItsDeploymentRuns(t *
 		{"Bedrock EU from London, which adds the UK", catalog.ProviderAWS, aws("eu-west-2", "amazon"), eu, false},
 		{"Bedrock EU from a US Region", catalog.ProviderAWS, aws("us-east-1", "amazon"), eu, false},
 		{"Bedrock Canada from Canada (Central)", catalog.ProviderAWS, aws("ca-central-1", "amazon"), canada, true},
-		{"Bedrock Canada from Calgary, an opt-in Region", catalog.ProviderAWS, aws("ca-west-1", "amazon"), canada, false},
+		{"Bedrock Canada from Calgary, an opt-in Region", catalog.ProviderAWS, aws("ca-west-1", "amazon"), canada, true},
 		{"Bedrock in the Region of the request, one that it lists", catalog.ProviderAWS, aws("us-west-2", "amazon"), inRegion, true},
 		{"Bedrock in the Region of the request, a US Region that it does not list", catalog.ProviderAWS, aws("us-west-1", "amazon"), inRegion, false},
 		{"Bedrock in the Region of the request, from Europe", catalog.ProviderAWS, aws("eu-west-1", "amazon"), inRegion, false},

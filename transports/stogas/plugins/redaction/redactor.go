@@ -207,6 +207,8 @@ type Redactor struct {
 	restorer *Restorer
 	values   *Restorer
 	restored uint32
+	// numbersAfter is the number after which the next values get theirs (numberApart).
+	numbersAfter uint32
 	// reply marks the walk of a response, and inJSON a text of it that is JSON: the arguments of a
 	// tool call, or the text of a reply in JSON. whole marks a text that a stream gives out only
 	// whole, such as the result of a hosted tool, and that can be JSON.
@@ -246,6 +248,8 @@ type Redactor struct {
 	// sealedDetails counts the reasoning details that the walk has passed and that keep their
 	// message's reasoning text as it is, so that a message knows whether it holds one.
 	sealedDetails int
+	// sealed reports a string of a document that only its provider reads (LeaveSealed).
+	sealed func(text []byte) bool
 }
 
 // NewWithPolicy creates request-local state for an immutable compiled policy.
@@ -270,6 +274,15 @@ func NewReply(policy *Policy, values *Restorer) *Redactor {
 func (r *Redactor) JSONOutput() {
 	if r != nil {
 		r.jsonOutput = true
+	}
+}
+
+// LeaveSealed leaves the strings of a reply's documents that sealed reports as they are: ciphertext in
+// the arguments of a call. A detector finds no value in it, but its letters can look like one, and its
+// provider refuses it changed.
+func (r *Redactor) LeaveSealed(sealed func(text []byte) bool) {
+	if r != nil {
+		r.sealed = sealed
 	}
 }
 

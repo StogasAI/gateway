@@ -1,0 +1,28 @@
+# Bedrock's US inference profile, at AWS's 10 percent premium over the global profile. From a US
+# source Region it runs only in US Regions; the gateway uses no other source Region for it.
+# Prices from the AWS Price List (AmazonBedrockFoundationModels, "OpenAI GPT-6.1 Sol"), reviewed
+# 2026-12-23:
+# https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/index.json
+# Profile ID, limits and features from its model card, reviewed 2026-12-23:
+# https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-1-sol.html
+deployments:
+  modelId: gpt-6.1-sol
+  routeIds: [aws-bedrock-runtime-openai-responses]
+  upstream:
+    model: us.openai.gpt-6.1-sol
+    inferenceGeo: us
+  dataHandling:
+    storageLocation: US
+  pricing:
+    input_tokens:
+      per_mill_tokens: '2.2'
+      per_mill_context_gt_272k: '4.4'
+    cached_input_tokens:
+      per_mill_tokens: '0.11'
+      per_mill_context_gt_272k: '0.22'
+    cache_write_input_tokens:
+      per_mill_tokens: '2.75'
+      per_mill_context_gt_272k: '5.5'
+    output_tokens:
+      per_mill_tokens: '11'
+      per_mill_context_gt_272k: '16.5'

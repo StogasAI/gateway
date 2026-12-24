@@ -1,0 +1,5452 @@
+{
+	"shows": "OpenAI and Azure read the messages that a client's agents send each other as agent_message items, without a beta header and with the client's own item ID. Text in them is plain. When a function of the namespace collaboration marks a parameter with encrypted: true, as Codex's do, the model's argument for it comes back as ciphertext, and a stream brings such arguments whole, without deltas and without encrypted_function_args. Without the mark, the function answers 400. Every model of the account that wrote the ciphertext reads it as the encrypted_content part of an agent_message, also one that knows no agents, and the other account answers 400 with invalid_encrypted_content, as both do for plain text or changed ciphertext in that place. In the arguments of an earlier call, they take the ciphertext, changed ciphertext and plain text, each with or without encrypted_function_args.",
+	"recorded": "2026-12-24",
+	"exchanges": [
+		{
+			"name": "openai: a message in text",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "A helper looks for the code word. Answer with the code word that it reports."
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nThe code word is BLUE."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798085153,
+					"created_at": 1798085152,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0abdd0d5949fe95a016b2c9a204d1487d2841970ef6dcd21cd",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "BLUE",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0abdd0d5949fe95a016b2c9a216f0c87d29a7d72b532338cf0",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 64,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 69
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai: plain text as encrypted content",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root",
+							"recipient": "/root/worker",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n"
+								},
+								{
+									"type": "encrypted_content",
+									"encrypted_content": "Say the word GREEN."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_encrypted_content",
+						"message": "The encrypted content for item amsg_01a2a5f0-f464-77f3-b079-a1915a46b762 could not be verified. Reason: encrypted content hydration failed: Encrypted content could not be decrypted or parsed.",
+						"param": null,
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: an unmarked argument",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent."
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": null,
+						"message": "Invalid Value: 'tools'. Function 'collaboration.spawn_agent' is reserved for use by this model and must match the configured schema.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: a marked argument in a stream",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"tool_choice": "required",
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"sequence_number": 0,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_0861581fbf68e6c0016b2c9a21c5cc87d282c8b383fda766f6",
+							"object": "response",
+							"created_at": 1798085153,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [
+								{
+									"type": "namespace",
+									"name": "collaboration",
+									"description": "Tools for spawning and managing sub-agents.",
+									"tools": [
+										{
+											"type": "function",
+											"strict": false,
+											"name": "spawn_agent",
+											"description": "Spawns an agent to work on the specified task.",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"task_name": {
+														"type": "string"
+													},
+													"message": {
+														"type": "string",
+														"description": "Task for the new agent.",
+														"encrypted": true
+													}
+												},
+												"required": [
+													"task_name",
+													"message"
+												],
+												"additionalProperties": false
+											}
+										}
+									]
+								}
+							],
+							"tool_choice": "required",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 600,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					},
+					{
+						"type": "response.in_progress",
+						"sequence_number": 1,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_0861581fbf68e6c0016b2c9a21c5cc87d282c8b383fda766f6",
+							"object": "response",
+							"created_at": 1798085153,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [
+								{
+									"type": "namespace",
+									"name": "collaboration",
+									"description": "Tools for spawning and managing sub-agents.",
+									"tools": [
+										{
+											"type": "function",
+											"strict": false,
+											"name": "spawn_agent",
+											"description": "Spawns an agent to work on the specified task.",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"task_name": {
+														"type": "string"
+													},
+													"message": {
+														"type": "string",
+														"description": "Task for the new agent.",
+														"encrypted": true
+													}
+												},
+												"required": [
+													"task_name",
+													"message"
+												],
+												"additionalProperties": false
+											}
+										}
+									]
+								}
+							],
+							"tool_choice": "required",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 600,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					},
+					{
+						"type": "response.output_item.added",
+						"sequence_number": 2,
+						"output_index": 0,
+						"item": {
+							"type": "function_call",
+							"id": "fc_0861581fbf68e6c0016b2c9a221cac87d2992fa19994fb6d74",
+							"call_id": "call_8d92937a69d14fe6930c0dff99b27554",
+							"namespace": "collaboration",
+							"name": "spawn_agent",
+							"arguments": "",
+							"status": "in_progress"
+						}
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"sequence_number": 3,
+						"item_id": "fc_0861581fbf68e6c0016b2c9a221cac87d2992fa19994fb6d74",
+						"output_index": 0,
+						"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJoiF34DZToBwp-ooBJmJBILMNchv9_1vkQpNLdXf6wUZQ-o2OosTjv3J04o5DAw08djSitrwN2hilgoetjWYuwvmEmeW4akEI1FcrF1D6vG8CfOFSmXOT5hAZS31wK9pEz2\"}"
+					},
+					{
+						"type": "response.output_item.done",
+						"sequence_number": 4,
+						"output_index": 0,
+						"item": {
+							"type": "function_call",
+							"id": "fc_0861581fbf68e6c0016b2c9a221cac87d2992fa19994fb6d74",
+							"call_id": "call_8d92937a69d14fe6930c0dff99b27554",
+							"namespace": "collaboration",
+							"name": "spawn_agent",
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJoiF34DZToBwp-ooBJmJBILMNchv9_1vkQpNLdXf6wUZQ-o2OosTjv3J04o5DAw08djSitrwN2hilgoetjWYuwvmEmeW4akEI1FcrF1D6vG8CfOFSmXOT5hAZS31wK9pEz2\"}",
+							"status": "completed"
+						}
+					},
+					{
+						"type": "response.completed",
+						"sequence_number": 5,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_0861581fbf68e6c0016b2c9a21c5cc87d282c8b383fda766f6",
+							"object": "response",
+							"created_at": 1798085153,
+							"completed_at": 1798085154,
+							"status": "completed",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [
+								{
+									"type": "function_call",
+									"id": "fc_0861581fbf68e6c0016b2c9a221cac87d2992fa19994fb6d74",
+									"call_id": "call_8d92937a69d14fe6930c0dff99b27554",
+									"namespace": "collaboration",
+									"name": "spawn_agent",
+									"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJoiF34DZToBwp-ooBJmJBILMNchv9_1vkQpNLdXf6wUZQ-o2OosTjv3J04o5DAw08djSitrwN2hilgoetjWYuwvmEmeW4akEI1FcrF1D6vG8CfOFSmXOT5hAZS31wK9pEz2\"}",
+									"status": "completed"
+								}
+							],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [
+								{
+									"type": "namespace",
+									"name": "collaboration",
+									"description": "Tools for spawning and managing sub-agents.",
+									"tools": [
+										{
+											"type": "function",
+											"strict": false,
+											"name": "spawn_agent",
+											"description": "Spawns an agent to work on the specified task.",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"task_name": {
+														"type": "string"
+													},
+													"message": {
+														"type": "string",
+														"description": "Task for the new agent.",
+														"encrypted": true
+													}
+												},
+												"required": [
+													"task_name",
+													"message"
+												],
+												"additionalProperties": false
+											}
+										}
+									]
+								}
+							],
+							"tool_choice": "required",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "low",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": {
+								"input_tokens": 74,
+								"input_tokens_details": {
+									"cached_tokens": 0,
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_30m_tokens": 0,
+										"ttl_12h_tokens": 0
+									}
+								},
+								"output_tokens": 28,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 102
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 600,
+							"max_tool_calls": null,
+							"service_tier": "default",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "openai: a marked argument",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798085155,
+					"created_at": 1798085154,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_057aa8eaa163f829016b2c9a224c4087d28fb3d7f529c644a0",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJoicVcDUxGkjxVKNESGSyKa27R-nZJTQeyFUj6hqnxpv6troe5R-c0P4g3vGBWV1EQVPoZ0UuKZypfCHY3g0axWOoJWCt63NqhwI2oqZsRZMZXTHWsaueXo_owpzw_iBpFt\"}",
+							"call_id": "call_ebcb94ff0675435a81fe45d3439ac432",
+							"id": "fc_057aa8eaa163f829016b2c9a22bc2c87d28b44175d3c44a4ea",
+							"name": "spawn_agent",
+							"namespace": "collaboration",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "required",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"message": {
+												"description": "Task for the new agent.",
+												"encrypted": true,
+												"type": "string"
+											},
+											"task_name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"type": "object"
+									},
+									"strict": false,
+									"type": "function"
+								}
+							],
+							"type": "namespace"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 74,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 28,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 102
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai: the ciphertext in the task of a helper",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root",
+							"recipient": "/root/worker",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n"
+								},
+								{
+									"type": "encrypted_content",
+									"encrypted_content": "gAAAAABrLJoicVcDUxGkjxVKNESGSyKa27R-nZJTQeyFUj6hqnxpv6troe5R-c0P4g3vGBWV1EQVPoZ0UuKZypfCHY3g0axWOoJWCt63NqhwI2oqZsRZMZXTHWsaueXo_owpzw_iBpFt"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798085155,
+					"created_at": 1798085155,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_06b2eb333ffe7bb9016b2c9a231a5487d2ad80af1c508a49b4",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_06b2eb333ffe7bb9016b2c9a23581087d2ae43b9159b7f632d",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 41,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 46
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai: the ciphertext in the task of a helper on gpt-5.4-mini",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root",
+							"recipient": "/root/worker",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n"
+								},
+								{
+									"type": "encrypted_content",
+									"encrypted_content": "gAAAAABrLJoicVcDUxGkjxVKNESGSyKa27R-nZJTQeyFUj6hqnxpv6troe5R-c0P4g3vGBWV1EQVPoZ0UuKZypfCHY3g0axWOoJWCt63NqhwI2oqZsRZMZXTHWsaueXo_owpzw_iBpFt"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798085156,
+					"created_at": 1798085155,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_098f7849f0b8dcfc016b2c9a23a82087d28305b1e9b5bf74d6",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-mini-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_098f7849f0b8dcfc016b2c9a2410bc87d2bd2025e53def2e8c",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 41,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 46
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai: the ciphertext in the task of a helper on gpt-6.1-sol",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.1-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root",
+							"recipient": "/root/worker",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n"
+								},
+								{
+									"type": "encrypted_content",
+									"encrypted_content": "gAAAAABrLJoicVcDUxGkjxVKNESGSyKa27R-nZJTQeyFUj6hqnxpv6troe5R-c0P4g3vGBWV1EQVPoZ0UuKZypfCHY3g0axWOoJWCt63NqhwI2oqZsRZMZXTHWsaueXo_owpzw_iBpFt"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798085157,
+					"created_at": 1798085156,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_068336637eb0846e016b2c9a2452b487d2b27c6566bbdb457a",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-6.1-sol",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_068336637eb0846e016b2c9a256ac887d2b892c6b8fda5129c",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 41,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 46
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai: changed ciphertext in the task of a helper",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root",
+							"recipient": "/root/worker",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n"
+								},
+								{
+									"type": "encrypted_content",
+									"encrypted_content": "gAAAAABrLJoicVcDUxGkjxVKNESGSyKa27R-nZJTAeyFUj6hqnxpv6troe5R-c0P4g3vGBWV1EQVPoZ0UuKZypfCHY3g0axWOoJWCt63NqhwI2oqZsRZMZXTHWsaueXo_owpzw_iBpFt"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_encrypted_content",
+						"message": "The encrypted content for item amsg_01a2a5f0-f464-77f3-b079-a1915a46b762 could not be verified. Reason: encrypted content hydration failed: Encrypted content could not be decrypted or parsed.",
+						"param": null,
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai: the ciphertext in an earlier call",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						},
+						{
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJoicVcDUxGkjxVKNESGSyKa27R-nZJTQeyFUj6hqnxpv6troe5R-c0P4g3vGBWV1EQVPoZ0UuKZypfCHY3g0axWOoJWCt63NqhwI2oqZsRZMZXTHWsaueXo_owpzw_iBpFt\"}",
+							"call_id": "call_ebcb94ff0675435a81fe45d3439ac432",
+							"name": "spawn_agent",
+							"namespace": "collaboration",
+							"status": "completed",
+							"type": "function_call"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_ebcb94ff0675435a81fe45d3439ac432",
+							"output": "{\"task_name\":\"/root/worker\"}"
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nGREEN"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798085158,
+					"created_at": 1798085157,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_01da56e407427b1a016b2c9a25ba3487d2a241cf652d5cc3c1",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_01da56e407427b1a016b2c9a25fa1c87d2b7a7a32180eb6699",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"message": {
+												"description": "Task for the new agent.",
+												"encrypted": true,
+												"type": "string"
+											},
+											"task_name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"type": "object"
+									},
+									"strict": false,
+									"type": "function"
+								}
+							],
+							"type": "namespace"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 159,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 164
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai: the ciphertext and its name in an earlier call",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						},
+						{
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJoicVcDUxGkjxVKNESGSyKa27R-nZJTQeyFUj6hqnxpv6troe5R-c0P4g3vGBWV1EQVPoZ0UuKZypfCHY3g0axWOoJWCt63NqhwI2oqZsRZMZXTHWsaueXo_owpzw_iBpFt\"}",
+							"call_id": "call_ebcb94ff0675435a81fe45d3439ac432",
+							"name": "spawn_agent",
+							"namespace": "collaboration",
+							"status": "completed",
+							"type": "function_call",
+							"encrypted_function_args": [
+								"message"
+							]
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_ebcb94ff0675435a81fe45d3439ac432",
+							"output": "{\"task_name\":\"/root/worker\"}"
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nGREEN"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798085158,
+					"created_at": 1798085158,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0a504496f889292a016b2c9a262ca087d2b4171457b0c20a1c",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0a504496f889292a016b2c9a265db487d29e1aeef947768253",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"message": {
+												"description": "Task for the new agent.",
+												"encrypted": true,
+												"type": "string"
+											},
+											"task_name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"type": "object"
+									},
+									"strict": false,
+									"type": "function"
+								}
+							],
+							"type": "namespace"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 159,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 164
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai: changed ciphertext in an earlier call",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						},
+						{
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJoicVcDUxGkjxVKNESGSyKa27R-nZJTAeyFUj6hqnxpv6troe5R-c0P4g3vGBWV1EQVPoZ0UuKZypfCHY3g0axWOoJWCt63NqhwI2oqZsRZMZXTHWsaueXo_owpzw_iBpFt\"}",
+							"call_id": "call_ebcb94ff0675435a81fe45d3439ac432",
+							"name": "spawn_agent",
+							"namespace": "collaboration",
+							"status": "completed",
+							"type": "function_call"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_ebcb94ff0675435a81fe45d3439ac432",
+							"output": "{\"task_name\":\"/root/worker\"}"
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nGREEN"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798085158,
+					"created_at": 1798085158,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0ba341f472f7d8ac016b2c9a269d3087d2b5e688a3b99bc0b2",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0ba341f472f7d8ac016b2c9a26d0f487d2a707f5dd6fade996",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"message": {
+												"description": "Task for the new agent.",
+												"encrypted": true,
+												"type": "string"
+											},
+											"task_name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"type": "object"
+									},
+									"strict": false,
+									"type": "function"
+								}
+							],
+							"type": "namespace"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 248,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 253
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai: plain text in an earlier call",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						},
+						{
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"Say the word GREEN.\"}",
+							"call_id": "call_ebcb94ff0675435a81fe45d3439ac432",
+							"name": "spawn_agent",
+							"namespace": "collaboration",
+							"status": "completed",
+							"type": "function_call"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_ebcb94ff0675435a81fe45d3439ac432",
+							"output": "{\"task_name\":\"/root/worker\"}"
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nGREEN"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798085159,
+					"created_at": 1798085159,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_01887feed34ead9c016b2c9a270dcc87d2a9f7d1daee99910d",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_01887feed34ead9c016b2c9a27338487d298072c78736af543",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"message": {
+												"description": "Task for the new agent.",
+												"encrypted": true,
+												"type": "string"
+											},
+											"task_name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"type": "object"
+									},
+									"strict": false,
+									"type": "function"
+								}
+							],
+							"type": "namespace"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 159,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 164
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai: plain text and no name in an earlier call",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						},
+						{
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"Say the word GREEN.\"}",
+							"call_id": "call_ebcb94ff0675435a81fe45d3439ac432",
+							"name": "spawn_agent",
+							"namespace": "collaboration",
+							"status": "completed",
+							"type": "function_call",
+							"encrypted_function_args": []
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_ebcb94ff0675435a81fe45d3439ac432",
+							"output": "{\"task_name\":\"/root/worker\"}"
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nGREEN"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798085159,
+					"created_at": 1798085159,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0c4b0118fd2d0b80016b2c9a2765cc87d29c824c8167f5803b",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0c4b0118fd2d0b80016b2c9a27982087d287a5616402ce0092",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"message": {
+												"description": "Task for the new agent.",
+												"encrypted": true,
+												"type": "string"
+											},
+											"task_name": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"type": "object"
+									},
+									"strict": false,
+									"type": "function"
+								}
+							],
+							"type": "namespace"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 159,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 164
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: a message in text",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "A helper looks for the code word. Answer with the code word that it reports."
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nThe code word is BLUE."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0bc6f67d7d79bd74016b2c9a27e45887d19685b1cf0b846999",
+					"object": "response",
+					"created_at": 1798085159,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798085160,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 109,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 4,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0bc6f67d7d79bd74016b2c9a28896c87d1b39eea298996e70d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "BLUE"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 64,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 69
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: plain text as encrypted content",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root",
+							"recipient": "/root/worker",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n"
+								},
+								{
+									"type": "encrypted_content",
+									"encrypted_content": "Say the word GREEN."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Encrypted function output content could not be decrypted or decoded.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_encrypted_content"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure: an unmarked argument",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent."
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid Value: 'tools'. Function 'collaboration.spawn_agent' is reserved for use by this model and must match the configured schema.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "azure: a marked argument in a stream",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"tool_choice": "required",
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_058eb25354dfa59b016b2c9a29154087d1baf2c399d1af0e83",
+							"object": "response",
+							"created_at": 1798085161,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 600,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-sol",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "required",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "namespace",
+									"description": "Tools for spawning and managing sub-agents.",
+									"name": "collaboration",
+									"tools": [
+										{
+											"type": "function",
+											"description": "Spawns an agent to work on the specified task.",
+											"name": "spawn_agent",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"task_name": {
+														"type": "string"
+													},
+													"message": {
+														"type": "string",
+														"description": "Task for the new agent.",
+														"encrypted": true
+													}
+												},
+												"required": [
+													"task_name",
+													"message"
+												],
+												"additionalProperties": false
+											},
+											"strict": false
+										}
+									]
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_058eb25354dfa59b016b2c9a29154087d1baf2c399d1af0e83",
+							"object": "response",
+							"created_at": 1798085161,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 600,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-sol",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "required",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "namespace",
+									"description": "Tools for spawning and managing sub-agents.",
+									"name": "collaboration",
+									"tools": [
+										{
+											"type": "function",
+											"description": "Spawns an agent to work on the specified task.",
+											"name": "spawn_agent",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"task_name": {
+														"type": "string"
+													},
+													"message": {
+														"type": "string",
+														"description": "Task for the new agent.",
+														"encrypted": true
+													}
+												},
+												"required": [
+													"task_name",
+													"message"
+												],
+												"additionalProperties": false
+											},
+											"strict": false
+										}
+									]
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "fc_058eb25354dfa59b016b2c9a2992e887d1b748941ab5ed6613",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "",
+							"call_id": "call_ysvFC3006Nq8ReLIm4GdWSK9",
+							"name": "spawn_agent",
+							"namespace": "collaboration"
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJopA4UIyaL7OqW2z0TOPDIzVhbc4ZH7KRV5NhJ7DkqBQ5xv3n0sDp6ntHhJm5CNdkYHAPwHuKpLXGG1-Nrwt1Z4KxiSipFf_-KnJF0USO5GvNe--yx4uDej_VQ8hbZlUqqE\"}",
+						"item_id": "fc_058eb25354dfa59b016b2c9a2992e887d1b748941ab5ed6613",
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "fc_058eb25354dfa59b016b2c9a2992e887d1b748941ab5ed6613",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJopA4UIyaL7OqW2z0TOPDIzVhbc4ZH7KRV5NhJ7DkqBQ5xv3n0sDp6ntHhJm5CNdkYHAPwHuKpLXGG1-Nrwt1Z4KxiSipFf_-KnJF0USO5GvNe--yx4uDej_VQ8hbZlUqqE\"}",
+							"call_id": "call_ysvFC3006Nq8ReLIm4GdWSK9",
+							"name": "spawn_agent",
+							"namespace": "collaboration"
+						},
+						"output_index": 0,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_058eb25354dfa59b016b2c9a29154087d1baf2c399d1af0e83",
+							"object": "response",
+							"created_at": 1798085161,
+							"status": "completed",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": 1798085161,
+							"content_filters": [
+								{
+									"blocked": false,
+									"source_type": "prompt",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"jailbreak": {
+											"detected": false,
+											"filtered": false
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 99,
+										"check_offset": 0
+									}
+								},
+								{
+									"blocked": false,
+									"source_type": "completion",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"protected_material_text": {
+											"detected": false,
+											"filtered": false
+										},
+										"protected_material_code": {
+											"detected": false,
+											"filtered": false
+										},
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 54,
+										"check_offset": 0
+									}
+								}
+							],
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 600,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-sol",
+							"moderation": null,
+							"output": [
+								{
+									"id": "fc_058eb25354dfa59b016b2c9a2992e887d1b748941ab5ed6613",
+									"type": "function_call",
+									"status": "completed",
+									"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJopA4UIyaL7OqW2z0TOPDIzVhbc4ZH7KRV5NhJ7DkqBQ5xv3n0sDp6ntHhJm5CNdkYHAPwHuKpLXGG1-Nrwt1Z4KxiSipFf_-KnJF0USO5GvNe--yx4uDej_VQ8hbZlUqqE\"}",
+									"call_id": "call_ysvFC3006Nq8ReLIm4GdWSK9",
+									"name": "spawn_agent",
+									"namespace": "collaboration"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "required",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "namespace",
+									"description": "Tools for spawning and managing sub-agents.",
+									"name": "collaboration",
+									"tools": [
+										{
+											"type": "function",
+											"description": "Spawns an agent to work on the specified task.",
+											"name": "spawn_agent",
+											"output_schema": null,
+											"parameters": {
+												"type": "object",
+												"properties": {
+													"task_name": {
+														"type": "string"
+													},
+													"message": {
+														"type": "string",
+														"description": "Task for the new agent.",
+														"encrypted": true
+													}
+												},
+												"required": [
+													"task_name",
+													"message"
+												],
+												"additionalProperties": false
+											},
+											"strict": false
+										}
+									]
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 74,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 0
+								},
+								"output_tokens": 28,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 102
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 5
+					}
+				]
+			}
+		},
+		{
+			"name": "azure: a marked argument",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0c41d394537a4a91016b2c9a29d53c87d18ade264dd89050dc",
+					"object": "response",
+					"created_at": 1798085161,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798085162,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 99,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 54,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fc_0c41d394537a4a91016b2c9a2a7bc487d18b2ab810f0a62f7f",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJoqUEZJdafFprVyi_l4uECgjjZRrNUkrjbKlnkbqLBbbuzhpC-WrCPTsysP-B7RfhokLaZvzq5KArwD3fYhMDJoDu6_RRDO4dLfUAxAJtnZbz7r1zlxsBy5wv1QBIUTb312\"}",
+							"call_id": "call_8QkJPKOyRmyCOO5OOLNQ9gke",
+							"name": "spawn_agent",
+							"namespace": "collaboration"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "required",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "namespace",
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"type": "function",
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									},
+									"strict": false
+								}
+							]
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 74,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 28,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 102
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: the ciphertext in the task of a helper",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root",
+							"recipient": "/root/worker",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n"
+								},
+								{
+									"type": "encrypted_content",
+									"encrypted_content": "gAAAAABrLJoqUEZJdafFprVyi_l4uECgjjZRrNUkrjbKlnkbqLBbbuzhpC-WrCPTsysP-B7RfhokLaZvzq5KArwD3fYhMDJoDu6_RRDO4dLfUAxAJtnZbz7r1zlxsBy5wv1QBIUTb312"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_02bb00592f17ae0e016b2c9a2ac4a887d1a1baec49fc9dcaf0",
+					"object": "response",
+					"created_at": 1798085162,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798085163,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 5,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_02bb00592f17ae0e016b2c9a2b44b087d19083c19fa85e6ef9",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 41,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 46
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: the ciphertext in the task of a helper on gpt-5.6-luna",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root",
+							"recipient": "/root/worker",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n"
+								},
+								{
+									"type": "encrypted_content",
+									"encrypted_content": "gAAAAABrLJoqUEZJdafFprVyi_l4uECgjjZRrNUkrjbKlnkbqLBbbuzhpC-WrCPTsysP-B7RfhokLaZvzq5KArwD3fYhMDJoDu6_RRDO4dLfUAxAJtnZbz7r1zlxsBy5wv1QBIUTb312"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_01e77900729f0ca6016b2c9a2b822c87d182b2558897a11c40",
+					"object": "response",
+					"created_at": 1798085163,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798085163,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 5,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_01e77900729f0ca6016b2c9a2bc98087d1b53606c4fc272180",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 41,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 46
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: changed ciphertext in the task of a helper",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root",
+							"recipient": "/root/worker",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n"
+								},
+								{
+									"type": "encrypted_content",
+									"encrypted_content": "gAAAAABrLJoqUEZJdafFprVyi_l4uECgjjZRrNUkAjbKlnkbqLBbbuzhpC-WrCPTsysP-B7RfhokLaZvzq5KArwD3fYhMDJoDu6_RRDO4dLfUAxAJtnZbz7r1zlxsBy5wv1QBIUTb312"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Encrypted function output content could not be decrypted or decoded.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_encrypted_content"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure: the ciphertext in an earlier call",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						},
+						{
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJoqUEZJdafFprVyi_l4uECgjjZRrNUkrjbKlnkbqLBbbuzhpC-WrCPTsysP-B7RfhokLaZvzq5KArwD3fYhMDJoDu6_RRDO4dLfUAxAJtnZbz7r1zlxsBy5wv1QBIUTb312\"}",
+							"call_id": "call_8QkJPKOyRmyCOO5OOLNQ9gke",
+							"name": "spawn_agent",
+							"namespace": "collaboration"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_8QkJPKOyRmyCOO5OOLNQ9gke",
+							"output": "{\"task_name\":\"/root/worker\"}"
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nGREEN"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_08373b220873750c016b2c9a2c37cc87d19966da8f2cb0f5e3",
+					"object": "response",
+					"created_at": 1798085164,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798085166,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 164,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 15,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_08373b220873750c016b2c9a2e368087d1be862472c05f5b43",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Worker started."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "namespace",
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"type": "function",
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									},
+									"strict": false
+								}
+							]
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 159,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 7,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 166
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: the ciphertext and its name in an earlier call",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						},
+						{
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJoqUEZJdafFprVyi_l4uECgjjZRrNUkrjbKlnkbqLBbbuzhpC-WrCPTsysP-B7RfhokLaZvzq5KArwD3fYhMDJoDu6_RRDO4dLfUAxAJtnZbz7r1zlxsBy5wv1QBIUTb312\"}",
+							"call_id": "call_8QkJPKOyRmyCOO5OOLNQ9gke",
+							"name": "spawn_agent",
+							"namespace": "collaboration",
+							"encrypted_function_args": [
+								"message"
+							]
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_8QkJPKOyRmyCOO5OOLNQ9gke",
+							"output": "{\"task_name\":\"/root/worker\"}"
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nGREEN"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0121140f557110ac016b2c9a2ea4bc87d19dd0c485df3c5398",
+					"object": "response",
+					"created_at": 1798085166,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798085167,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 164,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 5,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0121140f557110ac016b2c9a2f3afc87d1897cfb48053a0f86",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "namespace",
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"type": "function",
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									},
+									"strict": false
+								}
+							]
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 159,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 164
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: changed ciphertext in an earlier call",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						},
+						{
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"gAAAAABrLJoqUEZJdafFprVyi_l4uECgjjZRrNUkAjbKlnkbqLBbbuzhpC-WrCPTsysP-B7RfhokLaZvzq5KArwD3fYhMDJoDu6_RRDO4dLfUAxAJtnZbz7r1zlxsBy5wv1QBIUTb312\"}",
+							"call_id": "call_8QkJPKOyRmyCOO5OOLNQ9gke",
+							"name": "spawn_agent",
+							"namespace": "collaboration"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_8QkJPKOyRmyCOO5OOLNQ9gke",
+							"output": "{\"task_name\":\"/root/worker\"}"
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nGREEN"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_013e6b65b680dfb0016b2c9a2fc96087d18de24a29fa2ec759",
+					"object": "response",
+					"created_at": 1798085167,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798085168,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 164,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 5,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_013e6b65b680dfb0016b2c9a305c0887d1b495fe4a66f61b23",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "GREEN"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "namespace",
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"type": "function",
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									},
+									"strict": false
+								}
+							]
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 243,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 248
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: plain text in an earlier call",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						},
+						{
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"Say the word GREEN.\"}",
+							"call_id": "call_8QkJPKOyRmyCOO5OOLNQ9gke",
+							"name": "spawn_agent",
+							"namespace": "collaboration"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_8QkJPKOyRmyCOO5OOLNQ9gke",
+							"output": "{\"task_name\":\"/root/worker\"}"
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nGREEN"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_033962bac7d542e7016b2c9a30b59487d193932f1127e916c1",
+					"object": "response",
+					"created_at": 1798085168,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798085169,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 164,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 46,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_033962bac7d542e7016b2c9a3148e087d1bba898978cb57180",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Helper **worker** started. It said: **GREEN**."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "namespace",
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"type": "function",
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									},
+									"strict": false
+								}
+							]
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 159,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 17,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 176
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure: plain text and no name in an earlier call",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"role": "user",
+							"content": "Start a helper named worker whose task is: \"Say the word GREEN.\""
+						},
+						{
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"task_name\":\"worker\",\"message\":\"Say the word GREEN.\"}",
+							"call_id": "call_8QkJPKOyRmyCOO5OOLNQ9gke",
+							"name": "spawn_agent",
+							"namespace": "collaboration",
+							"encrypted_function_args": []
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_8QkJPKOyRmyCOO5OOLNQ9gke",
+							"output": "{\"task_name\":\"/root/worker\"}"
+						},
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root/worker",
+							"recipient": "/root",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/worker\nPayload:\nGREEN"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "namespace",
+							"name": "collaboration",
+							"description": "Tools for spawning and managing sub-agents.",
+							"tools": [
+								{
+									"type": "function",
+									"name": "spawn_agent",
+									"description": "Spawns an agent to work on the specified task.",
+									"strict": false,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0fd90370ba0dd12c016b2c9a31de0c87d1be70cd6b09cec197",
+					"object": "response",
+					"created_at": 1798085169,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798085170,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 164,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 26,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 600,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0fd90370ba0dd12c016b2c9a3282e487d1b173f830a624c1ee",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Helper **worker** started."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "namespace",
+							"description": "Tools for spawning and managing sub-agents.",
+							"name": "collaboration",
+							"tools": [
+								{
+									"type": "function",
+									"description": "Spawns an agent to work on the specified task.",
+									"name": "spawn_agent",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"task_name": {
+												"type": "string"
+											},
+											"message": {
+												"type": "string",
+												"description": "Task for the new agent.",
+												"encrypted": true
+											}
+										},
+										"required": [
+											"task_name",
+											"message"
+										],
+										"additionalProperties": false
+									},
+									"strict": false
+								}
+							]
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 159,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 10,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 169
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai: the ciphertext of azure",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root",
+							"recipient": "/root/worker",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n"
+								},
+								{
+									"type": "encrypted_content",
+									"encrypted_content": "gAAAAABrLJoqUEZJdafFprVyi_l4uECgjjZRrNUkrjbKlnkbqLBbbuzhpC-WrCPTsysP-B7RfhokLaZvzq5KArwD3fYhMDJoDu6_RRDO4dLfUAxAJtnZbz7r1zlxsBy5wv1QBIUTb312"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_encrypted_content",
+						"message": "The encrypted content for item amsg_01a2a5f0-f464-77f3-b079-a1915a46b762 could not be verified. Reason: encrypted content hydration failed: Encrypted content could not be decrypted or parsed.",
+						"param": null,
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure: the ciphertext of openai",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 600,
+					"input": [
+						{
+							"type": "agent_message",
+							"id": "amsg_01a2a5f0-f464-77f3-b079-a1915a46b762",
+							"author": "/root",
+							"recipient": "/root/worker",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n"
+								},
+								{
+									"type": "encrypted_content",
+									"encrypted_content": "gAAAAABrLJoicVcDUxGkjxVKNESGSyKa27R-nZJTQeyFUj6hqnxpv6troe5R-c0P4g3vGBWV1EQVPoZ0UuKZypfCHY3g0axWOoJWCt63NqhwI2oqZsRZMZXTHWsaueXo_owpzw_iBpFt"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Encrypted function output content could not be decrypted or decoded.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_encrypted_content"
+					}
+				}
+			}
+		}
+	]
+}

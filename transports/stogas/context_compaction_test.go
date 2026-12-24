@@ -149,11 +149,12 @@ func TestRecordedCompactionsPassThrough(t *testing.T) {
 	}
 }
 
-// Only OpenAI's and Azure's Responses APIs compact this way. Another deployment would answer
-// without compacting or could not read a compaction item, so the fields and items rule it out.
+// Only OpenAI's own models compact this way. Another deployment would answer without compacting
+// or could not read a compaction item, so the fields and items rule it out.
 func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 	const turns = `{"role":"user","content":"hi"},{"role":"assistant","content":"hello"}`
-	const refused = "OpenAI's compaction is supported only on OpenAI and Azure OpenAI deployments"
+	const refusedField = "OpenAI's compaction in context_management is supported only for OpenAI's models on OpenAI, Azure and Google Cloud"
+	const refusedItem = "OpenAI's compaction is supported only for OpenAI's models on OpenAI, Azure, AWS and Google Cloud"
 	const otherAccount = "input[0].encrypted_content is not a compaction that this deployment's provider account returned. Send it back unchanged with the credential that returned it."
 	for _, test := range []struct {
 		name, path, model, fields, err string
@@ -164,9 +165,9 @@ func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 		{name: "a trigger", model: "provider:openai gpt-5.6-luna", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`},
 		{name: "a compaction item alone", model: "azure-gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"}]`},
 		{name: "skips other providers for OpenAI", model: "gpt-5.6-luna", fields: `"provider":{"only":["openai"]},"input":[{"type":"compaction","id":"cmp_1","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`},
-		{name: "Claude refuses the field", model: "anthropic-claude-opus-4-8", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`, err: refused},
-		{name: "Claude refuses a trigger", model: "anthropic-claude-opus-4-8", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`, err: refused},
-		{name: "Claude refuses an item", model: "anthropic-claude-opus-4-8", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`, err: refused},
+		{name: "Claude refuses the field", model: "anthropic-claude-opus-4-8", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`, err: refusedField},
+		{name: "Claude refuses a trigger", model: "anthropic-claude-opus-4-8", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`, err: refusedItem},
+		{name: "Claude refuses an item", model: "anthropic-claude-opus-4-8", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`, err: refusedItem},
 		{name: "Claude's edits on OpenAI", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":{"edits":[{"type":"compact_20260112"}]}`, err: "context_management.edits is supported only for Claude"},
 		{name: "another type", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"clear"}]`, err: "context_management[0].type must be compaction"},
 		{name: "another member", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction","keep":1}]`, err: "context_management[0].keep is not supported"},
@@ -249,12 +250,12 @@ func TestCompactionBindsToItsAccount(t *testing.T) {
 	}
 	item := recorded.responsesReply(t).Output[0]
 	provider := *item.ResponsesReasoning.EncryptedContent
-	bindEncryptedReasoning(state.Resolution, &item)
+	item = *bindCiphertext(state, &item)
 	bound := *item.ResponsesReasoning.EncryptedContent
 	if bound != boundCompaction(provider) {
 		t.Fatalf("the reply's compaction is %.40q, want it bound to the account", bound)
 	}
-	own, ok := state.Resolution.OwnCompaction(bound)
+	own, ok := state.Resolution.OwnCiphertext(bound)
 	if !ok || own != provider {
 		t.Fatalf("the account does not take back its own compaction: %.40q", own)
 	}
@@ -263,7 +264,7 @@ func TestCompactionBindsToItsAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	other.SetAccountTag("acct-other")
-	if _, ok := other.OwnCompaction(bound); ok {
+	if _, ok := other.OwnCiphertext(bound); ok {
 		t.Fatal("another account takes the compaction")
 	}
 	next := `{"model":"provider:openai gpt-5.6-luna","input":[{"type":"compaction","encrypted_content":"` + bound + `"},{"role":"user","content":"hi"}]}`

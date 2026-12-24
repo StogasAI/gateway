@@ -123,6 +123,7 @@ func TestOpaqueReasoningUsesBytesWithoutTokenizingCiphertext(t *testing.T) {
 		route      Route
 	}{
 		{"responses", `{"input":[{"type":"reasoning","summary":[{"type":"summary_text","text":"summary"}],"encrypted_content":%q}]}`, RouteResponses},
+		{"a message to an agent", `{"input":[{"type":"agent_message","author":"/root","recipient":"/root/a","content":[{"type":"encrypted_content","encrypted_content":%q}]}]}`, RouteResponses},
 		{"signed chat", `{"messages":[{"role":"assistant","reasoning_details":[{"type":"reasoning.text","text":"summary","signature":%q}]}]}`, RouteChat},
 		{"redacted chat", `{"messages":[{"role":"assistant","reasoning_details":[{"type":"reasoning.encrypted","data":%q}]}]}`, RouteChat},
 		{"thinking block", `{"messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"summary","signature":%q}]}]}`, RouteChat},

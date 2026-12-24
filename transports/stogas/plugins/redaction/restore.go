@@ -3,8 +3,11 @@ package redaction
 import (
 	"bytes"
 	"encoding/json"
+	"hash/fnv"
 	"strconv"
 	"strings"
+
+	"github.com/tidwall/gjson"
 )
 
 const (
@@ -27,6 +30,7 @@ type Restorer struct {
 	placeholders map[restoredValue]string
 	// values are the values by the name of their placeholder, such as EMAIL_ADDRESS_1.
 	values map[string]restorable
+	// counts are the values of each kind that got a number after Redactor.numbersAfter.
 	counts [entityCustom + 1]uint32
 	// bare has the kinds of the values that stood in the name of a message, whose placeholders have
 	// no angle brackets there (Redactor.bare). A model can repeat such a name in its reply.
@@ -57,6 +61,52 @@ type restorable struct {
 	bare  bool
 }
 
+const (
+	// The numbers that follow ciphertext start after one of otherNumbers numbers, the first of which
+	// is ownNumbers. A request without ciphertext would need as many values of one kind to reach them.
+	ownNumbers   = 10_000
+	otherNumbers = 990_000
+)
+
+// startNumbers numbers every value of a request apart whose conversation began in another one: with a
+// compaction, which stands for the requests before it, or with an encrypted message to an agent
+// before anything that this agent wrote.
+func (r *Redactor) startNumbers(input []byte) {
+	begins := true
+	gjson.ParseBytes(input).ForEach(func(_, item gjson.Result) bool {
+		switch item.Get("type").Str {
+		case "", "message":
+			begins = begins && item.Get("role").Str != "assistant"
+		case "agent_message":
+			if message := item.Get(`content.#(type=="encrypted_content").encrypted_content`); begins && message.Exists() {
+				r.numberApart([]byte(message.Raw))
+				begins = false
+			}
+		case "compaction":
+			r.numberApart([]byte(item.Get("encrypted_content").Raw))
+			begins = false
+		default:
+			begins = false
+		}
+		return true
+	})
+}
+
+// numberApart gives the values that the request has not held so far numbers of their own. The model
+// wrote ciphertext in another request, as a compaction or as a message to an agent, and can have
+// written placeholders of that request in it. When it repeats one of them, the reply must not get
+// another value back that has the same number here. The placeholder then stays, and an agent that
+// passes it on gives it back to the conversation that knows its value. The numbers follow from the
+// ciphertext, so they are the same on every turn that sends it.
+func (r *Redactor) numberApart(ciphertext []byte) {
+	hash := fnv.New32a()
+	_, _ = hash.Write(ciphertext)
+	r.numbersAfter = ownNumbers + hash.Sum32()%otherNumbers
+	if r.restorer != nil {
+		clear(r.restorer.counts[:])
+	}
+}
+
 // numbered returns the placeholder of a value, giving the value the next number of its kind
 // when the request has not held it before.
 func (r *Redactor) numbered(entity Entity, value []byte) (string, error) {
@@ -72,9 +122,12 @@ func (r *Redactor) numbered(entity Entity, value []byte) (string, error) {
 			return "", err
 		}
 		restorer.bytes += size
-		restorer.counts[entity]++
 		base := placeholder(entity)
-		numbered = base[:len(base)-1] + "_" + strconv.FormatUint(uint64(restorer.counts[entity]), 10) + ">"
+		// The numbers that follow two ciphertexts can meet.
+		for taken := true; taken; _, taken = restorer.values[numbered[1:len(numbered)-1]] {
+			restorer.counts[entity]++
+			numbered = base[:len(base)-1] + "_" + strconv.FormatUint(uint64(r.numbersAfter+restorer.counts[entity]), 10) + ">"
+		}
 		kept := string(value)
 		restorer.placeholders[restoredValue{entity, kept}] = numbered
 		restorer.values[numbered[1:len(numbered)-1]] = restorable{value: kept}

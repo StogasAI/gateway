@@ -35,15 +35,18 @@ type documentView struct {
 	// quotes has one bit for each byte of text, set for a quote that a string holds. Every other
 	// quote starts or ends a string. It is as long as the last such quote needs.
 	quotes []uint64
-	// plain says that no string has an escape or holds a document, so that text is the source.
+	// plain says that no string has an escape or holds a document or is sealed, so that text is the
+	// source.
 	plain bool
+	// sealed reports a string that the detectors read as empty (Redactor.LeaveSealed), or is nil.
+	sealed func(text []byte) bool
 }
 
-func viewDocument(source []byte) *documentView {
-	view := &documentView{plain: true}
+func viewDocument(source []byte, sealed func(text []byte) bool) *documentView {
+	view := &documentView{plain: true, sealed: sealed}
 	for start, end := range jsonStrings(source) {
 		content := source[start+1 : end-1]
-		if bytes.IndexByte(content, '\\') >= 0 || isDocument(content) {
+		if bytes.IndexByte(content, '\\') >= 0 || isDocument(content) || sealed != nil && sealed(content) {
 			view.plain = false
 			break
 		}
@@ -62,7 +65,7 @@ func (v *documentView) add(source []byte, depth int) {
 	for start, end := range jsonStrings(source) {
 		v.text = append(v.text, source[copied:start]...)
 		copied = end
-		content, nested := stringContent(source[start+1:end-1], depth)
+		content, nested := v.content(source[start+1:end-1], depth)
 		if nested {
 			v.add(content, depth+1)
 			continue
@@ -76,6 +79,14 @@ func (v *documentView) add(source []byte, depth int) {
 		v.text = append(append(v.text, content...), '"')
 	}
 	v.text = append(v.text, source[copied:]...)
+}
+
+// content is stringContent for a string as the view reads it.
+func (v *documentView) content(encoded []byte, depth int) (content []byte, nested bool) {
+	if v.sealed != nil && v.sealed(encoded) {
+		return nil, false
+	}
+	return stringContent(encoded, depth)
 }
 
 func (v *documentView) mark(position int) {
@@ -136,7 +147,7 @@ func (r *Redactor) redactDocument(source []byte) (redacted, view []byte, changed
 	// The built-in detectors skip the white space before a text. The view starts with the document,
 	// so that its positions are theirs.
 	lead := skipJSONSpace(source, 0)
-	document := viewDocument(source[lead:])
+	document := viewDocument(source[lead:], r.sealed)
 	r.view = document
 	matches, err := r.find(document.text)
 	r.view = nil
@@ -180,7 +191,7 @@ func (e *documentEdit) write(source []byte, depth int) ([]byte, error) {
 			position, _, _ = jsonStringEnd(source, start)
 			content, nested := source[start+1:position-1], false
 			if !e.view.plain {
-				content, nested = stringContent(content, depth)
+				content, nested = e.view.content(content, depth)
 			}
 			if nested {
 				changed, err = e.write(content, depth+1)

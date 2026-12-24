@@ -3,7 +3,6 @@
 models:
   authorId: orcarouter
   name: GLM-5.3 Flash Uncensored (OrcaRouter)
-  groupIds: [glm-5.3-flash-uncensored]
   contextWindowTokens: 1048576
   maxOutputTokens: 131072
   inputModalities: [text, image]
@@ -12,5 +11,5 @@ models:
   reasoningEfforts: [low, high, max]
   openWeights: true
   weightsUrl: https://huggingface.co/orcarouter/GLM-5.3-Flash-Uncensored
-  refusalsRemoved: true
+  refusalsRemovedFrom: glm-5.3-flash
   releaseDate: 2026-08-20

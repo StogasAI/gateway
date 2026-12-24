@@ -1,7 +1,7 @@
 models:
   authorId: deepseek
   name: DeepSeek V4.1 Flash 1214
-  groupIds: [deepseek-v4.1, deepseek-v4-flash]
+  groupIds: [deepseek-v4.1-flash]
   contextWindowTokens: 1048576
   # DeepSeek's API reference caps output at 384K (393216). Reviewed 2026-12-16:
   # https://api-docs.deepseek.com/quick_start/pricing
@@ -16,4 +16,4 @@ models:
   weightsUrl: https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214
   snapshot: 2026-12-14
   releaseDate: 2026-12-14
-  succeeds: deepseek-v4-flash-0731
+  succeeds: deepseek-v4.1-flash-1017

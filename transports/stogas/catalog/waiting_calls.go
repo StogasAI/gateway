@@ -70,7 +70,7 @@ func readWaitingCalls(input json.RawMessage) waitingCalls {
 			id = strings.Clone(*item.ID) // Not the item, which can hold the pages of a search.
 		}
 		switch {
-		case role != "" && role != schemas.ResponsesInputMessageRoleAssistant:
+		case role != "" && role != schemas.ResponsesInputMessageRoleAssistant, kind == schemas.ResponsesMessageTypeAgentMessage:
 			lose()
 			answered = false
 		case clientTurnItem(&item):

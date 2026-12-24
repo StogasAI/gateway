@@ -12,12 +12,22 @@ import (
 
 // bedrockResponses reports whether a request runs on Bedrock's Responses API.
 func bedrockResponses(state *State) bool {
-	return state != nil && state.Resolution != nil && state.Resolution.CoreProvider() == catalog.CoreProviderAWSResponses
+	if state == nil || state.Resolution == nil {
+		return false
+	}
+	switch state.Resolution.CoreProvider() {
+	case catalog.CoreProviderAWSResponses, catalog.CoreProviderAWSOpenAIResponses:
+		return true
+	}
+	return false
 }
 
 // bedrockReply gives a reply of Bedrock's Responses API the form of every other provider's
 // (nameCall, drops). Each index is one of the provider's output.
 type bedrockReply struct {
+	// namespaces holds the client's own name of each namespace that Bedrock got under another
+	// (catalog.ResolvedRequest.RenameReservedNamespaces).
+	namespaces map[string]string
 	// id is the reply's own ID, which the first event of a stream brings.
 	id string
 	// itemIDs holds the ID of each call that came without one.
@@ -81,24 +91,44 @@ func (r *bedrockReply) correctEvent(state *State, event *schemas.BifrostResponse
 	event.OutputIndex = schemas.Ptr(index - before)
 }
 
-// nameCall gives a tool call an ID that no other call of its conversation has. Bedrock numbers the
-// calls of each reply anew, as call_0 and call_1, so the second reply of an agent's turn repeats the
-// first one's, and a request with two calls under one ID is refused. Bedrock also returns calls
-// without the ID of their item. The same reply always gets the same IDs, and Bedrock takes any ID
-// back.
+// numberedCalls are the calls that Bedrock numbers, with the prefix of their items' IDs. A computer
+// call comes with an ID of its own.
+var numberedCalls = map[schemas.ResponsesMessageType]string{
+	schemas.ResponsesMessageTypeFunctionCall:   "fc_",
+	schemas.ResponsesMessageTypeCustomToolCall: "ctc_",
+	schemas.ResponsesMessageTypeToolSearchCall: "tsc_",
+}
+
+// nameCall gives a tool call the client's own namespace, and an ID that no other call of its
+// conversation has. Bedrock numbers the calls of each reply anew, as call_0 and call_1, so the second
+// reply of an agent's turn repeats the first one's, and a request with two calls under one ID is
+// refused. Bedrock also returns calls without the ID of their item. The same reply always gets the
+// same IDs, and Bedrock takes any ID back.
 func (r *bedrockReply) nameCall(index int, item *schemas.ResponsesMessage) {
-	if !functionCall(item) || item.ResponsesToolMessage == nil {
+	if item == nil || item.Type == nil || item.ResponsesToolMessage == nil {
 		return
+	}
+	prefix, numbered := numberedCalls[*item.Type]
+	if !numbered {
+		return
+	}
+	// Core sends a tool search call on as the bytes that it read, unless they are gone.
+	*item = item.WithoutPreservedBytes()
+	call := item.ResponsesToolMessage
+	if call.Namespace != nil {
+		if own, ok := r.namespaces[*call.Namespace]; ok {
+			call.Namespace = &own
+		}
 	}
 	sum := sha256.Sum256([]byte(r.id + "\x00" + strconv.Itoa(index)))
 	name := hex.EncodeToString(sum[:12])
-	item.ResponsesToolMessage.CallID = schemas.Ptr("call_" + name)
+	call.CallID = schemas.Ptr("call_" + name)
 	if item.ID == nil || *item.ID == "" {
 		if r.itemIDs == nil {
 			r.itemIDs = map[int]string{}
 		}
-		r.itemIDs[index] = "fc_" + name
-		item.ID = schemas.Ptr("fc_" + name)
+		r.itemIDs[index] = prefix + name
+		item.ID = schemas.Ptr(prefix + name)
 	}
 }
 
@@ -108,7 +138,7 @@ func (r *bedrockReply) drops(state *State, index int, item *schemas.ResponsesMes
 	if slices.Contains(r.dropped, index) {
 		return true
 	}
-	if !functionCall(item) || !oneToolCall(state) {
+	if !clientToolCall(item) || !oneToolCall(state) {
 		return false
 	}
 	if r.call == nil {
@@ -122,6 +152,7 @@ func (r *bedrockReply) drops(state *State, index int, item *schemas.ResponsesMes
 	return true
 }
 
-func functionCall(item *schemas.ResponsesMessage) bool {
-	return item != nil && item.Type != nil && *item.Type == schemas.ResponsesMessageTypeFunctionCall
+func clientToolCall(item *schemas.ResponsesMessage) bool {
+	return item != nil && item.Type != nil &&
+		(*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeCustomToolCall)
 }

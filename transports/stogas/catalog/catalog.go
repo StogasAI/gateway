@@ -83,8 +83,8 @@ func (s *snapshot) sibling(routeNode compiledRoute, current *compiledDeployment,
 	return ""
 }
 
-// StandardTierDeployment returns the Standard tier sibling of current, which prices a Fast
-// request that the provider ran at Standard.
+// StandardTierDeployment returns the Standard tier sibling of current, which prices a Fast or
+// Ultrafast request that the provider ran at Standard.
 func StandardTierDeployment(provider schemas.ModelProvider, route Route, current Deployment) (Deployment, bool) {
 	snap, at := current.snapshot, current.startedAt
 	if snap == nil {

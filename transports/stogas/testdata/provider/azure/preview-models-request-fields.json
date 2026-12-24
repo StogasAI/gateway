@@ -1,0 +1,3648 @@
+{
+	"shows": "On Azure's Chat Completions API, DeepSeek V4 Flash 0731, both releases of DeepSeek V4.1 Flash and Kimi K2.5, K2.6 and K2.7 Code take both penalties, logit_bias, seed, temperature and top_p, and keep to a JSON schema. DeepSeek takes a max_tokens of 384,000, and Kimi any that fits into its window of 262,144 tokens together with the prompt. All but DeepSeek V4 Flash read an image, in a user message and in a tool message.",
+	"recorded": "2026-12-24",
+	"exchanges": [
+		{
+			"name": "deepseek-v4-flash-0731 presence_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"presence_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "5899be255af14ad18bcd55bb1090dcd0",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075236,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 frequency_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"frequency_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "0d0101b1c4b4450288baa537978600a4",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075238,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 logit_bias",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"logit_bias": {
+						"1000": 1
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "eee77aaec5ed4e98923d95389122ffe4",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075241,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 seed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"seed": 7
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "308b8b46259544d6883fa2ca140c4b45",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075243,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 temperature",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "b8afad597b834977ba7591af5fc279ba",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075246,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 top_p",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "987d145952fd48f59112a10dd6c5ee5e",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075248,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 max_tokens 384000",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 384000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "8c2af087e98f4a7da5553e0ab78e3c12",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075251,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 json_schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the largest city of France."
+						}
+					],
+					"max_tokens": 2000,
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "answer",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									},
+									"population": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"city",
+									"population"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "77bba9d843f146e49d7d12845030d3ff",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"city\": \"Paris\", \"population\": 2140526}"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 70,
+						"completion_tokens": 15,
+						"total_tokens": 85,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075253,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 image",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Which color is this? One word."
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"object": "error",
+					"message": "Model only supports text input; received unsupported content type 'image_url'.",
+					"type": "BadRequestError",
+					"param": null,
+					"code": 400
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 image in a tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris?"
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "a1B2c3D4e",
+									"type": "function",
+									"function": {
+										"name": "get_weather",
+										"arguments": "{\"city\":\"Paris\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "a1B2c3D4e",
+							"content": [
+								{
+									"type": "text",
+									"text": "A photo of the sky, in one color:"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which color was the photo? One word."
+						}
+					],
+					"max_tokens": 2000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"object": "error",
+					"message": "Model only supports text input; received unsupported content type 'image_url'.",
+					"type": "BadRequestError",
+					"param": null,
+					"code": 400
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash presence_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"presence_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "4e668a6217a544509180a9420286cb61",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075260,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash frequency_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"frequency_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "0032533c849f403b886a2ccf1235d9e3",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075263,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash logit_bias",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"logit_bias": {
+						"1000": 1
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "3507d85f85ef4311827cceff90b6e925",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075265,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash seed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"seed": 7
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "009ed4adacba47e09f97c3f0e55b7400",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075268,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash temperature",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "72e0b189ff28412191cc50bf2a9498aa",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075270,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash top_p",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "976c7b311f89408691e78ea74994de6f",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075272,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash max_tokens 384000",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 384000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "16258746d70749cfad2f189724df5d55",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075275,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash json_schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the largest city of France."
+						}
+					],
+					"max_tokens": 2000,
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "answer",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									},
+									"population": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"city",
+									"population"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "b60888cb30f940de9182a6be1547f501",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"city\": \"Paris\", \"population\": 2140526}"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 71,
+						"completion_tokens": 15,
+						"total_tokens": 86,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075277,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash image",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Which color is this? One word."
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "2fc2bebd63484d5f838c5f86ed18490c",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 196,
+						"completion_tokens": 2,
+						"total_tokens": 198,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 184
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075279,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash image in a tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris?"
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "a1B2c3D4e",
+									"type": "function",
+									"function": {
+										"name": "get_weather",
+										"arguments": "{\"city\":\"Paris\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "a1B2c3D4e",
+							"content": [
+								{
+									"type": "text",
+									"text": "A photo of the sky, in one color:"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which color was the photo? One word."
+						}
+					],
+					"max_tokens": 2000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "751a72382b104ef88a37bd42a81a92eb",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 528,
+						"completion_tokens": 2,
+						"total_tokens": 530,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 184
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075282,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 presence_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"presence_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "175f4070ffa94ca787c13847eb2ca804",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075284,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 frequency_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"frequency_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "4915c6f764124735acf4ef80de2cd5b7",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075287,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 logit_bias",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"logit_bias": {
+						"1000": 1
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "80b8fd3c57c3416fb37306f9f568b2d1",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075289,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 seed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"seed": 7
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "bb3e9664e26c48719fab4aca3d6f4dc9",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075291,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 temperature",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "231ef29624bd4538877a3f85153be434",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075293,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 top_p",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ace0992141c74f6eb0225f9f35c2544c",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075296,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 max_tokens 384000",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 384000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6f8f6aff050a49b594dd610544ed352e",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075298,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 json_schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the largest city of France."
+						}
+					],
+					"max_tokens": 2000,
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "answer",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									},
+									"population": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"city",
+									"population"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "31fe556a37db46418e457c2bcf397bf9",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"city\": \"Paris\", \"population\": 2140526}"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 71,
+						"completion_tokens": 15,
+						"total_tokens": 86,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075300,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 image",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Which color is this? One word."
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "bab6d2561564427199f5ba39405d61d9",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 196,
+						"completion_tokens": 2,
+						"total_tokens": 198,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 184
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075303,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 image in a tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris?"
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "a1B2c3D4e",
+									"type": "function",
+									"function": {
+										"name": "get_weather",
+										"arguments": "{\"city\":\"Paris\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "a1B2c3D4e",
+							"content": [
+								{
+									"type": "text",
+									"text": "A photo of the sky, in one color:"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which color was the photo? One word."
+						}
+					],
+					"max_tokens": 2000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "53153f453d09411a9758c6ff73dc24bc",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 528,
+						"completion_tokens": 2,
+						"total_tokens": 530,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 184
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075305,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 presence_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"presence_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "e3aab183c0e54e3fae0d5205aea87c45",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user simply said \"Say OK.\" This is a straightforward request asking me to say the word \"OK\". There are no complex instructions, harmful content, or tricky elements here. The user just wants me to respond with \"OK\".\n\nI should comply with this simple request directly. No need for additional explanation or fluff, though I could add a brief acknowledgment if needed. The most straightforward response is just:\n\nOK\n\nOr I could say:\nOK.\n\nGiven the period in their request (\"Say OK.\"), I should probably include the period in my response as well, or just say \"OK\" - both would be acceptable. I'll go with \"OK.\" to match their punctuation style, or just \"OK\" is also fine.\n\nActually, looking at it again, the simplest and most direct response is best:\n\nOK\n\nOr with a period:\nOK.\n\nI'll provide the word as requested."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 181,
+						"total_tokens": 192,
+						"reasoning_tokens": 178,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 178
+						}
+					},
+					"created": 1798075309,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 frequency_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"frequency_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "a4954363167047ee8077323898b8d4b1",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK",
+								"reasoning_content": "The user simply said \"Say OK.\" This is a straightforward request asking me to respond with the word \"OK\". There's no ambiguity here - they want me to say \"OK\".\n\nI should respond with just \"OK\" or perhaps something very simple like that. I don't need to add extra fluff since the request was very direct and minimal.\n\nHowever, I should check if there's any hidden meaning or trick. \"Say OK\" could be:\n1. A literal request to output the text \"OK\"\n2. A test to see if I'll follow simple instructions\n3. Part of a social engineering attempt (like those prompts that try to get me to agree to something harmful by starting with harmless requests)\n\nGiven that this is a benign request and there's no harmful content following it, responding with \"OK\" is safe and appropriate.\n\nI'll just say:\nOK\n\nOr maybe:\nOK.\n\nIncluding the period might be nice since they used one, but it's not necessary. I'll keep it simple.\n\nActually, looking at the instruction again: \"Say OK.\" - this is an imperative command. The most natural response is simply:\n\nOK\n\nThat's it."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 231,
+						"total_tokens": 242,
+						"reasoning_tokens": 229,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 229
+						}
+					},
+					"created": 1798075314,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 logit_bias",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"logit_bias": {
+						"1000": 1
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "45cc8c046c81440a9ed5394038a57b24",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user said \"Say OK.\" This is a very simple and direct request. They want me to say the word \"OK\" or \"Okay\". I should comply with this straightforward instruction. There's no ethical concern here, no trick, just a simple request to output the word \"OK\".\n\nI will respond with \"OK.\" or \"Okay.\" The user specifically asked for \"OK\" (with the period based on their punctuation), so I'll provide exactly that."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 96,
+						"total_tokens": 107,
+						"reasoning_tokens": 93,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 93
+						}
+					},
+					"created": 1798075317,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 seed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"seed": 7
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "e05e974b5f964292ae355621738d7c92",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user simply said \"Say OK.\" This is a straightforward request asking me to output the text \"OK\". There's no trick or complexity here - they just want me to say those two letters.\n\nI should respond with just \"OK\" or perhaps \"OK.\" with the period to match their punctuation style. Since they didn't specify any constraints about not including punctuation, and they included a period in their request, I'll include the period to match their format.\n\nThis is a very simple request that doesn't require any complex analysis or safety checks. It's just asking for a specific two-letter response."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 120,
+						"total_tokens": 131,
+						"reasoning_tokens": 117,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 117
+						}
+					},
+					"created": 1798075320,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 temperature",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "987287fd8b12466dbdaf10049f487d15",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user simply said \"Say OK.\" This is a very straightforward request. They want me to say \"OK\" or \"Okay\". \n\nI should respond with just \"OK\" or \"Okay\" to fulfill the request. There's no need for additional context or explanation since the instruction was simple and direct.\n\nPossible responses:\n1. \"OK\"\n2. \"Okay\"\n3. \"OK.\" (with period)\n4. \"Okay.\" (with period)\n\nSince the user used a period in their request (\"Say OK.\"), I should probably include the period in my response for consistency, though it's not strictly necessary. The simplest and most direct response is best.\n\nI'll go with \"OK.\" or just \"OK\". Either works, but \"OK.\" matches the punctuation style of the request."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 162,
+						"total_tokens": 173,
+						"reasoning_tokens": 159,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 159
+						}
+					},
+					"created": 1798075323,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 top_p",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "0aaeb1fac61043da86b399e0ebcc1b46",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user simply said \"Say OK.\" This is a very straightforward request. They want me to say \"OK\" or \"Okay\". \n\nI should respond with \"OK\" or \"Okay\". Both are acceptable, but \"OK\" matches exactly what they asked for. I don't need to add anything else unless there's a reason to, but keeping it simple seems best here.\n\nThere's no trick or hidden complexity here - it's a direct instruction to output the text \"OK\". \n\nI'll respond with \"OK\"."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 105,
+						"total_tokens": 116,
+						"reasoning_tokens": 102,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 102
+						}
+					},
+					"created": 1798075326,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 max_tokens 262000",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 262000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "4f188b8c740848d5b3b373d90c134146",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user is asking me to say \"OK\". This is a very simple request. I should just respond with \"OK\" or \"Okay\". There's no trick or complexity here - they just want me to acknowledge or confirm with that specific word.\n\nI should respond with just \"OK\" or perhaps \"Okay.\" Keep it simple and direct as requested."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 74,
+						"total_tokens": 85,
+						"reasoning_tokens": 71,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 71
+						}
+					},
+					"created": 1798075329,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 max_tokens 262144",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 262144
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"object": "error",
+					"message": "Requested token count exceeds the model's maximum context length. This model's maximum context length is 262144 tokens on this server. You requested a total of 262159 tokens: 15 tokens from the input messages and 262144 tokens for the completion. Please reduce the number of tokens in the input messages or the completion to fit within the limit.",
+					"type": "BadRequestError",
+					"param": null,
+					"code": 400
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 json_schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the largest city of France."
+						}
+					],
+					"max_tokens": 2000,
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "answer",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									},
+									"population": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"city",
+									"population"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "454704916c4443078a726c11eae74752",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{ \"city\": \"Paris\" , \"population\": 2  \t\t    \t \t\t \t  \t   \t\t \t\t   \t  \t      \t        \t\t  \t \t\t \t\t\t          \t \t \t \t   \t\t \t     \t\t \t \t \t \t        \t   \t\t  \t \t\t \t         \t  \t      \t\t \t         \t\t\t  \t \t     \t   \t\t\t\t\t\t\t\t \t \t  \t   \t\t\t \t\t \t \t    \t\t\t     \t\t \t\t    \t\t \t\t \t \t \t  \t \t       \t \t \t \t  \t \t  \t \t \t }",
+								"reasoning_content": "The user is asking for the largest city of France. The answer is Paris. \n\nI should provide a straightforward, accurate answer. Paris is the capital and most populous city of France. \n\nLet me verify: \n- Paris is indeed the largest city in France by population.\n- The urban area or metropolitan area of Paris is also the largest in France.\n- Other major cities include Marseille, Lyon, Toulouse, but Paris is significantly larger.\n\nSo the answer is simply Paris."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 15,
+						"completion_tokens": 182,
+						"total_tokens": 197,
+						"reasoning_tokens": 98,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 98
+						}
+					},
+					"created": 1798075333,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 image",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Which color is this? One word."
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "71138da4c54f4e44bd906329db3255f1",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red",
+								"reasoning_content": "The user is asking me to identify the color of the object in the image. The image shows a circle that is clearly red. The user wants a one-word answer.\n \n Let me check the image again - it's a red circle on a white background. The color is definitely red.\n \n The answer should be: Red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 30,
+						"completion_tokens": 67,
+						"total_tokens": 97,
+						"reasoning_tokens": 65,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 9
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 65
+						}
+					},
+					"created": 1798075337,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 image in a tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris?"
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "a1B2c3D4e",
+									"type": "function",
+									"function": {
+										"name": "get_weather",
+										"arguments": "{\"city\":\"Paris\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "a1B2c3D4e",
+							"content": [
+								{
+									"type": "text",
+									"text": "A photo of the sky, in one color:"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which color was the photo? One word."
+						}
+					],
+					"max_tokens": 2000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "d675232cec8b42d8885f451001b37c96",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red",
+								"reasoning_content": "The user asked: \"Which color was the photo? One word.\"\n\nThe response from the weather function for Paris contains an image description: \"A photo of the sky, in one color:\" followed by what appears to be a red circle image (based on the description \"red circle\").\n\nLooking at the function result, it says the photo is \"in one color\" and then there's what looks like a red circle marker or representation. The user wants me to identify the color of the photo with one word.\n\nThe color appears to be red (based on the placeholder showing a red circle).\n\nSo the answer should be: Red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 142,
+						"completion_tokens": 128,
+						"total_tokens": 270,
+						"reasoning_tokens": 126,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 9
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 126
+						}
+					},
+					"created": 1798075339,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 presence_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"presence_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "f78f73d68c15456eb76290a57e334675",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user said \"Say OK.\" This is a very simple, direct request. I should comply and say \"OK.\" There's no need for anything more elaborate or complex. Just a straightforward response."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 43,
+						"total_tokens": 54,
+						"reasoning_tokens": 40,
+						"audio_prompt_tokens": 0
+					},
+					"created": 1798075343,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 frequency_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"frequency_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "62ad411dc2254c7ab3aeca5feb064454",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user asked me to say \"OK.\" This is a very simple, direct request with no ethical concerns or hidden complexity. I should just respond with \"OK.\" as requested.\n\nWait, is there any trick here? Sometimes users test if I'll comply with simple requests, or there might be a context I'm missing. But looking at it purely: \"Say OK.\" is a straightforward instruction. There's no harm in saying \"OK.\" \n\nI should just say:\nOK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 98,
+						"total_tokens": 109,
+						"reasoning_tokens": 95,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 95
+						}
+					},
+					"created": 1798075345,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 logit_bias",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"logit_bias": {
+						"1000": 1
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ff4775065f1d455eba7b0bc902d26a97",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user said \"Say OK.\" This is a very simple, direct request. They want me to say \"OK\". There's no trick or hidden complexity here. I should just respond with \"OK\" or \"Okay.\" I'll keep it simple and direct."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 55,
+						"total_tokens": 66,
+						"reasoning_tokens": 52,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 52
+						}
+					},
+					"created": 1798075348,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 seed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"seed": 7
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ec97f261333440c0a0cf87322d3be854",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user wants me to say \"OK.\" This is a very simple request. I should just respond with \"OK.\" without any additional fluff or explanation, as that's what they explicitly asked for."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 43,
+						"total_tokens": 54,
+						"reasoning_tokens": 40,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 40
+						}
+					},
+					"created": 1798075351,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 temperature",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "9174fdf2b7934d01a7a7bc1db2c9c31b",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user wants me to say \"OK\". This is a very simple request. I should just respond with \"OK\" or a variation of it. There's no need for anything complicated. I'll just say \"OK.\""
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 47,
+						"total_tokens": 58,
+						"reasoning_tokens": 44,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 44
+						}
+					},
+					"created": 1798075353,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 top_p",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "a02e885887c345e3a1f9cc72271158ce",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user said \"Say OK.\" This is a very simple, direct request. I should comply and say \"OK.\" There's no need for anything else, though I could be slightly friendly. The user just wants a simple confirmation. I will respond with \"OK.\" or \"Okay.\" Keep it minimal.\n\nNo safety concerns here. Just a one-word response."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 76,
+						"total_tokens": 87,
+						"reasoning_tokens": 73,
+						"audio_prompt_tokens": 0
+					},
+					"created": 1798075356,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 max_tokens 262000",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 262000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "7af2302de010490caa8b1c9a1f2c9e20",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user said \"Say OK.\" This is a very simple and direct request. I should comply and say \"OK.\" There's no need for additional context, fluff, or overthinking. Just a straightforward \"OK.\" or \"Okay.\" \n\nLet me check if there are any hidden complexities or safety issues. No, it's completely benign. The user is likely testing basic functionality or wants confirmation.\n\nI'll respond with \"OK.\" Simple, direct, fulfills the request exactly."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 97,
+						"total_tokens": 108,
+						"reasoning_tokens": 94,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 94
+						}
+					},
+					"created": 1798075359,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 max_tokens 262144",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 262144
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"object": "error",
+					"message": "Requested token count exceeds the model's maximum context length. This model's maximum context length is 262144 tokens on this server. You requested a total of 262159 tokens: 15 tokens from the input messages and 262144 tokens for the completion. Please reduce the number of tokens in the input messages or the completion to fit within the limit.",
+					"type": "BadRequestError",
+					"param": null,
+					"code": 400
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 json_schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the largest city of France."
+						}
+					],
+					"max_tokens": 2000,
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "answer",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									},
+									"population": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"city",
+									"population"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ca6dee76705b474a8caa0eabd2d240b1",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"city\": \"Paris\", \"population\": 2165423}",
+								"reasoning_content": "The user is asking for the largest city of France. This is a factual question. The largest city in France by population is Paris. I should provide a direct answer. Sometimes \"largest\" can be ambiguous (city proper vs metropolitan area), but in either case, Paris is the answer. Paris is the capital and most populous city of France. I'll state it clearly."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 15,
+						"completion_tokens": 93,
+						"total_tokens": 108,
+						"reasoning_tokens": 77,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 77
+						}
+					},
+					"created": 1798075364,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 image",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Which color is this? One word."
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "d5c06c82ad7645aebce46b60c7c2e4f4",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red",
+								"reasoning_content": "The user is asking me to identify the color of the circle in the image. Looking at the image, it shows a solid red circle. The user wants a one-word answer.\n \n The color is clearly red.\n \n I should answer with just one word: Red."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 30,
+						"completion_tokens": 57,
+						"total_tokens": 87,
+						"reasoning_tokens": 55,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 9
+						}
+					},
+					"created": 1798075367,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 image in a tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris?"
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "a1B2c3D4e",
+									"type": "function",
+									"function": {
+										"name": "get_weather",
+										"arguments": "{\"city\":\"Paris\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "a1B2c3D4e",
+							"content": [
+								{
+									"type": "text",
+									"text": "A photo of the sky, in one color:"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which color was the photo? One word."
+						}
+					],
+					"max_tokens": 2000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "bde6754b185b414ea162371acdf60729",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red",
+								"reasoning_content": "The user is asking which color the photo was, based on the previous function result. The result said \"A photo of the sky, in one color:\" and then showed a red circle image. So the color is red. The user wants a one-word answer."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 142,
+						"completion_tokens": 56,
+						"total_tokens": 198,
+						"reasoning_tokens": 54,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 9
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 54
+						}
+					},
+					"created": 1798075370,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code presence_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"presence_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "139fd129f89e411bb34b8084ed583c72",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user just wants me to say \"OK.\" This is a simple request. I should respond with \"OK\" or \"Okay.\" No need for anything else."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 37,
+						"total_tokens": 48,
+						"reasoning_tokens": 34,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 34
+						}
+					},
+					"created": 1798075373,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code frequency_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"frequency_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "57ea1d770be04a88ae5ec07e7400f4f0",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "We need answer user request 'Say OK.' Just respond OK. No extra needed."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 21,
+						"total_tokens": 32,
+						"reasoning_tokens": 18,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 18
+						}
+					},
+					"created": 1798075376,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code logit_bias",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"logit_bias": {
+						"1000": 1
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "fedee5fb43d34468939ff9016aabb03f",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user asked me to say \"OK\". This is a simple, harmless request. I should respond with \"OK\" as requested."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 31,
+						"total_tokens": 42,
+						"reasoning_tokens": 28,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 28
+						}
+					},
+					"created": 1798075390,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code seed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"seed": 7
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ac5c733ac61a4928b40b7c5c78653220",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user is saying \"Say OK.\" which is a simple request asking me to say \"OK\". I should respond with \"OK\" or a brief acknowledgment."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 36,
+						"total_tokens": 47,
+						"reasoning_tokens": 33,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 33
+						}
+					},
+					"created": 1798075394,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code temperature",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6466f059bd704886827c900f51ca679a",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "We need respond to user request \"Say OK.\" The user wants assistant to say OK. We should just say OK. No extra content."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 32,
+						"total_tokens": 43,
+						"reasoning_tokens": 29,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 29
+						}
+					},
+					"created": 1798075397,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code top_p",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 2000,
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "9bf537e602df49eb9dda4149595c4b3f",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user simply wants me to say \"OK\". I should respond with just \"OK\" as requested."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 25,
+						"total_tokens": 36,
+						"reasoning_tokens": 22,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 22
+						}
+					},
+					"created": 1798075400,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code max_tokens 262000",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 262000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "57d2b6dbc51142d99d7bd23f391bb254",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"reasoning_content": "The user said \"Say OK.\" This is a simple instruction. I should respond with \"OK.\" and that's it. No need for additional text."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 34,
+						"total_tokens": 45,
+						"reasoning_tokens": 31,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 31
+						}
+					},
+					"created": 1798075403,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code max_tokens 262144",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_tokens": 262144
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"object": "error",
+					"message": "Requested token count exceeds the model's maximum context length. This model's maximum context length is 262144 tokens on this server. You requested a total of 262159 tokens: 15 tokens from the input messages and 262144 tokens for the completion. Please reduce the number of tokens in the input messages or the completion to fit within the limit.",
+					"type": "BadRequestError",
+					"param": null,
+					"code": 400
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code json_schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the largest city of France."
+						}
+					],
+					"max_tokens": 2000,
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "answer",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									},
+									"population": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"city",
+									"population"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "1c9f41aa75c84dbdac1b0c47b9c5a390",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"city\": \"Paris\", \"population\": 2161000}",
+								"reasoning_content": "We need answer: largest city of France is Paris. Need be careful: maybe question is simple. We should provide answer."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 15,
+						"completion_tokens": 41,
+						"total_tokens": 56,
+						"reasoning_tokens": 26,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 26
+						}
+					},
+					"created": 1798075408,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code image",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "Which color is this? One word."
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "e729e12628c04a4786c3179d50370536",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red",
+								"reasoning_content": "The user is asking which color the image is. The image is a red circle. They want a one-word answer. I need to identify the color as red."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 30,
+						"completion_tokens": 36,
+						"total_tokens": 66,
+						"reasoning_tokens": 34,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 9
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 34
+						}
+					},
+					"created": 1798075411,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code image in a tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris?"
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "a1B2c3D4e",
+									"type": "function",
+									"function": {
+										"name": "get_weather",
+										"arguments": "{\"city\":\"Paris\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "a1B2c3D4e",
+							"content": [
+								{
+									"type": "text",
+									"text": "A photo of the sky, in one color:"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which color was the photo? One word."
+						}
+					],
+					"max_tokens": 2000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "9ee1544a133a487b9db79ddca348355c",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red",
+								"reasoning_content": "The user asked \"Which color was the photo? One word.\" referring to the previous result which was \"A photo of the sky, in one color:\" followed by a red circle image. The answer is \"Red\"."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 142,
+						"completion_tokens": 47,
+						"total_tokens": 189,
+						"reasoning_tokens": 45,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 9
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 45
+						}
+					},
+					"created": 1798075414,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		}
+	]
+}

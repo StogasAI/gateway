@@ -2,7 +2,6 @@
 models:
   authorId: dealignai
   name: DeepSeek V4.1 Flash 1017 Uncensored
-  groupIds: [deepseek-v4.1-flash-uncensored]
   contextWindowTokens: 1048576
   maxOutputTokens: 393216
   inputModalities: [text, image]
@@ -13,5 +12,5 @@ models:
     xhigh: high
   openWeights: true
   weightsUrl: https://huggingface.co/dealignai/DeepSeek-V4.1-Flash-1017-UNCENSORED-FP8
-  refusalsRemoved: true
+  refusalsRemovedFrom: deepseek-v4.1-flash-1017
   releaseDate: 2026-10-18

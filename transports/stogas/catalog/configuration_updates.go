@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/bytedance/sonic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
@@ -55,23 +58,95 @@ type configurationUpdate struct {
 	format json.RawMessage
 }
 
+// settingItems are the items that takeSettingItems took out of a client's input: their positions, in
+// order, and the path of the one whose format the request takes as its own.
+type settingItems struct {
+	positions []int
+	format    string
+}
+
+// clientRefusal is a refusal that names the places of the client's own input.
+type clientRefusal struct {
+	error
+	refusal APIError
+}
+
+func (e clientRefusal) Error() string { return e.refusal.Message }
+
+func (e clientRefusal) Unwrap() error { return e.error }
+
+func (e clientRefusal) As(target any) bool {
+	refusal, ok := target.(*APIError)
+	if ok {
+		*refusal = e.refusal
+	}
+	return ok
+}
+
+var inputItemPath = regexp.MustCompile(`\binput\[[0-9]+\]`)
+
+// clientError returns an error of a check with the places that it names as the client sent them. The
+// checks count only the input items that takeSettingItems left, and read the format of an update as
+// the request's own.
+func (taken settingItems) clientError(err error) error {
+	var refusal APIError
+	if len(taken.positions) == 0 || errors.As(err, new(clientRefusal)) || !errors.As(err, &refusal) {
+		return err
+	}
+	place := func(text string) string {
+		text = inputItemPath.ReplaceAllStringFunc(text, func(path string) string {
+			index, _ := strconv.Atoi(path[len("input[") : len(path)-1])
+			for _, position := range taken.positions {
+				if position <= index {
+					index++
+				}
+			}
+			return "input[" + strconv.Itoa(index) + "]"
+		})
+		if taken.format != "" {
+			text = strings.ReplaceAll(text, "text.format", taken.format)
+		}
+		return text
+	}
+	refusal.Message, refusal.Param = place(refusal.Message), place(refusal.Param)
+	return clientRefusal{err, refusal}
+}
+
+// ItemError returns an error of a check that names the places of the client's input already.
+func ItemError(err error) error {
+	var refusal APIError
+	if !errors.As(err, &refusal) {
+		return err
+	}
+	return clientRefusal{err, refusal}
+}
+
+// ClientError returns an error of the request's checks as its client reads it (settingItems).
+func (r *ResolvedRequest) ClientError(err error) error {
+	if r == nil || err == nil {
+		return err
+	}
+	return r.settingItems.clientError(err)
+}
+
 // takeSettingItems takes the items out of a Responses input that change the request instead of
 // adding to its conversation: the tools of an additional_tools item join the top-level ones, and
 // applyConfigurationUpdates reads the configuration updates once the request's own settings have
 // passed their checks.
-func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate, error) {
+func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate, settingItems, error) {
 	raw := rawData["input"]
 	if !bytes.Contains(raw, []byte(additionalToolsItem)) && !bytes.Contains(raw, []byte(configurationUpdateItem)) {
-		return nil, nil
+		return nil, settingItems{}, nil
 	}
 	items, err := rawjson.Array(raw)
 	if err != nil {
-		return nil, nil
+		return nil, settingItems{}, nil
 	}
 	kept := make([]json.RawMessage, 0, len(items))
 	var (
 		declared []json.RawMessage
 		updates  []configurationUpdate
+		taken    settingItems
 	)
 	for index, itemRaw := range items {
 		kind := ""
@@ -84,28 +159,31 @@ func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate
 		case additionalToolsItem:
 			tools, err := additionalToolsOf(item, path())
 			if err != nil {
-				return nil, err
+				return nil, settingItems{}, err
 			}
-			declared = append(declared, tools...)
+			declared, taken.positions = append(declared, tools...), append(taken.positions, index)
 		case configurationUpdateItem:
 			update, err := configurationUpdateOf(item, path())
 			if err != nil {
-				return nil, err
+				return nil, settingItems{}, err
 			}
 			update.before = len(kept)
-			updates = append(updates, update)
+			if update.format != nil {
+				taken.format = path() + ".text.format"
+			}
+			updates, taken.positions = append(updates, update), append(taken.positions, index)
 		default:
 			kept = append(kept, itemRaw)
 		}
 	}
 	switch len(kept) {
 	case len(items):
-		return nil, nil
+		return nil, settingItems{}, nil
 	case 0:
-		return nil, invalidInputItem("input", "input must contain at least one item besides "+additionalToolsItem+" and "+configurationUpdateItem)
+		return nil, settingItems{}, invalidInputItem("input", "input must contain at least one item besides "+additionalToolsItem+" and "+configurationUpdateItem)
 	}
 	rawData["input"] = joinRawArray(kept)
-	return updates, addDeclaredTools(rawData, declared)
+	return updates, taken, addDeclaredTools(rawData, declared)
 }
 
 // configurationUpdateOf reads a configuration_update item. Its ID, which a reply gives it, selects
@@ -257,7 +335,7 @@ func (u *configurationUpdates) stay(selection routingSelection, raw map[string]j
 	}
 	deployment, stay := *selection.deployment, u.changed
 	switch {
-	case runsOpenAIResponses(selection.provider, deployment, RouteResponses):
+	case deployment.servesOpenAIModel(selection.provider, RouteResponses, schemas.OpenAI, schemas.Azure):
 		if !deployment.Capabilities.ExplicitPromptCaching || len(deployment.ReasoningEfforts) == 0 ||
 			deployment.Upstream.ReasoningMode != "" || rawStringValue(raw["truncation"]) == "auto" {
 			return updatedSettings{}

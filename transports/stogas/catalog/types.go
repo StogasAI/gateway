@@ -34,6 +34,9 @@ const (
 	// CoreProviderAWSResponses sends the models of other authors that return their reasoning only on
 	// Bedrock's Responses API, Grok and Gemma, to that API in OpenAI's format.
 	CoreProviderAWSResponses schemas.ModelProvider = "aws-bedrock-responses"
+	// CoreProviderAWSOpenAIResponses sends an AWS deployment of OpenAI's GPT models to OpenAI's
+	// Responses API on Bedrock.
+	CoreProviderAWSOpenAIResponses schemas.ModelProvider = "aws-bedrock-openai-responses"
 	// CoreProviderGoogleCloudGenerateContent sends a Google Cloud deployment of Gemini to Agent
 	// Platform's generateContent API through core's Gemini provider, as
 	// CoreProviderAWSChatCompletions does for AWS.
@@ -57,7 +60,7 @@ const (
 // CatalogProvider is the catalog provider that a core provider runs requests for.
 func CatalogProvider(core schemas.ModelProvider) schemas.ModelProvider {
 	switch core {
-	case CoreProviderAWSChatCompletions, CoreProviderAWSResponses:
+	case CoreProviderAWSChatCompletions, CoreProviderAWSResponses, CoreProviderAWSOpenAIResponses:
 		return ProviderAWS
 	case CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions, CoreProviderGoogleCloudMetaResponses,
 		CoreProviderGoogleCloudOpenAIResponses:
@@ -451,6 +454,7 @@ type compiledModel struct {
 	PromptCacheMinimumTokens    shown `json:"promptCacheMinimumTokens"`
 	ReasoningDefault            shown `json:"reasoningDefault"`
 	ReasoningEffortsByInterface shown `json:"reasoningEffortsByInterface"`
+	RefusalsRemovedFrom         shown `json:"refusalsRemovedFrom"`
 	Sampling                    shown `json:"sampling"`
 	Snapshot                    shown `json:"snapshot"`
 	Succeeds                    shown `json:"succeeds"`

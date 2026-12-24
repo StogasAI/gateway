@@ -72,23 +72,6 @@ var compiledRouteContracts = map[string]struct {
 		accepted:   []string{"chat_completions", "responses"},
 		translated: []string{"chat_completions"},
 	},
-	"aws-bedrock-messages": {
-		providerID: "aws",
-		api:        "messages",
-		accepted:   []string{"chat_completions", "responses", "messages"},
-	},
-	"aws-bedrock-chat-completions": {
-		providerID: "aws",
-		api:        "chat_completions",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"responses"},
-	},
-	"aws-bedrock-responses": {
-		providerID: "aws",
-		api:        "responses",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"chat_completions"},
-	},
 	"aws-bedrock-mantle-messages": {
 		providerID: "aws",
 		api:        "messages",
@@ -101,6 +84,35 @@ var compiledRouteContracts = map[string]struct {
 		translated: []string{"responses"},
 	},
 	"aws-bedrock-mantle-responses": {
+		providerID: "aws",
+		api:        "responses",
+		accepted:   []string{"chat_completions", "responses"},
+		translated: []string{"chat_completions"},
+	},
+	"aws-bedrock-mantle-openai-responses": {
+		providerID: "aws",
+		api:        "responses",
+		accepted:   []string{"chat_completions", "responses"},
+		translated: []string{"chat_completions"},
+	},
+	"aws-bedrock-runtime-messages": {
+		providerID: "aws",
+		api:        "messages",
+		accepted:   []string{"chat_completions", "responses", "messages"},
+	},
+	"aws-bedrock-runtime-chat-completions": {
+		providerID: "aws",
+		api:        "chat_completions",
+		accepted:   []string{"chat_completions", "responses"},
+		translated: []string{"responses"},
+	},
+	"aws-bedrock-runtime-responses": {
+		providerID: "aws",
+		api:        "responses",
+		accepted:   []string{"chat_completions", "responses"},
+		translated: []string{"chat_completions"},
+	},
+	"aws-bedrock-runtime-openai-responses": {
 		providerID: "aws",
 		api:        "responses",
 		accepted:   []string{"chat_completions", "responses"},
@@ -1508,16 +1520,18 @@ func validateAzureUpstreamSelector(deploymentID string, deployment *compiledDepl
 // cloudRoutes are the routes of AWS and Google Cloud, with whether Anthropic runs the model there,
 // behind the cloud's sign-in and billing, in place of the cloud's own company, and whether the
 // route serves Claude, over Anthropic's Messages API, or other models: Gemini in its own format on
-// Google Cloud, and the rest in OpenAI's, on Chat Completions or, for Meta's Muse models and
-// OpenAI's GPT models on Google Cloud and Grok and Gemma on Bedrock, on Responses. Each product has
-// its own endpoint and sign-in.
+// Google Cloud, and the rest in OpenAI's, on Chat Completions or, for OpenAI's GPT models on both
+// clouds, Meta's Muse models on Google Cloud, and Grok and Gemma on Bedrock, on Responses. Each
+// product has its own endpoint and sign-in.
 var cloudRoutes = map[string]struct{ anthropicRuns, claude bool }{
-	"aws-bedrock-chat-completions":                 {anthropicRuns: false, claude: false},
 	"aws-bedrock-mantle-chat-completions":          {anthropicRuns: false, claude: false},
 	"aws-bedrock-mantle-messages":                  {anthropicRuns: false, claude: true},
+	"aws-bedrock-mantle-openai-responses":          {anthropicRuns: false, claude: false},
 	"aws-bedrock-mantle-responses":                 {anthropicRuns: false, claude: false},
-	"aws-bedrock-messages":                         {anthropicRuns: false, claude: true},
-	"aws-bedrock-responses":                        {anthropicRuns: false, claude: false},
+	"aws-bedrock-runtime-chat-completions":         {anthropicRuns: false, claude: false},
+	"aws-bedrock-runtime-messages":                 {anthropicRuns: false, claude: true},
+	"aws-bedrock-runtime-openai-responses":         {anthropicRuns: false, claude: false},
+	"aws-bedrock-runtime-responses":                {anthropicRuns: false, claude: false},
 	"aws-claude-platform-messages":                 {anthropicRuns: true, claude: true},
 	"google-cloud-agent-platform-chat-completions": {anthropicRuns: false, claude: false},
 	"google-cloud-agent-platform-generate-content": {anthropicRuns: false, claude: false},
@@ -1530,15 +1544,17 @@ var cloudRoutes = map[string]struct{ anthropicRuns, claude bool }{
 // BedrockSourceRegions are, for each geography of Bedrock's inference profiles but global, the
 // source Regions whose profile keeps every destination in the place that the catalog names for
 // that geography. Another source can add its own Region: Canada (Central) adds Canada to the US
-// profile, and London adds the United Kingdom to the EU profile. Opt-in Regions are left out
-// until a check from them shows where their profiles run.
+// profile, and London adds the United Kingdom to the EU profile.
 var BedrockSourceRegions = map[string]map[string]bool{
 	"us": {"us-east-1": true, "us-east-2": true, "us-west-1": true, "us-west-2": true},
-	"eu": {"eu-central-1": true, "eu-north-1": true, "eu-west-1": true, "eu-west-3": true},
+	"eu": {
+		"eu-central-1": true, "eu-north-1": true, "eu-south-1": true, "eu-south-2": true,
+		"eu-west-1": true, "eu-west-3": true,
+	},
 	"jp": {"ap-northeast-1": true, "ap-northeast-3": true},
-	"au": {"ap-southeast-2": true},
-	"in": {"ap-south-1": true},
-	"ca": {"ca-central-1": true},
+	"au": {"ap-southeast-2": true, "ap-southeast-4": true},
+	"in": {"ap-south-1": true, "ap-south-2": true},
+	"ca": {"ca-central-1": true, "ca-west-1": true},
 }
 
 // googleRegionPattern matches the name of a single Google Cloud region, such as us-east5.

@@ -58,6 +58,10 @@ var geminiTiers = map[string]schemas.BifrostServiceTier{TierStandard: "", TierFl
 
 var geminiTierHeaderValues = map[string]string{TierFlex: "flex", TierFast: "priority"}
 
+// bedrockOpenAITiers are the tiers of OpenAI's models on Bedrock. A request without a tier runs at
+// Standard, and AWS offers these models neither Flex nor Priority.
+var bedrockOpenAITiers = map[string]schemas.BifrostServiceTier{TierStandard: "", TierUltrafast: "ultrafast"}
+
 // offeredTiers are the tiers that a deployment on the route can run at.
 func offeredTiers(provider schemas.ModelProvider, modelFormat, routeID string) map[string]schemas.BifrostServiceTier {
 	switch {
@@ -65,6 +69,8 @@ func offeredTiers(provider schemas.ModelProvider, modelFormat, routeID string) m
 		return claudeOutsideAnthropic
 	case schemas.ModelProvider(routeID) == CoreProviderGoogleCloudGenerateContent:
 		return geminiTiers
+	case coreProvider(provider, routeID) == CoreProviderAWSOpenAIResponses:
+		return bedrockOpenAITiers
 	}
 	if tiers, ok := providerServiceTiers[provider]; ok && (provider != schemas.Azure || modelFormat == "OpenAI") {
 		return tiers
@@ -99,6 +105,12 @@ func servingTiers(tier string) []string {
 	return []string{tier}
 }
 
+// FallsBackToStandard reports whether a provider may run a request of the tier at Standard instead,
+// which costs less: a tier that is a preference (servingTiers).
+func FallsBackToStandard(tier string) bool {
+	return tier == TierFast || tier == TierUltrafast
+}
+
 // requestedTier parses a client service_tier. An omitted value and auto leave the tier to the
 // model selector.
 func requestedTier(value *schemas.BifrostServiceTier) (string, error) {
@@ -117,12 +129,13 @@ func requestedTier(value *schemas.BifrostServiceTier) (string, error) {
 // Gemini reports its tier in usageMetadata, in trafficType on Google Cloud and in serviceTier on
 // Google AI Studio. Core turns both into service_tier, and reports provisioned for a request that a
 // project's Provisioned Throughput served, which names no tier.
+// OpenAI's models on Bedrock report service_tier as they do on OpenAI.
 // Providers without tiers can report nothing that Stogas bills.
 func ReportedTier(provider schemas.ModelProvider, deployment Deployment, serviceTier *schemas.BifrostServiceTier, speed *string) string {
 	if provider == schemas.Anthropic || provider == schemas.Azure && deployment.Upstream.ModelFormat == "Anthropic" ||
 		provider == ProviderGoogleCloud && cloudRoutes[deployment.RouteID].claude {
 		serviceTier = (*schemas.BifrostServiceTier)(speed)
-	} else if _, tiered := providerServiceTiers[provider]; !tiered && !deployment.runsGemini() {
+	} else if _, tiered := providerServiceTiers[provider]; !tiered && !deployment.runsGemini() && coreProvider(provider, deployment.RouteID) != CoreProviderAWSOpenAIResponses {
 		return ""
 	}
 	if serviceTier == nil {

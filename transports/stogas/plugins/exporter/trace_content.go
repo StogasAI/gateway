@@ -648,6 +648,9 @@ func (p *protobuf) responsesMessages(items []json.RawMessage, finish []byte) {
 			if kind = "message"; inner(item["role"]) != nil {
 				role = item["role"]
 			}
+		case kind == "agent_message":
+			// What another agent wrote is new to this one, as a user's message is.
+			kind, role = "message", []byte(`"user"`)
 		case kind == "":
 			continue
 		case answer:

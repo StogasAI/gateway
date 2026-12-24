@@ -97,7 +97,7 @@ func requestCheckError(t *testing.T, path, body string) error {
 		return err
 	}
 	state := testPair(resolution)
-	return state.Adapter.ValidateRequest(state)
+	return resolution.ClientError(state.Adapter.ValidateRequest(state))
 }
 
 // claudeThinkingContent is the encrypted content of the reasoning item in which a Claude reply

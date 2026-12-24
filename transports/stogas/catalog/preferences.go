@@ -83,9 +83,10 @@ var preferences = []struct {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.CacheControl = nil }, nil)
 	}},
 	// Meta's Responses API takes OpenAI's retentions, and Google parses them for Meta's models
-	// (capture google-cloud/responses-fields).
+	// (capture google-cloud/responses-fields). AWS documents one lifetime for each of OpenAI's models
+	// and no retention to choose.
 	{"prompt_cache_retention", func(r *ResolvedRequest) bool {
-		return (r.usesOpenAIWire() || r.RunsMetaModel()) && r.Deployment.Capabilities.ImplicitPromptCaching
+		return (r.usesOpenAIWire() && !r.runsOpenAIOnBedrock() || r.RunsMetaModel()) && r.Deployment.Capabilities.ImplicitPromptCaching
 	}, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.PromptCacheRetention = nil }, func(p *schemas.ResponsesParameters) { p.PromptCacheRetention = nil })
 	}},
@@ -147,11 +148,11 @@ func clearReasoning(r *ResolvedRequest) {
 }
 
 // usesOpenAIWire reports whether the deployment takes requests in OpenAI's format from a provider
-// that serves OpenAI's own interfaces: OpenAI, Azure for every model but Claude, and Google Cloud
+// that serves OpenAI's own interfaces: OpenAI, Azure for every model but Claude, and the other clouds
 // for OpenAI's GPT models.
 func (r *ResolvedRequest) usesOpenAIWire() bool {
 	return r.Provider == schemas.OpenAI || r.Provider == schemas.Azure && !UsesClaudeWire(r.Provider, r.Deployment.ModelID) ||
-		r.RunsOpenAIOnGoogleCloud()
+		r.RunsOpenAIOnCloud()
 }
 
 // takesResponsesControls reports whether the deployment takes the controls that only OpenAI's

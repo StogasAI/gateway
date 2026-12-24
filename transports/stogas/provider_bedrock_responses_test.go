@@ -108,6 +108,13 @@ func bedrockEvents(t *testing.T, reply string) string {
 			send("response.output_item.added", `"item":`+setJSON(t, added, "arguments", `""`)+`,`+output)
 			send("response.function_call_arguments.delta", `"delta":`+item.Get("arguments").Raw+`,"obfuscation":"",`+at)
 			send("response.function_call_arguments.done", `"arguments":`+item.Get("arguments").Raw+`,`+at)
+		case kind == "custom_tool_call":
+			send("response.output_item.added", `"item":`+setJSON(t, added, "input", `""`)+`,`+output)
+			send("response.custom_tool_call_input.delta", `"delta":`+item.Get("input").Raw+`,"obfuscation":"",`+at)
+			send("response.custom_tool_call_input.done", `"input":`+item.Get("input").Raw+`,`+at)
+		case kind != "message" && !item.Get("content.0").Exists() && !item.Get("summary.0").Exists():
+			// A tool search, a computer call, a compaction and reasoning without text come whole.
+			send("response.output_item.added", `"item":`+item.Raw+`,`+output)
 		case kind == "message":
 			part, text := item.Get("content.0").Raw, item.Get("content.0.text").Raw
 			send("response.output_item.added", `"item":`+setJSON(t, added, "content", `[]`)+`,`+output)
@@ -475,8 +482,10 @@ func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 		{"a custom tool", ask + `"tools":[{"type":"custom","name":"run"}]`, "does not take custom tools"},
 		{"web search", ask + `"tools":[{"type":"web_search"}]`, "web_search"},
 		{"a remote MCP server", ask + `"tools":[{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com"}]`, "mcp"},
-		{"tool search", ask + `"tools":[{"type":"tool_search"}]`, "Only function and namespace tools are supported for AWS deployments"},
-		{"a shell", ask + `"tools":[{"type":"shell"}]`, "Only function and namespace tools are supported for AWS deployments"},
+		{"tool search", ask + `"tools":[{"type":"tool_search"}]`, "The tool tool_search with execution server is supported only for OpenAI's models on OpenAI and Azure"},
+		{"a shell", ask + `"tools":[{"type":"shell"}]`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
+		{"the computer tool", ask + `"tools":[{"type":"computer"}]`, "The tool computer is supported only for OpenAI's models on OpenAI and AWS"},
+		{"a compaction", `"input":[{"role":"user","content":"hi"},{"type":"compaction_trigger"}]`, "OpenAI's compaction is supported only for OpenAI's models on OpenAI, Azure, AWS and Google Cloud"},
 		{"no tool call although tools are listed", ask + `"tool_choice":"none","tools":[` + bedrockWeatherTool + `]`, "can call a tool even when `tool_choice` is `none`"},
 		{"a stored reply", ask + `"store":true`, "store needs one of OpenAI's models"},
 		{"an earlier reply", ask + `"previous_response_id":"resp_1"`, "previous_response_id needs one of OpenAI's models"},

@@ -242,11 +242,14 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 		state.observeProviderOutput(streamOutput(chunk))
 		state.observeResponsesStreamTextMaterial(streamResp)
 		state.classifyResponsesStream(streamResp)
-		bindEncryptedReasoning(state.Resolution, streamResp.Item)
+		if streamResp.Type == schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone && streamResp.Arguments != nil {
+			call := state.responsesItems[*streamResp.OutputIndex]
+			arguments, _ := state.Resolution.BindArguments(*streamResp.Arguments, state.encryptedParameters(call.namespace, call.name))
+			streamResp.Arguments = &arguments
+		}
+		streamResp.Item = bindCiphertext(state, streamResp.Item)
 		if streamResp.Response != nil {
-			for index := range streamResp.Response.Output {
-				bindEncryptedReasoning(state.Resolution, &streamResp.Response.Output[index])
-			}
+			bindOutput(state, streamResp.Response.Output)
 		}
 		state.Response = &schemas.BifrostResponse{ResponsesStreamResponse: streamResp}
 	}
@@ -287,9 +290,7 @@ func (DefaultAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse
 			state.classifyChatOutput(resp.ChatResponse)
 			state.classifyResponsesOutput(resp.ResponsesResponse)
 			if resp.ResponsesResponse != nil {
-				for index := range resp.ResponsesResponse.Output {
-					bindEncryptedReasoning(state.Resolution, &resp.ResponsesResponse.Output[index])
-				}
+				bindOutput(state, resp.ResponsesResponse.Output)
 			}
 		}
 	}
@@ -304,18 +305,50 @@ func (DefaultAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse
 	return nil
 }
 
-// bindEncryptedReasoning binds the encrypted reasoning or the compaction of an output item to the
-// account of the pair that returned it (catalog.ResolvedRequest.BindEncryptedReasoning), before
-// the client, an export or a translation to Chat Completions reads it.
-func bindEncryptedReasoning(resolution *catalog.ResolvedRequest, item *schemas.ResponsesMessage) {
+// bindCiphertext returns an output item with what its provider encrypted bound to the account of the
+// pair that returned it, before the client, an export or a translation to Chat Completions reads it:
+// its reasoning (catalog.ResolvedRequest.BindEncryptedReasoning), a compaction (BindCiphertext) or the
+// arguments of a call.
+func bindCiphertext(state *State, item *schemas.ResponsesMessage) *schemas.ResponsesMessage {
 	if item != nil && item.ResponsesReasoning != nil && item.ResponsesReasoning.EncryptedContent != nil {
-		bound := resolution.BindEncryptedReasoning(*item.ResponsesReasoning.EncryptedContent)
-		// OpenAI's compaction is encrypted content of the same account (BindCompaction).
+		bound := state.Resolution.BindEncryptedReasoning(*item.ResponsesReasoning.EncryptedContent)
 		if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeCompaction {
-			bound = resolution.BindCompaction(*item.ResponsesReasoning.EncryptedContent)
+			bound = state.Resolution.BindCiphertext(*item.ResponsesReasoning.EncryptedContent)
 		}
 		item.ResponsesReasoning.EncryptedContent = &bound
 	}
+	return bindEncryptedArguments(state, item)
+}
+
+// bindOutput is bindCiphertext for each item of a whole reply.
+func bindOutput(state *State, output []schemas.ResponsesMessage) {
+	for index := range output {
+		output[index] = *bindCiphertext(state, &output[index])
+	}
+}
+
+// bindEncryptedArguments returns a call of a function that asks for encrypted arguments as the client
+// gets it: with its ciphertext bound to the account (catalog.ResolvedRequest.BindArguments), and with
+// the names of the arguments that are ciphertext in encrypted_function_args. Codex needs an empty list
+// there to give an agent the message as text, as a model that does not encrypt wrote it. It returns any
+// other item itself, and changes none, because the response that ends a stream can share the item and
+// is compared with it.
+func bindEncryptedArguments(state *State, item *schemas.ResponsesMessage) *schemas.ResponsesMessage {
+	if item == nil || item.Type == nil || *item.Type != schemas.ResponsesMessageTypeFunctionCall ||
+		item.ResponsesToolMessage == nil || item.ResponsesToolMessage.Name == nil || item.ResponsesToolMessage.Arguments == nil {
+		return item
+	}
+	call := *item.ResponsesToolMessage
+	parameters := state.encryptedParameters(providerCallNamespace(&call), *call.Name)
+	// A call that only starts in a stream has no arguments yet.
+	if parameters == nil || *call.Arguments == "" {
+		return item
+	}
+	arguments, encrypted := state.Resolution.BindArguments(*call.Arguments, parameters)
+	call.Arguments, call.EncryptedFunctionArgs = &arguments, &encrypted
+	bound := *item
+	bound.ResponsesToolMessage = &call
+	return &bound
 }
 
 func ingestReportedUsage(state *State, usage *schemas.BifrostLLMUsage) error {

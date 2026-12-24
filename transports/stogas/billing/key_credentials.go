@@ -292,6 +292,9 @@ func (s *KeyConfigSnapshot) CustomerCredentialID(provider string, index int) str
 	return s.Credentials[provider][index].ID
 }
 
+// AccountTagLength is the length of an account tag: 12 bytes of the hash in base64.
+const AccountTagLength = 16
+
 // AccountTag names the provider account that an assigned customer credential reaches, to bind what
 // only that account can read, such as OpenAI's encrypted reasoning. A new secret can point the
 // credential at another account, so the tag changes with the secret. An Azure credential reaches
@@ -311,7 +314,7 @@ func (s *KeyConfigSnapshot) AccountTag(provider string, index int, endpoint stri
 		hash.Write([]byte(part))
 		hash.Write([]byte{0})
 	}
-	return base64.RawURLEncoding.EncodeToString(hash.Sum(nil)[:12])
+	return base64.RawURLEncoding.EncodeToString(hash.Sum(nil))[:AccountTagLength]
 }
 
 func (s CredentialSelection) customerOwned() bool {

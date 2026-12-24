@@ -1,0 +1,1947 @@
+{
+	"shows": "On Azure's Chat Completions API, DeepSeek V4 Flash 0731 and both releases of DeepSeek V4.1 Flash answer without reasoning at none and without an effort, reason at low, high and max, and refuse minimal, medium and xhigh. Kimi K2.5, K2.6 and K2.7 Code reason without an effort and at low, medium, high and max. At none, K2.5 and K2.6 answer at once, and K2.7 Code writes its reasoning into the answer, up to a closing think tag.",
+	"recorded": "2026-12-24",
+	"exchanges": [
+		{
+			"name": "deepseek-v4-flash-0731 without an effort",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "1abadc1c05fb4dcd83a3efeb6d85b984",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "37*43 = 1591  \n19*29 = 551  \n1591 - 551 = 1040  \n\n1040"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 28,
+						"total_tokens": 50,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075117,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "1991be6f810240e2a57006d1fdf0c4a9",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "37*43 = 1591  \n19*29 = 551  \n1591 - 551 = 1040  \n\n1040"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 28,
+						"total_tokens": 50,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075120,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 minimal",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "minimal"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_property_value",
+						"message": "Property reasoning_effort has an invalid value: minimal. Allowed values are: none ,low ,high ,max.",
+						"details": "Property reasoning_effort has an invalid value: minimal. Allowed values are: none ,low ,high ,max."
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 low",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "0597f0d0af184a829ceb2a4ff15f7943",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer number only. Need compute 37*43 - 19*29. 37*43 = (40-3)(40+3)=1600-9=1591? Wait 37*43 = 1591 yes. 19*29 = (20-1)(30-1)? 20*29=580 -29=551? Actually 19*29 = 19*(30-1)=570-19=551. 1591 - 551 = 1040. Need number only."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 114,
+						"total_tokens": 136,
+						"reasoning_tokens": 111,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 111
+						}
+					},
+					"created": 1798075125,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 medium",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "medium"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_property_value",
+						"message": "Property reasoning_effort has an invalid value: medium. Allowed values are: none ,low ,high ,max.",
+						"details": "Property reasoning_effort has an invalid value: medium. Allowed values are: none ,low ,high ,max."
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ab4a6ad7f60e4fa7b30683fde0d531c9",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer arithmetic. Need compute. Need ensure number only. 37*43 = 1591? 37*40=1480 plus 111=1591. 19*29=551. Difference 1040. Final number only."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 101,
+						"completion_tokens": 56,
+						"total_tokens": 157,
+						"reasoning_tokens": 53,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 53
+						}
+					},
+					"created": 1798075129,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 xhigh",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "xhigh"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_property_value",
+						"message": "Property reasoning_effort has an invalid value: xhigh. Allowed values are: none ,low ,high ,max.",
+						"details": "Property reasoning_effort has an invalid value: xhigh. Allowed values are: none ,low ,high ,max."
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4-flash-0731 max",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4-flash-0731",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "c5872b5fcf014948a3f56da7372bc65a",
+					"model": "deepseek-v4-flash-0731",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer arithmetic. Need compute 37*43 - 19*29. 37*43 = (40-3)(40+3)=1600-9=1591. 19*29=(20-1)(30-1)? 551? 20*29=580-29=551. Difference 1040. Need answer number only."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 114,
+						"completion_tokens": 80,
+						"total_tokens": 194,
+						"reasoning_tokens": 77,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 77
+						}
+					},
+					"created": 1798075134,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash without an effort",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "aceeb561d2564aacb98b28b16606ef79",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1018"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 3,
+						"total_tokens": 25,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075137,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "5b21b91716f84a679d81b8327dd29ff0",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1100"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 3,
+						"total_tokens": 25,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075140,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash minimal",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "minimal"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_property_value",
+						"message": "Property reasoning_effort has an invalid value: minimal. Allowed values are: none ,low ,high ,max.",
+						"details": "Property reasoning_effort has an invalid value: minimal. Allowed values are: none ,low ,high ,max."
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash low",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "84f85554852e4a4abecb652f6acac015",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer only number. Need compute 37*43=1591? 37*40=1480 +111=1591. 19*29=551. Difference 1040. Need final number only."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 48,
+						"completion_tokens": 50,
+						"total_tokens": 98,
+						"reasoning_tokens": 47,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 47
+						}
+					},
+					"created": 1798075144,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash medium",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "medium"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_property_value",
+						"message": "Property reasoning_effort has an invalid value: medium. Allowed values are: none ,low ,high ,max.",
+						"details": "Property reasoning_effort has an invalid value: medium. Allowed values are: none ,low ,high ,max."
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6731229b25f449d98ad47e14cc6027a6",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer number only. Need compute 37*43 - 19*29. 37*43 = 1591? 37*40=1480 +111=1591. 19*29=551. Difference=1040. Need only number. "
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 48,
+						"completion_tokens": 61,
+						"total_tokens": 109,
+						"reasoning_tokens": 58,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 58
+						}
+					},
+					"created": 1798075149,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash xhigh",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "xhigh"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_property_value",
+						"message": "Property reasoning_effort has an invalid value: xhigh. Allowed values are: none ,low ,high ,max.",
+						"details": "Property reasoning_effort has an invalid value: xhigh. Allowed values are: none ,low ,high ,max."
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash max",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "3d9afa4f5b84404185f83c507f70f7f4",
+					"model": "deepseek-v4.1-flash",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer only number. Need compute 37*43 = 1591? 37*40=1480 +111=1591. 19*29=551. Difference 1040. Answer number only."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 48,
+						"completion_tokens": 50,
+						"total_tokens": 98,
+						"reasoning_tokens": 47,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 47
+						}
+					},
+					"created": 1798075153,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 without an effort",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "44acb9ce20d54fa4a9daf27bbe5439eb",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1012"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 3,
+						"total_tokens": 25,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075156,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "3edd8558668b40b196b83a5218442d96",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1024"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 3,
+						"total_tokens": 25,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075158,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 minimal",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "minimal"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_property_value",
+						"message": "Property reasoning_effort has an invalid value: minimal. Allowed values are: none ,low ,high ,max.",
+						"details": "Property reasoning_effort has an invalid value: minimal. Allowed values are: none ,low ,high ,max."
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 low",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "8ba4f7afb51a4143a23c6fd5c0817543",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer only number. Compute 37*43=1591? 37*40=1480 +111=1591. 19*29=551 (20*29=580-29). Difference 1040. Final only number."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 48,
+						"completion_tokens": 56,
+						"total_tokens": 104,
+						"reasoning_tokens": 53,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 53
+						}
+					},
+					"created": 1798075162,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 medium",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "medium"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_property_value",
+						"message": "Property reasoning_effort has an invalid value: medium. Allowed values are: none ,low ,high ,max.",
+						"details": "Property reasoning_effort has an invalid value: medium. Allowed values are: none ,low ,high ,max."
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "4a2ada71657548968694f7f30f50cd61",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer only number. Need compute. 37*43=1591? 37*40=1480 +111=1591 yes. 19*29=551? 19*30=570-19=551. Difference 1040. Final number only. "
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 48,
+						"completion_tokens": 63,
+						"total_tokens": 111,
+						"reasoning_tokens": 60,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 60
+						}
+					},
+					"created": 1798075167,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 xhigh",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "xhigh"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_property_value",
+						"message": "Property reasoning_effort has an invalid value: xhigh. Allowed values are: none ,low ,high ,max.",
+						"details": "Property reasoning_effort has an invalid value: xhigh. Allowed values are: none ,low ,high ,max."
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-v4.1-flash-1017 max",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "deepseek-v4.1-flash-1017",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "bd48344d8b624ebb870862d77148429a",
+					"model": "deepseek-v4.1-flash-1017",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer number only. Need compute 37*43 = 1591? 37*40=1480 +111=1591. 19*29=551. diff 1040. Answer only. "
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 48,
+						"completion_tokens": 50,
+						"total_tokens": 98,
+						"reasoning_tokens": 47,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 47
+						}
+					},
+					"created": 1798075172,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 without an effort",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "eca4e994b08746e9ad43814068c2135f",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "The user is asking for the result of the calculation: 37*43 - 19*29.\n\nLet me calculate this step by step.\n\nFirst, calculate 37*43:\n37 * 43 = 37 * (40 + 3) = 37*40 + 37*3 = 1480 + 111 = 1591\n\nLet me verify:\n37*40 = 1480\n37*3 = 111\n1480 + 111 = 1591\nOr: 37*43 = (40-3)*43 = 40*43 - 3*43 = 1720 - 129 = 1591 ✓\n\nNext, calculate 19*29:\n19 * 29 = 19 * (30 - 1) = 19*30 - 19 = 570 - 19 = 551\n\nOr: 19*29 = (20-1)*29 = 20*29 - 29 = 580 - 29 = 551 ✓\n\nNow subtract:\n1591 - 551 = 1040\n\nLet me double-check:\n1591 - 551:\n1 - 1 = 0\n90 - 50 = 40\n1500 - 500 = 1000\nTotal: 1000 + 40 + 0 = 1040\n\nSo the answer is 1040.\n\nAlternative method using difference of squares pattern or other algebraic manipulation:\n37*43 = (40-3)*(40+3) = 40² - 3² = 1600 - 9 = 1591\n19*29 = (24-5)*(24+5) = 24² - 5² = 576 - 25 = 551? No, that's not right because 19+29 = 48, half is 24, and 24-5=19, 24+5=29. Yes, that's correct.\n19*29 = 24² - 5² = 576 - 25 = 551\n\nSo: 1591 - 551 = 1040.\n\nOr notice that:\n37*43 = 37*(40+3) = 1480 + 111 = 1591\n19*29 = 19*(30-1) = 570 - 19 = 551\n1591 - 551 = 1040.\n\nThe answer is definitively 1040."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 506,
+						"total_tokens": 532,
+						"reasoning_tokens": 503,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 503
+						}
+					},
+					"created": 1798075176,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "29e6bb4e95c04b83a281f89f18298f4b",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "960"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 27,
+						"completion_tokens": 2,
+						"total_tokens": 29,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075180,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 low",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "171f1cb42f1f4c29829adb7f64df8c15",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "This is a straightforward arithmetic problem. Let me calculate it step by step.\n \n First, I'll calculate 37 × 43:\n 37 × 43 = 37 × (40 + 3) = 37 × 40 + 37 × 3\n 37 × 40 = 1480\n 37 × 3 = 111\n 1480 + 111 = 1591\n \n Let me verify: 37 × 43\n  37\n ×43\n ----\n  111 (37 × 3)\n 1480 (37 × 40)\n ----\n 1591\n \n Yes, that's correct.\n \n Next, I'll calculate 19 × 29:\n 19 × 29 = 19 × (30 - 1) = 19 × 30 - 19 = 570 - 19 = 551\n \n Let me verify: 19 × 29\n  19\n ×29\n ----\n  171 (19 × 9)\n  380 (19 × 20)\n ----\n  551\n \n Yes, that's correct.\n \n Now I need to subtract: 1591 - 551 = 1040\n \n Let me verify the subtraction:\n 1591 - 551:\n 1 - 1 = 0\n 9 - 5 = 4\n 5 - 5 = 0\n 1 - 0 = 1\n So the result is 1040.\n \n Actually, let me double-check all my calculations to make sure.\n \n 37 × 43:\n 30 × 43 = 1290\n 7 × 43 = 301\n 1290 + 301 = 1591 ✓\n \n 19 × 29:\n 20 × 29 = 580\n 580 - 29 = 551 ✓\n \n 1591 - 551:\n 1591 - 500 = 1091\n 1091 - 50 = 1041\n 1041 - 1 = 1040\n \n Wait, that doesn't look right. Let me do it again.\n \n 1591 - 551:\n   1591\n -  551\n ------\n \n Starting from the right:\n 1 - 1 = 0\n 9 - 5 = 4\n 5 - 5 = 0\n 1 - 0 = 1\n \n So: 1040.\n \n But let me check: 551 + 1040 = 1591?\n 551 + 1040 = 1591\n 500 + 1000 = 1500\n 50 + 40 = 90\n 1 + 0 = 1\n 1500 + 90 + 1 = 1591 ✓\n \n So the answer is 1040.\n \n Alternatively, I could use the difference of squares or other algebraic methods to verify.\n \n Notice that:\n 37 × 43 = (40 - 3)(40 + 3) = 40² - 3² = 1600 - 9 = 1591 ✓\n \n 19 × 29\n Hmm, 19 × 29 = (24 - 5)(24 + 5)? No, that doesn't work.\n \n 19 × 29:\n 19 × 30 - 19 = 570 - 19 = 551 ✓\n \n Or: (20 - 1)(30 - 1) = 600 - 20 - 30 + 1 = 600 - 50 + 1 = 551 ✓\n \n So:\n 37 × 43 - 19 × 29 = 1591 - 551 = 1040.\n \n The answer is 1040."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 783,
+						"total_tokens": 809,
+						"reasoning_tokens": 780,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 780
+						}
+					},
+					"created": 1798075182,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 medium",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "medium"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "607e1a3541da43a0a73174a4c5619fc7",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "The user is asking me to calculate 37*43 - 19*29.\n \n Let me calculate each product first:\n \n 37 * 43:\n 37 * 40 = 1480\n 37 * 3 = 111\n 1480 + 111 = 1591\n \n Let me verify:\n 37 * 43 = (40 - 3) * 43 = 40*43 - 3*43 = 1720 - 129 = 1591\n Yes, that's correct.\n \n 19 * 29:\n 19 * 30 = 570\n 19 * 1 = 19\n 570 - 19 = 551\n Or: 19 * 29 = 19 * (30 - 1) = 570 - 19 = 551\n \n Let me verify:\n 20 * 29 = 580\n 1 * 29 = 29\n 580 - 29 = 551\n Yes, 551 is correct.\n \n Now subtract:\n 1591 - 551 = 1040\n \n Let me double-check:\n 1591\n - 551\n ------\n  1040\n \n Yes, 1040.\n \n Alternatively, I can use the difference of squares formula or other methods to verify.\n \n 37 * 43 = (40 - 3)(40 + 3) = 40² - 3² = 1600 - 9 = 1591 ✓\n 19 * 29 = (24 - 5)(24 + 5) = 24² - 5² = 576 - 25 = 551 ✓\n \n So 1591 - 551 = 1040.\n \n Or:\n 19 * 29 = (20 - 1)(30 - 1) = 600 - 20 - 30 + 1 = 551 ✓\n \n 37 * 43:\n 30 * 43 = 1290\n 7 * 43 = 301\n 1290 + 301 = 1591 ✓\n \n 1591 - 551 = 1040.\n \n The answer is 1040."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 456,
+						"total_tokens": 482,
+						"reasoning_tokens": 453,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 453
+						}
+					},
+					"created": 1798075187,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "bb8a536fbdb44c45847ce6aa3f92e9cd",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "This is a straightforward arithmetic problem. Let me calculate it step by step.\n\nFirst, I need to calculate 37 × 43:\n37 × 43 = 37 × (40 + 3) = 37 × 40 + 37 × 3 = 1480 + 111 = 1591\n\nLet me verify: 37 × 43\n30 × 43 = 1290\n7 × 43 = 301\n1290 + 301 = 1591\n\nNext, I need to calculate 19 × 29:\n19 × 29 = 19 × (30 - 1) = 570 - 19 = 551\n\nOr: 19 × 29 = 20 × 29 - 1 × 29 = 580 - 29 = 551\n\nLet me verify: 19 × 29\n10 × 29 = 290\n9 × 29 = 261\n290 + 261 = 551\n\nNow subtract: 1591 - 551 = 1040\n\nLet me double-check:\n1591 - 551\n= 1591 - 500 - 51\n= 1091 - 51\n= 1040\n\nOr another way: 1591 - 551\n= 1600 - 9 - 550 - 1\n= 1600 - 560\n= 1040. Hmm, wait: 1591 - 551\n= (1600 - 9) - (550 + 1)\n= 1600 - 9 - 550 - 1\n= 1600 - 550 - 10\n= 1050 - 10\n= 1040. ✓\n\nActually, 1591 - 551:\n1 - 1 = 0\n9 - 5 = 4\n5 - 5 = 0\n1 - 0 = 1\nSo 1040. Correct.\n\nSo the answer is 1040."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 416,
+						"total_tokens": 442,
+						"reasoning_tokens": 413,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 413
+						}
+					},
+					"created": 1798075191,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.5 max",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "1135bc5016264206a9c48a258c8d6cf3",
+					"model": "Kimi-K2.5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "The user wants me to calculate the expression $37 \\times 43 - 19 \\times 29$ and provide only the numerical answer.\n\nLet me calculate this step by step.\n\nFirst, calculate $37 \\times 43$:\n$37 \\times 43 = 37 \\times (40 + 3) = 37 \\times 40 + 37 \\times 3 = 1480 + 111 = 1591$\n\nAlternatively, I can use the difference of squares pattern:\n$37 \\times 43 = (40 - 3)(40 + 3) = 40^2 - 3^2 = 1600 - 9 = 1591$\n\nNow calculate $19 \\times 29$:\n$19 \\times 29 = 19 \\times (30 - 1) = 19 \\times 30 - 19 = 570 - 19 = 551$\n\nAlternatively:\n$19 \\times 29 = (20 - 1)(30 - 1) = 20 \\times 30 - 20 - 30 + 1 = 600 - 50 + 1 = 551$\n\nNow subtract:\n$1591 - 551 = 1040$\n\nLet me double-check:\n$37 \\times 43$:\n$37 \\times 40 = 1480$\n$37 \\times 3 = 111$\n$1480 + 111 = 1591$ ✓\n\n$19 \\times 29$:\n$19 \\times 30 = 570$\n$570 - 19 = 551$ ✓\n\n$1591 - 551$:\n$1591 - 500 = 1091$\n$1091 - 51 = 1040$ ✓\n\nSo the answer is 1040."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 375,
+						"total_tokens": 401,
+						"reasoning_tokens": 372,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 372
+						}
+					},
+					"created": 1798075194,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 without an effort",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "c3ea2fb63b7344d4a2599a4fc0977571",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "The user wants me to calculate 37*43 - 19*29 and answer with the number only.\n\nFirst, calculate 37*43.\n37*43 = 37*(40+3) = 37*40 + 37*3 = 1480 + 111 = 1591.\nAlternatively: (40-3)*(40+3) = 40² - 3² = 1600 - 9 = 1591. That's a nice difference of squares.\n\nSecond, calculate 19*29.\n19*29 = 19*(30-1) = 570 - 19 = 551.\nOr: (24-5)*(24+5)? No, that's not right. 19 and 29 don't form a clean difference of squares with integers.\n20*29 = 580, minus 29 = 551.\n19*30 = 570, minus 19 = 551.\n\nNow subtract: 1591 - 551.\n1591 - 551 = 1040.\n\nLet me double-check:\n37*43:\n  37\nx43\n----\n 111 (3*37)\n1480 (40*37)\n----\n1591. Correct.\n\n19*29:\n  19\nx29\n----\n 171 (9*19)\n 380 (20*19)\n----\n 551. Correct.\n\n1591 - 551:\n1591 - 500 = 1091\n1091 - 51 = 1040.\n\nYes. The answer is 1040."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 318,
+						"total_tokens": 344,
+						"reasoning_tokens": 315,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 315
+						}
+					},
+					"created": 1798075197,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "8e6107888d924f3bb441112064a93deb",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "964"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 27,
+						"completion_tokens": 2,
+						"total_tokens": 29,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075201,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 low",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "e741e6a8bb6a4f8db771348626282cdd",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need compute 37*43 - 19*29.\n\n37*43 = 37*(40+3) = 1480 + 111 = 1591. Alternatively 43*37 = 1591.\n\n19*29 = 19*(30-1) = 570 - 19 = 551.\n\nDifference = 1591 - 551 = 1040.\n\nLet's double-check: 19*29 = 551 indeed. 37*43 = 1591. Subtract = 1040.\n\nWe need answer with number only."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 119,
+						"total_tokens": 145,
+						"reasoning_tokens": 116,
+						"audio_prompt_tokens": 0
+					},
+					"created": 1798075204,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 medium",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "medium"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ba29f8e8104d4916a5e99df812dff898",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "The user is asking for the result of the calculation: 37*43 - 19*29.\n\nLet me compute this carefully.\n\nFirst, 37 * 43:\n37 * 40 = 1480\n37 * 3 = 111\nSo 37 * 43 = 1480 + 111 = 1591\n\nSecond, 19 * 29:\n19 * 30 = 570\n19 * 1 = 19\nSo 19 * 29 = 570 - 19 = 551\n\nNow subtract: 1591 - 551 = 1040\n\nLet me verify:\n1591 - 551:\n1591 - 500 = 1091\n1091 - 51 = 1040\n\nSo the answer is 1040.\n\nAlternatively, using difference of squares or other patterns might help verify, but the direct calculation is clear enough.\n\n37*43 = (40-3)(40+3) = 1600 - 9 = 1591. Yes! That's a nice check.\n19*29, let me see: 19*29 = (24-5)(24+5) = 576 - 25 = 551. Yes! That's 24² = 576, minus 25 = 551.\n1591 - 551 = 1040.\n\nWait, is 19*29 = (24-5)(24+5)? 24-5 = 19, 24+5 = 29. Yes! Product is 24² - 5² = 576 - 25 = 551. Genius.\n\nAnd 37*43 = (40-3)(40+3) = 1600 - 9 = 1591.\n\nDifference: 1591 - 551.\n\n1591 - 500 = 1091\n1091 - 50 = 1041\n1041 - 1 = 1040.\n\nThe answer is 1040.\n\nThe user asked for the number only, so I should reply with just:\n1040"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 424,
+						"total_tokens": 450,
+						"reasoning_tokens": 421,
+						"audio_prompt_tokens": 0
+					},
+					"created": 1798075207,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "d65e12293461469fab6c5097cc8e8b42",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need to compute 37*43 - 19*29 and answer with the number only.\n\nLet's compute each product.\n\n37 * 43:\nMethod: 37*40 = 1480; 37*3 = 111; sum = 1591.\nAlternatively, (40-3)*(40+3) = 40^2 - 3^2 = 1600 - 9 = 1591. Yes.\n\n19 * 29:\nMethod: 19*30 = 570; subtract 19 = 551.\nOr (20-1)*(30-1) = 600 - 20 - 30 + 1 = 551. Yes.\n\nNow subtract: 1591 - 551 = 1040.\n\nThus answer is 1040. Ensure output is number only."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 171,
+						"total_tokens": 197,
+						"reasoning_tokens": 168,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 168
+						}
+					},
+					"created": 1798075211,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.6 max",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "2de016a4161f4122a5086fe537c19569",
+					"model": "Kimi-K2.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "The user wants me to calculate 37*43 - 19*29 and answer with the number only.\n\nFirst, calculate 37 * 43:\n37 * 43 = 37 * (40 + 3) = 37*40 + 37*3 = 1480 + 111 = 1591\n\nAlternatively, notice that 37*43 = (40-3)(40+3) = 40² - 3² = 1600 - 9 = 1591.\n\nNext, calculate 19 * 29:\n19 * 29 = 19 * (30 - 1) = 570 - 19 = 551\nOr: 19*29 = (24-5)(24+5) = 24² - 5² = 576 - 25 = 551.\nWait, let me check: 19+29 = 48, half is 24. Yes, 24-5=19 and 24+5=29.\nSo 24² - 5² = 576 - 25 = 551. Correct.\n\nNow subtract:\n1591 - 551 = 1040.\n\nLet me verify:\n37*43 = 1591\n19*29 = 551\n1591 - 551 = 1040.\n\nSo the answer is 1040."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 281,
+						"total_tokens": 307,
+						"reasoning_tokens": 278,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 278
+						}
+					},
+					"created": 1798075214,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code without an effort",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "19509824393e46758051b36485037aa8",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer numeric only. Compute 37*43 - 19*29. 37*43 = 1591? Let's compute: 37*40=1480, 37*3=111 => 1591. 19*29 = 551? 20*29=580 minus 29=551. Difference = 1591-551=1040. Output only number."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 87,
+						"total_tokens": 113,
+						"reasoning_tokens": 84,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 84
+						}
+					},
+					"created": 1798075217,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "375157a32129435ab27374fbcc003dbb",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "We need answer with number only. Compute 37*43 - 19*29.\n\n37*43: 37*40=1480, 37*3=111, total 1591.\n19*29: 19*30=570, minus 19 = 551.\n1591 - 551 = 1040.\n\nCheck: 37*43 = (40-3)(40+3)=1600-9=1591. 19*29=(24-5)(24+5)=576-25=551. Difference=1040.</think>1040"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 122,
+						"total_tokens": 148,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798075220,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code low",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "014c318656a24ddfa2d3b3f77c0fe0d5",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer arithmetic 37*43 - 19*29, number only. Calculate: 37*43 = 1591? 40*43=1720 minus 3*43=129 => 1591. 19*29 = 551? 20*29=580 minus 29=551. Difference = 1040. Answer only."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 80,
+						"total_tokens": 106,
+						"reasoning_tokens": 77,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 77
+						}
+					},
+					"created": 1798075223,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code medium",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "medium"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6e4a5513abae42bdaaf39aa6c8988c7f",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer number only. Compute 37*43 - 19*29. 37*43 = 1591? Let's calculate: 37*40=1480, 37*3=111, sum 1591. 19*29 = 551? 20*29=580 minus 29 =551. Difference = 1040. Answer with number only: 1040."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 88,
+						"total_tokens": 114,
+						"reasoning_tokens": 85,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 85
+						}
+					},
+					"created": 1798075227,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6499d2f9212d474b89b76934bff61eb9",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer numeric. Let's compute: 37*43 = 1591 (37*40=1480, +37*3=111 =>1591). 19*29=551 (19*30=570-19=551). Difference =1591-551=1040. Output only number."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 69,
+						"total_tokens": 95,
+						"reasoning_tokens": 66,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 66
+						}
+					},
+					"created": 1798075230,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k2.7-code max",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k2.7-code",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"max_tokens": 3000,
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "2ebb5e691dfd46359284e4d74f208ffe",
+					"model": "Kimi-K2.7-Code",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We need answer number only. Compute 37*43 - 19*29.\n\n37*43 = 37*(40+3)=1480+111=1591.\n19*29 = 19*(30-1)=570-19=551.\nSubtract: 1591-551=1040.\n\nWe should output just number."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 26,
+						"completion_tokens": 74,
+						"total_tokens": 100,
+						"reasoning_tokens": 71,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 71
+						}
+					},
+					"created": 1798075233,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		}
+	]
+}

@@ -262,6 +262,10 @@ type RequestInput struct {
 	// deployment's storage for the pair. Nil serves every deployment from the deployment's own
 	// places.
 	CredentialTarget func(schemas.ModelProvider, int, Deployment) (storage string, serves bool)
+	// CredentialAccount gives the tag of the provider account that a credential reaches for a deployment,
+	// to which the gateway binds what only that account reads (BindCiphertext). Nil leaves the account to
+	// the checks of each pair.
+	CredentialAccount func(schemas.ModelProvider, int, Deployment) string
 	// CredentialAccess gives the models that a credential's owner says its account can call, or
 	// nil for every model. A credential serves no deployment that its access leaves out, as it
 	// serves none outside its target. Nil means that no credential states an access.
@@ -426,6 +430,8 @@ type ResolvedRequest struct {
 	reportedModel string
 	// accountTag names the provider account that the pair's credential reaches (SetAccountTag).
 	accountTag string
+	// boundArguments are the ciphertexts that BindArguments bound in the calls of the reply.
+	boundArguments []string
 	// tools are the hosted tools that the request lists, lets the model call and lets reach its
 	// content.
 	tools hostedToolUse
@@ -460,6 +466,8 @@ type ResolvedRequest struct {
 	// clock adds up the time that the request's plugins take, which every pair shares.
 	clock     *plugins.Clock
 	responses *openaiprovider.OpenAIResponsesRequest
+	// settingItems are the input items that the checks of the request do not see.
+	settingItems settingItems
 	// updates are the configuration updates of a Responses request, and ownSettings the settings that
 	// its provider gets at the top where it gets the updates in the input.
 	updates     *configurationUpdates
@@ -804,23 +812,27 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 
 // CoreProvider is the core provider that runs the request: Provider, or for a cloud route that
 // serves models other than Claude in another format, the core provider of that format on the cloud,
-// which has the name of a route.
+// which has the name of its route on Google Cloud.
 func (r *ResolvedRequest) CoreProvider() schemas.ModelProvider {
-	if route, ok := bedrockRoutes[r.Deployment.RouteID]; ok {
+	return coreProvider(r.Provider, r.Deployment.RouteID)
+}
+
+func coreProvider(provider schemas.ModelProvider, routeID string) schemas.ModelProvider {
+	if route, ok := bedrockRoutes[routeID]; ok {
 		return route.core
 	}
-	switch core := schemas.ModelProvider(r.Deployment.RouteID); core {
+	switch core := schemas.ModelProvider(routeID); core {
 	case CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions,
 		CoreProviderGoogleCloudMetaResponses, CoreProviderGoogleCloudOpenAIResponses:
 		return core
 	}
-	return r.Provider
+	return provider
 }
 
 // takesPromptCacheKey reports whether the deployment takes a prompt cache key, which selects the
 // cache that the provider looks a request's prefix up in: a deployment that caches implicitly on
 // OpenAI, on Azure in a model format that was measured to keep one cache for each key, one of
-// OpenAI's models on Google Cloud, or one of Meta's Muse models, whose requests with one key Meta
+// OpenAI's models on another cloud, or one of Meta's Muse models, whose requests with one key Meta
 // sends to the servers that hold their prefix (capture google-cloud/responses-caching). Claude
 // caches only what a request marks, and no other provider documents a key.
 func (r *ResolvedRequest) takesPromptCacheKey() bool {
@@ -831,20 +843,27 @@ func (r *ResolvedRequest) takesPromptCacheKey() bool {
 		format := r.Deployment.Upstream.ModelFormat
 		return format == "OpenAI" || format == "DeepSeek"
 	}
-	return r.Provider == schemas.OpenAI || r.RunsMetaModel() || r.RunsOpenAIOnGoogleCloud()
+	return r.Provider == schemas.OpenAI || r.RunsMetaModel() || r.RunsOpenAIOnCloud()
 }
 
 // RunsOpenAIModel reports whether the deployment runs one of OpenAI's own models: on OpenAI, on
-// Azure in the OpenAI model format, or on Google Cloud's route to OpenAI's Responses API.
+// Azure in the OpenAI model format, or on the route of Bedrock or Agent Platform to OpenAI's Responses
+// API.
 func (r *ResolvedRequest) RunsOpenAIModel() bool {
 	return r.Provider == schemas.OpenAI || r.Provider == schemas.Azure && r.Deployment.Upstream.ModelFormat == "OpenAI" ||
-		r.RunsOpenAIOnGoogleCloud()
+		r.RunsOpenAIOnCloud()
 }
 
-// RunsOpenAIOnGoogleCloud reports whether the deployment runs one of OpenAI's GPT models on Agent
-// Platform, which serves them OpenAI's Responses API without its hosted tools and stored state.
-func (r *ResolvedRequest) RunsOpenAIOnGoogleCloud() bool {
-	return r != nil && r.CoreProvider() == CoreProviderGoogleCloudOpenAIResponses
+// RunsOpenAIOnCloud reports whether the deployment runs one of OpenAI's GPT models on Bedrock or on
+// Agent Platform, which serve them OpenAI's Responses API without OpenAI's hosted tools and stored
+// state.
+func (r *ResolvedRequest) RunsOpenAIOnCloud() bool {
+	return r.runsOpenAIOnBedrock() || r != nil && r.CoreProvider() == CoreProviderGoogleCloudOpenAIResponses
+}
+
+// runsOpenAIOnBedrock reports whether the deployment runs one of OpenAI's GPT models on Bedrock.
+func (r *ResolvedRequest) runsOpenAIOnBedrock() bool {
+	return r != nil && r.CoreProvider() == CoreProviderAWSOpenAIResponses
 }
 
 // RunsGeminiModel reports whether the deployment runs Gemini, which takes Gemini's own API.
@@ -1056,12 +1075,18 @@ func (r *ResolvedRequest) StructuredPIIRedactionSummary() *redaction.Summary {
 }
 
 // ReplyRedactor returns the redactor of the response that answers the request, or nil when no
-// policy changes it: the request's redactions restore no value and none reads responses.
+// policy changes it: the request's redactions restore no value and none reads responses. It leaves
+// ciphertext in the arguments of a call as it is, because the agent that it is for would lose its
+// message, and its provider account alone reads it.
 func (r *ResolvedRequest) ReplyRedactor() *redaction.Redactor {
 	if r == nil {
 		return nil
 	}
-	return redaction.NewReply(r.replyRedaction, r.restored)
+	redactor := redaction.NewReply(r.replyRedaction, r.restored)
+	redactor.LeaveSealed(func(text []byte) bool {
+		return len(r.boundArguments) > 0 && slices.Contains(r.boundArguments, string(text))
+	})
+	return redactor
 }
 
 // Classifiers are the classifiers that the pair's policy runs, sorted.
@@ -1132,13 +1157,19 @@ func (r *ResolvedRequest) ReportedModel() string {
 // Bedrock, Chat Completions repeats the geography of the inference profile, while the Messages API
 // leaves it out, as anthropic.claude-haiku-4-5-20251001-v1:0 for
 // us.anthropic.claude-haiku-4-5-20251001-v1:0 (capture aws/automatic-prompt-caching), and at
-// bedrock-mantle the publisher too, as claude-opus-5-5 for anthropic.claude-opus-5-5.
+// bedrock-mantle the publisher too, as claude-opus-5-5 for anthropic.claude-opus-5-5. Other gateways
+// saw OpenAI's GPT models there as openai.gpt-5.5, and as global.openai.gpt-6-astra through a profile,
+// and theirs may leave the publisher out as Claude's do.
 func (r *ResolvedRequest) BareModel(name string) string {
 	switch {
-	case r.RunsOpenAIOnGoogleCloud():
-		return strings.TrimPrefix(name, "openai/")
 	case r.Deployment.Hosting == CompanyAmazon:
-		return strings.TrimPrefix(strings.TrimPrefix(name, r.Deployment.Upstream.InferenceGeo+"."), "anthropic.")
+		publisher := "anthropic."
+		if r.runsOpenAIOnBedrock() {
+			publisher = "openai."
+		}
+		return strings.TrimPrefix(strings.TrimPrefix(name, r.Deployment.Upstream.InferenceGeo+"."), publisher)
+	case r.RunsOpenAIOnCloud():
+		return strings.TrimPrefix(name, "openai/")
 	}
 	return name
 }
@@ -1578,7 +1609,9 @@ func planInputRoutes(input RequestInput, route Route) (*requestPlan, error) {
 
 // planRoutes runs the routing steps that every interface shares, from the
 // request policy and field checks to catalog selection and the pair plan.
-func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMessage) (*requestPlan, error) {
+func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMessage) (plan *requestPlan, err error) {
+	var taken settingItems
+	defer func() { err = taken.clientError(err) }()
 	requestPolicy, err := compileRequestPolicy(rawData, input)
 	if err != nil {
 		return nil, err
@@ -1590,7 +1623,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	// tools may drop, such as tool_choice none.
 	var updateItems []configurationUpdate
 	if route == RouteResponses {
-		if updateItems, err = takeSettingItems(rawData); err != nil {
+		if updateItems, taken, err = takeSettingItems(rawData); err != nil {
 			return nil, err
 		}
 	}
@@ -1714,11 +1747,15 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err != nil {
 		return nil, err
 	}
+	var ciphertexts []accountCiphertext
+	if route == RouteResponses {
+		ciphertexts = boundCiphertexts(rawData["input"])
+	}
 	variants := &requestVariants{
 		base: RequestPolicy{Config: input.Policy, Versions: input.PolicyVersions, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
 		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
-		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, updates: updates,
+		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, settingItems: taken, ciphertexts: ciphertexts, updates: updates,
 		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates), routedOut: query.routedOut, tier: base.variant.tier,
 	}
 	return planRequest(input, route, requested, providerPreference, variants)
@@ -1865,7 +1902,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		}
 		request.ResponsesParameters.Reasoning = deploymentReasoning(request.ResponsesParameters.Reasoning, resolution.Deployment)
 		request.ResponsesParameters.Include = resolution.includeEncryptedReasoning(request.ResponsesParameters.Include)
-		resolution.responses = &request
+		resolution.responses, resolution.settingItems = &request, variants.settingItems
 		resolution.keepClaudeWebToolVersions()
 		resolution.tools = variants.tools
 		resolution.clientCalls = slices.ContainsFunc(request.Input.OpenAIResponsesRequestInputArray, func(item schemas.ResponsesMessage) bool {
@@ -1939,32 +1976,25 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	// refuse the field (captures openai/prompt-cache-prewarm and azure/prompt-cache-prewarm), and
 	// a deployment that ran the request without it would bill for a reply that nobody asked for.
 	prewarm := route == RouteResponses && prewarms(raw["prompt_cache_options"])
-	// Only OpenAI's own Responses API takes the tools that OpenAI's models call by type and the
-	// client runs, as tools and as the earlier calls that a conversation sends back without them,
-	// and only OpenAI's and Azure's take tool search. Every other adapter refuses them in its own
-	// words, so they rule a candidate out only where another can serve the request instead.
-	openAITool, openAIToolField, searches := "", "", false
-	servesOpenAITools := func(selection routingSelection) bool {
-		if selection.deployment.bridges(route) {
-			return false
-		}
-		if searches {
-			return ServesToolSearch(selection.provider, route)
-		}
-		return selection.provider == schemas.OpenAI
-	}
+	// Each API that runs OpenAI's models takes some of the tools that they call by type, which a
+	// request declares or whose earlier calls its conversation sends back. A deployment that lacks one
+	// refuses it in its own words, so the tools rule a candidate out only where another one takes them
+	// all.
+	var typedTools []typedToolUse
 	if route == RouteResponses {
-		openAITool, openAIToolField = openAIOnlyTool(raw["tools"], raw["input"])
-		searches = openAITool == string(schemas.ResponsesToolTypeToolSearch)
-		if !slices.ContainsFunc(selections, servesOpenAITools) {
-			openAITool = ""
+		typedTools = typedToolUses(raw)
+		if !slices.ContainsFunc(selections, func(selection routingSelection) bool {
+			return refusedTypedTool(selection, route, typedTools) == nil
+		}) {
+			typedTools = nil
 		}
 	}
 	// OpenAI's compaction replaces a conversation with an item that only OpenAI's models read, so
 	// a deployment that runs none cannot serve the request.
-	compactionField := ""
+	compactionField, encryptedMessage := "", false
 	if route == RouteResponses && !messages {
 		compactionField, _ = OpenAICompaction(raw["context_management"], raw["input"])
+		encryptedMessage = holdsEncryptedMessage(raw["input"])
 	}
 	geminiGap := sync.OnceValue(func() error { return rawChatCompletionsGap(raw, true) })
 	kept := selections[:0]
@@ -1991,15 +2021,14 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		if err == nil && prewarm && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route) || !selection.deployment.Capabilities.ExplicitPromptCaching) {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "prompt_cache_options.prewarm is supported only on OpenAI deployments that take prompt_cache_options", Param: "prompt_cache_options.prewarm"}
 		}
-		if err == nil && compactionField != "" && !runsOpenAIResponses(selection.provider, *selection.deployment, route) {
-			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "OpenAI's compaction is supported only on OpenAI and Azure OpenAI deployments", Param: compactionField}
+		if err == nil && compactionField != "" && !selection.deployment.takesCompaction(selection.provider, route, compactionField) {
+			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: UnsupportedCompaction(compactionField), Param: compactionField}
 		}
-		if err == nil && openAITool != "" && !servesOpenAITools(selection) {
-			where := "OpenAI"
-			if searches {
-				where = "OpenAI and Azure OpenAI"
-			}
-			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "The " + openAITool + " tool is supported only on " + where + " deployments", Param: openAIToolField}
+		if err == nil && encryptedMessage && !selection.deployment.servesOpenAIModel(selection.provider, route, openAIResponsesProviders...) {
+			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: UnsupportedEncryptedMessage(), Param: "input"}
+		}
+		if err == nil {
+			err = refusedTypedTool(selection, route, typedTools)
 		}
 		if err != nil {
 			removed = append(removed, ruledOut{selection, err})
@@ -2032,76 +2061,40 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	return kept, removed, nil
 }
 
-// ServesToolSearch reports whether a provider's route takes OpenAI's tool search: the Responses APIs
-// of OpenAI and Azure (captures openai/tool-search and azure/tool-search).
-func ServesToolSearch(provider schemas.ModelProvider, route Route) bool {
-	return route == RouteResponses && (provider == schemas.OpenAI || provider == schemas.Azure)
+// compactionProviders are the core providers that compact a conversation with OpenAI's models without
+// stored state (captures openai/context-compaction and azure/context-compaction). Codex compacts on
+// Bedrock and Google Cloud with a trigger item, and Bedrock refuses context_management as an unknown
+// parameter.
+var compactionProviders = map[string][]schemas.ModelProvider{
+	"input":              openAIResponsesProviders,
+	"context_management": {schemas.OpenAI, schemas.Azure, CoreProviderGoogleCloudOpenAIResponses},
 }
 
-// openAIOnlyTool names the first tool of a Responses request that only OpenAI's own API takes, with
-// the field that holds it: apply_patch, computer or a shell that the client runs, or tool_search,
-// which Azure takes too, among the tools or among the calls and results that the input sends back.
-// A tool that Azure cannot take comes before a tool search.
-func openAIOnlyTool(rawTools, rawInput json.RawMessage) (string, string) {
-	search := ""
-	tools, _ := rawjson.Array(rawTools)
-	for _, rawTool := range tools {
-		tool, err := rawjson.Object(rawTool)
-		if err != nil {
-			continue
-		}
-		switch kind := CanonicalResponsesToolType(rawStringValue(tool["type"])); kind {
-		case schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
-			return string(kind), "tools"
-		case schemas.ResponsesToolTypeToolSearch:
-			search = "tools"
-		case schemas.ResponsesToolTypeShell:
-			if _, hosted := HostedToolOf(tool); !hosted {
-				return string(kind), "tools"
-			}
-		}
-	}
-	items, _ := rawjson.Array(rawInput)
-	for _, rawItem := range items {
-		item, err := rawjson.Object(rawItem)
-		if err != nil {
-			continue
-		}
-		switch kind := rawStringValue(item["type"]); kind {
-		case "apply_patch_call", "apply_patch_call_output":
-			return string(schemas.ResponsesToolTypeApplyPatch), "input"
-		case "computer_call", "computer_call_output":
-			return string(schemas.ResponsesToolTypeComputer), "input"
-		case "tool_search_call", "tool_search_output":
-			if search == "" {
-				search = "input"
-			}
-		case "shell_call":
-			// A hosted shell's call names the container that ran it.
-			environment, _ := rawjson.Object(item["environment"])
-			if place := rawStringValue(environment["type"]); place == "" || place == "local" {
-				return string(schemas.ResponsesToolTypeShell), "input"
-			}
-		}
-	}
-	if search != "" {
-		return string(schemas.ResponsesToolTypeToolSearch), search
-	}
-	return "", ""
+// ServesCompaction reports whether the deployment takes OpenAI's compaction on the request's route
+// in the field: a list in context_management, or a trigger or a compaction in input.
+func (r *ResolvedRequest) ServesCompaction(field string) bool {
+	return r != nil && r.Deployment.takesCompaction(r.Provider, r.Route, field)
 }
 
-// ServesCompaction reports whether the deployment takes OpenAI's compaction on the request's
-// route: OpenAI's models on the Responses APIs of OpenAI and Azure, which compact a conversation
-// without stored state (captures openai/context-compaction and azure/context-compaction).
-func (r *ResolvedRequest) ServesCompaction() bool {
-	return r != nil && runsOpenAIResponses(r.Provider, r.Deployment, r.Route)
+func (d Deployment) takesCompaction(provider schemas.ModelProvider, route Route, field string) bool {
+	return d.servesOpenAIModel(provider, route, compactionProviders[field]...)
 }
 
-// runsOpenAIResponses reports whether a deployment serves the route as one of OpenAI's models on the
-// Responses API of OpenAI or Azure.
-func runsOpenAIResponses(provider schemas.ModelProvider, deployment Deployment, route Route) bool {
-	return route == RouteResponses && !deployment.bridges(route) &&
-		(provider == schemas.OpenAI || provider == schemas.Azure && deployment.Upstream.ModelFormat == "OpenAI")
+// UnsupportedCompaction is the message for a field that asks for OpenAI's compaction or holds its
+// result, on a deployment that does not take it.
+func UnsupportedCompaction(field string) string {
+	subject := "OpenAI's compaction"
+	if field == "context_management" {
+		subject += " in context_management"
+	}
+	return OnlyForOpenAIModels(subject, compactionProviders[field])
+}
+
+// servesOpenAIModel reports whether the deployment serves the route as one of OpenAI's models on the
+// Responses API of one of the core providers. Azure runs the models of other authors on that API too.
+func (d Deployment) servesOpenAIModel(provider schemas.ModelProvider, route Route, providers ...schemas.ModelProvider) bool {
+	return route == RouteResponses && !d.bridges(route) && (provider != schemas.Azure || d.Upstream.ModelFormat == "OpenAI") &&
+		slices.Contains(providers, coreProvider(provider, d.RouteID))
 }
 
 // CompactionTriggerItem is the type of the input item that asks OpenAI to compact the input before

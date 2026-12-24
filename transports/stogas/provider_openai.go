@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 
@@ -307,8 +306,8 @@ func validateOpenAIContextManagement(state *State, raw json.RawMessage) error {
 		}
 		return invalidRequest("context_management must be a list of compaction entries")
 	}
-	if !state.Resolution.ServesCompaction() {
-		return invalidRequest(compactionUnsupported)
+	if !state.Resolution.ServesCompaction("context_management") {
+		return invalidRequest(catalog.UnsupportedCompaction("context_management"))
 	}
 	if len(entries) == 0 {
 		return invalidRequest("context_management must hold at least one entry")
@@ -334,13 +333,9 @@ func validateOpenAIContextManagement(state *State, raw json.RawMessage) error {
 	return nil
 }
 
-// compactionUnsupported refuses OpenAI's compaction for a deployment that does not take it
-// (catalog.ResolvedRequest.ServesCompaction).
-const compactionUnsupported = "OpenAI's compaction is supported only on OpenAI and Azure OpenAI deployments"
-
 // validateResponsesCompactionInput checks a compaction item, which holds the conversation that
 // OpenAI compacted as encrypted content. Only the provider account that produced it reads it, so
-// it must come back as a reply of that account returned it (catalog.ResolvedRequest.OwnCompaction).
+// it must come back as a reply of that account returned it (catalog.ResolvedRequest.OwnCiphertext).
 func validateResponsesCompactionInput(state *State, item map[string]json.RawMessage, path string) error {
 	if err := rejectUnsupportedInputKeys(item, path, "type", "id", "encrypted_content", "created_by"); err != nil {
 		return err
@@ -355,13 +350,7 @@ func validateResponsesCompactionInput(state *State, item map[string]json.RawMess
 	if err != nil {
 		return err
 	}
-	if _, own := state.Resolution.OwnCompaction(encrypted); !own {
-		return catalog.OtherAccountError{APIError: catalog.APIError{
-			StatusCode: http.StatusBadRequest, Type: catalog.ErrorTypeInvalidRequest, Param: path + ".encrypted_content",
-			Message: path + ".encrypted_content is not a compaction that this deployment's provider account returned. Send it back unchanged with the credential that returned it.",
-		}}
-	}
-	return nil
+	return state.Resolution.CheckCiphertext(catalog.CompactionCiphertext, encrypted, path+".encrypted_content")
 }
 
 // validateChatReasoningDisplay checks the reasoning display of a Chat Completions request to a

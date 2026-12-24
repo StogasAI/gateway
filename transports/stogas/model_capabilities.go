@@ -76,18 +76,29 @@ var modelCapabilities = schemas.ModelCapabilities{
 // AWS, Google Cloud and Azure fewer models that keep a later system message than Anthropic documents.
 var claudeCapabilities sync.Map // catalog.ClaudeFeatures to *schemas.ModelCapabilities
 
-// bedrockResponsesCapabilities is the record of the models on Bedrock's Responses API
-// (prepareBedrockResponsesBody). They get developer messages as system messages, as every other
-// author's model does on Chat Completions (systemForDeveloper): Gemma has no developer role.
+// bedrockResponsesCapabilities is the record of other authors' models on Bedrock's Responses API
+// (prepareBedrockResponsesBody). They get developer messages as system messages, as they do on Chat
+// Completions (systemForDeveloper): Gemma has no developer role.
 var bedrockResponsesCapabilities = func() schemas.ModelCapabilities {
 	capabilities := modelCapabilities
 	capabilities.SupportsDeveloperRole = schemas.Ptr(false)
 	return capabilities
 }()
 
+// bedrockOpenAICapabilities is the record of OpenAI's models there. Core sends Bedrock only a tier that
+// the record names.
+var bedrockOpenAICapabilities = func() schemas.ModelCapabilities {
+	capabilities := modelCapabilities
+	capabilities.ServiceTiers = []string{catalog.TierUltrafast}
+	return capabilities
+}()
+
 func resolveModelCapabilities(provider schemas.ModelProvider, model string) *schemas.ModelCapabilities {
 	if !schemas.IsAnthropicModel(model) {
-		if provider == schemas.BedrockMantle {
+		switch {
+		case provider == schemas.BedrockMantle && schemas.IsOpenAIModel(model):
+			return &bedrockOpenAICapabilities
+		case provider == schemas.BedrockMantle:
 			return &bedrockResponsesCapabilities
 		}
 		return &modelCapabilities

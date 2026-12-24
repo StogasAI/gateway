@@ -19,7 +19,7 @@ func gptOnGoogleBody(t *testing.T, path, body string) (map[string]json.RawMessag
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !state.Resolution.RunsOpenAIOnGoogleCloud() || state.Resolution.CoreProvider() != catalog.CoreProviderGoogleCloudOpenAIResponses {
+	if !state.Resolution.RunsOpenAIOnCloud() || state.Resolution.CoreProvider() != catalog.CoreProviderGoogleCloudOpenAIResponses {
 		t.Fatalf("the request runs on %s", state.Resolution.CoreProvider())
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -113,33 +113,66 @@ func TestGoogleCloudSendsOpenAIModelsAResponsesRequest(t *testing.T) {
 	}
 }
 
-// Google serves no hosted tool, stored state, audio or 12-hour cache write for OpenAI's models, and
-// the gateway has reviewed neither the tools that the client runs by type nor tool search there.
+// A shell and a tool search that the client runs, and OpenAI's compaction, which Google and OpenAI list
+// for Agent Platform, reach it as the client wrote them, with their calls and results.
+func TestGoogleCloudTakesOpenAIsClientToolsAndCompaction(t *testing.T) {
+	catalogtest.UseFallback(t)
+	for name, test := range map[string]struct{ fields, input, tools string }{
+		"a shell": {
+			input: `[{"type":"message","role":"user","content":"List the files."},{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[{"stdout":"a.txt","stderr":"","outcome":{"type":"exit","exit_code":0}}]}]`,
+			tools: `[{"type":"shell"}]`,
+		},
+		"a tool search": {
+			input: `[{"type":"message","role":"user","content":"Find it."},{"type":"tool_search_call","call_id":"call_1","execution":"client","arguments":{"goal":"crm"}},{"type":"tool_search_output","call_id":"call_1","execution":"client","tools":[{"type":"function","name":"find","defer_loading":true,"parameters":{"type":"object","properties":{}}}]}]`,
+			tools: `[{"type":"tool_search","execution":"client","description":"Finds tools.","parameters":{"type":"object","properties":{"goal":{"type":"string"}}}}]`,
+		},
+		"a compaction at a threshold": {fields: `"context_management":[{"type":"compaction","compact_threshold":1000}],`, input: `[{"type":"message","role":"user","content":"hi"}]`},
+		"a compaction on request":     {input: `[{"type":"message","role":"user","content":"hi"},{"type":"compaction_trigger"}]`},
+	} {
+		client := `{"model":"google-cloud-gpt-6.3-astra",` + test.fields + `"input":` + test.input
+		if test.tools != "" {
+			client += `,"tools":` + test.tools
+		}
+		sent, _ := gptOnGoogleBody(t, "/v1/responses", client+`}`)
+		if !sameJSON(t, sent["input"], json.RawMessage(test.input)) || test.tools != "" && !sameJSON(t, sent["tools"], json.RawMessage(test.tools)) {
+			t.Errorf("%s: Google gets input %s and tools %s", name, sent["input"], sent["tools"])
+		}
+		if test.fields != "" && !sameJSON(t, sent["context_management"], json.RawMessage(`[{"type":"compaction","compact_threshold":1000}]`)) {
+			t.Errorf("%s: Google gets %s", name, sent["context_management"])
+		}
+	}
+}
+
+// Google serves no hosted tool, stored state, background work, audio or 12-hour cache write for OpenAI's
+// models. It has no computer tool, and OpenAI's guide leaves apply_patch out.
 func TestGoogleCloudRefusesWhatItDoesNotServeForOpenAIModels(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const model = `"model":"google-cloud-gpt-6.3-astra",`
 	if _, err := resolveGoogleState(t, "/v1/responses", `{`+model+`"input":"hi"}`); err != nil {
 		t.Fatalf("the plain request: %v", err)
 	}
-	for name, body := range map[string]string{
-		"web search":      `"input":"hi","tools":[{"type":"web_search"}]`,
-		"file search":     `"input":"hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]`,
-		"code":            `"input":"hi","tools":[{"type":"code_interpreter","container":{"type":"auto"}}]`,
-		"remote MCP":      `"input":"hi","tools":[{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com"}]`,
-		"shell":           `"input":"hi","tools":[{"type":"shell"}]`,
-		"tool search":     `"input":"hi","tools":[{"type":"tool_search"}]`,
-		"stored response": `"input":"hi","previous_response_id":"resp_1"`,
-		"store":           `"input":"hi","store":true`,
-		"audio":           `"input":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}]}]`,
+	for name, test := range map[string]struct{ body, want string }{
+		"web search":      {`"input":"hi","tools":[{"type":"web_search"}]`, "runs web_search"},
+		"file search":     {`"input":"hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]`, "runs file_search"},
+		"code":            {`"input":"hi","tools":[{"type":"code_interpreter","container":{"type":"auto"}}]`, "runs code_interpreter"},
+		"remote MCP":      {`"input":"hi","tools":[{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com"}]`, "runs mcp"},
+		"a hosted shell":  {`"input":"hi","tools":[{"type":"shell","environment":{"type":"container_auto"}}]`, "runs shell"},
+		"a hosted search": {`"input":"hi","tools":[{"type":"tool_search"}]`, "The tool tool_search with execution server is supported only for OpenAI's models on OpenAI and Azure"},
+		"a computer":      {`"input":"hi","tools":[{"type":"computer"}]`, "The tool computer is supported only for OpenAI's models on OpenAI and AWS"},
+		"apply_patch":     {`"input":"hi","tools":[{"type":"apply_patch"}]`, "The tool apply_patch is supported only for OpenAI's models on OpenAI"},
+		"stored response": {`"input":"hi","previous_response_id":"resp_1"`, "previous_response_id needs"},
+		"store":           {`"input":"hi","store":true`, "store needs"},
+		"background":      {`"input":"hi","background":true`, "background is not supported"},
+		"audio":           {`"input":[{"role":"user","content":[{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"}]}]`, "audio"},
 	} {
-		if _, err := resolveGoogleState(t, "/v1/responses", `{`+model+body+`}`); err == nil {
-			t.Errorf("%s was accepted", name)
+		if _, err := resolveGoogleState(t, "/v1/responses", `{`+model+test.body+`}`); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: %v, want %q", name, err, test.want)
 		}
 	}
 
-	// A 12-hour cache write has no price on Google Cloud, so the request runs with the default.
+	// Google Cloud refuses explicit cache options, so the request runs with its automatic cache.
 	sent, _ := gptOnGoogleBody(t, "/v1/responses", `{`+model+`"input":"hi","prompt_cache_options":{"mode":"explicit","ttl":"12h"}}`)
-	if options := string(sent["prompt_cache_options"]); strings.Contains(options, "12h") || !strings.Contains(options, "explicit") {
+	if options, ok := sent["prompt_cache_options"]; ok {
 		t.Errorf("prompt_cache_options = %s", options)
 	}
 }

@@ -1,0 +1,36 @@
+# OpenAI's GPT models at Bedrock's second endpoint:
+# https://bedrock-mantle.{region}.api.aws/openai/v1/responses, called with the model's own ID. A request
+# stays in the Region that it goes to.
+# Reviewed 2026-12-23: https://developers.openai.com/api/docs/guides/amazon-bedrock and
+# https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html
+routes:
+  providerId: aws
+  interface: responses
+  acceptedInterfaces: [chat_completions, responses]
+  postQuantumTls: true
+  inputModalities: [text, image]
+  documentFormats:
+    extensions: [.pdf]
+    mediaTypes: [application/pdf]
+  capabilities:
+    streaming: true
+    functionCalling: true
+    parallelFunctionCalling: true
+    customTools: true
+    implicitPromptCaching: true
+    explicitPromptCaching: true
+    structuredOutputs: true
+    systemMessages: true
+    toolChoice: true
+    toolChoiceNone: true
+    toolResultImages: true
+    toolResultDocuments: false
+  sampling:
+    temperature: true
+    topP: true
+    topK: false
+    frequencyPenalty: true
+    presencePenalty: true
+    repetitionPenalty: false
+    seed: false
+    logitBias: false
