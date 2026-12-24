@@ -143,12 +143,12 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 		"a selector by type":         {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"bash_20250124"}}`, "tool_choice can select only function, web_search and web_fetch tools on Claude"},
 		"a forced undeclared tool":   {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"function","name":"str_replace_based_edit_tool"}}`, "tool_choice selects an unknown function tool"},
 		"max_tool_calls":             {claude + `"tools":[` + anthropicBashTool + `],"max_tool_calls":2}`, "max_tool_calls"},
-		"OpenAI":                     {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + anthropicBashTool + `]}`, "Only function, custom, namespace, shell, apply_patch"},
+		"OpenAI":                     {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + anthropicBashTool + `]}`, "bash_20250124 tools are not supported. Use function, custom, namespace"},
 		"Azure OpenAI":               {`{"model":"azure-gpt-5.6-sol","input":"hi","tools":[` + anthropicEditorTool + `]}`, "The tool type text_editor_20250728 is not available on deployment azure-gpt-5.6-sol. Remove the tool or choose another deployment."},
-		"OpenAI's shell on Claude":   {claude + `"tools":[{"type":"shell"}]}`, "Only function, namespace, bash_20250124, text_editor_20250728"},
-		"OpenAI's patch on Claude":   {claude + `"tools":[{"type":"apply_patch"}]}`, "Only function, namespace, bash_20250124, text_editor_20250728"},
+		"OpenAI's shell on Claude":   {claude + `"tools":[{"type":"shell"}]}`, "shell tools are not supported for Claude. Use function, namespace, bash_20250124, text_editor_20250728"},
+		"OpenAI's patch on Claude":   {claude + `"tools":[{"type":"apply_patch"}]}`, "apply_patch tools are not supported for Claude. Use function, namespace, bash_20250124, text_editor_20250728"},
 		"a shell call in history":    {`{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "The input item type shell_call is supported only for OpenAI's models on OpenAI and Google Cloud"},
-		"Chat Completions on Claude": {"chat", "Only function and custom tools are supported"},
+		"Chat Completions on Claude": {"chat", "tools[0].type must be function or custom on Chat Completions"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path, body := "/v1/responses", test.body

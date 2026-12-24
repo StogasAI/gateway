@@ -1611,7 +1611,7 @@ func planInputRoutes(input RequestInput, route Route) (*requestPlan, error) {
 // request policy and field checks to catalog selection and the pair plan.
 func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMessage) (plan *requestPlan, err error) {
 	var taken settingItems
-	defer func() { err = taken.clientError(err) }()
+	defer func() { err = taken.clientError(err, rawData) }()
 	requestPolicy, err := compileRequestPolicy(rawData, input)
 	if err != nil {
 		return nil, err

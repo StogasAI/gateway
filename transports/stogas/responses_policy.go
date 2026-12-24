@@ -328,7 +328,7 @@ func parseResponsesTools(state *State, raw json.RawMessage) ([]schemas.Responses
 	deferred := ""
 	for index, rawTool := range rawTools {
 		if err := validateRawResponsesToolType(state, rawTool); err != nil {
-			return nil, err
+			return nil, atField(err, fmt.Sprintf("tools[%d]", index))
 		}
 		toolType, name, err := validateRawResponsesToolShape(state, rawTool, index)
 		if err != nil {
@@ -350,7 +350,7 @@ func parseResponsesTools(state *State, raw json.RawMessage) ([]schemas.Responses
 			seenNamespaces[name] = true
 			for member, entry := range catalog.ResponsesToolList([]map[string]json.RawMessage{rawTool}) {
 				if err := validateRawResponsesToolType(state, entry.Tool); err != nil {
-					return nil, err
+					return nil, atField(err, fmt.Sprintf("tools[%d].tools[%d]", index, member))
 				}
 				if deferred == "" && rawBool(entry.Tool["defer_loading"]) {
 					deferred = fmt.Sprintf("tools[%d].tools[%d]", index, member)
@@ -407,7 +407,7 @@ func parseResponsesTools(state *State, raw json.RawMessage) ([]schemas.Responses
 	if err := sonic.Unmarshal(raw, &tools); err != nil {
 		return nil, invalidRequest("tools must be an array")
 	}
-	for _, tool := range tools {
+	for index, tool := range tools {
 		switch tool.Type {
 		case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom, schemas.ResponsesToolTypeNamespace:
 		case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch:
@@ -417,7 +417,7 @@ func parseResponsesTools(state *State, raw json.RawMessage) ([]schemas.Responses
 		case catalog.AnthropicBashToolType, catalog.AnthropicTextEditorToolType:
 		case catalog.ResponsesToolTypeEnterpriseWebSearch, catalog.ResponsesToolTypeGoogleMaps, catalog.ResponsesToolTypeVertexAISearch:
 		default:
-			return nil, invalidRequest("Only function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, web_fetch, enterprise_web_search, google_maps, vertex_ai_search, and priced hosted web search tools are supported")
+			return nil, atField(invalidRequest(string(tool.Type)+" tools are not supported"), fmt.Sprintf("tools[%d]", index))
 		}
 	}
 	return tools, nil
@@ -1322,12 +1322,6 @@ func validateRawResponsesToolType(state *State, tool map[string]json.RawMessage)
 	rawType := rawString(tool["type"])
 	if rawType == "" {
 		return invalidRequest("tools must declare a type")
-	}
-	if state == nil || state.Resolution == nil {
-		return invalidRequest("Only function, custom, and priced hosted web search tools are supported")
-	}
-	if state.Adapter == nil {
-		return invalidRequest("Only function, custom, and priced hosted web search tools are supported")
 	}
 	return state.Adapter.ValidateRawResponsesToolType(state, tool)
 }

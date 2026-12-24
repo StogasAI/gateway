@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -106,6 +107,16 @@ type chatToolRef struct {
 
 func invalidRequest(message string) error {
 	return catalog.APIError{StatusCode: http.StatusBadRequest, Type: catalog.ErrorTypeInvalidRequest, Message: message}
+}
+
+// atField gives a refusal the field that it is about, for one whose message does not name it.
+func atField(err error, path string) error {
+	var refusal catalog.APIError
+	if !errors.As(err, &refusal) || refusal.Param != "" {
+		return err
+	}
+	refusal.Param = path
+	return refusal
 }
 
 func unsupportedParameterError(name string) error {
@@ -1309,7 +1320,7 @@ func validateChatTools(raw json.RawMessage) ([]chatToolRef, error) {
 			}
 			keys = []string{"name", "description", "format"}
 		default:
-			return nil, invalidRequest("Only function and custom tools are supported")
+			return nil, invalidRequest(path + ".type must be function or custom on Chat Completions. The Responses API takes other tools.")
 		}
 		// A tool holds its definition under its type's name.
 		definitionPath := path + "." + kind

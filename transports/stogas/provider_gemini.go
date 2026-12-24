@@ -83,6 +83,12 @@ func validateGeminiBuiltInTool(hosted catalog.HostedTool, tool map[string]json.R
 	for key, value := range tool {
 		switch {
 		case key == "type":
+		case key == "external_web_access" && hosted == catalog.HostedToolWebSearch:
+			// Codex states live pages, the only ones that Google Search reads. Cached pages alone keep
+			// live ones, and the instructions they can hold, from the model.
+			if !rawBool(value) {
+				return invalidRequest("web_search.external_web_access must be true for Gemini, which searches only the live web")
+			}
 		case key == "container" && hosted == catalog.HostedToolCodeInterpreter:
 			container, ok := rawObject(value)
 			if !ok || len(container) != 1 || rawString(container["type"]) != "auto" {

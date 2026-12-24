@@ -106,3 +106,79 @@ func TestRefusalsCountTheClientsItems(t *testing.T) {
 		})
 	}
 }
+
+// A refusal of a tool names the place where the client wrote it, in the request's tools or in the input
+// item that declares it, however the declarations merge.
+func TestRefusalsNameTheToolThatTheClientWrote(t *testing.T) {
+	const (
+		openAI  = "provider:openai gpt-5.6-luna"
+		claude  = "anthropic-claude-sonnet-4-6"
+		hi      = `{"role":"user","content":"hi"}`
+		read    = `{"type":"function","name":"read"}`
+		refused = `{"type":"programmatic_tool_calling"}`
+		// numbered is a function whose description has the wrong type.
+		numbered = `{"type":"function","name":"read","description":7}`
+	)
+	declare := func(tools string) string {
+		return `{"type":"additional_tools","role":"developer","tools":[` + tools + `]},`
+	}
+	namespace := func(name, tools string) string {
+		return `{"type":"namespace","name":"` + name + `","description":"Tools.","tools":[` + tools + `]}`
+	}
+	for _, test := range []struct{ name, model, tools, items, param string }{
+		{"the request's own", openAI, read + "," + refused, hi, "tools[1]"},
+		{"the request's own beside a declared one", openAI, refused, declare(read) + hi, "tools[0]"},
+		{"a declared one", openAI, "", declare(read+","+refused) + hi, "input[0].tools[1]"},
+		{"a declared one after the request's", openAI, read, hi + "," + declare(`{"type":"function","name":"find"},`+refused) + hi, "input[1].tools[1]"},
+		{"one of the second item", openAI, "", declare(read) + hi + "," + declare(refused) + hi, "input[2].tools[0]"},
+		{"one that replaces another", openAI, "", declare(read) + hi + "," + declare(numbered) + hi, "input[2].tools[0].description"},
+		{"one after another that a later item replaced", openAI, "", declare(numbered+","+refused) + declare(read) + hi, "input[0].tools[1]"},
+		{"a member of a namespace", openAI, "", declare(namespace("crm", read+","+refused)) + hi, "input[0].tools[0].tools[1].type"},
+		{"a member of the request's namespace", openAI, namespace("crm", read+","+refused), declare(read) + hi, "tools[0].tools[1].type"},
+		{"a member that a later item adds", openAI, namespace("crm", read), declare(namespace("crm", refused)) + hi, "input[0].tools[0].tools[0].type"},
+		{"a member that replaces another", openAI, namespace("crm", read), declare(namespace("mail", read)+","+namespace("crm", numbered)) + hi, "input[0].tools[1].tools[0].description"},
+		{"a function of the functions namespace that replaces the request's", openAI, read, declare(namespace("functions", numbered)) + hi, "input[0].tools[0].tools[0].description"},
+		{"one after a namespace whose members all replaced others", openAI, read, declare(namespace("functions", read)+","+refused) + hi, "input[0].tools[1]"},
+		{"a namespace itself", openAI, "", declare(read+`,{"type":"namespace","name":"crm","description":7,"tools":[`+read+`]}`) + hi, "input[0].tools[1].description"},
+		{"one of Claude's", claude, "", declare(read+`,{"type":"shell"}`) + hi, "input[0].tools[1]"},
+		{"one on Chat Completions' wire", "chutes-glm-5.2", "", declare(read+","+refused) + hi, "input[0].tools[1].type"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tools := ""
+			if test.tools != "" {
+				tools = `"tools":[` + test.tools + `],`
+			}
+			err := requestCheckError(t, "/v1/responses", `{"model":"`+test.model+`",`+tools+`"input":[`+test.items+`]}`)
+			refusal := catalog.PublicError(err)
+			if err == nil || refusal.Param != test.param {
+				t.Fatalf("refusal = %q of %q, want it to name %s", refusal.Message, refusal.Param, test.param)
+			}
+			if path, _, _ := strings.Cut(refusal.Message, " "); strings.Contains(path, "[") && strings.TrimSuffix(path, ":") != test.param {
+				t.Fatalf("the text %q names another place than %s", refusal.Message, test.param)
+			}
+		})
+	}
+}
+
+// A refusal whose text starts with a field of the request names it in param too, as OpenAI's do, and one
+// that starts with another word names none.
+func TestRefusalsNameTheirField(t *testing.T) {
+	const responses, chat, hi = "/v1/responses", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"}]`
+	for _, test := range []struct{ name, path, body, message, param string }{
+		{"a field", responses, `"input":"hi","max_tool_calls":2`, "max_tool_calls requires supported tools", "max_tool_calls"},
+		{"a field that is missing", chat, `"temperature":1`, "messages is required", "messages"},
+		{"a part of a field", chat, hi + `,"response_format":{"type":"yaml"}`, "response_format.type must be text", "response_format.type"},
+		{"an element", chat, hi + `,"tools":[{"type":"function","function":{"name":"a"}},{"type":"mcp"}]`, "tools[1].type must be function or custom", "tools[1].type"},
+		{"a member of any element", chat, `"messages":[{"role":"robot","content":"hi"}]`, "messages[0].role", "messages[0].role"},
+		{"a key of the client's own", chat, hi + `,"metadata":{"user.id-1":7}`, "metadata.user.id-1 must be a string", "metadata.user.id-1"},
+		{"a word that is no field of the request", chat, `"messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"a","arguments":"{}"}}]}]`, "assistant tool calls require one matching tool result", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := requestCheckError(t, test.path, `{"model":"provider:openai gpt-5.5",`+test.body+`}`)
+			refusal := catalog.PublicError(err)
+			if err == nil || !strings.HasPrefix(refusal.Message, test.message) || refusal.Param != test.param {
+				t.Fatalf("refusal = %q of %q, want %q of %q", refusal.Message, refusal.Param, test.message, test.param)
+			}
+		})
+	}
+}

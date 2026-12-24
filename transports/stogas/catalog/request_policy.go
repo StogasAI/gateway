@@ -977,8 +977,8 @@ func (e *MissingKeysError) Unwrap() error { return e.error }
 // previous pair's local error. A pair that waits, or fails its credential check or body
 // preparation, uses its slot. With no pair left, take returns the error that fail kept.
 func (p *requestPlan) take(failure error, cause FailureCause) (resolved *ResolvedRequest, err error) {
-	taken := p.variants.settingItems
-	defer func() { err = taken.clientError(err) }()
+	taken, fields := p.variants.settingItems, p.variants.fields
+	defer func() { err = taken.clientError(err, fields) }()
 	if failure != nil && StopsPlan(failure) {
 		return nil, failure
 	}

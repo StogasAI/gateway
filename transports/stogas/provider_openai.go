@@ -672,7 +672,7 @@ func openAIUnsupportedResponsesToolMessage(rawType string) string {
 	case normalized == "memory":
 		return rawType + " is not supported"
 	default:
-		return "Only function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, remote MCP, and priced hosted web search tools are supported"
+		return rawType + " tools are not supported. Use function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, mcp or web_search tools."
 	}
 }
 

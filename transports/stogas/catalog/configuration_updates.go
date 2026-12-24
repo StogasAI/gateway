@@ -59,10 +59,12 @@ type configurationUpdate struct {
 }
 
 // settingItems are the items that takeSettingItems took out of a client's input: their positions, in
-// order, and the path of the one whose format the request takes as its own.
+// order, the path of the one whose format the request takes as its own, and where the client wrote
+// each tool that the request has with theirs.
 type settingItems struct {
 	positions []int
 	format    string
+	tools     []toolSource
 }
 
 // clientRefusal is a refusal that names the places of the client's own input.
@@ -83,33 +85,75 @@ func (e clientRefusal) As(target any) bool {
 	return ok
 }
 
-var inputItemPath = regexp.MustCompile(`\binput\[[0-9]+\]`)
+// requestPath matches a path in a request, such as tools[0].tools[1].name.
+var requestPath = regexp.MustCompile(`[a-z_]+(?:\[[0-9]+\]|\.[a-z_]+)+`)
 
-// clientError returns an error of a check with the places that it names as the client sent them. The
-// checks count only the input items that takeSettingItems left, and read the format of an update as
-// the request's own.
-func (taken settingItems) clientError(err error) error {
+// indexedPath matches the start of a path to an input item or a tool.
+var indexedPath = regexp.MustCompile(`^(input|tools)\[([0-9]+)\](?:\.tools\[([0-9]+)\])?`)
+
+// clientPath returns a path that a check names as the client's own request has it. The checks count
+// only the input items that takeSettingItems left, count the tools that those items declared among
+// the request's, and read the format of an update as the request's own.
+func (taken settingItems) clientPath(path string) string {
+	if rest, ok := strings.CutPrefix(path, "text.format"); ok && taken.format != "" {
+		return taken.format + rest
+	}
+	match := indexedPath.FindStringSubmatchIndex(path)
+	if match == nil {
+		return path
+	}
+	index, _ := strconv.Atoi(path[match[4]:match[5]])
+	if path[:match[3]] == "input" {
+		for _, position := range taken.positions {
+			if position <= index {
+				index++
+			}
+		}
+		return "input[" + strconv.Itoa(index) + path[match[5]:]
+	}
+	if index >= len(taken.tools) {
+		return path
+	}
+	source, rest := taken.tools[index], path[match[5]+1:]
+	if match[6] >= 0 {
+		if member, _ := strconv.Atoi(path[match[6]:match[7]]); member < len(source.members) {
+			return source.members[member].path() + path[match[1]:]
+		}
+	}
+	return source.path() + rest
+}
+
+// clientError returns an error of a check as its client reads it: with the places that it names as
+// the client sent them, and with the field that its message starts with as its param.
+func (taken settingItems) clientError(err error, fields map[string]json.RawMessage) error {
 	var refusal APIError
-	if len(taken.positions) == 0 || errors.As(err, new(clientRefusal)) || !errors.As(err, &refusal) {
+	if errors.As(err, new(clientRefusal)) || !errors.As(err, &refusal) {
 		return err
 	}
-	place := func(text string) string {
-		text = inputItemPath.ReplaceAllStringFunc(text, func(path string) string {
-			index, _ := strconv.Atoi(path[len("input[") : len(path)-1])
-			for _, position := range taken.positions {
-				if position <= index {
-					index++
-				}
-			}
-			return "input[" + strconv.Itoa(index) + "]"
-		})
-		if taken.format != "" {
-			text = strings.ReplaceAll(text, "text.format", taken.format)
-		}
-		return text
+	message, param := refusal.Message, refusal.Param
+	if len(taken.positions) > 0 {
+		message, param = requestPath.ReplaceAllStringFunc(message, taken.clientPath), taken.clientPath(param)
 	}
-	refusal.Message, refusal.Param = place(refusal.Message), place(refusal.Param)
+	if param == "" && refusal.StatusCode == http.StatusBadRequest {
+		param = refusedField(message, fields)
+	}
+	if message == refusal.Message && param == refusal.Param {
+		return err
+	}
+	refusal.Message, refusal.Param = message, param
 	return clientRefusal{err, refusal}
+}
+
+// refusedField returns the field that a refusal starts with, such as tools[0].name, or "" where the
+// text starts with a word that is none of the request's fields.
+func refusedField(message string, fields map[string]json.RawMessage) string {
+	path, _, _ := strings.Cut(message, " ")
+	path = strings.TrimSuffix(path, ":")
+	name := path[:strings.IndexAny(path+".", ".[")]
+	if _, sent := fields[name]; !sent && message != name+" is required" {
+		return ""
+	}
+	return path
 }
 
 // ItemError returns an error of a check that names the places of the client's input already.
@@ -126,7 +170,7 @@ func (r *ResolvedRequest) ClientError(err error) error {
 	if r == nil || err == nil {
 		return err
 	}
-	return r.settingItems.clientError(err)
+	return r.settingItems.clientError(err, r.RawBody())
 }
 
 // takeSettingItems takes the items out of a Responses input that change the request instead of
@@ -144,7 +188,7 @@ func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate
 	}
 	kept := make([]json.RawMessage, 0, len(items))
 	var (
-		declared []json.RawMessage
+		declared []declaredTool
 		updates  []configurationUpdate
 		taken    settingItems
 	)
@@ -161,7 +205,10 @@ func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate
 			if err != nil {
 				return nil, settingItems{}, err
 			}
-			declared, taken.positions = append(declared, tools...), append(taken.positions, index)
+			for position, tool := range tools {
+				declared = append(declared, declaredTool{raw: tool, place: toolPlace{item: index, index: position, member: -1}})
+			}
+			taken.positions = append(taken.positions, index)
 		case configurationUpdateItem:
 			update, err := configurationUpdateOf(item, path())
 			if err != nil {
@@ -183,7 +230,8 @@ func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate
 		return nil, settingItems{}, invalidInputItem("input", "input must contain at least one item besides "+additionalToolsItem+" and "+configurationUpdateItem)
 	}
 	rawData["input"] = joinRawArray(kept)
-	return updates, taken, addDeclaredTools(rawData, declared)
+	taken.tools, err = addDeclaredTools(rawData, declared)
+	return updates, taken, err
 }
 
 // configurationUpdateOf reads a configuration_update item. Its ID, which a reply gives it, selects

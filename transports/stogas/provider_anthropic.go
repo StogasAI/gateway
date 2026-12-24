@@ -613,7 +613,8 @@ func (AnthropicAdapter) ValidateRawResponsesToolType(state *State, tool map[stri
 	if strings.HasPrefix(rawType, "memory") {
 		return invalidRequest("memory tools are not supported")
 	}
-	return invalidRequest("Only function, namespace, " + catalog.AnthropicBashToolType + ", " + catalog.AnthropicTextEditorToolType + ", web_fetch, and priced hosted web search tools are supported")
+	return invalidRequest(rawType + " tools are not supported for Claude. Use function, namespace, " + catalog.AnthropicBashToolType + ", " +
+		catalog.AnthropicTextEditorToolType + ", web_fetch or web_search tools.")
 }
 
 // Messages has no cap across tools, so a max_tool_calls that the client set becomes each hosted

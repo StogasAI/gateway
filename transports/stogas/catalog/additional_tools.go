@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
@@ -19,25 +20,54 @@ import (
 // custom tool replaces the earlier one in its place, a namespace declared again gains the new
 // members, and the members of the functions namespace are top-level tools. A namespace whose
 // members all replaced earlier tools is left out, since it declares nothing of its own.
-func addDeclaredTools(rawData map[string]json.RawMessage, declared []json.RawMessage) error {
+//
+// It returns where the client wrote each tool of the merged list, for refusals to name.
+func addDeclaredTools(rawData map[string]json.RawMessage, declared []declaredTool) ([]toolSource, error) {
 	if len(declared) == 0 {
-		return nil
+		return nil, nil
 	}
 	var top []json.RawMessage
 	if rawTools, ok := rawData["tools"]; ok && !rawJSONNull(rawTools) {
 		var err error
 		if top, err = rawjson.Array(rawTools); err != nil {
-			return invalidInputItem("tools", "tools must be an array")
+			return nil, invalidInputItem("tools", "tools must be an array")
 		}
 	}
-	merged, err := mergeToolDeclarations(top, declared)
+	merged, sources, err := mergeToolDeclarations(top, declared)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(merged) > 0 {
 		rawData["tools"] = joinRawArray(merged)
 	}
-	return nil
+	return sources, nil
+}
+
+// declaredTool is a tool and where the client wrote it.
+type declaredTool struct {
+	raw   json.RawMessage
+	place toolPlace
+}
+
+// toolPlace is where a client wrote a tool: its index in the tools of the input item, or of the
+// request where item is -1, and its index among the members of that namespace, or -1.
+type toolPlace struct{ item, index, member int }
+
+func (p toolPlace) path() string {
+	path := "tools[" + strconv.Itoa(p.index) + "]"
+	if p.item >= 0 {
+		path = "input[" + strconv.Itoa(p.item) + "]." + path
+	}
+	if p.member >= 0 {
+		path += ".tools[" + strconv.Itoa(p.member) + "]"
+	}
+	return path
+}
+
+// toolSource is where a client wrote a tool of the merged list and, for a namespace, its members.
+type toolSource struct {
+	toolPlace
+	members []toolPlace
 }
 
 // additionalToolsOf checks an additional_tools item and returns its tools. Its role, which
@@ -84,7 +114,7 @@ type toolSlot struct{ index, member int }
 
 type mergedNamespace struct {
 	object  map[string]json.RawMessage
-	members []json.RawMessage
+	members []declaredTool
 	// declaredOnly marks a namespace that only additional_tools items declare.
 	declaredOnly bool
 }
@@ -92,12 +122,12 @@ type mergedNamespace struct {
 // mergeToolDeclarations combines the top-level tools with the declared ones, in order. A tool
 // that is not an object, or a namespace without a member list, stays as it is for the tool checks
 // to name.
-func mergeToolDeclarations(top, declared []json.RawMessage) ([]json.RawMessage, error) {
-	merged := make([]json.RawMessage, 0, len(top))
+func mergeToolDeclarations(top []json.RawMessage, declared []declaredTool) ([]json.RawMessage, []toolSource, error) {
+	merged := make([]declaredTool, 0, len(top)+len(declared))
 	namespaces := make(map[string]int)
 	entries := make(map[int]*mergedNamespace)
 	slots := make(map[[2]string]toolSlot)
-	place := func(key [2]string, tool json.RawMessage, add func() toolSlot) {
+	put := func(key [2]string, tool declaredTool, add func() toolSlot) {
 		slot, seen := slots[key]
 		switch {
 		case !seen:
@@ -108,10 +138,10 @@ func mergeToolDeclarations(top, declared []json.RawMessage) ([]json.RawMessage, 
 			entries[slot.index].members[slot.member] = tool
 		}
 	}
-	add := func(raw json.RawMessage, declaredOnly bool) {
-		tool, err := rawjson.Object(raw)
+	add := func(declaration declaredTool, declaredOnly bool) {
+		tool, err := rawjson.Object(declaration.raw)
 		if err != nil {
-			merged = append(merged, raw)
+			merged = append(merged, declaration)
 			return
 		}
 		kind, name := rawStringValue(tool["type"]), rawStringValue(tool["name"])
@@ -119,7 +149,7 @@ func mergeToolDeclarations(top, declared []json.RawMessage) ([]json.RawMessage, 
 		case kind == "namespace" && name != "":
 			members, err := rawjson.Array(tool["tools"])
 			if err != nil {
-				merged = append(merged, raw)
+				merged = append(merged, declaration)
 				return
 			}
 			index, seen := namespaces[name]
@@ -127,7 +157,7 @@ func mergeToolDeclarations(top, declared []json.RawMessage) ([]json.RawMessage, 
 				index = len(merged)
 				namespaces[name] = index
 				entries[index] = &mergedNamespace{object: tool, declaredOnly: declaredOnly}
-				merged = append(merged, nil)
+				merged = append(merged, declaredTool{place: declaration.place})
 			} else if !declaredOnly {
 				entries[index].declaredOnly = false
 			}
@@ -136,12 +166,14 @@ func mergeToolDeclarations(top, declared []json.RawMessage) ([]json.RawMessage, 
 				namespace = ""
 			}
 			entry := entries[index]
-			for _, member := range members {
+			for position, raw := range members {
+				member := declaredTool{raw: raw, place: declaration.place}
+				member.place.member = position
 				appendMember := func() toolSlot {
 					entry.members = append(entry.members, member)
 					return toolSlot{index: index, member: len(entry.members) - 1}
 				}
-				object, err := rawjson.Object(member)
+				object, err := rawjson.Object(raw)
 				memberName := ""
 				if err == nil {
 					memberName = rawStringValue(object["name"])
@@ -150,43 +182,49 @@ func mergeToolDeclarations(top, declared []json.RawMessage) ([]json.RawMessage, 
 					appendMember()
 					continue
 				}
-				place([2]string{namespace, memberName}, member, appendMember)
+				put([2]string{namespace, memberName}, member, appendMember)
 			}
 		case (kind == "function" || kind == "custom") && name != "":
-			place([2]string{"", name}, raw, func() toolSlot {
-				merged = append(merged, raw)
+			put([2]string{"", name}, declaration, func() toolSlot {
+				merged = append(merged, declaration)
 				return toolSlot{index: len(merged) - 1, member: -1}
 			})
 		default:
-			merged = append(merged, raw)
+			merged = append(merged, declaration)
 		}
 	}
-	for _, tool := range top {
-		add(tool, false)
+	for index, raw := range top {
+		add(declaredTool{raw: raw, place: toolPlace{item: -1, index: index, member: -1}}, false)
 	}
 	for _, tool := range declared {
 		add(tool, true)
 	}
-	result := make([]json.RawMessage, 0, len(merged))
+	result, sources := make([]json.RawMessage, 0, len(merged)), make([]toolSource, 0, len(merged))
 	for index, tool := range merged {
+		source := toolSource{toolPlace: tool.place}
 		entry := entries[index]
 		if entry == nil {
-			result = append(result, tool)
+			result, sources = append(result, tool.raw), append(sources, source)
 			continue
 		}
 		if len(entry.members) == 0 && entry.declaredOnly {
 			continue
 		}
-		entry.object["tools"] = joinRawArray(entry.members)
+		members := make([]json.RawMessage, len(entry.members))
+		source.members = make([]toolPlace, len(entry.members))
+		for position, member := range entry.members {
+			members[position], source.members[position] = member.raw, member.place
+		}
+		entry.object["tools"] = joinRawArray(members)
 		var encoded bytes.Buffer
 		encoder := json.NewEncoder(&encoded)
 		encoder.SetEscapeHTML(false)
 		if err := encoder.Encode(entry.object); err != nil {
-			return nil, ErrInvalidJSON
+			return nil, nil, ErrInvalidJSON
 		}
-		result = append(result, bytes.TrimSuffix(encoded.Bytes(), []byte("\n")))
+		result, sources = append(result, bytes.TrimSuffix(encoded.Bytes(), []byte("\n"))), append(sources, source)
 	}
-	return result, nil
+	return result, sources, nil
 }
 
 // joinRawArray encodes values as a JSON array without decoding them again.

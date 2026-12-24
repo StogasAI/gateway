@@ -651,5 +651,5 @@ func responsesExplicitMaxToolCalls(state *State) (int, bool) {
 }
 
 func (DefaultAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
-	return invalidRequest("Only function, custom, and priced hosted web search tools are supported")
+	return invalidRequest(rawString(tool["type"]) + " tools are not supported. Use function or custom tools.")
 }

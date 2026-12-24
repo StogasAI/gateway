@@ -79,23 +79,25 @@ func TestGeminiRunsItsOwnTools(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"web_search_2025_08_26", "web_search_preview", "web_search_preview_2025_03_11"} {
-		sent := googleBody(t, geminiResponsesPath, geminiToolsRequest(geminiSearchQuestion, `{"type":"`+name+`"}`, ""))
+	for _, tool := range []string{`"web_search_2025_08_26"`, `"web_search_preview"`, `"web_search_preview_2025_03_11"`, `"web_search","external_web_access":true`} {
+		sent := googleBody(t, geminiResponsesPath, geminiToolsRequest(geminiSearchQuestion, `{"type":`+tool+`}`, ""))
 		if tools := gjson.GetBytes(sent, "tools").Raw; tools != `[{"googleSearch":{}}]` {
-			t.Errorf("%s: Gemini gets %s", name, tools)
+			t.Errorf("%s: Gemini gets %s", tool, tools)
 		}
 	}
 	for name, test := range map[string]struct{ tools, rest, message string }{
-		"a search option":      {`{"type":"web_search","search_context_size":"high"}`, "", "web_search.search_context_size is not supported for Gemini"},
-		"a fetch option":       {`{"type":"web_fetch","max_uses":2}`, "", "web_fetch.max_uses is not supported for Gemini"},
-		"a container of files": {`{"type":"code_interpreter","container":{"type":"auto","file_ids":["file_1"]}}`, "", "tools[0].container.file_ids needs one of OpenAI's models"},
-		"remote MCP":           {`{"type":"mcp","server_label":"docs","server_url":"https://example.com/mcp"}`, "", "No deployment for this request runs mcp"},
-		"a container by ID":    {`{"type":"code_interpreter","container":"cntr_1"}`, "", "needs one of OpenAI's models"},
-		"a container's size":   {`{"type":"code_interpreter","container":{"type":"auto","memory_limit":"1g"}}`, "", `Gemini runs code in its own sandbox; set container to {"type":"auto"}`},
-		"Claude's code tool":   {`{"type":"code_execution_20250522","name":"code_execution"}`, "", "code_execution_20250522 is not supported for Gemini, which runs code with code_interpreter"},
-		"a cap on tool calls":  {`{"type":"web_search"}`, `,"max_tool_calls":2`, "max_tool_calls"},
-		"a Maps option":        {`{"type":"google_maps","enable_widget":true}`, "", "google_maps.enable_widget is not supported for Gemini"},
-		"both searches":        {`{"type":"web_search"},{"type":"enterprise_web_search"}`, "", "Use web_search or enterprise_web_search, not both"},
+		"a search option":            {`{"type":"web_search","search_context_size":"high"}`, "", "web_search.search_context_size is not supported for Gemini"},
+		"cached pages":               {`{"type":"web_search","external_web_access":false}`, "", "web_search.external_web_access must be true for Gemini, which searches only the live web"},
+		"live web of another search": {`{"type":"enterprise_web_search","external_web_access":true}`, "", "enterprise_web_search.external_web_access is not supported for Gemini"},
+		"a fetch option":             {`{"type":"web_fetch","max_uses":2}`, "", "web_fetch.max_uses is not supported for Gemini"},
+		"a container of files":       {`{"type":"code_interpreter","container":{"type":"auto","file_ids":["file_1"]}}`, "", "tools[0].container.file_ids needs one of OpenAI's models"},
+		"remote MCP":                 {`{"type":"mcp","server_label":"docs","server_url":"https://example.com/mcp"}`, "", "No deployment for this request runs mcp"},
+		"a container by ID":          {`{"type":"code_interpreter","container":"cntr_1"}`, "", "needs one of OpenAI's models"},
+		"a container's size":         {`{"type":"code_interpreter","container":{"type":"auto","memory_limit":"1g"}}`, "", `Gemini runs code in its own sandbox; set container to {"type":"auto"}`},
+		"Claude's code tool":         {`{"type":"code_execution_20250522","name":"code_execution"}`, "", "code_execution_20250522 is not supported for Gemini, which runs code with code_interpreter"},
+		"a cap on tool calls":        {`{"type":"web_search"}`, `,"max_tool_calls":2`, "max_tool_calls"},
+		"a Maps option":              {`{"type":"google_maps","enable_widget":true}`, "", "google_maps.enable_widget is not supported for Gemini"},
+		"both searches":              {`{"type":"web_search"},{"type":"enterprise_web_search"}`, "", "Use web_search or enterprise_web_search, not both"},
 		"a list that allows a tool it lacks": {`{"type":"web_search"}`, `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"google_maps"}]}`,
 			"tool_choice.tools[0] selects an undeclared google_maps tool"},
 		"a list that allows nothing": {`{"type":"web_search"}`, `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[]}`, "tool_choice.tools must list at least one tool"},
@@ -506,7 +508,7 @@ func TestGeminiGroundsWithADataStore(t *testing.T) {
 	// Chat Completions takes only function and custom tools, so no request reaches a data store
 	// through it.
 	chat := `{"model":"google-cloud-gemini-3.1-flash-lite","messages":[{"role":"user","content":"` + height + `"}],"tools":[` + harbor + `]}`
-	if _, err := resolveGoogleState(t, geminiChatPath, chat); err == nil || !strings.Contains(err.Error(), "Only function and custom tools are supported") {
+	if _, err := resolveGoogleState(t, geminiChatPath, chat); err == nil || !strings.Contains(err.Error(), "tools[0].type must be function or custom on Chat Completions") {
 		t.Fatalf("Chat Completions took a data store: %v", err)
 	}
 	// A reply without usage, such as an error, charged nothing.
