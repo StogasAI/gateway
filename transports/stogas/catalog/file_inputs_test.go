@@ -374,6 +374,8 @@ func TestRoutingSkipsPairsWhosePolicyRefusesMediaTypes(t *testing.T) {
 		text    = `{"type":"input_file","filename":"a.txt","file_data":"data:text/plain;base64,aGVsbG8="}`
 		linked  = `{"type":"input_file","file_url":"https://example.com/a.pdf"}`
 		image   = `{"type":"input_image","image_url":"https://example.com/a.png"}`
+		jpg     = `{"type":"input_image","image_url":"data:image/jpg;base64,/9j/4AAQ"}`
+		fakePNG = `{"type":"input_image","image_url":"data:image/png;base64,R0lGODlh"}`
 	)
 	types := func(allow, deny []string) *policy.Input {
 		return &policy.Input{MediaTypes: &policy.MediaTypes{Allow: allow, Deny: deny}}
@@ -393,6 +395,9 @@ func TestRoutingSkipsPairsWhosePolicyRefusesMediaTypes(t *testing.T) {
 		{name: "an image URL that a class allows", part: image, azure: types([]string{"image/*"}, nil), want: gpt[0]},
 		{name: "an image URL that a deny list of other classes leaves", part: image, azure: types(nil, []string{"audio/*"}), want: gpt[0]},
 		{name: "an image URL that a type could deny", part: image, azure: types(nil, []string{"image/gif"}), want: gpt[1]},
+		{name: "an image under another name of its type", part: jpg, azure: types([]string{"image/jpeg"}, nil), want: gpt[0]},
+		{name: "an image of another type than it declares", part: fakePNG, azure: types(nil, []string{"image/gif"}), openai: types([]string{"image/png"}, nil),
+			wantErr: "input[0].content[1] is image/gif, which input.mediaTypes refuses"},
 		{name: "a refused text file gets no extraction hint", part: text, azure: types(nil, []string{"text/*"}), openai: types(nil, []string{"text/plain"}),
 			wantErr: "input[0].content[1] is text/plain, which input.mediaTypes refuses"},
 	} {

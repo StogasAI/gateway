@@ -68,6 +68,18 @@ func sniff(data []byte) string {
 	return value
 }
 
+// imageType names the type of an inline image that its first bytes show, or "" for one that is none of the four
+// that Claude reads. Clients often declare another, as image/jpg, or image/png for a JPEG. OpenAI and Google
+// read such an image and Anthropic refuses it (capture openai/image-media-types), so an image part goes out
+// under this type, and a policy's lists check it.
+func imageType(payload string) string {
+	switch shown := Sniff(payload); shown {
+	case "image/gif", "image/jpeg", "image/png", "image/webp":
+		return shown
+	}
+	return ""
+}
+
 // Untyped reports whether a declared media type says nothing of what a file is: there is none, or it
 // says only that the file is binary, as browsers do for the types that they do not know.
 func Untyped(declared string) bool {
@@ -157,9 +169,10 @@ var extensionMediaTypes = map[string]string{
 
 // ResolveMediaType names an attachment's media type for policy checks. kind is the part's type,
 // declared its declared media type, and payload its base64 data, or empty for a URL or file ID.
-// A file that declares no type has the one of its filename, by which a provider reads it, and else
-// the one that its content shows. A type that the content contradicts fails, because neither can
-// then be trusted: an image that is text, or a text file that is a PDF.
+// An image part has the type under which it goes out (imageType). A file that declares no type has
+// the one of its filename, by which a provider reads it, and else the one that its content shows. Any
+// other type that the content contradicts fails, because neither can then be trusted: an image that
+// is text, or a text file that is a PDF.
 func ResolveMediaType(kind, declared, filename, payload string) (MediaType, error) {
 	class := ""
 	switch kind {
@@ -171,6 +184,11 @@ func ResolveMediaType(kind, declared, filename, payload string) (MediaType, erro
 	declared = strings.ToLower(declared)
 	if payload == "" {
 		return MediaType{Class: class}, nil
+	}
+	if class == "image" {
+		if shown := imageType(payload); shown != "" {
+			return MediaType{Class: class, Value: shown}, nil
+		}
 	}
 	data := head(payload)
 	sniffed := sniff(data)
@@ -321,6 +339,9 @@ var sniffedAliases = map[string][]string{
 	"audio/aiff":                   {"audio/x-aiff"},
 	"audio/mpeg":                   {"audio/mp3", "audio/mpeg3", "audio/x-mpeg-3"},
 	"audio/wave":                   {"audio/vnd.wave", "audio/wav", "audio/x-wav"},
+	"image/bmp":                    {"image/x-ms-bmp"},
+	"image/jpeg":                   {"image/jpg", "image/pjpeg"},
+	"image/png":                    {"image/apng"},
 	"image/x-icon":                 {"image/vnd.microsoft.icon"},
 	"video/avi":                    {"video/x-msvideo"},
 	"video/mp4":                    {"audio/m4a", "audio/mp4", "audio/x-m4a", "video/3gpp", "video/3gpp2", "video/quicktime", "video/x-m4v"},

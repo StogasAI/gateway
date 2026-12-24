@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,6 +17,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/tidwall/gjson"
 )
 
 func TestImagesHoldOneImageAndPreserveProviderPayload(t *testing.T) {
@@ -61,6 +64,54 @@ func TestImagesHoldOneImageAndPreserveProviderPayload(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestEveryModelGetsAnImageUnderTheTypeOfItsBytes sends a JPEG under each recorded type, in a message and in a
+// tool's result, on every interface. Each provider gets it as image/jpeg, the one type under which all of them
+// read it.
+func TestEveryModelGetsAnImageUnderTheTypeOfItsBytes(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "openai/image-media-types")
+	for _, provider := range []string{"openai", "claude", "gemini"} {
+		answered(t, recorded, provider+": image/jpeg", http.StatusOK)
+	}
+	types, sent := regexp.MustCompile(`(?i)(image/[a-z*]+|application/octet-stream)(;charset=utf-8)?`), 0
+	for name, exchange := range recorded {
+		declared, ok := strings.CutPrefix(name, "openai: ")
+		if !ok {
+			continue
+		}
+		url := gjson.GetBytes(exchange.Request.Body, "input.0.content.0.image_url").String()
+		_, payload, _ := strings.Cut(url, ",")
+		chat, responses := `{"type":"image_url","image_url":{"url":"`+url+`"}}`, `{"type":"input_image","image_url":"`+url+`"}`
+		claude := `{"type":"image","source":{"type":"base64","media_type":"` + declared + `","data":"` + payload + `"}}`
+		for _, request := range []struct{ name, path, body string }{
+			{"a message", "/v1/chat/completions", `"messages":[{"role":"user","content":[` + chat + `]}]`},
+			{"a message", "/v1/responses", `"input":[{"role":"user","content":[` + responses + `]}]`},
+			{"a message", "/v1/messages", `"max_tokens":100,"messages":[{"role":"user","content":[` + claude + `]}]`},
+			{"a result", "/v1/chat/completions", `"messages":[{"role":"user","content":"Look."},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"look","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":[` + chat + `]}],"tools":[{"type":"function","function":{"name":"look"}}]`},
+			{"a result", "/v1/responses", `"input":[{"role":"user","content":"Look."},{"type":"function_call","call_id":"call_1","name":"look","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":[` + responses + `]}],"tools":[{"type":"function","name":"look"}]`},
+			{"a result", "/v1/messages", `"max_tokens":100,"messages":[{"role":"user","content":"Look."},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"look","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":[` + claude + `]}]}],"tools":[{"name":"look","input_schema":{"type":"object"}}]`},
+		} {
+			for _, deployment := range []string{
+				"provider:openai gpt-5.5", "azure-gpt-5.6-sol", "anthropic-claude-haiku-5-5", "aws-claude-haiku-5-5",
+				"google-ai-studio-gemini-4-hydrogen", "google-cloud-gemini-3.1-flash-lite",
+			} {
+				if request.path == "/v1/messages" && !strings.Contains(deployment, "claude") {
+					continue
+				}
+				fields, _, _ := providerBody(t, request.path, `{"model":"`+deployment+`",`+request.body+`}`)
+				body := encodeJSON(t, fields)
+				if got := types.FindAllString(body, -1); strings.Count(body, payload) != 1 || !slices.Equal(got, []string{"image/jpeg"}) {
+					t.Errorf("%s in %s to %s on %s: %d copies of the image as %q", declared, request.name, deployment, request.path, strings.Count(body, payload), got)
+				}
+				sent++
+			}
+		}
+	}
+	if sent != 7*(4*6+2*2) {
+		t.Errorf("sent %d requests", sent)
 	}
 }
 

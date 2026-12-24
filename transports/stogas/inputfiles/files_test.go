@@ -211,7 +211,14 @@ func TestMediaTypesFollowTheContent(t *testing.T) {
 		err                           string
 	}{
 		{"declared image", "image_url", "image/png", encoded(pngBytes), MediaType{"image", "image/png"}, ""},
-		{"image of another type", "image_url", "image/jpeg", encoded(pngBytes), MediaType{}, "declares image/jpeg, but its content is image/png"},
+		{"image of another type", "image_url", "image/jpeg", encoded(pngBytes), MediaType{"image", "image/png"}, ""},
+		{"another name of JPEG", "input_image", "image/jpg", encoded(jpegBytes), MediaType{"image", "image/jpeg"}, ""},
+		{"any image", "computer_screenshot", "image/*", encoded(jpegBytes), MediaType{"image", "image/jpeg"}, ""},
+		{"image of an unknown type", "image_url", "application/octet-stream", encoded(jpegBytes), MediaType{"image", "image/jpeg"}, ""},
+		{"image part with a document that is an image", "image_url", "application/pdf", encoded(pngBytes), MediaType{"image", "image/png"}, ""},
+		{"file with another name of JPEG", "file", "image/jpg", encoded(jpegBytes), MediaType{"image", "image/jpg"}, ""},
+		{"file of another image type", "file", "image/png", encoded(jpegBytes), MediaType{}, "declares image/png, but its content is image/jpeg"},
+		{"bitmap", "image_url", "image/x-ms-bmp", encoded("BM\x00\x01\x02"), MediaType{"image", "image/x-ms-bmp"}, ""},
 		{"image that is text", "input_image", "image/png", encoded("hello"), MediaType{}, "declares image/png, but its content is text/plain"},
 		{"SVG", "image_url", "image/svg+xml", encoded(`<?xml version="1.0"?><svg/>`), MediaType{"image", "image/svg+xml"}, ""},
 		{"image part with a document", "image_url", "application/pdf", encoded(pdfBytes), MediaType{}, "is an image part, but its type is application/pdf"},
@@ -335,6 +342,69 @@ func TestAttachmentsCountAsWhatTheirTypeSays(t *testing.T) {
 				t.Fatalf("stats are %+v, %v, want %+v", stats, err, tc.want)
 			}
 		})
+	}
+}
+
+// Anthropic refuses an inline image that declares another type than its bytes show, and OpenAI one whose type
+// is in capitals or has a parameter, so every image goes out under the type of its bytes.
+func TestAnImageGoesOutUnderTheTypeThatItsBytesShow(t *testing.T) {
+	jpeg, gif := encoded(jpegBytes), encoded("GIF89a\x01\x00\x01\x00")
+	webp := encoded("RIFF\x24\x00\x00\x00WEBPVP8 ")
+	for _, tc := range []struct{ name, sent, want string }{
+		{"another name", "data:image/jpg;base64," + jpeg, "data:image/jpeg;base64," + jpeg},
+		{"another type", "data:image/png;base64," + jpeg, "data:image/jpeg;base64," + jpeg},
+		{"any image", "data:image/*;base64," + webp, "data:image/webp;base64," + webp},
+		{"binary data", "data:application/octet-stream;base64," + gif, "data:image/gif;base64," + gif},
+		{"capitals", "data:IMAGE/JPEG;base64," + jpeg, "data:image/jpeg;base64," + jpeg},
+		{"a parameter", "data:image/jpeg;charset=utf-8;base64," + jpeg, "data:image/jpeg;base64," + jpeg},
+		{"the same type", "data:image/png;base64," + encoded(pngBytes), ""},
+		{"a type that Claude does not read", "data:image/heic;base64," + encoded(heicBytes), ""},
+		{"a text", "data:image/svg+xml;base64," + encoded("<svg/>"), ""},
+		{"an unknown image", "data:image/png;base64," + encoded(oleBytes), ""},
+		{"a URL", "https://example.com/a.jpg", ""},
+	} {
+		for _, holder := range []struct {
+			name, field string
+			responses   bool
+			request     string
+		}{
+			{"Chat Completions", "messages", false, `[{"role":"system","content":"hi"},{"role":"user","content":[{"type":"text","text":"Look."},{"type":"image_url","image_url":{"url":"IMAGE","detail":"high"},"cache_control":{"type":"ephemeral"}}]}]`},
+			{"a tool message", "messages", false, `[{"role":"tool","tool_call_id":"call_1","content":[{"type":"image_url","image_url":{"url":"IMAGE"}}]}]`},
+			{"Responses", "input", true, `[{"role":"user","content":[{"type":"input_image","image_url":"IMAGE","detail":"low"},{"type":"input_text","text":"Look."}]}]`},
+			{"a function's output", "input", true, `[{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_image","image_url":"IMAGE"}]}]`},
+			{"a screenshot", "input", true, `[{"type":"computer_call_output","call_id":"call_1","output":{"type":"computer_screenshot","image_url":"IMAGE"}}]`},
+			{"a mask", "tools", true, `[{"type":"image_generation","input_image_mask":{"image_url":"IMAGE"}}]`},
+		} {
+			t.Run(tc.name+"/"+holder.name, func(t *testing.T) {
+				sent := strings.Replace(holder.request, "IMAGE", tc.sent, 1)
+				fields, reserved := map[string]json.RawMessage{holder.field: json.RawMessage(sent)}, 0
+				stats, err := Process(fields, holder.responses, Options{Reserve: func(size int) error {
+					reserved = size
+					return nil
+				}})
+				if err != nil || stats.Count != 1 || stats.Images != 1 {
+					t.Fatalf("stats are %+v, %v", stats, err)
+				}
+				if tc.want == "" {
+					if string(fields[holder.field]) != sent || reserved != 0 {
+						t.Fatalf("got %s after reserving %d", fields[holder.field], reserved)
+					}
+					return
+				}
+				var got, want any
+				if err := errors.Join(json.Unmarshal(fields[holder.field], &got), json.Unmarshal([]byte(strings.Replace(holder.request, "IMAGE", tc.want, 1)), &want)); err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(got, want) || reserved < len(tc.want)-len("data:;base64,") {
+					t.Fatalf("got %s after reserving %d", fields[holder.field], reserved)
+				}
+			})
+		}
+	}
+	refused := errors.New("no room")
+	fields := map[string]json.RawMessage{"input": json.RawMessage(`[{"role":"user","content":[{"type":"input_image","image_url":"data:image/jpg;base64,` + jpeg + `"}]}]`)}
+	if _, err := Process(fields, true, Options{Reserve: func(int) error { return refused }}); !errors.Is(err, refused) {
+		t.Fatalf("got %v", err)
 	}
 }
 

@@ -30,6 +30,9 @@ type conversation struct {
 	// loaded are tools that a tool search found, which only Responses carries.
 	loaded []conversationTool
 	last   string
+	// image is a JPEG in base64 that takes the place of last and declares another type, so that the gateway
+	// writes it again.
+	image string
 }
 
 type conversationTool struct {
@@ -95,7 +98,16 @@ func measuredBody(t *testing.T, route catalog.Route, model string, c conversatio
 		items = append(items, object{"type": "tool_search_call", "call_id": "call_search", "execution": "client", "status": "completed", "arguments": object{}},
 			object{"type": "tool_search_output", "call_id": "call_search", "execution": "client", "status": "completed", "tools": tools(c.loaded)})
 	}
-	items = append(items, object{"role": "user", "content": c.last})
+	last := any(c.last)
+	if c.image != "" {
+		const declared = "image/jpg"
+		last = []object{map[catalog.Route]object{
+			catalog.RouteChat:      {"type": "image_url", "image_url": object{"url": "data:" + declared + ";base64," + c.image}},
+			catalog.RouteResponses: {"type": "input_image", "image_url": "data:" + declared + ";base64," + c.image},
+			catalog.RouteMessages:  {"type": "image", "source": object{"type": "base64", "media_type": declared, "data": c.image}},
+		}[route]}
+	}
+	items = append(items, object{"role": "user", "content": last})
 	switch route {
 	case catalog.RouteChat:
 		if c.system != "" {
@@ -194,6 +206,9 @@ func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
 			})
 			return conversation{system: text[:min(20_000, size)], tools: tools(40, text[:700], properties),
 				turns: turns(size/4700, conversationTurn{said: text[:160], arguments: `{"file_path":"/work/src/main.go","offset":10,"limit":200}`, result: text[:4200]}), last: private}
+		}},
+		{name: "an image of another type", of: func(size int) conversation {
+			return conversation{image: "/9j/" + strings.Repeat("AAAA", size/4)}
 		}},
 		{name: "restored values", policy: restore, of: func(size int) conversation {
 			return conversation{last: list(size/40, func(i int) string { return fmt.Sprintf("someone.%020d@stogas.dev", i) })}

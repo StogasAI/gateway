@@ -456,7 +456,8 @@ type processor struct {
 func (p *processor) block(path string, block map[string]json.RawMessage, responses bool) (json.RawMessage, error) {
 	refuse := func(reason string) error { return &PartError{Path: path, Reason: reason} }
 	kind := stringField(block, "type")
-	var file map[string]json.RawMessage
+	// file holds a document part's members, and picture those of an image part.
+	var file, picture map[string]json.RawMessage
 	var data, sourceURL, id, audioType string
 	document, image, audio := false, false, false
 	length := audioLength{}
@@ -471,12 +472,14 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 	case responses && kind == "input_file":
 		file, document = block, true
 	case !responses && kind == "image_url":
-		part, err := rawjson.Object(block["image_url"])
+		var err error
+		picture, err = rawjson.Object(block["image_url"])
 		if err != nil {
 			return nil, refuse("image_url must be an object")
 		}
-		sourceURL, id, image = stringField(part, "url"), stringField(part, "file_id"), true
+		sourceURL, id, image = stringField(picture, "url"), stringField(picture, "file_id"), true
 	case responses && (kind == "input_image" || kind == "computer_screenshot"):
+		picture = block
 		sourceURL, id, image = stringField(block, "image_url"), stringField(block, "file_id"), true
 	case !responses && kind == "input_audio":
 		part, err := rawjson.Object(block["input_audio"])
@@ -511,6 +514,8 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 		data, sourceURL = sourceURL, ""
 	}
 	mediaType, payload := audioType, ""
+	// shown is the type of an inline image that declares another one.
+	shown := ""
 	if data != "" {
 		var err error
 		if mediaType, payload, err = ParseInline(data, stringField(file, "file_type")); err != nil {
@@ -518,6 +523,14 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 		}
 		if audioType != "" {
 			mediaType = audioType
+		}
+		if image {
+			if shown = imageType(payload); shown != "" {
+				mediaType = shown
+			}
+			if strings.HasPrefix(data, "data:"+shown+";base64,") {
+				shown = ""
+			}
 		}
 		// Providers read an inline attachment as the type that it states, whatever the part is: a file as
 		// an image or audio, and an image part as the video or the PDF that it declares.
@@ -584,7 +597,40 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 		return nil, nil
 	}
 	p.opaque(path, image, audio)
-	return nil, nil
+	if shown == "" {
+		return nil, nil
+	}
+	if err := p.reserve(len(data) + len(shown)); err != nil {
+		return nil, err
+	}
+	if responses {
+		return withDataURL(block, picture, "", "image_url", shown, payload)
+	}
+	return withDataURL(block, picture, "image_url", "url", shown, payload)
+}
+
+// reserve admits size more bytes of what replaces the attachments.
+func (p *processor) reserve(size int) error {
+	p.expansion += size
+	if p.Reserve == nil {
+		return nil
+	}
+	return p.Reserve(p.expansion)
+}
+
+// withDataURL returns the block whose member parent, or the block itself for "", is holder, with a payload under
+// key in a data URL of the media type.
+func withDataURL(block, holder map[string]json.RawMessage, parent, key, mediaType, payload string) (json.RawMessage, error) {
+	var err error
+	if holder[key], err = sonic.Marshal("data:" + mediaType + ";base64," + payload); err != nil {
+		return nil, err
+	}
+	if parent != "" {
+		if block[parent], err = sonic.Marshal(holder); err != nil {
+			return nil, err
+		}
+	}
+	return sonic.Marshal(block)
 }
 
 // text reads the inline text file of a block. A kept file stays a file: its text goes to Text,
@@ -606,11 +652,8 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 	case fileType != "":
 		size += len(payload) + len(fileType) + len("data:;base64,")
 	}
-	p.expansion += size
-	if p.Reserve != nil {
-		if err := p.Reserve(p.expansion); err != nil {
-			return nil, false, err
-		}
+	if err := p.reserve(size); err != nil {
+		return nil, false, err
 	}
 	decoded, err := base64.StdEncoding.Strict().DecodeString(payload)
 	if err != nil {
@@ -636,18 +679,12 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 			return nil, true, nil
 		}
 		delete(file, "file_type")
-		if file["file_data"], err = sonic.Marshal("data:" + fileType + ";base64," + payload); err != nil {
-			return nil, false, err
+		parent := "file"
+		if responses {
+			parent = ""
 		}
-		replacement := file
-		if !responses {
-			if block["file"], err = sonic.Marshal(file); err != nil {
-				return nil, false, err
-			}
-			replacement = block
-		}
-		encoded, err := sonic.Marshal(replacement)
-		return encoded, true, err
+		replacement, err := withDataURL(block, file, parent, "file_data", fileType, payload)
+		return replacement, true, err
 	}
 	// Only a text type says more of the file than its name.
 	if !filetype.IsText(mediaType) {
@@ -688,14 +725,7 @@ func (p *processor) document(path string, block, file map[string]json.RawMessage
 	refuse := func(reason string) (json.RawMessage, error) { return nil, &PartError{Path: path, Reason: reason} }
 	started := time.Now()
 	// The request lease covers the decoded file, and then what the extraction keeps.
-	retain := func(bytes int) error {
-		p.expansion += bytes
-		if p.Reserve != nil {
-			return p.Reserve(p.expansion)
-		}
-		return nil
-	}
-	if err := retain(base64.StdEncoding.DecodedLen(len(payload))); err != nil {
+	if err := p.reserve(base64.StdEncoding.DecodedLen(len(payload))); err != nil {
 		return nil, err
 	}
 	decoded, err := base64.StdEncoding.Strict().DecodeString(payload)
@@ -709,7 +739,7 @@ func (p *processor) document(path string, block, file map[string]json.RawMessage
 			// Waiting for room is not extraction.
 			started = started.Add(time.Since(asked))
 			if text, err = extractPDF(request, decoded, p.PDFTime); err == nil {
-				err = retain(len(text))
+				err = p.reserve(len(text))
 			}
 		}
 		if p.ReadPDF == nil {
@@ -718,7 +748,7 @@ func (p *processor) document(path string, block, file map[string]json.RawMessage
 			return nil, fmt.Errorf("%w: %w", ErrPDFBusy, full)
 		}
 	} else {
-		text, err = extractOffice(decoded, officeMediaTypes[fileType.MediaType], retain)
+		text, err = extractOffice(decoded, officeMediaTypes[fileType.MediaType], p.reserve)
 	}
 	var capacity capacityError
 	var reason readError
@@ -731,7 +761,7 @@ func (p *processor) document(path string, block, file map[string]json.RawMessage
 		return nil, err
 	}
 	// The text takes more room as a JSON string.
-	if err := retain(jsonGrowth(text)); err != nil {
+	if err := p.reserve(jsonGrowth(text)); err != nil {
 		return nil, err
 	}
 	p.stats.InlineBytes += len(decoded)
