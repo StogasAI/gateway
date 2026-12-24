@@ -188,7 +188,6 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 	case chunk.BifrostChatResponse != nil:
 		response := chunk.BifrostChatResponse
 		arrived := streamOutput(chunk)
-		state.jsonAnswer.readChunk(response)
 		state.keepFirstStreamedToolCall(response)
 		if usage := response.Usage; usage != nil {
 			if err := ingestReportedUsage(state, usage); err != nil {
@@ -271,7 +270,6 @@ func (DefaultAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse
 	}
 	if bifrostErr == nil {
 		if resp != nil {
-			state.jsonAnswer.read(resp.ChatResponse)
 			keepFirstToolCall(state, resp.ChatResponse)
 		}
 		if err := validateBifrostResponseShape(state, resp); err != nil {

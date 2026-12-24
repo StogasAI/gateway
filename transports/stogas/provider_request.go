@@ -19,7 +19,6 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/schemaforms"
 	"github.com/tidwall/gjson"
 )
 
@@ -78,7 +77,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		if !resolution.RunsOpenAIModel() {
 			chatAllowedTools(chat.Params)
 			if !resolution.RunsGeminiModel() {
-				wholeChatFunctions(chat.Params)
+				fillChatParameters(chat.Params)
 			}
 		}
 		if otherFormat {
@@ -120,7 +119,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 			}
 		}
 		if !resolution.RunsOpenAIModel() && responses.Params != nil {
-			wholeResponsesFunctions(responses.Params)
+			fillResponsesParameters(responses.Params)
 		}
 		request.ResponsesRequest = responses
 		if anthropicWire {
@@ -139,20 +138,6 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		return bodyRefusal(bifrostErr)
 	}
 	settings.ServiceTier = resolution.RequestedTier()
-	state.jsonAnswer = jsonAnswer{}
-	switch {
-	case resolution.RunsGeminiModel():
-		body, state.gemini.forms = schemaforms.ForGemini(body)
-	// A Messages request holds Claude's own form of a schema, which Anthropic checks.
-	case !resolution.Messages && catalog.UsesClaudeWire(resolution.Provider, resolution.Deployment.ModelID):
-		body = schemaforms.ForClaude(body)
-	case resolution.RunsGemmaOnBedrock():
-		body = schemaforms.ForGemma(body)
-	// OpenAI's models give an answer in JSON beside functions themselves.
-	case request.ChatRequest != nil && !resolution.RunsOpenAIModel():
-		body, state.jsonAnswer.by = schemaforms.ForChat(body, takesRequiredCall(resolution), resolution.Deployment.Capabilities.StructuredOutputs)
-		body = looseFunctions(resolution, body)
-	}
 	if resolution.Prewarms() {
 		var err error
 		if body, err = keepPrewarm(body); err != nil {
@@ -192,11 +177,16 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 }
 
 // bodyRefusal refuses a request whose provider body could not be built, in the words of the check that
-// refused it when it was one of the gateway's own.
+// refused it: one of the gateway's own, or one of core's about what the caller sent.
 func bodyRefusal(failure *schemas.BifrostError) error {
-	var refusal catalog.APIError
-	if failure != nil && failure.Error != nil && errors.As(failure.Error.Error, &refusal) {
-		return refusal
+	if failure != nil && failure.Error != nil {
+		var refusal catalog.APIError
+		if errors.As(failure.Error.Error, &refusal) {
+			return refusal
+		}
+		if failure.ExtraFields.ErrorType == schemas.ErrorTypeCallerInvalidRequest {
+			return invalidRequest(failure.Error.Message)
+		}
 	}
 	return invalidRequest("Invalid request for selected provider")
 }

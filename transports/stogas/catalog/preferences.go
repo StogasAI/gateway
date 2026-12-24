@@ -5,11 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/json/jsontext"
-	"errors"
-	"io"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -540,8 +536,8 @@ func (r *ResolvedRequest) keepCarriedContent() {
 // callForms is how the deployment takes the tool calls of a conversation. Each function returns the
 // form that it takes, and is nil where the deployment takes every form.
 type callForms struct {
-	// id is for the ID of a call, or of a call that a result answers.
-	id func(id string, result bool) string
+	// id is for the ID of a call.
+	id func(id string) string
 	// arguments is for the arguments of a function call or of an MCP server's.
 	arguments func(arguments string) string
 }
@@ -550,17 +546,12 @@ func (r *ResolvedRequest) callForms(claude bool) callForms {
 	forms := callForms{}
 	switch {
 	case claude:
-		forms.id = func(id string, _ bool) string { return claudeToolCallID(id) }
+		forms.id = claudeToolCallID
 	case r.runsMistralModel():
-		forms.id = func(id string, _ bool) string { return mistralToolCallID(id) }
-	case r.RunsMetaModel():
-		forms.id = distinctCallIDs()
+		forms.id = mistralToolCallID
 	}
-	switch {
-	case r.RunsGeminiModel() || r.Provider == ProviderGoogleCloud && r.WireRoute() == RouteChat:
-		forms.arguments = objectArguments(googleObjectDepth)
-	case claude || r.Provider != schemas.OpenAI && r.Provider != schemas.Azure:
-		forms.arguments = objectArguments(objectDepth)
+	if claude || r.RunsGeminiModel() {
+		forms.arguments = objectArguments
 	}
 	return forms
 }
@@ -596,7 +587,7 @@ func (r *ResolvedRequest) carryChatMessage(message *openaiprovider.OpenAIMessage
 		}
 	}
 	if tool := message.ChatToolMessage; calls.id != nil && tool != nil && tool.ToolCallID != nil {
-		tool.ToolCallID = new(calls.id(*tool.ToolCallID, true))
+		tool.ToolCallID = new(calls.id(*tool.ToolCallID))
 	}
 	assistant := message.OpenAIChatAssistantMessage
 	if assistant == nil {
@@ -617,7 +608,7 @@ func (r *ResolvedRequest) carryChatMessage(message *openaiprovider.OpenAIMessage
 	for index := range assistant.ToolCalls {
 		call := &assistant.ToolCalls[index]
 		if calls.id != nil && call.ID != nil {
-			call.ID = new(calls.id(*call.ID, false))
+			call.ID = new(calls.id(*call.ID))
 		}
 		if call.Custom != nil {
 			call.Custom.Name = calledName(call.Custom.Name)
@@ -695,7 +686,7 @@ func (r *ResolvedRequest) carryResponsesItem(item *schemas.ResponsesMessage, cla
 		return
 	}
 	if calls.id != nil && tool.CallID != nil {
-		tool.CallID = new(calls.id(*tool.CallID, clientTurnItem(item)))
+		tool.CallID = new(calls.id(*tool.CallID))
 	}
 	if clientCallID(item) != "" || unaskedOutput(item) {
 		tool.Name = calledName(tool.Name)
@@ -755,88 +746,27 @@ func isFileCitation(annotation schemas.ResponsesOutputMessageContentTextAnnotati
 func claudeToolCallID(id string) string {
 	for index := 0; index < len(id); index++ {
 		if c := id[index]; !isAlphanumeric(c) && c != '_' && c != '-' {
-			return hashedCallID(id)
+			sum := sha256.Sum256([]byte(id))
+			return "call_" + hex.EncodeToString(sum[:16])
 		}
 	}
 	return id
 }
 
-func hashedCallID(text string) string {
-	sum := sha256.Sum256([]byte(text))
-	return "call_" + hex.EncodeToString(sum[:16])
-}
-
-// distinctCallIDs gives each call of a conversation an ID of its own, which Meta's models want and others do
-// not (capture openai/repeated-call-ids). The request's checks have matched each call with one result, so
-// the calls and the results with one ID pair up in their order.
-func distinctCallIDs() func(string, bool) string {
-	type side struct {
-		id     string
-		result bool
+// objectArguments returns the arguments of a call for Claude and Gemini, whose formats hold them as an object
+// where OpenAI's hold a text. A model does not always write an object, or the output limit cuts it, and the client
+// keeps the call beside the error that it answered. Core would send an empty object for such a text, so it goes
+// whole under the key that Anthropic's documentation gives invalid JSON
+// (https://platform.claude.com/docs/en/agents-and-tools/tool-use/fine-grained-tool-streaming).
+func objectArguments(text string) string {
+	if trimmed := strings.TrimSpace(text); trimmed == "" || trimmed == "null" {
+		return "{}"
 	}
-	seen := map[side]int{}
-	return func(id string, result bool) string {
-		seen[side{id, result}]++
-		if count := seen[side{id, result}]; count > 1 {
-			return hashedCallID(id + " " + strconv.Itoa(count))
-		}
-		return id
+	if ValidateJSONObjectText(text) {
+		return text
 	}
-}
-
-// googleObjectDepth is how deep a JSON object can nest that Google reads into its own format, as
-// generateContent and Agent Platform's Chat Completions do with the arguments of a call, and objectDepth is
-// that of every other provider (capture openai/call-arguments-limits).
-const (
-	googleObjectDepth = 30
-	objectDepth       = 100
-)
-
-// objectArguments returns the arguments of a call as the JSON object that every provider but OpenAI and Azure
-// wants (capture openai/call-arguments-forms). A model does not always write one, or the output limit cuts
-// it, and the client keeps the call beside the error that it answered. No arguments are an empty object, and
-// another text goes whole under the key that Anthropic's documentation gives invalid JSON
-// (https://platform.claude.com/docs/en/agents-and-tools/tool-use/fine-grained-tool-streaming). So does an
-// object that the provider refuses, because it nests deeper than depth or holds a number that a double
-// cannot, under a key that does not call it invalid.
-func objectArguments(depth int) func(text string) string {
-	return func(text string) string {
-		valid, readable := readObject(text, depth)
-		if readable {
-			return text
-		}
-		if trimmed := strings.TrimSpace(text); trimmed == "" || trimmed == "null" {
-			return "{}"
-		}
-		key := "INVALID_JSON"
-		if valid {
-			key = "JSON"
-		}
-		object, _ := sonic.MarshalString(map[string]string{key: text}) // A text always encodes.
-		return object
-	}
-}
-
-// readObject reports whether a text is a JSON object by the rules of the request's own JSON, and whether a
-// provider that reads depth levels and numbers as doubles can read it.
-func readObject(text string, depth int) (valid, readable bool) {
-	if !strings.HasPrefix(strings.TrimLeft(text, " \t\r\n"), "{") {
-		return false, false
-	}
-	readable = true
-	for decoder := jsontext.NewDecoder(strings.NewReader(text)); ; {
-		token, err := decoder.ReadToken()
-		if err != nil {
-			_, values := decoder.StackIndex(0)
-			valid = errors.Is(err, io.EOF) && values == 1
-			return valid, valid && readable
-		}
-		readable = readable && decoder.StackDepth() <= depth
-		if token.Kind() == '0' && readable {
-			_, err := strconv.ParseFloat(token.String(), 64)
-			readable = err == nil
-		}
-	}
+	object, _ := sonic.MarshalString(map[string]string{"INVALID_JSON": text}) // A text always encodes.
+	return object
 }
 
 // mistralToolCallID returns the ID under which a model by Mistral AI takes a tool call, nine

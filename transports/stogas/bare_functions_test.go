@@ -1,7 +1,6 @@
 package stogas
 
 import (
-	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -12,10 +11,10 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
-// TestEveryModelTakesABareFunction sends functions that leave out their description or their parameters.
-// OpenAI's models and Gemini get them as the client wrote them, since they took each. Every other model gets
-// the form that it took, also where it refused the function as the client wrote it.
-func TestEveryModelTakesABareFunction(t *testing.T) {
+// TestEveryModelKnowsThatABareFunctionTakesNothing sends functions that leave out their description or their
+// parameters. OpenAI's models and Gemini get them as the client wrote them, since they took each. Every other
+// model gets the parameters of a function without any, with which it took one, and the rest as it was written.
+func TestEveryModelKnowsThatABareFunctionTakesNothing(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "openai/bare-functions")
 	// took is the function that an exchange sent, which the provider answered with the status.
@@ -61,26 +60,35 @@ func TestEveryModelTakesABareFunction(t *testing.T) {
 
 	for api, deployment := range map[string]struct {
 		model string
-		// What the provider answered to a function without a description, and to one without parameters.
-		undescribed, bare int
+		bare  int // What the provider answered to a function without parameters.
 	}{
-		"claude":                 {"anthropic-claude-haiku-5-5", 200, 400},
-		"muse on Agent Platform": {"google-cloud-muse-ember-1.1", 200, 400},
-		"grok on Agent Platform": {"google-cloud-grok-4.7", 200, 500},
-		"openai/gpt-oss-120b-maas on Agent Platform":                  {"google-cloud-gpt-oss-120b", 400, 200},
-		"google/gemma-4-26b-a4b-it-maas on Agent Platform":            {"google-cloud-gemma-4-26b-a4b", 200, 200},
-		"deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform": {"google-cloud-deepseek-v4.1-flash-1017", 200, 200},
-		"zai-org/glm-5.2-maas on Agent Platform":                      {"google-cloud-glm-5.2", 200, 200},
-		"grok-4.7 on Azure":                                           {"azure-grok-4.7-v1", 200, 200},
-		"kimi-k3.1-pro on Azure":                                      {"azure-kimi-k3.1-pro", 200, 200},
-		"mistral-large-4 on Azure":                                    {"azure-mistral-large-4-v1", 200, 422},
+		"claude":                 {"anthropic-claude-haiku-5-5", 400},
+		"muse on Agent Platform": {"google-cloud-muse-ember-1.1", 400},
+		"grok on Agent Platform": {"google-cloud-grok-4.7", 500},
+		"openai/gpt-oss-120b-maas on Agent Platform":                  {"google-cloud-gpt-oss-120b", 200},
+		"google/gemma-4-26b-a4b-it-maas on Agent Platform":            {"google-cloud-gemma-4-26b-a4b", 200},
+		"deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform": {"google-cloud-deepseek-v4.1-flash-1017", 200},
+		"zai-org/glm-5.2-maas on Agent Platform":                      {"google-cloud-glm-5.2", 200},
+		"grok-4.7 on Azure":                                           {"azure-grok-4.7-v1", 200},
+		"kimi-k3.1-pro on Azure":                                      {"azure-kimi-k3.1-pro", 200},
+		"mistral-large-4 on Azure":                                    {"azure-mistral-large-4-v1", 422},
 	} {
 		t.Run(api, func(t *testing.T) {
-			took(t, api+": parameters without a description", deployment.undescribed)
 			took(t, api+": a description without parameters", deployment.bare)
-			for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
-				gets(t, path, deployment.model, forms["only a name"], took(t, api+": no property", http.StatusOK))
-				gets(t, path, deployment.model, forms["parameters without a description"], took(t, api+": an empty description", http.StatusOK))
+			field := "parameters"
+			if api == "claude" {
+				field = "input_schema"
+			}
+			whole := gjson.Parse(took(t, api+": no property", http.StatusOK))
+			for _, name := range []string{"function.", ""} {
+				if empty := whole.Get(name + field); empty.Exists() {
+					for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
+						sent := gjson.Parse(functionSent(t, path, deployment.model, forms["only a name"]))
+						if got := sent.Get(name + field); !sameJSON(t, []byte(got.Raw), []byte(empty.Raw)) || sent.Get(name+"description").Exists() {
+							t.Errorf("%s gets %s on %s, took the parameters %s", deployment.model, sent.Raw, path, empty.Raw)
+						}
+					}
+				}
 			}
 		})
 	}
@@ -111,51 +119,13 @@ func TestAStrictBareFunctionNeedsParameters(t *testing.T) {
 		if sent.status != http.StatusOK && !strings.Contains(string(took.Response.Body), "additionalProperties") {
 			t.Errorf("%s refused it for another reason: %s", api, took.Response.Body)
 		}
-		want := declaredFunction(gjson.GetBytes(took.Request.Body, "tools.0"))
+		// The recorded functions have an empty description, which says nothing more.
+		want := strings.Replace(declaredFunction(gjson.GetBytes(took.Request.Body, "tools.0")), `"description": "",`, "", 1)
 		for _, path := range sent.paths {
 			if got := functionSent(t, path, sent.model, `{"name":"get_weather","strict":true}`); !sameJSON(t, []byte(got), []byte(want)) {
 				t.Errorf("%s gets %s on %s, was sent %s", sent.model, got, path, want)
 			}
 		}
-	}
-}
-
-// TestEachModelGetsTheStrictMarksThatItsServersTake sends functions that are strict, and strict ones beside others, to
-// the models whose servers were asked. Where one failed or refused the marks, the model gets the request that it took,
-// without any. Every other gets the functions as the client marks them.
-func TestEachModelGetsTheStrictMarksThatItsServersTake(t *testing.T) {
-	catalogtest.UseFallback(t)
-	deployments := map[string]string{"xai/grok-4.7": "google-cloud-grok-4.7"}
-	maps.Copy(deployments, googleOpenModels)
-	maps.Copy(deployments, azurePreviewModels)
-	tested, refused := 0, 0
-	for _, capture := range []string{"azure/strict-functions", "google-cloud/chat-completions-strict-functions"} {
-		recorded := providerCapture(t, capture)
-		for name, asked := range recorded {
-			model, marks, _ := strings.Cut(name, ", ")
-			if !strings.HasPrefix(marks, "strict") {
-				continue
-			}
-			tested++
-			taken := name
-			if asked.Response.Status != http.StatusOK {
-				refused++
-				taken = model
-			}
-			want := gjson.GetBytes(answered(t, recorded, taken, http.StatusOK).Request.Body, "tools").Raw
-			var functions []string
-			for _, tool := range gjson.GetBytes(asked.Request.Body, "tools").Array() {
-				functions = append(functions, tool.Get("function").Raw)
-			}
-			for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
-				if got := functionsSent(t, path, deployments[model], functions...); !sameJSON(t, got, []byte(want)) {
-					t.Errorf("%s gets %s on %s, want %s", name, got, path, want)
-				}
-			}
-		}
-	}
-	if tested != 22 || refused != 7 {
-		t.Errorf("tested %d requests, of which %d were refused", tested, refused)
 	}
 }
 

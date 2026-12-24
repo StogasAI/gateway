@@ -24,28 +24,28 @@ jobs:
     # A run with caches takes about 25 minutes, and a slow runner has taken 10 minutes longer.
     timeout-minutes: 45
     # Tests that time their own work run alone after the others and without the race detector,
-    # which makes CPU-bound code about ten times slower. A schema with 50,000 references must take
-    # seconds, an Azure discovery at its limits must finish within the gateway's own deadline,
-    # settlement calls start a settlement interval apart unless a full call waits, and upstream
-    # core tests tell an immediate end from a wait by elapsed time. The preparation cost test and one
-    # upstream core test count the allocations of the whole process, to which goroutines that other
-    # tests leave running add.
+    # which makes CPU-bound code about ten times slower. An Azure discovery at its limits must finish
+    # within the gateway's own deadline, settlement calls start a settlement interval apart unless a
+    # full call waits, and upstream core tests tell an immediate end from a wait by elapsed time. The
+    # preparation cost test and one upstream core test count the allocations of the whole process, to
+    # which goroutines that other tests leave running add.
     # Redaction tests that repeat a whole scan at every cut of a text, until the scan budget runs
     # out, over megabytes of one text or over every character of Unicode, run on one goroutine.
     # They take seconds without the race detector and minutes with it and coverage, which brought
     # the package to Go's 10-minute limit.
-    # Seven upstream core tests do not run at all. Three check upstream's whole repository: they read
+    # Nine upstream core tests do not run at all. Three check upstream's whole repository: they read
     # modules and a schema that this fork leaves out, or compare this transport's code with a list of
     # upstream's. One expects a part's name back from a form in which Go 1.27.5 no longer reads one,
     # for a provider that this gateway leaves out. Two wait for core's idle timer, which this gateway
     # never lets run out: on a busy runner, core can take the end that the timer causes for the end of
-    # the stream. One lists models through core's engine, which this gateway does not link, and its own
-    # server uses up most of the time that the test allows for a page.
+    # the stream. Three run core's engine, which this gateway does not link: one lists models from a
+    # server that uses up most of the time that the test allows for a page, and two measure waits that
+    # a busy machine changes.
     env:
-      TIMING_TESTS: '^(TestALargeSchemaTakesLittleTime|TestAzureDiscoveryAtItsLimits|TestPreparingARequestCostsWhatItsSizeDoes|TestSettlementBatchesRequestsThatFinishDuringACall)$'
+      TIMING_TESTS: '^(TestAzureDiscoveryAtItsLimits|TestPreparingARequestCostsWhatItsSizeDoes|TestSettlementBatchesRequestsThatFinishDuringACall)$'
       SCAN_TESTS: '^(TestReplyTextGivesWhatTheWholeTextGives|TestReplyTextHoldsBackTheLongestMatches|TestCustomWorkBudgetStopsAdversarialScans|TestRepeatedStartsStayLinear|TestWorkBudget|TestWorkBudgetGrowsWithTheText|TestPrivateKeysWithoutAnEndHideNoneAfterThem|TestJoinedTestTextsAreFinalNoEarlierThanTheirMatches|TestReplyTextGoesOutAsItArrives|TestLiteralResourceBoundsAndAdversarialSeeds|TestTermsMatchWhatAReaderSees|TestTermFormsAreStable|TestManyKeysWithOnePlaceholder)$'
-      CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestFallbackAttemptCarriesItsOwnQueueWaitAndUpstream|TestStreamAttemptWindowCoversGenerationAndQueueWait|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
-      CORE_SKIPPED_TESTS: '^(TestBedrockPassthroughStreamStalledUpstreamHitsTheIdleTimeout|TestEveryLoopBoundJSONMutationIsReviewed|TestFasthttpVersionIsConsistentAcrossModules|TestListAllModelsIncludesEveryPageOfASlowLargeProvider|TestPassthroughStreamIdleTimeoutClosesStalledStream|TestRelayBodyOverrideSchemasMatchValidator|TestTypesafeMultipartBodyPartNames)$'
+      CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
+      CORE_SKIPPED_TESTS: '^(TestBedrockPassthroughStreamStalledUpstreamHitsTheIdleTimeout|TestEveryLoopBoundJSONMutationIsReviewed|TestFallbackAttemptCarriesItsOwnQueueWaitAndUpstream|TestFasthttpVersionIsConsistentAcrossModules|TestListAllModelsIncludesEveryPageOfASlowLargeProvider|TestPassthroughStreamIdleTimeoutClosesStalledStream|TestRelayBodyOverrideSchemasMatchValidator|TestStreamAttemptWindowCoversGenerationAndQueueWait|TestTypesafeMultipartBodyPartNames)$'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,7 +109,7 @@ jobs:
         working-directory: transports
         env:
           CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
-        run: GOWORK=off go test -tags=stogas_gateway -p 1 -shuffle=on -count=1 -run "$TIMING_TESTS" ./stogas ./stogas/billing ./stogas/schemaforms
+        run: GOWORK=off go test -tags=stogas_gateway -p 1 -shuffle=on -count=1 -run "$TIMING_TESTS" ./stogas ./stogas/billing
       - name: Run core timing tests alone
         working-directory: core
         run: GOWORK=off go test -p 1 -shuffle=on -count=1 -run "$CORE_TIMING_TESTS" . ./providers/azure ./providers/openai

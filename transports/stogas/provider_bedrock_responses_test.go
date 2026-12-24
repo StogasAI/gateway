@@ -436,35 +436,6 @@ func TestBedrockResponsesSendsWhatAWSDocuments(t *testing.T) {
 	}
 }
 
-// Bedrock refuses a whole request to Gemma for one keyword in the schema of a tool, while Grok gets the
-// schema as the client wrote it. A tool inside a namespace, which Bedrock gets under a flat name, loses
-// the keyword too.
-func TestGemmaOnBedrockGetsNoKeywordThatItRefuses(t *testing.T) {
-	catalogtest.UseFallback(t)
-	const (
-		written = `{"type":"object","properties":{"answers":{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{"type":"string"}},"options":{"type":"array","items":{"type":"string"},"uniqueItems":true}},"required":["answers"]}`
-		taken   = `{"type":"object","properties":{"answers":{"type":"object","additionalProperties":{"type":"string"}},"options":{"type":"array","items":{"type":"string"}}},"required":["answers"]}`
-	)
-	for path, fields := range map[string]string{
-		"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"ask","parameters":` + written + `}}]`,
-		"/v1/responses": `"input":"hi","tools":[{"type":"function","name":"ask","parameters":` + written + `},` +
-			`{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"function","name":"find","parameters":` + written + `}]}]`,
-	} {
-		for deployment, want := range map[string]string{bedrockGemma: taken, bedrockGrok: written} {
-			sent := awsCustomerBody(t, path, `{"model":"`+deployment+`",`+fields+`}`)
-			tools := gjson.GetBytes(sent, "tools").Array()
-			if len(tools) == 0 || path == "/v1/responses" && len(tools) != 2 {
-				t.Fatalf("%s on %s gets %s", deployment, path, sent)
-			}
-			for _, tool := range tools {
-				if schema := tool.Get("parameters").Raw; !sameJSON(t, []byte(schema), []byte(want)) {
-					t.Errorf("%s on %s gets %s for %s, want %s", deployment, path, schema, tool.Get("name"), want)
-				}
-			}
-		}
-	}
-}
-
 // TestBedrockResponsesRefusesWhatBedrockLacks refuses, before it holds funds, what AWS documents for
 // neither model or refuses: log probabilities under the name that the client used, tools other than
 // functions, stored replies and background work, files by ID, and for Gemma output held to a schema.

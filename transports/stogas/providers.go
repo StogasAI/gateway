@@ -328,14 +328,6 @@ func readFailure(ctx *schemas.BifrostContext, failure *schemas.BifrostError) {
 		// Core can return before its transport does, which then says so only on the context.
 		failure.Error.Error = &utils.NotSentError{Err: failure.Error.Error}
 	}
-	if state, _ := StateFrom(ctx); state != nil && state.Resolution != nil && state.Resolution.Provider == catalog.ProviderGoogleAIStudio {
-		if failure.ExtraFields.BilledUsage == nil {
-			return // Google AI Studio bills nothing of a stream that broke off (geminiReply.kept).
-		}
-		// It reports usage with the end of a reply that Gemini could not finish and bills none of it, only
-		// what the events before had reported (geminiReply.billed).
-		failure.ExtraFields.BilledUsage = nil
-	}
 	attachReportedUsage(ctx, failure)
 }
 
@@ -348,9 +340,9 @@ func readStreamFailure(ctx *schemas.BifrostContext, response *schemas.BifrostRes
 }
 
 // attachReportedUsage has the failure of a call state the usage that its stream had reported. Core
-// does so only where it ended the stream itself. Apart from Google AI Studio, no provider documents that
-// a turn which broke off is free, none can tell a lost connection from a caller that left, and Stogas's
-// own account pays what was charged either way.
+// does so only where it ended the stream itself. No provider can tell a lost connection from a caller that
+// left, and Stogas's own account pays what was charged either way. Google AI Studio alone documents that a
+// turn which broke off is free, and there the customer's own account pays.
 func attachReportedUsage(call *schemas.BifrostContext, failure *schemas.BifrostError) {
 	if failure == nil || failure.ExtraFields.BilledUsage != nil {
 		return

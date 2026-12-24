@@ -96,19 +96,9 @@ var bedrockOpenAICapabilities = func() schemas.ModelCapabilities {
 	return capabilities
 }()
 
-// geminiCapabilities is the record of Gemini's models. Core would merge a choice in place of a function's
-// properties, whose branches Gemini then mixes. Package schemaforms puts it in a property of its own.
-var geminiCapabilities = func() schemas.ModelCapabilities {
-	capabilities := modelCapabilities
-	capabilities.SupportsRootSchemaComposition = schemas.Ptr(true)
-	return capabilities
-}()
-
 func resolveModelCapabilities(provider schemas.ModelProvider, model string) *schemas.ModelCapabilities {
 	if !schemas.IsAnthropicModel(model) {
 		switch {
-		case schemas.IsGeminiModel(model):
-			return &geminiCapabilities
 		case provider == schemas.BedrockMantle && schemas.IsOpenAIModel(model):
 			return &bedrockOpenAICapabilities
 		case provider == schemas.BedrockMantle:

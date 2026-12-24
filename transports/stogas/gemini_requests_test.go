@@ -289,27 +289,6 @@ func TestGeminiGetsMessagesAsGoogleTookThem(t *testing.T) {
 	}
 }
 
-// TestAConversationStartsWithACall sends conversations that start with the model, as a client does that keeps only
-// its last messages, to both of Google's APIs. Agent Platform takes them. The Developer API refuses a call at the
-// start, and gets the turn of the user in front with which it took them.
-func TestAConversationStartsWithACall(t *testing.T) {
-	catalogtest.UseFallback(t)
-	recorded := providerCapture(t, "google-ai-studio/generate-content-first-turns")
-	const model = "gemini-3.1-flash-lite"
-	for first, status := range map[string]int{"a function call": http.StatusBadRequest, "the model's text": http.StatusOK} {
-		sent := answered(t, recorded, model+": "+first+" first", status)
-		took := answered(t, recorded, model+": a space and "+first, http.StatusOK)
-		for _, path := range []string{geminiChatPath, geminiResponsesPath} {
-			for provider, want := range map[string]providerExchange{"google-cloud": sent, "google-ai-studio": took} {
-				client := geminiClientOf(t, path, provider+"-"+model, sent)
-				if got, want := geminiAsks(t, googleBody(t, path, client)), geminiAsks(t, want.Request.Body); got != want {
-					t.Errorf("%s first on %s%s: sent %s, want %s", first, provider, path, got, want)
-				}
-			}
-		}
-	}
-}
-
 // geminiAsks is what a request asks Gemini, in one form for what Google reads alike: a turn in one content
 // or in several, Google's placeholder for a signature that a client does not have, and the mode of function
 // calls that is the default. What only tunes the reply is not in it.
@@ -691,6 +670,12 @@ func TestGeminiHoldsWhatAFileIs(t *testing.T) {
 // several turns of the user in a row (capture google-cloud/generate-content-later-system-message).
 func TestGeminiGetsWhatClientsSay(t *testing.T) {
 	catalogtest.UseFallback(t)
+	// Core writes an empty text as a part of nothing.
+	recorded := providerCapture(t, "google-cloud/generate-content-empty-text")
+	for form, status := range map[string]int{"a text and an empty text": http.StatusOK, "an empty text beside a call": http.StatusOK,
+		"a text and a part of nothing": http.StatusBadRequest, "a system instruction of nothing": http.StatusOK} {
+		answered(t, recorded, form, status)
+	}
 	const (
 		png     = `iVBORw0KGgo=`
 		image   = `{"type":"image_url","image_url":{"url":"data:image/png;base64,` + png + `"}}`
@@ -698,7 +683,6 @@ func TestGeminiGetsWhatClientsSay(t *testing.T) {
 		calls   = `{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"open","arguments":"{}"}}]}`
 		called  = `{"type":"function_call","call_id":"call_1","name":"open","arguments":"{}"}`
 		hi      = `{"parts":[{"text":"hi"}],"role":"user"}`
-		space   = `{"parts":[{"text":" "}],"role":"user"}`
 		opened  = `{"parts":[{"functionCall":{"args":{},"id":"call_1","name":"open"},"thoughtSignature":"skip_thought_signature_validator"}],"role":"model"}`
 		tools   = `,"tools":[{"type":"function","function":{"name":"open"}}]`
 		results = `,"tools":[{"type":"function","name":"open"}]`
@@ -716,10 +700,6 @@ func TestGeminiGetsWhatClientsSay(t *testing.T) {
 		return `"input":[{"role":"user","content":"hi"},` + called + `,{"type":"function_call_output","call_id":"call_1","output":` + content + `}]` + results
 	}
 	for _, test := range []struct{ name, client, contents, system string }{
-		{"a system message alone", `"messages":[{"role":"system","content":"Say OK."}]`, `[{"parts":[{"text":"Say OK."}],"role":"user"}]`, ``},
-		{"a developer message alone", `"input":[{"role":"developer","content":"Say OK."}]`, `[{"parts":[{"text":"Say OK."}],"role":"user"}]`, ``},
-		{"several system messages alone", `"messages":[{"role":"system","content":"Be brief."},{"role":"developer","content":"Say OK."}]`, `[{"parts":[{"text":"Say OK."}],"role":"user"}]`, `{"parts":[{"text":"Be brief."}]}`},
-		{"instructions beside a system message", `"instructions":"Be brief.","input":[{"role":"system","content":"Say OK."}]`, `[{"parts":[{"text":"Say OK."}],"role":"user"}]`, `{"parts":[{"text":"Be brief."}]}`},
 		{"a system message after a user's", `"messages":[{"role":"user","content":"hi"},{"role":"system","content":"Be brief."}]`, `[` + hi + `,{"parts":[{"text":"<system-reminder>\nBe brief.\n</system-reminder>\n"}],"role":"user"}]`, ``},
 		{"user messages in a row", `"messages":[{"role":"user","content":"hi"},{"role":"user","content":"hi"}]`, `[` + hi + `,` + hi + `]`, ``},
 		{"a user's message after a result", `"messages":[{"role":"user","content":"hi"},` + calls + `,{"role":"tool","tool_call_id":"call_1","content":"sky"},{"role":"user","content":"hi"}]` + tools,
@@ -736,19 +716,15 @@ func TestGeminiGetsWhatClientsSay(t *testing.T) {
 			result(`{"content":"sky"}`, `{"inlineData":{"data":"`+png+`","mimeType":"image/png"},"mediaResolution":{"level":"MEDIA_RESOLUTION_HIGH"}},`+inline), ``},
 		{"an image whose detail is Gemini's to choose", `"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,` + png + `","detail":"auto"}}]}]`, `[{"parts":[` + inline + `],"role":"user"}]`, ``},
 
-		// An empty text says nothing, and core writes a part for it that Google refuses. A user's message
-		// that says nothing at all still takes its turn (TestGeminiGetsASpaceForAnEmptyMessage).
+		// Google takes an empty text beside another, and core writes a part for it that Google refuses.
 		{"an empty text beside another", `"messages":[{"role":"user","content":[{"type":"text","text":"hi"},{"type":"text","text":""}]}]`, `[` + hi + `]`, ``},
 		{"an empty text beside an image", `"input":[{"role":"user","content":[{"type":"input_text","text":""},{"type":"input_image","image_url":"data:image/png;base64,` + png + `"}]}]`, `[{"parts":[` + inline + `],"role":"user"}]`, ``},
-		{"empty texts alone", `"messages":[{"role":"user","content":[{"type":"text","text":""},{"type":"text","text":""}]}]`, `[` + space + `]`, ``},
-		{"empty input texts alone", `"input":[{"role":"user","content":[{"type":"input_text","text":""}]}]`, `[` + space + `]`, ``},
 		{"an empty message of the model", `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":""},{"role":"user","content":"hi"}]`, `[` + hi + `,` + hi + `]`, ``},
 		{"an empty output of the model", `"input":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"output_text","text":""}]},{"role":"user","content":"hi"}]`, `[` + hi + `,` + hi + `]`, ``},
 		{"an empty text of the model beside another", `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"text","text":""},{"type":"text","text":"hi"}]},{"role":"user","content":"hi"}]`, `[` + hi + `,{"parts":[{"text":"hi"}],"role":"model"},` + hi + `]`, ``},
 		{"an empty text beside a call", strings.Replace(chatResult(`[{"type":"text","text":""},{"type":"text","text":"sky"}]`), `"assistant",`, `"assistant","content":[{"type":"text","text":""}],`, 1), result(`{"content":"sky"}`, ""), ``},
-		{"an empty system message", `"messages":[{"role":"system","content":""},{"role":"user","content":"hi"}]`, `[` + hi + `]`, ``},
+		{"an empty system message", `"messages":[{"role":"system","content":""},{"role":"user","content":"hi"}]`, `[` + hi + `]`, `{}`},
 		{"an empty system message beside another", `"input":[{"role":"system","content":[{"type":"input_text","text":""},{"type":"input_text","text":"Be brief."}]},{"role":"developer","content":""},{"role":"user","content":"hi"}]`, `[` + hi + `]`, `{"parts":[{"text":"Be brief."}]}`},
-		{"an empty system message alone", `"messages":[{"role":"system","content":""}]`, `[` + space + `]`, ``},
 		{"empty instructions", `"instructions":"","input":"hi"`, `[` + hi + `]`, ``},
 	} {
 		for _, provider := range []string{"google-cloud", "google-ai-studio"} {
@@ -782,94 +758,6 @@ func TestGeminiGetsWhatClientsSay(t *testing.T) {
 			}
 			t.Fatalf("the gateway took the request for %s", state.Resolution.Deployment.ID)
 		})
-	}
-}
-
-// TestGeminiGetsASpaceForAnEmptyMessage sends a space for a user's message that says nothing, alone and at
-// the end of a conversation, as Google took it. It refused both conversations with an empty text there.
-func TestGeminiGetsASpaceForAnEmptyMessage(t *testing.T) {
-	catalogtest.UseFallback(t)
-	recorded := providerCapture(t, "google-cloud/generate-content-empty-text")
-	for empty, space := range map[string]string{"an empty text alone": "a space alone", "an empty turn of the user at the end": "a space at the end"} {
-		refused, took := exchange(t, recorded, empty), exchange(t, recorded, space)
-		if refused.Response.Status != http.StatusBadRequest || took.Response.Status != http.StatusOK {
-			t.Fatalf("Google answered %d to %s and %d to %s", refused.Response.Status, empty, took.Response.Status, space)
-		}
-		for _, provider := range []string{"google-cloud", "google-ai-studio"} {
-			for _, at := range []string{geminiChatPath, geminiResponsesPath} {
-				client := geminiClientOf(t, at, provider+"-gemini-3.8-flash", refused)
-				if got, want := geminiAsks(t, googleBody(t, at, client)), geminiAsks(t, took.Request.Body); got != want {
-					t.Errorf("%s, %s: a client that asks %s\nsends %s\nwhere Google took %s", provider, at, client, got, want)
-				}
-			}
-		}
-	}
-}
-
-// TestGeminiCallsFunctionsByTheirNames gives Gemini a function whose name starts with a digit or a hyphen
-// under the name that Google took, in the tools, in the choice of one and in an earlier call and its result.
-// The client gets a call of the function under its own name, whole and streamed, on both interfaces.
-func TestGeminiCallsFunctionsByTheirNames(t *testing.T) {
-	catalogtest.UseFallback(t)
-	recorded := providerCapture(t, "openai/tool-name-first-character")
-	for api, deployment := range map[string]string{"gemini on Agent Platform: ": "google-cloud-gemini-3.1-flash-lite", "gemini on the Developer API: ": "google-ai-studio-gemini-4-hydrogen"} {
-		for _, name := range []string{"21st_weather", "-weather"} {
-			refused, took := exchange(t, recorded, api+name), exchange(t, recorded, api+"_"+name)
-			if refused.Response.Status != http.StatusBadRequest || took.Response.Status != http.StatusOK {
-				t.Fatalf("Google answered %d to %s and %d to _%s", refused.Response.Status, name, took.Response.Status, name)
-			}
-			for _, at := range []string{geminiChatPath, geminiResponsesPath} {
-				client := geminiClientOf(t, at, deployment, refused)
-				if got, want := geminiAsks(t, googleBody(t, at, client)), geminiAsks(t, took.Request.Body); got != want {
-					t.Errorf("%s, %s: sent %s, Google took %s", deployment, at, got, want)
-				}
-				if strings.HasPrefix(deployment, "google-ai-studio") {
-					continue // The Developer API only counted the request.
-				}
-				whole := callGemini(t, at, client, took)
-				streamed, err := runGemini(t, at, strings.Replace(client, `{`, `{"stream":true,`, 1), geminiEvents(encodeJSON(t, took.Response.Body)))
-				if err != nil {
-					t.Fatal(err)
-				}
-				for kind, call := range map[string]geminiCall{"whole": whole, "streamed": streamed} {
-					if called := call.view(nil); !strings.HasPrefix(called, name+"{") {
-						t.Errorf("%s, %s: the client gets %s, want a call of %s", at, kind, called, name)
-					}
-				}
-			}
-		}
-		took := exchange(t, recorded, api+"an earlier call")
-		if took.Response.Status != http.StatusOK {
-			t.Fatalf("Google answered %d to an earlier call", took.Response.Status)
-		}
-		for at, choice := range map[string]string{
-			geminiChatPath:      `"tool_choice":{"type":"function","function":{"name":"21st_weather"}}`,
-			geminiResponsesPath: `"tool_choice":{"type":"function","name":"21st_weather"}`,
-		} {
-			client := strings.NewReplacer("_21st_weather", "21st_weather", `"tool_choice":"required"`, choice).Replace(geminiClientOf(t, at, deployment, took))
-			if got, want := geminiAsks(t, googleBody(t, at, client)), geminiAsks(t, took.Request.Body); got != want {
-				t.Errorf("%s, %s: a client that asks %s\nsends %s\nwhere Google took %s", deployment, at, client, got, want)
-			}
-		}
-	}
-}
-
-// TestNoTwoFunctionsOfARequestShareAName gives each name that clients use one of its own at Google, which
-// starts with a letter or an underscore, and finds the client's name of it again.
-func TestNoTwoFunctionsOfARequestShareAName(t *testing.T) {
-	sent := map[string]string{}
-	for name, want := range map[string]string{
-		"open": "open", "_open": "_open", "__open": "__open", "_": "_", "a1": "a1", "_a1": "_a1", "a-b": "a-b",
-		"1open": "_1open", "_1open": "__1open", "__1open": "___1open", "-": "_-", "_-": "__-", "9": "_9", "7-zip": "_7-zip",
-	} {
-		got := geminiFunctionName(name)
-		if got != want || clientFunctionName(got) != name {
-			t.Errorf("%s goes as %s, want %s, and comes back as %s", name, got, want, clientFunctionName(got))
-		}
-		if other, taken := sent[got]; taken {
-			t.Errorf("%s and %s both go as %s", name, other, got)
-		}
-		sent[got] = name
 	}
 }
 
@@ -945,11 +833,12 @@ func TestGeminiGetsSamplingFieldsThatItReads(t *testing.T) {
 			t.Errorf("%s gets %s, want %s", model, got, want)
 		}
 	}
-	// Google's seed has 32 bits, so a longer one goes as its lower half.
-	for seed, want := range map[string]string{"7": "7", "-5": "-5", "2147483647": "2147483647", "2147483648": "-2147483648", "123456789012": "-1097262572"} {
-		sent := googleBody(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],"seed":`+seed+`}`)
-		if got := gjson.GetBytes(sent, "generationConfig.seed").Raw; got != want {
-			t.Errorf("the seed %s goes as %s, want %s", seed, got, want)
-		}
+	// Google's seed has 32 bits, and core says so of a longer one.
+	state, err := resolveGoogleState(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],"seed":2147483648}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := preparedForGoogle(t, state); err == nil || !strings.HasPrefix(err.Error(), "seed must be between -2147483648 and 2147483647 for Gemini") {
+		t.Errorf("a longer seed: %v", err)
 	}
 }

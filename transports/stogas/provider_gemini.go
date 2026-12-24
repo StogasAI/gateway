@@ -1,7 +1,6 @@
 package stogas
 
 import (
-	"bytes"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -13,7 +12,6 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/schemaforms"
 )
 
 // GeminiAdapter serves Gemini on Google Cloud and on Google AI Studio, which both take Gemini's own
@@ -247,10 +245,10 @@ func (a GeminiAdapter) EstimateHold(state *State) error {
 	return nil
 }
 
-// CalculateUpstreamCost charges the tokens that Google bills (geminiReply.billed), each search and Maps
-// query that it reports, and once a request that Google ran with a data store. Google's price list
-// charges each such request, and no reply says whether Google counted one in which Gemini searched
-// nothing, so every one that reports usage is charged. What the other tools read is in the input tokens.
+// CalculateUpstreamCost charges the tokens that Google reports, each search and Maps query, and once a
+// request that Google ran with a data store. Google's price list charges each such request, and no reply
+// says whether Google counted one in which Gemini searched nothing, so every one that reports usage is
+// charged. What the other tools read is in the input tokens.
 func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 	if state == nil {
 		return nil
@@ -261,11 +259,7 @@ func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 	if geminiGroundsWithDataStore(state) && hasMeasuredUsage(state.Signals) {
 		meters = billing.AppendCallMeterCost(meters, pricing, catalog.MeterGoogleVertexAISearchCalls, 1, false)
 	}
-	billed := state.Signals
-	if state.Resolution != nil && state.Resolution.Provider == catalog.ProviderGoogleAIStudio {
-		billed = state.gemini.billed(billed)
-	}
-	upstreamCostUSD, err := calculateUpstreamCost(state, billed, meters)
+	upstreamCostUSD, err := calculateUpstreamCost(state, state.Signals, meters)
 	if err != nil {
 		return err
 	}
@@ -274,9 +268,9 @@ func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 }
 
 // IngestResponse and IngestChunk give a reply the form in which a client sends Gemini's reasoning
-// back (geminiReasoning), each tool call its name, ID and arguments (geminiReply.take), and
-// a reply that Gemini cut at its output segment the reason length. They also read what core leaves out of
-// a reply or changes in it (geminiReply).
+// back (geminiReasoning), each tool call its ID and arguments (geminiReply.take), and a reply that Gemini
+// cut at its output segment the reason length. They also read what core leaves out of a reply or changes
+// in it (geminiReply).
 func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
 	if state != nil && resp != nil && resp.ChatResponse != nil {
 		if err := state.gemini.read(state, &resp.ChatResponse.ExtraFields, time.Time{}); err != nil {
@@ -297,7 +291,7 @@ func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostRespons
 					// Core ends a reply without a candidate as a finished one, although nothing says why it ended.
 					choice.FinishReason = nil
 				}
-				assistant.ToolCalls = state.gemini.take(assistant.ToolCalls, assistant.ReasoningDetails)
+				state.gemini.take(assistant.ToolCalls)
 				// As in OpenAI's replies, only calls stand without content.
 				message.Content = &schemas.ChatMessageContent{}
 				if text := state.gemini.text; text != "" || len(assistant.ToolCalls) == 0 {
@@ -318,9 +312,6 @@ func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostRespons
 }
 
 func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
-	if state != nil && chunk != nil && chunk.BifrostError != nil && chunk.BifrostError.ExtraFields.BilledUsage == nil {
-		chunk.BifrostError.ExtraFields.BilledUsage = state.gemini.kept
-	}
 	if state != nil && chunk != nil && chunk.BifrostChatResponse != nil {
 		whole := chunk.BifrostChatResponse.ExtraFields.RawResponse != nil
 		if err := state.gemini.read(state, &chunk.BifrostChatResponse.ExtraFields, time.Now()); err != nil {
@@ -331,7 +322,7 @@ func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 			choice.FinishReason = geminiFinishReason(choice.FinishReason)
 			if stream := choice.ChatStreamResponseChoice; stream != nil && stream.Delta != nil {
 				state.gemini.join(stream.Delta, whole)
-				stream.Delta.ToolCalls = state.gemini.take(stream.Delta.ToolCalls, stream.Delta.ReasoningDetails)
+				state.gemini.take(stream.Delta.ToolCalls)
 				if choice.FinishReason != nil {
 					state.gemini.calls.close()
 					state.gemini.nameSources(state)
@@ -350,12 +341,6 @@ func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 			}
 		}
 		state.gemini.correctUsage(state, chunk.BifrostChatResponse.Usage)
-		// Core gives no chunk but the last one the usage, which Google AI Studio reports with every event.
-		// Once one of Gemini's own tools has run, the events count the output anew, and only the last one has
-		// the whole count and says what Gemini searched.
-		if state.gemini.before.PromptTokenCount > 0 && state.Resolution.Deployment.SupportsCancellation && len(geminiBuiltInTools(state)) == 0 {
-			state.MarkRunningUsage()
-		}
 	}
 	return a.OpenAIAdapter.IngestChunk(state, chunk)
 }
@@ -420,9 +405,7 @@ func geminiFinishReason(reason *string) *string {
 		return schemas.Ptr(string(schemas.BifrostFinishReasonLength))
 	case string(geminiModelArmor), string(geminiEscalation), string(geminiAccountLimited):
 		return schemas.Ptr("content_filter")
-	case string(geminiUnspecified), string(schemas.BifrostFinishReasonToolCalls):
-		// Core names calls as the reason wherever a reply has any, also where that is the answer (take). The calls
-		// that the client gets name it again (toolCallFinishReason).
+	case string(geminiUnspecified):
 		return schemas.Ptr(string(schemas.BifrostFinishReasonStop))
 	}
 	return reason
@@ -468,48 +451,20 @@ func geminiReasoning(resolution *catalog.ResolvedRequest, details []schemas.Chat
 	return reasoning, kept
 }
 
-// take gives each function call the client's name of its function, and the ID without the thought signature that
-// core joins to it, which would not fit the gateway's limit or another provider's, and which the call's reasoning
-// detail carries. The arguments hold the client's form of what Gemini writes in another, and lose the line ends and
-// indents in which Google writes a whole reply. A call for which Gemini states none has an empty object, as OpenAI
-// gives it.
-//
-// The call by which Gemini gives its answer in JSON (schemaforms.ForGemini) becomes the text of the reply, and its
-// signature that of the text. A client reads one answer, so the first call counts, and no text beside it.
-func (r *geminiReply) take(calls []schemas.ChatAssistantMessageToolCall, details []schemas.ChatReasoningDetails) []schemas.ChatAssistantMessageToolCall {
-	var asked []schemas.ChatAssistantMessageToolCall
-	answer := ""
-	for _, call := range calls {
+// take gives each function call the ID without the thought signature that core joins to it, which would not fit
+// the gateway's limit or another provider's, and which the call's reasoning detail carries. Core leaves the
+// arguments empty where Gemini states none, and OpenAI gives an empty object there.
+func (r *geminiReply) take(calls []schemas.ChatAssistantMessageToolCall) {
+	for index := range calls {
+		call := &calls[index]
 		if call.ID != nil {
 			call.ID = schemas.Ptr(providerutils.StripThoughtSignature(*call.ID))
 		}
-		var arguments bytes.Buffer
-		_ = json.Compact(&arguments, []byte(call.Function.Arguments)) // Google wrote them, or nothing.
-		if call.Function.Arguments = arguments.String(); arguments.Len() == 0 || arguments.String() == "null" {
+		if call.Function.Arguments == "" || call.Function.Arguments == "null" {
 			call.Function.Arguments = "{}"
 		}
-		if name := call.Function.Name; name != nil {
-			if r.forms.GivesAnswer(*name) {
-				if !r.answered {
-					answer, r.answered = r.forms.Answer(call.Function.Arguments), true
-				}
-				for index := range details {
-					if id := details[index].ID; id != nil && *id == "tool_call_"+stringValue(call.ID) {
-						details[index].ID = nil
-					}
-				}
-				continue
-			}
-			call.Function.Arguments = r.forms.Arguments(*name, call.Function.Arguments)
-			call.Function.Name = schemas.Ptr(clientFunctionName(*name))
-		}
-		asked = append(asked, call)
+		r.called = true
 	}
-	if r.answered {
-		r.text = answer
-	}
-	r.asked = r.asked || len(asked) > 0
-	return asked
 }
 
 // prepareGeminiChatBody builds the generateContent body with core's converter, then writes what
@@ -528,16 +483,6 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 	// google-cloud/generate-content-tool-combination).
 	if len(ownTools) > 0 {
 		params.IncludeServerSideToolInvocations = schemas.Ptr(true)
-	}
-	for index := range params.Tools {
-		if function := params.Tools[index].Function; function != nil {
-			function.Parameters = schemaforms.WithBranchProperties(function.Parameters)
-		}
-	}
-	// Gemini's seed has 32 bits and OpenAI's 64, of which the lower ones still give equal requests an
-	// equal seed.
-	if params.Seed != nil {
-		params.Seed = schemas.Ptr(int(int32(*params.Seed)))
 	}
 	body, bifrostErr := providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*geminiprovider.GeminiGenerationRequest, error) {
 		return geminiRequest(ctx, request, deployment)

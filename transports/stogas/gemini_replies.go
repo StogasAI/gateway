@@ -14,7 +14,6 @@ import (
 	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/schemaforms"
 	"github.com/tidwall/gjson"
 )
 
@@ -24,9 +23,6 @@ import (
 // It writes the code that Gemini ran and what the code wrote into the answer, and it cites web pages alone,
 // at Google's bytes. The gateway reads all of it from Gemini's own reply, which core keeps beside its
 // conversion (keepRawReply).
-
-// SchemaBytes is the size of the schemas that the request keeps to read its reply.
-func (s *State) SchemaBytes() int { return s.gemini.forms.Bytes() }
 
 // geminiReply collects over a reply what core leaves out of it.
 type geminiReply struct {
@@ -39,12 +35,6 @@ type geminiReply struct {
 	// answer is the text that the client has so far, and text is what the last event adds to it.
 	answer strings.Builder
 	text   string
-	// forms reads what Gemini writes in another form than the client's, and held is what a stream has brought of
-	// an answer in one, which the client gets once it is whole.
-	forms *schemaforms.Forms
-	held  strings.Builder
-	// answered reports that a call gave the answer, and asked that the client got a call (take).
-	answered, asked bool
 	// calls are the calls of Gemini's own tools.
 	calls geminiHostedCalls
 	// sources is what Gemini grounded the answer in, and supports are the places that it grounds in
@@ -58,19 +48,11 @@ type geminiReply struct {
 	// ownTools are the signed parts of Gemini's own tools, and called reports whether Gemini called a function.
 	ownTools []*geminiprovider.Part
 	called   bool
-	// finish is why Gemini ended the reply, and stopped is what Google says of it. begun reports that a stream
-	// had sent an event before that one, and before is the usage that it had reported.
+	// finish is why Gemini ended the reply, and stopped is what Google says of it.
 	finish  geminiprovider.FinishReason
 	stopped schemas.ResponsesStopDetails
-	begun   bool
-	before  geminiprovider.GenerateContentResponseUsageMetadata
 	// toolTokens is what Gemini's own tools gave it to read, by the last report.
 	toolTokens int
-	// kept is the usage at the last event from which Google can continue a stream that breaks off. Google AI
-	// Studio bills such a stream up to there, and nothing of one that broke off before the first
-	// (https://aistudio.google.com/docs/long-decode?generate-content=true#understand-billing). Gemini 4 Carbon
-	// has the first after 32,768 tokens of output, and no other model has one within a request.
-	kept *schemas.BifrostLLMUsage
 }
 
 // read takes Gemini's own reply, or one event of its stream, from the extra fields of core's
@@ -95,7 +77,12 @@ func (r *geminiReply) read(state *State, fields *schemas.BifrostResponseExtraFie
 		return ErrProviderResponseMalformed
 	}
 	r.end(&reply)
-	r.called = reply.FinishCalls(r.called)
+	// Google AI Studio reports the usage so far with every event. Once one of Gemini's own tools has run, the
+	// events count the output anew, and only the last one has the whole count and says what Gemini searched.
+	if usage := reply.UsageMetadata; event && usage != nil && usage.PromptTokenCount > 0 &&
+		state.Resolution.Deployment.SupportsCancellation && len(geminiBuiltInTools(state)) == 0 {
+		state.MarkRunningUsage()
+	}
 	if len(reply.Candidates) == 0 || reply.Candidates[0] == nil {
 		return nil
 	}
@@ -142,16 +129,6 @@ func (r *geminiReply) read(state *State, fields *schemas.BifrostResponseExtraFie
 	if len(r.calls.started) > 0 {
 		state.unsentOutput = answerOutput
 	}
-	if r.forms.ChangesAnswer() {
-		r.held.WriteString(r.text)
-		if event && r.finish == "" {
-			state.observeProviderOutput(answer(&r.text))
-			r.text = ""
-			return nil
-		}
-		r.text = r.forms.Answer(r.held.String())
-		r.held.Reset()
-	}
 	return nil
 }
 
@@ -169,27 +146,19 @@ func (r *geminiReply) join(delta *schemas.ChatStreamResponseChoiceDelta, last bo
 // geminiBlockedPrompt is the end of a reply to a prompt that Google blocked, which has no candidate to state one.
 const geminiBlockedPrompt geminiprovider.FinishReason = "PROMPT_BLOCKED"
 
-// end notes why an event ends the reply, or that the stream goes on, and what it has reported so far. An event
-// can follow the one that ends the reply, and give another reason.
+// end notes why an event ends the reply. An event can follow the one that does, and give another reason.
 func (r *geminiReply) end(event *geminiprovider.GenerateContentResponse) {
 	if len(event.Candidates) > 0 {
 		if candidate := event.Candidates[0]; candidate != nil && candidate.FinishReason != "" {
 			r.finish = candidate.FinishReason
 			r.stop(string(r.finish), candidate.FinishMessage)
 		}
-		r.begun = r.begun || r.finish == ""
 	} else if feedback := event.PromptFeedback; feedback != nil && feedback.BlockReason != "" && feedback.BlockReason != "BLOCK_REASON_UNSPECIFIED" {
 		r.finish = geminiBlockedPrompt
 		r.stop(feedback.BlockReason, cmp.Or(feedback.BlockReasonMessage, "Google blocked the prompt."))
 	}
 	if event.UsageMetadata != nil {
 		r.toolTokens = int(event.UsageMetadata.ToolUsePromptTokenCount)
-	}
-	if usage := event.UsageMetadata; usage != nil && r.finish == "" {
-		r.before = *usage
-		if len(event.Candidates) > 0 && event.Candidates[0] != nil && event.Candidates[0].ContinuationToken != "" {
-			r.kept = geminiprovider.ConvertGeminiUsageMetadataToChatUsage(usage)
-		}
 	}
 }
 
@@ -218,24 +187,6 @@ func (r *geminiReply) finished() bool {
 		return true
 	}
 	return false
-}
-
-// billed returns what Google AI Studio bills of the usage that a reply reported. A reply that Google
-// stopped costs the output of the events before its end alone, and nothing at all when its first event
-// ends it, but the input where the safety filters did. Google reports the rest too and says so only in
-// its documentation (https://aistudio.google.com/docs/billing). Google Cloud's price list charges every
-// answer with status 200 alike.
-func (r *geminiReply) billed(reported Signals) Signals {
-	if r.finish == "" || r.finished() {
-		return reported
-	}
-	if reported == nil || !r.begun && r.finish != geminiprovider.FinishReasonSafety {
-		return nil
-	}
-	return &StandardSignals{
-		Prompt: reported.PromptTokens(), Cached: reported.CachedInputTokens(),
-		Completion: int(r.before.CandidatesTokenCount + r.before.ThoughtsTokenCount), Reasoning: int(r.before.ThoughtsTokenCount),
-	}
 }
 
 // geminiQuote is a passage of the answer that Gemini took from a page or a repository.
@@ -307,9 +258,6 @@ type geminiCitation struct {
 // client show, a web page, a place of Google Maps, or a document of a data store, which has a link when it
 // is a web page or a stored file, and only its resource name when it was written in.
 func (r *geminiReply) annotations(state *State) []schemas.ChatAssistantMessageAnnotation {
-	if r.held.Len() > 0 {
-		return nil
-	}
 	r.answer.WriteString(r.text)
 	var annotations []schemas.ChatAssistantMessageAnnotation
 	cite := func(start, end int, source, title string) {
@@ -333,7 +281,7 @@ func (r *geminiReply) annotations(state *State) []schemas.ChatAssistantMessageAn
 		if slices.ContainsFunc(support.GroundingChunkIndices, func(index int32) bool { return int(index) >= len(r.sources) }) {
 			waiting = append(waiting, support)
 		}
-		start, end := r.place(int(support.Segment.StartIndex), int(support.Segment.EndIndex), geminiBytes, support.Segment.Text)
+		start, end := r.place(int(support.Segment.StartIndex), int(support.Segment.EndIndex), geminiBytes)
 		for _, index := range support.GroundingChunkIndices {
 			if index < 0 || int(index) >= len(r.sources) || r.sources[index] == nil {
 				continue
@@ -355,11 +303,7 @@ func (r *geminiReply) annotations(state *State) []schemas.ChatAssistantMessageAn
 	}
 	r.supports = waiting
 	for _, quote := range r.quoted {
-		start, end := r.place(quote.StartIndex, quote.EndIndex, geminiCodeUnits, "")
-		if r.forms.ChangesAnswer() {
-			// Google counts in Gemini's form of the answer.
-			start, end = 0, utf8.RuneCountInString(r.answer.String())
-		}
+		start, end := r.place(quote.StartIndex, quote.EndIndex, geminiCodeUnits)
 		// A reply that Google withheld names its passages without holding them.
 		if start < end {
 			cite(start, end, quote.URI, quote.title())
@@ -377,20 +321,10 @@ const (
 	geminiCodeUnits
 )
 
-// geminiSegmentSlack is how many bytes Google's offsets of a segment are at times too large.
-const geminiSegmentSlack = 4
-
-// place returns where the answer holds a passage of Gemini's text, in characters, as OpenAI counts. The
-// passage stands where Google counts it, or right before when its text does.
-func (r *geminiReply) place(startIndex, endIndex int, unit geminiUnit, text string) (start, end int) {
+// place returns where the answer holds a passage of Gemini's text, in characters, as OpenAI counts.
+func (r *geminiReply) place(startIndex, endIndex int, unit geminiUnit) (start, end int) {
 	answer := r.answer.String()
 	from, to := r.byteAt(startIndex, unit), r.byteAt(endIndex, unit)
-	if text != "" {
-		near := max(from-geminiSegmentSlack, 0)
-		if at := strings.Index(answer[near:], text); at >= 0 {
-			from, to = near+at, near+at+len(text)
-		}
-	}
 	start = utf8.RuneCountInString(answer[:from])
 	return start, start + utf8.RuneCountInString(answer[from:max(from, to)])
 }
@@ -421,9 +355,7 @@ func suggest(suggestions *[]string, markup string) {
 
 // correctUsage states in the usage the web searches that the reply ran, each of which Google bills. The
 // grounding of a reply lists them too, but it lists those of an earlier step again. Core counts one for a
-// model whose name states no version, such as Gemini Helium. It also drops a count of cached tokens above
-// the whole input, as the settlement does (normalizeUsagePartitions), because clients subtract the one from
-// the other. LangChain's client guards against such counts on grounded replies.
+// model whose name states no version, such as Gemini Helium.
 func (r *geminiReply) correctUsage(state *State, usage *schemas.BifrostLLMUsage) {
 	if usage == nil {
 		return
@@ -434,9 +366,6 @@ func (r *geminiReply) correctUsage(state *State, usage *schemas.BifrostLLMUsage)
 		// google-cloud/generate-content-built-in-tools). No count tells it from what another tool read.
 		usage.PromptTokens -= r.toolTokens
 		usage.TotalTokens -= r.toolTokens
-	}
-	if prompt := usage.PromptTokensDetails; prompt != nil && prompt.CachedReadTokens > usage.PromptTokens {
-		prompt.CachedReadTokens = 0
 	}
 	if len(geminiBuiltInTools(state)) == 0 {
 		return
@@ -487,7 +416,7 @@ func (r *geminiReply) ownToolDetails(details []schemas.ChatReasoningDetails, las
 			return *detail.Signature == base64.StdEncoding.EncodeToString(part.ThoughtSignature)
 		})
 	})
-	if !r.asked || !last {
+	if !r.called || !last {
 		return details, nil
 	}
 	parts, err := sonic.MarshalString(r.ownTools)

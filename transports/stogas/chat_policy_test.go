@@ -50,8 +50,6 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"citation reversed range", `{"model":"provider:openai gpt-5.5","messages":[{"role":"assistant","content":"answer","annotations":[{"type":"url_citation","url_citation":{"start_index":5,"end_index":2,"title":"source","url":"https://example.com"}}]},{"role":"user","content":"continue"}]}`, "end_index must be an integer at or after start_index"},
 		{"Anthropic reasoning detail unknown field", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"assistant","content":"answer","reasoning_details":[{"index":0,"type":"reasoning.encrypted","data":"opaque","future":true}]},{"role":"user","content":"continue"}]}`, "reasoning_details[0].future is not supported"},
 		{"Anthropic reasoning text mismatch", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"assistant","content":"answer","reasoning":"different","reasoning_details":[{"index":0,"type":"reasoning.text","text":"thought","signature":"sig"}]},{"role":"user","content":"continue"}]}`, "reasoning must start with the visible text"},
-		{"whitespace prompt for Claude", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"  "}]}`, "messages[0].content must contain text or an attachment for Claude"},
-		{"Unicode whitespace prompt for Claude", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":" \t\u0085\u00a0\u1680\u2000\u2028\u2029\u202f\u205f\u3000"}]}`, "messages[0].content must contain text or an attachment for Claude"},
 		{"message image url", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi","image_url":"https://example.com/x.png"}]}`, "messages[0].image_url is not supported"},
 		{"input file content block", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"input_file","file_data":"data:text/plain;base64,aGk="}]}]}`, "messages[0].content[0].type must be text, image_url, input_audio, file or video_url"},
 		{"text block input audio", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","input_audio":{"data":"abc","format":"mp3"}}]}]}`, "messages[0].content[0].input_audio is not supported"},
@@ -1695,8 +1693,6 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 	}{
 		{"missing input", `{"model":"provider:openai gpt-5.5"}`, "input is required"},
 		{"empty input string", `{"model":"provider:openai gpt-5.5","input":""}`, "input must be a non-empty string or array"},
-		{"whitespace input string for Claude", `{"model":"anthropic-claude-sonnet-4-6","input":"  \n"}`, "input must contain text or an attachment for Claude"},
-		{"Unicode whitespace input string for Claude", `{"model":"anthropic-claude-sonnet-4-6","input":" \t\u0085\u00a0\u1680\u2000\u2028\u2029\u202f\u205f\u3000"}`, "input must contain text or an attachment for Claude"},
 		{"empty input array", `{"model":"provider:openai gpt-5.5","input":[]}`, "input must contain at least one item"},
 		{"null input item", `{"model":"provider:openai gpt-5.5","input":[null]}`, "input[0] must be an object"},
 		{"null message type", `{"model":"provider:openai gpt-5.5","input":[{"type":null,"role":"user","content":"hi"}]}`, "input[0].type must be a string"},

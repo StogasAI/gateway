@@ -1,7 +1,6 @@
 package gemini
 
 import (
-	"slices"
 	"time"
 
 	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
@@ -20,7 +19,6 @@ const geminiStreamTail = 5 * time.Second
 type chatStreamEnd struct {
 	last    *schemas.BifrostChatResponse // the chunk that ends the stream, once Gemini gave a finish reason
 	stopped bool                         // Google stopped the reply or blocked the prompt, so nothing after counts
-	called  bool                         // the reply holds a whole function call
 }
 
 // convert returns the chunks of an event without the finish reason and the usage, which the last chunk of the
@@ -28,7 +26,6 @@ type chatStreamEnd struct {
 // usage takes each report, which counts the reply so far, for a stream that breaks off, but not the one of an
 // event that fails it.
 func (s *chatStreamEnd) convert(event *GenerateContentResponse, state *GeminiStreamState, usage *schemas.BifrostLLMUsage) ([]*schemas.BifrostChatResponse, *schemas.BifrostError) {
-	s.called = event.FinishCalls(s.called)
 	if failure := event.MalformedOutputError(); failure != nil {
 		return nil, failure
 	}
@@ -71,26 +68,6 @@ func (reason FinishReason) unfinished() bool {
 		return true
 	}
 	return false
-}
-
-// FinishCalls gives a turn that holds a whole function call the reason STOP, as Gemini ends each such turn, where
-// Gemini could not finish what came after the call. The client can run the call, and Gemini goes on from its
-// result. Google's own CLI takes every turn with a call as finished too. called says whether an earlier event of
-// the reply holds one, and the result whether the reply does so far.
-func (response *GenerateContentResponse) FinishCalls(called bool) bool {
-	if len(response.Candidates) == 0 || response.Candidates[0] == nil {
-		return called
-	}
-	candidate := response.Candidates[0]
-	if candidate.Content != nil {
-		called = called || slices.ContainsFunc(candidate.Content.Parts, func(part *Part) bool {
-			return part != nil && part.FunctionCall != nil && part.FunctionCall.Name != ""
-		})
-	}
-	if called && candidate.FinishReason.unfinished() {
-		candidate.FinishReason = FinishReasonStop
-	}
-	return called
 }
 
 // Withholds reports whether Google stopped a reply for this reason, so that the converters give nothing of the event

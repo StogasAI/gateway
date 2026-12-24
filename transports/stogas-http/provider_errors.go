@@ -54,7 +54,8 @@ func answerResponse(answer outcome.Answer) errorResponse {
 //
 // A refusal of the request keeps the provider's status, names and words, which say what to change.
 // A provider account that fails the request answers 424, which no client retries by itself. The
-// words of a failed provider never pass, because they can name its internals, such as a stack trace.
+// words of a failed provider never pass, because they can name its internals, such as a stack trace,
+// but its code does, which a client can look up.
 func failureAnswer(failure *schemas.BifrostError, use providerMessageUse, messages bool) (outcome.Answer, string) {
 	if own := outcome.Raised(failure); own != nil {
 		return own.Answer, ""
@@ -86,19 +87,11 @@ func failureAnswer(failure *schemas.BifrostError, use providerMessageUse, messag
 		if status == 529 {
 			answer.Type = "overloaded_error"
 		}
-		answer.Message = cmp.Or(unfinishedReplies[outcome.Code(failure)], answer.Message)
+		if code := outcome.Code(failure); ended == outcome.ProviderError && code != "" {
+			answer.Message = strings.TrimSuffix(answer.Message, ".") + " (" + code + ")."
+		}
 	}
 	return answer, ""
-}
-
-// unfinishedReplies say how a reply ended that Gemini could not finish, by Google's names in core's form. A
-// client can change the tools or the conversation that lead to most of them.
-var unfinishedReplies = map[string]string{
-	"malformed_function_call":   "The model wrote a function call that the provider could not read.",
-	"malformed_response":        "The model wrote a reply that the provider could not read.",
-	"unexpected_tool_call":      "The model called a tool that the request does not offer.",
-	"too_many_tool_calls":       "The model called too many tools in a row.",
-	"missing_thought_signature": "The provider misses a thought signature in the conversation.",
 }
 
 // refusalAnswer is the answer to a request that the provider refused, in the provider's own terms as
@@ -209,6 +202,9 @@ func outcomeUnknownResponse(failure *schemas.BifrostError, call int, deployment,
 		answer, failed = outcome.Timeout.Answer(), "timed out"
 	} else if !failure.IsBifrostError && failure.StatusCode != nil {
 		failed = "failed with HTTP " + strconv.Itoa(*failure.StatusCode)
+	}
+	if code := outcome.Code(failure); code != "" {
+		failed += " (" + code + ")"
 	}
 	answer.Code = "upstream_outcome_unknown"
 	answer.Message = "Provider attempt " + strconv.Itoa(call) + " (deployment " + deployment + ") " + failed +

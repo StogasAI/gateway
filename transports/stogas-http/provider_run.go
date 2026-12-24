@@ -238,7 +238,7 @@ func (r *providerRun) hold() {
 		body, _ := providerutils.PreparedRequestBody(pair.ctx)
 		cost += pair.kept + heldByteCost*int64(cap(body))
 	}
-	r.client.memory.hold(cost + heldByteCost*int64(r.state.SchemaBytes()))
+	r.client.memory.hold(cost)
 }
 
 // screeningFailure is a pair that a screening service of its policies refused, or left without the
@@ -940,7 +940,7 @@ func callFailure(state *stogas.State, failure *schemas.BifrostError, action fail
 	switch provider := callProvider(state); {
 	case failedUnsent(failure):
 		f.response = unsentResponse(call, deployment, provider)
-	case action == stopRun && outcome.MayHaveRun(failure) && ended != outcome.InvalidResponse && unfinishedReplies[outcome.Code(failure)] == "":
+	case action == stopRun && outcome.MayHaveRun(failure) && ended != outcome.InvalidResponse:
 		// The request ends here because a second run is not acceptable. A call
 		// that may run again answers with the provider's own error instead, and a
 		// reply that arrived says how it failed.

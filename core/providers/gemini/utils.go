@@ -1143,7 +1143,6 @@ func (response *GenerateContentResponse) MalformedOutputError() *schemas.Bifrost
 	if response == nil || len(response.Candidates) == 0 || response.Candidates[0] == nil {
 		return nil
 	}
-	response.FinishCalls(false)
 	reason := response.Candidates[0].FinishReason
 	if !reason.unfinished() {
 		return nil

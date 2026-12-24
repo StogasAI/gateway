@@ -854,7 +854,6 @@ func TestAgentMessageChecks(t *testing.T) {
 		{"null names", openAI, `{"type":"agent_message","author":null,"recipient":null,` + text + `}`, ""},
 		{"no names, for Claude", claude, `{"type":"agent_message",` + text + `}`, ""},
 		{"an empty text", openAI, `{"type":"agent_message","content":[{"type":"input_text","text":""}]}`, ""},
-		{"a blank text, for Claude", claude, `{"type":"agent_message","content":[{"type":"input_text","text":" "}]}`, "input[1].content must contain text or an attachment for Claude"},
 		{"no content", openAI, `{"type":"agent_message"}`, "input[1].content must be a non-empty array of content parts"},
 		{"content in text", openAI, `{"type":"agent_message","content":"hi"}`, "input[1].content must be a non-empty array of content parts"},
 		{"empty content", openAI, `{"type":"agent_message","content":[]}`, "input[1].content must be a non-empty array of content parts"},

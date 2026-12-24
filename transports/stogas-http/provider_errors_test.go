@@ -27,10 +27,13 @@ func providerAnswered(status int, headers map[string]string, body string) *schem
 	return failure
 }
 
-// unfinished is core's failure for a reply that Gemini could not finish, with words that no client gets.
-func unfinished(reason gemini.FinishReason) *schemas.BifrostError {
-	reply := gemini.GenerateContentResponse{Candidates: []*gemini.Candidate{{FinishReason: reason, FinishMessage: "Malformed function call: look("}}}
-	return reply.MalformedOutputError()
+// brokenGeminiCall is the failure of a call that Gemini answered with a function call that it could
+// not write, as the gateway reads it.
+func brokenGeminiCall() *schemas.BifrostError {
+	reply := gemini.GenerateContentResponse{Candidates: []*gemini.Candidate{{FinishReason: "MALFORMED_FUNCTION_CALL", FinishMessage: "Malformed function call: look("}}}
+	failure := reply.MalformedOutputError()
+	outcome.Read(failure, outcome.Head{Status: http.StatusOK})
+	return failure
 }
 
 // failedState is a request whose pair calls Anthropic with the customer's own credential, or with
@@ -141,21 +144,13 @@ func TestWhatAClientGetsForAFailure(t *testing.T) {
 
 		// The provider failed, or the way to it.
 		{"a server error", providerAnswered(500, nil, stackTrace), false,
-			500, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request."}},
+			500, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request (api_error)."}},
 		{"a server error with the customer's credential", providerAnswered(500, nil, stackTrace), true,
-			500, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request."}},
+			500, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request (api_error)."}},
 		{"a web page of a proxy", providerAnswered(502, nil, "<html>Bad gateway</html>"), true,
 			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request."}},
-		{"a call that Gemini could not write", unfinished("MALFORMED_FUNCTION_CALL"), true,
-			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The model wrote a function call that the provider could not read."}},
-		{"a reply that Gemini could not write", unfinished("MALFORMED_RESPONSE"), false,
-			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The model wrote a reply that the provider could not read."}},
-		{"a call without tools", unfinished("UNEXPECTED_TOOL_CALL"), false,
-			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The model called a tool that the request does not offer."}},
-		{"calls without an end", unfinished("TOO_MANY_TOOL_CALLS"), false,
-			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The model called too many tools in a row."}},
-		{"a missing signature", unfinished("MISSING_THOUGHT_SIGNATURE"), false,
-			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider misses a thought signature in the conversation."}},
+		{"a call that Gemini could not write", brokenGeminiCall(), true,
+			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request (malformed_function_call)."}},
 		{"no capacity", providerAnswered(503, nil, `{"error":{"code":503,"message":"The model is overloaded.","status":"UNAVAILABLE"}}`), false,
 			503, answer{"type": "upstream_error", "code": "upstream_capacity_unavailable", "message": "The provider is temporarily unavailable."}},
 		{"an overload", providerAnswered(529, nil, `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`), false,
@@ -170,7 +165,7 @@ func TestWhatAClientGetsForAFailure(t *testing.T) {
 		// A provider cannot pose as the gateway.
 		{"one of the gateway's own codes",
 			providerAnswered(502, nil, `{"error":{"message":"internal host 10.0.0.7 failed","code":"upstream_response_invalid"}}`), false,
-			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request."}},
+			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request (upstream_response_invalid)."}},
 		{"a lost connection", outcome.Raise(outcome.New(outcome.ConnectionError)), false,
 			502, answer{"type": "upstream_error", "code": "upstream_connection_lost", "message": "The connection to the provider was lost."}},
 		{"a reply that ran differently", stogas.UpstreamProtocolError(stogas.ErrProviderExecutionMismatch), false,
@@ -321,8 +316,8 @@ func TestProviderFailuresTellClientsWhenToRetry(t *testing.T) {
 	}
 }
 
-// A call that the provider may have run says whose call it was, and the status when the provider
-// answered with one. No client may repeat it by itself.
+// A call that the provider may have run says whose call it was, and the status and the code that the
+// provider named. No client may repeat it by itself.
 func TestOutcomeUnknownNamesTheProviderFailure(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -330,7 +325,8 @@ func TestOutcomeUnknownNamesTheProviderFailure(t *testing.T) {
 		status       int
 		kind, failed string
 	}{
-		{"overloaded", providerAnswered(529, nil, `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`), 502, "upstream_error", "failed with HTTP 529"},
+		{"overloaded", providerAnswered(529, nil, `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`), 502, "upstream_error", "failed with HTTP 529 (overloaded_error)"},
+		{"a reply that Gemini could not finish", brokenGeminiCall(), 502, "upstream_error", "failed (malformed_function_call)"},
 		{"lost connection", outcome.Raise(outcome.New(outcome.ConnectionError)), 502, "upstream_error", "failed"},
 		{"timeout", outcome.Raise(outcome.New(outcome.Timeout)), 504, "request_timed_out", "timed out"},
 	} {

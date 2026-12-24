@@ -92,14 +92,13 @@ func TestChutesChatWireUsesVerifiedOpenAICompatibleFields(t *testing.T) {
 		t.Fatalf("stop = %s, want [DONE]", body["stop"])
 	}
 	// max_tokens leaves reasoning unbounded on some Standard chutes, so only max_completion_tokens
-	// limits output. The gateway itself keeps a reply to one tool call, and one that has to be a call
-	// holds no answer in a format.
-	for _, name := range []string{"max_tokens", "metadata", "provider", "store", "extra_params", "parallel_tool_calls", "response_format"} {
+	// limits output. The gateway itself keeps a reply to one tool call.
+	for _, name := range []string{"max_tokens", "metadata", "provider", "store", "extra_params", "parallel_tool_calls"} {
 		if _, exists := body[name]; exists {
 			t.Fatalf("Chutes wire contains field %q that it must not send: %s", name, encoded)
 		}
 	}
-	for _, name := range []string{"tools", "tool_choice"} {
+	for _, name := range []string{"response_format", "tools", "tool_choice"} {
 		if !rawJSONValueSet(body[name]) {
 			t.Fatalf("Chutes wire omitted %s: %s", name, encoded)
 		}

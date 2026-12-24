@@ -1,6 +1,6 @@
 {
 	"shows": "On Responses, OpenAI and Azure take the output of a function that no call asked for: without a call_id and with the function's name, alone or with its namespace, as the only item of the input or between a call and its output, and the model reads it. They answer 400 without a name, for a call_id that no call has, whatever the name, and for the output of a custom tool. Meta's Muse Ember on Agent Platform answers 400 for every output without a call_id. All three take a name and a namespace on the output of a call, even the name of another function. Claude, Gemini, Muse Ember, the open models and Grok 4.7 on Agent Platform, the Standard deployments of Chutes, and Grok 4.7, Kimi K3.1 Pro and Mistral Large 4 on Azure take the same output behind a call of its function without arguments that the model never made, whether or not the request declares tools: after a user message, at the start of the conversation, at its end, alone, and beside a call of the model. Claude takes one behind an answer that starts with thinking too.",
-	"recorded": "2026-12-23",
+	"recorded": "2026-12-24",
 	"exchanges": [
 		{
 			"name": "openai: a named output",
@@ -4696,14 +4696,6 @@
 						"model": "models/gemini-4-hydrogen",
 						"contents": [
 							{
-								"parts": [
-									{
-										"text": " "
-									}
-								],
-								"role": "user"
-							},
-							{
 								"role": "model",
 								"parts": [
 									{
@@ -4744,11 +4736,11 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"totalTokens": 96,
+					"totalTokens": 90,
 					"promptTokensDetails": [
 						{
 							"modality": "TEXT",
-							"tokenCount": 96
+							"tokenCount": 90
 						}
 					]
 				}
@@ -7539,14 +7531,6 @@
 						"model": "models/gemini-4-hydrogen",
 						"contents": [
 							{
-								"parts": [
-									{
-										"text": " "
-									}
-								],
-								"role": "user"
-							},
-							{
 								"role": "model",
 								"parts": [
 									{
@@ -7579,11 +7563,11 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"totalTokens": 76,
+					"totalTokens": 70,
 					"promptTokensDetails": [
 						{
 							"modality": "TEXT",
-							"tokenCount": 76
+							"tokenCount": 70
 						}
 					]
 				}

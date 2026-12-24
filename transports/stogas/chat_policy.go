@@ -870,9 +870,6 @@ func validateChatMessagesTextOnly(state *State, raw json.RawMessage) error {
 			if err := validateChatMessageContent(state, message["content"], path+".content", role == string(schemas.ChatMessageRoleUser)); err != nil {
 				return err
 			}
-			if err := rejectBlankClaudeMessage(state, role, message["content"], path+".content"); err != nil {
-				return err
-			}
 			turn.message()
 		case schemas.ChatMessageRoleAssistant:
 			if err := validateChatAssistantInput(state, message, path, &validation); err != nil {
@@ -1099,28 +1096,6 @@ func validateProviderToolCallID(value string, path string) error {
 // needlessly scans large trailing padding; keep the standard ASCII fast path.
 func hasNonWhitespace(text string) bool {
 	return strings.TrimLeftFunc(strings.TrimLeft(text, " \t\n\r\v\f"), unicode.IsSpace) != ""
-}
-
-// rejectBlankClaudeMessage refuses a user's message without a text or an attachment for Claude, the only model
-// that refuses one (capture openai/blank-messages). Core would leave it out of a Responses request.
-func rejectBlankClaudeMessage(state *State, role string, content json.RawMessage, path string) error {
-	if role != string(schemas.ChatMessageRoleUser) || !stateUsesClaudeWire(state) {
-		return nil
-	}
-	says := false
-	if text, ok := rawjson.String(content); ok {
-		says = hasNonWhitespace(text)
-	} else if parts, err := rawjson.Array(content); err == nil {
-		says = slices.ContainsFunc(parts, func(raw json.RawMessage) bool {
-			part, _ := rawjson.Object(raw)
-			text, ok := rawjson.String(part["text"])
-			return !ok || hasNonWhitespace(text)
-		})
-	}
-	if !says {
-		return invalidRequest(path + " must contain text or an attachment for Claude")
-	}
-	return nil
 }
 
 // validateChatMessageContent checks a message's content: a text, which can be empty, or its parts. Only a

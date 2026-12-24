@@ -24,7 +24,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
-	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
 
@@ -73,9 +72,8 @@ func googleBody(t *testing.T, path, body string) []byte {
 
 // sameOnGoogleAIStudio requires that a request for Gemini on Google Cloud has the same body on Google AI
 // Studio, whose generateContent is the same but for the end user, the logs of a project, the penalties, which
-// it refuses for Gemini 3.1 Flash-Lite too (capture google-ai-studio/generate-content-request-fields), the turn
-// of the user in front of a conversation that starts with the model (TestAConversationStartsWithACall), and
-// what the API does not have: Gemini 3.5 Flash, two of the hosted tools and the objects of Cloud Storage.
+// it refuses for Gemini 3.1 Flash-Lite too (capture google-ai-studio/generate-content-request-fields), and what
+// the API does not have: Gemini 3.5 Flash, two of the hosted tools and the objects of Cloud Storage.
 func sameOnGoogleAIStudio(t *testing.T, path, body string, sent []byte) {
 	t.Helper()
 	studio := strings.Replace(body, `"model":"google-cloud-gemini-`, `"model":"google-ai-studio-gemini-`, 1)
@@ -89,11 +87,6 @@ func sameOnGoogleAIStudio(t *testing.T, path, body string, sent []byte) {
 		t.Fatalf("Google AI Studio does not take what Google Cloud does: %v", err)
 	}
 	there, _ := sentToGoogle(t, state)
-	if gjson.GetBytes(sent, "contents.0.role").Str == "model" {
-		if there, err = sjson.DeleteBytes(there, "contents.0"); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for _, penalty := range []string{"frequencyPenalty", "presencePenalty"} {
 		if sent, err = sjson.DeleteBytes(sent, "generationConfig."+penalty); err != nil {
 			t.Fatal(err)
@@ -113,9 +106,8 @@ func sameOnGoogleAIStudio(t *testing.T, path, body string, sent []byte) {
 	}
 }
 
-// sentToGoogle prepares a resolved request and returns the body and the headers beside the
-// credential that Google receives.
-func sentToGoogle(t *testing.T, state *State) ([]byte, map[string][]string) {
+// preparedForGoogle writes what Google would receive, or says why it cannot be written.
+func preparedForGoogle(t *testing.T, state *State) (*schemas.BifrostContext, error) {
 	t.Helper()
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.WireRequestType())
@@ -124,7 +116,15 @@ func sentToGoogle(t *testing.T, state *State) ([]byte, map[string][]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := PrepareProviderRequest(ctx, state, request); err != nil {
+	return ctx, PrepareProviderRequest(ctx, state, request)
+}
+
+// sentToGoogle prepares a resolved request and returns the body and the headers beside the
+// credential that Google receives.
+func sentToGoogle(t *testing.T, state *State) ([]byte, map[string][]string) {
+	t.Helper()
+	ctx, err := preparedForGoogle(t, state)
+	if err != nil {
 		t.Fatal(err)
 	}
 	headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)

@@ -871,22 +871,6 @@ func (r *ResolvedRequest) RunsGeminiModel() bool {
 	return r.Deployment.runsGemini()
 }
 
-// RunsGemmaOnBedrock reports whether the deployment runs Gemma 4 on Bedrock's Responses API, whose Gemma 3
-// takes Chat Completions.
-func (r *ResolvedRequest) RunsGemmaOnBedrock() bool {
-	return r != nil && r.CoreProvider() == CoreProviderAWSResponses && strings.HasPrefix(r.Deployment.Upstream.Model, "google.gemma-")
-}
-
-// RunsGptOSSOnGoogleCloud reports whether the deployment runs one of OpenAI's open models on Agent Platform.
-func (r *ResolvedRequest) RunsGptOSSOnGoogleCloud() bool {
-	return r.CoreProvider() == CoreProviderGoogleCloudChatCompletions && r.runsModelOf("openai")
-}
-
-// RunsDeepSeekModel reports whether the deployment runs one of DeepSeek's models.
-func (r *ResolvedRequest) RunsDeepSeekModel() bool {
-	return r.runsModelOf("deepseek")
-}
-
 // RunsMetaModel reports whether the deployment runs one of Meta's Muse models, which take Meta's
 // Responses API.
 func (r *ResolvedRequest) RunsMetaModel() bool {

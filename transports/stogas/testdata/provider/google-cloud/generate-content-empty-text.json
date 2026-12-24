@@ -1,6 +1,6 @@
 {
-	"shows": "Gemini takes an empty text beside another part and an empty turn of the model, and refuses a part that states nothing, on Agent Platform and on the Developer API. On Agent Platform it refuses a conversation that holds only an empty text, and Gemini 3.8 Flash reads past an empty turn of the user to the model's turn before it. A user's turn of one space gets the answer that an empty message gets.",
-	"recorded": "2026-12-23",
+	"shows": "Gemini takes an empty text beside another part, an empty turn of the model and a system instruction without a part, and refuses a part that states nothing. On Agent Platform it refuses a conversation that holds only an empty text.",
+	"recorded": "2026-12-24",
 	"exchanges": [
 		{
 			"name": "a text and an empty text",
@@ -210,95 +210,6 @@
 						"message": "Unable to submit request because Model input cannot be empty. Learn more: https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/gemini",
 						"status": "INVALID_ARGUMENT"
 					}
-				}
-			}
-		},
-		{
-			"name": "a space alone",
-			"provider": "google-cloud",
-			"request": {
-				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
-				"body": {
-					"model": "gemini-3.8-flash",
-					"contents": [
-						{
-							"parts": [
-								{
-									"text": " "
-								}
-							],
-							"role": "user"
-						}
-					],
-					"generationConfig": {
-						"maxOutputTokens": 1000,
-						"thinkingConfig": {
-							"includeThoughts": true,
-							"thinkingLevel": "LOW"
-						}
-					},
-					"tools": [
-						{
-							"functionDeclarations": [
-								{
-									"description": "Returns a city's weather.",
-									"name": "get_weather",
-									"parametersJsonSchema": {
-										"type": "object",
-										"properties": {
-											"city": {
-												"type": "string"
-											}
-										},
-										"required": [
-											"city"
-										],
-										"additionalProperties": false
-									}
-								}
-							]
-						}
-					]
-				}
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"candidates": [
-						{
-							"content": {
-								"role": "model",
-								"parts": [
-									{
-										"text": "Hello! How can I help you today?",
-										"thoughtSignature": "AY89a1/YDtdOiFaR1OudFW8U12msj+9nPyccjb+BGVjIrCFYIB6Hj8Pv5w+mcBrpQ5QEZ9wNU8I8R/JeddHJdnDDdmPfq1XphZBnHfk74zITatuQO0cMj3PRUNMtYgOdiyetGmr66FGstWAU/EgqyHFoi44Dl49B8tJgWawRWyP/DxC+it7iKYrmG6dD/8a1+c3LpZ0dJ8CB"
-									}
-								]
-							},
-							"finishReason": "STOP"
-						}
-					],
-					"usageMetadata": {
-						"promptTokenCount": 25,
-						"candidatesTokenCount": 9,
-						"totalTokenCount": 34,
-						"trafficType": "ON_DEMAND",
-						"promptTokensDetails": [
-							{
-								"modality": "TEXT",
-								"tokenCount": 25
-							}
-						],
-						"candidatesTokensDetails": [
-							{
-								"modality": "TEXT",
-								"tokenCount": 9
-							}
-						]
-					},
-					"modelVersion": "gemini-3.8-flash",
-					"createTime": "2026-12-23T08:54:30.978206Z",
-					"responseId": "Rowra57aO46ZotQP1-a48As"
 				}
 			}
 		},
@@ -529,7 +440,7 @@
 			}
 		},
 		{
-			"name": "an empty turn of the user at the end",
+			"name": "a system instruction of nothing",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
@@ -539,103 +450,13 @@
 						{
 							"parts": [
 								{
-									"text": "Hi"
-								}
-							],
-							"role": "user"
-						},
-						{
-							"parts": [
-								{
-									"text": "Hello."
-								}
-							],
-							"role": "model"
-						},
-						{
-							"parts": [
-								{
-									"text": ""
+									"text": "Say OK."
 								}
 							],
 							"role": "user"
 						}
 					],
-					"generationConfig": {
-						"maxOutputTokens": 1000,
-						"thinkingConfig": {
-							"includeThoughts": true,
-							"thinkingLevel": "LOW"
-						}
-					},
-					"tools": [
-						{
-							"functionDeclarations": [
-								{
-									"description": "Returns a city's weather.",
-									"name": "get_weather",
-									"parametersJsonSchema": {
-										"type": "object",
-										"properties": {
-											"city": {
-												"type": "string"
-											}
-										},
-										"required": [
-											"city"
-										],
-										"additionalProperties": false
-									}
-								}
-							]
-						}
-					]
-				}
-			},
-			"response": {
-				"status": 400,
-				"body": {
-					"error": {
-						"code": 400,
-						"message": "Requests ending with a model turn are not supported.",
-						"status": "INVALID_ARGUMENT"
-					}
-				}
-			}
-		},
-		{
-			"name": "a space at the end",
-			"provider": "google-cloud",
-			"request": {
-				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
-				"body": {
-					"model": "gemini-3.8-flash",
-					"contents": [
-						{
-							"parts": [
-								{
-									"text": "Hi"
-								}
-							],
-							"role": "user"
-						},
-						{
-							"parts": [
-								{
-									"text": "Hello."
-								}
-							],
-							"role": "model"
-						},
-						{
-							"parts": [
-								{
-									"text": " "
-								}
-							],
-							"role": "user"
-						}
-					],
+					"systemInstruction": {},
 					"generationConfig": {
 						"maxOutputTokens": 1000,
 						"thinkingConfig": {
@@ -676,8 +497,8 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "How can I help you today?",
-										"thoughtSignature": "AY89a19m54P1wBPUKYh/TCalgTYHrrjiNeM7E8q0F+k4cLXlVdCaFIFOpflcKr1O4d6avbxI+qLQSHFP7Kv36GQtT6AYBTRb+ViEbfKSNAkTCI+QHgWpWi/R/i2uQ3UHXDmwm0qZVDuYnmG1eHkMSdluRCc+n1S067hxPpAzCdoeH5XGuabwbca6qvYSvmrj6rxKxrVAKXXzkw=="
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/BNDykJr3clZdQNIPYTtJaBN7FP1KqNdHRyGMLYT2JPFMbEPqXMp//DE7vnrNyUYttKiFINfuHPmXZYGdm/iP7Hmypi8DJCybIOOFeOXgJErhbpoMsztmhq2p4kNOJjK/9rETyZTOm3hqL0kqQ2XBZ60ySRsAyAV3rLMU8kVpoF5StNt08Ol57QEa/6Zu34l5bPT8acg=="
 									}
 								]
 							},
@@ -685,26 +506,26 @@
 						}
 					],
 					"usageMetadata": {
-						"promptTokenCount": 28,
-						"candidatesTokenCount": 7,
-						"totalTokenCount": 35,
+						"promptTokenCount": 27,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 29,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 28
+								"tokenCount": 27
 							}
 						],
 						"candidatesTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 7
+								"tokenCount": 2
 							}
 						]
 					},
 					"modelVersion": "gemini-3.8-flash",
-					"createTime": "2026-12-23T08:54:35.298166Z",
-					"responseId": "S4wra7aZEvCOsbwPjeXq-As"
+					"createTime": "2026-12-24T17:34:59.533315Z",
+					"responseId": "w1cta8PGIPSjw8cP2vLtsQk"
 				}
 			}
 		},

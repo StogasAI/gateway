@@ -40,24 +40,12 @@ var ownToolsMark = strings.Repeat("own-tools", 8)
 // readGeminiMessages takes apart the messages of a request.
 func readGeminiMessages(request *schemas.BifrostChatRequest, deployment catalog.Deployment) (geminiMessages, error) {
 	messages, input := geminiMessages{request: request, deployment: deployment}, request.Input
-	// OpenAI answers system messages alone, and Gemini only a user's turn, which the last one becomes
-	// (capture google-cloud/generate-content-conversations).
-	if last := len(input) - 1; last >= 0 && !slices.ContainsFunc(input, func(message schemas.ChatMessage) bool {
-		return message.Role != schemas.ChatMessageRoleSystem && message.Role != schemas.ChatMessageRoleDeveloper
-	}) {
-		input[last].Role = schemas.ChatMessageRoleUser
-	}
 	for index := range input {
 		message := &input[index]
 		switch message.Role {
 		case schemas.ChatMessageRoleUser:
 			messages.attached = append(messages.attached, attachmentBlocks(message.Content)...)
 			message.Content = messages.withFiles(withoutEmptyTexts(message.Content))
-			// Google refuses a conversation without any text, and reads past an empty turn to the model's turn
-			// before it, where other models answer the empty message. A space keeps the turn.
-			if content := message.Content; content == nil || len(content.ContentBlocks) == 0 && (content.ContentStr == nil || *content.ContentStr == "") {
-				message.Content = &schemas.ChatMessageContent{ContentStr: schemas.Ptr(" ")}
-			}
 		case schemas.ChatMessageRoleTool:
 			messages.results = append(messages.results, geminiToolResult{textOf(message.Content), attachmentBlocks(message.Content)})
 			message.Content = nil // Core would read a JSON text again at each of its levels.
@@ -114,16 +102,6 @@ func geminiRequest(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequ
 	if len(messages.results) > 0 || len(messages.ownTools) > 0 {
 		return nil, errors.New("core left out a message of the request")
 	}
-	if system := converted.SystemInstruction; system != nil && len(system.Parts) == 0 {
-		converted.SystemInstruction = nil // Of system messages that say nothing.
-	}
-	// A client that keeps only its last messages can start with a call, and so does an output that no call
-	// asked for. Google AI Studio refuses that without a turn of the user in front, which a space makes
-	// (capture google-ai-studio/generate-content-first-turns).
-	if contents := converted.Contents; request.Provider == catalog.ProviderGoogleAIStudio && len(contents) > 0 && contents[0].Role == geminiprovider.RoleModel {
-		converted.Contents = slices.Insert(contents, 0, geminiprovider.Content{Role: geminiprovider.RoleUser, Parts: []*geminiprovider.Part{{Text: " "}}})
-	}
-	nameGeminiFunctions(converted)
 	return converted, resolveMedia(attached, messages.attached)
 }
 
@@ -156,58 +134,14 @@ func textOf(content *schemas.ChatMessageContent) string {
 	return strings.Join(texts, "\n")
 }
 
-// withoutEmptyTexts leaves out the empty text parts of a message, which say nothing. Core writes a part
-// without any field for one, which Google refuses (capture google-cloud/generate-content-empty-text).
+// withoutEmptyTexts leaves out the empty text parts of a message, which Google takes. Core writes them as parts
+// without any field, which Google refuses (capture google-cloud/generate-content-empty-text).
 func withoutEmptyTexts(content *schemas.ChatMessageContent) *schemas.ChatMessageContent {
 	empty := func(block schemas.ChatContentBlock) bool { return block.Text != nil && *block.Text == "" }
 	if content == nil || !slices.ContainsFunc(content.ContentBlocks, empty) {
 		return content
 	}
 	return &schemas.ChatMessageContent{ContentBlocks: slices.DeleteFunc(slices.Clone(content.ContentBlocks), empty)}
-}
-
-// geminiFunctionName is the name that Gemini gets for a client's function. Google has a name start with a
-// letter or an underscore, and OpenAI also with a digit or a hyphen, as the MCP tool
-// 21st_magic_component_builder does (capture openai/tool-name-first-character). Such a name gets an
-// underscore in front, and so does one that would then be the same, so that no two functions share a name
-// and clientFunctionName can take it off.
-func geminiFunctionName(name string) string {
-	if start := strings.TrimLeft(name, "_"); start != "" && (start[0] == '-' || start[0] >= '0' && start[0] <= '9') {
-		return "_" + name
-	}
-	return name
-}
-
-// clientFunctionName is the client's name for a function that Gemini calls.
-func clientFunctionName(name string) string {
-	if own := strings.TrimPrefix(name, "_"); geminiFunctionName(own) == name {
-		return own
-	}
-	return name
-}
-
-// nameGeminiFunctions gives the functions of a request the names that Gemini takes, wherever it names one.
-func nameGeminiFunctions(request *geminiprovider.GeminiGenerationRequest) {
-	for _, tool := range request.Tools {
-		for _, function := range tool.FunctionDeclarations {
-			function.Name = geminiFunctionName(function.Name)
-		}
-	}
-	if config := request.ToolConfig; config != nil && config.FunctionCallingConfig != nil {
-		for index, name := range config.FunctionCallingConfig.AllowedFunctionNames {
-			config.FunctionCallingConfig.AllowedFunctionNames[index] = geminiFunctionName(name)
-		}
-	}
-	for _, content := range request.Contents {
-		for _, part := range content.Parts {
-			if part.FunctionCall != nil {
-				part.FunctionCall.Name = geminiFunctionName(part.FunctionCall.Name)
-			}
-			if part.FunctionResponse != nil {
-				part.FunctionResponse.Name = geminiFunctionName(part.FunctionResponse.Name)
-			}
-		}
-	}
 }
 
 // resultParts converts the attachments of a tool result as core converts those of a user message.

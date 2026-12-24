@@ -22,7 +22,7 @@ func conversationOutline(t *testing.T, body map[string]json.RawMessage) string {
 	var outline []string
 	for _, name := range []string{"system", "systemInstruction", "messages", "contents", "input"} {
 		raw, ok := body[name]
-		if !ok {
+		if !ok || string(raw) == "null" {
 			continue
 		}
 		if raw[0] != '[' || name == "system" {

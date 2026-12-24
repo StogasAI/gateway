@@ -2,8 +2,6 @@ package stogas
 
 import (
 	"encoding/json"
-	"fmt"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -14,13 +12,18 @@ import (
 
 // TestEveryModelGetsTheBlankMessagesThatItTakes sends conversations with a message that says nothing, on both
 // interfaces, and compares what each provider gets with what it answered in the recording. A blank instruction
-// or message of the user goes as it came, and only Claude refuses one. A blank reply of the model is left out,
-// because gpt-oss refuses one, except for OpenAI's models on Responses, whose replies can hold one beside an
-// image. TestGeminiGetsWhatClientsSay has Gemini's form of each.
+// or message of the user goes as it came. Only Claude refuses one, in its own words, and core leaves out its
+// instruction and its message on Responses. A blank reply of the model is left out, because gpt-oss refuses one,
+// except for OpenAI's models on Responses, whose replies can hold one beside an image.
+// TestGeminiGetsWhatClientsSay has Gemini's form of each.
 func TestEveryModelGetsTheBlankMessagesThatItTakes(t *testing.T) {
 	recorded := providerCapture(t, "openai/blank-messages")
 	const system, reply = "a blank system message", "a blank assistant message"
-	users := map[string]int{"a blank user message at the start": 0, "a blank user message at the end": 2, "a blank user message alone": 0}
+	users := []string{"a blank user message at the start", "a blank user message at the end", "a blank user message alone"}
+	// An empty text says as little as a message without a part.
+	outline := func(body map[string]json.RawMessage) string {
+		return strings.ReplaceAll(conversationOutline(t, body), "<>", "")
+	}
 	for _, model := range []struct{ name, deployment string }{
 		{"openai", "provider:openai gpt-5.5"},
 		{"azure", "azure-gpt-5.6-sol"},
@@ -38,7 +41,7 @@ func TestEveryModelGetsTheBlankMessagesThatItTakes(t *testing.T) {
 				catalogtest.UseFallback(t)
 			}
 			for path, client := range map[string]string{"/v1/chat/completions": "openai chat", "/v1/responses": "openai responses"} {
-				for _, name := range append(slices.Sorted(maps.Keys(users)), system, reply) {
+				for _, name := range append(users, system, reply) {
 					took, ok := recorded[model.name+": "+name]
 					if !ok { // OpenAI and Azure answered on both interfaces.
 						took = exchange(t, recorded, model.name+strings.TrimPrefix(client, "openai")+": "+name)
@@ -56,19 +59,12 @@ func TestEveryModelGetsTheBlankMessagesThatItTakes(t *testing.T) {
 					if refused := took.Response.Status != http.StatusOK; refused != (claude && name != reply || strings.Contains(model.name, "gpt-oss") && name == reply) {
 						t.Fatalf("%s answered %d to %s", model.name, took.Response.Status, name)
 					}
-					if place, user := users[name]; claude && user {
-						want := fmt.Sprintf("%s[%d].content must contain text or an attachment for Claude", field, place)
-						if err := requestCheckError(t, path, request); err == nil || err.Error() != want {
-							t.Errorf("%s, %s: %v, want %q", path, name, err, want)
-						}
-						continue
-					}
 					body, _, _ := providerBody(t, path, request)
-					want := conversationOutline(t, asked)
-					if claude && name == system || name == reply && !(openAI && path == "/v1/responses") {
-						want = strings.NewReplacer("system: <> | ", "", "assistant: <> | ", "").Replace(want)
+					want := strings.Split(outline(asked), " | ")
+					if claude && (name == system || path == "/v1/responses") || name == reply && !(openAI && path == "/v1/responses") {
+						want = slices.DeleteFunc(want, func(said string) bool { return strings.HasSuffix(said, ": ") })
 					}
-					if got := conversationOutline(t, body); got != want {
+					if got := outline(body); got != strings.Join(want, " | ") {
 						t.Errorf("%s, %s: sent %s, want %s", path, name, got, want)
 					}
 				}

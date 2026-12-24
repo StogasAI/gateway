@@ -117,10 +117,10 @@ func openAITakesAsSent(t *testing.T, recorded map[string]providerExchange, forms
 	}
 }
 
-// TestEveryModelTakesBackTheArgumentsOfACall sends back calls whose arguments are no JSON object, as a model can
-// write them. The models of OpenAI and on Azure get the text. Every other model gets an object, since some refuse
-// the text: an empty object for no arguments, and one that holds any other text.
-func TestEveryModelTakesBackTheArgumentsOfACall(t *testing.T) {
+// TestAModelGetsTheArgumentsOfAnEarlierCall sends back calls whose arguments are no JSON object, as a model can
+// write them. Claude and Gemini get an object, the only form that their APIs have: an empty one for no arguments,
+// and one that holds any other text. Every other model gets the text, also where its provider refuses it.
+func TestAModelGetsTheArgumentsOfAnEarlierCall(t *testing.T) {
 	recorded := providerCapture(t, "openai/call-arguments-forms")
 	const empty, holding = "an empty object", "such a text in an object"
 	objects := map[string]string{
@@ -138,16 +138,19 @@ func TestEveryModelTakesBackTheArgumentsOfACall(t *testing.T) {
 	gets := func(t *testing.T, api, model string) {
 		t.Helper()
 		for form, object := range objects {
-			like := holding
-			switch {
-			case strings.HasSuffix(api, " on Azure"):
-				like = form
-			case object == "{}":
-				like = empty
+			like := form
+			if api == "claude" || strings.HasPrefix(api, "gemini") {
+				if like = holding; object == "{}" {
+					like = empty
+				}
+				answered(t, recorded, api+": "+like, http.StatusOK)
 			}
-			want := toolLoop(t, answered(t, recorded, api+": "+like, http.StatusOK).Request.Body)
+			want := toolLoop(t, exchange(t, recorded, api+": "+like).Request.Body)
 			if like != form {
 				want = strings.Replace(want, objects[like], object, 1)
+			}
+			if strings.HasPrefix(api, "muse") && form == "an empty text" {
+				want = strings.Replace(want, "get_weather", "get_weather{}", 1) // Core writes it so on Responses.
 			}
 			for path := range clientInterfaces {
 				body, _, _ := providerBody(t, path, earlierCalls(t, recorded, path, model, form, http.StatusOK))
@@ -184,76 +187,6 @@ func TestEveryModelTakesBackTheArgumentsOfACall(t *testing.T) {
 			}
 		}
 	})
-}
-
-// TestEveryModelTakesBackArgumentsThatItsProviderRefuses sends back calls whose arguments are a JSON object
-// that some providers refuse, because it nests too deep or holds a number that no double can. A model gets
-// an object that nests deep where its provider took it, and one that holds its text where it did not. Such
-// a number, which only OpenAI, Azure and Chutes took, goes as text to all but the first two.
-func TestEveryModelTakesBackArgumentsThatItsProviderRefuses(t *testing.T) {
-	recorded := providerCapture(t, "openai/call-arguments-limits")
-	forms := []string{"a number beyond a double", "30 levels", "33 levels", "100 levels"}
-	holding := func(t *testing.T, text string) string {
-		t.Helper()
-		object, err := json.Marshal(map[string]string{"JSON": text})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(object)
-	}
-	gets := func(t *testing.T, api, model string) {
-		t.Helper()
-		for _, form := range forms {
-			took := exchange(t, recorded, api+": "+form)
-			for path := range clientInterfaces {
-				request := earlierCalls(t, recorded, path, model, form, http.StatusOK)
-				want := toolLoop(t, took.Request.Body)
-				if took.Response.Status != http.StatusOK || form == "a number beyond a double" && !strings.HasSuffix(api, " on Azure") {
-					calls, _ := sentCalls(t, []byte(request))
-					written := strings.TrimPrefix(calls[0].text, "get_weather ")
-					if !strings.Contains(want, written) {
-						t.Fatalf("%s: %s does not hold %s", api, want, written)
-					}
-					want = strings.Replace(want, written, holding(t, written), 1)
-				}
-				body, _, _ := providerBody(t, path, request)
-				if got := toolLoop(t, []byte(encodeJSON(t, body))); got != want {
-					t.Errorf("%s: %s on %s: sent %.300s, want %.300s", api, form, path, got, want)
-				}
-			}
-		}
-		if status := exchange(t, recorded, api+": the text of such an object").Response.Status; status != http.StatusOK {
-			t.Errorf("%s answered %d to the text of such an object", api, status)
-		}
-	}
-	t.Run("chutes", func(t *testing.T) { gets(t, "zai-org/GLM-5.2-Fast on Chutes", "chutes-glm-5.2") })
-	catalogtest.UseFallback(t)
-	for api, model := range conversationModels {
-		t.Run(api, func(t *testing.T) { gets(t, api, model) })
-	}
-	t.Run("claude on Azure", func(t *testing.T) { gets(t, "claude", "azure-claude-haiku-5-5-v2") })
-	t.Run("openai", func(t *testing.T) { openAITakesAsSent(t, recorded, forms) })
-
-	// Anthropic counts the levels of the whole request, of which it takes 127.
-	deep := strings.Repeat(`{"a":`, 101) + "1" + strings.Repeat("}", 101)
-	for text, want := range map[string]string{
-		deep:                   holding(t, deep),
-		`{"a":1}{"b":2}`:       `{"INVALID_JSON":"{\"a\":1}{\"b\":2}"}`,
-		`{"a":1} and more`:     `{"INVALID_JSON":"{\"a\":1} and more"}`,
-		"\n {\"a\": -0.5e3}\n": `{"a": -0.5e3}`,
-	} {
-		for path, body := range map[string]string{
-			"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"look","arguments":` + strconv.Quote(text) +
-				`}}]},{"role":"tool","tool_call_id":"call_1","content":"Seen."}]`,
-			"/v1/responses": `"input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"call_1","name":"look","arguments":` + strconv.Quote(text) +
-				`},{"type":"function_call_output","call_id":"call_1","output":"Seen."}]`,
-		} {
-			request, _, _ := providerBody(t, path, `{"model":"`+conversationModels["claude"]+`",`+body+`}`)
-			if calls, _ := sentCalls(t, []byte(encodeJSON(t, request))); len(calls) != 1 || !sameJSON(t, []byte(strings.TrimPrefix(calls[0].text, "look ")), []byte(want)) {
-				t.Errorf("Claude gets %.200q on %s for %.60s", calls, path, text)
-			}
-		}
-	}
 }
 
 // TestGeminiGetsTheJSONOfAToolAsText sends the results of functions in the requests that Google took. Gemini reads
@@ -311,11 +244,11 @@ func TestGeminiGetsTheJSONOfAToolAsText(t *testing.T) {
 	}
 }
 
-// TestEveryModelTakesACallIDAgain sends conversations in which a later call has the ID of one that has its
+// TestEveryModelGetsACallIDAgain sends conversations in which a later call has the ID of one that has its
 // result, as servers that number the calls of each turn write them. Every model but Meta's took them, and
-// Meta's gets an ID of its own for each call. Two calls of one step cannot share an ID on any model, because
-// nothing says which result belongs to which.
-func TestEveryModelTakesACallIDAgain(t *testing.T) {
+// Meta refuses them itself. Two calls of one step cannot share an ID on any model, because nothing says which
+// result belongs to which.
+func TestEveryModelGetsACallIDAgain(t *testing.T) {
 	recorded := providerCapture(t, "openai/repeated-call-ids")
 	forms := []string{"two user turns", "two steps of one turn", "calls of two functions"}
 	const muse = "muse on Agent Platform"
@@ -342,7 +275,7 @@ func TestEveryModelTakesACallIDAgain(t *testing.T) {
 				}
 				calls, results := sentCalls(t, body)
 				if len(calls) != 2 || len(results) != 2 || calls[0].id != "call00001" || results[0].id != calls[0].id ||
-					results[1].id != calls[1].id || (calls[1].id != calls[0].id) != (api == muse) {
+					results[1].id != calls[1].id || calls[1].id != calls[0].id {
 					t.Errorf("%s: %s on %s: sent the calls %q with the results %q", api, form, path, calls, results)
 				}
 			}
@@ -373,8 +306,7 @@ func TestEveryModelTakesACallIDAgain(t *testing.T) {
 }
 
 // TestACallKeepsItsResultWhenItsIDComesBack follows one ID through a conversation in which it comes back several
-// times, also while another call waits for its result. Meta's models get the order of the client and an ID for
-// each call, and every other model gets the results of each step behind its calls.
+// times, also while another call waits for its result. A model gets the results of each step behind its calls.
 func TestACallKeepsItsResultWhenItsIDComesBack(t *testing.T) {
 	catalogtest.UseFallback(t)
 	call := func(id, city string) string {
@@ -399,30 +331,12 @@ func TestACallKeepsItsResultWhenItsIDComesBack(t *testing.T) {
 			t.Errorf("%s got %s, want %s", api, got, steps)
 		}
 	}
-	calls, results := sentCalls(t, sent(conversationModels["muse on Agent Platform"]))
-	cities := map[string]string{}
-	for _, made := range calls {
-		city := gjson.Get(strings.TrimPrefix(made.text, "get_weather "), "city").Str
-		if cities[made.id] != "" {
-			t.Errorf("the calls for %s and %s share the ID %s", cities[made.id], city, made.id)
-		}
-		cities[made.id] = city
-	}
-	for _, answer := range results {
-		if answer.text != cities[answer.id]+" is sunny" {
-			t.Errorf("the call for %q got the result %q", cities[answer.id], answer.text)
-		}
-	}
-	if len(calls) != 4 || len(results) != 4 {
-		t.Errorf("sent %d calls and %d results", len(calls), len(results))
-	}
 }
 
 // TestAFinishedReplyKeepsWhatTheModelWrote replays a reply in which Mistral Large 3 split its calls at the wrong
 // places, so that the arguments of each hold a piece of JSON (capture aws/chat-completions-in-region-fields).
-// The client gets each text on both interfaces, whole and streamed, and sends the calls back with the error of
-// each, of which the model gets every text in an object. No recording holds such a stream, so the test streams
-// the recorded calls in two pieces each.
+// The client gets each text on both interfaces, whole and streamed, and the model gets it again beside the error
+// of its call. No recording holds such a stream, so the test streams the recorded calls in two pieces each.
 func TestAFinishedReplyKeepsWhatTheModelWrote(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const model = "mistral.mistral-large-3-675b-instruct"
@@ -439,11 +353,7 @@ func TestAFinishedReplyKeepsWhatTheModelWrote(t *testing.T) {
 		if json.Valid([]byte(text)) {
 			t.Fatalf("the recorded arguments %s are JSON", text)
 		}
-		held, err := json.Marshal(map[string]string{"INVALID_JSON": text})
-		if err != nil {
-			t.Fatal(err)
-		}
-		wrote, answered = append(wrote, text), append(answered, "get_weather "+string(held))
+		wrote, answered = append(wrote, text), append(answered, "get_weather "+text)
 	}
 	if len(made) != 5 {
 		t.Fatalf("the recorded reply holds %d calls", len(made))

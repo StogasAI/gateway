@@ -1703,7 +1703,7 @@ func validateResponsesInput(state *State, raw json.RawMessage) error {
 		if _, ok := rawjson.String(raw); !ok {
 			return invalidRequest("input must be a string or array")
 		}
-		return rejectBlankClaudeMessage(state, string(schemas.ResponsesInputMessageRoleUser), raw, "input")
+		return nil
 	}
 	if trimmed[0] != '[' {
 		return invalidRequest("input must be a string or array")
@@ -1990,10 +1990,7 @@ func validateResponsesMessageInput(state *State, item map[string]json.RawMessage
 	if !ok {
 		return invalidRequest(path + ".content is required")
 	}
-	if err := validateResponsesMessageContent(state, content, path+".content", role); err != nil {
-		return err
-	}
-	return rejectBlankClaudeMessage(state, role, content, path+".content")
+	return validateResponsesMessageContent(state, content, path+".content", role)
 }
 
 // validateResponsesMessageContent checks a message's content: a text, which can be empty, or its parts.
@@ -2320,7 +2317,7 @@ func validateResponsesAgentMessageInput(state *State, item map[string]json.RawMe
 			return invalidRequest(partPath + ".type must be input_text or encrypted_content")
 		}
 	}
-	return rejectBlankClaudeMessage(state, string(schemas.ResponsesInputMessageRoleUser), item["content"], path+".content")
+	return nil
 }
 
 // validateResponsesToolSearchInput checks a tool_search_call or tool_search_output that a reply

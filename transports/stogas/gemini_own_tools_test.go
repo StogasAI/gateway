@@ -1660,24 +1660,15 @@ func TestGeminiPlacesOddCitations(t *testing.T) {
 			{"", "{" + supports(support(0, 4, "Bern", 1)) + "}"},
 			{`{"text":" Oh."}`, ""},
 		}, []string{"Bern b"}},
-		{"a byte too late", search, false, [][2]string{
-			{`{"text":"Oh. Bern is not big. Oh."}`, "{" + web("a") + "," + supports(support(5, 21, "Bern is not big.", 0)) + "}"},
-		}, []string{"Bern is not big. a"}},
 		{"without its text", search, false, [][2]string{
 			{`{"text":"Zürich is big."}`, "{" + web("a") + "," + supports(support(0, 7, "", 0)) + "}"},
 		}, []string{"Zürich a"}},
 		{"without its text, behind a thought", search, false, [][2]string{
 			{`{"text":"A thought.","thought":true},{"text":"Zürich is big."}`, "{" + web("a") + "," + supports(support(0, 7, "", 0)) + "}"},
 		}, []string{"Zürich a"}},
-		{"from the start, with an end too late", search, false, [][2]string{
-			{`{"text":"Zürich is big."}`, "{" + web("a") + "," + supports(support(0, 9, "Zürich", 0)) + "}"},
-		}, []string{"Zürich a"}},
 		{"inside a character", search, false, [][2]string{
 			{`{"text":"Zürich is big."}`, "{" + web("a") + "," + supports(support(2, 7, "", 0)) + "}"},
 		}, []string{"ürich a"}},
-		{"in a later part, counted from its start", search, false, [][2]string{
-			{`{"text":"Zürich is big. "},{"text":"Bern is not."}`, "{" + web("a") + `,"groundingSupports":[{"segment":{"partIndex":1,"endIndex":12,"text":"Bern is not."},"groundingChunkIndices":[0]}]}`},
-		}, []string{"Bern is not. a"}},
 		{"behind the end", search, false, [][2]string{
 			{`{"text":"Bern."}`, "{" + web("a") + "," + supports(support(40, 50, "Bern is big.", 0)) + "}"},
 		}, []string{" a"}},

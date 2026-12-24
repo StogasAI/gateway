@@ -17,7 +17,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/maximhq/bifrost/core/providers/gemini"
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
@@ -661,8 +660,6 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 		notSent bool          // the call failed before the provider received the request
 		lost    bool          // the connection broke after the provider received the request
 		billed  bool          // the provider ran part of the request before it failed
-		// unfinished is Google's name for a reply that Gemini could not finish.
-		unfinished gemini.FinishReason
 	}
 	wait := func(seconds string) map[string]string { return map[string]string{"retry-after": seconds} }
 	noRetry := map[string]string{"x-should-retry": "false"}
@@ -701,8 +698,6 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 		{name: "an overload alone", failures: []failure{{status: 529, headers: wait("30")}}, status: 529, retryAfter: []string{"30", "31"}},
 		{name: "an overload after billed usage ends the run", failures: []failure{{status: 529, billed: true}},
 			status: 502, code: "upstream_outcome_unknown", shouldRetry: "false"},
-		{name: "a reply that the model did not finish ends the run", failures: []failure{{unfinished: "MALFORMED_FUNCTION_CALL", billed: true}},
-			status: 502, code: "upstream_server_error", shouldRetry: "false"},
 		{name: "a refusal after billed usage ends the run", failures: []failure{{status: 429, headers: wait("2"), billed: true}},
 			status: 429, code: "upstream_rate_limit_error", retryAfter: []string{"2", "3"}, shouldRetry: "false"},
 		{name: "the shorter wait", failures: []failure{{status: 429, headers: wait("30")}, {pair: 1, status: 429, headers: wait("2")}},
@@ -774,8 +769,6 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 						failure = unsentFailure(outcome.ConnectionError)
 					} else if f.lost {
 						failure = outcome.Raise(outcome.New(outcome.ConnectionError))
-					} else if f.unfinished != "" {
-						failure = unfinished(f.unfinished)
 					}
 					if f.unsent {
 						run.local = &unsentCall{failure: failure, deployment: "deployment", provider: "openai"}
