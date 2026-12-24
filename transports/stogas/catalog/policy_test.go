@@ -63,7 +63,7 @@ func TestRequestPoliciesAreConsumedForChatAndResponses(t *testing.T) {
 			}
 			for _, invalid := range []string{
 				`{"version":1,"version":1,"routing":{"filter": "has(provider.id)"}}`,
-				`{"routing":{"filter": "request.model == \"�\""}}`,
+				`{"routing":{"filter": "\"�\" in request.model"}}`,
 			} {
 				body := []byte(`{"model":"gpt-5.6-sol",` + content + `,"policy":` + invalid + `}`)
 				if _, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: path, Policy: config}); err == nil {
@@ -249,8 +249,8 @@ func TestRoutingListsPrecedeServiceTierCompatibility(t *testing.T) {
 		Method: "POST",
 		Path:   "/v1/chat/completions",
 		Policy: config,
-	}); !errors.Is(err, ErrServiceTierUnavailable) {
-		t.Fatalf("Azure-only Flex error = %v, want ErrServiceTierUnavailable", err)
+	}); !errors.Is(err, onlyAtTier("standard or fast")) {
+		t.Fatalf("Azure-only Flex error = %v", err)
 	}
 	if _, err := resolvePolicyChat(t, config, `,"service_tier":"unknown"`); !errors.Is(err, ErrUnsupportedServiceTier) {
 		t.Fatalf("unknown tier error = %v, want ErrUnsupportedServiceTier", err)
@@ -258,8 +258,8 @@ func TestRoutingListsPrecedeServiceTierCompatibility(t *testing.T) {
 
 	config.Routing.Providers = nil
 	config.Routing.Deployments = &policy.Lists{Allow: []string{"openai-gpt-5.6-sol"}}
-	if _, err := resolvePolicyChat(t, config, `,"service_tier":"flex"`); !errors.Is(err, ErrServiceTierUnavailable) {
-		t.Fatalf("default-only deployment Flex error = %v, want ErrServiceTierUnavailable", err)
+	if _, err := resolvePolicyChat(t, config, `,"service_tier":"flex"`); !errors.Is(err, onlyAtTier("standard")) {
+		t.Fatalf("default-only deployment Flex error = %v", err)
 	}
 	config.Routing.Deployments = &policy.Lists{Allow: []string{"openai-gpt-5.6-sol-flex"}}
 	resolved, err := resolvePolicyChat(t, config, `,"service_tier":"flex"`)
@@ -292,12 +292,12 @@ func TestServiceTierErrorNeedsAnotherTierThatServes(t *testing.T) {
 	}{
 		{model: "group:claude", tier: "standard", credentials: openAI, err: ErrModelUnavailable},
 		{model: "group:claude", tier: "fast", credentials: openAI, err: ErrModelUnavailable},
-		{model: "group:claude", tier: "flex", credentials: anthropic, err: ErrServiceTierUnavailable},
+		{model: "group:claude", tier: "flex", credentials: anthropic, err: onlyAtTier("standard or fast")},
 		{model: "group:claude", tier: "standard", config: allowing("openai-gpt-5.6-sol"), err: ErrModelUnavailable},
-		{model: "group:claude", tier: "standard", config: allowing("anthropic-claude-opus-5-5-fast"), err: ErrServiceTierUnavailable},
+		{model: "group:claude", tier: "standard", config: allowing("anthropic-claude-opus-5-5-fast"), err: onlyAtTier("fast")},
 		{model: "group:claude-opus", tier: "fast", config: allowing("anthropic-claude-opus-5-5-fast"), deployment: "anthropic-claude-opus-5-5-fast"},
 		{model: "provider:anthropic claude-opus-5-5", tier: "fast", credentials: openAI, err: ErrModelUnavailable},
-		{model: "claude-opus-5-5", tier: "flex", credentials: anthropic, err: ErrServiceTierUnavailable},
+		{model: "claude-opus-5-5", tier: "flex", credentials: anthropic, err: onlyAtTier("standard or fast")},
 		{model: "claude-opus-5-5", tier: "flex", config: allowing("openai-gpt-5.6-sol"), err: ErrModelUnavailable},
 	} {
 		resolved, err := ResolveRequest(RequestInput{
@@ -374,11 +374,34 @@ func TestPoliciesNameRecordsAsTheModelFieldDoes(t *testing.T) {
 		`{"routing":{"providers":{"allow":["open-ai"]}}}`:                                                                                              schemas.OpenAI,
 		`{"routing":{"providers":{"deny":["open-ai"]},"sort":[{"by":"deployment.id","direction":"desc"}]}}`:                                            schemas.Azure,
 		`{"routing":{"models":{"allow":["gpt-5-6-sol"]},"filter":"provider.id == 'open-ai'"}}`:                                                         schemas.OpenAI,
-		`{"routing":{"filter":"request.model == 'model:gpt-5-6-sol' && provider.id != 'open-ai'","sort":[{"by":"deployment.id","direction":"desc"}]}}`: schemas.Azure,
+		`{"routing":{"filter":"'model:gpt-5-6-sol' in request.model && provider.id != 'open-ai'","sort":[{"by":"deployment.id","direction":"desc"}]}}`: schemas.Azure,
+		`{"routing":{"groups":{"allow":["gpt_5.6"]},"sort":[{"providers":["open-ai"]},{"by":"deployment.id"}]}}`:                                       schemas.OpenAI,
 	} {
 		resolved, err := resolvePolicyChat(t, composedPolicy(t, raw), "")
 		if err != nil || resolved.Provider != want {
 			t.Errorf("%s: resolved=%v error=%v, want %s", raw, resolved, err, want)
+		}
+	}
+}
+
+// A filter can read the request and the model together. It decides the same whether the model field
+// names one model or leaves the choice among many to the policies.
+func TestAFilterOfTheRequestAndTheModelServesEveryModelField(t *testing.T) {
+	loadTestCatalog(t)
+	for _, field := range []string{``, `"model":"provider:anthropic",`, `"model":"author:anthropic",`, `"model":"group:claude",`, `"model":"claude-opus-4-6",`} {
+		for filter, served := range map[string]bool{
+			`request.interface == 'chat_completions' && 'claude' in model.groupIds`:                       true,
+			`author.id == 'anthropic' && request.bodyBytes < 1000000`:                                     true,
+			`request.interface == 'responses' || size(request.clientTools) == 0 && model.id != 'gpt-5.5'`: true,
+			`!('provider:openai' in request.model) && 'claude' in model.groupIds`:                         true,
+			`request.interface == 'responses' && 'claude' in model.groupIds`:                              false,
+			`'provider:openai' in request.model && 'claude' in model.groupIds`:                            false,
+		} {
+			config := composedPolicy(t, `{"routing":{"filter":`+strconv.Quote(filter)+`,"sort":[{"by":"deployment.id"}]}}`)
+			resolved, err := ResolveRequest(RequestInput{Body: []byte(`{` + field + `"messages":[{"role":"user","content":"hello"}]}`), Method: "POST", Path: "/v1/chat/completions", Policy: config})
+			if served && err != nil || !served && !errors.Is(err, ErrModelUnavailable) && PublicError(err).Code != ErrModelUnavailable.Code {
+				t.Errorf("{%s} with %s: %v %v", field, filter, resolved, err)
+			}
 		}
 	}
 }
@@ -486,8 +509,8 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Planning gives each candidate the selection that the model field names.
-	resolution.policyModel = "model:gpt-5.6-sol"
+	// Planning gives each candidate the terms that the model field names.
+	resolution.policyModel = []string{"model:gpt-5.6-sol"}
 	values := newResolvedPolicyValues(resolution, CredentialStored)
 
 	tests := []struct {
@@ -510,7 +533,7 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 		{path: "route.id", fieldType: "string", value: "openai-chat-completions"},
 		{path: "route.postQuantumTls", fieldType: "boolean", value: "true"},
 		{path: "route.providerId", fieldType: "string", value: "openai"},
-		{path: "request.model", fieldType: "string", value: "model:gpt-5.6-sol"},
+		{path: "request.model", fieldType: "string_list", value: "model:gpt-5.6-sol"},
 		{path: "request.interface", fieldType: "string", value: "chat_completions"},
 		{path: "deployment.capabilities.streaming", fieldType: "boolean", value: "true"},
 		{path: "model.openWeights", fieldType: "boolean", value: "false"},
@@ -536,6 +559,8 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 			actual = value.Integer.String()
 		case "boolean":
 			actual = strconv.FormatBool(value.Boolean)
+		case "string_list":
+			actual = strings.Join(value.Strings, " ")
 		}
 		if test.fieldType == "boolean" {
 			if value.Boolean != (test.value == "true") {

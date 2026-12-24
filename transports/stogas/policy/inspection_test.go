@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -25,45 +24,6 @@ func sameJSON(left, right any) bool {
 	return leftErr == nil && rightErr == nil && bytes.Equal(l, r)
 }
 
-func TestInspectionMatchesExecutionCorpus(t *testing.T) {
-	raw, err := os.ReadFile("testdata/source-policies.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var corpus []struct {
-		Name     string
-		Sources  [3]json.RawMessage
-		IDs      [3]string
-		Digest   string
-		Compiled json.RawMessage
-	}
-	if err := json.Unmarshal(raw, &corpus); err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range corpus {
-		t.Run(row.Name, func(t *testing.T) {
-			var entries []InspectionSource
-			for i, source := range row.Sources {
-				if string(source) != "null" {
-					entries = append(entries, InspectionSource{Scope: []Scope{OrganizationScope, FolderScope, KeyScope}[i], ID: row.IDs[i], Config: source})
-				}
-			}
-			result, err := InspectSources(entries, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var want any
-			err = json.Unmarshal(row.Compiled, &want)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !sameJSON(result.Compiled, want) || result.Digest != row.Digest {
-				t.Fatalf("inspection differs from the execution fixture: %#v", result)
-			}
-		})
-	}
-}
-
 func TestInspectionAtSavedResourceScopes(t *testing.T) {
 	root := InspectionSource{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"input":{"asciiOnly":true}}`)}
 	for _, scope := range []Scope{OrganizationScope, FolderScope, RoleScope, MemberScope, CredentialScope} {
@@ -76,7 +36,7 @@ func TestInspectionAtSavedResourceScopes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if result.Compiled.Input == nil || !result.Compiled.Input.ASCIIOnly {
+			if input, ok := result.Effective["input"].(*Input); !ok || !input.ASCIIOnly {
 				t.Fatal("lost the organization requirement")
 			}
 			if scope != OrganizationScope {
@@ -96,7 +56,7 @@ func TestInspectionAtSavedResourceScopes(t *testing.T) {
 
 func TestInspectionPreservesOpaqueSourcesWithoutChargingTheirEncodingToCompiledSize(t *testing.T) {
 	envelope := customerkey.Envelope{
-		Version: 1, KeyID: strings.Repeat("a", 64),
+		Version: 1, KeyID: strings.Repeat("a", 128),
 		Salt:  base64.RawURLEncoding.EncodeToString(make([]byte, 32)),
 		Nonce: base64.RawURLEncoding.EncodeToString(make([]byte, 12)),
 		Blob:  base64.RawURLEncoding.EncodeToString(make([]byte, MaxSourceBytes-1024)),
@@ -127,7 +87,7 @@ func TestInspectionPreservesOpaqueSourcesWithoutChargingTheirEncodingToCompiledS
 			t.Fatal("inspection changed an encrypted plugin or lost its name")
 		}
 	}
-	if !reflect.DeepEqual(result.Compiled.Plugins.Redaction.Presets, []string{"email_address"}) {
+	if redactions := result.Effective["plugins"].(*inspectedPlugins).Redactions; len(redactions) != 1 || !slices.Equal(redactions[0].Presets, []string{"email_address"}) {
 		t.Fatal("opaque plugins displaced readable requirements")
 	}
 	after, _ := json.Marshal(entries)
@@ -144,7 +104,7 @@ func TestEncryptedSectionsNearTheSourceBoundCombine(t *testing.T) {
 			inspector := NewInspector(nil, true)
 			var sources []ScopedSource
 			for index := 0; index < 3; index++ {
-				envelope := customerkey.Envelope{Version: 1, KeyID: strings.Repeat("a", 64),
+				envelope := customerkey.Envelope{Version: 1, KeyID: strings.Repeat("a", 128),
 					Salt: base64.RawURLEncoding.EncodeToString(make([]byte, 32)), Nonce: base64.RawURLEncoding.EncodeToString(make([]byte, 12)),
 					Blob: base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{byte(index)}, 250_000))}
 				plugins := map[string]any{"export": map[string]any{"encrypted": envelope}}
@@ -243,7 +203,7 @@ func TestInspectStoredChecksExpressionsAsAGatewayDoes(t *testing.T) {
 		}
 	}
 	inspection, err := InspectStored(json.RawMessage(`{"rules":{"r":{"when":"provider.id == 'openai'","input":{"asciiOnly":true}}}}`))
-	if err != nil || inspection.Compiled == nil || inspection.Digest == "" {
+	if err != nil || inspection.Digest == "" {
 		t.Fatalf("a source that gateways run: %v", err)
 	}
 }
@@ -287,8 +247,11 @@ func TestInspectionSharesEqualPluginSectionsAcrossDifferentSources(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Compiled.Routing.Query.Filters) != 2 || len(result.Compiled.Plugins.Redaction.Literals) != 1 {
-		t.Fatal("sharing plugins lost a filter or repeated a literal")
+	if filter := result.Effective["routing"].(map[string]any)["filter"]; filter != `(provider.id != "first") && (provider.id != "second")` {
+		t.Fatalf("sharing plugins lost a filter: %v", filter)
+	}
+	if redactions := result.Effective["plugins"].(*inspectedPlugins).Redactions; len(redactions) != 1 || len(redactions[0].Literals) != 1 {
+		t.Fatalf("sharing plugins repeated a literal: %+v", redactions)
 	}
 }
 
@@ -336,8 +299,8 @@ func TestSourcesNearTheSizeBoundCombine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if allowed := result.Effective["routing"].(map[string]any)["models"].(*Lists).Allow; len(allowed) != 14_498 {
-		t.Fatalf("the combined view allows %d models, want the 14,498 that every policy allows", len(allowed))
+	if allowed := result.Effective["routing"].(map[string]any)["models"].(*EffectiveLists).Allow; len(allowed) != 3 || len(allowed[2]) != 14_500 {
+		t.Fatalf("the combined view holds %d allow lists, want each policy's own", len(allowed))
 	}
 	if _, err := ComposeSources(sources); err != nil {
 		t.Fatalf("policies within their own size did not combine: %v", err)
@@ -367,13 +330,16 @@ func TestInspectionSharesDictionaryBudgetAcrossDistinctSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Compiled.PluginSources) != 1 || len(result.Compiled.Routing.Query.Filters) != MaxSources {
+	if redactions := result.Effective["plugins"].(*inspectedPlugins).Redactions; len(redactions) != 1 || len(redactions[0].Literals) != len(values) {
+		t.Fatalf("the shared dictionary does not show once: %d redactions", len(redactions))
+	}
+	if filter := result.Effective["routing"].(map[string]any)["filter"].(string); strings.Count(filter, " && ") != MaxSources-1 {
 		t.Fatal("dictionary sharing removed an independent filter")
 	}
 }
 
 func BenchmarkInspectionOpaqueRules(b *testing.B) {
-	keyID := strings.Repeat("a", 64)
+	keyID := strings.Repeat("a", 128)
 	entries := make([]InspectionSource, 36)
 	for i := range entries {
 		envelope := customerkey.Envelope{Version: 1, KeyID: keyID,
@@ -901,12 +867,45 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 	t.Logf("checked %v", seen)
 }
 
+// The combined policy shows the allow list of each policy, because names and groups have no
+// intersection that a text comparison finds: an alias and an ID can name one record, and a group
+// can lie inside another. A list that another one narrows whole says nothing more.
+func TestCombinedPolicyShowsTheListsThatACandidateMustPass(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		// policies are the organization's, the folder's and the key's routing.
+		policies []string
+		want     string
+	}{
+		{"one policy", []string{`{"groups":{"allow":["gpt","claude"]}}`}, `{"groups":{"allow":[["claude","gpt"]]}}`},
+		{"only denied", []string{`{"groups":{"deny":["gpt"]}}`, `{"groups":{"deny":["claude","gpt"]}}`}, `{"groups":{"deny":["claude","gpt"]}}`},
+		{"a group inside another", []string{`{"groups":{"allow":["claude"]}}`, `{"groups":{"allow":["claude-sonnet"]}}`}, `{"groups":{"allow":[["claude"],["claude-sonnet"]]}}`},
+		{"a narrower list", []string{`{"providers":{"allow":["openai","azure","aws"]}}`, `{"providers":{"allow":["azure","openai"]}}`, `{"providers":{"allow":["openai"]}}`}, `{"providers":{"allow":[["openai"]]}}`},
+		{"a wider list", []string{`{"providers":{"allow":["openai"]}}`, `{"providers":{"allow":["azure","openai"]}}`}, `{"providers":{"allow":[["openai"]]}}`},
+		{"the same list again", []string{`{"models":{"allow":["b","a"]}}`, `{"models":{"allow":["a","b"],"deny":["b"]}}`}, `{"models":{"allow":[["a","b"]],"deny":["b"]}}`},
+		{"lists that overlap", []string{`{"routes":{"allow":["a","b"]}}`, `{"routes":{"allow":["b","c"]}}`}, `{"routes":{"allow":[["a","b"],["b","c"]]}}`},
+	} {
+		var entries []InspectionSource
+		for index, routing := range test.policies {
+			entries = append(entries, InspectionSource{Scope: []Scope{OrganizationScope, FolderScope, KeyScope}[index], ID: fmt.Sprint(index), Config: json.RawMessage(`{"routing":` + routing + `}`)})
+		}
+		result, err := InspectSources(entries, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := json.Marshal(result.Effective["routing"]); err != nil || string(got) != test.want {
+			t.Errorf("%s: %s, want %s (%v)", test.name, got, test.want, err)
+		}
+	}
+}
+
 func TestInspectSourceListsTheCatalogNamesThatItUses(t *testing.T) {
 	result, err := InspectSource([]byte(`{
 		"routing":{
 			"models":{"allow":["gpt-5.5","claude-sonnet-5-5"],"deny":["gpt-4o-search-preview"]},
-			"filter":"model.id != 'gpt-4o-mini' && 'frontier' in model.groupIds && request.model != 'provider:openai model:gpt-5' && request.interface != 'responses'",
-			"sort":[{"providers":["openai","azure"]},{"by":"deployment.id == 'openai-gpt-5.5' ? 0 : 1"}]
+			"filter":"model.id != 'gpt-4o-mini' && 'frontier' in model.groupIds && !('model:gpt-5' in request.model) && request.interface != 'responses'",
+			"sort":[{"providers":["openai","azure"]},{"groups":["gpt-5.6"]},{"by":"deployment.id == 'openai-gpt-5.5' ? 0 : 1"}],
+			"groups":{"deny":["gpt-image"]}
 		},
 		"rules":{"cheap":{"when":"author.id == 'openai'","routing":{"deployments":{"deny":["azure-gpt-5.5"]}}}}
 	}`))
@@ -918,6 +917,8 @@ func TestInspectSourceListsTheCatalogNamesThatItUses(t *testing.T) {
 		{"deployment", "azure-gpt-5.5"},
 		{"deployment", "openai-gpt-5.5"},
 		{"group", "frontier"},
+		{"group", "gpt-5.6"},
+		{"group", "gpt-image"},
 		{"model", "claude-sonnet-5-5"},
 		{"model", "gpt-4o-mini"},
 		{"model", "gpt-4o-search-preview"},

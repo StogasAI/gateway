@@ -6,7 +6,7 @@
 package bridge
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"slices"
 	"strconv"
@@ -679,7 +679,7 @@ func newChatReplyIDs(id string) chatReplyIDs {
 	}
 	base := id
 	if len(base) > maxReplyIDBase {
-		sum := sha256.Sum256([]byte(base))
+		sum := sha512.Sum512([]byte(base))
 		base = hex.EncodeToString(sum[:16])
 	}
 	return chatReplyIDs{reply: id, base: base}

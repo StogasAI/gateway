@@ -93,7 +93,7 @@ func TestLocalLimitsChargeCredentialsAndTheirOrganization(t *testing.T) {
 		t.Fatalf("one organization blocked another: %v", err)
 	}
 	credential := &TokenCredential{ActorUserID: "actor", SessionID: "session", KeyID: "key"}
-	snapshot := keyConfigSnapshot(1, strings.Repeat("a", 64))
+	snapshot := keyConfigSnapshot(1, strings.Repeat("a", 128))
 	snapshot.Claims = &APIKeyClaims{OrganizationID: org}
 	service.keyConfigs.put(tokenConfigCacheKey(credential), snapshot, time.Now())
 	// ParseTokenCredential charges the session, and the key it selects

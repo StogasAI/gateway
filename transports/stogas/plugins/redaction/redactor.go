@@ -182,7 +182,7 @@ type RefusedError struct {
 	Entity Entity
 	Field  string
 	// Settings names each redaction that has the detector that found the value (Options.Settings).
-	Settings [][32]byte
+	Settings [][64]byte
 }
 
 func (e *RefusedError) Error() string {

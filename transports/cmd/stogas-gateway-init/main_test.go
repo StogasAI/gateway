@@ -113,18 +113,16 @@ func TestForwardConfigEnvIsWhitelisted(t *testing.T) {
 	t.Setenv("STOGAS_ENVIRONMENT", "")
 	t.Setenv("STOGAS_CLOUDFLARE_ACCESS_CLIENT_ID", "")
 	t.Setenv("STOGAS_CLOUDFLARE_ACCESS_CLIENT_SECRET", "")
-	t.Setenv("STOGAS_IGVM_MODE", "")
 	t.Setenv("OPENAI_API_KEY", "")
-	t.Setenv("STOGAS_CONFIDENTIAL_ACTIVE_CERT_SHA256", "")
+	t.Setenv("STOGAS_EVIDENCE_ORIGIN", "")
 
 	path := filepath.Join(t.TempDir(), "env")
 	if err := os.WriteFile(path, []byte(`
 STOGAS_ENVIRONMENT=staging
 STOGAS_CLOUDFLARE_ACCESS_CLIENT_ID=access-client
 STOGAS_CLOUDFLARE_ACCESS_CLIENT_SECRET=access-secret
-STOGAS_IGVM_MODE=sev-snp
 OPENAI_API_KEY=host-openai
-STOGAS_CONFIDENTIAL_ACTIVE_CERT_SHA256=host-cert
+STOGAS_EVIDENCE_ORIGIN=https://host.example
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -140,14 +138,11 @@ STOGAS_CONFIDENTIAL_ACTIVE_CERT_SHA256=host-cert
 	if got := os.Getenv("STOGAS_CLOUDFLARE_ACCESS_CLIENT_SECRET"); got != "access-secret" {
 		t.Fatalf("STOGAS_CLOUDFLARE_ACCESS_CLIENT_SECRET = %q, want access-secret", got)
 	}
-	if got := os.Getenv("STOGAS_IGVM_MODE"); got != "" {
-		t.Fatalf("STOGAS_IGVM_MODE should not be accepted from forward config, got %q", got)
-	}
 	if got := os.Getenv("OPENAI_API_KEY"); got != "" {
 		t.Fatalf("OPENAI_API_KEY should not be accepted from forward config, got %q", got)
 	}
-	if got := os.Getenv("STOGAS_CONFIDENTIAL_ACTIVE_CERT_SHA256"); got != "" {
-		t.Fatalf("STOGAS_CONFIDENTIAL_ACTIVE_CERT_SHA256 should not be accepted, got %q", got)
+	if got := os.Getenv("STOGAS_EVIDENCE_ORIGIN"); got != "" {
+		t.Fatalf("STOGAS_EVIDENCE_ORIGIN should not be accepted from forward config, got %q", got)
 	}
 }
 

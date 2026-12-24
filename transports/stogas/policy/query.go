@@ -2,7 +2,7 @@ package policy
 
 import (
 	"cmp"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -31,6 +31,7 @@ type Sort struct {
 	By          string   `json:"by,omitempty"`
 	Direction   string   `json:"direction,omitempty"`
 	Authors     []string `json:"authors,omitempty"`
+	Groups      []string `json:"groups,omitempty"`
 	Models      []string `json:"models,omitempty"`
 	Deployments []string `json:"deployments,omitempty"`
 	Routes      []string `json:"routes,omitempty"`
@@ -50,13 +51,14 @@ var sortLists = [...]struct {
 	ids         func(*Sort) []string
 }{
 	{"authors", "author.id", func(s *Sort) []string { return s.Authors }},
+	{"groups", "model.groupIds", func(s *Sort) []string { return s.Groups }},
 	{"models", "model.id", func(s *Sort) []string { return s.Models }},
 	{"deployments", "deployment.id", func(s *Sort) []string { return s.Deployments }},
 	{"routes", "route.id", func(s *Sort) []string { return s.Routes }},
 	{"providers", "provider.id", func(s *Sort) []string { return s.Providers }},
 }
 
-const sortKinds = "each routing.sort criterion takes by or one list of authors, models, deployments, routes or providers"
+const sortKinds = "each routing.sort criterion takes by or one list of authors, groups, models, deployments, routes or providers"
 
 // UnmarshalJSON requires exactly one kind, so an empty by cannot sit beside
 // a list unnoticed.
@@ -130,7 +132,7 @@ func (c *Config) CompositionBytes() int64 {
 		if lists == nil || slices.ContainsFunc(c.sources, func(entry ScopedSource) bool { return *list.lists(&entry.Value.Config.Routing) == lists }) {
 			continue
 		}
-		total += int64(unsafe.Sizeof(*lists)) + int64(cap(lists.Allow)+cap(lists.Deny))*16
+		total += int64(unsafe.Sizeof(*lists)) + int64(cap(lists.parts))*8
 	}
 	return total
 }
@@ -291,8 +293,8 @@ func (q *Query) validate() error {
 			if item.Direction != "" {
 				return configError("a %s list takes no direction; list the IDs in the order to try", name)
 			}
-			if err := validateNodeIDs(ids); err != nil {
-				return configError("routing.sort %s must list unique catalog IDs", name)
+			if err := validateSortList(name, ids); err != nil {
+				return err
 			}
 			continue
 		}
@@ -306,6 +308,27 @@ func (q *Query) validate() error {
 			return configError("sort expressions must be unique")
 		}
 		seen["by\x00"+strings.TrimSpace(item.By)] = true
+	}
+	return nil
+}
+
+// validateSortList requires a nonempty list of unique, well formed catalog IDs.
+func validateSortList(name string, ids []string) error {
+	if len(ids) == 0 {
+		return configError("a %s list of routing.sort requires at least one ID", name)
+	}
+	if err := checkListTerms("routing.sort "+name, ids); err != nil {
+		return err
+	}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if !nodeIDPattern.MatchString(id) {
+			return configError("routing.sort %s has %q, which is not a catalog ID", name, id)
+		}
+		if seen[id] {
+			return configError("routing.sort %s lists %s twice", name, id)
+		}
+		seen[id] = true
 	}
 	return nil
 }
@@ -357,7 +380,7 @@ func (q *Query) Refuses(facts func() Values) int {
 // keep their input order. Evaluation errors reject the whole ordering.
 //
 // random(weight) gives each deployment the key -ln(u) / weight, with u in (0, 1)
-// taken from SHA-256 of the request's seed, the criterion's position and the
+// taken from SHA-512 of the request's seed, the criterion's position and the
 // deployment's ID, and sorts the keys ascending (Efraimidis and Spirakis, as
 // weighted rendezvous hashing). Over many seeds each deployment comes first in
 // the share that its weight sets, and the rest follow as weighted sampling
@@ -394,9 +417,7 @@ func (q *Query) Sort(candidates []Values, seed func() uint64) ([]int, []bool, er
 		for j := range q.OrderBy {
 			criterion := &q.OrderBy[j]
 			if criterion.ranks != nil {
-				_, field, _ := criterion.list()
-				id, present := candidate.PolicyValue(field)
-				if rank, listed := criterion.namedRanks(candidate.PolicyContext().Names)[id.String]; present && listed {
+				if rank, listed := criterion.rank(candidate); listed {
 					keys[i][j] = item{number: float64(rank), present: true}
 				}
 				continue
@@ -489,12 +510,12 @@ func (q *Query) Sort(candidates []Values, seed func() uint64) ([]int, []bool, er
 	return order, ties, nil
 }
 
-// rendezvousDraw is Exp(1) from SHA-256 of a request's seed, a random() criterion's position and
+// rendezvousDraw is Exp(1) from SHA-512 of a request's seed, a random() criterion's position and
 // a deployment's ID: -ln(u), with u in (0, 1) from the hash's first 53 bits.
 func rendezvousDraw(seed uint64, criterion int, deployment string) float64 {
 	input := make([]byte, 16, 16+len(deployment))
 	binary.BigEndian.PutUint64(input[:8], seed)
 	binary.BigEndian.PutUint64(input[8:], uint64(criterion))
-	sum := sha256.Sum256(append(input, deployment...))
+	sum := sha512.Sum512(append(input, deployment...))
 	return -math.Log((float64(binary.BigEndian.Uint64(sum[:8])>>11) + 0.5) / (1 << 53))
 }

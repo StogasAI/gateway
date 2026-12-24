@@ -263,7 +263,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	}
 	checked, issues := environment.Check(parsed)
 	if issues.Err() != nil {
-		return nil, configError("invalid CEL expression: %v", issues.Err())
+		return nil, configError("invalid CEL expression: %s%v", listAdvice(parsed.NativeRep().Expr()), issues.Err())
 	}
 	if condition && !checked.OutputType().IsExactType(cel.BoolType) {
 		return nil, configError("CEL condition must return a boolean")
@@ -541,6 +541,43 @@ func celRun(program cel.Program, activation celPolicyActivation, limit uint64) (
 
 func randomCall(expression ast.Expr) bool {
 	return expression.Kind() == ast.CallKind && expression.AsCall().FunctionName() == "random" && !expression.AsCall().IsMemberFunction()
+}
+
+// listAdvice says how to test a list field that an expression compares with a text, because
+// cel-go's own error names only their types. It is a line of its own, or empty.
+func listAdvice(root ast.Expr) (advice string) {
+	comparisons := []string{operators.Equals, operators.NotEquals, overloads.Contains, overloads.StartsWith, overloads.EndsWith, overloads.Matches}
+	ast.PostOrderVisit(root, ast.NewExprVisitor(func(expression ast.Expr) {
+		if advice != "" || expression.Kind() != ast.CallKind || !slices.Contains(comparisons, expression.AsCall().FunctionName()) {
+			return
+		}
+		call := expression.AsCall()
+		operands := call.Args()
+		if call.IsMemberFunction() {
+			operands = append([]ast.Expr{call.Target()}, operands...)
+		}
+		for index, operand := range operands {
+			path := selectedPath(operand)
+			if fieldType, _ := FieldType(path); fieldType != "string_list" || len(operands) != 2 {
+				continue
+			}
+			if text, ok := operands[1-index].AsLiteral().(types.String); ok {
+				advice = fmt.Sprintf("%s is a list. Write '%s' in %s, or test each item, as in %s.exists(item, item == '%s').\n", path, text, path, path, text)
+			}
+		}
+	}))
+	return advice
+}
+
+// selectedPath is the dotted path that an unchecked expression reads, such as model.groupIds.
+func selectedPath(expression ast.Expr) string {
+	switch expression.Kind() {
+	case ast.IdentKind:
+		return expression.AsIdent()
+	case ast.SelectKind:
+		return selectedPath(expression.AsSelect().Operand()) + "." + expression.AsSelect().FieldName()
+	}
+	return ""
 }
 
 // Evaluate preserves CEL's unknown value during early catalog filtering. A

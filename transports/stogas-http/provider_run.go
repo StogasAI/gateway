@@ -2,7 +2,7 @@ package stogashttp
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"errors"
 	"maps"
@@ -615,7 +615,7 @@ func retryWait(seed string, retries int, failure *schemas.BifrostError) (time.Du
 // different IDs and so wait apart, as random waits would, while one request's
 // wait can be computed again from its record.
 func spreadOf(seed string) float64 {
-	sum := sha256.Sum256([]byte(seed))
+	sum := sha512.Sum512([]byte(seed))
 	return float64(binary.BigEndian.Uint64(sum[:8])>>11) / (1 << 53)
 }
 

@@ -4,9 +4,8 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
-	"encoding/hex"
 	"fmt"
 	"io"
 )
@@ -15,7 +14,7 @@ import (
 // boot quote; the boot's signing and provisioning keys stay in the verifier.
 type Material struct {
 	TLSPrivateKey *ecdsa.PrivateKey
-	TLSSPKISHA256 [32]byte
+	TLSSPKISHA512 [64]byte
 }
 
 func Generate(reader io.Reader) (*Material, error) {
@@ -30,14 +29,5 @@ func Generate(reader io.Reader) (*Material, error) {
 	if err != nil {
 		return nil, fmt.Errorf("marshal tls spki: %w", err)
 	}
-	return &Material{TLSPrivateKey: tlsKey, TLSSPKISHA256: sha256.Sum256(spki)}, nil
-}
-
-func CertSHA256Hex(der []byte) string {
-	return SHA256Hex(der)
-}
-
-func SHA256Hex(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
+	return &Material{TLSPrivateKey: tlsKey, TLSSPKISHA512: sha512.Sum512(spki)}, nil
 }

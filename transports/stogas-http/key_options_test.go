@@ -7,9 +7,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 )
 
-// A key's deployments answer a member's dashboard session and take no input. Without a runtime, a
-// valid request stops when it needs the key's configuration.
-func TestKeyDeploymentsTakeADashboardSessionAndNoInput(t *testing.T) {
+// A key's options answer a member's dashboard session and take no input. Without a runtime, a valid
+// request stops when it needs the key's configuration.
+func TestKeyOptionsTakeADashboardSessionAndNoInput(t *testing.T) {
 	for _, test := range []struct {
 		name, body string
 		credential apiCredential
@@ -25,12 +25,12 @@ func TestKeyDeploymentsTakeADashboardSessionAndNoInput(t *testing.T) {
 			ctx := newTestRequest(t)
 			ctx.memory.release()
 			ctx.request.Method = http.MethodPost
-			testRequestURI(ctx, keyDeploymentsPath)
+			testRequestURI(ctx, keyOptionsPath)
 			testRequestBody(ctx, test.body)
 			ctx.memory, _ = server.memory.acquire(cap(ctx.body))
 			t.Cleanup(ctx.memory.release)
 			ctx.credential = &test.credential
-			server.keyDeployments(ctx)
+			server.keyOptions(ctx)
 			if status := testResponse(ctx).Code; status != test.status {
 				t.Fatalf("status = %d, want %d", status, test.status)
 			}

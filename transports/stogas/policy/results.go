@@ -37,6 +37,10 @@ type Records struct {
 	Account string
 }
 
+// holdRequest reports whether the facts include the request's. Those of a model alone do not, so
+// what an expression gives without them holds for no candidate, and no result of it is kept.
+func (r *Records) holdRequest() bool { return r.Deployment != "" }
+
 // recordSet names what an expression reads: the records of a candidate and the request.
 type recordSet uint8
 
@@ -72,9 +76,12 @@ type resultKey struct {
 }
 
 // resultKey returns the key of what the expression gives for a candidate, and false when the facts
-// do not say which records they come from.
+// do not say which records they come from or lack the request's, which the expression reads.
 func (e *CELExpression) resultKey(records *Records) (resultKey, bool) {
 	key := resultKey{text: e.text}
+	if e.reads&(readsRequest|readsRequestOnDeployment) != 0 && !records.holdRequest() {
+		return key, false
+	}
 	if e.reads&^readsRequest == 0 {
 		return key, true
 	}
@@ -147,7 +154,7 @@ func (p *requestPart) Eval(vars interpreter.Activation) ref.Val {
 
 func (p *requestPart) Exec(frame *interpreter.ExecutionFrame) ref.Val {
 	activation, ok := frame.Scope().(celPolicyActivation)
-	if !ok {
+	if !ok || !activation.values.PolicyContext().Records.holdRequest() {
 		return p.InterpretableV2.Exec(frame)
 	}
 	if value, found := activation.budget.results[p.key]; found {

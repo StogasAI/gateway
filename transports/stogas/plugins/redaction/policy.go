@@ -119,7 +119,7 @@ type Options struct {
 	Action Action
 	// Settings names the settings behind these options, which a refusal gives back
 	// (RefusedError.Settings).
-	Settings [32]byte
+	Settings [64]byte
 }
 
 // Policy is immutable after compilation and can be shared by concurrent
@@ -139,7 +139,7 @@ type Policy struct {
 	cells  *policyCells
 	// settings are those of a policy that CompilePolicy made, and members the policies that a
 	// combination of them holds.
-	settings [32]byte
+	settings [64]byte
 	members  []*Policy
 }
 
@@ -607,8 +607,8 @@ func (p *Policy) each() []*Policy {
 }
 
 // finders returns the settings of the policies in p whose own detectors found a match.
-func (p *Policy) finders(found match) [][32]byte {
-	var settings [][32]byte
+func (p *Policy) finders(found match) [][64]byte {
+	var settings [][64]byte
 	for _, member := range p.each() {
 		if p.finds(member, found) {
 			settings = append(settings, member.settings)

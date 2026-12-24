@@ -6,7 +6,7 @@
       null,
       {}
     ],
-    "digest": "654fc164f6e122a63994339355de23b907159e24f0b6b57e60faa48eae9995c4",
+    "digest": "339de584b9f5cf1d6f06cb94eacc38c7bbbeb1c90038523ac18322b0c3c01db7d38e83225da43739e7de6cb258d9dd974b2ad9516c1f1b44ebcfc84012d07b76",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -27,7 +27,7 @@
       {},
       {}
     ],
-    "digest": "482719533dcfc441e51c9e73e6506d803a460211adc1f7e7eaee64dbb9420151",
+    "digest": "de87787a15521954c7e33981644409053efbe975c696752e7fbb5936424446bbdf6e6068f579a8e23c2070b036d0683d5cd7091086afbdc6519c1773d0187595",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -65,7 +65,7 @@
         }
       }
     ],
-    "digest": "293b580c06019649683589ad73c3a5219fc8984d8e8cb788a929318e67ffc058",
+    "digest": "0fb1db07240029f1e2853c70182ade2b3a4baed554a027178ccd0dadc048503691622b247cd3864667b0002eb194398fa345aa21d72782c3b4b7a31fbd7d406c",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -88,7 +88,7 @@
     }
   },
   {
-    "name": "allow lists intersect and deny lists join",
+    "name": "every allow list applies and deny lists join",
     "sources": [
       {
         "routing": {
@@ -125,14 +125,14 @@
         }
       }
     ],
-    "digest": "930550373b8edfa2f0d7d8b754d00f60edc39a8fde6e4f306393561eaa6c34ce",
+    "digest": "cbce34345658b6ed5fc63b8aa24809e509bf3557bb7441e0854643c25c314764af90121efcccb620f30f8f0300071f3689e1f1bc3f44a3f9e92d536271629156",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
       "plugins": null,
       "routing": {
         "providers": {
-          "allow": [],
+          "allow": [["azure", "openai"], ["chutes"]],
           "deny": [
             "azure"
           ]
@@ -175,7 +175,7 @@
         }
       }
     ],
-    "digest": "85af632c9d546f2ed33dc4a93e32ba48e55b7e07319c9aa2610ab0737a384708",
+    "digest": "2df9e33bc7a159715b0897f2235e4e1b67db3d711b4d87c6bb5789832d019bb964166e8cb2bc15ecf028f6397bddcd539829fc5cc8efd935166da8a0fb2c43b7",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -229,7 +229,7 @@
         }
       }
     ],
-    "digest": "8c41fb506c1695be1bb1a198e81e90185340cc1489c4ac73ba52e4fe711f3a0c",
+    "digest": "60f42873a6189509e6573c374699042c2b1f84fa7bbd46e32940599ff355acc48ac46908bcd7d72f70d01e2458cc2daed9cbeea2cfdbc9a0a6b23893a7ed8743",
     "compiled": {
       "access": null,
       "input": {
@@ -314,7 +314,7 @@
         }
       }
     ],
-    "digest": "0255621c65a4d9b01b54fee04c52c2d8a477380439b5727dc4760482441085d9",
+    "digest": "61da490407b90e5c670732cead55a67708cfc31de10ac02cef0fa545c1856e765471c1e1b3c08e8d7145cdf88d393c71570284c9f62f19286d317d730ef4cbbc",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -395,7 +395,7 @@
         }
       }
     ],
-    "digest": "2fab5cdf0f9c3a5eeac84217b57eb38214035fb19edea4b43500318f18a3525e",
+    "digest": "b2ee32bff9f2d7711f6c5f5f81bda6847b34db19ab89ee18bfc6d47c600c84b47d9601bc022e8978843c81a0f141c881d9a3f955a5eed6574448a858d485d7e5",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -446,7 +446,7 @@
         }
       }
     ],
-    "digest": "2c815d8a190889a43fc898c93af95f3a9260ddfac095944d1d0133c85699ddc7",
+    "digest": "89af2742eb5ed5d18d0aa243b77deb63b1d50ff8cf32499f21fd928306a8492bb8d869158d9317f658d3a39032a7c399180c995508374a167f98d8b67a7c3260",
     "compiled": {
       "access": {
         "schedule": {
@@ -519,7 +519,7 @@
         }
       }
     ],
-    "digest": "f31c6a0cfadcc15fc2e7c789f88bb945721e727206d819018f17286201bbfa68",
+    "digest": "4ee684f221584838d3b915832423006c8a9c5932ad90e54c760c5679f79d8ed7768c8e69d263f49ae01484e2fffa516b790ad2e7c66c1397742885147294560f",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -573,7 +573,7 @@
       null,
       {}
     ],
-    "digest": "5d70f8d961e22c4c383679dbe8779ea0cbdcb567fff44ead7decdd437a5fd2fd",
+    "digest": "cc69010cf24340cd37ca7cbdc9024421ba03023a0465b61b3a4ce9b04d964e3e4ad7d2be13f44cfac570b52492275981f11eb92458f886a5ba264cba1e00dc70",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -646,7 +646,7 @@
         }
       }
     ],
-    "digest": "5af2e35104f1b41bbc62efded105ff98f3f460ba7a2a7b95dff2451e9c6fd441",
+    "digest": "6520e5984b65893f1034c7b9412d905c53268c611c16ad1c8b57986738c5746a035a1a9475ed5afd1efe74d8acf86bf08a64d2ec81634498480d763da43c9a81",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -715,7 +715,7 @@
       },
       {}
     ],
-    "digest": "3a47979c4895e428eeb8c712347199fea70ac7aabb0c3aadd5580fdc4f2a8464",
+    "digest": "4bea82b15f60859c8eb544e377801b8da3703da9ea3bd0dd7f2c4beeb8ccd3a800971ef5cc2e41fd0cc7ecd055bf559586660e14687164129b4947e9b189165a",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -774,7 +774,7 @@
       null,
       {}
     ],
-    "digest": "6b4628b291a8d40b2909550ae2de6489420b8045cebe3e31106d45d8f0aa6c6f",
+    "digest": "736be67d995af3696242d7e0f835b9c1186612daf63731d4088f7d2560035df1d32cd4e119f19faf21bb82d6da89fb879be88d0a39edb31b245808045f5d4afa",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -809,7 +809,7 @@
         }
       }
     ],
-    "digest": "1f5f027542d80483e16167469e93d39cbf05df111adfd993d486cb3fe79c2f4a",
+    "digest": "8fbd7b6f695a1943f09ff575794dd746976aaf4ec504a273c66dcb699d4c19cf59be3a1a96bea5269237e40dc96f6e2b8b4b977d302909abf56653d4a3c5566e",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -842,7 +842,7 @@
         }
       }
     ],
-    "digest": "e9a03ddda45c1467f91e06f6f71474489ae3a6af617ec5fd3498b2cdd09b319d",
+    "digest": "d67b59fb134cbbd9738f0b75adb0a81368f940be7e30f7ba5a98bc2231548b7cc81d0aca7afc1ff391fa28180d686ae5a5813a0ef25b37f8f323dffe46c9d2df",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -921,7 +921,7 @@
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
     },
-    "digest": "f2d01680c4ef9fedd0b5cd72399d932d52da2b1817b1309dbed0f0c00212fdaf"
+    "digest": "a7ad8178a87a21fb321804770d41ba9b2ef307d304e6f0146251161803a85cc994bc6fbf9e343ef5a9a60785d89a170180cbb0b8fba6f97910900be01dee33ca"
   },
   {
     "name": "rules and limits skip a key by its folder, its own ID or its kind",
@@ -998,7 +998,7 @@
       "018f6f3d-0000-7000-8000-000000000001",
       "018f6f3d-0000-7000-8000-000000000003"
     ],
-    "digest": "6f70c1d130caa9d2390cf567832fa54c8b1b70f02f2e7ecb301b72bf7d1f6f65",
+    "digest": "3fc452c52584b41089976983206c0522788daa473d7c4837cdeaca8d1bf6e3cd4fa9e59abea770b8756eb03564f81c75dd5c36415e9d5c9373625a3825e66f89",
     "compiled": {
       "access": null,
       "compilerVersion": 1,

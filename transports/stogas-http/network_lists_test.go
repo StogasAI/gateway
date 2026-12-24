@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -47,7 +47,7 @@ type storedLists struct {
 }
 
 func digestOf(data []byte) string {
-	sum := sha256.Sum256(data)
+	sum := sha512.Sum512(data)
 	return hex.EncodeToString(sum[:])
 }
 
@@ -59,7 +59,7 @@ func (s *storedLists) NetworkListIndex(context.Context, int64) ([]byte, error) {
 	}
 	index := networkListIndex{Generation: s.generation, Lists: map[string]networkListVersion{}}
 	for kind, source := range s.sources {
-		index.Lists[kind] = networkListVersion{Version: s.versions[kind], Source: source, SHA256: digestOf(s.data[kind]), Size: int64(len(s.data[kind]))}
+		index.Lists[kind] = networkListVersion{Version: s.versions[kind], Source: source, SHA512: digestOf(s.data[kind]), Size: int64(len(s.data[kind]))}
 	}
 	return json.Marshal(index)
 }
@@ -91,7 +91,7 @@ func testLists(t *testing.T) *storedLists {
 		generation: 1,
 		versions:   map[string]int64{"countries": 1, "asns": 1, "tor": 1, "vpn": 1, "hosting": 1, "sanctioned": 1},
 		sources: map[string]string{
-			"countries": "dbip-country-lite-2026-11", "asns": "dbip-asn-lite-2026-11", "tor": "sha256-1", "vpn": "x4bnet-1",
+			"countries": "dbip-country-lite-2026-11", "asns": "dbip-asn-lite-2026-11", "tor": "sha512-1", "vpn": "x4bnet-1",
 			"hosting": "x4bnet-1", "sanctioned": "dbip-city-lite-2026-11 CU,IR",
 		},
 		data: map[string][]byte{

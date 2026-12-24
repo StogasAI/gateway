@@ -5,7 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/mlkem"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
@@ -123,9 +123,9 @@ func TestTransportEncryptsAndTargetsVerifiedInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 	instance := InvocationInstance(ctx)
-	digest := sha256.Sum256(instanceKey.EncapsulationKey().Bytes())
-	if instance.ID != testInstanceID || instance.EncryptionKeySHA256 != hex.EncodeToString(digest[:]) ||
-		instance.MeasurementSHA256 != strings.Repeat("ab", 32) {
+	digest := sha512.Sum512(instanceKey.EncapsulationKey().Bytes())
+	if instance.ID != testInstanceID || instance.EncryptionKeySHA512 != hex.EncodeToString(digest[:]) ||
+		instance.MeasurementSHA512 != strings.Repeat("ab", 32) {
 		t.Fatalf("the record differs from the selected instance: %v", instance)
 	}
 	if InvocationInstance(t.Context()) != (Instance{}) {
@@ -1200,7 +1200,7 @@ func installPoolForTest(pool *poolState, instanceKey *mlkem.DecapsulationKey768,
 			ValidUntil:         now.Add(time.Minute),
 			MeasurementName:    "fixture-image",
 			MeasurementVersion: "fixture-v1",
-			MeasurementSHA256:  strings.Repeat("ab", 32),
+			MeasurementSHA512:  strings.Repeat("ab", 32),
 			MeasurementRecord:  fixtureMeasurementRecord,
 		},
 	}

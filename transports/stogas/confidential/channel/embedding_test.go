@@ -15,14 +15,11 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 )
 
-// establishChannel runs the production setup entry point against an independent
-// Go HPKE client. Sessions never start from caller-supplied keys.
+// establishChannel runs the production setup entry point against the independent
+// Go client. Sessions never start from caller-supplied keys.
 func establishChannel(t *testing.T, environment byte) (*verifier.ChannelSession, *channeltest.Client) {
 	t.Helper()
-	client, err := ref.NewSetup(ref.MLKEM1024P384, environment, bytes.Repeat([]byte{7}, 32))
-	if err != nil {
-		t.Fatal(err)
-	}
+	client := ref.NewSetup(ref.MLKEM1024X448SNTRUP1277, environment, ref.SystemRandom)
 	bootHash := sha512.Sum512([]byte("synthetic boot document"))
 	prepared, err := verifier.PrepareChannelSetup(environment, 600, bootHash, client.Hello)
 	if err != nil {
@@ -39,7 +36,7 @@ func establishChannel(t *testing.T, environment byte) (*verifier.ChannelSession,
 	return prepared.Session, channeltest.NewClient(setup)
 }
 
-func TestEmbeddedSetupInteroperatesWithIndependentHPKEAndRatchet(t *testing.T) {
+func TestEmbeddedSetupInteroperatesWithTheIndependentClient(t *testing.T) {
 	testPreparedSetup(t, 1)
 }
 

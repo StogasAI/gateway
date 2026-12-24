@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -196,27 +197,32 @@ func (v variant) upstreamMode() string {
 	return ""
 }
 
-// unavailable is the error for a request whose variant leaves no deployment. usable says whether
-// the key can use the model at a variant. The error names a field only when the request sent it
-// and another value of that field would serve. The mode applies before the tier, so a model that
-// the key uses only in another mode names the mode.
-func (v variant) unavailable(usable func(variant) bool) error {
-	if v.tier == "" && v.mode == "" {
-		return ErrModelUnavailable
+// tierField is the request field that selects the tier: speed on Messages, as Anthropic names it.
+func tierField(route Route) string {
+	if route == RouteMessages {
+		return "speed"
 	}
-	inMode := func(mode string) bool {
-		return slices.ContainsFunc(tierOrder, func(tier string) bool { return usable(variant{tier: tier, mode: mode}) })
-	}
+	return "service_tier"
+}
+
+// unavailable is the error for a request whose variant leaves no deployment. tiers returns the
+// service tiers at which the key can use the model in a reasoning mode. The error says what the
+// request can write in the field that decides, also when it left the field out: tierField, or
+// reasoning.mode, which applies first.
+func (v variant) unavailable(tierField string, tiers func(mode string) []string) error {
 	other := ModePro
 	if v.mode == ModePro {
 		other = ModeStandard
 	}
-	served := inMode(v.mode)
-	switch {
-	case !served && v.mode != "" && inMode(other):
-		return ErrReasoningModeUnavailable
-	case served && v.tier != "":
-		return ErrServiceTierUnavailable
+	if served := tiers(v.mode); len(served) > 0 {
+		refusal := ErrServiceTierUnavailable
+		refusal.Message = fmt.Sprintf(refusal.Message, tierField, enumerated(served, "or"))
+		return refusal
+	}
+	if len(tiers(other)) > 0 {
+		refusal := ErrReasoningModeUnavailable
+		refusal.Message = fmt.Sprintf(refusal.Message, other)
+		return refusal
 	}
 	return ErrModelUnavailable
 }

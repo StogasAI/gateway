@@ -3,7 +3,6 @@
 package channeltest
 
 import (
-	"bytes"
 	"crypto/sha512"
 	"encoding/binary"
 	"io"
@@ -15,30 +14,12 @@ import (
 	ref "github.com/StogasAI/stogas/go/reference"
 )
 
-// NewSetup starts a setup in the production environment, with a fixed key.
-func NewSetup(t testing.TB, exchange ref.Exchange) *ref.Setup {
-	t.Helper()
-	// The size of what a key exchange derives its private key from.
-	size := 32
-	if exchange == ref.MLKEM1024 {
-		size = 64
-	}
-	setup, err := ref.NewSetup(exchange, 1, bytes.Repeat([]byte{7}, size))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return setup
-}
+// KeyExchanges are all that a session can have.
+var KeyExchanges = []ref.Exchange{ref.MLKEM1024, ref.MLKEM1024P384, ref.MLKEM1024X448SNTRUP1277}
 
-// FullHello is a hello of the full key exchange. It has FrodoKEM, which Go lacks, so the SDK's own
-// tests run its client, and a gateway test only sees that the reply comes. Every 21,520 bytes are a
-// FrodoKEM public key. The X448 key is the curve's base point, because the core refuses a point of
-// low order.
-func FullHello(t testing.TB) []byte {
-	t.Helper()
-	hello := append(slices.Clone(NewSetup(t, ref.MLKEM1024P384).Hello), make([]byte, 21520+56)...)
-	hello[4], hello[len(hello)-56] = byte(ref.Full), 5
-	return hello
+// NewSetup starts a setup in the production environment.
+func NewSetup(exchange ref.Exchange) *ref.Setup {
+	return ref.NewSetup(exchange, 1, ref.SystemRandom)
 }
 
 // Complete checks a reply up to its evidence.
@@ -65,7 +46,7 @@ type Client struct {
 }
 
 func NewClient(session *ref.Session) *Client {
-	return &Client{ID: session.ID, client: session.Client()}
+	return &Client{ID: session.ID, client: session.Client(ref.SystemRandom)}
 }
 
 // Message is the header and the key of a request, the same however often a test asks.

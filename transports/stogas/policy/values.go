@@ -82,9 +82,10 @@ func meantCountry(value string) (string, bool) {
 }
 
 var (
-	catalogID = patternDomain(`^[a-z0-9][a-z0-9._:-]*$`, "a catalog ID, which uses lowercase letters, digits, '.', '_', ':' and '-'")
-	selection = fieldDomain{validSelection, "kind:ID terms with the catalog's IDs, each kind once and in the order " +
-		strings.Join(SelectionKinds[:], ", ") + ", such as 'model:gpt-5.6-sol' or 'provider:azure group:gpt-6'", nil}
+	catalogID = patternDomain(`^[a-z0-9][a-z0-9._-]*$`, "a catalog ID, which uses lowercase letters, digits, '.', '_' and '-'")
+	modelTerm = fieldDomain{func(value string) bool { _, _, ok := modelFieldTerm(value); return ok },
+		"one term with its kind, which is " + strings.Join(SelectionKinds[:len(SelectionKinds)-1], ", ") + " or " +
+			SelectionKinds[len(SelectionKinds)-1] + ", such as 'model:gpt-5.6-sol' or 'group:claude'", nil}
 	country = fieldDomain{countryCode, "an uppercase ISO country code, such as 'US'", meantCountry}
 	// An author whose company no source names, such as a person who publishes weights under a
 	// pseudonym, has unknown headquarters, and a client can be in no known country.
@@ -190,7 +191,7 @@ var fieldDomains = map[string]fieldDomain{
 	"request.mcpServers":                mcpServer,
 	"request.mcpServersWithoutApproval": mcpServer,
 	"request.mcpTools":                  mcpTool,
-	"request.model":                     selection,
+	"request.model":                     modelTerm,
 	"request.transport":                 oneOf(transports...),
 }
 
@@ -204,28 +205,13 @@ func init() {
 }
 
 // SelectionKinds are the kinds of terms in a request's model field, in the order in which
-// request.model writes them.
+// request.model lists them.
 var SelectionKinds = [...]string{"author", "provider", "route", "model", "group", "deployment"}
 
-// validSelection says whether a string is a model field as request.model writes it: kind:ID terms
-// with each kind once and in order, and at most one model, group or deployment.
-func validSelection(value string) bool {
-	next, named := 0, false
-	for term := range strings.SplitSeq(value, " ") {
-		kind, id, ok := strings.Cut(term, ":")
-		position := slices.Index(SelectionKinds[next:], kind)
-		if !ok || position < 0 || !catalogID.valid(id) || strings.Contains(id, ":") {
-			return false
-		}
-		next += position + 1
-		if kind == "model" || kind == "group" || kind == "deployment" {
-			if named {
-				return false
-			}
-			named = true
-		}
-	}
-	return true
+// modelFieldTerm reads a kind:ID term of a request's model field.
+func modelFieldTerm(value string) (kind, id string, ok bool) {
+	kind, id, ok = strings.Cut(value, ":")
+	return kind, id, ok && slices.Contains(SelectionKinds[:], kind) && nodeIDPattern.MatchString(id)
 }
 
 func oneOf(values ...string) fieldDomain {
@@ -369,6 +355,10 @@ func checkLiterals(path string, expression ast.Expr, named map[int64]string) err
 		text, ok := value.AsLiteral().(types.String)
 		if kind, record := namedFields[path]; ok && record {
 			named[value.ID()] = kind
+			// A field holds IDs alone, whose kind its name says, and never a term of a model field.
+			if kind, id, term := modelFieldTerm(string(text)); term && path != "request.model" {
+				return configError("%s cannot be '%s'; compare %s with '%s'", path, text, recordField(kind), id)
+			}
 		}
 		if ok && !domain.valid(string(text)) {
 			if domain.meant != nil {

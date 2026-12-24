@@ -47,7 +47,7 @@ func (m *bootMaintenance) appraise(snapshot *verifier.EvidenceSnapshot, summary 
 		m.evidenceReason = "required evidence is not valid"
 		return err
 	}
-	if m.identity.NodeID != "" && (checked.NodeID != m.identity.NodeID || checked.BootSHA256 != m.identity.BootSHA256) {
+	if m.identity.NodeID != "" && (checked.NodeID != m.identity.NodeID || checked.BootSHA512 != m.identity.BootSHA512) {
 		m.evidenceReason = "boot identity differs"
 		return errors.New(m.evidenceReason)
 	}

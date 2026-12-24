@@ -2,7 +2,7 @@ package exporter
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -124,7 +124,7 @@ func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conv
 	if last, err := time.Parse(time.RFC3339, text(record["last_request_at"])); err == nil && last.After(end) {
 		end = last
 	}
-	sum := sha256.Sum256([]byte(requestID))
+	sum := sha512.Sum512([]byte(requestID))
 	traceID, rootID := sum[:16], sum[16:24]
 	var parentID []byte
 	if id, err := hex.DecodeString(text(record["trace_id"])); err == nil && len(id) == 16 {
@@ -191,7 +191,7 @@ func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conv
 
 	for i, value := range attempts {
 		attempt, _ := value.(map[string]any)
-		id := sha256.Sum256([]byte(requestID + "/attempt/" + strconv.Itoa(i)))
+		id := sha512.Sum512([]byte(requestID + "/attempt/" + strconv.Itoa(i)))
 		began := start.Add(milliseconds(attempt["start_ms"]))
 		span := p.open(2)
 		p.bytes(1, traceID)
@@ -225,7 +225,7 @@ func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conv
 		if call["start_ms"] == nil {
 			continue
 		}
-		id := sha256.Sum256([]byte(requestID + "/tool_call/" + strconv.Itoa(i)))
+		id := sha512.Sum512([]byte(requestID + "/tool_call/" + strconv.Itoa(i)))
 		began := start.Add(milliseconds(call["start_ms"]))
 		done := end
 		if call["latency_ms"] != nil {

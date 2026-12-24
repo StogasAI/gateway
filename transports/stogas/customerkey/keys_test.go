@@ -64,8 +64,8 @@ func TestMissingNamesEachAbsentRootByLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer present.Clear()
-	absent := strings.Repeat("b", 64)
-	unregistered := strings.Repeat("c", 64)
+	absent := strings.Repeat("b", 128)
+	unregistered := strings.Repeat("c", 128)
 	registry := map[string]string{"prod": present.ID(), "billing": absent}
 	keys := Keys{"prod": present}
 	if err := keys.Missing(registry, present.ID(), ""); err != nil {
@@ -82,7 +82,7 @@ func TestMissingNamesEachAbsentRootByLabel(t *testing.T) {
 		", then send it with the request"; err.Error() != want {
 		t.Fatalf("message = %q", err.Error())
 	}
-	other := strings.Repeat("d", 64)
+	other := strings.Repeat("d", 128)
 	err = keys.Missing(registry, other, unregistered)
 	if want := "Register the encryption keys " + unregistered + ", " + other +
 		", then send them with the request"; err == nil || err.Error() != want {

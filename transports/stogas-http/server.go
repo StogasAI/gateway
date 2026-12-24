@@ -203,8 +203,8 @@ func (s *Server) routes() error {
 			s.validatePolicy(ctx)
 		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == policySimulationPath:
 			s.simulatePolicy(ctx)
-		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == keyDeploymentsPath:
-			s.keyDeployments(ctx)
+		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == keyOptionsPath:
+			s.keyOptions(ctx)
 		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == byokCheckPath:
 			s.checkByok(ctx)
 		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == storedByokProbePath:

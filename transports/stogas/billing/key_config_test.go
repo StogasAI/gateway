@@ -30,8 +30,8 @@ func keyConfigSnapshot(credentialsGeneration int, digest string) *KeyConfigSnaps
 func TestHoldConfirmationRenewsOnlyItsSnapshotAndInvalidatesOnce(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	var cache keyConfigCache
-	first := cache.put("key", keyConfigSnapshot(1, strings.Repeat("a", 64)), now)
-	cache.put("other", keyConfigSnapshot(1, strings.Repeat("b", 64)), now.Add(time.Second))
+	first := cache.put("key", keyConfigSnapshot(1, strings.Repeat("a", 128)), now)
+	cache.put("other", keyConfigSnapshot(1, strings.Repeat("b", 128)), now.Add(time.Second))
 	checked := now.Add(keyConfigCacheTTL - time.Second)
 	if cache.confirm("key", first, true, checked, checked.Add(time.Second)) {
 		t.Fatal("matching confirmation requested a refresh")
@@ -55,7 +55,7 @@ func TestHoldConfirmationRenewsOnlyItsSnapshotAndInvalidatesOnce(t *testing.T) {
 	// Start the invalidation cases after the preceding authority checks.
 	now = checked.Add(keyConfigCacheTTL)
 	checked = now.Add(time.Minute)
-	first = cache.put("key", keyConfigSnapshot(1, strings.Repeat("a", 64)), now)
+	first = cache.put("key", keyConfigSnapshot(1, strings.Repeat("a", 128)), now)
 	var workers sync.WaitGroup
 	refreshes := make(chan bool, 32)
 	for range 32 {
@@ -72,7 +72,7 @@ func TestHoldConfirmationRenewsOnlyItsSnapshotAndInvalidatesOnce(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("duplicate invalidations started %d refreshes", count)
 	}
-	newer := cache.put("key", keyConfigSnapshot(2, strings.Repeat("b", 64)), now)
+	newer := cache.put("key", keyConfigSnapshot(2, strings.Repeat("b", 128)), now)
 	if cache.confirm("key", first, false, now, now) {
 		t.Fatal("old reply evicted a new snapshot")
 	}
@@ -93,7 +93,7 @@ func TestCredentialSnapshotsShareCiphertextWithoutLosingInFlightVersions(t *test
 	now := time.Now()
 	var cache keyConfigCache
 	makeSnapshot := func(generation int, ciphertext string) *KeyConfigSnapshot {
-		snapshot := keyConfigSnapshot(1, strings.Repeat("a", 64))
+		snapshot := keyConfigSnapshot(1, strings.Repeat("a", 128))
 		snapshot.CredentialsGeneration = generation
 		snapshot.Credentials = map[string][]CredentialSelection{"openai": {{Mode: "stored", ID: "01900000-0000-7000-8000-000000000001", Credential: &CachedCredential{
 			ID: "01900000-0000-7000-8000-000000000001", OrganizationID: "org", Provider: "openai", Kind: "stored", Enabled: true, EncryptedSecret: ciphertext,
@@ -132,12 +132,12 @@ func TestKeyConfigCacheIsBoundedExpiringAndGenerationMonotonic(t *testing.T) {
 		t.Fatal("empty cache returned an entry")
 	}
 
-	newer := keyConfigSnapshot(2, strings.Repeat("b", 64))
+	newer := keyConfigSnapshot(2, strings.Repeat("b", 128))
 	cache.put("key", newer, now)
 	if got, ok := cache.get("key", now.Add(keyConfigCacheTTL-time.Nanosecond)); !ok || got.Config != newer.Config || got.CredentialsGeneration != newer.CredentialsGeneration || got.Digest != newer.Digest {
 		t.Fatalf("cached snapshot = %#v, %t", got, ok)
 	}
-	cache.put("key", keyConfigSnapshot(1, strings.Repeat("a", 64)), now)
+	cache.put("key", keyConfigSnapshot(1, strings.Repeat("a", 128)), now)
 	if got, ok := cache.get("key", now); !ok || got.CredentialsGeneration != 2 {
 		t.Fatalf("older generation replaced current snapshot: %#v, %t", got, ok)
 	}
@@ -148,7 +148,7 @@ func TestKeyConfigCacheIsBoundedExpiringAndGenerationMonotonic(t *testing.T) {
 	for index := 0; index < 5000; index++ {
 		cache.put(
 			"key-"+strings.Repeat("x", index%17)+time.Unix(int64(index), 0).String(),
-			keyConfigSnapshot(1, strings.Repeat("c", 64)),
+			keyConfigSnapshot(1, strings.Repeat("c", 128)),
 			now,
 		)
 	}
@@ -171,13 +171,13 @@ func TestKeyConfigCacheIsBoundedExpiringAndGenerationMonotonic(t *testing.T) {
 
 func TestConfigDigestAndDashboardCacheIdentityAreClosed(t *testing.T) {
 	for value, want := range map[string]bool{
-		strings.Repeat("0", 64): true,
-		strings.Repeat("a", 64): true,
-		strings.Repeat("A", 64): false,
-		strings.Repeat("g", 64): false,
-		strings.Repeat("0", 63): false,
-		strings.Repeat("0", 65): false,
-		"":                      false,
+		strings.Repeat("0", 128): true,
+		strings.Repeat("a", 128): true,
+		strings.Repeat("A", 128): false,
+		strings.Repeat("g", 128): false,
+		strings.Repeat("0", 127): false,
+		strings.Repeat("0", 129): false,
+		"":                       false,
 	} {
 		if got := validConfigDigest(value); got != want {
 			t.Errorf("validConfigDigest(%q) = %t, want %t", value, got, want)

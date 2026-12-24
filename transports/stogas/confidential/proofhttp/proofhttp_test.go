@@ -3,7 +3,7 @@ package proofhttp
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -23,10 +23,10 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-const testCatalogDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const testCatalogDigest = "sha512:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 // receiptService signs under fresh keys committed by a synthetic boot document.
-func receiptService(t *testing.T) (*Service, [32]byte, reference.PublicKey) {
+func receiptService(t *testing.T) (*Service, [64]byte, reference.PublicKey) {
 	t.Helper()
 	keys, err := verifier.GenerateNodeKeys(nil)
 	if err != nil {
@@ -34,12 +34,12 @@ func receiptService(t *testing.T) (*Service, [32]byte, reference.PublicKey) {
 	}
 	t.Cleanup(keys.Close)
 	report := make([]byte, 0x4a0)
-	data, err := keys.ReportData(1, [32]byte{1}, [32]byte{2})
+	data, err := keys.ReportData(1, [64]byte{1}, [32]byte{2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	copy(report[0x50:], data[:])
-	document, err := keys.BootDocument(1, [32]byte{1}, [32]byte{2}, report, [32]byte{3})
+	document, err := keys.BootDocument(1, [64]byte{1}, [32]byte{2}, report, [64]byte{3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,11 +51,11 @@ func receiptService(t *testing.T) (*Service, [32]byte, reference.PublicKey) {
 	if err := json.Unmarshal(document, &boot); err != nil {
 		t.Fatal(err)
 	}
-	service, err := New(sha256.Sum256(document), "amber-anchor-00", keys)
+	service, err := New(sha512.Sum512(document), "amber-anchor-00", keys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return service, sha256.Sum256(document), boot.ReportData.SigningPublicKey
+	return service, sha512.Sum512(document), boot.ReportData.SigningPublicKey
 }
 
 func requestDigest(t *testing.T, body []byte) *[64]byte {
@@ -255,10 +255,10 @@ func TestLargestMetadataFitsTheBound(t *testing.T) {
 	}
 	for range 12 {
 		metadata.ProviderAttempts = append(metadata.ProviderAttempts, proof.ProviderAttempt{
-			CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("f", 64)), ResolvedCatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("e", 64)),
+			CatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("f", 128)), ResolvedCatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("e", 128)),
 			Provider: billing.NullableString(quotes(64)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: billing.NullableString(strings.Repeat("e", 48)),
 			StartMS: count, LatencyMS: count, OutputObserved: true, ProviderRequestID: billing.NullableString(quotes(128)), ProviderResponseID: billing.NullableString(quotes(256)),
-			ProviderModel: billing.NullableString(quotes(128)), ProviderAttestation: map[string]string{strings.Repeat("a", 24): strings.Repeat("f", 64), strings.Repeat("b", 24): strings.Repeat("f", 64), strings.Repeat("c", 24): strings.Repeat("f", 64)},
+			ProviderModel: billing.NullableString(quotes(128)), ProviderAttestation: map[string]string{strings.Repeat("a", 24): strings.Repeat("f", 128), strings.Repeat("b", 24): strings.Repeat("f", 128), strings.Repeat("c", 24): strings.Repeat("f", 128)},
 			FinishReason: billing.NullableString(quotes(128)), DataHandling: dataHandling,
 		})
 	}

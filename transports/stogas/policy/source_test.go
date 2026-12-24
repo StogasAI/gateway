@@ -146,12 +146,20 @@ func TestSavedSourceCompositionMatchesCompilerCorpus(t *testing.T) {
 				got.Plugins = &Plugins{Redaction: p}
 			}
 			actualJSON, _ := json.Marshal(got)
-			expectedJSON := row.Compiled
-			var a, b any
-			json.Unmarshal(actualJSON, &a)
-			json.Unmarshal(expectedJSON, &b)
-			if !reflect.DeepEqual(a, b) {
-				t.Fatalf("actual %s\nexpected %s", actualJSON, expectedJSON)
+			var actual, expected map[string]any
+			json.Unmarshal(actualJSON, &actual)
+			json.Unmarshal(row.Compiled, &expected)
+			// The chain's lists of catalog IDs hold the policies' own, which the combined policy shows.
+			for _, list := range routingLists {
+				if lists := *list.lists(&got.Routing); lists != nil {
+					raw, _ := json.Marshal(lists.Effective())
+					var shown any
+					json.Unmarshal(raw, &shown)
+					actual["routing"].(map[string]any)[list.kind] = shown
+				}
+			}
+			if !reflect.DeepEqual(actual, expected) {
+				t.Fatalf("actual %v\nexpected %v", actual, expected)
 			}
 		})
 	}

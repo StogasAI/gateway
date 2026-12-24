@@ -27,8 +27,8 @@ const maximumInputBytes = 2*policy.MaxStoredSourceBytes + 16<<10
 var input, output []byte
 var inspector *policy.Inspector
 
-// received counts the bytes of the sources that a result describes. The result holds their
-// settings twice at most, compiled and as the combined view shows them.
+// received counts the bytes of the sources that a result describes, whose settings a chain's
+// result holds once.
 var received int
 
 // placesJSON is the locations of the catalog that the gateway embeds as its fallback, written
@@ -95,7 +95,7 @@ func inspect() uint64 {
 	// into one buffer of about the result's size instead of growing its own by doubling.
 	var encoded bytes.Buffer
 	if result != nil {
-		encoded.Grow(2 * received)
+		encoded.Grow(received)
 	}
 	if jsonv2.MarshalWrite(&encoded, response, json.DefaultOptionsV1()) != nil {
 		panic("cannot encode policy inspection")

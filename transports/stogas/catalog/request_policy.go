@@ -439,7 +439,7 @@ func StopsPlan(err error) bool {
 
 // Routing examines metadata and complete candidate policies. No body transform,
 // token count, or credential decryption is part of catalog enumeration.
-func planRequest(input RequestInput, route Route, model string, preference RoutingPreference, variants *requestVariants) (*requestPlan, error) {
+func planRequest(input RequestInput, route Route, model []string, preference RoutingPreference, variants *requestVariants) (*requestPlan, error) {
 	trace := input.trace
 	seed := variants.orderSeed(input.OrderSeed)
 	candidates := routingCandidates{trace: trace, state: input.state, seed: seed}

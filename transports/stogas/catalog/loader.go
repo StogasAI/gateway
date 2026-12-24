@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"crypto/sha512"
 	"embed"
 	"encoding/hex"
@@ -1135,18 +1134,18 @@ func overlay[T any](base, entry map[string]T) map[string]T {
 // hashed says whether each route of a deployment has the hash of its chain.
 func (c chainHashes) hashed(id string, deployment *compiledDeployment) bool {
 	for routeID := range deployment.Routes {
-		if !validSHA256Digest(c[id][routeID]) {
+		if !validSHA512Digest(c[id][routeID]) {
 			return false
 		}
 	}
 	return true
 }
 
-func validSHA256Digest(value string) bool {
-	if !strings.HasPrefix(value, "sha256:") || len(value) != len("sha256:")+sha256.Size*2 {
+func validSHA512Digest(value string) bool {
+	if !strings.HasPrefix(value, "sha512:") || len(value) != len("sha512:")+sha512.Size*2 {
 		return false
 	}
-	_, err := hex.DecodeString(strings.TrimPrefix(value, "sha256:"))
+	_, err := hex.DecodeString(strings.TrimPrefix(value, "sha512:"))
 	return err == nil
 }
 

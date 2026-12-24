@@ -125,7 +125,7 @@ func validCredentialValue(value string) bool {
 
 func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 	route, ok := catalog.RouteForPath(ctx.request.URL.Path)
-	if ctx.request.URL.Path == policyValidationPath || ctx.request.URL.Path == policySimulationPath || ctx.request.URL.Path == keyDeploymentsPath ||
+	if ctx.request.URL.Path == policyValidationPath || ctx.request.URL.Path == policySimulationPath || ctx.request.URL.Path == keyOptionsPath ||
 		ctx.request.URL.Path == byokCheckPath || isStoredByokPath(ctx.request.URL.Path) {
 		route, ok = catalog.RouteChat, true
 	}
@@ -189,9 +189,8 @@ func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 		clearInferenceCredentials(ctx)
 		return apiCredential{PolicyCheck: grant}, true
 	}
-	// The dashboard sends its session's token only in encrypted requests. A workload's token
-	// replaces an API key wherever one goes.
-	if billing.IsWorkloadCredential(token) || ctx.encrypted != nil && billing.IsDashboardCredential(token) {
+	// A workload's token and a dashboard session's replace an API key wherever one goes.
+	if billing.IsTokenCredential(token) {
 		credential, credentialErr := s.runtime.ParseTokenCredential(token)
 		if credential != nil {
 			ctx.tokenCredential = credential

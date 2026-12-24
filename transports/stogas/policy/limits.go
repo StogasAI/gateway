@@ -2,7 +2,7 @@ package policy
 
 import (
 	"cmp"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
@@ -155,6 +155,6 @@ func (l Limit) ConditionDigest() string {
 	if l.When == nil {
 		return ""
 	}
-	digest := sha256.Sum256([]byte(cmp.Or(l.When.normalized, l.When.Source)))
+	digest := sha512.Sum512([]byte(cmp.Or(l.When.normalized, l.When.Source)))
 	return hex.EncodeToString(digest[:])
 }

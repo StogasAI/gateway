@@ -36,7 +36,7 @@ func TestWebCryptoInteroperabilityAndBinding(t *testing.T) {
 		t.Fatalf("Web Crypto decryption failed: %v", err)
 	}
 	for name, change := range map[string]func(*Envelope){
-		"key identifier":  func(e *Envelope) { e.KeyID = strings.Repeat("a", 64) },
+		"key identifier":  func(e *Envelope) { e.KeyID = strings.Repeat("a", 128) },
 		"version":         func(e *Envelope) { e.Version++ },
 		"salt":            func(e *Envelope) { e.Salt = strings.Repeat("A", 43) },
 		"nonce":           func(e *Envelope) { e.Nonce = strings.Repeat("A", 16) },

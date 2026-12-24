@@ -132,7 +132,7 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 	if status, err := do(victim, "/benchmark-victim", nil, nil); err != nil || status != 200 {
 		t.Fatal("victim warmup", status, err)
 	}
-	setup := channeltest.NewSetup(t, ref.MLKEM1024P384)
+	setup := channeltest.NewSetup(ref.MLKEM1024P384)
 	inputs := make([][]byte, config.Workers)
 	attackers := make([]*http.Client, config.Workers)
 	for index := range inputs {

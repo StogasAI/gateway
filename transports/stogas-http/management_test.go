@@ -3,7 +3,7 @@ package stogashttp
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
@@ -24,11 +24,11 @@ func TestPrivateDrainRequiresActuatorAndExactGuest(t *testing.T) {
 	observer := diagnosticsTestCertificate(t, nil, now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth)
 	actuator := diagnosticsTestCertificate(t, nil, now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth)
 	pin := func(cert tls.Certificate) string {
-		digest := sha256.Sum256(cert.Leaf.RawSubjectPublicKeyInfo)
+		digest := sha512.Sum512(cert.Leaf.RawSubjectPublicKeyInfo)
 		return hex.EncodeToString(digest[:])
 	}
 	nodeID := ref.SNPNodeID([32]byte{9})
-	s := &Server{config: stogas.Config{DiagnosticsClientSPKISHA256: pin(observer), DrainClientSPKISHA256: pin(actuator)}, secure: &confidentialruntime.Runtime{}, sessionNodeID: nodeID, requests: newRequestDrain()}
+	s := &Server{config: stogas.Config{DiagnosticsClientSPKISHA512: pin(observer), DrainClientSPKISHA512: pin(actuator)}, secure: &confidentialruntime.Runtime{}, sessionNodeID: nodeID, requests: newRequestDrain()}
 	if err := s.routes(); err != nil {
 		t.Fatal(err)
 	}

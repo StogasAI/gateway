@@ -11,7 +11,7 @@ import (
 
 // MaxObjectBytes bounds the response's `stogas` object. The caller's part of the largest request
 // record fits it with its receipt and salts, so no response fails for its metadata's size.
-const MaxObjectBytes = 64 * 1024
+const MaxObjectBytes = 80 * 1024
 const createdAtLayout = "2006-01-02T15:04:05.000Z"
 
 type Meter = billing.EventMeter
@@ -106,11 +106,11 @@ type Input struct {
 }
 
 // Receipt holds the gateway's signatures over salted commitments to the request and the
-// response, and over the canonical metadata bag. BootSHA256 resolves the hardware-bound
+// response, and over the canonical metadata bag. BootSHA512 resolves the hardware-bound
 // signer.
 type Receipt struct {
 	Schema             string `json:"schema"`
-	BootSHA256         string `json:"boot_sha256"`
+	BootSHA512         string `json:"boot_sha512"`
 	RequestCommitment  string `json:"request_commitment"`
 	ResponseCommitment string `json:"response_commitment"`
 	// Signature holds one signature by each of the boot's fast algorithms.
@@ -155,8 +155,8 @@ func ValidMetadata(metadata Metadata) bool {
 		return false
 	}
 	for _, attempt := range metadata.ProviderAttempts {
-		digest, ok := strings.CutPrefix(string(attempt.CatalogChainHash), "sha256:")
-		if !ok || !isLowerHex(digest, 32) {
+		digest, ok := strings.CutPrefix(string(attempt.CatalogChainHash), "sha512:")
+		if !ok || !isLowerHex(digest, 64) {
 			return false
 		}
 	}

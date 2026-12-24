@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -212,6 +213,45 @@ func TestHeldResultsEqualNewEvaluations(t *testing.T) {
 			}
 			if charged := budget.policy(expression.work).candidate; charged != cost {
 				t.Errorf("%s: request %d charged its policy %d, want %d", source, request, charged, cost)
+			}
+		}
+	}
+}
+
+// A filter reads a model alone first, without the request's facts (Query.Refuses). What it gives then
+// is no answer for the model's deployments, whose own evaluation reads the request.
+func TestAModelAloneDecidesForNoCandidateWhatTheRequestDecides(t *testing.T) {
+	facts, model := resultFacts(), ruleValues{}
+	for path, value := range facts {
+		if strings.HasPrefix(path, "model.") || strings.HasPrefix(path, "author.") {
+			model[path] = value
+		}
+	}
+	for source, want := range map[string]bool{
+		`request.interface == 'responses' && model.id == 'claude'`:                                        true,
+		`author.id == 'anthropic' && request.interface == 'responses'`:                                    true,
+		`request.interface == 'chat_completions' || request.store && model.id == 'claude'`:                true,
+		`!(request.store && model.id == 'claude')`:                                                        false,
+		`request.clientTools.exists(tool, tool == 'read_7') && model.id == 'claude'`:                      true,
+		`request.interface == 'responses' && (author.id == 'openai' || 'read_7' in request.clientTools)`:  true,
+		`request.interface == 'chat_completions' && (author.id == 'anthropic' || model.id == 'claude')`:   false,
+		`request.interface == 'responses' && model.id == 'claude' && deployment.contextWindowTokens > 5`:  true,
+		`request.interface == 'responses' && author.id == 'anthropic' && credential.kind == 'managed'`:    false,
+		`model.id == 'claude' && (request.interface == 'responses' ? request.store : !request.store)`:     true,
+		`request.interface == 'responses' && model.id == 'claude' && provider.id in ['anthropic', 'aws']`: true,
+	} {
+		expression, err := CompileCEL(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		context := Context{Budget: NewCELBudget(), Results: NewCatalogResults(), Records: Records{Model: "model"}}
+		if known, _, _, err := expression.Evaluate(&candidateValues{model, context, map[string]int{}}); err != nil || known {
+			t.Errorf("%s decides for a model alone: %v", source, err)
+		}
+		context.Records = Records{Model: "model", Deployment: "deployment", Route: "route", Account: "account"}
+		for range 2 {
+			if known, matches, _, err := expression.Evaluate(&candidateValues{facts, context, map[string]int{}}); err != nil || !known || matches != want {
+				t.Errorf("%s gives a candidate %t %t %v, want %t", source, known, matches, err, want)
 			}
 		}
 	}

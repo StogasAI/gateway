@@ -1,7 +1,6 @@
 package billing
 
 import (
-	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
@@ -28,7 +27,7 @@ const testLogNode = "amber-anchor-00"
 // runtime does.
 type bootLogSigner struct {
 	keys   *verifier.NodeKeys
-	boot   [32]byte
+	boot   [64]byte
 	public reference.PublicKey
 }
 
@@ -40,12 +39,12 @@ func newBootLogSigner(t *testing.T) *bootLogSigner {
 	}
 	t.Cleanup(keys.Close)
 	report := make([]byte, 0x4a0)
-	data, err := keys.ReportData(1, [32]byte{1}, [32]byte{2})
+	data, err := keys.ReportData(1, [64]byte{1}, [32]byte{2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	copy(report[0x50:], data[:])
-	document, err := keys.BootDocument(1, [32]byte{1}, [32]byte{2}, report, [32]byte{3})
+	document, err := keys.BootDocument(1, [64]byte{1}, [32]byte{2}, report, [64]byte{3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +56,7 @@ func newBootLogSigner(t *testing.T) *bootLogSigner {
 	if err := json.Unmarshal(document, &boot); err != nil {
 		t.Fatal(err)
 	}
-	return &bootLogSigner{keys: keys, boot: sha256.Sum256(document), public: boot.ReportData.SigningPublicKey}
+	return &bootLogSigner{keys: keys, boot: sha512.Sum512(document), public: boot.ReportData.SigningPublicKey}
 }
 
 func (s *bootLogSigner) NodeID() string                          { return testLogNode }

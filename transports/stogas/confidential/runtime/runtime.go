@@ -2,7 +2,7 @@ package runtime
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -208,7 +208,7 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 		return nil, err
 	}
 	logged, checked := completion.boot, completion.identity
-	proofs, err := proofhttp.New(sha256.Sum256(logged.Document), checked.NodeID, keys)
+	proofs, err := proofhttp.New(sha512.Sum512(logged.Document), checked.NodeID, keys)
 	if err != nil {
 		return nil, err
 	}

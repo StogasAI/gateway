@@ -10,6 +10,7 @@ import (
 	"time"
 
 	ref "github.com/StogasAI/stogas/go/reference"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 )
 
 // The core accepts a request this long after a later one arrived.
@@ -145,7 +146,7 @@ func TestReorderedStartsMatchTheModel(t *testing.T) {
 
 // Every response opens another turn of the ratchet, and late requests of older ones still arrive.
 func TestTurnsOfOneSession(t *testing.T) {
-	for _, exchange := range []ref.Exchange{ref.MLKEM1024, ref.MLKEM1024P384} {
+	for _, exchange := range channeltest.KeyExchanges {
 		session, client := testServerSession(t, exchange)
 		defer session.Close()
 		answer := func(number uint64) {

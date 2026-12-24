@@ -82,11 +82,7 @@ func TestExportCompositionRulesAndInspection(t *testing.T) {
 			if n != tc.want {
 				t.Fatalf("destinations=%d want=%d", n, tc.want)
 			}
-			inspected, err := inspectionPlugins(active.PluginSources)
-			if err != nil {
-				t.Fatal(err)
-			}
-			exported, err := (&Config{Plugins: inspected.flat()}).ExportConfig()
+			exported, err := shownPlugins(t, active).ExportConfig()
 			if err != nil {
 				t.Fatal(err)
 			}

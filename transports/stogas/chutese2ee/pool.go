@@ -388,7 +388,7 @@ func (s *poolState) take(target ModelTarget, now time.Time) (reservedTicket, boo
 			Value:              value.Value,
 			MeasurementName:    verification.MeasurementName,
 			MeasurementVersion: verification.MeasurementVersion,
-			MeasurementSHA256:  verification.MeasurementSHA256,
+			MeasurementSHA512:  verification.MeasurementSHA512,
 		}, true
 	}
 	return reservedTicket{}, false

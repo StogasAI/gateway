@@ -20,7 +20,7 @@ func TestMetadataValidation(t *testing.T) {
 		"unpublished catalog":    func(value *Metadata) { value.CatalogVersion = new(uint64) },
 		"no catalog":             func(value *Metadata) { value.CatalogVersion = nil },
 		"no provider call":       func(value *Metadata) { value.ProviderAttempts = nil },
-		"invalid chain hash":     func(value *Metadata) { value.ProviderAttempts[0].CatalogChainHash = "sha256:wrong" },
+		"invalid chain hash":     func(value *Metadata) { value.ProviderAttempts[0].CatalogChainHash = "sha512:wrong" },
 		"noncanonical timestamp": func(value *Metadata) { value.CreatedAt = "2026-08-24T12:34:56Z" },
 		"noncanonical USD": func(value *Metadata) {
 			value.Usage.BilledCostUSD = "020"
@@ -55,14 +55,14 @@ func TestSelectTakesOnlyTheRecordsOwnValues(t *testing.T) {
 	event := billing.RequestEvent{
 		SchemaVersion: billing.RequestLogSchemaVersion, RequestID: "req_1", CreatedAt: "2026-08-24T12:34:56.789Z", LastRequestAt: "2026-08-24T12:34:56.789Z",
 		RequestCount: 1, APIKeyID: "key", MemberID: "member", OrganizationID: "organization", Interface: "chat_completions",
-		SessionID: "session", TraceID: "trace", EncryptionKeyIDs: []string{strings.Repeat("e", 64)}, Metadata: map[string]string{"user": "private"},
+		SessionID: "session", TraceID: "trace", EncryptionKeyIDs: []string{strings.Repeat("e", 128)}, Metadata: map[string]string{"user": "private"},
 		AppTitle: "app", AppURL: "https://app.example", AgentID: "agent", Transport: "attested_tls", CatalogVersion: &version,
 		PolicyVersions: &versions, NodeID: "node", GatewayVersion: "v1.2.3",
 		ProviderAttempts: []billing.ProviderAttempt{{
-			CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("a", 64)), ResolvedCatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("d", 64)),
+			CatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("a", 128)), ResolvedCatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("d", 128)),
 			Provider: "chutes", Deployment: "chutes-deepseek", Status: "success", StatusCode: &status, ErrorCode: "none", StartMS: 3, LatencyMS: 9, OutputObserved: true,
 			ProviderRequestID: "request", ProviderResponseID: "response", ProviderModel: "model",
-			ProviderAttestation: map[string]string{"instance_id": "instance", "measurement_sha256": strings.Repeat("9", 64)},
+			ProviderAttestation: map[string]string{"instance_id": "instance", "measurement_sha512": strings.Repeat("9", 128)},
 			FinishReason:        "stop", Byok: &credential, AccountOptions: []string{"option"},
 		}},
 		Performance: billing.RequestPerformance{TotalMS: 20, GatewayUS: 900, RateLimitWaitMS: 1, TTFCMS: &count, TTFTMS: &count, TTFATMS: &count,
@@ -116,7 +116,7 @@ func TestSelectTakesOnlyTheRecordsOwnValues(t *testing.T) {
 		t.Fatalf("the metadata holds a value that the record does not:\n%v\n%v", selected, record)
 	}
 	encoded, _ := json.Marshal(Select(&event))
-	for _, private := range []string{credential, "account_options", "organization", "member", "session", "private", "https://app.example", "agent", strings.Repeat("e", 64), "tool_calls", "answered_calls"} {
+	for _, private := range []string{credential, "account_options", "organization", "member", "session", "private", "https://app.example", "agent", strings.Repeat("e", 128), "tool_calls", "answered_calls"} {
 		if strings.Contains(string(encoded), private) {
 			t.Fatalf("the metadata holds %q, which its caller may not read or already sent", private)
 		}
@@ -133,7 +133,7 @@ func testMetadata() Metadata {
 		CreatedAt:      "2026-08-24T12:34:56.789Z",
 		CatalogVersion: new(uint64(7)),
 		ProviderAttempts: []ProviderAttempt{{
-			CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("a", 64)), Provider: "openai", Status: "success", StartMS: 1, LatencyMS: 15,
+			CatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("a", 128)), Provider: "openai", Status: "success", StartMS: 1, LatencyMS: 15,
 		}},
 		Usage: billing.RequestUsage{
 			Meters: map[string]Meter{

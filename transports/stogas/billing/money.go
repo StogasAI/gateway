@@ -1,7 +1,7 @@
 package billing
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"fmt"
 	"math/big"
@@ -17,7 +17,7 @@ const (
 var maximumUSDAmount, _ = money.Parse(maximumUSD)
 
 func createHoldParamsHash(providerKey string, productKey string, upstreamTargetJSON ...string) string {
-	hasher := sha256.New()
+	hasher := sha512.New()
 	_, _ = hasher.Write([]byte(providerKey))
 	_, _ = hasher.Write([]byte{0})
 	_, _ = hasher.Write([]byte(productKey))

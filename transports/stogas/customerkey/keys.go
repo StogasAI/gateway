@@ -1,7 +1,7 @@
 package customerkey
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"regexp"
@@ -50,7 +50,7 @@ func (keys Keys) Identity() string {
 		ids[label] = key.ID()
 	}
 	encoded, _ := json.Marshal(ids)
-	digest := sha256.Sum256(encoded)
+	digest := sha512.Sum512(encoded)
 	return hex.EncodeToString(digest[:])
 }
 

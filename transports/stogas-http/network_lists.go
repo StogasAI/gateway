@@ -70,19 +70,19 @@ type networkListIndex struct {
 }
 
 // networkListVersion is one version of a list: the generation that named it,
-// which with its SHA-256 makes the name of its file, and the source that
+// which with its SHA-512 makes the name of its file, and the source that
 // names it for people.
 type networkListVersion struct {
 	Version int64  `json:"version"`
 	Source  string `json:"source"`
-	SHA256  string `json:"sha256"`
+	SHA512  string `json:"sha512"`
 	Size    int64  `json:"size"`
 }
 
 // networkListFiles reads the index and downloads a version of a list from the
 // evidence origins. The index is taken on an origin's word, because the lists
 // are ours to choose and no customer's proof rests on them; a version must
-// have the size and SHA-256 that the index states.
+// have the size and SHA-512 that the index states.
 type networkListFiles interface {
 	NetworkListIndex(ctx context.Context, limit int64) ([]byte, error)
 	NetworkList(ctx context.Context, version int64, digest string, size, limit int64) ([]byte, error)
@@ -208,24 +208,24 @@ func (n *networkLists) install(ctx context.Context, files networkListFiles, vers
 	}
 	for _, kind := range slices.Sorted(maps.Keys(versions)) {
 		version := versions[kind]
-		if !knownNetworkList(kind) || current.digests[kind] == version.SHA256 {
+		if !knownNetworkList(kind) || current.digests[kind] == version.SHA512 {
 			continue
 		}
-		if n.refused[kind] == version.SHA256 {
+		if n.refused[kind] == version.SHA512 {
 			failures = append(failures, fmt.Errorf("%s: version %s does not parse", kind, version.Source))
 			continue
 		}
-		data, err := files.NetworkList(ctx, version.Version, version.SHA256, version.Size, maxNetworkListBytes)
+		data, err := files.NetworkList(ctx, version.Version, version.SHA512, version.Size, maxNetworkListBytes)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", kind, err))
 			continue
 		}
 		if err := next.read(kind, data); err != nil {
-			n.refused[kind] = version.SHA256
+			n.refused[kind] = version.SHA512
 			failures = append(failures, fmt.Errorf("%s: %w", kind, err))
 			continue
 		}
-		next.digests[kind], next.sources[kind] = version.SHA256, version.Source
+		next.digests[kind], next.sources[kind] = version.SHA512, version.Source
 	}
 	n.tables.Store(&next)
 	status := &networkListsStatus{Sources: next.sources, CheckedAt: n.status.Load().CheckedAt}

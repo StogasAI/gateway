@@ -87,33 +87,6 @@ func TestLoadFromEnvStagingConfidentialDefaultsRequireCloudflareAccess(t *testin
 	}
 }
 
-func TestLoadFromEnvRejectsUnsupportedConfidentialKnobs(t *testing.T) {
-	for _, name := range []string{
-		"STOGAS_CONFIDENTIAL_ATTESTER_MODE",
-		"STOGAS_CONFIDENTIAL_CONTROL_URL",
-		"STOGAS_CONFIDENTIAL_ENABLED",
-		"STOGAS_IGVM_MODE",
-		"STOGAS_CONFIDENTIAL_ENTROPY_TIMEOUT_SECONDS",
-		"STOGAS_CONFIDENTIAL_HEARTBEAT_SECONDS",
-		"STOGAS_CONFIDENTIAL_ENDPOINT_ADDRESS",
-		"STOGAS_CONFIDENTIAL_ENDPOINT_PORT",
-		"STOGAS_CONFIDENTIAL_QUOTE_REFRESH_SECONDS",
-		"STOGAS_CONFIDENTIAL_READINESS_SECONDS",
-		"STOGAS_CONFIDENTIAL_RELEASE_ENCRYPTOR",
-		"STOGAS_CONFIDENTIAL_REQUEST_SECRETS",
-	} {
-		t.Run(name, func(t *testing.T) {
-			setRequiredEnv(t)
-			t.Setenv(name, "override")
-
-			_, err := LoadFromEnv()
-			if err == nil || !strings.Contains(err.Error(), name+" is not supported") {
-				t.Fatalf("expected unsupported confidential knob rejection for %s, got %v", name, err)
-			}
-		})
-	}
-}
-
 // A deployed gateway reaches only its environment's Control and evidence origins.
 func TestLoadFromEnvRejectsStagingHostOverrides(t *testing.T) {
 	for _, name := range []string{"STOGAS_EVIDENCE_ORIGIN", "STOGAS_FLEET_API_URL"} {
@@ -126,16 +99,6 @@ func TestLoadFromEnvRejectsStagingHostOverrides(t *testing.T) {
 				t.Fatalf("expected staging %s rejection, got %v", name, err)
 			}
 		})
-	}
-}
-
-func TestLoadFromEnvRejectsStagingHostCertOverrides(t *testing.T) {
-	t.Setenv("STOGAS_ENVIRONMENT", "staging")
-	t.Setenv("STOGAS_CONFIDENTIAL_ACTIVE_CERT_SHA256", strings.Repeat("b", 64))
-
-	_, err := LoadFromEnv()
-	if err == nil || !strings.Contains(err.Error(), "STOGAS_CONFIDENTIAL_ACTIVE_CERT_SHA256 is not supported") {
-		t.Fatalf("expected staging host cert override rejection, got %v", err)
 	}
 }
 
@@ -162,16 +125,6 @@ func TestLoadFromEnvRejectsStagingHostRuntimeSecrets(t *testing.T) {
 	}
 }
 
-func TestLoadFromEnvRejectsRemovedSecretReleaseSwitch(t *testing.T) {
-	setRequiredEnvWithoutProviderKeys(t)
-	t.Setenv("STOGAS_CONFIDENTIAL_REQUEST_SECRETS", "true")
-
-	_, err := LoadFromEnv()
-	if err == nil || !strings.Contains(err.Error(), "STOGAS_CONFIDENTIAL_REQUEST_SECRETS is not supported") {
-		t.Fatalf("expected removed secret release switch error, got %v", err)
-	}
-}
-
 func TestApplyConfidentialRuntimeSecretsInstallsReleasedRuntimeSecrets(t *testing.T) {
 	preserveConfidentialRuntimeEnv(t)
 
@@ -185,8 +138,8 @@ func TestApplyConfidentialRuntimeSecretsInstallsReleasedRuntimeSecrets(t *testin
 		"API_KEY_PEPPER":                 "released-api-key-pepper-0123456789",
 		"BYOK_ENCRYPTION_SECRET":         "released-byok-encryption-secret-at-least-32-characters",
 		"CHUTES_API_KEY":                 "released-chutes",
-		"DIAGNOSTICS_CLIENT_SPKI_SHA256": strings.Repeat("d", 64),
-		"DRAIN_CLIENT_SPKI_SHA256":       strings.Repeat("e", 64),
+		"DIAGNOSTICS_CLIENT_SPKI_SHA512": strings.Repeat("d", 128),
+		"DRAIN_CLIENT_SPKI_SHA512":       strings.Repeat("e", 128),
 		"INFERENCE_TOKEN_PUBLIC_KEY":     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 		"DATABASE_SCHEMA":                "public_0001_initial_schema",
 		"DATABASE_URL":                   "postgres://released:pass@localhost:5432/postgres",
@@ -200,7 +153,7 @@ func TestApplyConfidentialRuntimeSecretsInstallsReleasedRuntimeSecrets(t *testin
 	if config.ChutesAPIKey != "released-chutes" {
 		t.Fatalf("the managed Chutes key did not refresh from released secrets: %#v", config)
 	}
-	if config.DiagnosticsClientSPKISHA256 != strings.Repeat("d", 64) {
+	if config.DiagnosticsClientSPKISHA512 != strings.Repeat("d", 128) {
 		t.Fatal("diagnostics client pin was not installed from the confidential release")
 	}
 }
@@ -209,8 +162,8 @@ func TestApplyConfidentialRuntimeSecretsFailsClosedForMissingRuntimeSecret(t *te
 	preserveConfidentialRuntimeEnv(t)
 	config := Config{Confidential: ConfidentialConfig{ControlURL: "https://control.stogas.localhost/api/fleet"}}
 	err := ApplyConfidentialRuntimeSecrets(&config, fakeSecretLookup{
-		"DIAGNOSTICS_CLIENT_SPKI_SHA256": strings.Repeat("d", 64),
-		"DRAIN_CLIENT_SPKI_SHA256":       strings.Repeat("e", 64),
+		"DIAGNOSTICS_CLIENT_SPKI_SHA512": strings.Repeat("d", 128),
+		"DRAIN_CLIENT_SPKI_SHA512":       strings.Repeat("e", 128),
 		"API_KEY_PEPPER":                 "released-api-key-pepper-0123456789",
 		"BYOK_ENCRYPTION_SECRET":         "released-byok-encryption-secret-at-least-32-characters",
 		"INFERENCE_TOKEN_PUBLIC_KEY":     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
@@ -222,18 +175,18 @@ func TestApplyConfidentialRuntimeSecretsFailsClosedForMissingRuntimeSecret(t *te
 }
 
 func TestApplyConfidentialRuntimeSecretsRequiresReleasedDiagnosticsPin(t *testing.T) {
-	for _, pin := range []string{"", "host-selected-pin", strings.Repeat("d", 63)} {
-		config := Config{DiagnosticsClientSPKISHA256: strings.Repeat("a", 64), Confidential: ConfidentialConfig{Environment: "staging", ControlURL: "https://control.example/api/fleet"}}
-		if err := ApplyConfidentialRuntimeSecrets(&config, fakeSecretLookup{"DIAGNOSTICS_CLIENT_SPKI_SHA256": pin}); err == nil || !strings.Contains(err.Error(), "diagnostics client SPKI pin") {
+	for _, pin := range []string{"", "host-selected-pin", strings.Repeat("d", 127)} {
+		config := Config{DiagnosticsClientSPKISHA512: strings.Repeat("a", 128), Confidential: ConfidentialConfig{Environment: "staging", ControlURL: "https://control.example/api/fleet"}}
+		if err := ApplyConfidentialRuntimeSecrets(&config, fakeSecretLookup{"DIAGNOSTICS_CLIENT_SPKI_SHA512": pin}); err == nil || !strings.Contains(err.Error(), "diagnostics client SPKI pin") {
 			t.Fatal("missing or invalid released pin accepted a host-configured identity")
 		}
 	}
 }
 
 func TestApplyConfidentialRuntimeSecretsRequiresDistinctDrainIdentity(t *testing.T) {
-	for _, pin := range []string{"", "invalid", strings.Repeat("d", 64)} {
-		config := Config{DrainClientSPKISHA256: strings.Repeat("a", 64), Confidential: ConfidentialConfig{Environment: "staging", ControlURL: "https://control.example/api/fleet"}}
-		if err := ApplyConfidentialRuntimeSecrets(&config, fakeSecretLookup{"DIAGNOSTICS_CLIENT_SPKI_SHA256": strings.Repeat("d", 64), "DRAIN_CLIENT_SPKI_SHA256": pin}); err == nil || !strings.Contains(err.Error(), "distinct confidential drain") {
+	for _, pin := range []string{"", "invalid", strings.Repeat("d", 128)} {
+		config := Config{DrainClientSPKISHA512: strings.Repeat("a", 128), Confidential: ConfidentialConfig{Environment: "staging", ControlURL: "https://control.example/api/fleet"}}
+		if err := ApplyConfidentialRuntimeSecrets(&config, fakeSecretLookup{"DIAGNOSTICS_CLIENT_SPKI_SHA512": strings.Repeat("d", 128), "DRAIN_CLIENT_SPKI_SHA512": pin}); err == nil || !strings.Contains(err.Error(), "distinct confidential drain") {
 			t.Fatal("invalid or shared drain identity accepted", err)
 		}
 	}
@@ -253,8 +206,8 @@ func TestConfidentialRuntimeStartsWithoutAChutesKey(t *testing.T) {
 
 	config := Config{Confidential: ConfidentialConfig{ControlURL: "https://control.stogas.localhost/api/fleet"}}
 	if err := ApplyConfidentialRuntimeSecrets(&config, fakeSecretLookup{
-		"DIAGNOSTICS_CLIENT_SPKI_SHA256": strings.Repeat("d", 64),
-		"DRAIN_CLIENT_SPKI_SHA256":       strings.Repeat("e", 64),
+		"DIAGNOSTICS_CLIENT_SPKI_SHA512": strings.Repeat("d", 128),
+		"DRAIN_CLIENT_SPKI_SHA512":       strings.Repeat("e", 128),
 		"API_KEY_PEPPER":                 "released-api-key-pepper-0123456789",
 		"BYOK_ENCRYPTION_SECRET":         "released-byok-encryption-secret-at-least-32-characters",
 		"INFERENCE_TOKEN_PUBLIC_KEY":     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
@@ -273,8 +226,8 @@ func TestValidateProviderRuntimeSecretsReadyPassesAfterSecretRelease(t *testing.
 
 	config := Config{Confidential: ConfidentialConfig{ControlURL: "https://control.stogas.localhost/api/fleet"}}
 	if err := ApplyConfidentialRuntimeSecrets(&config, fakeSecretLookup{
-		"DIAGNOSTICS_CLIENT_SPKI_SHA256": strings.Repeat("d", 64),
-		"DRAIN_CLIENT_SPKI_SHA256":       strings.Repeat("e", 64),
+		"DIAGNOSTICS_CLIENT_SPKI_SHA512": strings.Repeat("d", 128),
+		"DRAIN_CLIENT_SPKI_SHA512":       strings.Repeat("e", 128),
 		"API_KEY_PEPPER":                 "released-api-key-pepper-0123456789",
 		"BYOK_ENCRYPTION_SECRET":         "released-byok-encryption-secret-at-least-32-characters",
 		"CHUTES_API_KEY":                 "released-chutes",

@@ -2,6 +2,7 @@ package billing
 
 import (
 	"cmp"
+	"crypto/sha512"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -29,7 +30,7 @@ const (
 	// keeps a known size.
 	maxProviderAttestationFacts      = 3
 	maxProviderAttestationNameBytes  = 24
-	maxProviderAttestationValueBytes = 64
+	maxProviderAttestationValueBytes = 2 * sha512.Size
 )
 
 type EventInput struct {

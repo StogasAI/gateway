@@ -3,7 +3,7 @@ package stogashttp
 import (
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -49,8 +49,8 @@ func diagnosticsTestCertificate(t *testing.T, key ed25519.PrivateKey, start, end
 func TestDiagnosticsTLSRejectsUnauthorizedClientsBeforeHTTP(t *testing.T) {
 	now := time.Now()
 	valid := diagnosticsTestCertificate(t, nil, now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth)
-	pin := sha256.Sum256(valid.Leaf.RawSubjectPublicKeyInfo)
-	server := &Server{config: stogas.Config{DiagnosticsClientSPKISHA256: hex.EncodeToString(pin[:]), DrainClientSPKISHA256: strings.Repeat("e", 64)}}
+	pin := sha512.Sum512(valid.Leaf.RawSubjectPublicKeyInfo)
+	server := &Server{config: stogas.Config{DiagnosticsClientSPKISHA512: hex.EncodeToString(pin[:]), DrainClientSPKISHA512: strings.Repeat("e", 128)}}
 	config, err := server.diagnosticsTLSConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +115,7 @@ func ptrDiagnosticsCertificate(certificate tls.Certificate) *tls.Certificate { r
 func TestDiagnosticsClientVerificationChecksResumedConnectionsAndExactExpiry(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	certificate := diagnosticsTestCertificate(t, nil, now.Add(-time.Hour), now, x509.ExtKeyUsageClientAuth)
-	pin := sha256.Sum256(certificate.Leaf.RawSubjectPublicKeyInfo)
+	pin := sha512.Sum512(certificate.Leaf.RawSubjectPublicKeyInfo)
 	state := tls.ConnectionState{DidResume: true, PeerCertificates: []*x509.Certificate{certificate.Leaf}}
 	if err := verifyDiagnosticsClient(state, pin, now.Add(-time.Second)); err != nil {
 		t.Fatal(err)

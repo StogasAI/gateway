@@ -2,7 +2,8 @@ package policy
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"cmp"
+	"crypto/sha512"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,7 +53,7 @@ var (
 		"health_identifiers",
 		"hidden_characters",
 	)
-	nodeIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._:-]{0,127}$`)
+	nodeIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
 	// The contract's timeZoneSchema: only UTC and Area/Location names mean the same zone everywhere
 	// a policy is read. LoadLocation alone would also take Local, an empty name and abbreviations.
 	timeZonePattern = regexp.MustCompile(`^(?:UTC|[A-Z][A-Za-z]*(?:/[A-Za-z0-9_+-]+)+)$`)
@@ -254,8 +255,8 @@ func (t *Timeouts) OutputIdle() time.Duration {
 	return time.Duration(*t.OutputIdleSeconds) * time.Second
 }
 
-// The lists admit candidates by the catalog IDs of their author, model,
-// deployment, route and provider. Retries repeat a call to the same
+// The lists admit candidates by the catalog IDs of their author, model and its
+// groups, deployment, route and provider. Retries repeat a call to the same
 // deployment and credential. Fallbacks move to another pair, so a request
 // calls at most three pairs; what failed decides which pair follows. Query
 // sorts candidates, and Affinity says which value its random() and balanced
@@ -263,6 +264,7 @@ func (t *Timeouts) OutputIdle() time.Duration {
 // filters or credentials exclude.
 type Routing struct {
 	Authors     *Lists `json:"authors,omitempty"`
+	Groups      *Lists `json:"groups,omitempty"`
 	Models      *Lists `json:"models,omitempty"`
 	Deployments *Lists `json:"deployments,omitempty"`
 	Routes      *Lists `json:"routes,omitempty"`
@@ -349,29 +351,38 @@ type routingList struct {
 
 var routingLists = [...]routingList{
 	{"authors", "author", permissionAuthors, func(r *Routing) **Lists { return &r.Authors }},
+	{"groups", "group", permissionGroups, func(r *Routing) **Lists { return &r.Groups }},
 	{"models", "model", permissionModels, func(r *Routing) **Lists { return &r.Models }},
 	{"deployments", "deployment", permissionDeployments, func(r *Routing) **Lists { return &r.Deployments }},
 	{"routes", "route", permissionRoutes, func(r *Routing) **Lists { return &r.Routes }},
 	{"providers", "provider", permissionProviders, func(r *Routing) **Lists { return &r.Providers }},
 }
 
+// CandidateIDs are the catalog records that lists can name a candidate by.
+type CandidateIDs struct {
+	Author string
+	// Groups are the model's groups with their ancestors.
+	Groups                             []string
+	Model, Deployment, Route, Provider string
+}
+
 // HasLists reports whether any list of catalog IDs applies.
 func (r *Routing) HasLists() bool {
-	return r.Authors != nil || r.Models != nil || r.Deployments != nil || r.Routes != nil || r.Providers != nil
+	return slices.ContainsFunc(routingLists[:], func(list routingList) bool { return *list.lists(r) != nil })
 }
 
-// Admits reports whether the lists accept a candidate with these catalog IDs,
-// reading each listed name as names reads it. An ID that the catalog in effect
-// does not list matches nothing.
-func (r *Routing) Admits(names *Names, authorID, modelID, deploymentID, routeID, providerID string) bool {
-	return r.AdmitsModel(names, authorID, modelID) && r.AdmitsRoute(names, routeID, providerID) &&
-		r.AdmitsDeployment(names, deploymentID)
+// Admits reports whether the lists accept a candidate, reading each listed name as names reads
+// it. An ID that the catalog in effect does not list matches nothing.
+func (r *Routing) Admits(names *Names, ids CandidateIDs) bool {
+	return r.AdmitsModel(names, ids.Author, ids.Groups, ids.Model) && r.AdmitsRoute(names, ids.Route, ids.Provider) &&
+		r.AdmitsDeployment(names, ids.Deployment)
 }
 
-// AdmitsModel reports whether the lists accept a model and its author, as Admits does. Lists that
-// refuse one refuse every deployment of the model.
-func (r *Routing) AdmitsModel(names *Names, authorID, modelID string) bool {
-	return r.Authors.admitsNamed("author", names, authorID) && r.Models.admitsNamed("model", names, modelID)
+// AdmitsModel reports whether the lists accept a model with its author and groups, as Admits
+// does. Lists that refuse one refuse every deployment of the model.
+func (r *Routing) AdmitsModel(names *Names, authorID string, groupIDs []string, modelID string) bool {
+	return r.Authors.admitsNamed("author", names, authorID) && r.Groups.admitsNamed("group", names, groupIDs...) &&
+		r.Models.admitsNamed("model", names, modelID)
 }
 
 // AdmitsRoute reports whether the lists accept a route and its provider, as Admits does.
@@ -387,11 +398,28 @@ func (r *Routing) AdmitsDeployment(names *Names, deploymentID string) bool {
 func (r *Routing) validateLists() error {
 	for _, list := range routingLists {
 		lists := *list.lists(r)
-		if err := lists.validate("routing."+list.kind, list.noun+" ID", "a catalog ID", nodeIDPattern.MatchString); err != nil {
+		if lists == nil {
+			continue
+		}
+		setting := "routing." + list.kind
+		if err := cmp.Or(checkListTerms(setting+".allow", lists.Allow), checkListTerms(setting+".deny", lists.Deny)); err != nil {
 			return err
 		}
-		if lists != nil {
-			lists.resolved = &namedLists{}
+		if err := lists.validate(setting, list.noun+" ID", "a catalog ID", nodeIDPattern.MatchString); err != nil {
+			return err
+		}
+		lists.resolved = &namedLists{}
+	}
+	return nil
+}
+
+// checkListTerms refuses a term of a request's model field in a list of IDs, such as group:claude
+// in routing.models, with what to write: a list already says which kind of record it names.
+func checkListTerms(setting string, values []string) error {
+	for _, value := range values {
+		if kind, id, ok := modelFieldTerm(value); ok {
+			list := routingLists[slices.IndexFunc(routingLists[:], func(list routingList) bool { return list.noun == kind })]
+			return configError("%s has %q. Write %q in a list of %s", setting, value, id, list.kind)
 		}
 	}
 	return nil
@@ -568,7 +596,7 @@ func (t TextExtraction) validate() error {
 
 type Redaction struct {
 	digestOnce     sync.Once
-	digest         [32]byte
+	digest         [64]byte
 	CustomPatterns []string            `json:"customPatterns,omitempty"`
 	Presets        []string            `json:"presets"`
 	Literals       []redaction.Literal `json:"literals,omitempty"`
@@ -762,21 +790,6 @@ func (c *Config) validate() error {
 	}
 	if err := c.Plugins.validate(); err != nil {
 		return err
-	}
-	return nil
-}
-
-// validateNodeIDs requires a nonempty list of unique, well formed catalog IDs.
-func validateNodeIDs(ids []string) error {
-	if len(ids) == 0 {
-		return configError("a catalog ID list must not be empty")
-	}
-	seen := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		if !nodeIDPattern.MatchString(id) || seen[id] {
-			return configError("catalog IDs must be valid and unique")
-		}
-		seen[id] = true
 	}
 	return nil
 }
@@ -1181,7 +1194,7 @@ var exactFieldTypes = map[string]string{
 	"request.interface":   "string", "request.keyExchange": "string",
 	"request.mcpServers": "string_list", "request.mcpServersWithoutApproval": "string_list",
 	"request.mcpTools": "string_list",
-	"request.model":    "string", "request.store": "boolean", "request.storedInput": "boolean",
+	"request.model":    "string_list", "request.store": "boolean", "request.storedInput": "boolean",
 	"request.systemMessages": "boolean", "request.time": "timestamp", "request.transport": "string",
 	"route.acceptedInterfaces": "string_list", "route.interface": "string", "route.postQuantumTls": "boolean",
 	"route.providerId": "string", "route.id": "string",
@@ -1237,9 +1250,9 @@ func stringSet(values ...string) map[string]bool {
 // RedactionDigest identifies the matcher that the redaction settings compile
 // to, hashing them once across requests. A matcher depends on them alone, so
 // plugin sections that differ only in export or text extraction share one.
-func (p *Plugins) RedactionDigest() [32]byte {
+func (p *Plugins) RedactionDigest() [64]byte {
 	if p == nil || p.Redaction == nil {
-		return sha256.Sum256(nil)
+		return sha512.Sum512(nil)
 	}
 	r := p.Redaction
 	r.digestOnce.Do(func() {
@@ -1247,7 +1260,7 @@ func (p *Plugins) RedactionDigest() [32]byte {
 			Version   int
 			Redaction *Redaction
 		}{CompilerVersion, r})
-		r.digest = sha256.Sum256(raw)
+		r.digest = sha512.Sum512(raw)
 	})
 	return r.digest
 }

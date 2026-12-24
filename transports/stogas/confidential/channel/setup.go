@@ -25,8 +25,7 @@ const (
 const (
 	KeyExchangeMLKEM1024 = 1 + iota
 	KeyExchangeMLKEM1024P384
-	// KeyExchangeFull adds X448, FrodoKEM-1344 and sntrup1277.
-	KeyExchangeFull
+	KeyExchangeMLKEM1024X448SNTRUP1277
 )
 
 // ClientSetupBytes reports whether a request's first six bytes open a session setup, and the

@@ -213,9 +213,9 @@ func TestARefusalNamesTheRedactionsThatFoundTheValue(t *testing.T) {
 		}
 		return list
 	}
-	settings := func(numbers ...byte) (list [][32]byte) {
+	settings := func(numbers ...byte) (list [][64]byte) {
 		for _, number := range numbers {
-			list = append(list, [32]byte{number})
+			list = append(list, [64]byte{number})
 		}
 		return list
 	}
@@ -225,7 +225,7 @@ func TestARefusalNamesTheRedactionsThatFoundTheValue(t *testing.T) {
 		name, role, text string
 		// redactions get their number, from 1 on, as their settings.
 		redactions []Options
-		want       [][32]byte
+		want       [][64]byte
 	}{
 		{"one redaction", "user", mail, []Options{refuse(Options{Patterns: emails})}, settings(1)},
 		{"the kind of value decides", "user", call, []Options{refuse(Options{Patterns: emails}), refuse(Options{Patterns: phones})}, settings(2)},
@@ -242,7 +242,7 @@ func TestARefusalNamesTheRedactionsThatFoundTheValue(t *testing.T) {
 		{"one that records", "user", mail, []Options{{Patterns: emails, Action: ActionRecord}, refuse(Options{Patterns: emails})}, settings(2)},
 	} {
 		for i := range test.redactions {
-			test.redactions[i].Settings = [32]byte{byte(i + 1)}
+			test.redactions[i].Settings = [64]byte{byte(i + 1)}
 		}
 		body := `{"messages":[{"role":"user","content":"hi"},{"role":"` + test.role + `","tool_call_id":"c","content":"` + test.text + `"}]}`
 		if _, _, err := redactFields(t, partsPolicy(t, test.redactions...), SurfaceChat, body); !errors.As(err, &refused) || !slices.Equal(refused.Settings, test.want) {
@@ -252,8 +252,8 @@ func TestARefusalNamesTheRedactionsThatFoundTheValue(t *testing.T) {
 
 	// A combination that combines again keeps the settings of each redaction in it, and an identifier
 	// and a reply name those that read them.
-	inner := partsPolicy(t, refuse(Options{Patterns: emails, Settings: [32]byte{1}}), refuse(Options{Patterns: phones, Settings: [32]byte{2}}))
-	outer, err := CombinePolicies([]*Policy{inner, mustCompilePolicy(t, refuse(Options{Patterns: emails, Parts: PartsOf(PartUser, PartResponse), Settings: [32]byte{3}}))})
+	inner := partsPolicy(t, refuse(Options{Patterns: emails, Settings: [64]byte{1}}), refuse(Options{Patterns: phones, Settings: [64]byte{2}}))
+	outer, err := CombinePolicies([]*Policy{inner, mustCompilePolicy(t, refuse(Options{Patterns: emails, Parts: PartsOf(PartUser, PartResponse), Settings: [64]byte{3}}))})
 	if err != nil {
 		t.Fatal(err)
 	}

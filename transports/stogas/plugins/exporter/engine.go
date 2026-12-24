@@ -52,7 +52,7 @@ type Engine struct {
 	closed                                    bool
 	records                                   list.List
 	batches                                   map[batchKey]*batch
-	gates                                     map[[32]byte]*gate
+	gates                                     map[[64]byte]*gate
 	deliveries                                sync.WaitGroup
 	bytes, pending                            atomic.Int64
 	delivered, retried, failed, memoryDropped atomic.Uint64
@@ -68,7 +68,7 @@ type batch struct {
 }
 
 type batchKey struct {
-	receiver [32]byte
+	receiver [64]byte
 	target   string
 }
 
@@ -116,7 +116,7 @@ type destination struct {
 
 // receiver identifies where the destination's records go, whichever share of
 // them it takes.
-func (d destination) receiver() [32]byte {
+func (d destination) receiver() [64]byte {
 	receiver := d.Destination
 	receiver.SampleBy = ""
 	return receiver.Identity()
@@ -294,7 +294,7 @@ func (r *record) release() int64 {
 }
 
 func New(ctx context.Context, options Options) *Engine {
-	e := &Engine{options: options, client: newDeliveryClient(options), batches: map[batchKey]*batch{}, gates: map[[32]byte]*gate{}}
+	e := &Engine{options: options, client: newDeliveryClient(options), batches: map[batchKey]*batch{}, gates: map[[64]byte]*gate{}}
 	e.ctx, e.cancel = context.WithCancel(ctx)
 	return e
 }
@@ -762,7 +762,7 @@ func (e *Engine) attempt(ctx context.Context, d destination, entries []entry) (a
 
 // enter waits for a slot of the receiver's gate and returns the function that
 // gives it back, or nil when ctx ends first.
-func (e *Engine) enter(ctx context.Context, receiver [32]byte) func() {
+func (e *Engine) enter(ctx context.Context, receiver [64]byte) func() {
 	e.mu.Lock()
 	g := e.gates[receiver]
 	if g == nil {

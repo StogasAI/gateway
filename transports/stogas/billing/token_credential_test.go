@@ -260,8 +260,8 @@ func TestParseWorkloadCredential(t *testing.T) {
 		credential.ActorUserID != "" || credential.SessionID != "" || credential.Authentication() != "workload" {
 		t.Fatalf("unexpected credential: %#v", credential)
 	}
-	if !IsWorkloadCredential(claims(nil)) || IsDashboardCredential(claims(nil)) {
-		t.Fatal("the prefix does not name a workload credential")
+	if !IsTokenCredential(claims(nil)) || !IsTokenCredential(dashboardCredentialPrefix) || IsTokenCredential("stogas_") {
+		t.Fatal("the prefixes do not name the signed tokens")
 	}
 	// The longest issuer gives the longest credential that a request sends.
 	longest := claims(func(c *workloadTokenClaims) { c.IdentityIssuer = "https://" + strings.Repeat("a", 504) })

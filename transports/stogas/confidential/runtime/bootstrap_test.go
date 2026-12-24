@@ -7,7 +7,7 @@ import (
 	"crypto/elliptic"
 	"crypto/hpke"
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
@@ -121,7 +121,7 @@ func TestControlReadyCannotReplaceBootInclusionVerification(t *testing.T) {
 		}
 	}
 	// An unappraised boot keeps the node that Control names; its logged boot must agree.
-	unappraised := &preparedBoot{document: document, identity: verifier.BootIdentity{NodeID: "other", BootSHA256: checked.BootSHA256}}
+	unappraised := &preparedBoot{document: document, identity: verifier.BootIdentity{NodeID: "other", BootSHA512: checked.BootSHA512}}
 	response := &provision.RegistrationResponse{Status: "ready", NodeID: "other", Inclusion: fixture.Inclusion, Provisioning: sealed}
 	if _, err := installBootCompletion(unappraised, response, snapshot, e.now(), keys, nil, secrets, "api-staging.stogas.ai"); err == nil || secrets.Ready() {
 		t.Fatal("Control named the node of an unappraised boot")
@@ -149,7 +149,7 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 				t.Fatal(err)
 			}
 			reporter := &bootReporter{report: report}
-			digest := sha256.Sum256(fixture.Boot.document(t))
+			digest := sha512.Sum512(fixture.Boot.document(t))
 			roots, chain := bootFixtureCertificate(t, material)
 			values := []provision.BootSecretValue{}
 			for _, name := range []string{"CHUTES_API_KEY", "API_KEY_PEPPER", "BYOK_ENCRYPTION_SECRET", "DATABASE_SCHEMA", "DATABASE_URL", "INFERENCE_TOKEN_PUBLIC_KEY"} {
@@ -169,12 +169,12 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 				t.Fatal(err)
 			}
 			digestHex := hex.EncodeToString(digest[:])
-			aad := []byte("{\"boot_sha256\":\"" + digestHex + "\",\"schema\":\"stogas.boot-provisioning.v1\"}\n")
+			aad := []byte("{\"boot_sha512\":\"" + digestHex + "\",\"schema\":\"stogas.boot-provisioning.v1\"}\n")
 			ciphertext, err := sender.Seal(aad, plain)
 			if err != nil {
 				t.Fatal(err)
 			}
-			sealed, err := json.Marshal(map[string]string{"schema": "stogas.boot-provisioning.v1", "boot_sha256": digestHex, "encapsulated_key": base64.RawURLEncoding.EncodeToString(enc), "ciphertext": base64.RawURLEncoding.EncodeToString(ciphertext)})
+			sealed, err := json.Marshal(map[string]string{"schema": "stogas.boot-provisioning.v1", "boot_sha512": digestHex, "encapsulated_key": base64.RawURLEncoding.EncodeToString(enc), "ciphertext": base64.RawURLEncoding.EncodeToString(ciphertext)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -279,9 +279,9 @@ func bootFixtureKeys(t *testing.T, fixture bootEvidenceFixture) (*identity.Mater
 		t.Fatal(err)
 	}
 	t.Cleanup(keys.Close)
-	material := &identity.Material{TLSPrivateKey: tlsKey, TLSSPKISHA256: sha256.Sum256(spki)}
+	material := &identity.Material{TLSPrivateKey: tlsKey, TLSSPKISHA512: sha512.Sum512(spki)}
 	challenge := [32]byte(mustHex(t, fixture.Boot.ReportData.RegistrationChallenge))
-	data, err := keys.ReportData(byte(attest.Staging), material.TLSSPKISHA256, challenge)
+	data, err := keys.ReportData(byte(attest.Staging), material.TLSSPKISHA512, challenge)
 	if err != nil || !bytes.Equal(data[:], mustBase64(t, fixture.Boot.Report)[0x50:0x90]) {
 		t.Fatal("test keys differ from hardware report", err)
 	}

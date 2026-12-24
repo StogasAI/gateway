@@ -147,7 +147,7 @@ func TestOnlyKeyExchangesWait(t *testing.T) {
 		if err := client.accept(t, 1, starts[1]); !errors.Is(err, ErrSessionCapacity) {
 			t.Fatal("opened a turn without a place", err)
 		}
-		if _, _, err := store.setup.Accept(t.Context(), quietClient, channeltest.NewSetup(t, ref.MLKEM1024).Hello); !errors.Is(err, ErrSessionCapacity) {
+		if _, _, err := store.setup.Accept(t.Context(), quietClient, channeltest.NewSetup(ref.MLKEM1024).Hello); !errors.Is(err, ErrSessionCapacity) {
 			t.Fatal("opened a session without a place", err)
 		}
 		free()

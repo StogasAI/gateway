@@ -104,7 +104,7 @@ func testKeys(t testing.TB) *verifier.NodeKeys {
 // every batch's report data, and the independent reference verifier accepts only that key.
 func TestBatchCarriesTheBootKeySignature(t *testing.T) {
 	keys := testKeys(t)
-	data, err := keys.ReportData(byte(Production), [32]byte{1}, [32]byte{2})
+	data, err := keys.ReportData(byte(Production), [64]byte{1}, [32]byte{2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestBatchCarriesTheBootKeySignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	document, err := keys.BootDocument(byte(Production), [32]byte{1}, [32]byte{2}, bootReport, [32]byte{3})
+	document, err := keys.BootDocument(byte(Production), [64]byte{1}, [32]byte{2}, bootReport, [64]byte{3})
 	if err != nil {
 		t.Fatal(err)
 	}

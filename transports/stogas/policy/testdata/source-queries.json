@@ -47,15 +47,43 @@
     "valid": true
   },
   {
-    "filter": "request.model == \"provider:azure group:gpt-6\"",
+    "filter": "\"provider:azure\" in request.model && !(\"group:gpt-6\" in request.model)",
     "valid": true
   },
   {
-    "filter": "request.model == \"gpt-6\"",
+    "filter": "size(request.model) == 0 || request.model.exists(term, term.startsWith(\"provider:\"))",
+    "valid": true
+  },
+  {
+    "sort": [
+      {
+        "groups": ["gpt-6", "claude"]
+      }
+    ],
+    "valid": true
+  },
+  {
+    "sort": [
+      {
+        "groups": ["group:gpt-6"]
+      }
+    ],
     "valid": false
   },
   {
-    "filter": "request.model == \"group:gpt-6 provider:azure\"",
+    "filter": "\"gpt-6\" in request.model",
+    "valid": false
+  },
+  {
+    "filter": "\"provider:azure group:gpt-6\" in request.model",
+    "valid": false
+  },
+  {
+    "filter": "request.model == \"group:gpt-6\"",
+    "valid": false
+  },
+  {
+    "filter": "\"group:gpt-6\" in model.groupIds",
     "valid": false
   },
   {

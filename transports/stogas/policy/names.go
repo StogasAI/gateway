@@ -36,27 +36,18 @@ func (n *Names) ID(kind, name string) string {
 	return name
 }
 
-// selection reads each term of a model field as request.model writes it.
-func (n *Names) selection(value string) string {
-	terms := strings.Split(value, " ")
-	for index, term := range terms {
-		if kind, name, ok := strings.Cut(term, ":"); ok {
-			terms[index] = kind + ":" + n.ID(kind, name)
-		}
-	}
-	return strings.Join(terms, " ")
-}
-
 // read returns the value that a constant of a field of kind stands for.
 func (n *Names) read(kind, value string) string {
-	if kind == selectionKind {
-		return n.selection(value)
+	if kind != termKind {
+		return n.ID(kind, value)
 	}
-	return n.ID(kind, value)
+	kind, name, _ := strings.Cut(value, ":")
+	return kind + ":" + n.ID(kind, name)
 }
 
-// selectionKind marks request.model, whose constants are model fields rather than one name.
-const selectionKind = "selection"
+// termKind marks request.model, whose constants are terms that state the kind of the record that
+// they name.
+const termKind = "term"
 
 // namedFields are the fields that hold the ID of a catalog record, by the kind of record.
 var namedFields = map[string]string{
@@ -69,9 +60,20 @@ var namedFields = map[string]string{
 	"route.id":           "route",
 	"provider.id":        "provider",
 	"route.providerId":   "provider",
-	"request.model":      selectionKind,
+	"request.model":      termKind,
 	// A credential holds account options by their current IDs, which policies can name by former ones.
 	"credential.accountOptions": "accountOption",
+}
+
+// recordField is the field that a list of kind ranks: the IDs of the records of that kind that a
+// candidate has.
+func recordField(kind string) string {
+	for _, list := range sortLists {
+		if namedFields[list.field] == kind {
+			return list.field
+		}
+	}
+	return ""
 }
 
 // namedLists holds a catalog list with its names read by the Names of the catalog that a request
@@ -85,17 +87,17 @@ type resolvedLists struct {
 	lists *Lists
 }
 
-// admitsNamed reports whether the lists of kind admit the record with this ID, reading each listed
-// name as names reads it.
-func (l *Lists) admitsNamed(kind string, names *Names, id string) bool {
+// admitsNamed reports whether the lists of kind admit a candidate with these records of the kind,
+// reading each listed name as names reads it. Only a model's groups are more than one.
+func (l *Lists) admitsNamed(kind string, names *Names, ids ...string) bool {
 	if l == nil {
 		return true
 	}
 	if l.parts == nil {
-		return l.named(kind, names).admits(id)
+		return l.named(kind, names).admitsAny(ids)
 	}
 	for _, part := range l.parts {
-		if !part.named(kind, names).admits(id) {
+		if !part.named(kind, names).admitsAny(ids) {
 			return false
 		}
 	}
@@ -146,6 +148,26 @@ type resolvedRanks struct {
 	ranks map[string]int
 }
 
+// rank returns the position of a candidate in the criterion's list, which for a list of groups is
+// that of the first one that holds the candidate's model.
+func (s *Sort) rank(candidate Values) (rank int, listed bool) {
+	_, field, _ := s.list()
+	value, present := candidate.PolicyValue(field)
+	if !present {
+		return 0, false
+	}
+	ranks, ids := s.namedRanks(candidate.PolicyContext().Names), value.Strings
+	if value.Type == "string" {
+		ids = []string{value.String}
+	}
+	for _, id := range ids {
+		if position, named := ranks[id]; named && (!listed || position < rank) {
+			rank, listed = position, true
+		}
+	}
+	return rank, listed
+}
+
 // namedRanks returns the position of each record that the criterion's list names, by its ID. A
 // record that the list names twice takes its first position.
 func (s *Sort) namedRanks(names *Names) map[string]int {
@@ -156,10 +178,9 @@ func (s *Sort) namedRanks(names *Names) map[string]int {
 		return current.ranks
 	}
 	_, field, listed := s.list()
-	kind, _, _ := strings.Cut(field, ".")
 	ranks := make(map[string]int, len(listed))
 	for rank, name := range listed {
-		id := names.ID(kind, name)
+		id := names.ID(namedFields[field], name)
 		if _, ranked := ranks[id]; !ranked {
 			ranks[id] = rank
 		}

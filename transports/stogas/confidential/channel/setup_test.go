@@ -66,9 +66,9 @@ func newSetup(t *testing.T, reporter *setupReporter) *ServerSetup {
 }
 
 func TestSetupEstablishesReusableUniqueSession(t *testing.T) {
-	for _, exchange := range []ref.Exchange{ref.MLKEM1024, ref.MLKEM1024P384} {
+	for _, exchange := range channeltest.KeyExchanges {
 		t.Run(exchange.Name(), func(t *testing.T) {
-			setup, reporter := channeltest.NewSetup(t, exchange), &setupReporter{}
+			setup, reporter := channeltest.NewSetup(exchange), &setupReporter{}
 			server := newSetup(t, reporter)
 			var lastID [32]byte
 			for range 2 {
@@ -133,7 +133,7 @@ func TestRequestPrefixBindsFullIdentityAndNumber(t *testing.T) {
 }
 
 func TestSetupRejectsInvalidHelloBeforeQuote(t *testing.T) {
-	hello := channeltest.NewSetup(t, ref.MLKEM1024P384).Hello
+	hello := channeltest.NewSetup(ref.MLKEM1024P384).Hello
 	reporter := &setupReporter{}
 	setup := newSetup(t, reporter)
 	change := func(index int, value byte) []byte {
@@ -170,12 +170,8 @@ func TestSetupRejectsInvalidHelloBeforeQuote(t *testing.T) {
 
 func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
 	setup := newSetup(t, &setupReporter{})
-	hellos := map[ref.Exchange][]byte{
-		ref.MLKEM1024:     channeltest.NewSetup(t, ref.MLKEM1024).Hello,
-		ref.MLKEM1024P384: channeltest.NewSetup(t, ref.MLKEM1024P384).Hello,
-		ref.Full:          channeltest.FullHello(t),
-	}
-	for exchange, hello := range hellos {
+	for _, exchange := range channeltest.KeyExchanges {
+		hello := channeltest.NewSetup(exchange).Hello
 		size, ok := ClientSetupBytes([6]byte(hello))
 		if !ok || size != len(hello) {
 			t.Fatalf("setup header %x names %d bytes", hello[:6], size)
@@ -191,7 +187,7 @@ func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
 			t.Fatalf("setup header %x got a reply of %d bytes", hello[:6], len(response))
 		}
 		// A hello of one key exchange under another's header fails before any quote.
-		for other := range hellos {
+		for _, other := range channeltest.KeyExchanges {
 			mixed := slices.Clone(hello)
 			mixed[4] = byte(other)
 			if session, _, err := setup.Accept(context.Background(), netip.Addr{}, mixed); other != exchange && (err == nil || session != nil) {
@@ -213,7 +209,7 @@ func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
 
 func TestCanceledSetupNeverPublishesSession(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		hello := channeltest.NewSetup(t, ref.MLKEM1024).Hello
+		hello := channeltest.NewSetup(ref.MLKEM1024).Hello
 		block := make(chan struct{})
 		reporter := &setupReporter{block: block}
 		setup := newSetup(t, reporter)

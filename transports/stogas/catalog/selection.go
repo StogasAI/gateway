@@ -35,10 +35,10 @@ type modelSelection struct {
 	model, group, deployment string
 }
 
-// String writes the selection as request.model reads it: kind:ID terms in the order of
+// terms lists the selection as request.model reads it: kind:ID terms in the order of
 // policy.SelectionKinds with the catalog's IDs, so that policies read what a request names,
-// however the client spelled it.
-func (sel modelSelection) String() string {
+// however the client spelled it. A selection that names nothing has none.
+func (sel modelSelection) terms() []string {
 	ids := [len(policy.SelectionKinds)]string{sel.author, sel.provider, sel.route, sel.model, sel.group, sel.deployment}
 	terms := make([]string, 0, len(ids))
 	for index, id := range ids {
@@ -46,7 +46,7 @@ func (sel modelSelection) String() string {
 			terms = append(terms, policy.SelectionKinds[index]+":"+id)
 		}
 	}
-	return strings.Join(terms, " ")
+	return terms
 }
 
 // maxModelTerms bounds the field: each kind once.
@@ -326,10 +326,14 @@ func (s *snapshot) selectTerm(sel *modelSelection, kind, value, term string) err
 			if err := index.gone(groupSelector(normalized)); err != nil {
 				return err
 			}
-			if _, author := index.authors[normalized]; author {
+			_, author := index.authors[normalized]
+			_, provider := index.providers[normalized]
+			switch {
+			case author && provider:
+				return invalidModel("%s is an author and a provider. Write author:%s to select among its models, or provider:%s to select among its deployments.", value, value, value)
+			case author:
 				return invalidModel("%s is an author. Write author:%s to select among its models.", value, value)
-			}
-			if _, provider := index.providers[normalized]; provider {
+			case provider:
 				return invalidModel("%s is a provider. Write provider:%s to select among its deployments.", value, value)
 			}
 			return unknownModel("model or deployment", value)
@@ -447,9 +451,10 @@ func (s *snapshot) selectedRoutes(q routingQuery, sel modelSelection) iter.Seq2[
 	return func(yield func(compiledRoute, []string) bool) {
 		lists := q.lists()
 		for _, modelID := range s.models(sel) {
+			model := s.graph.Models[modelID]
 			// The filters run for each candidate too, so they rule out a model first only where a
 			// selection has several.
-			if !lists.AdmitsModel(s.index.policyNames, s.graph.Models[modelID].AuthorID, modelID) ||
+			if !lists.AdmitsModel(s.index.policyNames, model.AuthorID, model.GroupIDs, modelID) ||
 				sel.model == "" && sel.deployment == "" && q.refusingFilter(s, modelID) >= 0 {
 				continue
 			}

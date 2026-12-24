@@ -51,7 +51,7 @@ type fixtureBoot struct {
 		RegistrationChallenge string        `json:"registration_challenge"`
 		Schema                string        `json:"schema"`
 		SigningPublicKey      ref.PublicKey `json:"signing_public_key"`
-		TLSSPKISHA256         string        `json:"tls_spki_sha256"`
+		TLSSPKISHA512         string        `json:"tls_spki_sha512"`
 	} `json:"report_data"`
 	Schema string `json:"schema"`
 }

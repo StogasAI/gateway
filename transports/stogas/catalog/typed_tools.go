@@ -50,7 +50,7 @@ func OnlyForOpenAIModels(subject string, providers []schemas.ModelProvider) stri
 	for index, provider := range providers {
 		places[index] = openAIPlaces[provider]
 	}
-	return subject + " is supported only for OpenAI's models on " + enumerated(places)
+	return subject + " is supported only for OpenAI's models on " + enumerated(places, "and")
 }
 
 // UnsupportedTypedTool is the message for a part of a request that needs a typed tool, on a deployment

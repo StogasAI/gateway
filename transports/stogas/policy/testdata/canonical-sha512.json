@@ -32,9 +32,9 @@
     },
     {
       "name": "An encrypted plugin hashes as stored, without decryption",
-      "json": "{\"routing\":{\"filter\":\"true\"},\"plugins\":{\"redaction\":{\"encrypted\":{\"version\":1,\"keyId\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"nonce\":\"AAAAAAAAAAAAAAAA\",\"blob\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\"}}}}",
-      "canonical": "{\"plugins\":{\"redaction\":{\"encrypted\":{\"blob\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\",\"keyId\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"nonce\":\"AAAAAAAAAAAAAAAA\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"version\":1}}},\"routing\":{\"filter\":\"true\"}}",
-      "sha512": "20226ee9381cf29a2f3ba6bcadd71658f0ddfc938a435fd2fde7ae1d0b526da2f009fae08e540056748d0fb1419db7e726435746fdc4619973f4de8d43260ca8"
+      "json": "{\"routing\":{\"filter\":\"true\"},\"plugins\":{\"redaction\":{\"encrypted\":{\"version\":1,\"keyId\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"nonce\":\"AAAAAAAAAAAAAAAA\",\"blob\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\"}}}}",
+      "canonical": "{\"plugins\":{\"redaction\":{\"encrypted\":{\"blob\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\",\"keyId\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"nonce\":\"AAAAAAAAAAAAAAAA\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"version\":1}}},\"routing\":{\"filter\":\"true\"}}",
+      "sha512": "aa5311319aee6358109f0a8eeb4bc99f18efe508a15075b05b9a59c2cb65bdeaef9959bf4847e81d894fdf33a519664cdeab6c3dc8898bcf45b6749549d77da6"
     }
   ],
   "invalid": [

@@ -3,11 +3,11 @@ package stogashttp
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -39,20 +39,18 @@ func fixtureNode(path string) (*verifier.NodeKeys, []byte, string, error) {
 			Report           string `json:"report"`
 			ReportData       struct {
 				RegistrationChallenge string `json:"registration_challenge"`
-				TLSSPKISHA256         string `json:"tls_spki_sha256"`
+				TLSSPKISHA512         string `json:"tls_spki_sha512"`
 			} `json:"report_data"`
 		} `json:"record"`
 	}
 	if err := json.Unmarshal(encoded, &fixture); err != nil {
 		return nil, nil, "", err
 	}
-	digests := make([][32]byte, 3)
-	for i, value := range []string{fixture.Record.ReportData.TLSSPKISHA256, fixture.Record.ReportData.RegistrationChallenge, fixture.Record.GatewayReleaseID} {
-		decoded, err := hex.DecodeString(value)
-		if err != nil || len(decoded) != 32 {
-			return nil, nil, "", fmt.Errorf("invalid boot fixture digest")
-		}
-		digests[i] = [32]byte(decoded)
+	spki, spkiErr := hex.DecodeString(fixture.Record.ReportData.TLSSPKISHA512)
+	challenge, challengeErr := hex.DecodeString(fixture.Record.ReportData.RegistrationChallenge)
+	release, releaseErr := hex.DecodeString(fixture.Record.GatewayReleaseID)
+	if errors.Join(spkiErr, challengeErr, releaseErr) != nil || len(spki) != 64 || len(challenge) != 32 || len(release) != 64 {
+		return nil, nil, "", errors.New("invalid boot fixture digest")
 	}
 	report, err := base64.RawURLEncoding.DecodeString(fixture.Record.Report)
 	if err != nil || len(report) != 0x4a0 {
@@ -66,7 +64,7 @@ func fixtureNode(path string) (*verifier.NodeKeys, []byte, string, error) {
 	if err != nil {
 		return nil, nil, "", err
 	}
-	document, err := keys.BootDocument(byte(attest.Production), digests[0], digests[1], report, digests[2])
+	document, err := keys.BootDocument(byte(attest.Production), [64]byte(spki), [32]byte(challenge), report, [64]byte(release))
 	if err != nil {
 		keys.Close()
 		return nil, nil, "", err
@@ -139,7 +137,7 @@ func serveClientFixture(path string) error {
 		return err
 	}
 	defer keys.Close()
-	server.proofs, err = proofhttp.New(sha256.Sum256(document), nodeID, keys)
+	server.proofs, err = proofhttp.New(sha512.Sum512(document), nodeID, keys)
 	if err != nil {
 		return err
 	}

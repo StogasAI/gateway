@@ -3,7 +3,7 @@ package exportconfig
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -373,14 +373,14 @@ func (d Destination) ContentReach() float64 {
 	return slices.Max(bodies[:])
 }
 
-// Position places a request in [0, 1) by the first 32 bits of the SHA-256 of
+// Position places a request in [0, 1) by the first 32 bits of the SHA-512 of
 // its ID. A destination gets the record of a request whose position is below
 // its rate for the outcome. The gateway makes the ID, so a caller cannot choose
 // the position, and every destination that samples by request reads the same
 // one: a higher rate gets every record that a lower rate gets, and the highest
 // rate of several destinations gets exactly the records that any of them gets.
 func Position(requestID string) float64 {
-	sum := sha256.Sum256([]byte(requestID))
+	sum := sha512.Sum512([]byte(requestID))
 	return float64(binary.BigEndian.Uint32(sum[:4])) / (1 << 32)
 }
 
@@ -499,7 +499,7 @@ func (d *Destination) validateResource() error {
 // MaxDestinations bounds each policy.
 func Combine(configs ...*Config) (*Config, error) {
 	result := &Config{Destinations: []Destination{}}
-	seen := map[[32]byte]int{}
+	seen := map[[64]byte]int{}
 	for _, c := range configs {
 		if err := c.Validate(); err != nil {
 			return nil, err
@@ -527,8 +527,8 @@ func Combine(configs ...*Config) (*Config, error) {
 	return result, nil
 }
 
-func (d Destination) Identity() [32]byte {
+func (d Destination) Identity() [64]byte {
 	d.Headers, d.Content, d.Sample = webhook.CanonicalHeaders(d.Headers), nil, nil
 	b, _ := json.Marshal(d)
-	return sha256.Sum256(b)
+	return sha512.Sum512(b)
 }

@@ -22,6 +22,7 @@ const (
 	permissionFilter
 	permissionSort
 	permissionAuthors
+	permissionGroups
 	permissionModels
 	permissionDeployments
 	permissionRoutes
@@ -53,7 +54,7 @@ const (
 )
 
 // routingListUnits are the lists of each kind of catalog ID.
-const routingListUnits = permissionAuthors | permissionModels | permissionDeployments | permissionRoutes | permissionProviders
+const routingListUnits = permissionAuthors | permissionGroups | permissionModels | permissionDeployments | permissionRoutes | permissionProviders
 
 // accessUnits are the settings of access, which decide whether a request may
 // use the key at all.
@@ -92,6 +93,7 @@ var permissionSections = map[string]Permission{
 	"routing.sort":                  permissionSort,
 	"routing.affinity":              permissionAffinity,
 	"routing.authors":               permissionAuthors,
+	"routing.groups":                permissionGroups,
 	"routing.models":                permissionModels,
 	"routing.deployments":           permissionDeployments,
 	"routing.routes":                permissionRoutes,
@@ -187,13 +189,23 @@ func (p *Permission) UnmarshalJSON(raw []byte) error {
 }
 
 func (p Permission) MarshalJSON() ([]byte, error) {
+	return p.shortest(allPermissions)
+}
+
+// shortest writes a permission out of all that it could hold as true, as false, or as the list of
+// the sections that it holds or the deny list of those that it leaves out, whichever names fewer.
+func (p Permission) shortest(all Permission) ([]byte, error) {
 	if p == 0 {
 		return []byte("false"), nil
 	}
-	if p == allPermissions {
+	if p == all {
 		return []byte("true"), nil
 	}
-	return json.Marshal(p.sectionNames())
+	held, denied := p.sectionNames(), (all &^ p).sectionNames()
+	if len(denied) < len(held) {
+		return json.Marshal(map[string][]string{"deny": denied})
+	}
+	return json.Marshal(held)
 }
 
 func (p Permission) sectionNames() []string {
@@ -267,10 +279,7 @@ func (p *RequestPermission) UnmarshalJSON(raw []byte) error {
 }
 
 func (p RequestPermission) MarshalJSON() ([]byte, error) {
-	if Permission(p) == requestPermissions {
-		return []byte("true"), nil
-	}
-	return json.Marshal(Permission(p))
+	return Permission(p).shortest(requestPermissions)
 }
 
 // Saved-policy delegation follows resource ownership. Membership and credential

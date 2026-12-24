@@ -79,7 +79,7 @@ func TestEncryptedCredentialsKeepTheirPlaceAndNameMissingRoots(t *testing.T) {
 		Credentials: map[string][]CredentialSelection{
 			"openai": {
 				{Mode: "encrypted", ID: openAIID, Credential: &CachedCredential{ID: openAIID, EncryptionKeyID: keys["providers"].ID(), EncryptedSecret: "invalid ciphertext"}},
-				{Mode: "encrypted", ID: strayID, Credential: &CachedCredential{ID: strayID, EncryptionKeyID: strings.Repeat("a", 64)}},
+				{Mode: "encrypted", ID: strayID, Credential: &CachedCredential{ID: strayID, EncryptionKeyID: strings.Repeat("a", 128)}},
 			},
 			"chutes":    {{Mode: "encrypted", ID: chutesID, Credential: &CachedCredential{ID: chutesID, EncryptionKeyID: keys["redaction"].ID()}}},
 			"anthropic": {{Mode: "stored"}},
@@ -210,7 +210,7 @@ func TestCredentialSnapshotRejectsConfusedScopeAndMaterial(t *testing.T) {
 		"missing selected identifier": func(s *CredentialSelection) { s.ID = "" },
 		"wrong kind":                  func(s *CredentialSelection) { s.Credential.Kind = "encrypted" },
 		"empty ciphertext":            func(s *CredentialSelection) { s.Credential.EncryptedSecret = "" },
-		"mixed secret forms":          func(s *CredentialSelection) { s.Credential.EncryptionKeyID = strings.Repeat("a", 64) },
+		"mixed secret forms":          func(s *CredentialSelection) { s.Credential.EncryptionKeyID = strings.Repeat("a", 128) },
 		"unknown mode":                func(s *CredentialSelection) { s.Mode = "automatic" },
 		"managed secret injection":    func(s *CredentialSelection) { s.Mode = "managed" },
 		"any secret injection":        func(s *CredentialSelection) { s.Mode = "any" },
@@ -243,14 +243,16 @@ func TestCredentialSnapshotRejectsConfusedScopeAndMaterial(t *testing.T) {
 	credentials := valid()
 	selection := credentials["openai"][0]
 	selection.Mode, selection.Credential.Kind = "encrypted", "encrypted"
-	selection.Credential.EncryptedSecret, selection.Credential.EncryptionKeyID = "encrypted-envelope", strings.Repeat("a", 64)
+	selection.Credential.EncryptedSecret, selection.Credential.EncryptionKeyID = "encrypted-envelope", strings.Repeat("a", 128)
 	credentials["openai"][0] = selection
 	if err := validateCredentials(claims, credentials); err != nil {
 		t.Fatal(err)
 	}
-	selection.Credential.EncryptionKeyID = strings.Repeat("a", 128)
-	if validateCredentials(claims, credentials) == nil {
-		t.Fatal("accepted invalid key identifier")
+	for _, invalid := range []string{strings.Repeat("A", 128), strings.Repeat("a", 64)} {
+		selection.Credential.EncryptionKeyID = invalid
+		if validateCredentials(claims, credentials) == nil {
+			t.Fatalf("accepted the key identifier %s", invalid)
+		}
 	}
 
 	// AWS and Google Cloud credentials route by their target, an Azure credential names its
@@ -414,7 +416,7 @@ func TestABalancedListKeepsASeedOnItsCredential(t *testing.T) {
 		t.Fatalf("the added credential took %d of 10,000 requests, want about a quarter", moved)
 	}
 	// Gateways of different releases serve one key during a rollout, so the scheme stays fixed.
-	if got := after.DrawCredentials("openai", []int{0, 1, 2, 3}, func() uint64 { return 1 }); !slices.Equal(got, []int{3, 1, 2, 0}) {
+	if got := after.DrawCredentials("openai", []int{0, 1, 2, 3}, func() uint64 { return 1 }); !slices.Equal(got, []int{2, 1, 0, 3}) {
 		t.Fatalf("seed 1 drew %v", got)
 	}
 }

@@ -195,7 +195,7 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 					}
 					defer key.Clear()
 					// Independently generated with Node crypto for this organization and purpose.
-					const envelope = `{"version":1,"keyId":"3a1121028ba40964d5f10b47662650a021d736bd671f4083b5066d9bd51c9ef0","salt":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM","nonce":"BAQEBAQEBAQEBAQE","blob":"ZZtvYWHITqpm04c_N1hLCbwVBaAADJlLQzS6feqybcgsFUy97vUt1K0"}`
+					const envelope = `{"version":1,"keyId":"58da98ce208b741d140475026e9bcf4411bd5683175e6ca5eb2c57466d7df174fd3e660ec36167fec58656ff1873586aa42f10fa5d1b5f2e644bdc7ad60304c4","salt":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM","nonce":"BAQEBAQEBAQEBAQE","blob":"Ss-jz83_LE6i8oafV1ntHfxwC7H7pwLhMmtnt1V6KaTnX1Iy4yEg3yQ"}`
 					document := []byte(`{"plugins":{"textExtraction":{"text":"always"},"redaction":{"encrypted":` + envelope + `}}}`)
 					if _, missingErr := policy.OpenSource(document, "org-test", nil); missingErr == nil {
 						t.Fatal("encrypted redaction accepted without key")
@@ -279,7 +279,7 @@ func customerOpenAICredential(t *testing.T) (*billing.KeyConfigSnapshot, *billin
 	defer key.Clear()
 	const id = "0198f4cc-6c25-7000-8000-000000000001"
 	// Node crypto fixture: HKDF-SHA512 + AES-256-GCM, bound to org-test/byok/openai.
-	const envelope = `{"version":1,"keyId":"3a1121028ba40964d5f10b47662650a021d736bd671f4083b5066d9bd51c9ef0","salt":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc","nonce":"CQkJCQkJCQkJCQkJ","blob":"n0anUTDjY6y9tb_PkL4wuAytyQVkSkdu4_7tdHtFfQiA2RtNstKg"}`
+	const envelope = `{"version":1,"keyId":"58da98ce208b741d140475026e9bcf4411bd5683175e6ca5eb2c57466d7df174fd3e660ec36167fec58656ff1873586aa42f10fa5d1b5f2e644bdc7ad60304c4","salt":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc","nonce":"CQkJCQkJCQkJCQkJ","blob":"fzd3VULCt0ow_RBCPBB56Dsqu7F7bLBpOitWdU7PKMd0BdGJSgM1"}`
 	snapshot := &billing.KeyConfigSnapshot{
 		Claims:         &billing.APIKeyClaims{OrganizationID: "org-test"},
 		PolicySnapshot: billing.PolicySnapshot{Config: &policy.Config{}, EncryptionKeys: map[string]string{"default": key.ID()}},

@@ -3,7 +3,7 @@ package stogas
 import (
 	"bytes"
 	"cmp"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -420,14 +420,14 @@ func addGoogleLabels(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRe
 // endUserLabelValue is a client's identifier of an end user as a label, which holds at most 63
 // lowercase letters, digits, underscores and hyphens. An identifier that starts with a label, such
 // as a longer hash, is cut to it, and any other, such as an email address, goes as the start of its
-// SHA-256 in lowercase hex. The customer can match both to its user.
+// SHA-512 in lowercase hex. The customer can match both to its user.
 func endUserLabelValue(identifier string) string {
 	const limit = 63
 	label := identifier[:min(len(identifier), limit)]
 	if strings.Trim(label, "abcdefghijklmnopqrstuvwxyz0123456789_-") == "" {
 		return label
 	}
-	digest := sha256.Sum256([]byte(identifier))
+	digest := sha512.Sum512([]byte(identifier))
 	return hex.EncodeToString(digest[:])[:limit]
 }
 

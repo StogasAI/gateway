@@ -1,7 +1,7 @@
 package stogashttp
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -206,7 +206,7 @@ func TestTheOrderSeedFollowsTheSessionThenTheCacheKeyThenTheRequestID(t *testing
 		{`{"input":"a","prompt_cache_key":"k"}`, "s1", session, true},
 		{`{"input":"a","prompt_cache_key":"k"}`, "request-1", session, false},
 	} {
-		sum := sha256.Sum256([]byte(test.want))
+		sum := sha512.Sum512([]byte(test.want))
 		if got := seed(test.body, "request-1", test.header, test.conversation); got != binary.BigEndian.Uint64(sum[:8]) {
 			t.Errorf("seed of %s (conversation %t) is not the hash of %q", test.body, test.conversation, test.want)
 		}

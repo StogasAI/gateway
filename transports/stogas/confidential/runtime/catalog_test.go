@@ -332,7 +332,7 @@ func TestCatalogFailureNamesItsReadinessReason(t *testing.T) {
 // their own paths, and fails without an origin instead of reaching a deployed one.
 func TestNetworkListDownloadsUseTheirPathAndLocalOrigin(t *testing.T) {
 	payload := []byte("gzip text")
-	sum := sha256.Sum256(payload)
+	sum := sha512.Sum512(payload)
 	digest := hex.EncodeToString(sum[:])
 	index := []byte(`{"generation":7,"lists":{}}`)
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -2,7 +2,7 @@ package stogashttp
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -37,7 +37,7 @@ func neededRoots(keyConfig *billing.KeyConfigSnapshot, pairs []catalog.PlannedPa
 
 // orderSeed returns the value that a request's weighted orders follow: random() in a routing sort
 // and a balanced credential list. Where the request's policies keep conversations together, it is
-// SHA-256 of the request's session ID, else of its prompt cache key, else of the request's own ID,
+// SHA-512 of the request's session ID, else of its prompt cache key, else of the request's own ID,
 // so the requests of one conversation keep to one deployment and account, where the provider keeps
 // their prompt cache. A session is one conversation or agent run, while a client may share one
 // prompt cache key among many, as OpenAI suggests a key for each customer or user, so the session
@@ -47,7 +47,7 @@ func neededRoots(keyConfig *billing.KeyConfigSnapshot, pairs []catalog.PlannedPa
 // it.
 func orderSeed(fields map[string]json.RawMessage, header http.Header, requestID func() string) func(conversation bool) uint64 {
 	hash := func(value string) uint64 {
-		sum := sha256.Sum256([]byte(value))
+		sum := sha512.Sum512([]byte(value))
 		return binary.BigEndian.Uint64(sum[:8])
 	}
 	own := sync.OnceValue(func() uint64 { return hash(requestID()) })

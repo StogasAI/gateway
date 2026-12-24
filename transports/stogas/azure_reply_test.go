@@ -54,7 +54,7 @@ func TestAzureServedOtherReadsOnlyAzuresOwnForm(t *testing.T) {
 }
 
 // The catalog chain of the target's deployment, which a request holds.
-const azureHeldChain = "sha256:a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2"
+const azureHeldChain = "sha512:a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2"
 
 func azureReplyState(binding *billing.AzureBinding, served string) *State {
 	resolution := azureTestResolution()

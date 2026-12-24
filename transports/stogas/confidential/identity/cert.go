@@ -3,7 +3,7 @@ package identity
 import (
 	"bytes"
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -26,9 +26,8 @@ type CertificateStore struct {
 	certificate       *tls.Certificate
 }
 type CertificateState struct {
-	ActiveCertSHA256 string
-	ExpiresAt        time.Time
-	NotBefore        time.Time
+	ExpiresAt time.Time
+	NotBefore time.Time
 }
 type CSRInput struct {
 	CommonName string
@@ -63,7 +62,7 @@ func (s *CertificateStore) InstallBootChain(chain []byte, hostname string) (Cert
 	if err != nil {
 		return CertificateState{}, err
 	}
-	if sha256.Sum256(spki) != s.material.TLSSPKISHA256 {
+	if sha512.Sum512(spki) != s.material.TLSSPKISHA512 {
 		return CertificateState{}, errors.New("certificate must reuse the guest TLS key")
 	}
 	intermediates := x509.NewCertPool()
@@ -96,7 +95,7 @@ func (s *CertificateStore) stateLocked() CertificateState {
 		return CertificateState{}
 	}
 	leaf := s.certificate.Leaf
-	return CertificateState{ActiveCertSHA256: CertSHA256Hex(leaf.Raw), ExpiresAt: leaf.NotAfter, NotBefore: leaf.NotBefore}
+	return CertificateState{ExpiresAt: leaf.NotAfter, NotBefore: leaf.NotBefore}
 }
 func (s *CertificateStore) ActiveTLSCertificate() (tls.Certificate, bool) {
 	if s == nil {

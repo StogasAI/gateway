@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/json"
 	"errors"
 	"io"
@@ -159,7 +159,7 @@ func servedEvent(requestID string) *billing.RequestEvent {
 	}
 	return &billing.RequestEvent{
 		RequestID: requestID, CreatedAt: "2026-08-24T12:34:56.789Z", CatalogVersion: new(uint64(7)),
-		ProviderAttempts: []billing.ProviderAttempt{{CatalogChainHash: billing.NullableString("sha256:" + strings.Repeat("a", 64)), Provider: "openai", Status: "success"}},
+		ProviderAttempts: []billing.ProviderAttempt{{CatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("a", 128)), Provider: "openai", Status: "success"}},
 		Usage:            billing.RequestUsage{BilledCostUSD: "0", UpstreamCostUSD: "0", Meters: billing.EventMeters{}},
 	}
 }
@@ -846,20 +846,20 @@ func TestWriteSSEStreamRetainsProofFailureAtCompletion(t *testing.T) {
 	}
 }
 
-func testProofService(t *testing.T) (*proofhttp.Service, reference.PublicKey, [32]byte) {
+func testProofService(t *testing.T) (*proofhttp.Service, reference.PublicKey, [64]byte) {
 	t.Helper()
 	keys, document, nodeID, err := fixtureNode("testdata/node-boot-v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(keys.Close)
-	service, err := proofhttp.New(sha256.Sum256(document), nodeID, keys)
+	service, err := proofhttp.New(sha512.Sum512(document), nodeID, keys)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(service.Close)
 	// Go derives the same keys independently from the public fixture seeds.
-	return service, reference.NewSigner(bytes.Repeat([]byte{42}, reference.SecretBytes)).Public, sha256.Sum256(document)
+	return service, reference.NewSigner(bytes.Repeat([]byte{42}, reference.SecretBytes)).Public, sha512.Sum512(document)
 }
 
 func TestRequireInferenceEnvelopeChecksAPIKeyBeforeBodyValidation(t *testing.T) {

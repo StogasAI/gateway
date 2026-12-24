@@ -2,7 +2,7 @@ package runtime
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -41,7 +41,7 @@ func quoteBoot(ctx context.Context, environment attest.Environment, material *id
 	if err != nil || len(decoded) != 32 {
 		return nil, errors.New("invalid registration challenge")
 	}
-	data, err := keys.ReportData(byte(environment), material.TLSSPKISHA256, [32]byte(decoded))
+	data, err := keys.ReportData(byte(environment), material.TLSSPKISHA512, [32]byte(decoded))
 	if err != nil {
 		return nil, err
 	}
@@ -82,15 +82,15 @@ func (q *quotedBoot) prepare(ctx context.Context, evidence *currentEvidence, env
 		if err != nil {
 			return err
 		}
-		document, err := keys.BootDocument(byte(environment), material.TLSSPKISHA256, q.challenge, q.report, release)
+		document, err := keys.BootDocument(byte(environment), material.TLSSPKISHA512, q.challenge, q.report, release)
 		if err != nil {
 			return err
 		}
 		checked, err := snapshot.VerifyRegistrationAt(document, q.challenge, evidence.now())
 		var rejected *verifier.VerificationError
 		if errors.As(err, &rejected) && (rejected.Code == "missing_collateral" || rejected.Code == "expired_collateral") {
-			digest := sha256.Sum256(document)
-			checked, err = verifier.BootIdentity{BootSHA256: hex.EncodeToString(digest[:])}, nil
+			digest := sha512.Sum512(document)
+			checked, err = verifier.BootIdentity{BootSHA512: hex.EncodeToString(digest[:])}, nil
 		}
 		if err != nil {
 			return err
@@ -101,12 +101,12 @@ func (q *quotedBoot) prepare(ctx context.Context, evidence *currentEvidence, env
 	return result, err
 }
 
-func hexDigest(value string) ([32]byte, error) {
+func hexDigest(value string) ([64]byte, error) {
 	decoded, err := hex.DecodeString(value)
-	if err != nil || len(decoded) != 32 || hex.EncodeToString(decoded) != value {
-		return [32]byte{}, errors.New("invalid approved digest")
+	if err != nil || len(decoded) != sha512.Size || hex.EncodeToString(decoded) != value {
+		return [64]byte{}, errors.New("invalid approved digest")
 	}
-	return [32]byte(decoded), nil
+	return [64]byte(decoded), nil
 }
 
 // installBootCompletion never interprets Control's ready reply as attestation.
@@ -120,11 +120,11 @@ func installBootCompletion(boot *preparedBoot, response *provision.RegistrationR
 	if err != nil {
 		return nil, err
 	}
-	if checked.NodeID != boot.identity.NodeID || checked.BootSHA256 != boot.identity.BootSHA256 {
+	if checked.NodeID != boot.identity.NodeID || checked.BootSHA512 != boot.identity.BootSHA512 {
 		return nil, errors.New("logged boot identity differs")
 	}
 	// Opening erases the provisioning key; all later Control calls return public data.
-	plaintext, err := keys.OpenProvisioning(sha256.Sum256(boot.document), response.Provisioning)
+	plaintext, err := keys.OpenProvisioning(sha512.Sum512(boot.document), response.Provisioning)
 	if err != nil {
 		return nil, err
 	}

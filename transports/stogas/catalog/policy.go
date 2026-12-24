@@ -83,7 +83,8 @@ type policyRequestData struct {
 	// MCPServersWithoutApproval lists the servers that can run a call without the client's approval.
 	MCPServersWithoutApproval []string `json:"mcpServersWithoutApproval"`
 	MCPTools                  []string `json:"mcpTools"`
-	Model                     string   `json:"model"`
+	// Model lists the terms that the request's model field names.
+	Model []string `json:"model"`
 	// Store reports whether the request asks its provider to keep its content: store,
 	// conversation or a container.
 	Store bool `json:"store"`
@@ -171,35 +172,53 @@ func (q routingQuery) refusingFilter(snap *snapshot, modelID string) int {
 }
 
 // selections returns the deployments that the query reaches, without those that the policy's lists
-// or a model's own facts rule out, and the model field's selection as policies read it. It returns
+// or a model's own facts rule out, and the model field's terms as policies read them. It returns
 // no deployment when the variant, a credential, the interface or the policy leaves none, and the
 // caller names which.
-func (q routingQuery) selections() ([]routingSelection, string, error) {
+func (q routingQuery) selections() ([]routingSelection, []string, error) {
 	snap, selection, err := q.selection()
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 	selections, err := snap.routingSelections(q, selection)
 	if err == nil && len(selections) == 0 {
 		err = snap.unservedSelection(selection, q.now)
 	}
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
-	return selections, selection.String(), nil
+	return selections, selection.terms(), nil
 }
 
-// reaches says whether the query reaches a deployment at another variant.
-func (q routingQuery) reaches(other variant) bool {
-	q.variant, q.trace = other, nil
+// tiers returns the service tiers of the deployments that the query would reach in a reasoning
+// mode, whatever tier it asks for.
+func (q routingQuery) tiers(mode string) []string {
 	snap, selection, err := q.selection()
 	if err != nil {
-		return false
+		return nil
 	}
-	for range snap.candidates(q, selection) {
-		return true
+	reached := make(map[string]bool, len(tierOrder))
+	for _, tier := range tierOrder {
+		q.variant, q.trace = variant{tier: tier, mode: mode}, nil
+		for _, id := range snap.candidates(q, selection) {
+			reached[snap.graph.Deployments[id].Upstream.ServiceTier] = true
+		}
 	}
-	return false
+	return slices.DeleteFunc(slices.Clone(tierOrder), func(tier string) bool { return !reached[tier] })
+}
+
+// interfaceRefusal is the error for a request that neither a variant nor a policy explains. Chat
+// Completions and Responses reach the same deployments, and Messages only those of its own
+// interface, so a Messages request can select what only the other two serve.
+func (q routingQuery) interfaceRefusal() error {
+	refusal := ErrModelUnavailable
+	if q.route == RouteMessages {
+		q.route = RouteResponses
+		if len(q.tiers(q.variant.mode)) > 0 {
+			refusal.Message = "Your key can use the model only through Chat Completions and Responses, and not through Messages."
+		}
+	}
+	return refusal
 }
 
 // routedOut names the policies whose lists and filters rule out deployments that the query would
@@ -216,7 +235,7 @@ func (q routingQuery) routedOut() []billing.RefusedBy {
 	filters := make(map[string]int)
 	for routeNode, id := range snap.candidates(open, selection) {
 		modelID := snap.graph.Deployments[id].ModelID
-		if origin, ok := q.policy.ListsOrigin(snap.index.policyNames, snap.graph.Models[modelID].AuthorID, modelID, id, routeNode.ID, routeNode.ProviderID); ok {
+		if origin, ok := q.policy.ListsOrigin(snap.index.policyNames, snap.candidateIDs(id, routeNode.ID)); ok {
 			refusals = appendRefusal(refusals, value.refusedBy(origin, ok))
 			continue
 		}
@@ -262,7 +281,17 @@ func policyAllowsSelection(config *policy.Config, selection routingSelection) bo
 		return true
 	}
 	deployment := selection.deployment
-	return config.Routing.Admits(deployment.snapshot.policyNames(), deployment.authorID(), deployment.ModelID, deployment.ID, deployment.RouteID, deployment.providerID())
+	return config.Routing.Admits(deployment.snapshot.policyNames(), deployment.snapshot.candidateIDs(deployment.ID, deployment.RouteID))
+}
+
+// candidateIDs returns the records that policies can name a deployment on a route by.
+func (s *snapshot) candidateIDs(deploymentID, routeID string) policy.CandidateIDs {
+	modelID := s.graph.Deployments[deploymentID].ModelID
+	model := s.graph.Models[modelID]
+	return policy.CandidateIDs{
+		Author: model.AuthorID, Groups: model.GroupIDs, Model: modelID,
+		Deployment: deploymentID, Route: routeID, Provider: s.graph.Routes[routeID].ProviderID,
+	}
 }
 
 // policyNames returns the names that policies give the records of the catalog.
@@ -530,14 +559,14 @@ func routingRefusal(refusals []billing.RefusedBy) APIError {
 		public.Message = fmt.Sprintf("The routing lists and filters of the %s policy leave no deployment for this request. Change the request or the policy.", scopes[0])
 		return public
 	}
-	public.Message = fmt.Sprintf("The routing lists and filters of the %s policies leave no deployment for this request. Change the request or the policies.", enumerated(scopes))
+	public.Message = fmt.Sprintf("The routing lists and filters of the %s policies leave no deployment for this request. Change the request or the policies.", enumerated(scopes, "and"))
 	return public
 }
 
-// enumerated lists names in a sentence.
-func enumerated(names []string) string {
+// enumerated lists names in a sentence, with the conjunction before the last one.
+func enumerated(names []string, conjunction string) string {
 	if last := len(names) - 1; last > 0 {
-		return strings.Join(names[:last], ", ") + " and " + names[last]
+		return strings.Join(names[:last], ", ") + " " + conjunction + " " + names[last]
 	}
 	return strings.Join(names, "")
 }

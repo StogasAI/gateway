@@ -232,11 +232,8 @@ func BenchmarkUnauthenticatedAdmission(b *testing.B) {
 		b.ReportMetric((dosCPUSeconds()-cpu)*1e9/float64(b.N), "cpu-ns/op")
 		b.ReportMetric(float64(len(probe.hello)), "request-B/op")
 	})
-	for exchange, hello := range map[ref.Exchange][]byte{
-		ref.MLKEM1024:     channeltest.NewSetup(b, ref.MLKEM1024).Hello,
-		ref.MLKEM1024P384: channeltest.NewSetup(b, ref.MLKEM1024P384).Hello,
-		ref.Full:          channeltest.FullHello(b),
-	} {
+	for _, exchange := range channeltest.KeyExchanges {
+		hello := channeltest.NewSetup(exchange).Hello
 		b.Run("e2ee_setup_software_only/"+exchange.Name(), func(b *testing.B) {
 			probe := newDoSSetup(b)
 			b.ReportAllocs()

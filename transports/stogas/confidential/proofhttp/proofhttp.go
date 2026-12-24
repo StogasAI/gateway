@@ -14,7 +14,7 @@ import (
 
 type Service struct {
 	keys   *verifier.NodeKeys
-	boot   [32]byte
+	boot   [64]byte
 	nodeID string
 }
 
@@ -31,11 +31,11 @@ type Output struct {
 
 // New binds receipts to the logged boot that commits these keys, after the
 // runtime has verified it and taken its node identity from that verification.
-func New(bootSHA256 [32]byte, nodeID string, keys *verifier.NodeKeys) (*Service, error) {
+func New(bootSHA512 [64]byte, nodeID string, keys *verifier.NodeKeys) (*Service, error) {
 	if keys == nil || nodeID == "" {
 		return nil, errors.New("invalid receipt identity")
 	}
-	return &Service{keys: keys, boot: bootSHA256, nodeID: nodeID}, nil
+	return &Service{keys: keys, boot: bootSHA512, nodeID: nodeID}, nil
 }
 
 // NodeID names the attested node whose key signs receipts and log batches.

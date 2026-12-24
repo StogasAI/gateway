@@ -2,7 +2,7 @@ package chutese2ee
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -219,7 +219,7 @@ func supportedMeasurements(records []json.RawMessage) policySnapshot {
 	}
 	// Each measurement encoded once already, so the list encodes too.
 	encoded, _ := json.Marshal(measurements)
-	digest := sha256.Sum256(encoded)
+	digest := sha512.Sum512(encoded)
 	listed := make(map[string]struct{}, len(measurements))
 	for _, measurement := range measurements {
 		listed[measurement.record()] = struct{}{}

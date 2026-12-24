@@ -2,7 +2,7 @@ package stogashttp
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -15,9 +15,9 @@ import (
 // Targeting the complete enrolled node ID prevents a reused address from receiving
 // an operation intended for its previous guest.
 func (s *Server) drain(ctx *requestContext) {
-	pin, err := hex.DecodeString(s.config.DrainClientSPKISHA256)
-	if err != nil || len(pin) != sha256.Size || ctx.request.TLS == nil ||
-		verifyDiagnosticsClient(*ctx.request.TLS, [sha256.Size]byte(pin), time.Now()) != nil {
+	pin, err := hex.DecodeString(s.config.DrainClientSPKISHA512)
+	if err != nil || len(pin) != sha512.Size || ctx.request.TLS == nil ||
+		verifyDiagnosticsClient(*ctx.request.TLS, [sha512.Size]byte(pin), time.Now()) != nil {
 		s.writeJSON(ctx, http.StatusForbidden, map[string]string{"error": "forbidden"})
 		return
 	}

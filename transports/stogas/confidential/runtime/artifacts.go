@@ -1,15 +1,12 @@
 package runtime
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"hash"
 	"io"
 	"net/http"
 	"strconv"
@@ -72,16 +69,16 @@ func NewArtifacts(environment, localOrigin string) *Artifacts {
 // CatalogFile downloads a catalog's root or one of its parts by its SHA-512, which ties the file to
 // the signature over the evidence that approves the catalog.
 func (a *Artifacts) CatalogFile(ctx context.Context, digest string, size, limit int64) ([]byte, error) {
-	return a.download(ctx, sha512.New(), "/catalog/blobs/sha512/", digest, ".json", size, limit)
+	return a.download(ctx, "/catalog/blobs/sha512/", digest, ".json", size, limit)
 }
 
 // NetworkList downloads one version of a network list as gzip text. The generation that named the
-// version and its SHA-256 make the name of its file.
+// version and its SHA-512 make the name of its file.
 func (a *Artifacts) NetworkList(ctx context.Context, version int64, digest string, size, limit int64) ([]byte, error) {
 	if version < 1 {
 		return nil, errors.New("invalid network list version")
 	}
-	return a.download(ctx, sha256.New(), "/network-lists/blobs/"+strconv.FormatInt(version, 10)+"-", digest, ".gz", size, limit)
+	return a.download(ctx, "/network-lists/blobs/"+strconv.FormatInt(version, 10)+"-", digest, ".gz", size, limit)
 }
 
 // NetworkListIndex downloads the file that names the current version of each network list, from
@@ -102,12 +99,12 @@ func (a *Artifacts) NetworkListIndex(ctx context.Context, limit int64) ([]byte, 
 	return nil, errors.Join(failures...)
 }
 
-func (a *Artifacts) download(ctx context.Context, hasher hash.Hash, prefix, digest, suffix string, size, limit int64) ([]byte, error) {
+func (a *Artifacts) download(ctx context.Context, prefix, digest, suffix string, size, limit int64) ([]byte, error) {
 	if size < 1 || size > limit {
 		return nil, errors.New("invalid artifact size")
 	}
 	decoded, err := hex.DecodeString(digest)
-	if err != nil || len(decoded) != hasher.Size() || hex.EncodeToString(decoded) != digest {
+	if err != nil || len(decoded) != sha512.Size || hex.EncodeToString(decoded) != digest {
 		return nil, errors.New("invalid artifact digest")
 	}
 	if len(a.origins) == 0 {
@@ -120,9 +117,7 @@ func (a *Artifacts) download(ctx context.Context, hasher hash.Hash, prefix, dige
 			failures = append(failures, err)
 			continue
 		}
-		hasher.Reset()
-		hasher.Write(data)
-		if int64(len(data)) != size || !bytes.Equal(hasher.Sum(nil), decoded) {
+		if int64(len(data)) != size || sha512.Sum512(data) != [sha512.Size]byte(decoded) {
 			failures = append(failures, errors.New("artifact digest differs"))
 			continue
 		}

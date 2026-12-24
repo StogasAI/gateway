@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -468,7 +469,7 @@ func (a *attestor) verifyOnce(
 				MeasurementDigest:     policy.Digest,
 				MeasurementName:       measurement.Name,
 				MeasurementVersion:    measurement.Version,
-				MeasurementSHA256:     measurement.registersSHA256(),
+				MeasurementSHA512:     measurement.registersSHA512(),
 				MeasurementRecord:     measurement.record(),
 				KeyPossessionVerified: checked.keyPossessionVerified,
 				VerifiedAt:            checkedAt,
@@ -981,7 +982,7 @@ func (a *attestor) storeCachedInstances(target ModelTarget, instances map[string
 }
 
 func attestationCacheKey(target ModelTarget, instanceID, publicKey string) string {
-	digest := sha256.Sum256([]byte(publicKey))
+	digest := sha512.Sum512([]byte(publicKey))
 	return target.ChuteID + "\x00" + fmt.Sprintf("%d", target.GPUCount) + "\x00" + instanceID + "\x00" + string(digest[:])
 }
 

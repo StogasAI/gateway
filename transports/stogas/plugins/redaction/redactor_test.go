@@ -222,6 +222,7 @@ func TestFalsePositiveCorpus(t *testing.T) {
 		"revision=550e8400-e29b-41d4-a716-446655440000",
 		"etag=550e8400-e29b-41d4-a716-446655440000",
 		"sha256=" + strings.Repeat("a", 64),
+		"sha512=" + strings.Repeat("a", 128),
 		"md5=" + strings.Repeat("b", 32),
 		"integrity=sha512-AbCdEf0123456789AbCdEf0123456789AbCdEf0123456789",
 		"color: #fff; background: #aabbcc;",

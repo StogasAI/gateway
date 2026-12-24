@@ -134,7 +134,7 @@
 	"request.mcpServers": "string_list",
 	"request.mcpServersWithoutApproval": "string_list",
 	"request.mcpTools": "string_list",
-	"request.model": "string",
+	"request.model": "string_list",
 	"request.store": "boolean",
 	"request.storedInput": "boolean",
 	"request.systemMessages": "boolean",

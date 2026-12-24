@@ -70,13 +70,13 @@ func testBoot(t *testing.T) (*verifier.NodeKeys, []byte, reference.PublicKey) {
 		t.Fatal(err)
 	}
 	t.Cleanup(keys.Close)
-	data, err := keys.ReportData(1, [32]byte{1}, [32]byte{2})
+	data, err := keys.ReportData(1, [64]byte{1}, [32]byte{2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	report := make([]byte, 0x4a0)
 	copy(report[0x50:], data[:])
-	document, err := keys.BootDocument(1, [32]byte{1}, [32]byte{2}, report, [32]byte{3})
+	document, err := keys.BootDocument(1, [64]byte{1}, [32]byte{2}, report, [64]byte{3})
 	if err != nil {
 		t.Fatal(err)
 	}

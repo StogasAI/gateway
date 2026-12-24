@@ -2,7 +2,7 @@ package billing
 
 import (
 	"container/list"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/json"
 	"sync"
 	"time"
@@ -19,7 +19,7 @@ type sharedKeyPolicy struct {
 	redactionOnce sync.Once
 	redaction     *redaction.Policy
 	redactionErr  error
-	redactionID   [32]byte
+	redactionID   [64]byte
 	config        *policy.Config
 	digest        string
 	bytes         int64
@@ -44,9 +44,9 @@ type keyConfigCache struct {
 	sources           map[string]*sharedPolicySource
 	sourceOwners      map[policySourceOwner]ownedPolicySource
 	sourceFlights     singleflight.Group
-	plans             map[[32]byte]*sharedRedactionPlan
-	credentials       map[[32]byte]*sharedCredential
-	credentialSources map[[32]byte]*sharedCredentialPolicy
+	plans             map[[64]byte]*sharedRedactionPlan
+	credentials       map[[64]byte]*sharedCredential
+	credentialSources map[[64]byte]*sharedCredentialPolicy
 	oldest            list.List // increasing authority-check time; freshness does not evict compiled data
 	bytes             int64
 	hits              uint64
@@ -140,7 +140,7 @@ func (c *keyConfigCache) put(key string, snapshot *KeyConfigSnapshot, now time.T
 				raw := selection.Credential.Policy.Source
 				source := sources[string(raw)]
 				if source == nil {
-					source = &sharedCredentialPolicy{raw: raw, digest: sha256.Sum256(raw), bytes: int64(len(raw))*8 + 256}
+					source = &sharedCredentialPolicy{raw: raw, digest: sha512.Sum512(raw), bytes: int64(len(raw))*8 + 256}
 					sources[string(raw)] = source
 				}
 				digest, size, err := credentialContent(selection.Credential, source)
@@ -184,14 +184,14 @@ func (c *keyConfigCache) put(key string, snapshot *KeyConfigSnapshot, now time.T
 			}
 			content := contents[selection.ID]
 			if c.credentials == nil {
-				c.credentials = make(map[[32]byte]*sharedCredential)
+				c.credentials = make(map[[64]byte]*sharedCredential)
 			}
 			shared := c.credentials[content.digest]
 			if shared == nil {
 				value := *selection.Credential
 				value.azureBindings = indexAzureBindings(value.Bindings)
 				if c.credentialSources == nil {
-					c.credentialSources = make(map[[32]byte]*sharedCredentialPolicy)
+					c.credentialSources = make(map[[64]byte]*sharedCredentialPolicy)
 				}
 				source := c.credentialSources[content.policy.digest]
 				if source == nil {
@@ -256,7 +256,7 @@ func (c *keyConfigCache) retainPolicyLocked(snapshot *PolicySnapshot) {
 			c.policies = make(map[string]*sharedKeyPolicy)
 		}
 		if c.plans == nil {
-			c.plans = make(map[[32]byte]*sharedRedactionPlan)
+			c.plans = make(map[[64]byte]*sharedRedactionPlan)
 		}
 		shared := c.policies[snapshot.Digest]
 		if shared == nil {

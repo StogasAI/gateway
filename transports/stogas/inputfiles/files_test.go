@@ -86,7 +86,7 @@ func TestExtractionPreservesOrderAndLeavesDocumentsOpaque(t *testing.T) {
 }
 
 func TestDescribeReplacesOnlyInlineAttachments(t *testing.T) {
-	const digest = `"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"`
+	const digest = `"sha512":"9b71d224bd62f3785d96d46ad3ea3d73319bfbc2890caadae2dff72519673ca72323c3d99ba5c11d7c7acc6e14b8c5da0c4663475c2e5c3adef46f73bcdec043"`
 	for _, tc := range []struct {
 		name, field, body, want string
 		responses               bool
@@ -498,7 +498,7 @@ func TestProcessLeavesFilesOutsideUserMessagesToTheRequestChecks(t *testing.T) {
 // an export describes it, as it describes the archive of a hosted shell's inline skill. A mask of
 // another kind of tool, which the request's checks refuse, is no attachment.
 func TestToolFilesAreFiles(t *testing.T) {
-	const digest = `"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"`
+	const digest = `"sha512":"9b71d224bd62f3785d96d46ad3ea3d73319bfbc2890caadae2dff72519673ca72323c3d99ba5c11d7c7acc6e14b8c5da0c4663475c2e5c3adef46f73bcdec043"`
 	tools := `[{"type":"image_generation","input_image_mask":{"image_url":"data:image/png;base64,` + encoded(pngBytes) + `"}},` +
 		`{"type":"image_generation","input_image_mask":{"file_id":"file-1"}},{"type":"code_interpreter","input_image_mask":{"file_id":"file-2"}}]`
 	var seen []string

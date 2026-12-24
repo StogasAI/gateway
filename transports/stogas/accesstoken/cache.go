@@ -7,7 +7,7 @@ import (
 	"bytes"
 	"container/list"
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"encoding/binary"
 	"errors"
@@ -70,7 +70,7 @@ type Diagnostics struct {
 	Rejected     uint64 `json:"rejected"`
 }
 
-type fingerprint [sha256.Size]byte
+type fingerprint [sha512.Size]byte
 type tokenEntry struct {
 	key      fingerprint
 	token    Token
@@ -270,7 +270,7 @@ func (c *Cache) Close() {
 }
 
 func credentialFingerprint(credential []string) fingerprint {
-	digest := sha256.New()
+	digest := sha512.New()
 	for _, value := range credential {
 		var length [8]byte
 		binary.BigEndian.PutUint64(length[:], uint64(len(value)))

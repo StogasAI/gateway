@@ -110,16 +110,18 @@ func (c *TokenCredential) authority() (actorUserID, sessionID, workloadIdentityI
 	return
 }
 
-func IsDashboardCredential(raw string) bool {
-	return strings.HasPrefix(raw, dashboardCredentialPrefix)
+// IsTokenCredential reports whether a credential is a signed token instead of an API key: a
+// dashboard session's or a workload's.
+func IsTokenCredential(raw string) bool {
+	return strings.HasPrefix(raw, dashboardCredentialPrefix) || isWorkloadCredential(raw)
 }
 
-func IsWorkloadCredential(raw string) bool {
+func isWorkloadCredential(raw string) bool {
 	return strings.HasPrefix(raw, workloadCredentialPrefix)
 }
 
 func parseTokenCredential(raw string, publicKey *inferenceTokenKey, now time.Time) (*TokenCredential, error) {
-	if IsWorkloadCredential(raw) {
+	if isWorkloadCredential(raw) {
 		return parseWorkloadCredential(raw, publicKey, now)
 	}
 	return parseDashboardCredential(raw, publicKey, now)

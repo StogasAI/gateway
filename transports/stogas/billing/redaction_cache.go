@@ -1,7 +1,7 @@
 package billing
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"slices"
 	"sync"
 	"time"
@@ -13,7 +13,7 @@ import (
 
 type sharedRedactionPlan struct {
 	owner  *keyConfigCache
-	digest [32]byte
+	digest [64]byte
 	config *policy.Config
 	// matcher builds the matcher once. The requests that need it meanwhile wait
 	// for that build, which takes about 80 ms for the largest dictionary and
@@ -26,7 +26,7 @@ type sharedRedactionPlan struct {
 }
 
 // redactionPlanDigest identifies a matcher by the redaction settings alone.
-func redactionPlanDigest(config *policy.Config) [32]byte {
+func redactionPlanDigest(config *policy.Config) [64]byte {
 	var plugins *policy.Plugins
 	if config != nil {
 		plugins = config.Plugins
@@ -34,9 +34,9 @@ func redactionPlanDigest(config *policy.Config) [32]byte {
 	return plugins.RedactionDigest()
 }
 
-func redactionSourcesDigest(config *policy.Config) [32]byte {
+func redactionSourcesDigest(config *policy.Config) [64]byte {
 	if config == nil {
-		return sha256.Sum256(nil)
+		return sha512.Sum512(nil)
 	}
 	sections := config.PluginSources
 	if len(sections) == 0 && config.Plugins != nil {
@@ -52,16 +52,16 @@ func redactionSourcesDigest(config *policy.Config) [32]byte {
 	}
 	slices.Sort(parts)
 	parts = slices.Compact(parts)
-	hash := sha256.New()
+	hash := sha512.New()
 	for _, part := range parts {
 		hash.Write([]byte(part))
 	}
-	var result [32]byte
+	var result [64]byte
 	copy(result[:], hash.Sum(nil))
 	return result
 }
 
-func (snapshot *PolicySnapshot) RedactionIdentity() [32]byte {
+func (snapshot *PolicySnapshot) RedactionIdentity() [64]byte {
 	if snapshot.shared != nil {
 		return snapshot.shared.redactionID
 	}
@@ -69,7 +69,7 @@ func (snapshot *PolicySnapshot) RedactionIdentity() [32]byte {
 }
 
 // addPlanLocked caches a plan without a reference or a matcher yet.
-func (c *keyConfigCache) addPlanLocked(digest [32]byte, config *policy.Config, bytes int64) *sharedRedactionPlan {
+func (c *keyConfigCache) addPlanLocked(digest [64]byte, config *policy.Config, bytes int64) *sharedRedactionPlan {
 	plan := &sharedRedactionPlan{owner: c, digest: digest, config: config, bytes: bytes}
 	plan.matcher = sync.OnceValues(plan.build)
 	c.plans[digest] = plan

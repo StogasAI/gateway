@@ -7,12 +7,13 @@ test('the JavaScript binding preserves Unicode and recovers after a rejected doc
 	const source = {
 		plugins: { redaction: { literals: [{ values: ['Žmogus', '日本語', '🛰️'] }] } }
 	};
-	const first = inspectPolicy({ source });
-	assert.ok(!first.error);
+	const { effective } = inspectPolicy({ sources: [{ scope: 'organization', config: source }] });
 	assert.deepEqual(
-		new Set(first.compiled.plugins.redaction.literals.map((item) => item.text)),
+		new Set(effective.plugins.redactions[0].literals.map((item) => item.text)),
 		new Set(['Žmogus', '日本語', '🛰️'])
 	);
+	const first = inspectPolicy({ source });
+	assert.ok(!first.error);
 	assert.deepEqual(inspectPolicy({ source }), first);
 	assert.equal(inspectPolicy({ source, unknown: true }).error.status, 400);
 	assert.equal(inspectPolicy({ source, operation: 'finish' }).error.status, 400);
@@ -21,12 +22,12 @@ test('the JavaScript binding preserves Unicode and recovers after a rejected doc
 
 test('a stored source compiles as a gateway compiles it', () => {
 	const stored = {
-		rules: { r: { when: "request.model.matches('(?=x)')", input: { asciiOnly: true } } }
+		rules: { r: { when: "model.id.matches('(?=x)')", input: { asciiOnly: true } } }
 	};
 	// Composition for display does not check the expressions of an unchanged source.
 	assert.ok(!inspectPolicy({ sources: [{ scope: 'organization', config: stored }] }).error);
 	assert.equal(inspectPolicy({ stored }).error.status, 400);
-	assert.ok(inspectPolicy({ stored: { routing: { retries: 1 } } }).compiled);
+	assert.ok(inspectPolicy({ stored: { routing: { retries: 1 } } }).digest);
 	assert.equal(inspectPolicy({ stored, edit: { scope: 'key' } }).error.status, 400);
 });
 

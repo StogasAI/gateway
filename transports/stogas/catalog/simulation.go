@@ -362,7 +362,7 @@ func (p *providerSkips) record() {
 }
 
 func listsOrigin(config *policy.Config, deployment Deployment) *policy.Origin {
-	if origin, ok := config.ListsOrigin(deployment.snapshot.policyNames(), deployment.authorID(), deployment.ModelID, deployment.ID, deployment.RouteID, deployment.providerID()); ok {
+	if origin, ok := config.ListsOrigin(deployment.snapshot.policyNames(), deployment.snapshot.candidateIDs(deployment.ID, deployment.RouteID)); ok {
 		return &origin
 	}
 	return nil

@@ -179,6 +179,8 @@ var requirementChoices = []struct {
 	{"routing.models.deny", []any{[]string{"gpt-5.5"}, []string{"gpt-6-luna"}}},
 	{"routing.deployments.allow", []any{[]string{"openai-gpt-5.5", "azure-gpt-5.6-sol"}, []string{"openai-gpt-5.5"}}},
 	{"routing.deployments.deny", []any{[]string{"openai-gpt-5.5"}, []string{"azure-gpt-5.6-sol"}}},
+	{"routing.groups.allow", []any{[]string{"claude", "gpt"}, []string{"claude"}, []string{"gpt", "gemini"}}},
+	{"routing.groups.deny", []any{[]string{"claude-opus"}, []string{"gpt-5"}}},
 	{"routing.authors.allow", []any{[]string{"openai", "anthropic"}, []string{"anthropic"}}},
 	{"routing.authors.deny", []any{[]string{"openai"}, []string{"anthropic", "xai"}}},
 	{"routing.routes.allow", []any{[]string{"openai-chat-completions", "openai-responses"}, []string{"openai-responses"}}},
@@ -313,6 +315,16 @@ func widened(path string, before, after any) string {
 			return path + " was removed"
 		// Each allowed network list is a condition of its own, and a narrower list may replace two.
 		case path == "access.networks.allow":
+		// A candidate must pass each policy's list of catalog IDs, so every list stays, or a shorter
+		// one that it holds whole.
+		case strings.HasPrefix(path, "routing.") && strings.HasSuffix(path, ".allow"):
+			for _, member := range before {
+				if !slices.ContainsFunc(later, func(kept any) bool {
+					return !slices.ContainsFunc(kept.([]any), func(id any) bool { return !slices.Contains(member.([]any), id) })
+				}) {
+					return fmt.Sprintf("%s lost %v", path, member)
+				}
+			}
 		// A request must fall in a period of each policy's list, so every list stays.
 		case path == "access.schedule.allow":
 			for _, member := range before {

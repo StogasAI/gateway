@@ -5,7 +5,6 @@ import (
 	"crypto/cipher"
 	"crypto/hkdf"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
@@ -22,7 +21,7 @@ import (
 // sealTest encrypts a value for its place in a policy, as stogas encrypt does.
 func sealTest(t *testing.T, root []byte, organizationID, purpose, plaintext string) string {
 	t.Helper()
-	sum := sha256.Sum256(append([]byte("stogas.customer-key.v1\x00"), root...))
+	sum := sha512.Sum512(append([]byte("stogas.customer-key.v1\x00"), root...))
 	keyID := hex.EncodeToString(sum[:])
 	salt, nonce := make([]byte, 32), make([]byte, 12)
 	rand.Read(salt)

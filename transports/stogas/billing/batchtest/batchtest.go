@@ -22,7 +22,7 @@ import (
 type Batch struct {
 	Schema     string `json:"schema"`
 	NodeID     string `json:"node_id"`
-	BootSHA256 string `json:"boot_sha256"`
+	BootSHA512 string `json:"boot_sha512"`
 	Sequence   uint32 `json:"sequence"`
 	OpenedAt   string `json:"opened_at"`
 	SealedAt   string `json:"sealed_at"`
@@ -59,7 +59,7 @@ func Root(leaves [][64]byte) [64]byte {
 
 // Verify checks a stored batch line under the boot's public keys, and that each row, as JSON,
 // names this batch and hashes to the leaf at the index that it names.
-func Verify(public reference.PublicKey, boot [32]byte, line []byte, rows ...[]byte) (Batch, error) {
+func Verify(public reference.PublicKey, boot [64]byte, line []byte, rows ...[]byte) (Batch, error) {
 	var batch Batch
 	decoder := json.NewDecoder(bytes.NewReader(line))
 	decoder.DisallowUnknownFields()
@@ -80,7 +80,7 @@ func Verify(public reference.PublicKey, boot [32]byte, line []byte, rows ...[]by
 	var signature reference.Signature
 	signatureErr := json.Unmarshal(batch.Signature, &signature)
 	switch {
-	case batch.Schema != "stogas.log-batch.v1" || batch.BootSHA256 != hex.EncodeToString(boot[:]):
+	case batch.Schema != "stogas.log-batch.v1" || batch.BootSHA512 != hex.EncodeToString(boot[:]):
 		return batch, errors.New("the batch names another schema or boot")
 	case batch.Root != hex.EncodeToString(root[:]):
 		return batch, errors.New("the root does not match the leaves")

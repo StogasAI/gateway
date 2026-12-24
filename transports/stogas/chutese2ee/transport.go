@@ -2,7 +2,7 @@ package chutese2ee
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
@@ -89,14 +89,14 @@ func recordDispatch(ctx context.Context, dispatched bool) {
 }
 
 // Instance is what the request record says about the instance that the latest invocation went
-// to: its ID, the SHA-256 of its key, which the instance's attestation covers and which the
-// invocation was encrypted to, and the SHA-256 of the registers of the measurement in Chutes's
+// to: its ID, the SHA-512 of its key, which the instance's attestation covers and which the
+// invocation was encrypted to, and the SHA-512 of the registers of the measurement in Chutes's
 // list that its quote matched. Chutes sends no request ID on encrypted calls, so its records find
 // a call by instance and time.
 type Instance struct {
 	ID                  string
-	EncryptionKeySHA256 string
-	MeasurementSHA256   string
+	EncryptionKeySHA512 string
+	MeasurementSHA512   string
 }
 
 // Facts names what the record's provider_attestation holds for a call to the instance. An
@@ -104,7 +104,7 @@ type Instance struct {
 func (i Instance) Facts() map[string]string {
 	facts := map[string]string{}
 	for name, value := range map[string]string{
-		"instance_id": i.ID, "encryption_key_sha256": i.EncryptionKeySHA256, "measurement_sha256": i.MeasurementSHA256,
+		"instance_id": i.ID, "encryption_key_sha512": i.EncryptionKeySHA512, "measurement_sha512": i.MeasurementSHA512,
 	} {
 		if value != "" {
 			facts[name] = value
@@ -137,8 +137,8 @@ func setInvocationMetadata(ctx context.Context, ticket *reservedTicket) {
 		if err != nil {
 			return
 		}
-		digest := sha256.Sum256(key)
-		instance = Instance{ID: ticket.InstanceID, EncryptionKeySHA256: hex.EncodeToString(digest[:]), MeasurementSHA256: ticket.MeasurementSHA256}
+		digest := sha512.Sum512(key)
+		instance = Instance{ID: ticket.InstanceID, EncryptionKeySHA512: hex.EncodeToString(digest[:]), MeasurementSHA512: ticket.MeasurementSHA512}
 	}
 	setter.SetValue(invocationMetadataKey{}, instance)
 }

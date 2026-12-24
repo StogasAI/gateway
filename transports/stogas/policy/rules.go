@@ -36,7 +36,7 @@ type ruleDocument struct {
 	source *SourceDocument
 }
 
-func parseRuleDocuments(raw json.RawMessage, envelopes map[[32]byte]encryptedPlugin) (map[string]ruleDocument, error) {
+func parseRuleDocuments(raw json.RawMessage, envelopes map[[64]byte]encryptedPlugin) (map[string]ruleDocument, error) {
 	if raw == nil {
 		return nil, nil
 	}
@@ -75,7 +75,7 @@ func parseRuleDocuments(raw json.RawMessage, envelopes map[[32]byte]encryptedPlu
 	return documents, nil
 }
 
-func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugins, compiler *celCompiler) ([]Rule, error) {
+func compileRules(documents map[string]ruleDocument, plugins map[[64]byte]*Plugins, compiler *celCompiler) ([]Rule, error) {
 	names := make([]string, 0, len(documents))
 	for name := range documents {
 		names = append(names, name)
@@ -104,7 +104,7 @@ func compileRules(documents map[string]ruleDocument, plugins map[[32]byte]*Plugi
 		// and lists refuse one by themselves: the body that an input check reads differs from pair to
 		// pair, and the other settings change how a request runs instead of whether it runs.
 		if rule.ReportOnly && document.source.ownSections()&^reportSettings != 0 {
-			return nil, configError("rule %q with mode reportOnly can set only access, routing.filter, routing.authors, routing.models, routing.deployments, routing.routes and routing.providers", name)
+			return nil, configError("rule %q with mode reportOnly can set only access, routing.filter, routing.authors, routing.groups, routing.models, routing.deployments, routing.routes and routing.providers", name)
 		}
 		rule.Value, err = document.source.compile(plugins, compiler)
 		if err != nil {

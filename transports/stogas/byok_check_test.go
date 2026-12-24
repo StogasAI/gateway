@@ -381,7 +381,7 @@ func TestCheckByokRecordsWhatTheProviderAnswered(t *testing.T) {
 	grant := &billing.ByokCheckGrant{}
 
 	// A target whose key the request lacks fails before any provider call and records nothing.
-	store := &fakeByokCheckStore{target: &billing.ByokCheckTarget{Provider: "openai", EncryptionKeyID: strings.Repeat("a", 64)}}
+	store := &fakeByokCheckStore{target: &billing.ByokCheckTarget{Provider: "openai", EncryptionKeyID: strings.Repeat("a", 128)}}
 	if _, err := checkByok(ctx, store, checker, grant, customerkey.Keys{}); !errors.Is(err, billing.ErrByokKeyUnregistered) {
 		t.Fatalf("unregistered key: %v", err)
 	}

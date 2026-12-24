@@ -137,7 +137,7 @@ func (c *Config) RedactionOrigin(parts redaction.Parts) (Origin, bool) {
 // refusal carries it in place of the policy, because equal settings of several policies share one
 // matcher and one question.
 type RefusingPlugin struct {
-	Settings [32]byte
+	Settings [64]byte
 	Origin   Origin
 }
 

@@ -2,7 +2,7 @@ package identity
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -21,18 +21,8 @@ func TestGenerateCreatesDistinctInMemoryKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.TLSSPKISHA256 == second.TLSSPKISHA256 {
+	if first.TLSSPKISHA512 == second.TLSSPKISHA512 {
 		t.Fatal("tls spki hashes should be unique per generation")
-	}
-}
-
-func TestCertSHA256Hex(t *testing.T) {
-	hash := CertSHA256Hex([]byte("certificate-der"))
-	if len(hash) != 64 {
-		t.Fatalf("unexpected cert hash length: %d", len(hash))
-	}
-	if hash != SHA256Hex([]byte("certificate-der")) {
-		t.Fatal("certificate hash should be sha256 over der bytes")
 	}
 }
 
@@ -64,7 +54,7 @@ func TestCertificateStoreCreatesCSRWithExistingTLSKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sha256.Sum256(spki) != material.TLSSPKISHA256 {
+	if sha512.Sum512(spki) != material.TLSSPKISHA512 {
 		t.Fatal("csr did not use existing TLS key")
 	}
 	if got := strings.Join(csr.DNSNames, ","); got != "api.stogas.ai,gateway.stogas.ai" {

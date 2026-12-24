@@ -8,7 +8,7 @@ package inputfiles
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -103,7 +103,7 @@ func Process(fields map[string]json.RawMessage, responses bool, options Options)
 }
 
 // Describe returns a copy of a validated request whose inline files are replaced by their declared
-// media type and the size and SHA-256 of their decoded bytes: its attachments, and on Responses the
+// media type and the size and SHA-512 of their decoded bytes: its attachments, and on Responses the
 // archive of each inline skill of a hosted shell. URLs, provider file IDs and other values are
 // borrowed.
 func Describe(fields map[string]json.RawMessage, responses bool) (map[string]json.RawMessage, error) {
@@ -161,13 +161,13 @@ func Describe(fields map[string]json.RawMessage, responses bool) (map[string]jso
 }
 
 // DescribeInline describes an inline file, a data URL or base64 of the declared type, by its media
-// type and the size and SHA-256 of its decoded bytes.
+// type and the size and SHA-512 of its decoded bytes.
 func DescribeInline(data, declared string) (json.RawMessage, error) {
 	mediaType, payload, err := ParseInline(data, declared)
 	if err != nil {
 		return nil, err
 	}
-	digest := sha256.New()
+	digest := sha512.New()
 	size, err := io.Copy(digest, base64.NewDecoder(base64.StdEncoding.Strict(), strings.NewReader(payload)))
 	if err != nil {
 		return nil, errors.New("inline file has invalid base64")
@@ -175,7 +175,7 @@ func DescribeInline(data, declared string) (json.RawMessage, error) {
 	return sonic.Marshal(struct {
 		MediaType string `json:"media_type,omitempty"`
 		Size      int64  `json:"size"`
-		SHA256    string `json:"sha256"`
+		SHA512    string `json:"sha512"`
 	}{mediaType, size, hex.EncodeToString(digest.Sum(nil))})
 }
 

@@ -32,7 +32,7 @@ func storeFixture(t *testing.T, reporter *setupReporter) (*Store, *atomic.Int64)
 
 func openStoredSession(t *testing.T, store *Store) *channeltest.Client {
 	t.Helper()
-	setup := channeltest.NewSetup(t, ref.MLKEM1024)
+	setup := channeltest.NewSetup(ref.MLKEM1024)
 	id, response, err := store.Open(context.Background(), netip.Addr{}, setup.Hello)
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestStoreCapacityAndRemovalRetainActiveOwnership(t *testing.T) {
 	reporter := &setupReporter{}
 	store, retained := storeFixture(t, reporter)
 	client := openStoredSession(t, store)
-	hello := channeltest.NewSetup(t, ref.MLKEM1024).Hello
+	hello := channeltest.NewSetup(ref.MLKEM1024).Hello
 	if _, _, err := store.Open(context.Background(), netip.Addr{}, hello); !errors.Is(err, ErrSessionCapacity) || reporter.calls.Load() != 1 {
 		t.Fatalf("capacity rejection spent quote work: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestStoreSealKeepsSessionsWithoutRefusalsExtendingThem(t *testing.T) {
 			t.Fatal(err)
 		}
 		store.Seal()
-		hello := channeltest.NewSetup(t, ref.MLKEM1024).Hello
+		hello := channeltest.NewSetup(ref.MLKEM1024).Hello
 		if _, _, err := store.Open(context.Background(), netip.Addr{}, hello); !errors.Is(err, ErrClosed) {
 			t.Fatalf("sealed store opened a session: %v", err)
 		}
@@ -197,7 +197,7 @@ func TestStoreCloseDuringSetupCannotPublishSession(t *testing.T) {
 		block := make(chan struct{})
 		reporter := &setupReporter{block: block}
 		store, retained := storeFixture(t, reporter)
-		hello := channeltest.NewSetup(t, ref.MLKEM1024).Hello
+		hello := channeltest.NewSetup(ref.MLKEM1024).Hello
 		result := make(chan error, 1)
 		go func() {
 			_, _, err := store.Open(context.Background(), netip.Addr{}, hello)
@@ -223,7 +223,7 @@ func TestStoreFailedSetupReleasesReservation(t *testing.T) {
 		if _, _, err := store.Open(context.Background(), netip.Addr{}, []byte("invalid")); !errors.Is(err, ErrRecord) || retained.Load() != 0 || reporter.calls.Load() != 0 {
 			t.Fatalf("malformed setup retained resources: %v", err)
 		}
-		hello := channeltest.NewSetup(t, ref.MLKEM1024).Hello
+		hello := channeltest.NewSetup(ref.MLKEM1024).Hello
 		ctx, cancel := context.WithCancel(context.Background())
 		result := make(chan error, 1)
 		go func() { _, _, err := store.Open(ctx, netip.Addr{}, hello); result <- err }()

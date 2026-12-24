@@ -1,7 +1,7 @@
 package stogas
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"slices"
 	"strconv"
@@ -112,7 +112,7 @@ func (r *bedrockReply) nameCall(index int, item *schemas.ResponsesMessage) {
 	// Core sends a tool search call on as the bytes that it read, unless they are gone.
 	*item = item.WithoutPreservedBytes()
 	call := item.ResponsesToolMessage
-	sum := sha256.Sum256([]byte(r.id + "\x00" + strconv.Itoa(index)))
+	sum := sha512.Sum512([]byte(r.id + "\x00" + strconv.Itoa(index)))
 	name := hex.EncodeToString(sum[:12])
 	call.CallID = schemas.Ptr("call_" + name)
 	if item.ID == nil || *item.ID == "" {

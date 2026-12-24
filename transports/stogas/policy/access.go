@@ -26,13 +26,13 @@ var transports = []string{TransportHTTPS, TransportAttestedTLS, TransportE2EE}
 // encrypted session takes the name that the SDK gives it. ML-KEM-1024 alone has
 // one name for both. Request logs name the same key exchanges.
 const (
-	KeyExchangeSecP384r1MLKEM1024 = "secp384r1mlkem1024"
-	KeyExchangeX25519MLKEM768     = "x25519mlkem768"
-	KeyExchangeSecP256r1MLKEM768  = "secp256r1mlkem768"
-	KeyExchangeSecP384r1          = "secp384r1"
-	KeyExchangeMLKEM1024          = "mlkem1024"
-	KeyExchangeMLKEM1024P384      = "mlkem1024-p384"
-	KeyExchangeFull               = "mlkem1024-p384-x448-frodokem1344-sntrup1277"
+	KeyExchangeSecP384r1MLKEM1024      = "secp384r1mlkem1024"
+	KeyExchangeX25519MLKEM768          = "x25519mlkem768"
+	KeyExchangeSecP256r1MLKEM768       = "secp256r1mlkem768"
+	KeyExchangeSecP384r1               = "secp384r1"
+	KeyExchangeMLKEM1024               = "mlkem1024"
+	KeyExchangeMLKEM1024P384           = "mlkem1024-p384"
+	KeyExchangeMLKEM1024X448SNTRUP1277 = "mlkem1024-x448-sntrup1277"
 )
 
 // keyExchanges lists them as errors do: the hybrid TLS groups, the classical
@@ -41,7 +41,7 @@ var keyExchanges = []string{
 	KeyExchangeSecP384r1MLKEM1024, KeyExchangeX25519MLKEM768, KeyExchangeSecP256r1MLKEM768,
 	KeyExchangeSecP384r1,
 	KeyExchangeMLKEM1024,
-	KeyExchangeMLKEM1024P384, KeyExchangeFull,
+	KeyExchangeMLKEM1024P384, KeyExchangeMLKEM1024X448SNTRUP1277,
 }
 
 // How a request proved that it may use its key: the key's secret, the token of
@@ -80,7 +80,8 @@ func workloadIssuer(value string) bool {
 // Countries, connection modes, key exchanges, authentication methods, workload
 // issuers and each kind of catalog ID use them. A composed
 // config holds the values that every policy allows, so an empty allow list
-// admits none, and the values that any policy denies.
+// admits none, and the values that any policy denies. Its lists of catalog IDs
+// hold the policies' own instead (chainedLists).
 type Lists struct {
 	Allow []string `json:"allow,omitzero"`
 	Deny  []string `json:"deny,omitzero"`
@@ -90,8 +91,8 @@ type Lists struct {
 	// resolved holds a list of catalog IDs with its names read by a
 	// catalog's Names. Validation sets it on a policy's own catalog lists.
 	resolved *namedLists
-	// parts holds the policies' own lists that combined into these, which a
-	// catalog's names read one by one.
+	// parts holds the policies' own lists of catalog IDs, which must each
+	// admit a candidate.
 	parts []*Lists
 }
 
@@ -641,6 +642,22 @@ func (l *Lists) admits(value string) bool {
 	return l == nil || (l.Allow == nil || l.holds(l.Allow, value)) && !l.holds(l.Deny, value)
 }
 
+// admitsAny reports whether the lists accept something that has these values: allow, when present,
+// lists one of them, and deny lists none.
+func (l *Lists) admitsAny(values []string) bool {
+	if l == nil {
+		return true
+	}
+	allowed := l.Allow == nil
+	for _, value := range values {
+		if l.holds(l.Deny, value) {
+			return false
+		}
+		allowed = allowed || l.holds(l.Allow, value)
+	}
+	return allowed
+}
+
 func (l *Lists) holds(list []string, value string) bool {
 	if l.sorted {
 		_, found := slices.BinarySearch(list, value)
@@ -659,6 +676,68 @@ func (l *Lists) inOrder() *Lists {
 	slices.Sort(out.Allow)
 	slices.Sort(out.Deny)
 	return out
+}
+
+// chainedLists returns lists of catalog IDs that admit what each of these does. Their values
+// have no common form: two policies can name one record by different names, and one can allow a
+// group and another a group inside it.
+func chainedLists(lists []*Lists) *Lists {
+	switch len(lists) {
+	case 0:
+		return nil
+	case 1:
+		return lists[0]
+	}
+	return &Lists{parts: lists}
+}
+
+// EffectiveLists shows composed lists of catalog IDs: the allow lists that a candidate must each
+// pass, and the records that any policy denies.
+type EffectiveLists struct {
+	Allow [][]string `json:"allow,omitzero"`
+	Deny  []string   `json:"deny,omitzero"`
+}
+
+// Effective returns the lists as a combined policy shows them.
+func (l *Lists) Effective() *EffectiveLists {
+	parts := l.parts
+	if parts == nil {
+		parts = []*Lists{l}
+	}
+	out := &EffectiveLists{}
+	for index, part := range parts {
+		if part.Deny != nil {
+			out.Deny = append(out.Deny, part.Deny...)
+		}
+		// Another allow list whose names are all in this one is at least as strict, so this one
+		// says nothing more. Of two equal lists the first stays.
+		implied := false
+		for at, other := range parts {
+			shorter := len(other.Allow) < len(part.Allow) || len(other.Allow) == len(part.Allow) && at < index
+			implied = implied || other.Allow != nil && shorter && holdsAll(part.Allow, other.Allow)
+		}
+		if part.Allow != nil && !implied {
+			out.Allow = append(out.Allow, part.Allow)
+		}
+	}
+	if out.Deny != nil {
+		slices.Sort(out.Deny)
+		out.Deny = slices.Compact(out.Deny)
+	}
+	return out
+}
+
+// holdsAll reports whether a sorted list holds every value of another one.
+func holdsAll(list, values []string) bool {
+	for _, value := range values {
+		for len(list) > 0 && list[0] < value {
+			list = list[1:]
+		}
+		if len(list) == 0 || list[0] != value {
+			return false
+		}
+	}
+	return true
 }
 
 // combineLists returns the values that every list allows and the values that

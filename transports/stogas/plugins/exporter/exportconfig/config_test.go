@@ -197,14 +197,14 @@ func TestCombineKeepsOneDestinationForEachWayToSample(t *testing.T) {
 	}
 }
 
-// The positions are the first 32 bits of each ID's SHA-256, worked out apart
+// The positions are the first 32 bits of each ID's SHA-512, worked out apart
 // from this code, so that a receiver can repeat the choice.
 func TestPositionFollowsTheRequestID(t *testing.T) {
 	for id, want := range map[string]float64{
-		"01a14a2c-7ee1-7ad7-bbf6-4d3c4c79bfad": 2258492286.0 / (1 << 32),
-		"01a14a2e-473b-7d85-a76b-9f3e43449388": 2596870353.0 / (1 << 32),
-		"id":                                   2774615335.0 / (1 << 32),
-		"":                                     3820012610.0 / (1 << 32),
+		"01a14a2c-7ee1-7ad7-bbf6-4d3c4c79bfad": 1989350058.0 / (1 << 32),
+		"01a14a2e-473b-7d85-a76b-9f3e43449388": 141917785.0 / (1 << 32),
+		"id":                                   4038917505.0 / (1 << 32),
+		"":                                     3481526581.0 / (1 << 32),
 	} {
 		if got := Position(id); got != want {
 			t.Fatalf("Position(%q) = %v, want %v", id, got, want)

@@ -1,7 +1,7 @@
 package catalog
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -746,7 +746,7 @@ func isFileCitation(annotation schemas.ResponsesOutputMessageContentTextAnnotati
 func claudeToolCallID(id string) string {
 	for index := 0; index < len(id); index++ {
 		if c := id[index]; !isAlphanumeric(c) && c != '_' && c != '-' {
-			sum := sha256.Sum256([]byte(id))
+			sum := sha512.Sum512([]byte(id))
 			return "call_" + hex.EncodeToString(sum[:16])
 		}
 	}
@@ -785,7 +785,7 @@ func mistralToolCallID(id string) string {
 	if valid {
 		return id
 	}
-	sum := sha256.Sum256([]byte(id))
+	sum := sha512.Sum512([]byte(id))
 	value := binary.BigEndian.Uint64(sum[:8])
 	mapped := make([]byte, 9)
 	for index := range mapped {

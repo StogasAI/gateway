@@ -1,7 +1,7 @@
 package chutese2ee
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"strconv"
@@ -104,7 +104,7 @@ type reservedTicket struct {
 	Value              string
 	MeasurementName    string
 	MeasurementVersion string
-	MeasurementSHA256  string
+	MeasurementSHA512  string
 }
 
 type verifiedInstance struct {
@@ -114,7 +114,7 @@ type verifiedInstance struct {
 	MeasurementDigest  string
 	MeasurementName    string
 	MeasurementVersion string
-	MeasurementSHA256  string
+	MeasurementSHA512  string
 	// MeasurementRecord names the measurement record that accepted the quote. A measurement list
 	// that no longer holds it revokes the verification.
 	MeasurementRecord     string
@@ -228,14 +228,14 @@ func (m measurementPolicy) record() string {
 	if m.NVSwitchCount != nil {
 		switches = strconv.Itoa(*m.NVSwitchCount)
 	}
-	return m.registersSHA256() + "/" + strconv.Itoa(m.GPUCount) + "/" + strings.Join(m.ExpectedGPUs, ",") + "/" +
+	return m.registersSHA512() + "/" + strconv.Itoa(m.GPUCount) + "/" + strings.Join(m.ExpectedGPUs, ",") + "/" +
 		strconv.FormatBool(m.BindsWorkload) + "/" + switches
 }
 
-// registersSHA256 is the SHA-256 of the five registers' 240 bytes in quote order, which names
+// registersSHA512 is the SHA-512 of the five registers' 240 bytes in quote order, which names
 // the measured software whatever Chutes calls it.
-func (m measurementPolicy) registersSHA256() string {
-	hash := sha256.New()
+func (m measurementPolicy) registersSHA512() string {
+	hash := sha512.New()
 	for _, register := range m.registers() {
 		decoded, _ := decodeMeasurementHex(register)
 		hash.Write(decoded)

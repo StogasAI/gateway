@@ -395,6 +395,29 @@ func TestMessagesTextDocumentsBecomeTextFiles(t *testing.T) {
 	}
 }
 
+// A Messages request reaches only the deployments of its own interface. One that selects what only
+// the other interfaces serve says so, unless the key could not use it there either, and one that
+// the policies leave no Standard deployment names speed, which selects the tier on Messages.
+func TestMessagesNamesWhatWouldServe(t *testing.T) {
+	loadTestCatalog(t)
+	const others = "Your key can use the model only through Chat Completions and Responses, and not through Messages."
+	for _, test := range []struct{ model, routing, want string }{
+		{"provider:openai", ``, others},
+		{"gpt-5.6-sol", ``, others},
+		{"gpt-5.6-sol", `,"providers":{"allow":["azure"]}`, others},
+		{"gpt-5.6-sol", `,"authors":{"allow":["anthropic"]}`, ErrModelUnavailable.Message},
+		{"provider:anthropic", `,"deployments":{"allow":["anthropic-claude-opus-5-5-fast"]}`, "Your key can use the model only at speed fast."},
+		{"provider:anthropic", `,"authors":{"allow":["openai"]}`,
+			"The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy."},
+	} {
+		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"` + test.model + `","max_tokens":16,"messages":[{"role":"user","content":"hello"}]}`),
+			Method: "POST", Path: "/v1/messages", Policy: composedPolicy(t, `{"routing":{"sort":[{"by":"deployment.id"}]`+test.routing+`}}`)})
+		if public := PublicError(err); public.Message != test.want {
+			t.Errorf("%s with %q: %+v, want %q", test.model, test.routing, public, test.want)
+		}
+	}
+}
+
 // System messages in a row stand as one: any of them with content puts them all under Anthropic's
 // rule for its place, which a server tool result that ends the assistant's turn meets as a user
 // message does.

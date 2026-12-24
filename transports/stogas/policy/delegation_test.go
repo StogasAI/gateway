@@ -484,3 +484,41 @@ func TestEffectiveDelegationReadsEveryRoleInTheChain(t *testing.T) {
 		}
 	}
 }
+
+// The combined view names the few sections that a kind may not set instead of all the others.
+func TestPermissionsAreWrittenAsTheShorterList(t *testing.T) {
+	combined := func(organization, folder string) string {
+		t.Helper()
+		inspection, err := InspectSources([]InspectionSource{
+			{Scope: OrganizationScope, Config: json.RawMessage(organization)},
+			{Scope: FolderScope, Config: json.RawMessage(folder)},
+			{Scope: KeyScope, Config: json.RawMessage(`{}`)},
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		delegation := inspection.Effective["delegation"].(map[string]any)
+		text, _ := json.Marshal([]any{delegation["keys"], delegation["requests"]})
+		return string(text)
+	}
+	for _, test := range [][3]string{
+		{`{"delegation":{"keys":{"deny":["plugins.export"]}}}`, `{"delegation":{"keys":{"deny":["plugins.screening"]}}}`, `[{"deny":["plugins.export","plugins.screening"]},false]`},
+		{`{"delegation":{"keys":{"deny":["plugins.export"]}}}`, `{"delegation":{"keys":["plugins.export","input"]}}`, `[["input.asciiOnly","input.mediaTypes"],false]`},
+		// A request never sets limits or delegation, so its list does not name them.
+		{`{"delegation":{"requests":{"deny":["access"]}}}`, `{"delegation":{"requests":{"deny":["input"]}}}`, `[null,{"deny":["access.authentication","access.countries","access.keyExchanges","access.networks","access.schedule","access.transports","access.workloadIssuers","input.asciiOnly","input.mediaTypes"]}]`},
+		{`{"delegation":{"requests":["routing.filter"]}}`, `{"delegation":{"requests":true}}`, `[null,["routing.filter"]]`},
+	} {
+		if got := combined(test[0], test[1]); got != test[2] {
+			t.Errorf("%s with %s: %s, want %s", test[0], test[1], got, test[2])
+		}
+	}
+	for section, permission := range permissionSections {
+		for _, value := range []Permission{permission, allPermissions &^ permission} {
+			raw, _ := json.Marshal(value)
+			var read Permission
+			if err := json.Unmarshal(raw, &read); err != nil || read != value {
+				t.Errorf("%s: %s reads back as %b, want %b (%v)", section, raw, read, value, err)
+			}
+		}
+	}
+}

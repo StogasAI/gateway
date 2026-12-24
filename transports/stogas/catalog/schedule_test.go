@@ -11,7 +11,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 )
 
-var promotedChainHash = "sha256:" + strings.Repeat("b", 64)
+var promotedChainHash = "sha512:" + strings.Repeat("b", 128)
 
 func catalogWithSchedule(t *testing.T, schedule []map[string]any) []byte {
 	t.Helper()

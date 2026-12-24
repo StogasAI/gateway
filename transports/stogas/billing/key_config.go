@@ -514,7 +514,7 @@ func (s *Service) confirmKeyConfig(apiKeyHash string, token *TokenCredential, sn
 }
 
 func validConfigDigest(value string) bool {
-	if len(value) != 64 {
+	if len(value) != 128 {
 		return false
 	}
 	for _, character := range value {

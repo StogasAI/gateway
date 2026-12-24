@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/mlkem"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -24,7 +24,7 @@ func TestMeasurementPolicyValidationAndMatching(t *testing.T) {
 	measurement := validMeasurementForTest()
 	policy := supportedMeasurements(measurementRecordsForTest(t, measurement))
 	measurements, digest := policy.Measurements, policy.Digest
-	if len(digest) != sha256.Size*2 {
+	if len(digest) != sha512.Size*2 {
 		t.Fatalf("policy digest length = %d", len(digest))
 	}
 	quote := quoteForMeasurementForTest(measurements[0])
@@ -36,9 +36,9 @@ func TestMeasurementPolicyValidationAndMatching(t *testing.T) {
 		t.Fatalf("matched policy = %#v", matched)
 	}
 	// The record names the matched measurement by the hash of the registers that the quote holds.
-	registers := sha256.Sum256(slices.Concat(quote[:]...))
-	if matched.registersSHA256() != hex.EncodeToString(registers[:]) {
-		t.Fatalf("registers hash = %s", matched.registersSHA256())
+	registers := sha512.Sum512(slices.Concat(quote[:]...))
+	if matched.registersSHA512() != hex.EncodeToString(registers[:]) {
+		t.Fatalf("registers hash = %s", matched.registersSHA512())
 	}
 
 	quote[4][0] ^= 1

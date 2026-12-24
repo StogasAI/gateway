@@ -8,19 +8,20 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-const keyDeploymentsPath = "/v1/key/deployments"
+const keyOptionsPath = "/v1/key/options"
 
-// keyDeployments lists the deployments that the credentials of a member's key can serve, so that a
-// client offers only those. The gateway applies the rule that its plans apply
-// (catalog.ServedDeployments), so no client copies it, and no policy takes part: a policy decides
-// for one request, and the request's refusal says so.
-func (s *Server) keyDeployments(ctx *requestContext) {
+// keyOptions lists what requests of a member's key can use, so that a client offers only that: the
+// deployments that its credentials serve, and the connection modes and key exchanges that its
+// policies accept from every request. The gateway applies the rules that a request meets
+// (catalog.ServedDeployments and the access lists), so no client copies them. What a policy decides
+// for one request, such as by a rule, the request's refusal says.
+func (s *Server) keyOptions(ctx *requestContext) {
 	credential, ok := s.requireInferenceEnvelope(ctx)
 	if !ok {
 		return
 	}
 	if credential.Token == nil || credential.Token.WorkloadIdentityID != "" {
-		s.writeError(ctx, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "permission_denied", "message": "A key's deployments need a dashboard session", "type": "permission_denied"}})
+		s.writeError(ctx, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "permission_denied", "message": "A key's options need a dashboard session", "type": "permission_denied"}})
 		return
 	}
 	fields, ok := s.decodeBody(ctx, credential)
@@ -53,7 +54,14 @@ func (s *Server) keyDeployments(ctx *requestContext) {
 		s.writeCatalogError(ctx, catalog.ErrCatalogUnavailable)
 		return
 	}
+	transports, keyExchanges, err := config.Config.Connections()
+	if err != nil {
+		s.writeCatalogError(ctx, err)
+		return
+	}
 	s.writeJSON(ctx, http.StatusOK, struct {
-		Deployments []string `json:"deployments"`
-	}{deployments})
+		Deployments  []string `json:"deployments"`
+		Transports   []string `json:"transports"`
+		KeyExchanges []string `json:"keyExchanges"`
+	}{deployments, transports, keyExchanges})
 }

@@ -64,7 +64,7 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 	// A request that lacked encryption keys groups apart, so each group names the keys it lacked.
 	missing := input
 	missing.RequestID = uuid.Must(uuid.NewV7()).String()
-	missing.MissingEncryptionKeyIDs = []string{strings.Repeat("a", 64)}
+	missing.MissingEncryptionKeyIDs = []string{strings.Repeat("a", 128)}
 	service.RecordRejection(missing, nil)
 	// A client in another country groups apart, so each row's country holds for all of its requests.
 	abroad := input
@@ -89,7 +89,7 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 		}
 		wantKeys := `"encryption_key_ids":[],"missing_encryption_key_ids":[]`
 		if row.RequestID == missing.RequestID {
-			wantKeys = `"encryption_key_ids":[],"missing_encryption_key_ids":["` + strings.Repeat("a", 64) + `"]`
+			wantKeys = `"encryption_key_ids":[],"missing_encryption_key_ids":["` + strings.Repeat("a", 128) + `"]`
 		}
 		if !strings.Contains(string(raw), wantTrace) || !strings.Contains(string(raw), wantKeys) || !strings.Contains(string(raw), `"report_only_refusals":[]`) {
 			t.Fatalf("rejection row %s lacks %s, %s or report refusals", raw, wantTrace, wantKeys)

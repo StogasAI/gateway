@@ -394,10 +394,12 @@ func TestAnUnavailableVariantNamesThePolicyThatExcludesIt(t *testing.T) {
 		err                                APIError
 		want                               string
 	}{
-		{"a tier that the model has nowhere", "", "", `"model":"provider:anthropic claude-opus-4-8"` + tier, ErrServiceTierUnavailable, ""},
-		{"a tier that one policy excludes", "", allow("openai-gpt-5.6-sol"), model + tier, ErrServiceTierUnavailable, "folder"},
-		{"a tier that both policies exclude", allow("openai-gpt-5.6-sol"), allow("openai-gpt-5.6-sol"), model + tier, ErrServiceTierUnavailable, "org"},
-		{"a mode that one policy excludes", allow("openai-gpt-5.6-sol"), "", model + mode, ErrReasoningModeUnavailable, "org"},
+		{"a tier that the model has nowhere", "", "", `"model":"provider:anthropic claude-opus-4-8"` + tier, onlyAtTier("standard"), ""},
+		{"a tier that one policy excludes", "", allow("openai-gpt-5.6-sol"), model + tier, onlyAtTier("standard"), "folder"},
+		{"a tier that both policies exclude", allow("openai-gpt-5.6-sol"), allow("openai-gpt-5.6-sol"), model + tier, onlyAtTier("standard"), "org"},
+		{"a mode that one policy excludes", allow("openai-gpt-5.6-sol"), "", model + mode, onlyInMode(ModeStandard), "org"},
+		{"a tier that the request leaves out", allow("openai-gpt-5.6-sol-flex"), "", model, onlyAtTier("flex"), "org"},
+		{"a mode that the request leaves out", "", allow("openai-gpt-5.6-sol-pro"), model, onlyInMode(ModePro), "folder"},
 	} {
 		value := composeChain(t, places, test.organization, test.folder)
 		_, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello",` + test.fields + `}`), Method: "POST", Path: "/v1/responses", Policy: value.Config, PolicyVersions: value.Versions})
@@ -443,7 +445,7 @@ func TestOpenedPluginsNameTheirPolicies(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
-		settings [32]byte
+		settings [64]byte
 		want     billing.RefusedBy
 	}{
 		{service.Identity(), billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.FolderScope, ID: "folder"}, Rule: "checked"}},

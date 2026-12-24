@@ -38,7 +38,7 @@ func TestBootCertificateInstallationAndRenewal(t *testing.T) {
 		if _, err := store.InstallBootChain(chain, "gateway.stogas.ai"); err == nil {
 			t.Fatal("invalid chain accepted")
 		}
-		if store.State().ActiveCertSHA256 != before.ActiveCertSHA256 {
+		if store.State() != before {
 			t.Fatal("failed renewal changed certificate")
 		}
 	}

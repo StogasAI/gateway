@@ -288,23 +288,16 @@ func TestConfidentialTLSConfigReadsCurrentActiveCertificate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get initial certificate: %v", err)
 	}
-	firstHash := identity.CertSHA256Hex(first.Certificate[0])
 
-	state, err := store.InstallBootChain(nextChain, "api-staging.stogas.ai")
-	if err != nil {
+	if _, err := store.InstallBootChain(nextChain, "api-staging.stogas.ai"); err != nil {
 		t.Fatalf("install active chain: %v", err)
 	}
 	second, err := server.confidentialTLSConfig().GetCertificate(&tls.ClientHelloInfo{})
 	if err != nil {
 		t.Fatalf("get updated certificate: %v", err)
 	}
-	secondHash := identity.CertSHA256Hex(second.Certificate[0])
-
-	if secondHash == firstHash {
+	if bytes.Equal(second.Certificate[0], first.Certificate[0]) || !bytes.Equal(second.Certificate[0], nextCerts[0].Raw) {
 		t.Fatal("expected TLS config to read the updated active certificate")
-	}
-	if secondHash != state.ActiveCertSHA256 {
-		t.Fatalf("expected active cert hash %s, got %s", state.ActiveCertSHA256, secondHash)
 	}
 }
 

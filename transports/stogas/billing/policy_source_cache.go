@@ -346,7 +346,7 @@ func (c *keyConfigCache) internSourcePluginsLocked(config *policy.Config) *share
 		return nil
 	}
 	if c.plans == nil {
-		c.plans = map[[32]byte]*sharedRedactionPlan{}
+		c.plans = map[[64]byte]*sharedRedactionPlan{}
 	}
 	digest := redactionPlanDigest(config)
 	plan := c.plans[digest]

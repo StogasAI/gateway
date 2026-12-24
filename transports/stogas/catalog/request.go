@@ -54,8 +54,8 @@ var (
 	ErrUnsupportedRequest       = APIError{Code: "unsupported_request", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Unsupported request type"}
 	ErrParameterTooLarge        = APIError{Code: "parameter_limit_exceeded", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Parameter exceeds catalog limit"}
 	ErrProviderSelection        = APIError{Code: "provider_not_allowed", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Model is not available for the requested provider"}
-	ErrServiceTierUnavailable   = APIError{Code: "service_tier_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Model is not available for the requested service_tier"}
-	ErrReasoningModeUnavailable = APIError{Code: "reasoning_mode_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Model is not available for the requested reasoning.mode"}
+	ErrServiceTierUnavailable   = APIError{Code: "service_tier_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Your key can use the model only at %s %s."}
+	ErrReasoningModeUnavailable = APIError{Code: "reasoning_mode_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Your key can use the model only with reasoning.mode %s."}
 	ErrUnsupportedTool          = APIError{Code: "unsupported_tool", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Tool is not supported"}
 	ErrUnsupportedServiceTier   = APIError{Code: "unsupported_service_tier", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "service_tier must be auto, default, standard, flex, fast, priority, or ultrafast"}
 	ErrUnsupportedReasoningMode = APIError{Code: "unsupported_reasoning_mode", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning.mode must be standard or pro"}
@@ -361,7 +361,7 @@ func (p RequestPolicy) refusedBy(origin policy.Origin, found bool) billing.Refus
 // refuser is a plugin's setting that can refuse the request or its reply (policy.RefusingPlugin),
 // with the policy that holds it.
 type refuser struct {
-	settings [32]byte
+	settings [64]byte
 	by       billing.RefusedBy
 }
 
@@ -377,7 +377,7 @@ func (p RequestPolicy) refusers() refusers {
 }
 
 // first names the first policy that holds one of the settings.
-func (r refusers) first(settings ...[32]byte) billing.RefusedBy {
+func (r refusers) first(settings ...[64]byte) billing.RefusedBy {
 	for _, refuser := range r {
 		if slices.Contains(settings, refuser.settings) {
 			return refuser.by
@@ -390,8 +390,8 @@ type ResolvedRequest struct {
 	policyBodyBytes int
 	policyTime      time.Time
 	policyBudget    *policy.CELBudget
-	// policyModel is what the request's model field selects, as request.model reads it.
-	policyModel string
+	// policyModel lists the terms of the request's model field, as request.model reads them.
+	policyModel []string
 	// policyFacts are what policies read about the request's tools and messages.
 	policyFacts *requestFacts
 	// policyArrival is how the request arrived, or nil for a candidate without a request.
@@ -622,7 +622,7 @@ func (r *ResolvedRequest) ActiveLimits() []policy.LimitMatch {
 
 // RefusedBy names the first of the pair's policies that holds one of the plugin settings that
 // refused the request or its reply (policy.RefusingPlugin).
-func (r *ResolvedRequest) RefusedBy(settings ...[32]byte) billing.RefusedBy {
+func (r *ResolvedRequest) RefusedBy(settings ...[64]byte) billing.RefusedBy {
 	if r == nil {
 		return billing.RefusedBy{}
 	}
@@ -1558,7 +1558,7 @@ func requestPolicyError(err error) error {
 	if errors.Is(err, policy.ErrRequestPolicyDenied) {
 		message := "The policies of this API key do not allow request policies."
 		if denied := (*policy.RequestDeniedError)(nil); errors.As(err, &denied) {
-			message = "The policies of this API key do not let a request policy set " + enumerated(denied.Sections) + "."
+			message = "The policies of this API key do not let a request policy set " + enumerated(denied.Sections, "and") + "."
 		}
 		return APIError{StatusCode: http.StatusForbidden, Type: ErrorTypeInvalidRequest, Message: message, Param: "policy"}
 	}
@@ -1697,18 +1697,18 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		return nil, err
 	}
 	if len(selections) == 0 {
-		// The variant, a credential or the key's allowed nodes left no deployment. Try the
-		// model's other variants to find which field to name, and otherwise name the policies
-		// whose lists removed the deployments.
-		err := base.variant.unavailable(query.reaches)
+		// The variant, a credential, the interface or the key's allowed nodes left no deployment. Try
+		// the model's other variants to find which field to name, then name the policies whose lists
+		// removed the deployments, or the interfaces that would serve.
+		err := base.variant.unavailable(tierField(selectionRoute), query.tiers)
 		routedOut := query.routedOut()
 		switch {
-		case len(routedOut) == 0:
-			return nil, err
-		case errors.Is(err, ErrModelUnavailable):
+		case !errors.Is(err, ErrModelUnavailable):
+			return nil, refusalBy(err, together(routedOut))
+		case len(routedOut) > 0:
 			return nil, routingRefusal(routedOut)
 		}
-		return nil, refusalBy(err, together(routedOut))
+		return nil, query.interfaceRefusal()
 	}
 	selections, err = filterProviderSelections(input.state, selections, providerPreference)
 	if err != nil {

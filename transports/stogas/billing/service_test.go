@@ -5,8 +5,10 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -17,6 +19,7 @@ import (
 	verifier "github.com/StogasAI/stogas/go"
 	"github.com/google/uuid"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/location"
 	"github.com/maximhq/bifrost/transports/stogas/money"
@@ -216,9 +219,6 @@ func TestEncodeRequestLogDefaultsPricing(t *testing.T) {
 	if _, exists := decoded["meter_quantities"]; exists {
 		t.Fatal("meter_quantities must not duplicate pricing quantities")
 	}
-	if _, exists := decoded["pricing_input_sha256"]; exists {
-		t.Fatal("pricing_input_sha256 must not duplicate the catalog-bound pricing record")
-	}
 	if _, exists := decoded["hold_params_hash"]; exists {
 		t.Fatal("a rejection has no hold binding")
 	}
@@ -230,7 +230,7 @@ func TestEncodeRequestLogDefaultsPricing(t *testing.T) {
 
 // Settlement checks the hold binding and removes it before storing the log.
 func TestEncodeRequestLogCarriesTheHoldBinding(t *testing.T) {
-	hash := strings.Repeat("a", 64)
+	hash := strings.Repeat("a", 128)
 	event := testGatewayRequestEvent()
 	row, err := encodeRequestRow(&event)
 	if err != nil {
@@ -579,6 +579,22 @@ func TestEncodeRequestLogRejectsOversizedPayload(t *testing.T) {
 	}
 }
 
+// A record names the attested instance of a call by whole digests, which a reader can compare with
+// the provider's evidence. A value over the bound is left out, never cut.
+func TestRecordHoldsWholeAttestationDigests(t *testing.T) {
+	key, measurement := sha512.Sum512([]byte("key")), sha512.Sum512([]byte("measurement"))
+	facts := chutese2ee.Instance{
+		ID: uuid.NewString(), EncryptionKeySHA512: hex.EncodeToString(key[:]), MeasurementSHA512: hex.EncodeToString(measurement[:]),
+	}.Facts()
+	if recorded := providerAttestation(facts); len(facts) != 3 || !maps.Equal(recorded, facts) {
+		t.Fatalf("recorded %v of %v", recorded, facts)
+	}
+	facts["measurement_sha512"] += "0"
+	if recorded := providerAttestation(facts); len(recorded) != 2 || recorded["measurement_sha512"] != "" {
+		t.Fatalf("recorded %v of a value over the bound", recorded)
+	}
+}
+
 // A log that does not fit, or that its batch's signature cannot cover, makes the gateway
 // refuse new requests, so the largest log that clients and providers can cause must fit and
 // sign. Every field holds its largest value, and strings are quotes, which JSON writes as two
@@ -609,7 +625,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 		SessionID: quotes(MaxSessionIDBytes), TraceID: strings.Repeat("f", 32), Metadata: map[string]string{},
 		AppTitle: quotes(MaxMetadataValueBytes), AppURL: quotes(MaxMetadataValueBytes),
 		AgentID: quotes(MaxSessionIDBytes), ParentAgentID: quotes(MaxSessionIDBytes), AgentName: quotes(MaxSessionIDBytes),
-		Transport: policy.TransportAttestedTLS, KeyExchange: policy.KeyExchangeFull, ClientCountry: location.Unknown, ClientStopMS: &count, CatalogVersion: new(uint64(maxExactJSONInteger)),
+		Transport: policy.TransportAttestedTLS, KeyExchange: policy.KeyExchangeMLKEM1024X448SNTRUP1277, ClientCountry: location.Unknown, ClientStopMS: &count, CatalogVersion: new(uint64(maxExactJSONInteger)),
 		PolicyVersions: &LoggedPolicyVersions{}, NodeID: strings.Repeat("f", 64), GatewayVersion: "v" + strings.Repeat("9", 31),
 		Performance: RequestPerformance{TotalMS: count, GatewayUS: count, RateLimitWaitMS: count, TTFCMS: &count, TTFTMS: &count, TTFATMS: &count},
 		Usage:       RequestUsage{UpstreamCostUSD: usd, BilledCostUSD: usd, CacheReadSavingsUSD: &usd, CacheWriteOverheadUSD: &usd, Meters: EventMeters{}},
@@ -633,9 +649,9 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	// A log lists at most customerkey.MaxRequestKeys roots, needed and missing together.
 	for i := range customerkey.MaxRequestKeys {
 		if i%2 == 0 {
-			event.EncryptionKeyIDs = append(event.EncryptionKeyIDs, fmt.Sprintf("%064x", i))
+			event.EncryptionKeyIDs = append(event.EncryptionKeyIDs, fmt.Sprintf("%0128x", i))
 		} else {
-			event.MissingEncryptionKeyIDs = append(event.MissingEncryptionKeyIDs, fmt.Sprintf("%064x", i))
+			event.MissingEncryptionKeyIDs = append(event.MissingEncryptionKeyIDs, fmt.Sprintf("%0128x", i))
 		}
 	}
 	for i := range MaxMetadataEntries {
@@ -669,7 +685,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	for range 12 {
 		status := 599
 		event.ProviderAttempts = append(event.ProviderAttempts, ProviderAttempt{
-			CatalogChainHash: NullableString("sha256:" + strings.Repeat("f", 64)), ResolvedCatalogChainHash: NullableString("sha256:" + strings.Repeat("e", 64)),
+			CatalogChainHash: NullableString("sha512:" + strings.Repeat("f", 128)), ResolvedCatalogChainHash: NullableString("sha512:" + strings.Repeat("e", 128)),
 			// The catalog's IDs have at most 128 characters.
 			Deployment: NullableString(strings.Repeat("d", 128)),
 			Provider:   NullableString(quotes(maxProviderNameBytes)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: NullableString(strings.Repeat("e", outcome.MaxCodeBytes)),
@@ -710,7 +726,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	if _, err := verifier.LogRowLeaf([]byte(row)); err != nil {
 		t.Fatalf("the largest log cannot be signed: %v", err)
 	}
-	t.Logf("largest request log: %d of %d bytes", len(withHoldParamsHash(row, strings.Repeat("h", 64))), requestLogMaxEventBytes)
+	t.Logf("largest request log: %d of %d bytes", len(withHoldParamsHash(row, strings.Repeat("h", 128))), requestLogMaxEventBytes)
 }
 
 // emptyFields names the fields of a value that hold nothing, so that no field that a later change

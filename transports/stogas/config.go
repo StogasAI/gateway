@@ -46,8 +46,8 @@ type Config struct {
 	Confidential                ConfidentialConfig
 	DatabaseSchema              string
 	DatabaseURL                 string
-	DiagnosticsClientSPKISHA256 string
-	DrainClientSPKISHA256       string
+	DiagnosticsClientSPKISHA512 string
+	DrainClientSPKISHA512       string
 	// EvidenceOrigin serves a local gateway the files that a deployed gateway downloads from its
 	// environment's evidence origins, such as the network lists.
 	EvidenceOrigin string
@@ -87,12 +87,6 @@ type ConfidentialConfig struct {
 }
 
 func LoadFromEnv() (Config, error) {
-	if strings.TrimSpace(os.Getenv("STOGAS_CONFIDENTIAL_ATTESTER_MODE")) != "" {
-		return Config{}, fmt.Errorf("STOGAS_CONFIDENTIAL_ATTESTER_MODE is not supported; attester mode is derived from the gateway boot path")
-	}
-	if err := rejectUnsupportedConfidentialKnobs(); err != nil {
-		return Config{}, err
-	}
 	if err := rejectUnsupportedConfidentialHostOverrides(); err != nil {
 		return Config{}, err
 	}
@@ -187,9 +181,6 @@ func fleetAPIURLForEnvironment(environment string, confidentialEnabled bool) str
 
 func rejectUnsupportedConfidentialHostOverrides() error {
 	environment := loadRuntimeEnvironment()
-	if strings.TrimSpace(os.Getenv("STOGAS_CONFIDENTIAL_CONTROL_URL")) != "" {
-		return fmt.Errorf("STOGAS_CONFIDENTIAL_CONTROL_URL is not supported; fleet API URL is derived from STOGAS_ENVIRONMENT")
-	}
 	if environment != "staging" && environment != "production" {
 		return nil
 	}
@@ -213,44 +204,6 @@ func rejectUnsupportedConfidentialHostOverrides() error {
 	} {
 		if strings.TrimSpace(os.Getenv(name)) != "" {
 			return fmt.Errorf("%s is not supported in staging/prod confidential guests; runtime secrets are released by Control after attestation", name)
-		}
-	}
-	for _, name := range []string{
-		"STOGAS_CONFIDENTIAL_ACTIVE_CERT_SHA256",
-		"STOGAS_CONFIDENTIAL_ACCEPTED_CERT_SHA256",
-		"STOGAS_CONFIDENTIAL_CERT_EXPIRES_AT",
-		"STOGAS_CONFIDENTIAL_CONTROL_ALLOW_INSECURE_LOCAL",
-		"STOGAS_CONFIDENTIAL_ENABLED",
-		"STOGAS_CONFIDENTIAL_ENDPOINT_ADDRESS",
-		"STOGAS_CONFIDENTIAL_ENDPOINT_PORT",
-		"STOGAS_CONFIDENTIAL_REQUEST_SECRETS",
-	} {
-		if strings.TrimSpace(os.Getenv(name)) != "" {
-			return fmt.Errorf("%s is not supported in staging/prod confidential guests; only environment, instance ID and Cloudflare Access service credentials are accepted", name)
-		}
-	}
-	return nil
-}
-
-func rejectUnsupportedConfidentialKnobs() error {
-	for _, name := range []string{
-		"STOGAS_CONFIDENTIAL_ENABLED",
-		"STOGAS_CONFIDENTIAL_ACTIVE_CERT_SHA256",
-		"STOGAS_CONFIDENTIAL_ACCEPTED_CERT_SHA256",
-		"STOGAS_CONFIDENTIAL_CERT_EXPIRES_AT",
-		"STOGAS_CONFIDENTIAL_CONTROL_ALLOW_INSECURE_LOCAL",
-		"STOGAS_IGVM_MODE",
-		"STOGAS_CONFIDENTIAL_ENTROPY_TIMEOUT_SECONDS",
-		"STOGAS_CONFIDENTIAL_HEARTBEAT_SECONDS",
-		"STOGAS_CONFIDENTIAL_ENDPOINT_ADDRESS",
-		"STOGAS_CONFIDENTIAL_ENDPOINT_PORT",
-		"STOGAS_CONFIDENTIAL_QUOTE_REFRESH_SECONDS",
-		"STOGAS_CONFIDENTIAL_READINESS_SECONDS",
-		"STOGAS_CONFIDENTIAL_RELEASE_ENCRYPTOR",
-		"STOGAS_CONFIDENTIAL_REQUEST_SECRETS",
-	} {
-		if strings.TrimSpace(os.Getenv(name)) != "" {
-			return fmt.Errorf("%s is not supported; confidential timing, attestation, and release behavior are fixed by the IGVM and Control policy", name)
 		}
 	}
 	return nil
@@ -339,16 +292,16 @@ func ApplyConfidentialRuntimeSecrets(config *Config, secrets ConfidentialSecretL
 		return fmt.Errorf("confidential secret store is required")
 	}
 	if config.Confidential.Environment != "local" {
-		secret, ok := secrets.Get("DIAGNOSTICS_CLIENT_SPKI_SHA256")
-		if !ok || validateHashHex("DIAGNOSTICS_CLIENT_SPKI_SHA256", string(secret.Value)) != nil {
+		secret, ok := secrets.Get("DIAGNOSTICS_CLIENT_SPKI_SHA512")
+		if !ok || validateHashHex("DIAGNOSTICS_CLIENT_SPKI_SHA512", string(secret.Value)) != nil {
 			return fmt.Errorf("confidential diagnostics client SPKI pin is required")
 		}
-		config.DiagnosticsClientSPKISHA256 = string(secret.Value)
-		secret, ok = secrets.Get("DRAIN_CLIENT_SPKI_SHA256")
-		if !ok || validateHashHex("DRAIN_CLIENT_SPKI_SHA256", string(secret.Value)) != nil || string(secret.Value) == config.DiagnosticsClientSPKISHA256 {
+		config.DiagnosticsClientSPKISHA512 = string(secret.Value)
+		secret, ok = secrets.Get("DRAIN_CLIENT_SPKI_SHA512")
+		if !ok || validateHashHex("DRAIN_CLIENT_SPKI_SHA512", string(secret.Value)) != nil || string(secret.Value) == config.DiagnosticsClientSPKISHA512 {
 			return fmt.Errorf("a distinct confidential drain client SPKI pin is required")
 		}
-		config.DrainClientSPKISHA256 = string(secret.Value)
+		config.DrainClientSPKISHA512 = string(secret.Value)
 	}
 
 	for _, name := range confidentialRuntimeSecretNames {
@@ -444,12 +397,12 @@ func (c ConfidentialConfig) WithRuntimeDefaults() ConfidentialConfig {
 }
 
 func validateHashHex(name string, value string) error {
-	if len(value) != 64 {
-		return fmt.Errorf("%s must be 32-byte lowercase hex", name)
+	if len(value) != 128 {
+		return fmt.Errorf("%s must be 64-byte lowercase hex", name)
 	}
 	for _, ch := range value {
 		if (ch < '0' || ch > '9') && (ch < 'a' || ch > 'f') {
-			return fmt.Errorf("%s must be 32-byte lowercase hex", name)
+			return fmt.Errorf("%s must be 64-byte lowercase hex", name)
 		}
 	}
 	return nil

@@ -106,7 +106,7 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 	f.endpoint.EnableHTTP2 = http2
 	f.endpoint.StartTLS()
 	t.Cleanup(f.endpoint.Close)
-	client := channeltest.NewSetup(t, ref.MLKEM1024P384)
+	client := channeltest.NewSetup(ref.MLKEM1024P384)
 	response := f.post(t, client.Hello, false)
 	if response.StatusCode != 200 {
 		t.Fatalf("setup status %d", response.StatusCode)
@@ -748,7 +748,7 @@ func TestSessionHTTPTransportMemoryOutlivesApplicationFinalization(t *testing.T)
 	}
 }
 
-func sessionTestHello(t *testing.T) []byte { return channeltest.NewSetup(t, ref.MLKEM1024P384).Hello }
+func sessionTestHello(t *testing.T) []byte { return channeltest.NewSetup(ref.MLKEM1024P384).Hello }
 
 type delayedSessionInput struct {
 	io.Reader
@@ -792,7 +792,7 @@ func TestAFloodOfSessionsKeepsNobodyOut(t *testing.T) {
 	f.server.idleConnections.track(connection)
 
 	// Sessions that open side by side compete for the memory that each of them frees.
-	hello := channeltest.NewSetup(t, ref.MLKEM1024).Hello
+	hello := channeltest.NewSetup(ref.MLKEM1024).Hello
 	var flood sync.WaitGroup
 	for range 8 {
 		flood.Go(func() {
@@ -806,7 +806,7 @@ func TestAFloodOfSessionsKeepsNobodyOut(t *testing.T) {
 	flood.Wait()
 	send()
 	// A new client opens its session beside the flood and sends its first request.
-	setup := channeltest.NewSetup(t, ref.MLKEM1024P384)
+	setup := channeltest.NewSetup(ref.MLKEM1024P384)
 	response := f.post(t, setup.Hello, false)
 	wire, err := io.ReadAll(response.Body)
 	response.Body.Close()
@@ -888,11 +888,8 @@ func TestSessionHTTPSetupReadsTheHelloOfItsKeyExchange(t *testing.T) {
 		}
 		return response.StatusCode, wire
 	}
-	for exchange, hello := range map[ref.Exchange][]byte{
-		ref.MLKEM1024:     channeltest.NewSetup(t, ref.MLKEM1024).Hello,
-		ref.MLKEM1024P384: channeltest.NewSetup(t, ref.MLKEM1024P384).Hello,
-		ref.Full:          channeltest.FullHello(t),
-	} {
+	for _, exchange := range channeltest.KeyExchanges {
+		hello := channeltest.NewSetup(exchange).Hello
 		status, wire := send(hello)
 		if status != http.StatusOK || !bytes.HasPrefix(wire, []byte{'S', 'T', 'G', 'S', byte(exchange), 2}) || len(wire) < exchange.SetupPrefixBytes() {
 			t.Fatalf("%s: status %d and %d bytes", exchange.Name(), status, len(wire))

@@ -102,9 +102,9 @@ func (ctx *requestContext) keyExchange() string {
 }
 
 var sessionKeyExchanges = map[byte]string{
-	channel.KeyExchangeMLKEM1024:     policy.KeyExchangeMLKEM1024,
-	channel.KeyExchangeMLKEM1024P384: policy.KeyExchangeMLKEM1024P384,
-	channel.KeyExchangeFull:          policy.KeyExchangeFull,
+	channel.KeyExchangeMLKEM1024:               policy.KeyExchangeMLKEM1024,
+	channel.KeyExchangeMLKEM1024P384:           policy.KeyExchangeMLKEM1024P384,
+	channel.KeyExchangeMLKEM1024X448SNTRUP1277: policy.KeyExchangeMLKEM1024X448SNTRUP1277,
 }
 
 // tlsKeyExchanges names the groups of ordinary and of attested TLS.

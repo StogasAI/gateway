@@ -265,7 +265,7 @@ type snapshot struct {
 	chains chainHashes
 	// served is the root with the identity of its release, as readers fetch it.
 	served Document
-	// files holds each file of the root that the release came with, by SHA-256 in hex.
+	// files holds each file of the root that the release came with, by SHA-512 in hex.
 	files     map[string]Document
 	modelList modelList
 	schedule  []datedState

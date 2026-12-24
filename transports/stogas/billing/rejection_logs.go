@@ -1,7 +1,7 @@
 package billing
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -77,7 +77,7 @@ type rejectionLogKey struct {
 	stream                                   bool
 	status                                   int
 	window                                   int64
-	versions, roots                          [32]byte
+	versions, roots                          [64]byte
 }
 
 type RejectionLogDiagnostics struct {
@@ -223,14 +223,14 @@ func (s *Service) recordRejection(input RejectionInput, export *RejectionExport)
 	if at.IsZero() {
 		at = now
 	}
-	var versions [32]byte
+	var versions [64]byte
 	if input.PolicyVersions != nil {
 		raw, _ := json.Marshal(input.PolicyVersions)
-		versions = sha256.Sum256(raw)
+		versions = sha512.Sum512(raw)
 	}
-	var roots [32]byte
+	var roots [64]byte
 	if len(input.EncryptionKeyIDs)+len(input.MissingEncryptionKeyIDs) > 0 {
-		roots = sha256.Sum256([]byte(strings.Join(input.EncryptionKeyIDs, ",") + ";" + strings.Join(input.MissingEncryptionKeyIDs, ",")))
+		roots = sha512.Sum512([]byte(strings.Join(input.EncryptionKeyIDs, ",") + ";" + strings.Join(input.MissingEncryptionKeyIDs, ",")))
 	}
 	requestInterface, stream := requestShape(input.Interface, input.RequestType)
 	key := rejectionLogKey{

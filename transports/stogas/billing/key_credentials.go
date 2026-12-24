@@ -3,7 +3,7 @@ package billing
 import (
 	"bytes"
 	"cmp"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -309,7 +309,7 @@ func (s *KeyConfigSnapshot) AccountTag(provider string, index int, endpoint stri
 	if credential == nil {
 		return ""
 	}
-	hash := sha256.New()
+	hash := sha512.New()
 	for _, part := range []string{credential.ID, credential.EncryptedSecret, strings.ToLower(endpoint)} {
 		hash.Write([]byte(part))
 		hash.Write([]byte{0})
@@ -400,7 +400,7 @@ func (s *Service) PrepareCredential(snapshot *KeyConfigSnapshot, provider string
 
 type sharedCredential struct {
 	value  *CachedCredential
-	digest [32]byte
+	digest [64]byte
 	bytes  int64
 	refs   int
 	policy *sharedCredentialPolicy
@@ -410,7 +410,7 @@ type sharedCredential struct {
 // identical. Retain and parse that source once across those credentials.
 type sharedCredentialPolicy struct {
 	raw      json.RawMessage
-	digest   [32]byte
+	digest   [64]byte
 	bytes    int64
 	refs     int
 	once     sync.Once
@@ -540,7 +540,7 @@ const MaxCredentialWeight = 1000
 
 // DrawCredentials orders the indexes of a provider's credentials for one request. An ordered list
 // keeps its order. A balanced list ranks its credentials by weighted rendezvous hashing: each
-// scores ln(u)/weight, where u comes from SHA-256 of the request's seed and the credential's ID,
+// scores ln(u)/weight, where u comes from SHA-512 of the request's seed and the credential's ID,
 // and the highest score is first, so a credential is first in a share of seeds that its weight
 // sets. One seed ranks one list alike on every gateway, and a credential added or removed moves
 // only the seeds that it takes or held. Credentials of weight 0 follow the others in list order.
@@ -569,7 +569,7 @@ func (s *KeyConfigSnapshot) DrawCredentials(provider string, indexes []int, seed
 			ranked = append(ranked, scored{index, math.Inf(-1)})
 			continue
 		}
-		sum := sha256.Sum256(append(input[:8], selections[index].ID...))
+		sum := sha512.Sum512(append(input[:8], selections[index].ID...))
 		u := (float64(binary.BigEndian.Uint64(sum[:8])>>11) + 0.5) / (1 << 53)
 		ranked = append(ranked, scored{index, math.Log(u) / float64(weight)})
 	}
@@ -780,14 +780,14 @@ func (s *KeyConfigSnapshot) selectionPolicy(selection CredentialSelection, now t
 	return compiled, nil
 }
 
-func credentialContent(value *CachedCredential, source *sharedCredentialPolicy) ([32]byte, int64, error) {
+func credentialContent(value *CachedCredential, source *sharedCredentialPolicy) ([64]byte, int64, error) {
 	metadata := *value
 	metadata.Policy.Source = nil
 	encoded, err := json.Marshal(metadata)
-	hash := sha256.New()
+	hash := sha512.New()
 	hash.Write(encoded)
 	hash.Write(source.digest[:])
-	var digest [32]byte
+	var digest [64]byte
 	hash.Sum(digest[:0])
 	return digest, int64(len(encoded))*3 + 512, err
 }

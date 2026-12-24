@@ -87,11 +87,7 @@ func TestTextExtractionRequirementsAndDefaults(t *testing.T) {
 			if _, err := CompileRedaction(active); err != nil {
 				t.Fatal(err)
 			}
-			inspected, err := inspectionPlugins(active.PluginSources)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := of((&Config{Plugins: inspected.flat()}).TextExtraction()); got != tc.want {
+			if got := of(shownPlugins(t, active).TextExtraction()); got != tc.want {
 				t.Fatalf("inspection gives %v, and execution %v", got, tc.want)
 			}
 		})
@@ -386,4 +382,17 @@ func TestRedactionPartsAndActions(t *testing.T) {
 	if string(got) != want {
 		t.Fatalf("effective plugins\n got %s\nwant %s", got, want)
 	}
+}
+
+// shownPlugins is the configuration that the combined policy shows of a request's plugins.
+func shownPlugins(t *testing.T, active *Config) *Config {
+	t.Helper()
+	inspected, err := inspectionPlugins(active.PluginSources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inspected == nil {
+		return &Config{}
+	}
+	return &Config{Plugins: inspected.Plugins}
 }

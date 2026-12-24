@@ -53,7 +53,8 @@ func googleClient() string { return "stogas-gateway/" + strings.TrimPrefix(Gatew
 // googleTimeoutHeader names the seconds that Google gives a call of Gemini. Without it, the Gemini Developer
 // API ends every call after 10 minutes, streams too, and Agent Platform one on Flex, where a call can wait
 // for capacity that long (capture google-ai-studio/generate-content-server-timeout). googleTimeout is the
-// most that Google documents (https://docs.cloud.google.com/gemini/platform/models/flex-paygo).
+// most that Google documents
+// (https://docs.cloud.google.com/gemini/platform/models/consumption-options/paygo/flex).
 const (
 	googleTimeoutHeader = "X-Server-Timeout"
 	googleTimeout       = "1800"

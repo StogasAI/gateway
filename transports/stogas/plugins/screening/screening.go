@@ -5,7 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/json"
 	"errors"
 	"io"
@@ -37,7 +37,7 @@ const (
 // Refusal is a service's no, or the lack of an answer from one that must allow the request.
 type Refusal struct {
 	// Service is the identity of the service (screeningconfig.Service).
-	Service [32]byte
+	Service [64]byte
 	// Answered is false for a service that gave no answer.
 	Answered bool
 	// Reason is what the service tells the caller, or empty.
@@ -94,7 +94,7 @@ type Message struct {
 // of them all.
 type payload struct {
 	parts [][]byte
-	hash  [32]byte
+	hash  [64]byte
 	size  int64
 }
 
@@ -150,7 +150,7 @@ func (m *Message) payload(service screeningconfig.Service) (payload, error) {
 		}
 		parts = append(parts, []byte(`}}`))
 	}
-	built, hash := payload{parts: parts}, sha256.New()
+	built, hash := payload{parts: parts}, sha512.New()
 	for _, part := range parts {
 		hash.Write(part)
 		built.size += int64(len(part))
@@ -182,7 +182,7 @@ type Run struct {
 }
 
 // questionKey names a question: the service with its settings, and all that it gets.
-type questionKey struct{ service, message [32]byte }
+type questionKey struct{ service, message [64]byte }
 
 // Metrics is nil for a request that asked no service. The caller times the questions.
 func (r *Run) Metrics() *plugins.ScreeningMetrics {

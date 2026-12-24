@@ -7,7 +7,6 @@ import (
 	"crypto/cipher"
 	"crypto/hkdf"
 	"crypto/hmac"
-	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
@@ -56,7 +55,7 @@ func Parse(raw string) (*Key, error) {
 	defer clear(decoded)
 	k := &Key{}
 	copy(k.material[:], decoded)
-	h := sha256.New()
+	h := sha512.New()
 	h.Write([]byte("stogas.customer-key.v1\x00"))
 	h.Write(k.material[:])
 	k.id = hex.EncodeToString(h.Sum(nil))
@@ -64,7 +63,7 @@ func Parse(raw string) (*Key, error) {
 }
 
 func (k *Key) Matches(id string) bool {
-	return k != nil && len(id) == 64 && hmac.Equal([]byte(k.id), []byte(id))
+	return k != nil && len(id) == 2*sha512.Size && hmac.Equal([]byte(k.id), []byte(id))
 }
 
 func (k *Key) Clear() {
@@ -75,7 +74,7 @@ func (k *Key) Clear() {
 }
 
 func (e Envelope) Validate(maxPlaintext int) error {
-	if e.Version != 1 || len(e.KeyID) != 64 || strings.Trim(e.KeyID, "0123456789abcdef") != "" ||
+	if e.Version != 1 || len(e.KeyID) != 2*sha512.Size || strings.Trim(e.KeyID, "0123456789abcdef") != "" ||
 		len(e.Blob) < base64.RawURLEncoding.EncodedLen(16) || len(e.Blob) > base64.RawURLEncoding.EncodedLen(maxPlaintext+16) {
 		return ErrEnvelope
 	}

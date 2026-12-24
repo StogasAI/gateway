@@ -636,6 +636,7 @@ func TestModelFieldTerms(t *testing.T) {
 		"openai/openai/gpt-5.5-2026-04-23":         `Write "openai/openai/gpt-5.5-2026-04-23" as author/model`,
 		"chutes/glm-5.2":                           "chutes is not an author. To choose a provider, write provider:chutes glm-5.2.",
 		"azure":                                    "azure is a provider. Write provider:azure",
+		"anthropic":                                "anthropic is an author and a provider. Write author:anthropic to select among its models, or provider:anthropic to select among its deployments.",
 		"gpt-5.5-latest":                           "The catalog has no model or deployment gpt-5.5-latest.",
 		"glm-5.3-flash-uncensored":                 "glm-5.3-flash-uncensored is a group. Write group:glm-5.3-flash-uncensored to select among its models.",
 		"dealignai/deepseek-v4.1-flash-uncensored": "deepseek-v4.1-flash-uncensored is a group. Write author:dealignai group:deepseek-v4.1-flash-uncensored to select among its models.",
@@ -709,24 +710,25 @@ func TestGroupOfSeveralPublishers(t *testing.T) {
 }
 
 // Policies read request.model in one spelling: each kind once, in a fixed order, with the
-// catalog's IDs, so no spelling of the same selection escapes a rule.
+// catalog's IDs, so no spelling of the same selection escapes a rule. A request that names nothing
+// has no terms, which is a value of its own and no missing fact.
 func TestModelSelectionReadsAsCanonicalTerms(t *testing.T) {
 	loadTestCatalog(t)
 	snap := active.Load()
-	for field, want := range map[string]string{
-		"":                              "",
-		"GPT-5.5":                       "model:gpt-5.5-2026-04-23",
-		"provider:Azure openai/gpt_5.5": "author:openai provider:azure model:gpt-5.5-2026-04-23",
-		"claude-4.5-haiku":              "model:claude-haiku-4-5",
-		"Group:GPT-5.6 provider:openai": "provider:openai group:gpt-5.6",
-		"openai-gpt-5.6-sol":            "deployment:openai-gpt-5.6-sol",
-		"route:openai-responses author:anthropic": "author:anthropic route:openai-responses",
+	for field, want := range map[string][]string{
+		"":                              {},
+		"GPT-5.5":                       {"model:gpt-5.5-2026-04-23"},
+		"provider:Azure openai/gpt_5.5": {"author:openai", "provider:azure", "model:gpt-5.5-2026-04-23"},
+		"claude-4.5-haiku":              {"model:claude-haiku-4-5"},
+		"Group:GPT-5.6 provider:openai": {"provider:openai", "group:gpt-5.6"},
+		"openai-gpt-5.6-sol":            {"deployment:openai-gpt-5.6-sol"},
+		"route:openai-responses author:anthropic": {"author:anthropic", "route:openai-responses"},
 	} {
 		selection, err := snap.parseModelSelection(field)
 		if err != nil {
 			t.Fatalf("%q: %v", field, err)
 		}
-		if got := selection.String(); got != want {
+		if got := selection.terms(); got == nil || !slices.Equal(got, want) {
 			t.Errorf("%q reads as %q, want %q", field, got, want)
 		}
 	}
@@ -1012,8 +1014,8 @@ func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 		{fields: `"model":"provider:openai gpt-5.6-sol","service_tier":"ultrafast"`, deployment: "openai-gpt-5.6-sol-fast", wire: "fast", requested: "ultrafast"},
 		{fields: `"model":"provider:openai gpt-5.5","service_tier":"ultrafast"`, deployment: "openai-gpt-5.5-2026-04-23-fast", wire: "fast", requested: "ultrafast"},
 		{fields: `"model":"openai-gpt-5.5-2026-04-23","service_tier":"fast"`, deployment: "openai-gpt-5.5-2026-04-23", wire: "default", requested: "fast"},
-		{fields: `"model":"provider:anthropic claude-opus-4-8","service_tier":"flex"`, err: ErrServiceTierUnavailable},
-		{fields: `"model":"openai-gpt-5.5-2026-04-23-flex","service_tier":"fast"`, err: ErrServiceTierUnavailable},
+		{fields: `"model":"provider:anthropic claude-opus-4-8","service_tier":"flex"`, err: onlyAtTier("standard")},
+		{fields: `"model":"openai-gpt-5.5-2026-04-23-flex","service_tier":"fast"`, err: onlyAtTier("flex")},
 		{fields: `"model":"provider:openai gpt-5.5","service_tier":"scale"`, err: ErrUnsupportedServiceTier},
 		{fields: `"model":"provider:anthropic claude-opus-4-8","service_tier":"standard_only"`, err: ErrUnsupportedServiceTier},
 	} {
@@ -1035,6 +1037,19 @@ func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 			t.Fatalf("%s records %q as asked for, want %q", test.fields, requested, test.requested)
 		}
 	}
+}
+
+// onlyAtTier and onlyInMode are the refusals of a request that these tiers or this mode would serve.
+func onlyAtTier(tiers string) APIError {
+	refusal := ErrServiceTierUnavailable
+	refusal.Message = "Your key can use the model only at service_tier " + tiers + "."
+	return refusal
+}
+
+func onlyInMode(mode string) APIError {
+	refusal := ErrReasoningModeUnavailable
+	refusal.Message = "Your key can use the model only with reasoning.mode " + mode + "."
+	return refusal
 }
 
 func TestReasoningModeSelectsDeployments(t *testing.T) {
@@ -1059,23 +1074,24 @@ func TestReasoningModeSelectsDeployments(t *testing.T) {
 		{fields: `"model":"openai-gpt-5.6-sol-pro","reasoning":{"mode":"pro"}`, deployment: "openai-gpt-5.6-sol-pro"},
 		// A group selects its newest model in the mode.
 		{fields: `"model":"provider:openai group:gpt-6","reasoning":{"mode":"pro"}`, deployment: "openai-gpt-6.1-sol-pro"},
-		{fields: `"model":"openai-gpt-5.6-sol-pro","reasoning":{"mode":"standard"}`, err: ErrReasoningModeUnavailable},
-		{fields: `"model":"openai-gpt-5.6-sol","reasoning":{"mode":"pro"}`, err: ErrReasoningModeUnavailable},
-		{fields: `"model":"provider:openai gpt-5.5","reasoning":{"mode":"pro"}`, err: ErrReasoningModeUnavailable},
-		{fields: `"model":"group:claude","reasoning":{"mode":"pro"}`, err: ErrReasoningModeUnavailable},
+		{fields: `"model":"openai-gpt-5.6-sol-pro","reasoning":{"mode":"standard"}`, err: onlyInMode(ModePro)},
+		{fields: `"model":"openai-gpt-5.6-sol","reasoning":{"mode":"pro"}`, err: onlyInMode(ModeStandard)},
+		{fields: `"model":"provider:openai gpt-5.5","reasoning":{"mode":"pro"}`, err: onlyInMode(ModeStandard)},
+		{fields: `"model":"group:claude","reasoning":{"mode":"pro"}`, err: onlyInMode(ModeStandard)},
 		// The mode applies before the tier.
-		{fields: `"model":"provider:openai gpt-5.5","reasoning":{"mode":"pro"},"service_tier":"ultrafast"`, err: ErrReasoningModeUnavailable},
+		{fields: `"model":"provider:openai gpt-5.5","reasoning":{"mode":"pro"},"service_tier":"ultrafast"`, err: onlyInMode(ModeStandard)},
 		{fields: `"model":"provider:openai gpt-6-astra","reasoning":{"mode":"pro"},"service_tier":"ultrafast"`, deployment: "openai-gpt-6-astra-pro-fast"},
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"turbo"}`, err: ErrUnsupportedReasoningMode},
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":1}`, err: invalidField("reasoning.mode")},
 		// A key that allows only some deployments names the field that its allowed nodes exclude.
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("openai-gpt-5.6-sol-pro"), err: ErrServiceTierUnavailable},
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("openai-gpt-5.6-sol-flex"), err: ErrReasoningModeUnavailable},
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"standard"}`, config: allowing("openai-gpt-5.6-sol-pro"), err: ErrReasoningModeUnavailable},
-		{fields: `"model":"provider:openai gpt-5.6-sol"`, config: allowing("openai-gpt-5.6-sol-pro"), err: ErrModelUnavailable},
-		// The key serves Pro only at Flex, so the tier that the request leaves to the model fails.
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"}`, config: allowing("openai-gpt-5.6-sol-pro-flex"), err: ErrModelUnavailable},
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"fast"`, config: allowing("openai-gpt-5.6-sol-pro-flex"), err: ErrServiceTierUnavailable},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("openai-gpt-5.6-sol-pro"), err: onlyAtTier("standard")},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("openai-gpt-5.6-sol-flex"), err: onlyInMode(ModeStandard)},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"standard"}`, config: allowing("openai-gpt-5.6-sol-pro"), err: onlyInMode(ModePro)},
+		// A field that the request leaves out selects standard mode and the Standard tier, so the refusal
+		// says what to write in it.
+		{fields: `"model":"provider:openai gpt-5.6-sol"`, config: allowing("openai-gpt-5.6-sol-pro"), err: onlyInMode(ModePro)},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"}`, config: allowing("openai-gpt-5.6-sol-pro-flex"), err: onlyAtTier("flex")},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"fast"`, config: allowing("openai-gpt-5.6-sol-pro-flex"), err: onlyAtTier("flex")},
 		// A key that can use no Claude model gets no mode named.
 		{fields: `"model":"group:claude","reasoning":{"mode":"pro"}`, config: allowing("openai-gpt-5.6-sol"), err: ErrModelUnavailable},
 	} {
@@ -1733,7 +1749,7 @@ func TestResolvedRequestPinsCatalogIdentityAndFiveNodeChain(t *testing.T) {
 		t.Fatalf("catalog identity = %#v, want %#v", identity, snap.identity)
 	}
 	expectedHash := snap.chains[resolution.Deployment.ID]["openai-responses"]
-	if !validSHA256Digest(expectedHash) || resolution.Deployment.ChainHash != expectedHash {
+	if !validSHA512Digest(expectedHash) || resolution.Deployment.ChainHash != expectedHash {
 		t.Fatalf("request selected the wrong historical chain: %s", resolution.Deployment.ChainHash)
 	}
 }
@@ -2003,7 +2019,7 @@ func TestSnapshotValidationRequiresBoundedInputCeiling(t *testing.T) {
 }
 
 func TestSnapshotValidationRequiresEachResolvedChain(t *testing.T) {
-	for _, hash := range []string{"", "invalid", "sha256:" + strings.Repeat("a", 63)} {
+	for _, hash := range []string{"", "invalid", "sha512:" + strings.Repeat("a", 127)} {
 		for state, change := range map[string]func(*compiledCatalog, map[string]string){
 			"base": func(whole *compiledCatalog, hashes map[string]string) {
 				whole.Chains["openai-gpt-5.5-2026-04-23"] = hashes

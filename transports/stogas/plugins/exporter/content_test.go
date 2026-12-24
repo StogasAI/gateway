@@ -13,7 +13,7 @@ import (
 // sent.
 func TestCapturedResponsesDescribeGeneratedFiles(t *testing.T) {
 	const (
-		image     = `{"size":5,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}`
+		image     = `{"size":5,"sha512":"9b71d224bd62f3785d96d46ad3ea3d73319bfbc2890caadae2dff72519673ca72323c3d99ba5c11d7c7acc6e14b8c5da0c4663475c2e5c3adef46f73bcdec043"}`
 		generated = `{"id":"ig_1","type":"image_generation_call","status":"completed","output_format":"webp","result":"aGVsbG8=","revised_prompt":"A red circle"}`
 		described = `{"id":"ig_1","type":"image_generation_call","status":"completed","output_format":"webp","result":` + image + `,"revised_prompt":"A red circle"}`
 		stopped   = `{"id":"ig_2","type":"image_generation_call","status":"generating"}`
@@ -41,7 +41,7 @@ func TestCapturedResponsesDescribeGeneratedFiles(t *testing.T) {
 	// A Chat Completions reply holds generated images as data URLs and audio as base64, in a
 	// message or in a chunk's delta. A link, a transcript and text that names a member stay.
 	const (
-		png   = `{"media_type":"image/png","size":5,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}`
+		png   = `{"media_type":"image/png","size":5,"sha512":"9b71d224bd62f3785d96d46ad3ea3d73319bfbc2890caadae2dff72519673ca72323c3d99ba5c11d7c7acc6e14b8c5da0c4663475c2e5c3adef46f73bcdec043"}`
 		links = `{"type":"image_url","image_url":{"url":"https://images.example/1.png"}}`
 		ran   = `{"type":"code_interpreter_call","id":"ci_1","status":"completed","container_id":"","code":"plot()","outputs":[` +
 			`{"type":"logs","logs":"data:image/png;base64,aGVsbG8="},{"type":"image","url":"data:image/png;base64,aGVsbG8="},{"type":"image","url":"https://images.example/1.png"}]}`

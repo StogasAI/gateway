@@ -2,7 +2,7 @@ package runtime
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,7 +76,7 @@ type evidenceOrigin struct {
 	url  string
 	etag string
 	// An ETag is usable only while its representation is the installed snapshot.
-	digest [sha256.Size]byte
+	digest [sha512.Size]byte
 }
 
 // One maintenance owner performs all fetches. Request admission reads the last
@@ -88,7 +88,7 @@ type currentEvidence struct {
 	client          *http.Client
 	origins         []evidenceOrigin
 	artifacts       *Artifacts
-	installed       [sha256.Size]byte
+	installed       [sha512.Size]byte
 	refusedCatalogs []catalog.Identity
 	now             func() time.Time
 	// now is trusted only while NTS keeps the guest clock synchronized.
@@ -182,7 +182,7 @@ func (e *currentEvidence) fetch(parent context.Context, origin *evidenceOrigin) 
 	if len(bytes) > evidenceBodyLimit {
 		return errors.New("evidence exceeds decoded size limit")
 	}
-	digest := sha256.Sum256(bytes)
+	digest := sha512.Sum512(bytes)
 	etag := response.Header.Get("ETag")
 	if len(etag) > 512 {
 		etag = ""

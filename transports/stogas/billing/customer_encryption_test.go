@@ -2,8 +2,9 @@ package billing
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -408,7 +409,8 @@ func BenchmarkEncryptedPolicyFullDictionary(b *testing.B) {
 	raw, org, key := encryptedPolicyFixture(b)
 	literals := make([]string, 1000)
 	for i := range literals {
-		literals[i] = fmt.Sprintf("%064x", sha256.Sum256([]byte(fmt.Sprint(i))))
+		sum := sha512.Sum512([]byte(fmt.Sprint(i)))
+		literals[i] = hex.EncodeToString(sum[:32])
 	}
 	plaintext, _ := json.Marshal(map[string]any{"literals": []map[string]any{{"values": literals, "fuzzy": true}}})
 	root, _ := base64.RawURLEncoding.DecodeString("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8")

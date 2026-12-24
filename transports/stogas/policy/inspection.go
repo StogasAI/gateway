@@ -2,7 +2,7 @@ package policy
 
 import (
 	"cmp"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,10 +20,9 @@ import (
 // Inspection shares the execution compiler. Persistence, resource access and
 // counter projection belong to its caller; this package performs no I/O.
 type Inspection struct {
-	Compiled        *Config        `json:"compiled"`
-	CompilerVersion int            `json:"compilerVersion"`
-	Digest          string         `json:"digest"`
-	Effective       map[string]any `json:"effective,omitempty"`
+	Digest string `json:"digest"`
+	// Effective is what a chain's sources combine to, as the combined view shows it.
+	Effective map[string]any `json:"effective,omitempty"`
 	// Conditions holds the digest of each limit's condition, by the limit's name.
 	Conditions map[string]string `json:"conditions,omitempty"`
 	Notes      []InspectionNote  `json:"notes,omitempty"`
@@ -91,17 +90,13 @@ func InspectSource(raw []byte) (*Inspection, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := sourceNames(source, compiler)
-	if !source.Config.Input.applies() {
-		source.Config.Input = nil
-	}
 	conditions := make(map[string]string)
 	for _, limit := range source.Limits {
 		if limit.When != nil {
 			conditions[limit.Name] = limit.ConditionDigest()
 		}
 	}
-	return &Inspection{Compiled: source.Config, CompilerVersion: CompilerVersion, Digest: source.Digest, Conditions: conditions, Names: names}, nil
+	return &Inspection{Digest: source.Digest, Conditions: conditions, Names: sourceNames(source, compiler)}, nil
 }
 
 // sourceNames returns the catalog names of a compiled source, in its lists and its expressions,
@@ -131,8 +126,7 @@ func sourceNames(source *Source, compiler *celCompiler) []InspectionName {
 		}
 		for index := range config.Routing.Query.OrderBy {
 			if _, field, ids := config.Routing.Query.OrderBy[index].list(); ids != nil {
-				kind, _, _ := strings.Cut(field, ".")
-				add(kind, ids...)
+				add(namedFields[field], ids...)
 			}
 		}
 	}
@@ -146,16 +140,11 @@ func sourceNames(source *Source, compiler *celCompiler) []InspectionName {
 			if !named || constant.Kind() != ast.LiteralKind || !literal {
 				return
 			}
-			if kind != selectionKind {
-				add(kind, string(text))
-				return
+			name := string(text)
+			if kind == termKind {
+				kind, name, _ = strings.Cut(name, ":")
 			}
-			// request.model holds kind:ID terms.
-			for term := range strings.SplitSeq(string(text), " ") {
-				if kind, name, ok := strings.Cut(term, ":"); ok {
-					add(kind, name)
-				}
-			}
+			add(kind, name)
 		}))
 	}
 	slices.SortFunc(names, func(a, b InspectionName) int {
@@ -176,12 +165,12 @@ func InspectStored(raw []byte) (*Inspection, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Inspection{Compiled: source.Config, CompilerVersion: CompilerVersion, Digest: source.Digest}, nil
+	return &Inspection{Digest: source.Digest}, nil
 }
 
 // compileForSave compiles a source with every check that a save runs: CEL type
 // checks, which an unchanged stored source skips, and its redaction patterns.
-func compileForSave(document *SourceDocument, plugins map[[32]byte]*Plugins, compiler *celCompiler) (*Source, error) {
+func compileForSave(document *SourceDocument, plugins map[[64]byte]*Plugins, compiler *celCompiler) (*Source, error) {
 	source, err := document.compile(plugins, compiler)
 	if err != nil {
 		return nil, err
@@ -205,9 +194,9 @@ type Inspector struct {
 	entries        []InspectionSource
 	documents      []*SourceDocument
 	sources        []ScopedSource
-	plugins        map[[32]byte]*Plugins
-	envelopes      map[[32]byte]encryptedPlugin
-	seen           map[[32]byte]int
+	plugins        map[[64]byte]*Plugins
+	envelopes      map[[64]byte]encryptedPlugin
+	seen           map[[64]byte]int
 	edit           *InspectionEdit
 	omitCiphertext bool
 }
@@ -215,14 +204,14 @@ type Inspector struct {
 // omitCiphertext lets bindings retain input envelopes in their host instead of
 // copying them through the combined result. Source digests still cover them.
 func NewInspector(edit *InspectionEdit, omitCiphertext bool) *Inspector {
-	return &Inspector{edit: edit, omitCiphertext: omitCiphertext, seen: make(map[[32]byte]int), plugins: make(map[[32]byte]*Plugins), envelopes: make(map[[32]byte]encryptedPlugin)}
+	return &Inspector{edit: edit, omitCiphertext: omitCiphertext, seen: make(map[[64]byte]int), plugins: make(map[[64]byte]*Plugins), envelopes: make(map[[64]byte]encryptedPlugin)}
 }
 
 func (v *Inspector) Add(entry InspectionSource) error {
 	if len(v.entries) >= MaxSources {
 		return configError("at most %d sources may apply", MaxSources)
 	}
-	identity := sha256.Sum256(entry.Config)
+	identity := sha512.Sum512(entry.Config)
 	var document *SourceDocument
 	var source *Source
 	if prior, ok := v.seen[identity]; ok {
@@ -344,7 +333,7 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	routing := map[string]any{}
 	for _, list := range routingLists {
 		if lists := *list.lists(&compiled.Routing); lists != nil {
-			routing[list.kind] = lists.inOrder()
+			routing[list.kind] = lists.Effective()
 		}
 	}
 	if compiled.Routing.Query != nil {
@@ -462,9 +451,6 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	if plugins != nil {
 		effective["plugins"] = plugins
 	}
-	// The preview may flatten plugin descriptions; runtime composition continues
-	// sharing the original immutable plugin sections and their matchers.
-	compiled.Plugins = plugins.flat()
 	if len(opaque) > 0 {
 		effective["uncheckedPlugins"] = opaque
 	}
@@ -486,7 +472,7 @@ func (v *Inspector) Finish() (*Inspection, error) {
 		list, _ := item["replaced"].([]map[string]any)
 		item["replaced"] = append(list, value)
 	}
-	return &Inspection{Compiled: compiled, CompilerVersion: CompilerVersion, Digest: ChainDigest(sources), Effective: effective, Notes: notes}, nil
+	return &Inspection{Digest: ChainDigest(sources), Effective: effective, Notes: notes}, nil
 }
 
 // inspectionReference names a source policy. Limits, rules and encrypted
@@ -514,30 +500,13 @@ func validateInspectionPlugins(plugins *Plugins) error {
 // the parts they read and what a match does, so the view lists one redaction for each.
 type inspectedPlugins struct {
 	*Plugins
-	// Redaction hides the union that Plugins holds for validation.
-	Redaction  *struct{}    `json:"redaction,omitempty"`
 	Redactions []*Redaction `json:"redactions,omitempty"`
-}
-
-// flat returns the plugins with their redactions as one.
-func (p *inspectedPlugins) flat() *Plugins {
-	if p == nil {
-		return nil
-	}
-	return p.Plugins
 }
 
 func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 	if len(parts) == 0 {
 		return nil, nil
 	}
-	all := &Redaction{Presets: []string{}}
-	type group struct {
-		selected          *Redaction
-		presets, patterns map[string]bool
-	}
-	groups := map[string]*group{}
-	var order []string
 	plugins := &Plugins{TextExtraction: combineTextExtraction(parts), PromptCaching: combinePromptCaching(parts), Classification: combineClassification(parts), Padding: combinePadding(parts)}
 	var err error
 	if plugins.Export, err = combineExports(parts); err != nil {
@@ -546,56 +515,41 @@ func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 	if plugins.Screening, err = combineScreenings(parts); err != nil {
 		return nil, err
 	}
+	type union struct {
+		*Redaction
+		presets, patterns map[string]bool
+	}
+	unions := map[string]union{}
 	for _, part := range parts {
-		if part.Redaction == nil {
+		own := part.Redaction
+		if own == nil {
 			continue
 		}
-		plugins.Redaction = all
-		key := strings.Join(part.Redaction.Parts, ",") + "/" + part.Redaction.Action
-		selected := groups[key]
-		if selected == nil {
-			selected = &group{selected: &Redaction{Presets: []string{}, Parts: part.Redaction.Parts, Action: part.Redaction.Action}, presets: map[string]bool{}, patterns: map[string]bool{}}
-			groups[key] = selected
-			order = append(order, key)
+		key := strings.Join(own.Parts, ",") + "/" + own.Action
+		combined, found := unions[key]
+		if !found {
+			combined = union{&Redaction{Parts: own.Parts, Action: own.Action}, map[string]bool{}, map[string]bool{}}
+			unions[key] = combined
 		}
-		for _, preset := range part.Redaction.Presets {
-			selected.presets[preset] = true
+		for _, preset := range own.Presets {
+			combined.presets[preset] = true
 		}
-		for _, pattern := range part.Redaction.CustomPatterns {
-			selected.patterns[pattern] = true
+		for _, pattern := range own.CustomPatterns {
+			combined.patterns[pattern] = true
 		}
-		selected.selected.Literals = append(selected.selected.Literals, part.Redaction.Literals...)
+		combined.Literals = append(combined.Literals, own.Literals...)
 	}
 	inspected := &inspectedPlugins{Plugins: plugins}
-	sort.Strings(order)
-	presets, patterns := map[string]bool{}, map[string]bool{}
-	for _, key := range order {
-		selected := groups[key]
-		for preset := range selected.presets {
-			selected.selected.Presets = append(selected.selected.Presets, preset)
-			presets[preset] = true
-		}
-		for pattern := range selected.patterns {
-			selected.selected.CustomPatterns = append(selected.selected.CustomPatterns, pattern)
-			patterns[pattern] = true
-		}
-		sort.Strings(selected.selected.Presets)
-		sort.Strings(selected.selected.CustomPatterns)
-		all.Literals = append(all.Literals, selected.selected.Literals...)
+	for _, key := range slices.Sorted(maps.Keys(unions)) {
+		combined := unions[key]
+		combined.Presets = slices.AppendSeq([]string{}, maps.Keys(combined.presets))
+		slices.Sort(combined.Presets)
+		combined.CustomPatterns = slices.Sorted(maps.Keys(combined.patterns))
 		// Each section passed its own bounds when its policy compiled, and the
 		// union of several policies has none.
-		selected.selected.Literals = redaction.NormalizeLiterals(selected.selected.Literals)
-		inspected.Redactions = append(inspected.Redactions, selected.selected)
+		combined.Literals = redaction.NormalizeLiterals(combined.Literals)
+		inspected.Redactions = append(inspected.Redactions, combined.Redaction)
 	}
-	for preset := range presets {
-		all.Presets = append(all.Presets, preset)
-	}
-	for pattern := range patterns {
-		all.CustomPatterns = append(all.CustomPatterns, pattern)
-	}
-	sort.Strings(all.Presets)
-	sort.Strings(all.CustomPatterns)
-	all.Literals = redaction.NormalizeLiterals(all.Literals)
 	return inspected, nil
 }
 

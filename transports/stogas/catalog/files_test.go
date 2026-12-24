@@ -215,21 +215,21 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 			dated = append(dated, part.File)
 		}
 	}
-	if len(dated) != 1 {
-		t.Fatalf("%d parts of the test catalog that Stogas serves leave last, want one", len(dated))
+	if len(dated) == 0 {
+		t.Fatal("no part of the test catalog that Stogas serves leaves last")
 	}
 	// Dated parts whose records all retired earlier have left already.
 	before := datedPartLeaves.Add(-time.Nanosecond)
 	inEffect, err := FilesInEffect(root, before)
-	if err != nil || len(inEffect) != len(undated)+2 || !slices.Contains(inEffect, dated[0]) || !slices.Contains(inEffect, named.Chains) {
-		t.Fatalf("files in effect before the dated part leaves: %v, %v", inEffect, err)
+	if want := append(slices.Concat(undated, dated), named.Chains); err != nil || !slices.Equal(inEffect, want) {
+		t.Fatalf("files in effect before the dated parts leave: %v, %v, want %v", inEffect, err, want)
 	}
 	after, err := FilesInEffect(root, datedPartLeaves)
 	if err != nil || !slices.Equal(after, append(slices.Clone(undated), named.Chains)) {
-		t.Fatalf("files in effect once the dated part leaves: %v, %v", after, err)
+		t.Fatalf("files in effect once the dated parts leave: %v, %v", after, err)
 	}
 
-	// Until then, the part's records that have not retired serve, and the others name the day
+	// Until then, the parts' records that have not retired serve, and the others name the day
 	// that they retired.
 	snap, err := snapshotFromFiles(root, files, Identity{}, before)
 	if err != nil {
@@ -254,7 +254,7 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 		t.Fatal("a model whose deployments retired is still in the graph")
 	}
 
-	// Once the part leaves, the release loads without it, and every one of its records names
+	// Once the parts leave, the release loads without them, and every one of their records names
 	// the day that it retired.
 	held := make(map[string][]byte, len(after))
 	for _, file := range after {
@@ -269,13 +269,13 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 	}
 	for id, deployment := range snap.graph.Deployments {
 		if deployment.RetirementDate != nil {
-			t.Fatalf("deployment %s of the dated part is in the graph", id)
+			t.Fatalf("deployment %s of a dated part is in the graph", id)
 		}
 	}
 	if _, err := snap.parseModelSelection("azure-gpt-6-luna"); err != modelRetired("2128-03-11") {
 		t.Fatalf("azure-gpt-6-luna: %v, want it retired on 2128-03-11", err)
 	}
-	if _, ok := snap.files[dated[0].SHA512]; ok || len(snap.files) != len(held) {
+	if len(snap.files) != len(held) || slices.ContainsFunc(dated, func(file File) bool { _, ok := snap.files[file.SHA512]; return ok }) {
 		t.Fatal("the release holds a file that it did not come with")
 	}
 }

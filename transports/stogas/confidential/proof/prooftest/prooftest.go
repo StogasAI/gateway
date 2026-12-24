@@ -15,7 +15,7 @@ import (
 
 // VerifyReceipt reports whether the receipt in object binds the request and the response, each
 // one JSON object as it was sent, to the node whose boot document hashes to boot.
-func VerifyReceipt(public reference.PublicKey, object proof.Object, boot [32]byte, request, response []byte) bool {
+func VerifyReceipt(public reference.PublicKey, object proof.Object, boot [64]byte, request, response []byte) bool {
 	requestDigest, responseDigest := Digest(request, "encryption_keys"), Digest(response, "stogas")
 	return requestDigest != nil && responseDigest != nil && VerifyDigests(public, object, boot, requestDigest, responseDigest)
 }
@@ -44,9 +44,9 @@ func Digest(content []byte, excluded ...string) *[64]byte {
 
 // VerifyDigests is VerifyReceipt for content that is already digested, such as a stream's
 // assembled response.
-func VerifyDigests(public reference.PublicKey, object proof.Object, boot [32]byte, request, response *[64]byte) bool {
+func VerifyDigests(public reference.PublicKey, object proof.Object, boot [64]byte, request, response *[64]byte) bool {
 	receipt := object.Receipt
-	if object.Salts == nil || receipt.Schema != "stogas.receipt.v1" || receipt.BootSHA256 != hex.EncodeToString(boot[:]) {
+	if object.Salts == nil || receipt.Schema != "stogas.receipt.v1" || receipt.BootSHA512 != hex.EncodeToString(boot[:]) {
 		return false
 	}
 	requestCommitment := commitment("request", object.Salts.Request, request)

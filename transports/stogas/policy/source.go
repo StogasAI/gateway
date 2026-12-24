@@ -3,7 +3,6 @@ package policy
 import (
 	"bytes"
 	"cmp"
-	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
@@ -197,6 +196,7 @@ type sourceBody struct {
 	Plugins    json.RawMessage `json:"plugins"`
 	Routing    *struct {
 		Authors     *Lists  `json:"authors"`
+		Groups      *Lists  `json:"groups"`
 		Models      *Lists  `json:"models"`
 		Deployments *Lists  `json:"deployments"`
 		Routes      *Lists  `json:"routes"`
@@ -271,7 +271,7 @@ func ParseSourceDocument(raw []byte) (*SourceDocument, error) {
 	return parseSourceDocument(raw, nil)
 }
 
-func parseSourceDocument(raw []byte, envelopes map[[32]byte]encryptedPlugin) (*SourceDocument, error) {
+func parseSourceDocument(raw []byte, envelopes map[[64]byte]encryptedPlugin) (*SourceDocument, error) {
 	if len(raw) == 0 || len(raw) > 2*MaxStoredSourceBytes {
 		return nil, configError("source configuration size is invalid")
 	}
@@ -305,7 +305,7 @@ func parseSourceDocument(raw []byte, envelopes map[[32]byte]encryptedPlugin) (*S
 
 // Fields come from the canonical document. Reuse them for rule fragments and
 // readable compilation instead of decoding the ciphertext at every layer.
-func sourceDocument(canonical []byte, fields map[string]json.RawMessage, envelopes map[[32]byte]encryptedPlugin) (*SourceDocument, error) {
+func sourceDocument(canonical []byte, fields map[string]json.RawMessage, envelopes map[[64]byte]encryptedPlugin) (*SourceDocument, error) {
 	if fields == nil {
 		return nil, configError("source configuration requires an object")
 	}
@@ -348,7 +348,7 @@ func sourceDocument(canonical []byte, fields map[string]json.RawMessage, envelop
 // as {"encrypted": envelope} in place of the value: the whole plugin or any
 // value inside it. The rest of the section stays readable and compiles with
 // the policy's other settings.
-func (d *SourceDocument) parsePlugins(raw json.RawMessage, envelopes map[[32]byte]encryptedPlugin) error {
+func (d *SourceDocument) parsePlugins(raw json.RawMessage, envelopes map[[64]byte]encryptedPlugin) error {
 	d.readablePlugins = raw
 	var section map[string]json.RawMessage
 	if jsonv2.Unmarshal(raw, &section) != nil || section == nil {
@@ -363,7 +363,7 @@ func (d *SourceDocument) parsePlugins(raw json.RawMessage, envelopes map[[32]byt
 		if member == nil {
 			continue
 		}
-		identity := sha256.Sum256(member)
+		identity := sha512.Sum512(member)
 		parsed, cached := envelopes[identity]
 		if !cached {
 			parsed = encryptedPlugin{skeleton: jsontext.Value(member)}
@@ -567,7 +567,7 @@ func (d *SourceDocument) RoutingSource() (*Source, error) {
 
 // Compile readable settings. Encrypted plugins keep their separate document
 // and are opened only when the caller has the required customer key.
-func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCompiler) (*Source, error) {
+func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCompiler) (*Source, error) {
 	var err error
 	fields := make(map[string]json.RawMessage, len(d.fields))
 	for name, value := range d.fields {
@@ -611,8 +611,8 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 				}
 			}
 		}
-		config.Routing.Authors, config.Routing.Models, config.Routing.Deployments = doc.Routing.Authors, doc.Routing.Models, doc.Routing.Deployments
-		config.Routing.Routes, config.Routing.Providers = doc.Routing.Routes, doc.Routing.Providers
+		config.Routing.Authors, config.Routing.Groups, config.Routing.Models = doc.Routing.Authors, doc.Routing.Groups, doc.Routing.Models
+		config.Routing.Deployments, config.Routing.Routes, config.Routing.Providers = doc.Routing.Deployments, doc.Routing.Routes, doc.Routing.Providers
 		if doc.Routing.Retries != nil {
 			config.Routing.Retries = *doc.Routing.Retries
 		}
@@ -643,7 +643,7 @@ func (d *SourceDocument) compile(plugins map[[32]byte]*Plugins, compiler *celCom
 		return nil, err
 	}
 	if raw := d.readablePlugins; len(raw) > 0 {
-		identity := sha256.Sum256(raw)
+		identity := sha512.Sum512(raw)
 		config.Plugins = plugins[identity]
 		if config.Plugins == nil {
 			config.Plugins, err = compileSourcePlugins(raw)
@@ -1148,17 +1148,16 @@ func (c *Config) DenyOrigin(now time.Time) (Origin, bool) {
 }
 
 // ListsOrigin locates the first policy whose routing lists exclude a
-// candidate with these catalog IDs, reading each listed name as names reads
-// it.
-func (c *Config) ListsOrigin(names *Names, authorID, modelID, deploymentID, routeID, providerID string) (Origin, bool) {
-	ids := [len(routingLists)]string{authorID, modelID, deploymentID, routeID, providerID}
+// candidate, reading each listed name as names reads it.
+func (c *Config) ListsOrigin(names *Names, ids CandidateIDs) (Origin, bool) {
 	return c.first(routingListUnits, func(source *Source, units Permission) bool {
-		for kind, list := range routingLists {
-			if units&list.permission != 0 && !(*list.lists(&source.Config.Routing)).admitsNamed(list.noun, names, ids[kind]) {
-				return true
+		allowed := Routing{}
+		for _, list := range routingLists {
+			if units&list.permission != 0 {
+				*list.lists(&allowed) = *list.lists(&source.Config.Routing)
 			}
 		}
-		return false
+		return !allowed.Admits(names, ids)
 	})
 }
 
@@ -1327,7 +1326,7 @@ func ChainDigest(sources []ScopedSource) string {
 		}
 	}
 	raw, _ := json.Marshal(values)
-	sum := sha256.Sum256(raw)
+	sum := sha512.Sum512(raw)
 	return hex.EncodeToString(sum[:])
 }
 
@@ -1588,13 +1587,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		}
 	}
 	for kind, list := range routingLists {
-		combined := combineLists(catalogLists[kind])
-		// Each policy's names resolve on their own, so two policies can name
-		// one record by different names.
-		if len(catalogLists[kind]) > 1 {
-			combined.parts = catalogLists[kind]
-		}
-		*list.lists(&out.Routing) = combined
+		*list.lists(&out.Routing) = chainedLists(catalogLists[kind])
 	}
 	if networks != nil || countries != nil || transportLists != nil || keyExchangeLists != nil || authenticationLists != nil || issuerLists != nil {
 		if out.Access == nil {

@@ -305,7 +305,7 @@ func fileSource(file fields) ([]byte, string) {
 }
 
 // attachment names an attachment by where its data is: a URL, inline data,
-// which the capture replaced by its media type, size and SHA-256, or a
+// which the capture replaced by its media type, size and SHA-512, or a
 // provider file ID. The conventions require a modality: the part's own, such
 // as document for a file, unless the media type names another. It reports
 // false for a part that names none. source is the part, with the members of
@@ -321,8 +321,8 @@ func (p *protobuf) attachment(data, fileID []byte, modality string, source field
 		p.next()
 		p.put(`{"type":"blob","size":`)
 		p.value(description["size"])
-		p.put(`,"sha256":`)
-		p.value(description["sha256"])
+		p.put(`,"sha512":`)
+		p.value(description["sha512"])
 		mediaType = description["media_type"]
 	case len(inner(fileID)) > 0:
 		p.next()
@@ -340,7 +340,7 @@ func (p *protobuf) attachment(data, fileID []byte, modality string, source field
 	}
 	p.put(`,"modality":`)
 	p.data = append(p.data, quote(modality)...)
-	p.others(source, append(read, "uri", "size", "sha256", "mime_type", "file_type", "file_id", "modality")...)
+	p.others(source, append(read, "uri", "size", "sha512", "mime_type", "file_type", "file_id", "modality")...)
 	p.put("}")
 	return true
 }

@@ -40,11 +40,7 @@ func TestPromptCachingRequirementsAndDefaults(t *testing.T) {
 			if got := active.PromptCaching(); got != tc.want {
 				t.Fatalf("prompt caching = %q, want %q", got, tc.want)
 			}
-			inspected, err := inspectionPlugins(active.PluginSources)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := (&Config{Plugins: inspected.flat()}).PromptCaching(); got != tc.want {
+			if got := shownPlugins(t, active).PromptCaching(); got != tc.want {
 				t.Fatalf("inspection gives %q, and execution %q", got, tc.want)
 			}
 		})

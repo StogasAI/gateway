@@ -1,7 +1,7 @@
 package chutese2ee
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"errors"
 	"strings"
 	"time"
@@ -21,7 +21,7 @@ var (
 	errCredentialCapacity = errors.New("the gateway serves as many Chutes credentials as it can")
 )
 
-type credentialFingerprint [sha256.Size]byte
+type credentialFingerprint [sha512.Size]byte
 
 type credentialState struct {
 	api         *apiClient
@@ -64,7 +64,7 @@ func headerValue(value string, maximum int) bool {
 }
 
 func fingerprintCredential(apiKey string) credentialFingerprint {
-	digest := sha256.New()
+	digest := sha512.New()
 	_, _ = digest.Write([]byte("stogas.chutes-credential.v1\x00"))
 	_, _ = digest.Write([]byte(apiKey))
 	var fingerprint credentialFingerprint

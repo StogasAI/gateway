@@ -2,7 +2,7 @@
 package screeningconfig
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/json"
 	"errors"
 	"time"
@@ -80,7 +80,7 @@ func (s Service) AllowsFailure() bool { return s.OnFailure == FailureAllow }
 
 // Identity names a service by all of its settings. Two services that differ in any of them are two
 // checks, each with its own answer, so that no policy can weaken another's by naming its URL again.
-func (s Service) Identity() [32]byte {
+func (s Service) Identity() [64]byte {
 	seconds := int(s.Timeout() / time.Second)
 	s.Headers, s.TimeoutSeconds = webhook.CanonicalHeaders(s.Headers), &seconds
 	if s.Content == "" {
@@ -90,7 +90,7 @@ func (s Service) Identity() [32]byte {
 		s.OnFailure = FailureRefuse
 	}
 	encoded, _ := json.Marshal(s)
-	return sha256.Sum256(encoded)
+	return sha512.Sum512(encoded)
 }
 
 func (c *Config) Validate() error {
@@ -130,7 +130,7 @@ func (s Service) valid() bool {
 // own: MaxServices bounds each policy.
 func Combine(configs ...*Config) (*Config, error) {
 	result := &Config{Services: []Service{}}
-	seen := map[[32]byte]bool{}
+	seen := map[[64]byte]bool{}
 	for _, c := range configs {
 		if err := c.Validate(); err != nil {
 			return nil, err

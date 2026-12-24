@@ -2,7 +2,6 @@ package policy
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
@@ -387,7 +386,7 @@ func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t
 			if want := map[bool][2]int{false: {3, 2}, true: {1, 0}}[withRequired]; active.Routing.Retries != want[0] || active.Routing.Fallbacks != want[1] {
 				t.Fatalf("required=%v: retries=%d fallbacks=%d, want %v", withRequired, active.Routing.Retries, active.Routing.Fallbacks, want)
 			}
-			if (active.Routing.Providers != nil && len(active.Routing.Providers.Allow) > 0) != withRequired {
+			if active.Routing.Admits(nil, CandidateIDs{Provider: "azure"}) == withRequired {
 				t.Fatal("wrong catalog restriction")
 			}
 			if (active.MediaTypes() != nil && len(active.MediaTypes().Allow) > 0) != withRequired || (active.PromptCaching() == PromptCaching1h) != withRequired {
@@ -662,10 +661,10 @@ func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
 		{"policy deny", located(active.DenyOrigin(monday)), "1 true"},
 		{"rule deny", located(active.DenyOrigin(tuesday)), "2chat true"},
 		{"inactive rule deny", located(base.DenyOrigin(tuesday)), "0 false"},
-		{"policy allow list", located(active.ListsOrigin(nil, "openai", "gpt", "chutes-gpt", "chutes", "chutes")), "0 true"},
-		{"policy deny list", located(active.ListsOrigin(nil, "openai", "gpt", "openai-c", "openai", "openai")), "1 true"},
-		{"rule lists", located(active.ListsOrigin(nil, "openai", "gpt", "openai-b", "openai", "openai")), "2chat true"},
-		{"admitted", located(active.ListsOrigin(nil, "openai", "gpt", "openai-a", "openai", "openai")), "0 false"},
+		{"policy allow list", located(active.ListsOrigin(nil, CandidateIDs{Deployment: "chutes-gpt", Provider: "chutes"})), "0 true"},
+		{"policy deny list", located(active.ListsOrigin(nil, CandidateIDs{Deployment: "openai-c", Provider: "openai"})), "1 true"},
+		{"rule lists", located(active.ListsOrigin(nil, CandidateIDs{Deployment: "openai-b", Provider: "openai"})), "2chat true"},
+		{"admitted", located(active.ListsOrigin(nil, CandidateIDs{Deployment: "openai-a", Provider: "openai"})), "0 false"},
 		{"smallest fallbacks", located(active.FallbacksOrigin()), "1 true"},
 	} {
 		if test.got != test.want {
@@ -787,7 +786,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		"access.workloadIssuers", "input.asciiOnly", "input.mediaTypes",
 		"plugins.classification", "plugins.export", "plugins.padding", "plugins.promptCaching", "plugins.redaction", "plugins.screening", "plugins.textExtraction.office",
 		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors",
-		"routing.deployments", "routing.fallbackOrder", "routing.fallbacks", "routing.filter",
+		"routing.deployments", "routing.fallbackOrder", "routing.fallbacks", "routing.filter", "routing.groups",
 		"routing.missingEncryptionKeys", "routing.models", "routing.providers", "routing.retries", "routing.routes",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
 	}; !slices.Equal(names, want) {
@@ -1039,7 +1038,7 @@ func TestRulesSkipTheKeysThatTheyExclude(t *testing.T) {
 	// Chains that name no resources skip nothing and keep the digest of their content alone.
 	bare := []ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: KeyScope, Value: key}}
 	raw, _ := json.Marshal([][]string{{"organization", org.Digest}, {"key", key.Digest}})
-	sum := sha256.Sum256(raw)
+	sum := sha512.Sum512(raw)
 	if composed, err := ComposeSources(bare); err != nil || len(composed.sources[0].Value.Rules) != 3 || ChainDigest(bare) != hex.EncodeToString(sum[:]) {
 		t.Fatalf("a chain without resource IDs skipped a rule or changed its digest: %v", err)
 	}
@@ -1193,7 +1192,7 @@ func TestRulesApplyOnlyToTheKeysThatTheyInclude(t *testing.T) {
 				values[0] = append(values[0], "limits.monthly")
 			}
 			raw, _ := json.Marshal(values)
-			if sum := sha256.Sum256(raw); ChainDigest(test.sources) != hex.EncodeToString(sum[:]) {
+			if sum := sha512.Sum512(raw); ChainDigest(test.sources) != hex.EncodeToString(sum[:]) {
 				t.Fatalf("digest does not name the skipped rules and limits %v", values[0][2:])
 			}
 			if len(org.Rules) != 2 || len(org.Limits) != 1 {

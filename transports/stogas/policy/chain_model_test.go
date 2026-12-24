@@ -485,8 +485,10 @@ func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Con
 	if kind != "" {
 		kind = class + "/" + kind
 	}
-	author, model, deployment := pick("openai", "anthropic", "xai"), pick("gpt-5.5", "gpt-5.6-sol", "gpt-6-luna"), pick("openai-gpt-5.5", "azure-gpt-5.6-sol", "other")
-	route, provider := pick("openai-chat-completions", "openai-responses", "other"), pick("openai", "azure", "aws")
+	candidate := CandidateIDs{
+		Author: pick("openai", "anthropic", "xai"), Groups: [][]string{nil, {"gpt"}, {"gpt", "gpt-5"}, {"claude"}}[rng.IntN(4)], Model: pick("gpt-5.5", "gpt-5.6-sol", "gpt-6-luna"),
+		Deployment: pick("openai-gpt-5.5", "azure-gpt-5.6-sol", "other"), Route: pick("openai-chat-completions", "openai-responses", "other"), Provider: pick("openai", "azure", "aws"),
+	}
 	arrival := Arrival{Client: Client{Address: netip.MustParseAddr(pick("10.1.2.3", "10.1.9.1", "10.9.0.1", "192.168.1.1", "172.16.0.1")), Country: pick("US", "DE", "FR", "JP", "")},
 		Transport: pick(transports...), KeyExchange: pick(keyExchanges...), Authentication: pick(AuthenticationSecret, AuthenticationWorkload, AuthenticationDashboard),
 		WorkloadIssuer: pick("https://a.example", "https://b.example", "https://c.example")}
@@ -499,8 +501,7 @@ func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Con
 	check("input check", func(c *Config) bool { return setting != "" && c.InputCheck() == setting }, active.InputCheckOrigin)
 	check("media type "+class+" "+kind, func(c *Config) bool { return c.MediaTypes().Refuses(class, kind) }, func() (Origin, bool) { return active.MediaTypesOrigin(class, kind) })
 	check("missing keys", func(c *Config) bool { return c.Routing.FailsMissingKeys() }, active.MissingEncryptionKeysOrigin)
-	check("lists", func(c *Config) bool { return !c.Routing.Admits(nil, author, model, deployment, route, provider) },
-		func() (Origin, bool) { return active.ListsOrigin(nil, author, model, deployment, route, provider) })
+	check("lists", func(c *Config) bool { return !c.Routing.Admits(nil, candidate) }, func() (Origin, bool) { return active.ListsOrigin(nil, candidate) })
 	for index, want := range filters {
 		if got, found := active.FilterOrigin(index); !found || got != want {
 			t.Fatalf("filter %d of %+v, want %+v\n%s", index, got, want, describeChain(chain))
@@ -599,7 +600,7 @@ func TestEveryChainCombinesAsTheModelSays(t *testing.T) {
 
 func encryptedValue(t testing.TB) map[string]any {
 	t.Helper()
-	envelope := customerkey.Envelope{Version: 1, KeyID: strings.Repeat("a", 64), Salt: strings.Repeat("A", 43), Nonce: strings.Repeat("A", 16), Blob: strings.Repeat("A", 64)}
+	envelope := customerkey.Envelope{Version: 1, KeyID: strings.Repeat("a", 128), Salt: strings.Repeat("A", 43), Nonce: strings.Repeat("A", 16), Blob: strings.Repeat("A", 64)}
 	if err := envelope.Validate(MaxSourceBytes); err != nil {
 		t.Fatal(err)
 	}

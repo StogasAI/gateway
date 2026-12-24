@@ -1,7 +1,7 @@
 package stogas
 
 import (
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -261,7 +261,7 @@ func TestGoogleAIStudioSettlesAtTheTierThatRan(t *testing.T) {
 func TestGoogleAIStudioGetsTheEndUserAsALabel(t *testing.T) {
 	catalogtest.UseFallback(t)
 	hash := func(identifier string) string {
-		sum := sha256.Sum256([]byte(identifier))
+		sum := sha512.Sum512([]byte(identifier))
 		return hex.EncodeToString(sum[:])[:63]
 	}
 	long := strings.Repeat("0123456789abcdef", 4)
