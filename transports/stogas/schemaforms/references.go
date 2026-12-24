@@ -1,7 +1,6 @@
 package schemaforms
 
 import (
-	"bytes"
 	"net/url"
 	"slices"
 	"strings"
@@ -18,11 +17,11 @@ func (m member) isPath() bool {
 
 // hasOwnReferences reports whether a schema has an address of its own, from which the references in it start.
 func (n *node) hasOwnReferences() bool {
-	return n.members.get("$id").isText() && bytes.Contains(n.append(nil), []byte(`"$ref"`))
+	return n.refers && n.members.get("$id").isText()
 }
 
 // follow returns the schema that a reference leads to by its path, or nil without one, and the text of the
-// path with the names that the keywords of a tuple get.
+// path with the names that the keywords of a tuple and numbered properties get.
 func (w *writer) follow(reference member) (*node, string) {
 	if !reference.isPath() {
 		return nil, ""
@@ -33,14 +32,16 @@ func (w *writer) follow(reference member) (*node, string) {
 		if unescaped, err := url.PathUnescape(name); err == nil {
 			name = unescaped
 		}
-		name = pathNames.Replace(name)
+		name = strings.ReplaceAll(strings.ReplaceAll(name, "~1", "/"), "~0", "~")
 		if (name == "items" || name == "additionalItems") && target.at("items").isList() {
 			names[index+1] = map[string]string{"items": "prefixItems", "additionalItems": "items"}[name]
 			path = quoted(strings.Join(names, "/")).text
 		}
-		if target = target.at(name); target == nil {
-			return nil, ""
+		if number := w.numbers[target][name]; number != "" {
+			names[index+1] = number + names[index+1]
+			path = quoted(strings.Join(names, "/")).text
 		}
+		target = target.at(name)
 	}
 	if !target.isObject() {
 		return nil, ""
@@ -48,13 +49,13 @@ func (w *writer) follow(reference member) (*node, string) {
 	return target, path
 }
 
-// pathNames unescapes a name in a JSON Pointer.
-var pathNames = strings.NewReplacer("~1", "/", "~0", "~")
-
-// references returns the references by path in a schema.
+// references returns the references by path that start at a schema.
 func references(root *node) (all []member) {
 	var search func(*node)
 	search = func(n *node) {
+		if !n.refers || n != root && n.hasOwnReferences() {
+			return
+		}
 		for _, member := range n.members {
 			if member.isPath() {
 				all = append(all, member)
@@ -87,8 +88,9 @@ type end struct {
 	keyword string
 }
 
-// maxLoop is how many references a loop can have, and maxSearches how often endLoops looks for more loops.
-const maxLoop, maxSearches = 256, 8
+// maxDepth is how many references are followed one behind the other. A chain of a million would overflow the stack,
+// which ends the whole process. maxSearches is how often endLoops looks for more loops.
+const maxDepth, maxSearches = 256, 8
 
 // endLoops finds the loops of references that Google refuses, and what ends each. For Google a loop ends at an
 // optional property, at an object whose own type allows null, and in a list that can be empty, but not in a
@@ -113,7 +115,7 @@ func (w *writer) endLoops() {
 			target, _ := w.follow(reference)
 			if from, loops := open[target]; loops && from < len(trail) {
 				w.ends[trail[len(trail)-1]] = true
-			} else if target != nil && !loops && len(open) < maxLoop {
+			} else if target != nil && !loops && len(open) < maxDepth {
 				open[target] = len(trail)
 				search(target)
 				delete(open, target)

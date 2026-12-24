@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"runtime/debug"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -65,11 +67,10 @@ func forGemini(body []byte) []byte {
 	return next
 }
 
-// schemaOf returns the schema that a request holds, and the arguments of its earlier calls.
-func schemaOf(body []byte) string {
-	var all string
-	for _, schema := range gjson.GetManyBytes(body, "tools.0.functionDeclarations.0.parametersJsonSchema", "tools.0.input_schema", "generationConfig.responseJsonSchema", "contents.#.parts.#.functionCall.args") {
-		all += schema.Raw
+// schemasOf returns what a request holds of schemas, and the arguments of its earlier calls.
+func schemasOf(body []byte) (all string) {
+	for _, part := range gjson.GetManyBytes(body, "tools", "toolConfig", "generationConfig.responseMimeType", "generationConfig.responseJsonSchema", "contents.#.parts.#.functionCall.args") {
+		all += part.Raw
 	}
 	return all
 }
@@ -84,9 +85,9 @@ func TestSchemasGoInTheFormsThatProvidersRead(t *testing.T) {
 		pairs, kept  int
 	}{
 		{"google-ai-studio/count-tokens-schemas", "", forGemini, 58, 31},
-		{"google-cloud/generate-content-schemas", "", forGemini, 36, 4},
+		{"google-cloud/generate-content-schemas", "", forGemini, 40, 2},
 		{"google-cloud/generate-content-objects", "", forGemini, 20, 2},
-		{"google-cloud/generate-content-grammars", "", forGemini, 21, 12},
+		{"google-cloud/generate-content-grammars", "", forGemini, 25, 17},
 		{"openai/tool-schema-forms", "gemini on Agent Platform: ", forGemini, 11, 5},
 		{"openai/tool-schema-forms", "claude: ", ForClaude, 2, 14},
 	} {
@@ -103,8 +104,8 @@ func TestSchemasGoInTheFormsThatProvidersRead(t *testing.T) {
 				kept++
 			}
 			got := test.write(body)
-			if schemaOf(got) != schemaOf(want) {
-				t.Errorf("%s:\n got %s\nwant %s", name, schemaOf(got), schemaOf(want))
+			if schemasOf(got) != schemasOf(want) {
+				t.Errorf("%s:\n got %s\nwant %s", name, schemasOf(got), schemasOf(want))
 			}
 			if again := test.write(got); string(again) != string(got) {
 				t.Errorf("%s changes again: %s", name, again)
@@ -124,6 +125,12 @@ const (
 
 func answerFor(schema string) []byte {
 	return []byte(`{"contents":[],"generationConfig":{"responseJsonSchema":` + schema + `,"maxOutputTokens":5}}`)
+}
+
+// forEachProvider writes a request with a schema for Gemini and for Claude, which gets only tuples in another form.
+func forEachProvider(schema string, check func(provider string, body []byte, write func([]byte) []byte)) {
+	check("Gemini", answerFor(schema), forGemini)
+	check("Claude", []byte(`{"tools":[{"input_schema":{"type":"object","properties":{"tuple":{"items":[{}]},"value":`+schema+`}}}]}`), ForClaude)
 }
 
 // functionFor returns a request with a function that has the schema among its properties.
@@ -161,6 +168,13 @@ func TestGeminiGetsWhatASchemaSays(t *testing.T) {
 		{"a value that no list holds", `{"enum":["a",{"b":1}]}`, ``},
 		{"no values", `{"enum":[]}`, ``},
 		{"values of two kinds with notes", `{"title":"T","enum":["a",1],"description":"D","x-order":3}`, `{"title":"T","description":"D","x-order":3,"anyOf":[{"type":"string","enum":["a"]},{"type":"integer","enum":[1]}]}`},
+
+		// What no value matches.
+		{"a choice of a missing value", `{"anyOf":[{"not":{}},{"type":"string"}]}`, `{"anyOf":[{"type":"string"}]}`},
+		{"such a choice beside a type and a description", `{"type":"string","description":"D","anyOf":[{"minLength":1},{"not":true},{"maxLength":0}]}`, `{"description":"D","anyOf":[{"type":"string","minLength":1},{"type":"string","maxLength":0}]}`},
+		{"a value that is always missing", `{"properties":{"a":{"not":{}},"b":{"anyOf":[{"not":{}}]}}}`, ``},
+		{"a choice of one that excludes nothing", `{"anyOf":[{"not":false},{"type":"string"}]}`, ``},
+		{"a choice that excludes some values", `{"anyOf":[{"not":{"type":"null"}},{"type":"string"}]}`, ``},
 
 		// Bounds.
 		{"a bound that is tighter", `{"type":"integer","maximum":20,"exclusiveMaximum":10}`, `{"type":"integer","maximum":9,"exclusiveMaximum":10}`},
@@ -212,7 +226,7 @@ func TestGeminiGetsWhatASchemaSays(t *testing.T) {
 			`{"$ref":"#/$defs/A","$defs":{"A":{"properties":{"a":{"$ref":"#/$defs/A"},"b":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/A"}},"c":{"type":"string"}},"required":["a","b","c"],"type":["object","null"]}}}`},
 		{"a definition used twice and no loop", `{"$ref":"#/$defs/A","$defs":{"A":{"additionalProperties":{"$ref":"#/$defs/B"},"properties":{"a":{"additionalProperties":{"$ref":"#/$defs/B"}}},"required":["a"]},"B":{"type":"string"}}}`, ``},
 		{"a choice of a map and itself", `{"$ref":"#/$defs/A","$defs":{"A":{"anyOf":[{"additionalProperties":{"type":"string"}},{"$ref":"#/$defs/A"}]}}}`, ``},
-		{"a path that is a loop only from the root", `{"properties":{"a":{"$id":"https://example.com/a","type":"object","properties":{"a":{"type":"string"},"b":{"$ref":"#/properties/a"}},"required":["b"]}}}`, ``},
+		{"a path that is a loop only from the root", `{"properties":{"a":{"$id":"https://example.com/a","type":"object","properties":{"a":{"type":"string"},"b":{"$ref":"#/properties/a"}},"required":["b"]},"c":{"$ref":"#/properties/a"}}}`, ``},
 		{"loops that end", `{"properties":{"a":{"$ref":"#"},"b":{"type":"array","items":{"$ref":"#"}},"c":{"type":["object","null"],"properties":{"d":{"$ref":"#"}},"required":["d"]},"e":{"type":"object","nullable":true,"properties":{"d":{"$ref":"#"}},"required":["d"]}},"required":["b","c","e"]}`, ``},
 
 		// All of several schemas.
@@ -392,6 +406,55 @@ func TestARequestGrowsByLittle(t *testing.T) {
 	if len(got) > len(thousand)+maxCopies || functions[0].Get("properties.0").Raw != text || functions[0].Get("properties.999").Raw != `{"type":"object"}` || functions[1].Raw != `{"type":"object"}` {
 		t.Errorf("a request with a thousand open objects grows by %d bytes", len(got)-len(thousand))
 	}
+	// So do the last ones of many lists of texts, and of many functions, that don't fit into a grammar.
+	texts, fields, forms := make([]string, 300), make([]string, 60), make([]string, 60)
+	for index := range texts {
+		texts[index] = fmt.Sprintf(`"%03d"`, index)
+	}
+	for index := range fields {
+		fields[index] = fmt.Sprintf(`"%d":{"type":"string","enum":[%s]}`, index, strings.Join(texts, ","))
+		forms[index] = `{"type":"object","properties":{` + strings.Repeat(`"field":{"type":"string"},`, 500) + fmt.Sprintf(`"%d":{"type":"string"}}}`, index)
+	}
+	for name, body := range map[string][]byte{
+		"lists of texts": request(`{"type":"object","properties":{` + strings.Join(fields, ",") + `}}`),
+		"functions":      request(forms...),
+	} {
+		body = append(body[:len(body)-1], `,"toolConfig":{"functionCallingConfig":{"mode":"ANY"}}}`...)
+		if got := forGemini(body); len(got) <= len(body) || len(got) > len(body)+maxCopies*11/10 {
+			t.Errorf("a request with 60 %s grows by %d bytes", name, len(got)-len(body))
+		}
+	}
+}
+
+// TestALargeSchemaTakesLittleTime writes schemas of a few megabytes with many references that all lead to one large
+// schema, or each to the next one. In the largest request that a client can send, the first would take hours if each
+// reference cost a look at the whole of what it leads to, and the second would end the process if each took a part of
+// the stack, whose limit is a gigabyte.
+func TestALargeSchemaTakesLittleTime(t *testing.T) {
+	const count = 50_000
+	list := func(each string) string {
+		all := make([]string, count)
+		for index := range all {
+			all[index] = strings.NewReplacer("0", fmt.Sprint(index), "1", fmt.Sprint(index+1)).Replace(each)
+		}
+		return strings.Join(all, ",")
+	}
+	toOne := func(address string) string {
+		return `{"type":"object","properties":{"a":{` + address + `"type":"object","properties":{"a":{"$ref":"#/properties/a0"},` + list(`"a0":{"type":"string"}`) + `}},` + list(`"b0":{"$ref":"#/properties/a"}`) + `}}`
+	}
+	defer debug.SetMaxStack(debug.SetMaxStack(8 << 20))
+	for name, schema := range map[string]string{
+		"to one schema": toOne(""),
+		"to one schema with an address of its own": toOne(`"$id":"https://example.com/a",`),
+		"to the next schema":                       `{"$ref":"#/$defs/a0","$defs":{` + list(`"a0":{"type":"array","items":{"$ref":"#/$defs/a1"}}`) + `,"a` + fmt.Sprint(count) + `":{}}}`,
+	} {
+		forEachProvider(schema, func(provider string, body []byte, write func([]byte) []byte) {
+			started := time.Now()
+			if write(body); time.Since(started) > 5*time.Second {
+				t.Errorf("%d references %s take %s for %s", count, name, time.Since(started), provider)
+			}
+		})
+	}
 }
 
 // TestASmallSchemaStaysSmall writes schemas of a few kilobytes that say something large again and again. A writer
@@ -444,12 +507,11 @@ func TestASmallSchemaStaysSmall(t *testing.T) {
 			return fmt.Sprintf(`"A%d":{"type":"object","required":["a","b"],"properties":{"a":{"$ref":"#/$defs/A%d"},"b":{"$ref":"#/$defs/A%d"}}}`, index, (index+1)%levels, (index*7+3)%levels)
 		}) + `}}`,
 	} {
-		for api, write := range map[string]func([]byte) []byte{"Gemini": forGemini, "Claude": ForClaude} {
-			body := answerFor(schema)
+		forEachProvider(schema, func(provider string, body []byte, write func([]byte) []byte) {
 			if got := write(body); !json.Valid(got) || len(got) > 3*len(body)+maxCopies {
-				t.Errorf("%s: %d bytes went to %s as %d", name, len(body), api, len(got))
+				t.Errorf("%s: %d bytes went to %s as %d", name, len(body), provider, len(got))
 			}
-		}
+		})
 	}
 }
 
@@ -686,8 +748,8 @@ func TestGeminiReadsNoMoreAndNoLess(t *testing.T) {
 			text := `{"a":` + value(2) + `,"b":` + value(3) + `}`
 			instance := parsed(text)
 			made := instance
-			if reads != nil && reads.wraps {
-				made = map[string]any{wrapper: instance}
+			if reads != nil && reads.wraps != "" {
+				made = map[string]any{reads.wraps: instance}
 			}
 			forbidden := after.Validate(made)
 			if client.Validate(instance) == nil {

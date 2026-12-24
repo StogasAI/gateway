@@ -26,7 +26,7 @@ import (
 // conversion (keepRawReply).
 
 // SchemaBytes is the size of the schemas that the request keeps to read its reply.
-func (s *State) SchemaBytes() int { return s.gemini.objects.Bytes() }
+func (s *State) SchemaBytes() int { return s.gemini.forms.Bytes() }
 
 // geminiReply collects over a reply what core leaves out of it.
 type geminiReply struct {
@@ -39,10 +39,12 @@ type geminiReply struct {
 	// answer is the text that the client has so far, and text is what the last event adds to it.
 	answer strings.Builder
 	text   string
-	// objects are those that Gemini writes in another form than the client's, and held is what a stream has
-	// brought of an answer that holds such objects, which the client gets once it is whole.
-	objects *schemaforms.Objects
-	held    strings.Builder
+	// forms reads what Gemini writes in another form than the client's, and held is what a stream has brought of
+	// an answer in one, which the client gets once it is whole.
+	forms *schemaforms.Forms
+	held  strings.Builder
+	// answered reports that a call gave the answer, and asked that the client got a call (take).
+	answered, asked bool
 	// calls are the calls of Gemini's own tools.
 	calls geminiHostedCalls
 	// sources is what Gemini grounded the answer in, and supports are the places that it grounds in
@@ -53,7 +55,7 @@ type geminiReply struct {
 	// the whole ones that the client does not have yet.
 	quotes, quoted []geminiQuote
 	cited          map[geminiCitation]struct{}
-	// ownTools are the signed parts of Gemini's own tools, and called reports a function call.
+	// ownTools are the signed parts of Gemini's own tools, and called reports whether Gemini called a function.
 	ownTools []*geminiprovider.Part
 	called   bool
 	// finish is why Gemini ended the reply, and stopped is what Google says of it. begun reports that a stream
@@ -140,14 +142,14 @@ func (r *geminiReply) read(state *State, fields *schemas.BifrostResponseExtraFie
 	if len(r.calls.started) > 0 {
 		state.unsentOutput = answerOutput
 	}
-	if r.objects.ChangesAnswer() {
+	if r.forms.ChangesAnswer() {
 		r.held.WriteString(r.text)
 		if event && r.finish == "" {
 			state.observeProviderOutput(answer(&r.text))
 			r.text = ""
 			return nil
 		}
-		r.text = r.objects.Answer(r.held.String())
+		r.text = r.forms.Answer(r.held.String())
 		r.held.Reset()
 	}
 	return nil
@@ -354,7 +356,7 @@ func (r *geminiReply) annotations(state *State) []schemas.ChatAssistantMessageAn
 	r.supports = waiting
 	for _, quote := range r.quoted {
 		start, end := r.place(quote.StartIndex, quote.EndIndex, geminiCodeUnits, "")
-		if r.objects.ChangesAnswer() {
+		if r.forms.ChangesAnswer() {
 			// Google counts in Gemini's form of the answer.
 			start, end = 0, utf8.RuneCountInString(r.answer.String())
 		}
@@ -485,7 +487,7 @@ func (r *geminiReply) ownToolDetails(details []schemas.ChatReasoningDetails, las
 			return *detail.Signature == base64.StdEncoding.EncodeToString(part.ThoughtSignature)
 		})
 	})
-	if !r.called || !last {
+	if !r.asked || !last {
 		return details, nil
 	}
 	parts, err := sonic.MarshalString(r.ownTools)

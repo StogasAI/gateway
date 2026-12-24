@@ -2,6 +2,7 @@ package schemaforms
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -11,9 +12,9 @@ import (
 
 // Gemini can't write every object that a schema allows (capture google-cloud/generate-content-objects). In an
 // answer in JSON and in a call that the request forces, Google holds it to the schema, and there it leaves an
-// object empty whose properties the schema doesn't name. In a map of a forced call it also changes each name
-// that isn't an identifier: Content-Type becomes Content_Type. And a call that it may leave out often breaks
-// off at an open object. It writes a text that holds the object well, and a map as the list of its entries,
+// object empty whose properties the schema doesn't name. In a map of a forced or a strict call it also changes
+// each name that isn't an identifier: Content-Type becomes Content_Type. And a call that it may leave out often
+// breaks off at an open object. It writes a text that holds the object well, and a map as the list of its entries,
 // which keeps the schema of the values. So it gets the schemas and the earlier calls of a request in these
 // forms, and the client gets its replies back in the client's own.
 
@@ -28,68 +29,84 @@ var (
 // takes a twentieth of it.
 const maxWork = 1 << 24
 
-// Objects reads the objects in Gemini's reply to a request.
-type Objects struct {
+// Forms reads what Gemini writes in another form than the client's.
+type Forms struct {
 	functions map[string]*reader
 	answer    *reader
+	function  string
 }
 
 // Bytes is the size of the schemas that it keeps.
-func (o *Objects) Bytes() (bytes int) {
-	if o == nil {
+func (f *Forms) Bytes() (bytes int) {
+	if f == nil {
 		return 0
 	}
-	for _, reads := range o.functions {
+	for _, reads := range f.functions {
 		bytes += len(reads.schema)
 	}
-	if o.answer != nil {
-		bytes += len(o.answer.schema)
+	if f.answer != nil {
+		bytes += len(f.answer.schema)
 	}
 	return bytes
 }
 
 // Arguments returns the arguments of a call as the client's function describes them.
-func (o *Objects) Arguments(function, arguments string) string {
-	if o == nil || o.functions[function] == nil {
+func (f *Forms) Arguments(function, arguments string) string {
+	if f == nil || f.functions[function] == nil {
 		return arguments
 	}
-	return o.functions[function].read(arguments)
+	return f.functions[function].read(arguments)
+}
+
+// GivesAnswer reports whether a call of a function holds the answer (answerAsCall).
+func (f *Forms) GivesAnswer(function string) bool {
+	return f != nil && f.function != "" && f.function == function
 }
 
 // ChangesAnswer reports whether the client gets a whole answer in another form than the one that Gemini writes.
-func (o *Objects) ChangesAnswer() bool { return o != nil && o.answer != nil }
+func (f *Forms) ChangesAnswer() bool { return f != nil && f.answer != nil }
 
-// Answer returns a whole answer in JSON as the client's schema describes it, and as it is when it broke off.
-func (o *Objects) Answer(answer string) string {
-	if !o.ChangesAnswer() || !gjson.Valid(answer) {
+// Answer returns a whole answer in JSON, or the arguments of the call that holds it, as the client's schema
+// describes it, and as it is when it broke off.
+func (f *Forms) Answer(answer string) string {
+	if !f.ChangesAnswer() || !gjson.Valid(answer) {
 		return answer
 	}
-	return o.answer.read(answer)
+	return f.answer.read(answer)
 }
 
 // A reader finds the objects in the values that Gemini writes by one schema.
 type reader struct {
-	schema string // As Gemini got it. It stays a text until a value comes, because its nodes take many times the memory.
-	wraps  bool   // Whether the arguments of a function are in a property of their own.
-	forced bool   // Whether the request can force the call that has these arguments.
-	work   int    // What is left of maxWork.
-	writer        // It follows the references of the schema, and has no root before the first value.
+	schema   string // As Gemini got it. It stays a text until a value comes, because its nodes take many times the memory.
+	wraps    string // The property that holds the value, if one of the gateway's does.
+	held     bool   // Whether Google holds Gemini to the schema in a call.
+	numbered bool   // Whether the names of some properties have numbers (numbered).
+	work     int    // What is left of maxWork.
+	writer          // It follows the references of the schema, and has no root before the first value.
 }
 
 // read returns a value of Gemini's as the client's schema describes it.
 func (r *reader) read(value string) string {
 	r.work = maxWork
-	text := r.client(nil, gjson.Parse(value), r.whole())
-	if r.wraps {
-		return unwrapped(text)
+	written := gjson.Parse(value)
+	if r.wraps == "" {
+		return string(r.client(nil, written, r.whole()))
 	}
-	return string(text)
+	// One that has more or less than the gateway's property is in the client's form.
+	if members := written.Map(); len(members) != 1 || !members[r.wraps].Exists() {
+		return value
+	}
+	inner := gjson.GetBytes(r.client(nil, written, r.whole()), r.wraps)
+	if r.wraps == argumentsProperty && !inner.IsObject() {
+		return value
+	}
+	return inner.Raw
 }
 
 // write returns the arguments of an earlier call as Gemini would write them.
 func (r *reader) write(arguments gjson.Result) []byte {
-	if r.wraps {
-		arguments = gjson.Parse(`{"` + wrapper + `":` + arguments.Raw + `}`)
+	if r.wraps != "" {
+		arguments = gjson.Parse(`{"` + r.wraps + `":` + arguments.Raw + `}`)
 	}
 	return r.gemini(nil, arguments, r.whole())
 }
@@ -104,7 +121,7 @@ func (r *reader) client(text []byte, value gjson.Result, schemas []*node) []byte
 	case value.IsArray() && slices.ContainsFunc(schemas, holdsEntries):
 		// Of several entries with one name the last one counts, as in an object.
 		entries, last := value.Array(), map[string]int{}
-		if slices.ContainsFunc(entries, func(entry gjson.Result) bool {
+		if len(entries) == 0 && slices.ContainsFunc(schemas, holdsNothing) || slices.ContainsFunc(entries, func(entry gjson.Result) bool {
 			return entry.Get("name").Type != gjson.String || !entry.Get("value").Exists()
 		}) {
 			break
@@ -152,9 +169,9 @@ func (r *reader) each(text []byte, value gjson.Result, schemas []*node, write fu
 	r.work -= len(value.Raw) / 8
 	open, index := value.Raw[0], 0
 	text = append(text, open)
-	value.ForEach(func(name, inside gjson.Result) bool {
+	r.members(value, func(name, inside gjson.Result) bool {
 		if text = another(text); open == '{' {
-			text = write(append(append(text, name.Raw...), ':'), inside, r.property(schemas, name.Str))
+			text = write(append(append(text, r.name(schemas, name)...), ':'), inside, r.property(schemas, name.Str))
 		} else {
 			text = write(text, inside, r.item(schemas, index))
 		}
@@ -162,6 +179,36 @@ func (r *reader) each(text []byte, value gjson.Result, schemas []*node, write fu
 		return true
 	})
 	return append(text, open+2)
+}
+
+// members visits the members of an object or a list, those of an answer that came as a call in the order in which
+// Gemini wrote them, by their names. Google's reply has them in any order.
+func (r *reader) members(value gjson.Result, visit func(name, inside gjson.Result) bool) {
+	if !r.numbered || !value.IsObject() {
+		value.ForEach(visit)
+		return
+	}
+	var members [][2]gjson.Result
+	value.ForEach(func(name, inside gjson.Result) bool {
+		members = append(members, [2]gjson.Result{name, inside})
+		return true
+	})
+	slices.SortStableFunc(members, func(a, b [2]gjson.Result) int { return cmp.Compare(a[0].Str, b[0].Str) })
+	for _, member := range members {
+		visit(member[0], member[1])
+	}
+}
+
+// name returns the client's name of a property in JSON. Any that the schemas declare has a number when it starts with
+// a digit or with what comes before those.
+func (r *reader) name(schemas []*node, name gjson.Result) string {
+	if r.numbered && name.Str < ":" && slices.ContainsFunc(schemas, func(schema *node) bool {
+		return schema.members.get("properties").at(name.Str) != nil
+	}) {
+		_, own, _ := strings.Cut(name.Raw, "_")
+		return `"` + own
+	}
+	return name.Raw
 }
 
 // another adds the comma between two values.
@@ -185,10 +232,15 @@ func holdsObject(schema *node) bool  { return schema.has("object") }
 func holdsText(schema *node) bool    { return schema.endsWith(textRule) }
 func holdsEntries(schema *node) bool { return schema.endsWith(entriesRule) }
 
-// holdsText reports whether Gemini can write an object as a text by a schema. In a forced call it also does by one
-// that says nothing.
+// holdsNothing reports whether an empty list matches a schema of the client's.
+func holdsNothing(schema *node) bool {
+	return schema.has("array") && !holdsEntries(schema) && schema.members.get("minItems").value().Num < 1
+}
+
+// holdsText reports whether Gemini can write an object as a text by a schema. In a call that Google holds to a schema
+// it also does by one that says nothing.
 func (r *reader) holdsText(schema *node) bool {
-	return holdsText(schema) || r.forced && saysNothing(schema)
+	return holdsText(schema) || r.held && saysNothing(schema)
 }
 
 // whole returns the schemas that describe the whole value.
@@ -254,7 +306,7 @@ func (r *reader) item(schemas []*node, index int) (all []*node) {
 }
 
 // heldValue returns the object or the list that a text holds in JSON, or nothing. Gemini puts a comma behind a few of
-// these texts, and Gemini 3.5 Flash-Lite escapes a few of them once more, as {\"a\":1}.
+// these texts, and Gemini 3.5 Flash-Lite escapes a few of them once more, as {\"a\":1}, or doubles their outer braces.
 func heldValue(text string) []byte {
 	text = strings.Trim(text, ", \t\r\n")
 	if !strings.HasPrefix(text, "{") && !strings.HasPrefix(text, "[") {
@@ -263,6 +315,9 @@ func heldValue(text string) []byte {
 	var value bytes.Buffer
 	if json.Compact(&value, []byte(text)) == nil || json.Compact(&value, closed(text)) == nil {
 		return value.Bytes()
+	}
+	if strings.HasPrefix(text, "{{") {
+		return heldValue(strings.TrimSuffix(text[1:], "}"))
 	}
 	var inner string
 	if json.Unmarshal([]byte(`"`+text+`"`), &inner) != nil || inner == text {
@@ -279,7 +334,7 @@ func closed(text string) (whole []byte) {
 	quoted := false
 	for index := 0; index < len(text); index++ {
 		switch char := text[index]; {
-		case quoted && char == '\\' && index+1 < len(text):
+		case char == '\\' && index+1 < len(text):
 			whole = append(whole, char)
 			index++
 		case char == '"':
@@ -309,32 +364,29 @@ func closed(text string) (whole []byte) {
 // An objectWriter writes the objects in a schema for Gemini in the forms that it can write.
 type objectWriter struct {
 	writer
-	forced bool    // Whether the request can force the call that has the schema.
-	whole  []*node // The schemas of the arguments of a function, which Google takes only as an object.
-	found  bool    // Whether Gemini can write a value in another form than the client's.
-	stays  bool    // Whether the schema holds what the reader could take for something else.
+	held  bool    // Whether Google holds Gemini to the schema in a call.
+	whole []*node // The schemas of the arguments of a function, which Google takes only as an object.
+	found bool    // Whether Gemini can write a value in another form than the client's.
+	stays bool    // Whether the schema holds what the reader could take for something else.
 }
 
-// writeObjects returns the schema that a writer made with the objects in it as Gemini can write them, and what
-// reads the values that it writes by them, or nil when these come in the client's form.
-func (w *writer) writeObjects(made *node, forced bool) (*node, *reader) {
-	own := objectWriter{writer: writer{root: made, room: w.room, places: map[*node]*node{}}, forced: forced}
+// writeObjects returns the schema that a writer made with the objects in it as Gemini can write them, and whether
+// it can write a value in another form than the client's.
+func (w *writer) writeObjects(made *node, held bool) (*node, bool) {
+	own := objectWriter{writer: writer{root: made, room: w.room, places: map[*node]*node{}}, held: held}
 	if w.arguments {
 		own.whole = (&reader{writer: own.writer, work: maxWork}).whole()
 	}
 	next := own.object(made)
 	if !own.found || own.stays || !own.keepsReferences(next) {
-		return made, nil
+		return made, false
 	}
 	w.room = own.room
-	return next, &reader{schema: string(next.append(nil)), forced: forced}
+	return next, true
 }
 
 func (w *objectWriter) object(n *node) *node {
-	w.found = w.found || w.forced && n != w.root && saysNothing(n)
-	if !n.isObject() {
-		return n
-	}
+	w.found = w.found || w.held && n != w.root && saysNothing(n)
 	// The client can have written one of the rules itself, and a schema with an address of its own has its own references.
 	w.stays = w.stays || holdsText(n) || holdsEntries(n) || n != w.root && n.hasOwnReferences()
 	next := w.form(n, n.within(w.object))
@@ -348,7 +400,7 @@ func (w *objectWriter) object(n *node) *node {
 
 // form returns what a schema becomes with its objects in the form in which Gemini can write them.
 func (w *objectWriter) form(n *node, schema object) object {
-	w.found = w.found || w.forced && n.has("array") && schema.get("items") == nil
+	w.found = w.found || w.held && n.has("array") && schema.get("items") == nil
 	if !n.has("object") || slices.ContainsFunc(schema, func(member member) bool {
 		return parts[member.name] || member.name == "enum" || member.name == "properties" && len(member.value.members) > 0
 	}) {
@@ -357,7 +409,7 @@ func (w *objectWriter) form(n *node, schema object) object {
 	values, form := schema.get("additionalProperties"), textForm
 	switch {
 	case values == nil || saysNothing(values):
-	case w.forced && values.isObject():
+	case w.held && values.isObject() && values.allows():
 		form = entriesForm
 	default:
 		return schema

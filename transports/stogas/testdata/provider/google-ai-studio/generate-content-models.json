@@ -1,6 +1,6 @@
 {
-	"shows": "The Gemini Developer API runs Gemini 3.1 and 3.5 Flash-Lite, 3.6 and 3.8 Flash, Gemini 4 Hydrogen and Gemini Helium for a project without billing. Each gives every call of a function an ID, signs the first and takes them back with their results. Every event of a stream names the model, the reply's ID and the tokens so far, and the usage names the tier. Each takes a JSON schema beside a function, for which some call the function again, and a function beside tools of its own.",
-	"recorded": "2026-12-23",
+	"shows": "The Gemini Developer API runs Gemini 3.1 and 3.5 Flash-Lite, 3.6 and 3.8 Flash, Gemini 4 Hydrogen and Gemini Helium for a project without billing. Each gives every call of a function an ID, signs the first and takes them back with their results. Every event of a stream names the model, the reply's ID and the tokens so far, and the usage names the tier. Each gives an answer in JSON by a function that takes it, and takes a function beside tools of its own.",
+	"recorded": "2026-12-24",
 	"exchanges": [
 		{
 			"name": "gemini-3.1-flash-lite: calls",
@@ -178,23 +178,6 @@
 						"thinkingConfig": {
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
-						},
-						"responseMimeType": "application/json",
-						"responseJsonSchema": {
-							"type": "object",
-							"properties": {
-								"Paris": {
-									"type": "string"
-								},
-								"Rome": {
-									"type": "string"
-								}
-							},
-							"required": [
-								"Paris",
-								"Rome"
-							],
-							"additionalProperties": false
 						}
 					},
 					"tools": [
@@ -215,10 +198,43 @@
 										],
 										"additionalProperties": false
 									}
+								},
+								{
+									"description": "Gives the final answer to the user. Call it as soon as no other function has to be called first.",
+									"name": "final_answer",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"json": {
+												"type": "object",
+												"properties": {
+													"Paris": {
+														"type": "string"
+													},
+													"Rome": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"Paris",
+													"Rome"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"json"
+										]
+									}
 								}
 							]
 						}
-					]
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
 				}
 			},
 			"response": {
@@ -231,13 +247,16 @@
 									"parts": [
 										{
 											"functionCall": {
-												"name": "get_weather",
+												"name": "final_answer",
 												"args": {
-													"city": "Paris"
+													"json": {
+														"Paris": "Sunny, 21 C",
+														"Rome": "Rain, 14 C"
+													}
 												},
-												"id": "call_12327592488703551151"
+												"id": "call_8033937839875638314"
 											},
-											"thoughtSignature": "EoIFCv8EAVjVB3sEFfm/35tpC9XGlakAwlCX5zVB8B6f4Q3LJGRROhjVsWMQDQLRaYR9LWK5TmFeZauDtWClI+rLSGt203qsmF+S3QaDEh5wraiQLeqvhQubiZbrz8ivmrioL3A1VGzJKKDC8qCQ+d+w60Kd5JdTEQz2lB9SkacBVhi5l70T+5gwqbIwW5KGlUAuDWRwBSgHs4idpXpx+yoDOkjz/nmQhJswObL8OGuz8Hlp+BKpn/4XqKIzK/K4pHdXaRsJJ5YsBghhlVOBGpuFuQQ8DXDopadGxY1Bsh3KoFpvGUbnuU0rLUf6LtSvsaijAFl+Qbnt6ItHLaoZ9SHdEOfLexIEWvocuWeu6J3lZ2FMXXpAYy5xvxQgvtnDjISR1VXjttBBDvWKKaHtU9ZJyf6T9ti/cMbZDlMCDjj4VbVH5gHNQ7SeqeVxGp6pPBrXEHSLs42pSgsy0y9nOBwyOfT+N70ewysm/HhJIiFU/Cdxhe9lnhAypXzyzHYSXfFioFoRtd5syBUfu1gNE6V+uEnPrLJoAFwJ7FkV4rU/dZeViEgcc71zBd6H2TpzlT+vrwhoRgM4P1SausZI9G+IZ0OSTKI62UO2ZRcRw+4rZ2zj77UR78UILSg3Ztr0g6cdzYpoYliXrPjDlZNQ6uVtOd7+Fmj5OyUrOvpebLYUPSQgjs8WctGWLcz0jGffXR3nYlt0q2/DfSfblK0yz3P6vnp+SVMU+rsHPxr/9GCC38gVFzxBb2gygsCPTdZ3fu28Gde6z+a1NqJ+zy4X32BmR7w9zEvjxek91uc0nUTMDAVK8WN9XWxi6jRWHjTR6tQFiyTqhxCLjc35eN9v65BGpKE3"
+											"thoughtSignature": "EuQCCuECAVjVB3tt2TiBQp7vujSEpu06gTLNzDmaC67qth2xwlBd3rwjML6s8ZZKMy7GRQRVdcfo/fAKVuvqLl2/n0VmmzhPmoC83BBS6NwuwREQxL96YCwW9w4Cydph3cgylTAfDHmzDwqz4xeHthQKCkzYdEK0qrQxhmGP99Pp/6VKTONIs4WmsK6mV9I2vFGsLr14Y4Kpj7P2WAhCtpaOrSchvDE6BwfwznpqUfk13FxOQh9O4wjQFJQT9xLOLYw2eOrrtj+7jvPfgS11/YJDD3n0yP+WrDN8rOGMdBPpARm8T6JRpUBcpLw83VAtFCpUNi+x5ZsVNUwuFD4Xzr5NZE9RJI3gGFWpKJPUVx3Q7ug4x4GLGgBUsjme8YC6ifaWqYh+Op9J/39wrOa5VZRAnV46/N/mjpCxNtJBQTASwBiWSrd0019FRS0ERxMzhEfm7wbY6lP/WVQcDOc7qXCm/dyQK/0="
 										}
 									],
 									"role": "model"
@@ -246,56 +265,20 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 128,
-							"candidatesTokenCount": 16,
-							"totalTokenCount": 270,
+							"promptTokenCount": 216,
+							"candidatesTokenCount": 34,
+							"totalTokenCount": 289,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 128
+									"tokenCount": 216
 								}
 							],
-							"thoughtsTokenCount": 126,
+							"thoughtsTokenCount": 39,
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"responseId": "Gz4sa4mnHM_nytMPteWu8Ag"
-					},
-					{
-						"candidates": [
-							{
-								"content": {
-									"parts": [
-										{
-											"functionCall": {
-												"name": "get_weather",
-												"args": {
-													"city": "Rome"
-												},
-												"id": "call_12327592488703552106"
-											}
-										}
-									],
-									"role": "model"
-								},
-								"index": 0
-							}
-						],
-						"usageMetadata": {
-							"promptTokenCount": 128,
-							"candidatesTokenCount": 32,
-							"totalTokenCount": 286,
-							"promptTokensDetails": [
-								{
-									"modality": "TEXT",
-									"tokenCount": 128
-								}
-							],
-							"thoughtsTokenCount": 126,
-							"serviceTier": "standard"
-						},
-						"modelVersion": "gemini-3.1-flash-lite",
-						"responseId": "Gz4sa4mnHM_nytMPteWu8Ag"
+						"responseId": "rwYta5vyKcbuiLMPyvmFqAQ"
 					},
 					{
 						"candidates": [
@@ -313,20 +296,20 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 246,
-							"candidatesTokenCount": 32,
-							"totalTokenCount": 404,
+							"promptTokenCount": 334,
+							"candidatesTokenCount": 34,
+							"totalTokenCount": 407,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 246
+									"tokenCount": 334
 								}
 							],
-							"thoughtsTokenCount": 126,
+							"thoughtsTokenCount": 39,
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-3.1-flash-lite",
-						"responseId": "Gz4sa4mnHM_nytMPteWu8Ag"
+						"responseId": "rwYta5vyKcbuiLMPyvmFqAQ"
 					}
 				]
 			}
@@ -607,23 +590,6 @@
 						"thinkingConfig": {
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
-						},
-						"responseMimeType": "application/json",
-						"responseJsonSchema": {
-							"type": "object",
-							"properties": {
-								"Paris": {
-									"type": "string"
-								},
-								"Rome": {
-									"type": "string"
-								}
-							},
-							"required": [
-								"Paris",
-								"Rome"
-							],
-							"additionalProperties": false
 						}
 					},
 					"tools": [
@@ -644,10 +610,43 @@
 										],
 										"additionalProperties": false
 									}
+								},
+								{
+									"description": "Gives the final answer to the user. Call it as soon as no other function has to be called first.",
+									"name": "final_answer",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"json": {
+												"type": "object",
+												"properties": {
+													"Paris": {
+														"type": "string"
+													},
+													"Rome": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"Paris",
+													"Rome"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"json"
+										]
+									}
 								}
 							]
 						}
-					]
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
 				}
 			},
 			"response": {
@@ -659,7 +658,17 @@
 								"content": {
 									"parts": [
 										{
-											"text": "{\""
+											"functionCall": {
+												"name": "final_answer",
+												"args": {
+													"json": {
+														"Paris": "Sunny, 21 C",
+														"Rome": "Rain, 14 C"
+													}
+												},
+												"id": "call_5462271841873604841"
+											},
+											"thoughtSignature": "EqQBCqEBAVjVB3tRFn3v2ZYmDAlCcFA6aTlG5uJiiEoHbc4SyzTALHd88tpPSWpCqAowa5r0JsCEkCQ8bXjXS81axT0NsUlK3+hIrTYHgrYbBrM/JyrIY2ol2dmG17daHsBw1Hjuod9l0IB4g4FpWq2AAYIz66Y4vFWkTzzd4Xw/Lt33Ux+TE9SxkFFb+YYj7eN1/SUYuSlCYTEIGRWh8HwePxgjAaU="
 										}
 									],
 									"role": "model"
@@ -668,19 +677,19 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 128,
-							"candidatesTokenCount": 1,
-							"totalTokenCount": 129,
+							"promptTokenCount": 216,
+							"candidatesTokenCount": 34,
+							"totalTokenCount": 250,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 128
+									"tokenCount": 216
 								}
 							],
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-3.5-flash-lite",
-						"responseId": "HD4sa5uIFJSeo_UPn6b44Ag"
+						"responseId": "sAYta9HiI8eeytMPxpm1wAI"
 					},
 					{
 						"candidates": [
@@ -688,66 +697,7 @@
 								"content": {
 									"parts": [
 										{
-											"text": "Paris\": \"Sunny, 21 C\", \"Rome\": \"Rain, 1"
-										}
-									],
-									"role": "model"
-								},
-								"index": 0
-							}
-						],
-						"usageMetadata": {
-							"promptTokenCount": 128,
-							"candidatesTokenCount": 19,
-							"totalTokenCount": 147,
-							"promptTokensDetails": [
-								{
-									"modality": "TEXT",
-									"tokenCount": 128
-								}
-							],
-							"serviceTier": "standard"
-						},
-						"modelVersion": "gemini-3.5-flash-lite",
-						"responseId": "HD4sa5uIFJSeo_UPn6b44Ag"
-					},
-					{
-						"candidates": [
-							{
-								"content": {
-									"parts": [
-										{
-											"text": "4 C\"}"
-										}
-									],
-									"role": "model"
-								},
-								"index": 0
-							}
-						],
-						"usageMetadata": {
-							"promptTokenCount": 128,
-							"candidatesTokenCount": 22,
-							"totalTokenCount": 150,
-							"promptTokensDetails": [
-								{
-									"modality": "TEXT",
-									"tokenCount": 128
-								}
-							],
-							"serviceTier": "standard"
-						},
-						"modelVersion": "gemini-3.5-flash-lite",
-						"responseId": "HD4sa5uIFJSeo_UPn6b44Ag"
-					},
-					{
-						"candidates": [
-							{
-								"content": {
-									"parts": [
-										{
-											"text": "",
-											"thoughtSignature": "EqQBCqEBAVjVB3suVhbs6zwpu8sMDRJa0FsovsVqkBJdrvvSLz+wwXzucYB0Z/rzUUxdDhMzl/EpIjFwPkgxgzmrZy0FNFTwwrnKvUOW4yPoRcPspVdaC9El23+Oc2JBZ+wTblOBItsX07h2OigYy+Z1uvJF6jV1RY3Nvhp5S9yMtmbKHdpAnKX91BmKoLaj6U1srQ0MfJmuxUFQrckDGOgqyadpkGc="
+											"text": ""
 										}
 									],
 									"role": "model"
@@ -757,19 +707,19 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 128,
-							"candidatesTokenCount": 22,
-							"totalTokenCount": 150,
+							"promptTokenCount": 216,
+							"candidatesTokenCount": 34,
+							"totalTokenCount": 250,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 128
+									"tokenCount": 216
 								}
 							],
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-3.5-flash-lite",
-						"responseId": "HD4sa5uIFJSeo_UPn6b44Ag"
+						"responseId": "sAYta9HiI8eeytMPxpm1wAI"
 					}
 				]
 			}
@@ -1050,23 +1000,6 @@
 						"thinkingConfig": {
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
-						},
-						"responseMimeType": "application/json",
-						"responseJsonSchema": {
-							"type": "object",
-							"properties": {
-								"Paris": {
-									"type": "string"
-								},
-								"Rome": {
-									"type": "string"
-								}
-							},
-							"required": [
-								"Paris",
-								"Rome"
-							],
-							"additionalProperties": false
 						}
 					},
 					"tools": [
@@ -1087,10 +1020,43 @@
 										],
 										"additionalProperties": false
 									}
+								},
+								{
+									"description": "Gives the final answer to the user. Call it as soon as no other function has to be called first.",
+									"name": "final_answer",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"json": {
+												"type": "object",
+												"properties": {
+													"Paris": {
+														"type": "string"
+													},
+													"Rome": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"Paris",
+													"Rome"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"json"
+										]
+									}
 								}
 							]
 						}
-					]
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
 				}
 			},
 			"response": {
@@ -1102,7 +1068,17 @@
 								"content": {
 									"parts": [
 										{
-											"text": "{\n  \"Paris\": \"Sunny, 21 C\",\n  \"Rome\": \"Rain, 14 C"
+											"functionCall": {
+												"name": "final_answer",
+												"args": {
+													"json": {
+														"Paris": "Sunny, 21 C",
+														"Rome": "Rain, 14 C"
+													}
+												},
+												"id": "call_16267445085270887535"
+											},
+											"thoughtSignature": "EpIDCo8DAVjVB3uFMIJ63TYIZJzdxl0uzL/VUUaZ/tV8KVC12hehYw3DgUwlC/ujA1bSdvnKkPGmfsa5bT19sb8++/RvwFKc76tPAG4TmxAejo4YsAsU2qfs22Nru7LPJI+Z95d3rlWYeoAFsb6cao0d/5KZqJJkbOf50oF8lGmB45f3adzJjG4+2U/bB0oYKxACIg1b0MmETdEYStuvj9AkmeLr/9rsguRCW0CPClF3YJIO66MULkN006sihkJ2la12Me6U6oTH5aVmrYTXIR4jDOuSKp0bMp5FPWPljx8nunrgCneodo6oY5Y4cokPrh8tBme4WvZzZvIwKKCwsP59jFOPF7si6BKswdU5mQYHk+rMqNnE3JmFb6Ht26W2SRW+wqMe9rSNSqi5V6VdCcb/UXe8wIDScaJcIdg7Q+6O85OFCzyJHYXxQmfVTJK+co4RYFjS7gBVosmXLu33c6eyC/pPcIzOP5p61Asc6yKefSSjtnODSr4PUl41M1nt+4GlOm/UjGQoBpqhFNWfCQBjChR6"
 										}
 									],
 									"role": "model"
@@ -1111,20 +1087,20 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 128,
-							"candidatesTokenCount": 26,
-							"totalTokenCount": 265,
+							"promptTokenCount": 216,
+							"candidatesTokenCount": 34,
+							"totalTokenCount": 304,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 128
+									"tokenCount": 216
 								}
 							],
-							"thoughtsTokenCount": 111,
+							"thoughtsTokenCount": 54,
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-3.6-flash",
-						"responseId": "HD4sa8CKOK_gytMPi93jwQo"
+						"responseId": "sQYta7biGoejo_UP5PPG4QU"
 					},
 					{
 						"candidates": [
@@ -1132,38 +1108,7 @@
 								"content": {
 									"parts": [
 										{
-											"text": "\"\n} "
-										}
-									],
-									"role": "model"
-								},
-								"index": 0
-							}
-						],
-						"usageMetadata": {
-							"promptTokenCount": 128,
-							"candidatesTokenCount": 30,
-							"totalTokenCount": 269,
-							"promptTokensDetails": [
-								{
-									"modality": "TEXT",
-									"tokenCount": 128
-								}
-							],
-							"thoughtsTokenCount": 111,
-							"serviceTier": "standard"
-						},
-						"modelVersion": "gemini-3.6-flash",
-						"responseId": "HD4sa8CKOK_gytMPi93jwQo"
-					},
-					{
-						"candidates": [
-							{
-								"content": {
-									"parts": [
-										{
-											"text": "",
-											"thoughtSignature": "EowFCokFAVjVB3uZftA0ICNpzGGGpFnQvNAJmlNQ/YUeoSSDU71VTueiHFr1QgfSfeB07RZWGVP9EW4ysrTkbafvCHkbf3A5YJlq1n1RShXNBeIf0NcmyB9mNLmC7mRFMlEgz4D/OlfUWcyCKI+gkYjwnFQf6R4DKWrTbpnPDhYi5le6Mm4zzHpkagScMB6DvzJrMqwARtDej76kWLQLX+B8bk8imiLWgGwc5zQaOaKhDZAPjM3sYxtrKq3mQKHeRGbshcK3ah7swrFiNRGwPLbxSiHTXHhIADPhXP4XBkqOA5lwq1o8CBugN/cpuc84cdYRRL005QVyTL8EfvFXEz+MuxTUgrDKvQlfZ3oOwYzZcvZDrpWzX2qSrjhCN1xJKoW2AynVO8OJiN9Wcbfxv4Oxl6QIW2vibaESvd+GW1jJJim3xzRvZ0pYITIdv42Nbelo8hAbHWVnep9hDnoDOxeTZrtw9jPbDABANmfxh8ThiEtUUBhRSbI5yL0F5IzhjV+764Bw37mBvfDYq5jf7NMiKw9mF2czIcuOjWW95oPFreyurPCMlp6v5prvy2hsi+DK9EI3bU1ot7xuVaSnXsmnPjjSqnnBQR6EuzxtXoJUPJc9SkNBz05XbEvcGZxz5ckPwjFyzQnsMTiKiS989uYWiDMIcBqCTrs85159WSCX/SvC261yLhe3tmiq6ICVSlN7e/uEC2JWMkbO5iBSXApdI1xyYhf5HABA2OgcLBbI1AiTyVrQ6JGD04f9ye78KaC2f9Ag9iQjHKC1BfXwy4MdocmO6r83TIb4Akk1hSCtuzWOj+ExgzDum/vhbZPPpG2lI8nOl4tglmumF8gxv32LGzhzTCbEU9IckM1NaQ=="
+											"text": ""
 										}
 									],
 									"role": "model"
@@ -1173,20 +1118,20 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 185,
-							"candidatesTokenCount": 30,
-							"totalTokenCount": 326,
+							"promptTokenCount": 273,
+							"candidatesTokenCount": 34,
+							"totalTokenCount": 361,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 185
+									"tokenCount": 273
 								}
 							],
-							"thoughtsTokenCount": 111,
+							"thoughtsTokenCount": 54,
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-3.6-flash",
-						"responseId": "HD4sa8CKOK_gytMPi93jwQo"
+						"responseId": "sQYta7biGoejo_UP5PPG4QU"
 					}
 				]
 			}
@@ -1462,23 +1407,6 @@
 						"thinkingConfig": {
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
-						},
-						"responseMimeType": "application/json",
-						"responseJsonSchema": {
-							"type": "object",
-							"properties": {
-								"Paris": {
-									"type": "string"
-								},
-								"Rome": {
-									"type": "string"
-								}
-							},
-							"required": [
-								"Paris",
-								"Rome"
-							],
-							"additionalProperties": false
 						}
 					},
 					"tools": [
@@ -1499,10 +1427,43 @@
 										],
 										"additionalProperties": false
 									}
+								},
+								{
+									"description": "Gives the final answer to the user. Call it as soon as no other function has to be called first.",
+									"name": "final_answer",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"json": {
+												"type": "object",
+												"properties": {
+													"Paris": {
+														"type": "string"
+													},
+													"Rome": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"Paris",
+													"Rome"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"json"
+										]
+									}
 								}
 							]
 						}
-					]
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
 				}
 			},
 			"response": {
@@ -1515,13 +1476,16 @@
 									"parts": [
 										{
 											"functionCall": {
-												"name": "get_weather",
+												"name": "final_answer",
 												"args": {
-													"city": "Paris"
+													"json": {
+														"Rome": "Rain, 14 C",
+														"Paris": "Sunny, 21 C"
+													}
 												},
-												"id": "call_2147108391548590025"
+												"id": "call_8205289518265320752"
 											},
-											"thoughtSignature": "Eq0BCqoBAVjVB3vxOPYonlPYiEcw8fsgoWy4eu2fUK3WCCPH5YlGUR//YsI9kUZ5O5+7A8ba+il9hrHUgw4cQidUpyLbV8IhPS8Up+nzgPrJDwLML0eGW7MksnfVV3w/+ztEdJkllQKvuClfm+42vTZGoZPJME9LEl1iFHBMyenFNP7GsA8yGJFz5iwX3yLERZ9CYo+11yPq2rPCc/fz/ptWZ5D41tShogZA3efXLPs="
+											"thoughtSignature": "Eq0BCqoBAVjVB3sfmhvwnxcbQr3ixFF96XjXvKFkctHHRs80OfcnhVuuGdrNtK8oeT2DtW81ipxGm3sOnCLKaK9gghMcqXUABVKjtYxeAO3SbxxRwgBzcFu4xDpA49dvbXQ9d0WZ5pjlTl5PDeC7k2bSH71l6wz/e4bkvuQ2+Tg3cP9H7wwkIbWWsChus4U+GapS+hKiLdUq4z14BfYbV+uDx7yK2sag7LfKz6Q3OUo="
 										}
 									],
 									"role": "model"
@@ -1530,54 +1494,19 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 128,
-							"candidatesTokenCount": 16,
-							"totalTokenCount": 144,
+							"promptTokenCount": 216,
+							"candidatesTokenCount": 34,
+							"totalTokenCount": 250,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 128
+									"tokenCount": 216
 								}
 							],
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"responseId": "gj4sa6K4HLak5NoP6Pfr8AE"
-					},
-					{
-						"candidates": [
-							{
-								"content": {
-									"parts": [
-										{
-											"functionCall": {
-												"name": "get_weather",
-												"args": {
-													"city": "Rome"
-												},
-												"id": "call_2147108391548591426"
-											}
-										}
-									],
-									"role": "model"
-								},
-								"index": 0
-							}
-						],
-						"usageMetadata": {
-							"promptTokenCount": 128,
-							"candidatesTokenCount": 32,
-							"totalTokenCount": 160,
-							"promptTokensDetails": [
-								{
-									"modality": "TEXT",
-									"tokenCount": 128
-								}
-							],
-							"serviceTier": "standard"
-						},
-						"modelVersion": "gemini-3.8-flash",
-						"responseId": "gj4sa6K4HLak5NoP6Pfr8AE"
+						"responseId": "9QYta-WFK6znwbUP2Im06A8"
 					},
 					{
 						"candidates": [
@@ -1595,19 +1524,19 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 128,
-							"candidatesTokenCount": 32,
-							"totalTokenCount": 160,
+							"promptTokenCount": 216,
+							"candidatesTokenCount": 34,
+							"totalTokenCount": 250,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 128
+									"tokenCount": 216
 								}
 							],
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-3.8-flash",
-						"responseId": "gj4sa6K4HLak5NoP6Pfr8AE"
+						"responseId": "9QYta-WFK6znwbUP2Im06A8"
 					}
 				]
 			}
@@ -1894,23 +1823,6 @@
 						"thinkingConfig": {
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
-						},
-						"responseMimeType": "application/json",
-						"responseJsonSchema": {
-							"type": "object",
-							"properties": {
-								"Paris": {
-									"type": "string"
-								},
-								"Rome": {
-									"type": "string"
-								}
-							},
-							"required": [
-								"Paris",
-								"Rome"
-							],
-							"additionalProperties": false
 						}
 					},
 					"tools": [
@@ -1931,10 +1843,43 @@
 										],
 										"additionalProperties": false
 									}
+								},
+								{
+									"description": "Gives the final answer to the user. Call it as soon as no other function has to be called first.",
+									"name": "final_answer",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"json": {
+												"type": "object",
+												"properties": {
+													"Paris": {
+														"type": "string"
+													},
+													"Rome": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"Paris",
+													"Rome"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"json"
+										]
+									}
 								}
 							]
 						}
-					]
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
 				}
 			},
 			"response": {
@@ -1946,7 +1891,17 @@
 								"content": {
 									"parts": [
 										{
-											"text": "{\"Paris\": \"Sunny"
+											"functionCall": {
+												"name": "final_answer",
+												"args": {
+													"json": {
+														"Paris": "Sunny, 21 C",
+														"Rome": "Rain, 14 C"
+													}
+												},
+												"id": "call_5297615278037376214"
+											},
+											"thoughtSignature": "EoYDCoMDAVjVB3si3eciyd3b58CW0Cq7vgKsSiX5fi9fc9x7oDmrX3+t6PwqX+6haic+7yMxT4Oq+Y5f9/r+uOh01pUYRqV6VWA4w89vWMGj5NWSP+SbXmwI4SHIjR0T1mMnlV5qiOQF33q9g9vKcOJC1QOv+LYawxVTat7SuyNMlqMzTRfDkfCh9ZdMTaFC6vTo1rBynT3LF3og6UyEm2Yv35Vc7sz5EsUmSTtcJtZWRbJR5GhKAnqjw5E5tgga521DOB6O8iAt8rMzm8t+jC9yivA/B4mkJVXU5KtWjWvP4QDorV6Ixk3SVSbSKkJGW0NkfIPfVTgZzPydAj5iXzYyUV9SSYqWqxKasA06U14XiiHcwb4E3QWY8H+zBKhtUsCQhuAjSFv7w5c84wH4vdSvMPNZvlokhVk3ySEB0tJbF46SCb72QXlSbg0y1o0hoPNdFfDevzo2zFLc9fiAAuOD6xDvKaJ3XKlajNb/v9PW+iHZHjvnralL+nccFxIXMeWoYsjeIPkt"
 										}
 									],
 									"role": "model"
@@ -1955,26 +1910,26 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 406,
-							"candidatesTokenCount": 9,
-							"totalTokenCount": 476,
+							"promptTokenCount": 327,
+							"candidatesTokenCount": 37,
+							"totalTokenCount": 412,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 406
+									"tokenCount": 327
 								}
 							],
 							"candidatesTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 9
+									"tokenCount": 37
 								}
 							],
-							"thoughtsTokenCount": 61,
+							"thoughtsTokenCount": 48,
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-4-hydrogen",
-						"responseId": "ij4sa97kEqeKytMP0-nwiQs"
+						"responseId": "Swcta7CtL7ak5NoPmMvs-AM"
 					},
 					{
 						"candidates": [
@@ -1982,44 +1937,7 @@
 								"content": {
 									"parts": [
 										{
-											"text": ", 21 C\", \"Rome\": \"Rain, 14 C\"}"
-										}
-									],
-									"role": "model"
-								},
-								"index": 0
-							}
-						],
-						"usageMetadata": {
-							"promptTokenCount": 406,
-							"candidatesTokenCount": 26,
-							"totalTokenCount": 493,
-							"promptTokensDetails": [
-								{
-									"modality": "TEXT",
-									"tokenCount": 406
-								}
-							],
-							"candidatesTokensDetails": [
-								{
-									"modality": "TEXT",
-									"tokenCount": 26
-								}
-							],
-							"thoughtsTokenCount": 61,
-							"serviceTier": "standard"
-						},
-						"modelVersion": "gemini-4-hydrogen",
-						"responseId": "ij4sa97kEqeKytMP0-nwiQs"
-					},
-					{
-						"candidates": [
-							{
-								"content": {
-									"parts": [
-										{
-											"text": "",
-											"thoughtSignature": "ErIDCq8DAVjVB3sa7/Dwo6lQeVCw4ssM0FsRj2KsAqoUkWXNRI5mOELUmrxTlsmt6Fuo4l2dUXrgHfLGn0r9SXgEcliTXsXAAOWaaTHij3SjlWBLaUfy4IioGy9bjc5TmnWuCr4bDeso/dKs2v62qTXr9dBAzSqFbeYll6OdWwyu19dc3Gpdu3YkEYlfAXn2ls8AoKauJ7vVRVOmq+LtVdE3a3Qc1r2euf9UI8LutJYC0MidgxiKOp+Zk4K9iy267UAVgPPFTi7cnVE1sF3FCglPL7IFkOPnpt1JnYKqVn1srhDNC0yK+lIl8VDVpdzyjr+OAZyshvv2HICApWuiZCMo/bTxwaWhXJgkB7zWH8VdTqmC1ShTgAEeNObCVjWpdnb+ePCbx5TCcXgqW+wMB+B/pVvbv1hfqELW8tPtpWRLyMoDEMe5kJT5pSnouvQxk0SXD34hBVRbDm3hzkSi+aJo09anIXARtJd076+T2rq3XhhYPVfihClkNj+32MjaUb+N6xUqU231KQElgFfS3hk2qaEdaWHYUryAWrZoDH2gLmZse0C+OpQOiP7PWUpnore83Lo="
+											"text": ""
 										}
 									],
 									"role": "model"
@@ -2029,26 +1947,26 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 406,
-							"candidatesTokenCount": 26,
-							"totalTokenCount": 493,
+							"promptTokenCount": 327,
+							"candidatesTokenCount": 37,
+							"totalTokenCount": 412,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 406
+									"tokenCount": 327
 								}
 							],
 							"candidatesTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 26
+									"tokenCount": 37
 								}
 							],
-							"thoughtsTokenCount": 61,
+							"thoughtsTokenCount": 48,
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-4-hydrogen",
-						"responseId": "ij4sa97kEqeKytMP0-nwiQs"
+						"responseId": "Swcta7CtL7ak5NoPmMvs-AM"
 					}
 				]
 			}
@@ -2346,23 +2264,6 @@
 						"thinkingConfig": {
 							"includeThoughts": true,
 							"thinkingLevel": "LOW"
-						},
-						"responseMimeType": "application/json",
-						"responseJsonSchema": {
-							"type": "object",
-							"properties": {
-								"Paris": {
-									"type": "string"
-								},
-								"Rome": {
-									"type": "string"
-								}
-							},
-							"required": [
-								"Paris",
-								"Rome"
-							],
-							"additionalProperties": false
 						}
 					},
 					"tools": [
@@ -2383,10 +2284,43 @@
 										],
 										"additionalProperties": false
 									}
+								},
+								{
+									"description": "Gives the final answer to the user. Call it as soon as no other function has to be called first.",
+									"name": "final_answer",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"json": {
+												"type": "object",
+												"properties": {
+													"Paris": {
+														"type": "string"
+													},
+													"Rome": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"Paris",
+													"Rome"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"json"
+										]
+									}
 								}
 							]
 						}
-					]
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					}
 				}
 			},
 			"response": {
@@ -2398,7 +2332,17 @@
 								"content": {
 									"parts": [
 										{
-											"text": "{\"Paris\": \"Sunny, 21 C\", \"Rome\": \"Rain"
+											"functionCall": {
+												"name": "final_answer",
+												"args": {
+													"json": {
+														"Rome": "Rain, 14 C",
+														"Paris": "Sunny, 21 C"
+													}
+												},
+												"id": "call_904784090229269523"
+											},
+											"thoughtSignature": "EvQCCvECAVjVB3szCXsPtViHXFQVr2UIAgRpnS31weRtWSokj1QT6CP7dTXa7ueVjtH80yY+jrtB6s9kGq/OTwWCc+Df9KZKqDxer2MN+3fsK9QmMM7i5nMx3BNBUtGdXA+pQBpsoggrRvCd9rK1m7Z1ZZJ4vZWjDXsXhl6FQfIJCForV3Uw2OJ0zgAS2qmru/3xCRw0XWc9AQyNGM/o+zeI0UinxXnx5MPB8yRRG/2sDK5AYEVroY64YM/x46ZdSP8X7DLXpvMh5PunDurM7cOIZAuHupd2lMwMORWaxcmoWisSKuWTs176lxO15yATrTlprntuBPRrlcMb0KZNLcIAECRc+wlnSK4x+7y2m3vZm6PGvudw/jfsWURTAjPH9gMfBC5uDdYjOV8ucSbMcoO/5qaXfR2I5PSukiisLk5ftupiyk4mJa4K6/SRyc4LSQDVO/QWqDZqJMTyrbODJooT3UIWUBJ2xpFhwWBJWEmQcIPraFbs"
 										}
 									],
 									"role": "model"
@@ -2407,26 +2351,26 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 405,
-							"candidatesTokenCount": 20,
-							"totalTokenCount": 527,
+							"promptTokenCount": 326,
+							"candidatesTokenCount": 37,
+							"totalTokenCount": 394,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 405
+									"tokenCount": 326
 								}
 							],
 							"candidatesTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 20
+									"tokenCount": 37
 								}
 							],
-							"thoughtsTokenCount": 102,
+							"thoughtsTokenCount": 31,
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-helium",
-						"responseId": "iz4sa4fHCJzhytMPiY-EwAM"
+						"responseId": "Tgcta9rZKsXX0_gPkLjqoQg"
 					},
 					{
 						"candidates": [
@@ -2434,44 +2378,7 @@
 								"content": {
 									"parts": [
 										{
-											"text": ", 14 C\"}"
-										}
-									],
-									"role": "model"
-								},
-								"index": 0
-							}
-						],
-						"usageMetadata": {
-							"promptTokenCount": 405,
-							"candidatesTokenCount": 26,
-							"totalTokenCount": 533,
-							"promptTokensDetails": [
-								{
-									"modality": "TEXT",
-									"tokenCount": 405
-								}
-							],
-							"candidatesTokensDetails": [
-								{
-									"modality": "TEXT",
-									"tokenCount": 26
-								}
-							],
-							"thoughtsTokenCount": 102,
-							"serviceTier": "standard"
-						},
-						"modelVersion": "gemini-helium",
-						"responseId": "iz4sa4fHCJzhytMPiY-EwAM"
-					},
-					{
-						"candidates": [
-							{
-								"content": {
-									"parts": [
-										{
-											"text": "",
-											"thoughtSignature": "EtQECtEEAVjVB3stPDnEtMcbNGk0U2+gNiaZJSogZHYiZxMDnGccQ+lpZkgE5mJ9IndNYhqgs/Vs8yuxIpIsEcD7zOLn9te8jMEIGbyMqNFXUKIb7ndB5YdXhPrPppWTkOMXqKmxfmmJZN2hbCNlT+ootvExRsL43PshsJPrwN48fBMoY2U9LDuTslx89oezZP9tNIKaVLuYPjatwPgEwZkmmgkFmwV7yyQ/PQpT1loF+tfxEWwFNKSZvNsM1UZPkChcB2YWC2aj/zsjIHREUkWR4JiACa778gp5FLhD5CPnrcUhRJ52DDOwKOk82xCqmSla75I3FI9jRVZ2CL9mWhaQFh93kbGcz03HeZRVrSAduNJxY56ySBtslkIUBj9nHp9xbZgXrGJ3WeSxlpziPjVRPLchiHg460g5ObjjyDos9yLtXh4tEoayowApNRHzODbo4aMgMylVLaENUKV47ZLD0/LSqO8H6D2UsgPVWywbIOt61gbGWz1sOLsNfB4yl+GLVu4pk/ma8zM7RLIGYIsHNFW84Vy/YucpeGENUlW4XkeM9yYa6WVoEwA95IMq0T2FKWSJ9bZ+iCifaJzjsP/YIsoGHhpxXgnqVs8mZfl3LDY+zQUqeuPRCKqNmHcRPVIA1TuKMYXZtnFw4rZKgIgAFw0IeM6qiNREpvgaiwtdom3Acmhy6GQ6P8nPfP9wKL6k4jpa2pvczjLFRe/GPKaNBMKGYJ8H9v3ihHMBgF5GvpAGGDikw9lPpjHQ2g7HtxMWide1ApyZCOjBepuwXgZaH+9Oa4c="
+											"text": ""
 										}
 									],
 									"role": "model"
@@ -2481,26 +2388,26 @@
 							}
 						],
 						"usageMetadata": {
-							"promptTokenCount": 405,
-							"candidatesTokenCount": 26,
-							"totalTokenCount": 533,
+							"promptTokenCount": 326,
+							"candidatesTokenCount": 37,
+							"totalTokenCount": 394,
 							"promptTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 405
+									"tokenCount": 326
 								}
 							],
 							"candidatesTokensDetails": [
 								{
 									"modality": "TEXT",
-									"tokenCount": 26
+									"tokenCount": 37
 								}
 							],
-							"thoughtsTokenCount": 102,
+							"thoughtsTokenCount": 31,
 							"serviceTier": "standard"
 						},
 						"modelVersion": "gemini-helium",
-						"responseId": "iz4sa4fHCJzhytMPiY-EwAM"
+						"responseId": "Tgcta9rZKsXX0_gPkLjqoQg"
 					}
 				]
 			}

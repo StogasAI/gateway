@@ -26,10 +26,10 @@ func entries(values string) string {
 }
 
 // TestGeminiGetsObjectsThatItCanWrite writes an object whose properties the schema leaves open as a text, and in a
-// forced call a map as the list of its entries. Everything else keeps the client's form.
+// call that Google holds to the schema a map as the list of its entries. Everything else keeps the client's form.
 func TestGeminiGetsObjectsThatItCanWrite(t *testing.T) {
 	const branch = `{"type":"string","description":"` + rule + `"}`
-	for _, test := range []struct{ name, schema, want, forced string }{
+	for _, test := range []struct{ name, schema, want, held string }{
 		{"an open object", `{"type":"object"}`, text, text},
 		{"one that says so", `{"type":"object","properties":{},"additionalProperties":true}`, text, text},
 		{"one of any values", `{"type":"object","additionalProperties":{}}`, text, text},
@@ -56,6 +56,7 @@ func TestGeminiGetsObjectsThatItCanWrite(t *testing.T) {
 		{"an object without properties", `{"type":"object","additionalProperties":false}`, "", ""},
 		{"an object with properties", `{"type":"object","properties":{"a":{"type":"string"}},"additionalProperties":true}`, "", ""},
 		{"an object among values", `{"type":"object","enum":[{"a":1}]}`, "", ""},
+		{"a map of missing values", `{"type":"object","additionalProperties":{"not":{}}}`, "", ""},
 		{"any value", `{}`, "", ""},
 		{"true", `true`, "", ""},
 		{"a schema that states a rule itself", `{"type":"array","items":{"type":"object"},"contains":{},"description":"` + rule + `"}`, "", ""},
@@ -64,10 +65,10 @@ func TestGeminiGetsObjectsThatItCanWrite(t *testing.T) {
 		if test.want == "" {
 			test.want = test.schema
 		}
-		if test.forced == "" {
-			test.forced = test.want
+		if test.held == "" {
+			test.held = test.want
 		}
-		for mode, want := range map[string]string{"AUTO": test.want, "VALIDATED": test.want, "ANY": test.forced} {
+		for mode, want := range map[string]string{"AUTO": test.want, "VALIDATED": test.held, "ANY": test.held} {
 			if got := forGemini(callFor(mode, test.schema, "1")); string(got) != string(callFor(mode, want, "1")) {
 				t.Errorf("%s, %s:\n got %s\nwant %s", test.name, mode, got, callFor(mode, want, "1"))
 			}
@@ -146,6 +147,7 @@ func TestObjectsComeBack(t *testing.T) {
 		{"a map of maps", "ANY", `{"type":"object","additionalProperties":` + numbers + `}`, `[{"name":"a","value":[{"name":"b-c","value":1}]}]`, `{"a":{"b-c":1}}`},
 		{"a map or a list", "ANY", `{"anyOf":[` + numbers + `,{"type":"array","items":{"type":"integer"}}]}`, `[1,2]`, `[1,2]`},
 		{"a map in an optional call", "AUTO", numbers, `{"Content-Type":1}`, `{"Content-Type":1}`},
+		{"names that start with digits", "ANY", `{"type":"object","properties":{"1_a":{"type":"object"},"2nd":{"type":"integer"}}}`, `{"1_a":"{\"b\":1}","2nd":3}`, `{"1_a":{"b":1},"2nd":3}`},
 	} {
 		request, objects := ForGemini(callFor(test.mode, test.schema, test.client))
 		if got := gjson.GetBytes(request, "contents.1.parts.1.functionCall.args.p").Raw; got != test.gemini {
@@ -194,9 +196,13 @@ func TestGeminiWritesObjectsInOtherWays(t *testing.T) {
 
 		{"a map with a name twice", "ANY", numbers, `[{"name":"a","value":1},{"name":"b","value":2},{"name":"a","value":3}]`, `{"b":2,"a":3}`},
 		{"a map where an open object can stand too", "ANY", `{"anyOf":[` + open + `,` + numbers + `]}`, `[{"name":"a-b","value":1}]`, `{"a-b":1}`},
+		{"a map where a list can stand too", "ANY", `{"anyOf":[` + numbers + `,{"type":"array","items":{"type":"integer"}}]}`, `[{"name":"a-b","value":1}]`, `{"a-b":1}`},
 		{"a map as an object", "ANY", numbers, `{"a-b":1}`, `{"a-b":1}`},
 		{"an entry without a value", "ANY", numbers, `[{"name":"a","value":1},{"name":"b"}]`, `[{"name":"a","value":1},{"name":"b"}]`},
 		{"an entry without a name", "ANY", numbers, `[{"name":1,"value":1}]`, `[{"name":1,"value":1}]`},
+		{"nothing, where null can stand too", "ANY", `{"type":["object","null"],"additionalProperties":{"type":"integer"}}`, `[]`, `{}`},
+		{"nothing, where a list can stand too", "ANY", `{"anyOf":[` + numbers + `,{"type":"array","items":{"type":"integer"}}]}`, `[]`, `[]`},
+		{"nothing, where a list with items can stand too", "ANY", `{"anyOf":[` + numbers + `,{"type":"array","items":{"type":"integer"},"minItems":1}]}`, `[]`, `{}`},
 
 		{"any value of a forced call", "ANY", `{}`, `"{\"a\":[1]}"`, `{"a":[1]}`},
 		{"a list as any value of a forced call", "ANY", `true`, `"[1, 2]"`, `[1,2]`},
@@ -204,6 +210,7 @@ func TestGeminiWritesObjectsInOtherWays(t *testing.T) {
 		{"a text as any value of a forced call", "ANY", `{"description":"D"}`, `"[draft] a"`, `"[draft] a"`},
 		{"a list of anything in a forced call", "ANY", `{"type":"array"}`, `["{\"a\":1}","b"]`, `[{"a":1},"b"]`},
 		{"any value of an optional call", "AUTO", `{}`, `"{\"a\":1}"`, `"{\"a\":1}"`},
+		{"a text beside what no value matches", "ANY", `{"anyOf":[{"not":{}},{"type":"string"},` + numbers + `]}`, `"{\"a\":1}"`, `"{\"a\":1}"`},
 	} {
 		_, objects := ForGemini(callFor(test.mode, test.schema, "1"))
 		if got := objects.Arguments("f", `{"p":`+test.gemini+`}`); got != `{"p":`+test.client+`}` {
@@ -214,14 +221,19 @@ func TestGeminiWritesObjectsInOtherWays(t *testing.T) {
 
 // TestAnEarlierCallCanLackArguments leaves such a call as it is, and reads the next one.
 func TestAnEarlierCallCanLackArguments(t *testing.T) {
-	for _, call := range []string{`{"name":"f"}`, `{"name":"f","args":null}`, `{"args":{"p":{"a":1}}}`} {
-		request := bytes.Replace(callFor("AUTO", `{"type":"object"}`, `{"a":1}`), []byte(`{"functionCall":{"name":"f"`), []byte(`{"functionCall":`+call+`},{"functionCall":{"name":"f"`), 1)
-		got := forGemini(request)
-		if first := gjson.GetBytes(got, "contents.1.parts.1.functionCall").Raw; first != call {
-			t.Errorf("%s became %s", call, first)
-		}
-		if next := gjson.GetBytes(got, "contents.1.parts.2.functionCall.args.p").Raw; next != `"{\"a\":1}"` {
-			t.Errorf("after %s, the next call holds %s", call, next)
+	for schema, want := range map[string]string{
+		`{"type":"object","properties":{"p":{"type":"object"}}}`: `{"p":"{\"a\":1}"}`,
+		`{"anyOf":[{"type":"object","properties":{"p":{}}}]}`:    `{"arguments":{"p":{"a":1}}}`,
+	} {
+		for _, call := range []string{`{"name":"f"}`, `{"name":"f","args":null}`, `{"args":{"p":{"a":1}}}`} {
+			request := bytes.Replace(argumentsFor("AUTO", schema, `{"p":{"a":1}}`), []byte(`{"functionCall":{"name":"f"`), []byte(`{"functionCall":`+call+`},{"functionCall":{"name":"f"`), 1)
+			got := forGemini(request)
+			if first := gjson.GetBytes(got, "contents.1.parts.1.functionCall").Raw; first != call {
+				t.Errorf("%s: %s became %s", schema, call, first)
+			}
+			if next := gjson.GetBytes(got, "contents.1.parts.2.functionCall.args").Raw; next != want {
+				t.Errorf("%s: after %s, the next call holds %s", schema, call, next)
+			}
 		}
 	}
 }

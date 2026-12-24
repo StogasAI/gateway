@@ -71,14 +71,16 @@ func TestGoogleAIStudioSendsWhatGoogleCounted(t *testing.T) {
 	responses := func(deployment, tools, rest string) string {
 		return `{"model":"` + deployment + `","input":[{"role":"user","content":"` + question + `"}],"max_output_tokens":2000,"reasoning":{"effort":"low"},"tools":[` + tools + `]` + rest + `}`
 	}
+	const sunny = `"text":{"format":{"type":"json_schema","name":"weather","strict":true,"schema":{"type":"object","properties":{"sunny":{"type":"boolean"}},"required":["sunny"],"additionalProperties":false}}}`
 	clients := map[string][2]string{
 		"gemini-4-hydrogen: every field": {geminiResponsesPath, responses("google-ai-studio-gemini-4-hydrogen-fast",
 			strings.Replace(geminiResponsesFunction, `"strict":false`, `"strict":true`, 1)+`,{"type":"web_search"},{"type":"web_fetch"},{"type":"code_interpreter","container":{"type":"auto"}}`,
 			`,"instructions":"Answer in one word.","prompt_cache_options":{"mode":"explicit"},"safety_identifier":"user_1","labels":{"team":"search"},"store":false,`+
-				`"text":{"format":{"type":"json_schema","name":"weather","strict":true,"schema":{"type":"object","properties":{"sunny":{"type":"boolean"}},"required":["sunny"],"additionalProperties":false}}}`)},
-		"gemini-4-hydrogen: stop sequences":                     {geminiChatPath, chat(`],"seed":7,"stop":["END"]` + low)},
-		"gemini-4-hydrogen: mode ANY with allowedFunctionNames": {geminiChatPath, chat(`],"tool_choice":{"type":"function","function":{"name":"get_weather"}},` + geminiWeather + low)},
-		"gemini-4-hydrogen: Google Maps":                        {geminiResponsesPath, responses("google-ai-studio-gemini-4-hydrogen", `{"type":"google_maps"}`, "")},
+				sunny)},
+		"gemini-4-hydrogen: an answer in JSON beside its own tool": {geminiResponsesPath, responses("google-ai-studio-gemini-4-hydrogen", `{"type":"web_fetch"}`, ","+sunny)},
+		"gemini-4-hydrogen: stop sequences":                        {geminiChatPath, chat(`],"seed":7,"stop":["END"]` + low)},
+		"gemini-4-hydrogen: mode ANY with allowedFunctionNames":    {geminiChatPath, chat(`],"tool_choice":{"type":"function","function":{"name":"get_weather"}},` + geminiWeather + low)},
+		"gemini-4-hydrogen: Google Maps":                           {geminiResponsesPath, responses("google-ai-studio-gemini-4-hydrogen", `{"type":"google_maps"}`, "")},
 		"gemini-4-hydrogen: calls with the placeholder": {geminiChatPath, chat(`,{"role":"assistant","tool_calls":[` + call("call_1", "Paris") + "," + call("call_2", "Rome") + `]},` +
 			`{"role":"tool","tool_call_id":"call_1","content":"Sunny, 27 C"},{"role":"tool","tool_call_id":"call_2","content":"Sunny, 27 C"}],` + geminiWeather + low)},
 	}

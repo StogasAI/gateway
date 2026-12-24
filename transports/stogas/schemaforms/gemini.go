@@ -148,7 +148,7 @@ func (w *writer) gather(schema object) (own object, choices []*node, possible bo
 }
 
 func saysNothing(schema *node) bool {
-	return schema.text == "true" || schema.isObject() && !slices.ContainsFunc(schema.members, func(member member) bool {
+	return schema.text == "true" || schema.isObject() && schema.allows() && !slices.ContainsFunc(schema.members, func(member member) bool {
 		return parts[member.name] || limits[member.name] || others[member.name]
 	})
 }

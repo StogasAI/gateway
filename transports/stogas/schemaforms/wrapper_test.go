@@ -1,6 +1,9 @@
 package schemaforms
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+)
 
 // TestAChoiceOfArgumentsGetsItsOwnProperty writes the functions that no contract sent whose properties are only in a
 // choice (TestSchemasGoInTheFormsThatProvidersRead has the others). A reference still leads to what it did, and a
@@ -33,8 +36,9 @@ func TestAChoiceOfArgumentsGetsItsOwnProperty(t *testing.T) {
 		}
 		for _, mode := range []string{"AUTO", "VALIDATED", "ANY"} {
 			body, objects := ForGemini(argumentsFor(mode, test.schema, arguments))
-			if got := schemaOf(body); got != test.want+`[[],[{"a":"x"},`+sent+`]]` && got != test.want+`[[],[`+sent+`,{"a":"x"}]]` {
-				t.Errorf("%s, %s:\n got %s\nwant %s and %s", test.name, mode, got, test.want, sent)
+			want := bytes.Replace(argumentsFor(mode, test.want, sent), []byte(`{"name":"other","args":`+sent), []byte(`{"name":"other","args":`+arguments), 1)
+			if string(body) != string(want) {
+				t.Errorf("%s, %s:\n got %s\nwant %s", test.name, mode, body, want)
 			}
 			if again := forGemini(body); string(again) != string(body) {
 				t.Errorf("%s, %s: changes again: %s", test.name, mode, again)

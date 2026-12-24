@@ -83,7 +83,7 @@ func TestGeminiGetsASchemaInTheFormThatItReads(t *testing.T) {
 	}
 	for _, test := range []struct{ capture, model, compared string }{
 		{"google-ai-studio/count-tokens-schemas", "google-ai-studio-gemini-4-hydrogen", "map[as written:28 rewritten:58]"},
-		{"google-cloud/generate-content-schemas", "google-cloud-gemini-3.8-flash", "map[as written:2 rewritten:36]"},
+		{"google-cloud/generate-content-schemas", "google-cloud-gemini-3.8-flash", "map[as written:2 rewritten:40]"},
 	} {
 		recorded, compared := providerCapture(t, test.capture), map[string]int{}
 		schemaOf := func(name string) (schema, place string) {

@@ -15,31 +15,58 @@ type node struct {
 	kind    byte             // '{' for an object, '[' for a list and 0 for any other value.
 	members object           // Of an object, in their order.
 	items   []*node          // Of a list.
-	names   map[string]*node // Both by name, once a reference has led here.
+	refers  bool             // Whether it holds a reference.
+	names   map[string]*node // Its members or its items by name, once a reference has led here.
 }
 
 func parse(value gjson.Result) *node {
-	n := &node{text: value.Raw}
-	switch {
-	case value.IsObject():
-		n.kind = '{'
-		value.ForEach(func(key, inside gjson.Result) bool {
-			n.members = append(n.members, member{key.Str, key.Raw, parse(inside)})
-			return true
-		})
-	case value.IsArray():
-		n.kind = '['
-		value.ForEach(func(_, inside gjson.Result) bool {
-			n.items = append(n.items, parse(inside))
-			return true
-		})
-	}
+	n, _ := read(value.Raw)
 	return n
 }
 
-func objectOf(members ...member) *node { return &node{kind: '{', members: members} }
+// read returns the value at the start of a text of JSON, and what stands behind it. It reads each byte once, where
+// gjson's ForEach reads what is nested once for each level.
+func read(text string) (n *node, rest string) {
+	const between = " \t\r\n,:"
+	text = strings.TrimLeft(text, between)
+	first := gjson.Parse(text)
+	switch {
+	case first.IsObject():
+		var members object
+		for rest = strings.TrimLeft(text[1:], between); rest != "" && rest[0] != '}'; rest = strings.TrimLeft(rest, between) {
+			name := gjson.Parse(rest)
+			var value *node
+			value, rest = read(rest[len(name.Raw):])
+			members = append(members, member{name.Str, name.Raw, value})
+		}
+		n = objectOf(members...)
+	case first.IsArray():
+		var items []*node
+		for rest = strings.TrimLeft(text[1:], between); rest != "" && rest[0] != ']'; rest = strings.TrimLeft(rest, between) {
+			var item *node
+			item, rest = read(rest)
+			items = append(items, item)
+		}
+		n = listOf(items...)
+	default:
+		return &node{text: first.Raw}, text[len(first.Raw):]
+	}
+	if rest != "" {
+		rest = rest[1:] // The closing bracket.
+	}
+	n.text = text[:len(text)-len(rest)]
+	return n, rest
+}
 
-func listOf(items ...*node) *node { return &node{kind: '[', items: items} }
+func objectOf(members ...member) *node {
+	return &node{kind: '{', members: members, refers: slices.ContainsFunc(members, func(member member) bool {
+		return member.name == "$ref" || member.value.refers
+	})}
+}
+
+func listOf(items ...*node) *node {
+	return &node{kind: '[', items: items, refers: slices.ContainsFunc(items, func(item *node) bool { return item.refers })}
+}
 
 // quoted returns the node of a text.
 func quoted(value string) *node { return &node{text: string(gjson.AppendJSONString(nil, value))} }
@@ -52,8 +79,12 @@ func (n *node) isObject() bool { return n != nil && n.kind == '{' }
 func (n *node) isList() bool   { return n != nil && n.kind == '[' }
 func (n *node) isText() bool   { return n != nil && strings.HasPrefix(n.text, `"`) }
 
-// allows reports whether a value can match a schema, of which false allows none.
-func (n *node) allows() bool { return n.text != "false" }
+// allows reports whether a value can match a schema. None matches false, or {"not":{}}, which Zod writes for a value
+// that is missing.
+func (n *node) allows() bool {
+	excluded := n.members.get("not")
+	return n.text != "false" && (excluded == nil || excluded.text != "true" && !(excluded.isObject() && len(excluded.members) == 0))
+}
 
 // value returns what a node other than an object or a list holds.
 func (n *node) value() gjson.Result {
@@ -90,18 +121,20 @@ func (n *node) at(name string) *node {
 
 // each returns a list or an object of schemas with what write makes of each.
 func (n *node) each(write func(*node) *node) *node {
-	next := &node{kind: n.kind}
-	for _, member := range n.members {
-		member.value = write(member.value)
-		next.members = append(next.members, member)
+	members, items := slices.Clone(n.members), slices.Clone(n.items)
+	for index := range members {
+		members[index].value = write(members[index].value)
 	}
-	for _, item := range n.items {
-		next.items = append(next.items, write(item))
+	for index := range items {
+		items[index] = write(items[index])
 	}
-	if slices.Equal(next.members, n.members) && slices.Equal(next.items, n.items) {
+	switch {
+	case slices.Equal(members, n.members) && slices.Equal(items, n.items):
 		return n
+	case n.isList():
+		return listOf(items...)
 	}
-	return next
+	return objectOf(members...)
 }
 
 // within returns the members of a schema for Gemini with what write makes of each schema in them.

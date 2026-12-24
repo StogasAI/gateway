@@ -1,20 +1,21 @@
 package schemaforms
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/url"
 	"slices"
 	"strings"
-
-	"github.com/tidwall/gjson"
 )
 
 // Google refuses a function whose properties are only in a choice when it holds Gemini to the schema (capture
 // google-cloud/generate-content-schemas). In one object with the properties of all branches, Gemini mixes them in
 // about one call in four. So the function takes the client's arguments in a property of their own, where a
-// choice is one like any other.
+// choice is one like any other. An answer in JSON that Gemini gives by a function has one too, because it can be
+// any value.
 
-// wrapper is the name of that property.
-const wrapper = "arguments"
+// argumentsProperty is the name of that property.
+const argumentsProperty = "arguments"
 
 // isComposed reports whether a schema has its properties only in a choice, or in schemas that all apply.
 func (n *node) isComposed() bool {
@@ -24,14 +25,14 @@ func (n *node) isComposed() bool {
 	})
 }
 
-// wrapped returns a schema of an object with the arguments of a function in its only property.
-func wrapped(arguments *node) *node {
+// wrapped returns a schema of an object with a value in its only property.
+func wrapped(schema *node, property string) *node {
 	root := object{keyword("type", quoted("object"))}
 	// These stay where the references find them.
 	stays := []string{"$schema", "$id", "$defs", "definitions"}
 	var moved func(*node) *node
 	moved = func(n *node) *node {
-		if n != arguments && n.hasOwnReferences() {
+		if n != schema && n.hasOwnReferences() {
 			return n
 		}
 		next := n.each(moved)
@@ -44,10 +45,10 @@ func wrapped(arguments *node) *node {
 			return next
 		}
 		next = objectOf(slices.Clone(next.members)...)
-		next.members[reference].value = quoted("#/properties/" + wrapper + path[1:])
+		next.members[reference].value = quoted("#/properties/" + property + path[1:])
 		return next
 	}
-	inner := slices.Clone(moved(arguments).members)
+	inner := slices.Clone(moved(schema).members)
 	for _, name := range stays {
 		if value := inner.get(name); value != nil {
 			root = append(root, keyword(name, value))
@@ -55,16 +56,37 @@ func wrapped(arguments *node) *node {
 		}
 	}
 	return objectOf(append(root,
-		keyword("properties", objectOf(keyword(wrapper, objectOf(inner...)))),
-		keyword("required", listOf(quoted(wrapper))),
+		keyword("properties", objectOf(keyword(property, objectOf(inner...)))),
+		keyword("required", listOf(quoted(property))),
 	)...)
 }
 
-// unwrapped returns the arguments that a call holds in their property. A call without it is in the client's form.
-func unwrapped(call []byte) string {
-	members := gjson.ParseBytes(call).Map()
-	if arguments := members[wrapper]; len(members) == 1 && arguments.IsObject() {
-		return arguments.Raw
+// asText has Gemini write the value of a form as a text, by the client's schema in its description. Google holds it
+// to nothing there, and its small models break the schema in up to one of six calls (capture
+// google-cloud/generate-content-grammars), so this is for what Google refuses in every other form. It reports
+// whether the request has the room for it.
+func (r *request) asText(f *form) bool {
+	what := "The arguments of the function"
+	if f.property == answerProperty {
+		what = "The answer"
 	}
-	return string(call)
+	var schema bytes.Buffer
+	if json.Compact(&schema, []byte(f.place.Raw)) != nil {
+		return false
+	}
+	next := objectOf(
+		keyword("type", quoted("object")),
+		keyword("properties", objectOf(keyword(f.property, objectOf(
+			keyword("type", quoted("string")),
+			keyword("description", quoted(what+", by this JSON Schema: "+schema.String()+"\n"+textRule.value().Str)),
+		)))),
+		keyword("required", listOf(quoted(f.property))),
+	)
+	text := string(next.append(nil))
+	if f.fixed || len(text)-len(f.place.Raw) > r.room {
+		return false
+	}
+	r.room -= max(len(text)-len(f.place.Raw), 0)
+	f.next, f.reads = next, &reader{schema: text, held: true, wraps: f.property}
+	return true
 }

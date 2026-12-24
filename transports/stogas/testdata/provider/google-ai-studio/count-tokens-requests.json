@@ -1,6 +1,6 @@
 {
 	"shows": "To count the tokens of a whole generateContent request, the Gemini Developer API checks it without running it, and so without a charge. It knows every field that the gateway sends, store and cacheControl included, and refuses one that it does not know. For Gemini 4 it also checks the thinking level: Carbon takes low to high, Neon and Hydrogen low to xhigh and Helium minimal to xhigh. Each call of a function needs its thought signature, or the placeholder skip_thought_signature_validator in its place, and Google refuses any other text there. It counts its own tools beside functions with and without toolConfig.includeServerSideToolInvocations.",
-	"recorded": "2026-12-23",
+	"recorded": "2026-12-24",
 	"exchanges": [
 		{
 			"name": "gemini-4-carbon: thinkingLevel MINIMAL",
@@ -860,19 +860,6 @@
 							"thinkingConfig": {
 								"includeThoughts": true,
 								"thinkingLevel": "LOW"
-							},
-							"responseMimeType": "application/json",
-							"responseJsonSchema": {
-								"type": "object",
-								"properties": {
-									"sunny": {
-										"type": "boolean"
-									}
-								},
-								"required": [
-									"sunny"
-								],
-								"additionalProperties": false
 							}
 						},
 						"labels": {
@@ -890,7 +877,7 @@
 						},
 						"toolConfig": {
 							"functionCallingConfig": {
-								"mode": "VALIDATED"
+								"mode": "ANY"
 							},
 							"includeServerSideToolInvocations": true
 						},
@@ -912,6 +899,30 @@
 											],
 											"additionalProperties": false
 										}
+									},
+									{
+										"description": "Gives the final answer to the user. Call it as soon as no other function has to be called first.",
+										"name": "final_answer",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"json": {
+													"type": "object",
+													"properties": {
+														"sunny": {
+															"type": "boolean"
+														}
+													},
+													"required": [
+														"sunny"
+													],
+													"additionalProperties": false
+												}
+											},
+											"required": [
+												"json"
+											]
+										}
 									}
 								]
 							},
@@ -931,11 +942,11 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"totalTokens": 667,
+					"totalTokens": 647,
 					"promptTokensDetails": [
 						{
 							"modality": "TEXT",
-							"tokenCount": 667
+							"tokenCount": 647
 						}
 					]
 				}
@@ -967,19 +978,6 @@
 							"thinkingConfig": {
 								"includeThoughts": true,
 								"thinkingLevel": "LOW"
-							},
-							"responseMimeType": "application/json",
-							"responseJsonSchema": {
-								"type": "object",
-								"properties": {
-									"sunny": {
-										"type": "boolean"
-									}
-								},
-								"required": [
-									"sunny"
-								],
-								"additionalProperties": false
 							}
 						},
 						"labels": {
@@ -997,7 +995,7 @@
 						},
 						"toolConfig": {
 							"functionCallingConfig": {
-								"mode": "VALIDATED"
+								"mode": "ANY"
 							}
 						},
 						"tools": [
@@ -1018,6 +1016,30 @@
 											],
 											"additionalProperties": false
 										}
+									},
+									{
+										"description": "Gives the final answer to the user. Call it as soon as no other function has to be called first.",
+										"name": "final_answer",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"json": {
+													"type": "object",
+													"properties": {
+														"sunny": {
+															"type": "boolean"
+														}
+													},
+													"required": [
+														"sunny"
+													],
+													"additionalProperties": false
+												}
+											},
+											"required": [
+												"json"
+											]
+										}
 									}
 								]
 							},
@@ -1037,11 +1059,74 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"totalTokens": 667,
+					"totalTokens": 647,
 					"promptTokensDetails": [
 						{
 							"modality": "TEXT",
-							"tokenCount": 667
+							"tokenCount": 647
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "gemini-4-hydrogen: an answer in JSON beside its own tool",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "What is the weather in Paris and in Rome? Look up each city."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"generationConfig": {
+							"maxOutputTokens": 2000,
+							"thinkingConfig": {
+								"includeThoughts": true,
+								"thinkingLevel": "LOW"
+							},
+							"responseMimeType": "application/json",
+							"responseJsonSchema": {
+								"type": "object",
+								"properties": {
+									"sunny": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"sunny"
+								],
+								"additionalProperties": false
+							}
+						},
+						"store": false,
+						"toolConfig": {
+							"includeServerSideToolInvocations": true
+						},
+						"tools": [
+							{
+								"urlContext": {}
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 319,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 319
 						}
 					]
 				}
@@ -1540,19 +1625,6 @@
 							"thinkingConfig": {
 								"includeThoughts": true,
 								"thinkingLevel": "LOW"
-							},
-							"responseMimeType": "application/json",
-							"responseJsonSchema": {
-								"type": "object",
-								"properties": {
-									"sunny": {
-										"type": "boolean"
-									}
-								},
-								"required": [
-									"sunny"
-								],
-								"additionalProperties": false
 							}
 						},
 						"labels": {
@@ -1570,7 +1642,7 @@
 						},
 						"toolConfig": {
 							"functionCallingConfig": {
-								"mode": "VALIDATED"
+								"mode": "ANY"
 							},
 							"includeServerSideToolInvocations": true
 						},
@@ -1591,6 +1663,30 @@
 												"city"
 											],
 											"additionalProperties": false
+										}
+									},
+									{
+										"description": "Gives the final answer to the user. Call it as soon as no other function has to be called first.",
+										"name": "final_answer",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"json": {
+													"type": "object",
+													"properties": {
+														"sunny": {
+															"type": "boolean"
+														}
+													},
+													"required": [
+														"sunny"
+													],
+													"additionalProperties": false
+												}
+											},
+											"required": [
+												"json"
+											]
 										}
 									}
 								]

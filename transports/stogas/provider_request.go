@@ -142,7 +142,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	settings.ServiceTier = resolution.RequestedTier()
 	switch {
 	case resolution.RunsGeminiModel():
-		body, state.gemini.objects = schemaforms.ForGemini(body)
+		body, state.gemini.forms = schemaforms.ForGemini(body)
 	// A Messages request holds Claude's own form of a schema, which Anthropic checks.
 	case !resolution.Messages && catalog.UsesClaudeWire(resolution.Provider, resolution.Deployment.ModelID):
 		body = schemaforms.ForClaude(body)

@@ -8,13 +8,14 @@ import (
 // A writer writes one schema of a request, with the schemas in it, in the forms that a provider reads, and
 // leaves every other byte.
 type writer struct {
-	root      *node           // The schema as the client wrote it, which its references point into.
-	arguments bool            // Whether it is the schema of a function's arguments, whose root stays one object.
-	gemini    bool            // Whether to write what Google ignores in keywords that Gemini reads.
-	ends      map[end]bool    // Where to end the loops that Google refuses.
-	room      int             // How many bytes the writer may still copy.
-	merges    bool            // Whether it may merge schemas, whose parts then stand elsewhere.
-	places    map[*node]*node // What the client wrote in the place of each schema that the writer made.
+	root      *node                       // The schema as the client wrote it, which its references point into.
+	arguments bool                        // Whether it is the schema of a function's arguments, whose root stays one object.
+	gemini    bool                        // Whether to write what Google ignores in keywords that Gemini reads.
+	ends      map[end]bool                // Where to end the loops that Google refuses.
+	room      int                         // How many bytes the writer may still copy.
+	merges    bool                        // Whether it may merge schemas, whose parts then stand elsewhere.
+	places    map[*node]*node             // What the client wrote in the place of each schema that the writer made.
+	numbers   map[*node]map[string]string // What the names of some properties get in front (numbered).
 }
 
 // write returns the whole schema. One that would grow too much, or that would lose what a reference leads to,
@@ -48,7 +49,7 @@ func (w *writer) schema(n *node, whole bool) (*node, bool) {
 		w.room = inner.room
 		return next, true
 	}
-	next, possible := w.taken(n), true
+	next, possible := w.taken(n), n.allows()
 	// At the root of a function's arguments, Google takes no choice in place of the properties.
 	if w.gemini && whole && !(w.arguments && n == w.root) {
 		if own, some := w.forGemini(next); some {

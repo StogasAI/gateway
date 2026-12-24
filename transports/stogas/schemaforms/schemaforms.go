@@ -8,7 +8,6 @@ package schemaforms
 
 import (
 	"bytes"
-	"cmp"
 	"slices"
 	"strings"
 
@@ -27,11 +26,11 @@ func ForClaude(body []byte) []byte {
 			break
 		}
 	}
-	r := request{body: body, room: maxCopies}
+	r := request{body: body}
 	gjson.GetBytes(body, "tools").ForEach(func(_, tool gjson.Result) bool {
 		if schema := tool.Get("input_schema"); schema.IsObject() {
 			w := r.writer(schema)
-			r.put(schema, w, w.write())
+			r.put(&form{place: schema, root: w.root, next: w.write()})
 		}
 		return true
 	})
@@ -39,60 +38,111 @@ func ForClaude(body []byte) []byte {
 }
 
 // ForGemini returns a request's body with the schemas of its functions and of its answer, which Google reads
-// alike, in the forms that Google takes and that Gemini reads. It also returns what reads the objects in the
-// reply.
-func ForGemini(body []byte) ([]byte, *Objects) {
+// alike, in the forms that Google takes and that Gemini reads. It also returns what reads the reply.
+func ForGemini(body []byte) ([]byte, *Forms) {
+	body, answer := answerAsCall(body)
 	r := request{body: body, room: maxCopies, work: maxWork}
-	write := func(schema gjson.Result, arguments, objects, forced bool) *reader {
-		if !schema.IsObject() {
-			return nil
-		}
-		w := r.writer(schema)
-		w.gemini, w.arguments = true, arguments && !w.root.isComposed()
-		next, reads := w.write(), (*reader)(nil)
-		wraps := arguments && next.isComposed()
-		if wraps {
-			next = wrapped(next)
-		}
-		w.arguments = arguments
-		if objects {
-			next, reads = w.writeObjects(next, forced)
-		}
-		if wraps {
-			reads = cmp.Or(reads, new(reader))
-			reads.wraps = true
-		}
-		if forced || !arguments {
-			next = bounded(next, !arguments)
-		}
-		r.put(schema, w, next)
-		return reads
-	}
-	forced := gjson.GetBytes(body, "toolConfig.functionCallingConfig.mode").Str == "ANY"
-	functions, ownTools := map[string]*reader{}, false
+	calling := gjson.GetBytes(body, "toolConfig.functionCallingConfig")
+	mode, allowed := calling.Get("mode").Str, map[string]bool{}
+	calling.Get("allowedFunctionNames").ForEach(func(_, name gjson.Result) bool {
+		allowed[name.Str] = true
+		return true
+	})
+	var all, together []*form // The latter share one grammar.
+	ownTools := false
 	gjson.GetBytes(body, "tools").ForEach(func(_, tool gjson.Result) bool {
 		declared := tool.Get("functionDeclarations")
 		ownTools = ownTools || !declared.Exists()
 		declared.ForEach(func(_, function gjson.Result) bool {
-			if reads := write(function.Get("parametersJsonSchema"), true, true, forced); reads != nil {
-				functions[strings.Clone(function.Get("name").Str)] = reads // It refers to all tools.
+			f := &form{place: function.Get("parametersJsonSchema"), call: true, function: function.Get("name").Str, property: argumentsProperty}
+			if !f.place.IsObject() {
+				return true
+			}
+			if answer != "" && f.function == answer {
+				f.property = answerProperty
+			}
+			f.held = mode == "ANY" || mode == "VALIDATED"
+			r.write(f)
+			if all = append(all, f); mode == "ANY" && (len(allowed) == 0 || allowed[f.function]) {
+				together = append(together, f)
+			} else {
+				r.put(f)
 			}
 			return true
 		})
 		return true
 	})
-	// What one of Gemini's own tools adds to an answer names its places in the text that Gemini writes.
-	answer := write(gjson.GetBytes(body, "generationConfig.responseJsonSchema"), false, !ownTools, false)
-	if len(functions) == 0 && answer == nil {
+	if schema := gjson.GetBytes(body, "generationConfig.responseJsonSchema"); schema.IsObject() {
+		// What one of Gemini's own tools adds to an answer names its places in the text that Gemini writes.
+		f := &form{place: schema, property: answerProperty, fixed: ownTools}
+		r.write(f)
+		all, together = append(all, f), append(together, f)
+	}
+	r.fit(together)
+	for _, f := range together {
+		r.put(f)
+	}
+	forms := &Forms{functions: map[string]*reader{}, function: answer}
+	for _, f := range all {
+		switch {
+		case f.reads == nil:
+		case f.property == answerProperty:
+			forms.answer = f.reads
+		default:
+			forms.functions[strings.Clone(f.function)] = f.reads // The name refers to all tools.
+		}
+	}
+	if len(forms.functions) == 0 && forms.answer == nil {
 		return r.written(), nil
 	}
 	if bytes.Contains(body, []byte(`"functionCall"`)) {
-		r.putCalls(functions)
+		r.putCalls(forms.functions)
 	}
-	for _, reads := range functions {
+	for _, reads := range forms.functions {
 		reads.root = nil
 	}
-	return r.written(), &Objects{functions, answer}
+	return r.written(), forms
+}
+
+// A form is a schema of a request on its way to the provider.
+type form struct {
+	place    gjson.Result // Where the client's schema stands in the body.
+	call     bool         // Whether it describes the arguments of a function, and not an answer in Google's JSON format.
+	function string       // The name of the function.
+	property string       // What holds the value where Gemini writes it in an object of the gateway's.
+	held     bool         // Whether Google holds a call to it.
+	fixed    bool         // Whether Gemini has to write the value in the client's form.
+	root     *node        // The client's schema,
+	next     *node        // and what the provider gets in its place.
+	reads    *reader      // What reads the values that Gemini writes, or nothing where they are in the client's form.
+}
+
+// write writes the schema of a form for Gemini.
+func (r *request) write(f *form) {
+	w, answers := r.writer(f.place), f.property == answerProperty
+	w.gemini, w.arguments = true, !answers && !w.root.isComposed()
+	f.root, f.next = w.root, w.write()
+	wraps := f.call && (answers || f.next.isComposed())
+	if wraps {
+		f.next = wrapped(f.next, f.property)
+	}
+	reads, changed := reader{held: f.held}, false
+	if w.arguments = f.call; !f.fixed {
+		f.next, changed = w.writeObjects(f.next, f.held)
+	}
+	if f.call && answers {
+		f.next, reads.numbered = numbered(f.next)
+	}
+	if changed || reads.numbered {
+		reads.schema = string(f.next.append(nil))
+	}
+	if wraps {
+		reads.wraps = f.property
+	}
+	if changed || wraps {
+		f.reads = &reads
+	}
+	r.room = w.room
 }
 
 // A request collects what a body gets in place of some of its values.
@@ -112,11 +162,12 @@ func (r *request) writer(schema gjson.Result) *writer {
 	return &writer{root: parse(schema), room: r.room, merges: true, places: map[*node]*node{}}
 }
 
-// put puts a schema that a writer made in the place of the client's.
-func (r *request) put(schema gjson.Result, w *writer, next *node) {
-	if r.room = w.room; next != w.root {
-		r.edits = append(r.edits, edit{schema, next.append(nil)})
+// put puts a form in the place of the client's schema.
+func (r *request) put(f *form) {
+	if f.next != f.root {
+		r.edits = append(r.edits, edit{f.place, f.next.append(nil)})
 	}
+	f.root, f.next = nil, nil // They take many times the memory of their text.
 }
 
 // putCalls writes the arguments of the earlier calls as Gemini would by the schemas that it gets. Next to calls of

@@ -60,6 +60,7 @@ func readGeminiMessages(request *schemas.BifrostChatRequest, deployment catalog.
 			}
 		case schemas.ChatMessageRoleTool:
 			messages.results = append(messages.results, geminiToolResult{textOf(message.Content), attachmentBlocks(message.Content)})
+			message.Content = nil // Core would read a JSON text again at each of its levels.
 		case schemas.ChatMessageRoleAssistant:
 			assistant, ownTools, err := geminiAssistantMessage(message.ChatAssistantMessage)
 			if err != nil {

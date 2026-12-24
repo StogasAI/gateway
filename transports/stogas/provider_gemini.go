@@ -274,7 +274,7 @@ func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 }
 
 // IngestResponse and IngestChunk give a reply the form in which a client sends Gemini's reasoning
-// back (geminiReasoning), each tool call its name, ID and arguments (geminiCalls), and
+// back (geminiReasoning), each tool call its name, ID and arguments (geminiReply.take), and
 // a reply that Gemini cut at its output segment the reason length. They also read what core leaves out of
 // a reply or changes in it (geminiReply).
 func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
@@ -297,6 +297,7 @@ func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostRespons
 					// Core ends a reply without a candidate as a finished one, although nothing says why it ended.
 					choice.FinishReason = nil
 				}
+				assistant.ToolCalls = state.gemini.take(assistant.ToolCalls, assistant.ReasoningDetails)
 				// As in OpenAI's replies, only calls stand without content.
 				message.Content = &schemas.ChatMessageContent{}
 				if text := state.gemini.text; text != "" || len(assistant.ToolCalls) == 0 {
@@ -309,7 +310,6 @@ func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostRespons
 				assistant.Annotations = state.gemini.annotations(state)
 				state.gemini.nameSources(state)
 				assistant.Reasoning, assistant.ReasoningDetails = geminiReasoning(state.Resolution, details, true)
-				geminiCalls(state.gemini.objects, assistant.ToolCalls)
 			}
 		}
 		state.gemini.correctUsage(state, resp.ChatResponse.Usage)
@@ -331,6 +331,7 @@ func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 			choice.FinishReason = geminiFinishReason(choice.FinishReason)
 			if stream := choice.ChatStreamResponseChoice; stream != nil && stream.Delta != nil {
 				state.gemini.join(stream.Delta, whole)
+				stream.Delta.ToolCalls = state.gemini.take(stream.Delta.ToolCalls, stream.Delta.ReasoningDetails)
 				if choice.FinishReason != nil {
 					state.gemini.calls.close()
 					state.gemini.nameSources(state)
@@ -346,7 +347,6 @@ func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 				}
 				stream.Delta.Reasoning, stream.Delta.ReasoningDetails = geminiReasoning(state.Resolution, details, false)
 				stream.Delta.ReasoningDetails = state.gemini.details.number(stream.Delta.ReasoningDetails)
-				geminiCalls(state.gemini.objects, stream.Delta.ToolCalls)
 			}
 		}
 		state.gemini.correctUsage(state, chunk.BifrostChatResponse.Usage)
@@ -420,7 +420,9 @@ func geminiFinishReason(reason *string) *string {
 		return schemas.Ptr(string(schemas.BifrostFinishReasonLength))
 	case string(geminiModelArmor), string(geminiEscalation), string(geminiAccountLimited):
 		return schemas.Ptr("content_filter")
-	case string(geminiUnspecified):
+	case string(geminiUnspecified), string(schemas.BifrostFinishReasonToolCalls):
+		// Core names calls as the reason wherever a reply has any, also where that is the answer (take). The calls
+		// that the client gets name it again (toolCallFinishReason).
 		return schemas.Ptr(string(schemas.BifrostFinishReasonStop))
 	}
 	return reason
@@ -466,14 +468,18 @@ func geminiReasoning(resolution *catalog.ResolvedRequest, details []schemas.Chat
 	return reasoning, kept
 }
 
-// geminiCalls gives each function call the client's name of its function, and the ID without the thought
-// signature that core joins to it, which would not fit the gateway's limit or another provider's, and which
-// the call's reasoning detail carries. The arguments hold the client's form of the objects that Gemini writes in
-// another, and lose the line ends and indents in which Google writes a whole reply. A call for which Gemini states
-// none has an empty object, as OpenAI gives it.
-func geminiCalls(objects *schemaforms.Objects, calls []schemas.ChatAssistantMessageToolCall) {
-	for index := range calls {
-		call := &calls[index]
+// take gives each function call the client's name of its function, and the ID without the thought signature that
+// core joins to it, which would not fit the gateway's limit or another provider's, and which the call's reasoning
+// detail carries. The arguments hold the client's form of what Gemini writes in another, and lose the line ends and
+// indents in which Google writes a whole reply. A call for which Gemini states none has an empty object, as OpenAI
+// gives it.
+//
+// The call by which Gemini gives its answer in JSON (schemaforms.ForGemini) becomes the text of the reply, and its
+// signature that of the text. A client reads one answer, so the first call counts, and no text beside it.
+func (r *geminiReply) take(calls []schemas.ChatAssistantMessageToolCall, details []schemas.ChatReasoningDetails) []schemas.ChatAssistantMessageToolCall {
+	var asked []schemas.ChatAssistantMessageToolCall
+	answer := ""
+	for _, call := range calls {
 		if call.ID != nil {
 			call.ID = schemas.Ptr(providerutils.StripThoughtSignature(*call.ID))
 		}
@@ -483,10 +489,27 @@ func geminiCalls(objects *schemaforms.Objects, calls []schemas.ChatAssistantMess
 			call.Function.Arguments = "{}"
 		}
 		if name := call.Function.Name; name != nil {
-			call.Function.Arguments = objects.Arguments(*name, call.Function.Arguments)
+			if r.forms.GivesAnswer(*name) {
+				if !r.answered {
+					answer, r.answered = r.forms.Answer(call.Function.Arguments), true
+				}
+				for index := range details {
+					if id := details[index].ID; id != nil && *id == "tool_call_"+stringValue(call.ID) {
+						details[index].ID = nil
+					}
+				}
+				continue
+			}
+			call.Function.Arguments = r.forms.Arguments(*name, call.Function.Arguments)
 			call.Function.Name = schemas.Ptr(clientFunctionName(*name))
 		}
+		asked = append(asked, call)
 	}
+	if r.answered {
+		r.text = answer
+	}
+	r.asked = r.asked || len(asked) > 0
+	return asked
 }
 
 // prepareGeminiChatBody builds the generateContent body with core's converter, then writes what
