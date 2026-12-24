@@ -74,7 +74,8 @@ func NewNativeIssuer(environment Environment, hostname string, boot BootEvidence
 		now := time.Now()
 		template := &x509.Certificate{
 			SerialNumber: serial, DNSNames: []string{hostname},
-			NotBefore: now.Add(-time.Minute), NotAfter: now.Add(5 * time.Minute),
+			// The client's nonce proves freshness, so the dates only have to suit a wrong clock.
+			NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour),
 			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 			ExtraExtensions: []pkix.Extension{{Id: append(asn1.ObjectIdentifier(nil), cmwExtensionOID...), Value: evidence}},
 		}

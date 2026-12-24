@@ -9,8 +9,10 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	verifier "github.com/StogasAI/stogas/go"
 	ref "github.com/StogasAI/stogas/go/reference"
@@ -56,6 +58,11 @@ func TestNativeIssuerBindsActualTLSKeyAndCopiedBootEvidence(t *testing.T) {
 		certificate, err := x509.ParseCertificate(chain[0])
 		if err != nil {
 			return err
+		}
+		for _, wrong := range []time.Duration{-59 * time.Minute, 59 * time.Minute} {
+			if clock := time.Now().Add(wrong); clock.Before(certificate.NotBefore) || clock.After(certificate.NotAfter) {
+				return fmt.Errorf("a client whose clock is off by %v cannot connect", wrong)
+			}
 		}
 		for _, extension := range certificate.Extensions {
 			if !extension.Id.Equal(cmwExtensionOID) {
