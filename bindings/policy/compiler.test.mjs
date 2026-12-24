@@ -34,7 +34,7 @@ test('a stored source compiles as a gateway compiles it', () => {
 test('opaque plugins survive the memory bridge in their original order', () => {
 	const envelope = (byte, length = 200_000) => ({
 		version: 1,
-		keyId: 'a'.repeat(64),
+		keyId: 'a'.repeat(128),
 		salt: Buffer.alloc(32, byte).toString('base64url'),
 		nonce: Buffer.alloc(12).toString('base64url'),
 		blob: Buffer.alloc(length, byte).toString('base64url')
@@ -114,7 +114,7 @@ test('the JavaScript binding returns combined policies and typed edit failures',
 test('conditional opaque rules preserve their source identity without retaining output aliases', () => {
 	const envelope = (byte) => ({
 		version: 1,
-		keyId: 'b'.repeat(64),
+		keyId: 'b'.repeat(128),
 		salt: Buffer.alloc(32, byte).toString('base64url'),
 		nonce: Buffer.alloc(12).toString('base64url'),
 		blob: Buffer.alloc(200_000, byte).toString('base64url')
@@ -173,7 +173,7 @@ test('conditional opaque rules preserve their source identity without retaining 
 test('a rule whose only setting is the default ordering shows in routing.sort, not in rules', () => {
 	const envelope = (byte) => ({
 		version: 1,
-		keyId: 'c'.repeat(64),
+		keyId: 'c'.repeat(128),
 		salt: Buffer.alloc(32, byte).toString('base64url'),
 		nonce: Buffer.alloc(12).toString('base64url'),
 		blob: Buffer.alloc(1000, byte).toString('base64url')
@@ -220,7 +220,7 @@ test('an encrypted rule for other resources is left out, and the rules around it
 	const redaction = (byte) => ({
 		encrypted: {
 			version: 1,
-			keyId: 'c'.repeat(64),
+			keyId: 'c'.repeat(128),
 			salt: Buffer.alloc(32, byte).toString('base64url'),
 			nonce: Buffer.alloc(12).toString('base64url'),
 			blob: Buffer.alloc(1000, byte).toString('base64url')
