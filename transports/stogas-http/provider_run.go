@@ -939,9 +939,10 @@ func callFailure(state *stogas.State, failure *schemas.BifrostError, action fail
 	switch provider := callProvider(state); {
 	case failedUnsent(failure):
 		f.response = unsentResponse(call, deployment, provider)
-	case action == stopRun && outcome.MayHaveRun(failure) && ended != outcome.InvalidResponse:
+	case action == stopRun && outcome.MayHaveRun(failure) && ended != outcome.InvalidResponse && unfinishedReplies[outcome.Code(failure)] == "":
 		// The request ends here because a second run is not acceptable. A call
-		// that may run again answers with the provider's own error instead.
+		// that may run again answers with the provider's own error instead, and a
+		// reply that arrived says how it failed.
 		f.response = outcomeUnknownResponse(failure, call, deployment, provider)
 	}
 	switch {
