@@ -238,7 +238,7 @@ func (r *providerRun) hold() {
 		body, _ := providerutils.PreparedRequestBody(pair.ctx)
 		cost += pair.kept + heldByteCost*int64(cap(body))
 	}
-	r.client.memory.hold(cost)
+	r.client.memory.hold(cost + heldByteCost*int64(r.state.SchemaBytes()))
 }
 
 // screeningFailure is a pair that a screening service of its policies refused, or left without the

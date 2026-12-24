@@ -9,6 +9,7 @@ package schemaforms
 import (
 	"bytes"
 	"slices"
+	"strings"
 
 	"github.com/tidwall/gjson"
 )
@@ -22,50 +23,117 @@ func ForClaude(body []byte) []byte {
 			return body
 		}
 		if bytes.HasPrefix(bytes.TrimLeft(rest, ": \t\r\n"), []byte("[")) {
-			return written(body, false)
+			break
 		}
 	}
+	r := request{body: body, room: maxCopies}
+	gjson.GetBytes(body, "tools").ForEach(func(_, tool gjson.Result) bool {
+		if schema := tool.Get("input_schema"); schema.IsObject() {
+			w := r.writer(schema)
+			r.put(schema, w, w.write())
+		}
+		return true
+	})
+	return r.written()
 }
 
 // ForGemini returns a request's body with the schemas of its functions and of its answer, which Google reads
-// alike, in the forms that Google takes and that Gemini reads.
-func ForGemini(body []byte) []byte { return written(body, true) }
-
-func written(body []byte, gemini bool) []byte {
-	type edit struct {
-		schema gjson.Result
-		text   []byte
-	}
-	var edits []edit
-	room := maxCopies
-	write := func(schema gjson.Result, arguments bool) {
+// alike, in the forms that Google takes and that Gemini reads. It also returns what reads the objects in the
+// reply.
+func ForGemini(body []byte) ([]byte, *Objects) {
+	r := request{body: body, room: maxCopies, work: maxWork}
+	write := func(schema gjson.Result, arguments, objects, forced bool) *reader {
 		if !schema.IsObject() {
-			return
+			return nil
 		}
-		w := writer{root: parse(schema), arguments: arguments, gemini: gemini, room: room, merges: true, places: map[*node]*node{}}
-		if next := w.write(); next != w.root {
-			edits = append(edits, edit{schema, next.append(nil)})
+		w := r.writer(schema)
+		w.arguments, w.gemini = arguments, true
+		next, reads := w.write(), (*reader)(nil)
+		if objects {
+			next, reads = w.writeObjects(next, forced)
 		}
-		room = w.room
+		r.put(schema, w, next)
+		return reads
 	}
+	forced := gjson.GetBytes(body, "toolConfig.functionCallingConfig.mode").Str == "ANY"
+	functions, ownTools := map[string]*reader{}, false
 	gjson.GetBytes(body, "tools").ForEach(func(_, tool gjson.Result) bool {
-		write(tool.Get("input_schema"), true)
-		tool.Get("functionDeclarations").ForEach(func(_, function gjson.Result) bool {
-			write(function.Get("parametersJsonSchema"), true)
+		declared := tool.Get("functionDeclarations")
+		ownTools = ownTools || !declared.Exists()
+		declared.ForEach(func(_, function gjson.Result) bool {
+			if reads := write(function.Get("parametersJsonSchema"), true, true, forced); reads != nil {
+				functions[strings.Clone(function.Get("name").Str)] = reads // It refers to all tools.
+			}
 			return true
 		})
 		return true
 	})
-	write(gjson.GetBytes(body, "generationConfig.responseJsonSchema"), false)
-	if len(edits) == 0 {
-		return body
+	// What one of Gemini's own tools adds to an answer names its places in the text that Gemini writes.
+	answer := write(gjson.GetBytes(body, "generationConfig.responseJsonSchema"), false, !ownTools, false)
+	if len(functions) == 0 && answer == nil {
+		return r.written(), nil
 	}
-	slices.SortFunc(edits, func(a, b edit) int { return a.schema.Index - b.schema.Index })
+	if bytes.Contains(body, []byte(`"functionCall"`)) {
+		r.putCalls(functions)
+	}
+	for _, reads := range functions {
+		reads.root = nil
+	}
+	return r.written(), &Objects{functions, answer}
+}
+
+// A request collects what a body gets in place of some of its values.
+type request struct {
+	body  []byte
+	room  int // How many bytes the schemas may still grow.
+	work  int // How much the earlier calls may still take to write.
+	edits []edit
+}
+
+type edit struct {
+	value gjson.Result
+	text  []byte
+}
+
+func (r *request) writer(schema gjson.Result) *writer {
+	return &writer{root: parse(schema), room: r.room, merges: true, places: map[*node]*node{}}
+}
+
+// put puts a schema that a writer made in the place of the client's.
+func (r *request) put(schema gjson.Result, w *writer, next *node) {
+	if r.room = w.room; next != w.root {
+		r.edits = append(r.edits, edit{schema, next.append(nil)})
+	}
+}
+
+// putCalls writes the arguments of the earlier calls as Gemini would by the schemas that it gets. Next to calls of
+// another form, some of Gemini's models leave the new one empty.
+func (r *request) putCalls(functions map[string]*reader) {
+	gjson.GetBytes(r.body, "contents").ForEach(func(_, content gjson.Result) bool {
+		content.Get("parts").ForEach(func(_, part gjson.Result) bool {
+			call := part.Get("functionCall")
+			if reads, arguments := functions[call.Get("name").Str], call.Get("args"); reads != nil && arguments.IsObject() {
+				reads.work = r.work
+				r.edits = append(r.edits, edit{arguments, reads.gemini(nil, arguments, reads.whole())})
+				r.work = reads.work
+			}
+			return true
+		})
+		return true
+	})
+}
+
+// written returns the body with all that was put.
+func (r *request) written() []byte {
+	if len(r.edits) == 0 {
+		return r.body
+	}
+	slices.SortFunc(r.edits, func(a, b edit) int { return a.value.Index - b.value.Index })
 	var text []byte
 	from := 0
-	for _, edit := range edits {
-		text = append(append(text, body[from:edit.schema.Index]...), edit.text...)
-		from = edit.schema.Index + len(edit.schema.Raw)
+	for _, edit := range r.edits {
+		text = append(append(text, r.body[from:edit.value.Index]...), edit.text...)
+		from = edit.value.Index + len(edit.value.Raw)
 	}
-	return append(text, body[from:]...)
+	return append(text, r.body[from:]...)
 }

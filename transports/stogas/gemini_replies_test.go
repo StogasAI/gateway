@@ -18,6 +18,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
+	"github.com/maximhq/bifrost/transports/stogas/schemaforms"
 	"github.com/tidwall/gjson"
 )
 
@@ -286,9 +287,10 @@ func geminiSaid(t *testing.T, recorded providerExchange, path string) (view, cha
 }
 
 // TestGeminiAnswersRealRequests has clients of both interfaces ask what recordings of both of Google's APIs
-// answer. Google gets each request as it was recorded, and the client the text, the calls and the end of the
-// reply. The request costs the tokens that the last event reports, at the tier that ran, which the hold covers,
-// and nothing where Google AI Studio withheld the whole reply.
+// answer. Google gets each request as it was recorded, and the open objects of a schema as texts, at which
+// Gemini broke off a call. The client gets the text, the calls and the end of the reply. The request costs the
+// tokens that the last event reports, at the tier that ran, which the hold covers, and nothing where Google AI
+// Studio withheld the whole reply.
 func TestGeminiAnswersRealRequests(t *testing.T) {
 	catalogtest.UseFallback(t)
 	answered := map[string]int{}
@@ -309,7 +311,8 @@ func TestGeminiAnswersRealRequests(t *testing.T) {
 				}
 				t.Run(capture+": "+name+path, func(t *testing.T) {
 					call := callGemini(t, path, client, took)
-					if !sameJSON(t, call.sent, took.Request.Body) {
+					want, _ := schemaforms.ForGemini(took.Request.Body)
+					if !sameJSON(t, call.sent, want) {
 						t.Fatalf("sent %s, Google took %s", call.sent, took.Request.Body)
 					}
 					said, charged := geminiSaid(t, took, path)

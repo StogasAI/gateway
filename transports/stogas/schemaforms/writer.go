@@ -119,19 +119,10 @@ func (w *writer) unmerged(n *node, whole bool) (*node, bool) {
 
 // schemas returns a list or an object of schemas.
 func (w *writer) schemas(all *node, whole bool) *node {
-	next := &node{kind: all.kind}
-	for _, member := range all.members {
-		member.value, _ = w.schema(member.value, whole)
-		next.members = append(next.members, member)
-	}
-	for _, item := range all.items {
-		schema, _ := w.schema(item, whole)
-		next.items = append(next.items, schema)
-	}
-	if slices.Equal(next.members, all.members) && slices.Equal(next.items, all.items) {
-		return all
-	}
-	return next
+	return all.each(func(n *node) *node {
+		next, _ := w.schema(n, whole)
+		return next
+	})
 }
 
 // choice returns a choice, for Gemini without the schemas that no value matches, and whether it holds others.

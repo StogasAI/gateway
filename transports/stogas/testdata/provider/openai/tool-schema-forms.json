@@ -1,5 +1,5 @@
 {
-	"shows": "OpenAI and Azure on both interfaces, and Claude, take a function whose schema requires a property that it does not declare, at the root or in an object inside, also one that only additionalProperties or each branch of a choice describes. Gemini refuses each on Agent Platform and on the Developer API, and takes the schema once it declares the property. OpenAI and Azure take a tuple as a list of schemas in items, with additionalItems or without. Claude and Gemini refuse it, and take it in prefixItems. OpenAI, Azure and Claude take a reference to nothing, one below a URN, a JSON value whose maps hold such values, a list whose last node is null, and an expression that requires its operands. Gemini refuses them, and takes the schema without the reference, with a path in place of the URN, with a map of any value, and with nodes and operands that can be null by their own type. All of them refuse a type that JSON Schema does not have, a list as properties, and a boolean as required or as exclusiveMinimum. All take a reference inside a schema with an address of its own, which starts from that schema.",
+	"shows": "OpenAI and Azure on both interfaces, and Claude, take a function whose schema requires a property that it does not declare, at the root or in an object inside, also one that only additionalProperties or each branch of a choice describes. Gemini refuses each on Agent Platform and on the Developer API, and takes the schema once it declares the property. OpenAI and Azure take a tuple as a list of schemas in items, with additionalItems or without. Claude and Gemini refuse it, and take it in prefixItems. OpenAI, Azure and Claude take a reference to nothing, one below a URN, a JSON value whose maps hold such values, a list whose last node is null, and an expression that requires its operands. Gemini refuses them, and takes the schema without the reference, with a path in place of the URN, with a text that holds an object in place of the map, and with nodes and operands that can be null by their own type. All of them refuse a type that JSON Schema does not have, a list as properties, and a boolean as required or as exclusiveMinimum. All take a reference inside a schema with an address of its own, which starts from that schema.",
 	"recorded": "2026-12-24",
 	"exchanges": [
 		{
@@ -9577,7 +9577,8 @@
 														"type": "string"
 													},
 													{
-														"type": "object"
+														"description": "A string that holds a JSON object, such as {\"name\": \"value\"}.",
+														"type": "string"
 													}
 												]
 											}
@@ -9606,7 +9607,7 @@
 								"parts": [
 									{
 										"text": "OK.",
-										"thoughtSignature": "AY89a19xAM1trISFrMm1JNh2340ibWJLI3j8tXO7oCwCKcUrfY2fS5rsaV1CkNPy5UNTugBP59BDw/++qvGjcoQAXtOwtl/KfHR4rFlwXdZ7gSfIuV7aDfkau3no4leUhjcF/oBj1QndJDtrejVC4Y2dj//b6I0aWMVESoFdF6mI/Q3Ont1Qr3LvX5IrOUwlssFmuRrVX7OpvUVq1dVU"
+										"thoughtSignature": "AY89a1+0mbRWImwRgyhRAtm235U0/t3DKJdlEgSjiHnZdIjhhgDOX327Zzn6y5cUfDo041BJ2Ee5NVSWKjxGIpJlKDmexfZsSV72vs4Ef9LCuLRJlIzVfW9ny6+Wg2AOw9neYpXYSbnPX86DYKfAgArgAFxKFrLn0C31lNRrSwOsFKueI4I/EsQR6UJOOBz5vmjhWatlbO+rQQnZCcPv"
 									}
 								]
 							},
@@ -9614,14 +9615,14 @@
 						}
 					],
 					"usageMetadata": {
-						"promptTokenCount": 29,
+						"promptTokenCount": 47,
 						"candidatesTokenCount": 2,
-						"totalTokenCount": 31,
+						"totalTokenCount": 49,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 29
+								"tokenCount": 47
 							}
 						],
 						"candidatesTokensDetails": [
@@ -9632,8 +9633,8 @@
 						]
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-24T02:36:48.521249Z",
-					"responseId": "QIUsa6HoH9yUsbwP1OjtiQM"
+					"createTime": "2026-12-24T06:15:19.473696Z",
+					"responseId": "d7gsa-D0HPWX9LsP9LeniA4"
 				}
 			}
 		},
@@ -9675,7 +9676,8 @@
 															"type": "string"
 														},
 														{
-															"type": "object"
+															"description": "A string that holds a JSON object, such as {\"name\": \"value\"}.",
+															"type": "string"
 														}
 													]
 												}
@@ -9692,11 +9694,11 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"totalTokens": 95,
+					"totalTokens": 116,
 					"promptTokensDetails": [
 						{
 							"modality": "TEXT",
-							"tokenCount": 95
+							"tokenCount": 116
 						}
 					]
 				}

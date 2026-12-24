@@ -303,7 +303,7 @@ func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostRespons
 				assistant.Annotations = state.gemini.annotations(state)
 				state.gemini.nameSources(state)
 				assistant.Reasoning, assistant.ReasoningDetails = geminiReasoning(state.Resolution, details, true)
-				geminiCalls(assistant.ToolCalls)
+				geminiCalls(state.gemini.objects, assistant.ToolCalls)
 			}
 		}
 		state.gemini.correctUsage(state, resp.ChatResponse.Usage)
@@ -340,7 +340,7 @@ func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 				}
 				stream.Delta.Reasoning, stream.Delta.ReasoningDetails = geminiReasoning(state.Resolution, details, false)
 				stream.Delta.ReasoningDetails = state.gemini.details.number(stream.Delta.ReasoningDetails)
-				geminiCalls(stream.Delta.ToolCalls)
+				geminiCalls(state.gemini.objects, stream.Delta.ToolCalls)
 			}
 		}
 		state.gemini.correctUsage(state, chunk.BifrostChatResponse.Usage)
@@ -462,20 +462,23 @@ func geminiReasoning(resolution *catalog.ResolvedRequest, details []schemas.Chat
 
 // geminiCalls gives each function call the client's name of its function, and the ID without the thought
 // signature that core joins to it, which would not fit the gateway's limit or another provider's, and which
-// the call's reasoning detail carries. The arguments lose the line ends and indents in which Google writes a
-// whole reply, and a call for which Gemini states none has an empty object, as OpenAI gives it.
-func geminiCalls(calls []schemas.ChatAssistantMessageToolCall) {
+// the call's reasoning detail carries. The arguments hold the client's form of the objects that Gemini writes in
+// another, and lose the line ends and indents in which Google writes a whole reply. A call for which Gemini states
+// none has an empty object, as OpenAI gives it.
+func geminiCalls(objects *schemaforms.Objects, calls []schemas.ChatAssistantMessageToolCall) {
 	for index := range calls {
-		if id := calls[index].ID; id != nil {
-			calls[index].ID = schemas.Ptr(providerutils.StripThoughtSignature(*id))
-		}
-		if name := calls[index].Function.Name; name != nil {
-			calls[index].Function.Name = schemas.Ptr(clientFunctionName(*name))
+		call := &calls[index]
+		if call.ID != nil {
+			call.ID = schemas.Ptr(providerutils.StripThoughtSignature(*call.ID))
 		}
 		var arguments bytes.Buffer
-		_ = json.Compact(&arguments, []byte(calls[index].Function.Arguments)) // Google wrote them, or nothing.
-		if calls[index].Function.Arguments = arguments.String(); arguments.Len() == 0 || arguments.String() == "null" {
-			calls[index].Function.Arguments = "{}"
+		_ = json.Compact(&arguments, []byte(call.Function.Arguments)) // Google wrote them, or nothing.
+		if call.Function.Arguments = arguments.String(); arguments.Len() == 0 || arguments.String() == "null" {
+			call.Function.Arguments = "{}"
+		}
+		if name := call.Function.Name; name != nil {
+			call.Function.Arguments = objects.Arguments(*name, call.Function.Arguments)
+			call.Function.Name = schemas.Ptr(clientFunctionName(*name))
 		}
 	}
 }

@@ -14,6 +14,7 @@ import (
 	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/schemaforms"
 	"github.com/tidwall/gjson"
 )
 
@@ -23,6 +24,9 @@ import (
 // It writes the code that Gemini ran and what the code wrote into the answer, and it cites web pages alone,
 // at Google's bytes. The gateway reads all of it from Gemini's own reply, which core keeps beside its
 // conversion (keepRawReply).
+
+// SchemaBytes is the size of the schemas that the request keeps to read its reply.
+func (s *State) SchemaBytes() int { return s.gemini.objects.Bytes() }
 
 // geminiReply collects over a reply what core leaves out of it.
 type geminiReply struct {
@@ -35,6 +39,10 @@ type geminiReply struct {
 	// answer is the text that the client has so far, and text is what the last event adds to it.
 	answer strings.Builder
 	text   string
+	// objects are those that Gemini writes in another form than the client's, and held is what a stream has
+	// brought of an answer that holds such objects, which the client gets once it is whole.
+	objects *schemaforms.Objects
+	held    strings.Builder
 	// calls are the calls of Gemini's own tools.
 	calls geminiHostedCalls
 	// sources is what Gemini grounded the answer in, and supports are the places that it grounds in
@@ -69,7 +77,7 @@ type geminiReply struct {
 // when an event came, and zero for a whole reply.
 func (r *geminiReply) read(state *State, fields *schemas.BifrostResponseExtraFields, at time.Time) error {
 	raw := fields.RawResponse
-	fields.RawResponse, fields.RawResponseFormat, r.quoted, r.text, r.calls.started = nil, "", nil, "", nil
+	fields.RawResponse, fields.RawResponseFormat, r.text, r.calls.started = nil, "", "", nil
 	if raw == nil {
 		return nil
 	}
@@ -99,10 +107,11 @@ func (r *geminiReply) read(state *State, fields *schemas.BifrostResponseExtraFie
 		}
 		r.ground(grounding)
 	}
-	if candidate.Content == nil {
-		return nil
+	var parts []*geminiprovider.Part
+	if candidate.Content != nil {
+		parts = candidate.Content.Parts
 	}
-	for index, part := range candidate.Content.Parts {
+	for index, part := range parts {
 		if part == nil {
 			continue
 		}
@@ -130,6 +139,16 @@ func (r *geminiReply) read(state *State, fields *schemas.BifrostResponseExtraFie
 	}
 	if len(r.calls.started) > 0 {
 		state.unsentOutput = answerOutput
+	}
+	if r.objects.ChangesAnswer() {
+		r.held.WriteString(r.text)
+		if event && r.finish == "" {
+			state.observeProviderOutput(answer(&r.text))
+			r.text = ""
+			return nil
+		}
+		r.text = r.objects.Answer(r.held.String())
+		r.held.Reset()
 	}
 	return nil
 }
@@ -286,6 +305,9 @@ type geminiCitation struct {
 // client show, a web page, a place of Google Maps, or a document of a data store, which has a link when it
 // is a web page or a stored file, and only its resource name when it was written in.
 func (r *geminiReply) annotations(state *State) []schemas.ChatAssistantMessageAnnotation {
+	if r.held.Len() > 0 {
+		return nil
+	}
 	r.answer.WriteString(r.text)
 	var annotations []schemas.ChatAssistantMessageAnnotation
 	cite := func(start, end int, source, title string) {
@@ -331,11 +353,17 @@ func (r *geminiReply) annotations(state *State) []schemas.ChatAssistantMessageAn
 	}
 	r.supports = waiting
 	for _, quote := range r.quoted {
+		start, end := r.place(quote.StartIndex, quote.EndIndex, geminiCodeUnits, "")
+		if r.objects.ChangesAnswer() {
+			// Google counts in Gemini's form of the answer.
+			start, end = 0, utf8.RuneCountInString(r.answer.String())
+		}
 		// A reply that Google withheld names its passages without holding them.
-		if start, end := r.place(quote.StartIndex, quote.EndIndex, geminiCodeUnits, ""); start < end {
+		if start < end {
 			cite(start, end, quote.URI, quote.title())
 		}
 	}
+	r.quoted = nil
 	return annotations
 }
 

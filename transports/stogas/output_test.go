@@ -306,6 +306,15 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"google-ai-studio/generate-content-undeclared-calls: a function that is gone, streamed, and told so": {0, 0, 0},
 		"google-ai-studio/generate-content-undeclared-calls: no tool at all, streamed":                       {0, 0, 0},
 		"google-cloud/generate-content-url-context: three pages in a stream":                                 {0, 0, 0},
+		// Nor does it before an object. The client gets one that Gemini writes as a text in one piece, later.
+		"google-cloud/generate-content-objects: gemini-3.1-flash-lite: a stream of an answer: an object":                   {0, 0, 0},
+		"google-cloud/generate-content-objects: gemini-3.1-flash-lite: a stream of an answer: an object, rewritten":        {0, 0, 0},
+		"google-cloud/generate-content-objects: gemini-3.1-flash-lite: a stream of an optional call: an object":            {0, 0, 0},
+		"google-cloud/generate-content-objects: gemini-3.1-flash-lite: a stream of an optional call: an object, rewritten": {0, 0, 0},
+		"google-cloud/generate-content-objects: gemini-3.8-flash: a stream of an answer: an object":                        {0, 0, 0},
+		"google-cloud/generate-content-objects: gemini-3.8-flash: a stream of an answer: an object, rewritten":             {0, 0, 0},
+		"google-cloud/generate-content-objects: gemini-3.8-flash: a stream of an optional call: an object":                 {0, 0, 0},
+		"google-cloud/generate-content-objects: gemini-3.8-flash: a stream of an optional call: an object, rewritten":      {0, 0, 0},
 		// A call of Google Maps or of a data store has no item that a client could get, so its reply
 		// starts with the text.
 		"google-cloud/generate-content-data-store: a data store in a stream":                    {2, 2, 2},

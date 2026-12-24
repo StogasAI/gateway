@@ -37,7 +37,8 @@ type geminiRecordedRequest struct {
 		} `json:"functionCallingConfig"`
 	} `json:"toolConfig"`
 	Generation *struct {
-		Tokens int `json:"maxOutputTokens"`
+		Tokens int             `json:"maxOutputTokens"`
+		Schema json.RawMessage `json:"responseJsonSchema"`
 	} `json:"generationConfig"`
 }
 
@@ -220,6 +221,12 @@ func geminiClientOf(t *testing.T, path, deployment string, recorded providerExch
 	tokens := 0
 	if asked.Generation != nil {
 		tokens = asked.Generation.Tokens
+		if format := map[string]any{"name": "answer", "schema": asked.Generation.Schema}; asked.Generation.Schema != nil && chat {
+			request["response_format"] = map[string]any{"type": "json_schema", "json_schema": format}
+		} else if asked.Generation.Schema != nil {
+			format["type"] = "json_schema"
+			request["text"] = map[string]any{"format": format}
+		}
 	}
 	if chat {
 		request["messages"], request["reasoning_effort"] = messages, "low"

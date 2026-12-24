@@ -1,6 +1,7 @@
 package schemaforms
 
 import (
+	"bytes"
 	"net/url"
 	"slices"
 	"strings"
@@ -17,7 +18,7 @@ func (m member) isPath() bool {
 
 // hasOwnReferences reports whether a schema has an address of its own, from which the references in it start.
 func (n *node) hasOwnReferences() bool {
-	return n.members.get("$id").isText() && strings.Contains(n.text, `"$ref"`)
+	return n.members.get("$id").isText() && bytes.Contains(n.append(nil), []byte(`"$ref"`))
 }
 
 // follow returns the schema that a reference leads to by its path, or nil without one, and the text of the

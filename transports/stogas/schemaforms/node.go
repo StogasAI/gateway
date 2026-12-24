@@ -71,8 +71,11 @@ func (n *node) all() []*node {
 	return n.items
 }
 
-// at returns the member or the item of a name.
+// at returns the member or the item of a name, or nil without it.
 func (n *node) at(name string) *node {
+	if n == nil {
+		return nil
+	}
 	if n.names == nil {
 		n.names = make(map[string]*node, len(n.members)+len(n.items))
 		for _, member := range n.members {
@@ -83,6 +86,22 @@ func (n *node) at(name string) *node {
 		}
 	}
 	return n.names[name]
+}
+
+// each returns a list or an object of schemas with what write makes of each.
+func (n *node) each(write func(*node) *node) *node {
+	next := &node{kind: n.kind}
+	for _, member := range n.members {
+		member.value = write(member.value)
+		next.members = append(next.members, member)
+	}
+	for _, item := range n.items {
+		next.items = append(next.items, write(item))
+	}
+	if slices.Equal(next.members, n.members) && slices.Equal(next.items, n.items) {
+		return n
+	}
+	return next
 }
 
 // append writes the node after a text.
