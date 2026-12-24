@@ -8,6 +8,7 @@ package schemaforms
 
 import (
 	"bytes"
+	"cmp"
 	"slices"
 	"strings"
 
@@ -47,10 +48,19 @@ func ForGemini(body []byte) ([]byte, *Objects) {
 			return nil
 		}
 		w := r.writer(schema)
-		w.arguments, w.gemini = arguments, true
+		w.gemini, w.arguments = true, arguments && !w.root.isComposed()
 		next, reads := w.write(), (*reader)(nil)
+		wraps := arguments && next.isComposed()
+		if wraps {
+			next = wrapped(next)
+		}
+		w.arguments = arguments
 		if objects {
 			next, reads = w.writeObjects(next, forced)
+		}
+		if wraps {
+			reads = cmp.Or(reads, new(reader))
+			reads.wraps = true
 		}
 		if forced || !arguments {
 			next = bounded(next, !arguments)
@@ -117,7 +127,7 @@ func (r *request) putCalls(functions map[string]*reader) {
 			call := part.Get("functionCall")
 			if reads, arguments := functions[call.Get("name").Str], call.Get("args"); reads != nil && arguments.IsObject() {
 				reads.work = r.work
-				r.edits = append(r.edits, edit{arguments, reads.gemini(nil, arguments, reads.whole())})
+				r.edits = append(r.edits, edit{arguments, reads.write(arguments)})
 				r.work = reads.work
 			}
 			return true

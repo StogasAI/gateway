@@ -1,5 +1,5 @@
 {
-	"shows": "What Gemini writes on Agent Platform where the schema of a function holds something that Google ignores, and where another form says the same. It writes a value that a constant, an exclusive bound, allOf, a choice beside properties, the names of a map or the description beside a reference rules out. It writes none that an enum, an inclusive bound, one merged schema, a choice of whole schemas, declared properties or a choice of one reference with the description rules out, and calls nothing where only such a value would do. Google refuses an enum of two kinds beside their types and takes a choice between them. It refuses recursion that ends only in a map or at a choice with null, and Gemini writes the list and the expression where the object can be null by its own type, and the JSON value where a text that holds an object stands for the map. A choice in place of a function's arguments works only at mode AUTO. An answer's schema can hold 200 optional properties and not 400, with constants or without, and a function's 800 constants.",
+	"shows": "What Gemini writes on Agent Platform where the schema of a function holds something that Google ignores, and where another form says the same. It writes a value that a constant, an exclusive bound, allOf, a choice beside properties, the names of a map or the description beside a reference rules out. It writes none that an enum, an inclusive bound, one merged schema, a choice of whole schemas, declared properties or a choice of one reference with the description rules out, and calls nothing where only such a value would do. Google refuses an enum of two kinds beside their types and takes a choice between them. It refuses recursion that ends only in a map or at a choice with null, and Gemini writes the list and the expression where the object can be null by its own type, and the JSON value where a text that holds an object stands for the map. A choice in place of a function's arguments works only at mode AUTO, and in a property of its own in each mode. An answer's schema can hold 200 optional properties and not 400, with constants or without, and a function's 800 constants.",
 	"recorded": "2026-12-24",
 	"exchanges": [
 		{
@@ -3547,6 +3547,147 @@
 			}
 		},
 		{
+			"name": "gemini-3.1-flash-lite: a choice at the root: AUTO, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call save for the credit card 4111. Fill in what the schema asks for."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "save",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"arguments": {
+												"anyOf": [
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"crd"
+																]
+															},
+															"number": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"number"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"bnk"
+																]
+															},
+															"iban": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"iban"
+														]
+													}
+												]
+											}
+										},
+										"required": [
+											"arguments"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "AUTO"
+						}
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Handling the `save` Tool Call**\n\nAlright, so the request is to invoke the `save` tool, and the user has provided \"4111\" as the input. My immediate task is to determine how to correctly format this input according to the `save` tool's schema.\n\nLooking at the schema, I see that the `save` tool expects a single argument named `arguments`. This `arguments` parameter is an object, and it can take one of two distinct forms:\n\n1.  It can represent a credit card, in which case it needs to be structured as `{\"kind\": \"crd\", \"number\": string}`.\n2.  Alternatively, it can represent a bank account, requiring the structure `{\"kind\": \"bnk\", \"iban\": string}`.\n\nNow, I need to assess the user's input, \"4111\". The prompt explicitly states the user wants to save a **credit card**. This is a crucial piece of information. Given that it's a credit card, I know I must use the first structural option provided by the schema.\n\nTherefore, the `kind` should be set to `\"crd\"` to explicitly denote it as a credit card. The provided input, \"4111\", directly corresponds to the `number` field within this credit card object.\n\nPutting it all together, the `arguments` object I need to construct for the `save` tool will be `{\"kind\": \"crd\", \"number\": \"4111\"}`. This precisely matches the schema requirements for saving a credit card with the given number.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "save",
+											"args": {
+												"arguments": {
+													"kind": "crd",
+													"number": "4111"
+												}
+											},
+											"id": "call_9582116986268826111"
+										},
+										"thoughtSignature": "AY89a1/WzZ6ik7Vb3h3tnzXfYkvBDKg4ZzGjaoeSdimHCoWCaZoDR6blmNJijFetqJH2PNCdKNnVkfd6rEmabA6a26wTu+BSlyCsndhNhLcmUQwv/8Z66Fxfg8IEKX5Jw00B6VTuZJvtmqNZ7gtKgU7xO3GhO0UX1Ft4OddK24niC6x+tw8d3zwVkw7P7xKmc0KuWmG7/Xqrn+6xe3fJh72TuyBCw2fx8Hu3dGybK8UivEDHlW+0Uc8Z1PB0EfHwHJ4/7d02jLaUH5LdypydYXxBDxY5BaoKzjvG1Q1laWTP1Mp0gFt2huST6UEnpQHZgzRENuPj8sHpwo/Oba3FjVqnKqMsa/AkdkuNtfEbJYZJI8iFk8L3Rz3L9IP6UoCG692BatDi+ykG0Sbj7Pa0Zw/lkRrKGnT6ouaPDeeUXPWLEWYcFbUX3mpFXK9UbzhwS+s3Jv4eC7lmezNXDIB7ZjXjZBOgZD21O7kJdBMzTljPaxEsl7ZBNa9xxANhtSsY+8Kw5GWtLeVdn4e0VEWvnxoc8/RW7hN/ZMqMi+nTXB5J5CkBrXtTMh10xZFJbcPi98Q8DeRG+CpDNSNLg0fXNhdmWponYyiWisYLuFB9MoONEVEyebtTdvjdM22S0qqZ0oCt7XnRU3f4/VSQKZ7nq1rXz54BGzCxJ28yEFIjovblczNHMYIpyBJDoYW5ftUcVxoxaRtgWYVcFmAW"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 68,
+						"candidatesTokenCount": 26,
+						"totalTokenCount": 218,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 68
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 26
+							}
+						],
+						"thoughtsTokenCount": 124
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T09:37:11.563627Z",
+					"responseId": "x-csa6uzIoWUl7oPv7asaQ"
+				}
+			}
+		},
+		{
 			"name": "gemini-3.1-flash-lite: a choice at the root: VALIDATED",
 			"provider": "google-cloud",
 			"request": {
@@ -3636,6 +3777,147 @@
 			}
 		},
 		{
+			"name": "gemini-3.1-flash-lite: a choice at the root: VALIDATED, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call save for the credit card 4111. Fill in what the schema asks for."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "save",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"arguments": {
+												"anyOf": [
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"crd"
+																]
+															},
+															"number": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"number"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"bnk"
+																]
+															},
+															"iban": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"iban"
+														]
+													}
+												]
+											}
+										},
+										"required": [
+											"arguments"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "VALIDATED"
+						}
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My thought process for handling the request to save a credit card number:**\n\nOkay, the user wants me to initiate a `save` operation, and the specific item they want to save is a credit card. I need to figure out how to properly structure this request.\n\nFirst, I've identified the core action: it's a `save` call. That's straightforward.\n\nNext, I've noted the primary piece of data provided: the credit card number itself, which is \"4111\".\n\nCrucially, I understand that I can't just pass the raw number; I need to adhere to the `save` tool's defined schema. I need to fill in the necessary fields accurately.\n\nLooking at the `save` tool's definition, I see it accepts arguments. The relevant argument structure here is `kind: 'crd'` (which confirms it's a credit card) and `number` (which is where I'll place the provided credit card number).\n\nSo, my plan is to construct the `save` tool call with `kind` set to `'crd'` and `number` set to `\"4111\"`. This aligns with the user's request and the tool's requirements.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "save",
+											"args": {
+												"arguments": {
+													"kind": "crd",
+													"number": "4111"
+												}
+											},
+											"id": "call_17459824811845387254"
+										},
+										"thoughtSignature": "AY89a1+4v4KVToctvXTQ1zpCYJ8lTJkYTdHF9V7T59fhLePVAq37vh80wK7xBc1EgmLNQCwJ82K2/NVPbrKX1v5c91A03IGOfkz7S3O+x7ThQVen9ouYGNWFo7fcThVQilmgjXy1dKQSS+6reh2232hZG5B8wkhhTiPHeLaWVQkzhyFVKZKi0D5ptQ3P3kxcVqK5IfHYFunyWL1GFB9NgpSdGq4KijaA8ke1LLnWtmbPRsoNsJ7qOtXzGnq5AEZwIuboAjIixHHmqAGRJcYzxTgMwLecFiDOkQpafI6Yw9/VdUDIkAORTFUEp6+zOjOCmHJJHGgrAHWl2u4NSf5KDRleHk5z80JxDIiHu+dqTX5bhW5Iq6vACyAyK8GWdKNAvCzxbxz2dH5u8HaxSUFtp5waNB/BAH8wACZxMExdOKlPw0tIpNf14wUfRC0BB0u8jHf05DPzkVdvDOqLR/wIkK7/bvSDShgjtEn72/ARZNt9gwX8NqSSbs9lLyfvPDWHUJA5136U7GJIfNHwfXgxNsjIRsQO6DGb55KMMx+u2jeVf4V41pZ9oS96FAl3L7IaeRrrr39mpXK0aWdrpaCzXCIf1S6JthqksOk7A/w5iJlkj8SXWKnUuiyuI6igD2qX+5QymOEuBx0="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 68,
+						"candidatesTokenCount": 26,
+						"totalTokenCount": 197,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 68
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 26
+							}
+						],
+						"thoughtsTokenCount": 103
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T09:37:14.061494Z",
+					"responseId": "yucsa7bgA9y5sbwP2JK1wAE"
+				}
+			}
+		},
+		{
 			"name": "gemini-3.1-flash-lite: a choice at the root: ANY",
 			"provider": "google-cloud",
 			"request": {
@@ -3721,6 +4003,147 @@
 						"message": "Request contains an invalid argument.",
 						"status": "INVALID_ARGUMENT"
 					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-flash-lite: a choice at the root: ANY, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call save for the credit card 4111. Fill in what the schema asks for."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "save",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"arguments": {
+												"anyOf": [
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"crd"
+																]
+															},
+															"number": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"number"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"bnk"
+																]
+															},
+															"iban": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"iban"
+														]
+													}
+												]
+											}
+										},
+										"required": [
+											"arguments"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Handling the Save Tool Request**\n\nAlright, so I've just received a request to utilize the `save` tool. My primary objective here is to correctly interpret the parameters and ensure I invoke the tool with the appropriate argument structure.\n\nFirst, I immediately zero in on the `save` tool's definition. I know it expects an `arguments` object, but the crucial detail is that this `arguments` object has a specific structure that depends on what type of information is being saved.\n\nI see two distinct possibilities for the `arguments` object:\n\n*   **Option 1:** This is designed for saving credit card information. It requires two key-value pairs: `kind` set to the literal string `'crd'` (which I understand clearly signifies a credit card) and `number`, which will be a string representing the credit card number.\n\n*   **Option 2:** This pathway is for saving bank account details. It also requires a `kind` parameter, but this time it must be set to `'bnk'` (indicating a bank account). In addition to `kind`, it expects an `iban` parameter, which will be a string containing the International Bank Account Number.\n\nNow, looking at the specific user request, they want to call the `save` tool with `kind='crd'` and `number='4111'`. This immediately tells me which of the two argument structures I need to construct. The `kind='crd'` unequivocally points me to Option 1, the credit card saving mechanism. Consequently, I will use the `number` parameter, and its value will be the provided string `'4111'`.\n\nTherefore, my internal processing leads me to construct the `arguments` object precisely as `{\"kind\": \"crd\", \"number\": \"4111\"}` to be passed to the `save` tool. This ensures I'm adhering to the tool's contract and providing the correct data for a credit card save operation.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "save",
+											"args": {
+												"arguments": {
+													"number": "4111",
+													"kind": "crd"
+												}
+											},
+											"id": "call_5984388220029726063"
+										},
+										"thoughtSignature": "AY89a1+6V/Tg3u7nZLlFFtVvDBYtlV3jdA98QzUO7qV0Pyla4tKr/ljj4/606jINa5daEJ8tKBSyfm4f+TAbIocR/aoYGbsWjqU9wavSCSxYK3mdiwqSm9UpvVEJBupKU6XigpdZPAlmGSkpBOaKFMNUW8GcQJ6akWi8iNybFdyFtAIJTDC7Rfy6oPK5mM3rhpklvSA2JOsWNfqtSQXxNLaZDbxzdU4sysSo12zv1nz8lBRVKjroZFJBuIbkVHLQw5lnGslCBrjimrzE++LPCOCTEovOt1yMVnhS4CrQCoQMenMBMDUU+4y8uJDV4cWXsBT8M/olnczBlo3KA4dyc3Ghi4ETIidLIW+phEUcP8TAVGoaVDY6EnjaIcd1eGhJFs6GAxVKUwR4zk6Pb13AwOeccFwhImXIXMJLHyARfPZ4D3vzZoxxFfGFZ4oxcHdKOAxpHvIkK+xZpP7A20y3ApQocIZBJwAjGY72QSpvdIoFXtYyK7kkdZuwUfsf8yKm/qGecfOvedApB2P+EvkpDDUd8ncO/AeU1q0cm2DDdi4mhprcohwcKxke57I/novkga6LUpuQVbXmfdnPPQHr5o4WZcsGz7LNWlDEi4bOCcZ4Dz9Tq4lXxA1YfUdkSFHVmxjqAmNZDw4vvO7E3wHi07MiPavzdKFfP8KfWrMaqxI1dAkiLiA0GBB6uR0gVrgcpAm3BULB"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 68,
+						"candidatesTokenCount": 26,
+						"totalTokenCount": 213,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 68
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 26
+							}
+						],
+						"thoughtsTokenCount": 119
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T09:37:16.013389Z",
+					"responseId": "zOcsa81ore-xvA-Iw4SQCQ"
 				}
 			}
 		},
@@ -11605,6 +12028,147 @@
 			}
 		},
 		{
+			"name": "gemini-3.8-flash: a choice at the root: AUTO, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call save for the credit card 4111. Fill in what the schema asks for."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "save",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"arguments": {
+												"anyOf": [
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"crd"
+																]
+															},
+															"number": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"number"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"bnk"
+																]
+															},
+															"iban": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"iban"
+														]
+													}
+												]
+											}
+										},
+										"required": [
+											"arguments"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "AUTO"
+						}
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Saving Credit Card Information**\n\nI've been tasked with saving some credit card information. My first step is to identify the specific action required, which in this case, is to invoke the `save` tool. The core piece of data I have is a credit card number: \"4111\".\n\nNow, I need to understand how the `save` tool expects this information. I'll consult its schema. I see that the `arguments` parameter for `save` can take one of two forms:\n\n1.  A structure specifically for credit cards, identified by `kind: \"crd\"`, and requiring a `number` (which is a string).\n2.  A structure for bank accounts, identified by `kind: \"bnk\"`, and requiring an `iban` (also a string).\n\nSince the information I have is for a credit card, I know I need to use the first schema option. This means I'll set the `kind` parameter to `\"crd\"` to clearly indicate it's a credit card. The crucial piece of data, the credit card number, will be assigned to the `number` parameter, and I'll pass it as the string `\"4111\"`.\n\nWith this mapping complete, I'm now ready to construct the actual call to the `save` tool, ensuring it receives the arguments in the correct format.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "save",
+											"args": {
+												"arguments": {
+													"number": "4111",
+													"kind": "crd"
+												}
+											},
+											"id": "call_16269857223441958617"
+										},
+										"thoughtSignature": "AY89a19WEyO8QeLwTymDfveiQaK+R26h9G1JXAIjymFmbZ9BogsdMXbh6Z7Gk8YQvTdN/cTiztDzltpR6jP5OIoeBKGT7z5sJLRWeeXp5UhTqN6hak/zhE8KJlJlWMFsE70JyRkpJ/htdKNTyWxwHWR2qM3onYXohDy95v21qZeRpU2SOBnb/Ym5c8FmzPSkg3bgklYgGYPFvJDe60vYWzvoL/6pnU5SQcZAFBwC754YAacEqgypzUF/hxNRL9M9UCdeb4Gvu0ol3IxO3MPlRLFcHZaOJSAVSxtTKXCnR8Ir9zQEXz4haHLaGyIwDI/MrsCEjKa1ysHZZp7W9WoT6283Fyl+nExVkVS/y3b5r+hFLDrxWxRPI8cZxb2sK9f3xamFaRK3gWsZxe1ppF9Q1b2LBHlByQNj6qDG1s0C6i14tN5Z8P4gOmHa8dVdKePTwKv+88hW40+ye35RcTYKkNHnzp2qCJhnB+Fzil7AdsAPUjasPQhh5K6IcpU+KYYZPsI8QzidPThEHmP8KPqWLTsM4N0+sPQ90oO3IgoLTceIP7QyTsBcN5fHy5CH/jpJeawX9NApDAQ="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 68,
+						"candidatesTokenCount": 26,
+						"totalTokenCount": 194,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 68
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 26
+							}
+						],
+						"thoughtsTokenCount": 100
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-24T09:37:21.038449Z",
+					"responseId": "0ecsa7GsAo7AsbwP87mcoA8"
+				}
+			}
+		},
+		{
 			"name": "gemini-3.8-flash: a choice at the root: VALIDATED",
 			"provider": "google-cloud",
 			"request": {
@@ -11694,6 +12258,142 @@
 			}
 		},
 		{
+			"name": "gemini-3.8-flash: a choice at the root: VALIDATED, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call save for the credit card 4111. Fill in what the schema asks for."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "save",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"arguments": {
+												"anyOf": [
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"crd"
+																]
+															},
+															"number": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"number"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"bnk"
+																]
+															},
+															"iban": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"iban"
+														]
+													}
+												]
+											}
+										},
+										"required": [
+											"arguments"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "VALIDATED"
+						}
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "save",
+											"args": {
+												"arguments": {
+													"number": "4111",
+													"kind": "crd"
+												}
+											},
+											"id": "call_14081454803485504353"
+										},
+										"thoughtSignature": "AY89a18XWQzkZ3fxG69pGyu9iCtVCCi40ifVjPTKLFN/omnRXa8ESBGF48gOFY2PxS3RtWmAdK4engB8/eSYb2UDQ2JuQg/QXmVFiksAa5C0hBcOt1/QWiULl7DPioekkmdWtj8IFR2IAqlRoVsPpguUvLJfWX5rtewDohAe6ozMp42DSNwwTCQu5gOlyU4ZOqhzYDiDMYiKeQ=="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 68,
+						"candidatesTokenCount": 26,
+						"totalTokenCount": 94,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 68
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 26
+							}
+						]
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-24T09:37:24.334718Z",
+					"responseId": "1Ocsa_62FNLbsbwPh9rauQY"
+				}
+			}
+		},
+		{
 			"name": "gemini-3.8-flash: a choice at the root: ANY",
 			"provider": "google-cloud",
 			"request": {
@@ -11779,6 +12479,147 @@
 						"message": "Request contains an invalid argument.",
 						"status": "INVALID_ARGUMENT"
 					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.8-flash: a choice at the root: ANY, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
+				"body": {
+					"model": "gemini-3.8-flash",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call save for the credit card 4111. Fill in what the schema asks for."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "save",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"arguments": {
+												"anyOf": [
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"crd"
+																]
+															},
+															"number": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"number"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"kind": {
+																"enum": [
+																	"bnk"
+																]
+															},
+															"iban": {
+																"type": "string"
+															}
+														},
+														"required": [
+															"kind",
+															"iban"
+														]
+													}
+												]
+											}
+										},
+										"required": [
+											"arguments"
+										]
+									}
+								}
+							]
+						}
+					],
+					"toolConfig": {
+						"functionCallingConfig": {
+							"mode": "ANY"
+						}
+					},
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Saving a Credit Card**\n\nAlright, so the core request here is to save a credit card, specifically one with the number \"4111\". My first step is to examine how the system is designed to handle this kind of operation, which I can see is governed by a function or method named `save`.\n\nI'm immediately looking at the `arguments` that `save` can accept. The documentation tells me there's an `anyOf` construct, which means the input can conform to one of several possible structures. This is good – it indicates flexibility in how data can be provided.\n\nThe `anyOf` offers two main branches:\n\n1.  **The Credit Card Option:** This branch is characterized by a `kind` field that *must* be an enum value of `\"crd\"`. Alongside this, there's a `number` field, which is a string. This is clearly the pathway for handling credit card information.\n\n2.  **The Bank Option:** This branch uses a `kind` field set to `\"bnk\"` and expects an `iban` field (which is also a string). This is for bank account details, not what I'm dealing with right now.\n\nSince my goal is to save a *credit card*, I know I need to follow the first branch. This means I must ensure the `kind` is explicitly set to `\"crd\"`. Then, I need to provide the credit card number itself, which in this specific instance is `\"4111\"`, and that will go into the `number` field. It's a straightforward mapping from the user's request to the expected structure for credit card data within the `save` function's arguments.\n\n",
+										"thought": true
+									},
+									{
+										"functionCall": {
+											"name": "save",
+											"args": {
+												"arguments": {
+													"number": "4111",
+													"kind": "crd"
+												}
+											},
+											"id": "call_16815683730692030487"
+										},
+										"thoughtSignature": "AY89a197ZtkcAGEZ5I/JfcELyNwBXz3P/RdBg1GBb3SN3Pj24kuiZTSea2Qj5NBJ7ctUKvATLGC8JaTS+2lxCQsZgYjD2+41U1pk4MCMFM+a92H6ZUDPL3caNLBnBs60t2zPzlUHWntCPgguvyTGfsRQiQMbM4r5L9HCNKqIQQG3EGGJ8t+sPXPGRQpDzqGFbJdghAEb5dqRff70UOcjKehHh7F784f+3XC67IWu5ap6GGLygeDCKpDs+ktXkJXq/CmK7gzwsp/Kkjjp41zjHtEnHPsh76A4fj4ii2fUEZqqY32YKrXLDVTe8eI6CF42k1mNsQRiZgPQmM2lkQNrdahZgMRnI+FDIx2VfKLi60s1zv2kMJODwFY1nzUROlxcixPrMEu6SXQEUIci3kEU6QZkAQXDJj0sbiBguz/NWyQgRP+79Cf/bO6d4NZYbhlAu4F272yOA0yVju+CQKBSGaW2qRvh+1K4+MoQLrFb+H4EaRztxvIIh4d7RPcBMbdyExspFgyyI9z59eg1JsX8e3cbGosrODpoQzO0YEZt8hqKqmpeCdvd6MnAtsHoL1KoX1BRVx2eOKlugeJdAT6eyAfyBwjYhUDB/DjTg6RfAg+D4lcCLiQ="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 68,
+						"candidatesTokenCount": 26,
+						"totalTokenCount": 196,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 68
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 26
+							}
+						],
+						"thoughtsTokenCount": 102
+					},
+					"modelVersion": "gemini-3.8-flash",
+					"createTime": "2026-12-24T09:37:27.682722Z",
+					"responseId": "1-csa-LVKY6ZotQP1-a48As"
 				}
 			}
 		},

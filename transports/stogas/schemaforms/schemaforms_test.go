@@ -84,7 +84,7 @@ func TestSchemasGoInTheFormsThatProvidersRead(t *testing.T) {
 		pairs, kept  int
 	}{
 		{"google-ai-studio/count-tokens-schemas", "", forGemini, 58, 31},
-		{"google-cloud/generate-content-schemas", "", forGemini, 30, 10},
+		{"google-cloud/generate-content-schemas", "", forGemini, 36, 4},
 		{"google-cloud/generate-content-objects", "", forGemini, 20, 2},
 		{"google-cloud/generate-content-grammars", "", forGemini, 21, 12},
 		{"openai/tool-schema-forms", "gemini on Agent Platform: ", forGemini, 11, 5},
@@ -660,7 +660,11 @@ func TestGeminiReadsNoMoreAndNoLess(t *testing.T) {
 	for round := range 2000 {
 		others = round%2 == 0
 		// No definition refers to one before it, so that no schema has a loop.
-		root := `{"properties":{"a":` + schema(2) + `,"b":` + schema(3) + `},"$defs":{"A":` + strings.ReplaceAll(schema(1), `"$ref"`, `"$comment"`) +
+		root := `{"properties":{"a":` + schema(2) + `,"b":` + schema(3) + `}`
+		if round%8 == 7 {
+			root = `{"anyOf":[{"type":"object","properties":{"a":` + schema(2) + `}},{"type":"object","properties":{"b":` + schema(3) + `},"required":["b"]}]`
+		}
+		root += `,"$defs":{"A":` + strings.ReplaceAll(schema(1), `"$ref"`, `"$comment"`) +
 			`,"B":` + strings.ReplaceAll(strings.ReplaceAll(schema(1), "defs/C", "defs/A"), "defs/B", "defs/A") + `,"C":` + strings.ReplaceAll(schema(1), "defs/C", "defs/B") + `}}`
 		body, objects := ForGemini(answerFor(root))
 		sent := gjson.GetBytes(body, "generationConfig.responseJsonSchema").Raw
@@ -681,7 +685,11 @@ func TestGeminiReadsNoMoreAndNoLess(t *testing.T) {
 		for range 40 {
 			text := `{"a":` + value(2) + `,"b":` + value(3) + `}`
 			instance := parsed(text)
-			forbidden := after.Validate(instance)
+			made := instance
+			if reads != nil && reads.wraps {
+				made = map[string]any{wrapper: instance}
+			}
+			forbidden := after.Validate(made)
 			if client.Validate(instance) == nil {
 				allowed++
 				if forbidden != nil {
@@ -689,7 +697,7 @@ func TestGeminiReadsNoMoreAndNoLess(t *testing.T) {
 				}
 				if reads != nil {
 					reads.work = maxWork
-					wrote := string(reads.gemini(nil, gjson.Parse(text), reads.whole()))
+					wrote := string(reads.write(gjson.Parse(text)))
 					if wrote != text {
 						written++
 					}

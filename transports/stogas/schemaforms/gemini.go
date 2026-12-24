@@ -503,8 +503,8 @@ func commonTypes(a, b []string) (both []string) {
 }
 
 // WithBranchProperties returns the arguments of a function for Gemini with the properties that only a choice at
-// the root declares, and with those that each of its branches requires. Google ignores a choice beside
-// properties, and core merges one only in their place.
+// the root declares, and with those that each of its branches requires, because Google ignores a choice beside
+// properties. A choice in their place gets a property of its own (wrapped).
 func WithBranchProperties(arguments *schemas.ToolFunctionParameters) *schemas.ToolFunctionParameters {
 	if arguments == nil || arguments.Properties.Len() == 0 {
 		return arguments

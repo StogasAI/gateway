@@ -9,7 +9,7 @@ import (
 // leaves every other byte.
 type writer struct {
 	root      *node           // The schema as the client wrote it, which its references point into.
-	arguments bool            // Whether it is the schema of a function's arguments.
+	arguments bool            // Whether it is the schema of a function's arguments, whose root stays one object.
 	gemini    bool            // Whether to write what Google ignores in keywords that Gemini reads.
 	ends      map[end]bool    // Where to end the loops that Google refuses.
 	room      int             // How many bytes the writer may still copy.
@@ -49,7 +49,7 @@ func (w *writer) schema(n *node, whole bool) (*node, bool) {
 		return next, true
 	}
 	next, possible := w.taken(n), true
-	// Google takes no choice in place of a function's arguments, and core merges one.
+	// At the root of a function's arguments, Google takes no choice in place of the properties.
 	if w.gemini && whole && !(w.arguments && n == w.root) {
 		if own, some := w.forGemini(next); some {
 			next = own

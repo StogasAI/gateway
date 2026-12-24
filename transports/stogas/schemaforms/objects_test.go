@@ -106,7 +106,6 @@ func TestAFunctionStillTakesAnObject(t *testing.T) {
 		`{"type":"object"}`,
 		`{"type":"object","additionalProperties":{"type":"string"}}`,
 		`{"$ref":"#/$defs/A","$defs":{"A":{"type":"object","properties":{}}}}`,
-		`{"anyOf":[{"type":"object"},{"$ref":"#/$defs/A"}],"$defs":{"A":{"type":"object","description":"D"}}}`,
 	} {
 		for _, mode := range []string{"AUTO", "ANY"} {
 			request := argumentsFor(mode, schema, `{"a":{"b":1}}`)

@@ -67,8 +67,8 @@ func TestEveryModelGetsASchemaThatItTakes(t *testing.T) {
 
 // TestGeminiGetsASchemaInTheFormThatItReads gives each schema of a function and of an answer that Google
 // took to Gemini on both interfaces, as the client wrote it or in the recorded form that says the same. The
-// root of a function's parameters is one object: core merges a choice in its place, which Gemini takes only at
-// mode AUTO, and beside properties it gets what the choice or allOf declares and requires.
+// root of a function's parameters is one object: beside a choice or allOf it gets what these declare and
+// require.
 func TestGeminiGetsASchemaInTheFormThatItReads(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const parameters, answer = "tools.0.functionDeclarations.0.parametersJsonSchema", "generationConfig.responseJsonSchema"
@@ -83,7 +83,7 @@ func TestGeminiGetsASchemaInTheFormThatItReads(t *testing.T) {
 	}
 	for _, test := range []struct{ capture, model, compared string }{
 		{"google-ai-studio/count-tokens-schemas", "google-ai-studio-gemini-4-hydrogen", "map[as written:28 rewritten:58]"},
-		{"google-cloud/generate-content-schemas", "google-cloud-gemini-3.8-flash", "map[as written:2 rewritten:30]"},
+		{"google-cloud/generate-content-schemas", "google-cloud-gemini-3.8-flash", "map[as written:2 rewritten:36]"},
 	} {
 		recorded, compared := providerCapture(t, test.capture), map[string]int{}
 		schemaOf := func(name string) (schema, place string) {
@@ -103,7 +103,7 @@ func TestGeminiGetsASchemaInTheFormThatItReads(t *testing.T) {
 			schema, place := schemaOf(name)
 			_, rewritten := recorded[name+", rewritten"]
 			if strings.HasSuffix(name, ", rewritten") || !rewritten && exchange.Response.Status != http.StatusOK ||
-				place == parameters && (gjson.Get(schema, "anyOf").Exists() || gjson.Get(schema, "allOf").Exists()) {
+				place == parameters && gjson.Get(schema, "properties").Exists() && (gjson.Get(schema, "anyOf").Exists() || gjson.Get(schema, "allOf").Exists()) {
 				continue
 			}
 			want, kind := schema, "as written"
@@ -125,7 +125,8 @@ func TestGeminiGetsASchemaInTheFormThatItReads(t *testing.T) {
 	const choice = `"anyOf":[{"type":"object","properties":{"a":{"const":"x"}},"required":["a"]},{"type":"object","properties":{"a":{"const":"x"},"b":{"type":"integer"}},"required":["a","b"]}]`
 	const written = `"anyOf":[{"type":"object","properties":{"a":{"enum":["x"]}},"required":["a"]},{"type":"object","properties":{"a":{"enum":["x"]},"b":{"type":"integer"}},"required":["a","b"]}]`
 	for _, test := range []struct{ place, schema, want string }{
-		{parameters, `{` + choice + `}`, `{"type":"object","properties":{"a":{"enum":["x"]},"b":{"type":"integer"}},"required":["a"]}`},
+		{parameters, `{` + choice + `}`, `{"type":"object","properties":{"arguments":{` + written + `}},"required":["arguments"]}`},
+		{parameters, `{"allOf":[{"type":"object","properties":{"c":{}}},{"required":["c"]}]}`, `{"type":"object","properties":{"c":{}},"required":["c"]}`},
 		{answer, `{` + choice + `}`, `{` + written + `}`},
 		{parameters, `{"type":"object","properties":{"c":{}},"allOf":[{"required":["d"]}]}`, `{"type":"object","properties":{"c":{},"d":{}},"required":["d"],"allOf":[{"required":["d"]}]}`},
 		{answer, `{"type":"object","properties":{"c":{}},"allOf":[{"required":["d"]}]}`, `{"type":"object","properties":{"c":{},"d":{}},"required":["d"]}`},

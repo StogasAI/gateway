@@ -70,14 +70,28 @@ func (o *Objects) Answer(answer string) string {
 // A reader finds the objects in the values that Gemini writes by one schema.
 type reader struct {
 	schema string // As Gemini got it. It stays a text until a value comes, because its nodes take many times the memory.
+	wraps  bool   // Whether the arguments of a function are in a property of their own.
 	forced bool   // Whether the request can force the call that has these arguments.
 	work   int    // What is left of maxWork.
 	writer        // It follows the references of the schema, and has no root before the first value.
 }
 
+// read returns a value of Gemini's as the client's schema describes it.
 func (r *reader) read(value string) string {
 	r.work = maxWork
-	return string(r.client(nil, gjson.Parse(value), r.whole()))
+	text := r.client(nil, gjson.Parse(value), r.whole())
+	if r.wraps {
+		return unwrapped(text)
+	}
+	return string(text)
+}
+
+// write returns the arguments of an earlier call as Gemini would write them.
+func (r *reader) write(arguments gjson.Result) []byte {
+	if r.wraps {
+		arguments = gjson.Parse(`{"` + wrapper + `":` + arguments.Raw + `}`)
+	}
+	return r.gemini(nil, arguments, r.whole())
 }
 
 // client writes a value of Gemini's as the client's schemas describe it.
