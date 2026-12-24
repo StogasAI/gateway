@@ -2,8 +2,8 @@
 // exchanges for its own short-lived credentials, so that a provider credential
 // holds no secret. Each organization has its own issuer URL, so a cloud that
 // trusts one organization's issuer accepts no token of another. Control serves
-// the issuer's discovery document and public keys; only gateways hold the
-// signing key.
+// the issuer's discovery document and public keys, and gives each gateway the
+// signing key when it boots.
 package federation
 
 import (
