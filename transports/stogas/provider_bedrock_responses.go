@@ -25,9 +25,6 @@ func bedrockResponses(state *State) bool {
 // bedrockReply gives a reply of Bedrock's Responses API the form of every other provider's
 // (nameCall, drops). Each index is one of the provider's output.
 type bedrockReply struct {
-	// namespaces holds the client's own name of each namespace that Bedrock got under another
-	// (catalog.ResolvedRequest.RenameReservedNamespaces).
-	namespaces map[string]string
 	// id is the reply's own ID, which the first event of a stream brings.
 	id string
 	// itemIDs holds the ID of each call that came without one.
@@ -99,11 +96,11 @@ var numberedCalls = map[schemas.ResponsesMessageType]string{
 	schemas.ResponsesMessageTypeToolSearchCall: "tsc_",
 }
 
-// nameCall gives a tool call the client's own namespace, and an ID that no other call of its
-// conversation has. Bedrock numbers the calls of each reply anew, as call_0 and call_1, so the second
-// reply of an agent's turn repeats the first one's, and a request with two calls under one ID is
-// refused. Bedrock also returns calls without the ID of their item. The same reply always gets the
-// same IDs, and Bedrock takes any ID back.
+// nameCall gives a tool call an ID that no other call of its conversation has. Bedrock numbers the
+// calls of each reply anew, as call_0 and call_1, so the second reply of an agent's turn repeats the
+// first one's, and a request with two calls under one ID is refused. Bedrock also returns calls
+// without the ID of their item. The same reply always gets the same IDs, and Bedrock takes any ID
+// back.
 func (r *bedrockReply) nameCall(index int, item *schemas.ResponsesMessage) {
 	if item == nil || item.Type == nil || item.ResponsesToolMessage == nil {
 		return
@@ -115,11 +112,6 @@ func (r *bedrockReply) nameCall(index int, item *schemas.ResponsesMessage) {
 	// Core sends a tool search call on as the bytes that it read, unless they are gone.
 	*item = item.WithoutPreservedBytes()
 	call := item.ResponsesToolMessage
-	if call.Namespace != nil {
-		if own, ok := r.namespaces[*call.Namespace]; ok {
-			call.Namespace = &own
-		}
-	}
 	sum := sha256.Sum256([]byte(r.id + "\x00" + strconv.Itoa(index)))
 	name := hex.EncodeToString(sum[:12])
 	call.CallID = schemas.Ptr("call_" + name)

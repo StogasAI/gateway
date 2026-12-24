@@ -86,10 +86,13 @@ var bedrockResponsesCapabilities = func() schemas.ModelCapabilities {
 }()
 
 // bedrockOpenAICapabilities is the record of OpenAI's models there. Core sends Bedrock only a tier that
-// the record names.
+// the record names. It would also leave out a client's tools whose namespace Bedrock keeps for itself, and
+// put Amazon's web search, which nobody asked for, in the place of web. A list without a name keeps the
+// client's tools, and Bedrock refuses the request in its own words.
 var bedrockOpenAICapabilities = func() schemas.ModelCapabilities {
 	capabilities := modelCapabilities
 	capabilities.ServiceTiers = []string{catalog.TierUltrafast}
+	capabilities.ReservedToolNamespaces = []string{""}
 	return capabilities
 }()
 

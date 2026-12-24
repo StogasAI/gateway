@@ -303,59 +303,22 @@ func TestBedrockRunsAComputer(t *testing.T) {
 	}
 }
 
-// TestBedrockGetsReservedNamespacesUnderOtherNames sends the namespaces that Bedrock keeps for its own
-// tools under other names: those that a request declares, those of its earlier calls and those that its
-// tool search loaded. The client gets each call under the name that it chose. No other namespace changes,
-// and custom tools stay in theirs.
-func TestBedrockGetsReservedNamespacesUnderOtherNames(t *testing.T) {
-	namespace := func(name, tool string) string {
-		return `{"type":"namespace","name":"` + name + `","description":"Tools.","tools":[` + tool + `]}`
+// TestBedrockGetsTheClientsNamespaces sends namespaces as the client named them, also those that Bedrock
+// keeps for its own tools and refuses itself. Core would leave their tools out and add Amazon's web
+// search, which would run without the client or a policy knowing of it.
+func TestBedrockGetsTheClientsNamespaces(t *testing.T) {
+	const find = `{"type":"function","name":"find","parameters":{"type":"object","properties":{}}}`
+	var tools []string
+	for _, name := range []string{"web", "image_gen", "browser", "python", "crm"} {
+		tools = append(tools, `{"type":"namespace","name":"`+name+`","description":"Tools.","tools":[`+find+`,`+bedrockCustomTool+`]}`)
 	}
-	call := func(number int, name, tool string) string {
-		return fmt.Sprintf(`{"arguments":"{}","call_id":"call_%d","id":"fc_%d","name":%q,"namespace":%q,"status":"completed","type":"function_call"}`, number, number, tool, name)
-	}
-	const (
-		find   = `{"type":"function","name":"find","parameters":{"type":"object","properties":{}}}`
-		search = `{"type":"tool_search","execution":"client","description":"Finds tools.","parameters":{"type":"object","properties":{}}}`
-		loaded = `{"type":"tool_search_call","call_id":"call_9","execution":"client","arguments":{}},{"type":"tool_search_output","call_id":"call_9","execution":"client","tools":[{"type":"namespace","name":"browser","description":"Pages.","tools":[` + find + `]},{"type":"namespace","name":"crm_2","description":"More.","tools":[` + find + `]}]}`
-	)
-	tools := strings.Join([]string{
-		namespace("web", find), namespace("image_gen", bedrockCustomTool), namespace("crm", find+`,`+bedrockCustomTool),
-		// The client already uses the first name that the gateway would take.
-		namespace("client_web", find), search,
-	}, ",")
 	for _, deployment := range []string{bedrockSol, bedrockSolMantle} {
-		for _, stream := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s stream %t", deployment, stream), func(t *testing.T) {
-				request := func(history string) string {
-					return fmt.Sprintf(`{"model":%q,"stream":%t,"input":[{"role":"user","content":"Find it."},%s%s],"tools":[%s]}`, deployment, stream, loaded, history, tools)
-				}
-				first := runBedrockTurn(t, "acct-1", request(""), bedrockReplyBody("resp_1", "openai.gpt-6.1-sol",
-					call(0, "client_client_web", "find"), call(1, "client_web", "find"), call(2, "client_browser", "find"), call(3, "crm", "find")))
-				if names := gjson.Get(first.sent, `tools.#(type=="namespace")#.name`).Raw; names != `["client_client_web","client_image_gen","crm","client_web"]` {
-					t.Fatalf("Bedrock gets the namespaces %s", names)
-				}
-				if kinds := gjson.Get(first.sent, `tools.#(name=="crm").tools.#.type`).Raw; kinds != `["function","custom"]` {
-					t.Fatalf("Bedrock gets the tools %s in a namespace", kinds)
-				}
-				if names := gjson.Get(first.sent, `input.#(type=="tool_search_output").tools.#.name`).Raw; names != `["client_browser","crm_2"]` {
-					t.Fatalf("Bedrock gets the loaded namespaces %s", names)
-				}
-				var names []string
-				history := ""
-				for _, item := range first.history {
-					returned := gjson.ParseBytes(item)
-					names = append(names, returned.Get("namespace").String()+"."+returned.Get("name").String())
-					history += `,` + returned.Raw + `,{"type":"function_call_output","call_id":"` + returned.Get("call_id").String() + `","output":"none"}`
-				}
-				if fmt.Sprint(names) != "[web.find client_web.find browser.find crm.find]" {
-					t.Fatalf("the client gets the calls %v", names)
-				}
-				next := runBedrockTurn(t, "acct-1", request(history), bedrockReplyBody("resp_2", "openai.gpt-6.1-sol", bedrockText("msg_1", "None.")))
-				if names := gjson.Get(next.sent, `input.#(type=="function_call")#.namespace`).Raw; names != `["client_client_web","client_web","client_browser","crm"]` {
-					t.Fatalf("Bedrock gets the calls back in %s", names)
-				}
-			})
+		sent := awsCustomerBody(t, "/v1/responses", fmt.Sprintf(`{"model":%q,"input":"Find it.","tools":[%s]}`, deployment, strings.Join(tools, ",")))
+		if names := gjson.GetBytes(sent, "tools.#.name").Raw; names != `["web","image_gen","browser","python","crm"]` || gjson.GetBytes(sent, "tools.#").Int() != 5 {
+			t.Errorf("%s gets the tools %s", deployment, gjson.GetBytes(sent, "tools").Raw)
+		}
+		if kinds := gjson.GetBytes(sent, "tools.0.tools.#.type").Raw; kinds != `["function","custom"]` {
+			t.Errorf("%s gets the tools %s in a namespace", deployment, kinds)
 		}
 	}
 }

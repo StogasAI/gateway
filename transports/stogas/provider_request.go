@@ -119,7 +119,6 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 				return err
 			}
 		}
-		responses, state.bedrockReply.namespaces = resolution.RenameReservedNamespaces(responses)
 		if !resolution.RunsOpenAIModel() && responses.Params != nil {
 			wholeResponsesFunctions(responses.Params)
 		}
