@@ -1,5 +1,5 @@
 {
-	"shows": "On Agent Platform's Chat Completions API, some servers of gpt-oss-120b fail a request whose function is marked strict, with a 500 that names structure_info. The model takes the same function without the mark, and Gemma 4 26B, DeepSeek V4.1 Flash, GLM-5.2 and Grok 4.7 take it with the mark.",
+	"shows": "On Agent Platform's Chat Completions API, some servers of gpt-oss-120b fail a request whose function is marked strict, with a 500 that names structure_info. The model takes the same function without the mark, and Gemma 4 26B, DeepSeek V4.1 Flash, GLM-5.2 and Grok 4.7 take it with the mark. Some servers of DeepSeek V4.1 Flash refuse a request that marks only a part of its functions, which they take without the mark.",
 	"recorded": "2026-12-24",
 	"exchanges": [
 		{
@@ -517,6 +517,214 @@
 							"text_tokens": 1307
 						},
 						"total_tokens": 1334
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas, strict in part",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Look it up."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								},
+								"strict": true
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "send_email",
+								"description": "Sends an email.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"to": {
+											"type": "string"
+										},
+										"subject": {
+											"type": "string"
+										},
+										"body": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"to",
+										"subject",
+										"body"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "prefill_bad_request",
+						"message": "Prefill server error (400 Bad Request): {\"object\":\"error\",\"message\":\"Cannot use strict tool with non-strict tool in the same request\",\"type\":\"BadRequest\",\"param\":null,\"code\":400}"
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Look it up."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "send_email",
+								"description": "Sends an email.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"to": {
+											"type": "string"
+										},
+										"subject": {
+											"type": "string"
+										},
+										"body": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"to",
+										"subject",
+										"body"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "I'll look that up for you.",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"city\": \"Paris\"}",
+											"name": "get_weather"
+										},
+										"id": "call_d65e27c7d2ed46c8a446f3fb",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798128945,
+					"id": "675efe68-bea6-4940-a5ec-fbecbfc4599a",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 46,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 46,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 356,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"total_tokens": 402
 					}
 				}
 			}

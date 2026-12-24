@@ -210,6 +210,9 @@ func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
 			part := text[:size/200]
 			return conversation{tools: tools(100, part, `"a":{"type":"string","description":"`+part+`"}`), last: private}
 		}},
+		{name: "small tools", policy: replace, of: func(size int) conversation {
+			return conversation{tools: tools(size/150, "A tool.", ""), last: private}
+		}},
 		{name: "nested schemas", policy: replace, of: func(size int) conversation {
 			return conversation{tools: tools(1, "A tool.", nested(size/8)), last: private}
 		}},

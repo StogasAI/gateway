@@ -120,40 +120,68 @@ func TestAStrictBareFunctionNeedsParameters(t *testing.T) {
 	}
 }
 
-// TestGptOssOnGoogleCloudGetsNoStrictFunction sends a strict function to each model that takes Chat Completions on
-// Agent Platform. Some of Google's servers of gpt-oss-120b fail on the mark, which no server of it acts on, so the
-// gateway leaves it out there. The other models get the function as the client marks it.
-func TestGptOssOnGoogleCloudGetsNoStrictFunction(t *testing.T) {
+// TestEachModelGetsTheStrictMarksThatItsServersTake sends functions that are strict, and strict ones beside others, to
+// the models whose servers were asked. Where one failed or refused the marks, the model gets the request that it took,
+// without any. Every other gets the functions as the client marks them.
+func TestEachModelGetsTheStrictMarksThatItsServersTake(t *testing.T) {
 	catalogtest.UseFallback(t)
-	recorded := providerCapture(t, "google-cloud/chat-completions-strict-functions")
 	deployments := map[string]string{"xai/grok-4.7": "google-cloud-grok-4.7"}
 	maps.Copy(deployments, googleOpenModels)
-	for model, deployment := range deployments {
-		strict, taken := exchange(t, recorded, model+", strict"), model+", strict"
-		if model == "openai/gpt-oss-120b-maas" {
-			answered(t, recorded, taken, http.StatusInternalServerError)
-			taken = model
-		}
-		want := gjson.GetBytes(answered(t, recorded, taken, http.StatusOK).Request.Body, "tools.0").Raw
-		function := gjson.GetBytes(strict.Request.Body, "tools.0.function").Raw
-		for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
-			if got := functionSent(t, path, deployment, function); !sameJSON(t, []byte(got), []byte(want)) {
-				t.Errorf("%s gets %s on %s, want %s", deployment, got, path, want)
+	maps.Copy(deployments, azurePreviewModels)
+	tested, refused := 0, 0
+	for _, capture := range []string{"azure/strict-functions", "google-cloud/chat-completions-strict-functions"} {
+		recorded := providerCapture(t, capture)
+		for name, asked := range recorded {
+			model, marks, _ := strings.Cut(name, ", ")
+			if !strings.HasPrefix(marks, "strict") {
+				continue
+			}
+			tested++
+			taken := name
+			if asked.Response.Status != http.StatusOK {
+				refused++
+				taken = model
+			}
+			want := gjson.GetBytes(answered(t, recorded, taken, http.StatusOK).Request.Body, "tools").Raw
+			var functions []string
+			for _, tool := range gjson.GetBytes(asked.Request.Body, "tools").Array() {
+				functions = append(functions, tool.Get("function").Raw)
+			}
+			for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
+				if got := functionsSent(t, path, deployments[model], functions...); !sameJSON(t, got, []byte(want)) {
+					t.Errorf("%s gets %s on %s, want %s", name, got, path, want)
+				}
 			}
 		}
+	}
+	if tested != 22 || refused != 7 {
+		t.Errorf("tested %d requests, of which %d were refused", tested, refused)
 	}
 }
 
 // functionSent returns the function that a provider gets for a client's.
 func functionSent(t *testing.T, path, model, function string) string {
 	t.Helper()
-	body := `{"model":"` + model + `","messages":[{"role":"user","content":"What is the weather in Paris?"}],"tools":[{"type":"function","function":` + function + `}]}`
+	sent, _ := sjson.Delete(declaredFunction(gjson.GetBytes(functionsSent(t, path, model, function), "0")), "eager_input_streaming")
+	return sent
+}
+
+// functionsSent returns the tools that a provider gets for a client's functions.
+func functionsSent(t *testing.T, path, model string, functions ...string) []byte {
+	t.Helper()
+	tools := make([]string, len(functions))
+	for index, function := range functions {
+		if tools[index] = `{"type":"function","function":` + function + `}`; path == "/v1/responses" {
+			tools[index] = `{"type":"function",` + function[1:]
+		}
+	}
+	const asks = "What is the weather in Paris?"
+	body := `{"model":"` + model + `","messages":[{"role":"user","content":"` + asks + `"}],"tools":[` + strings.Join(tools, ",") + `]}`
 	if path == "/v1/responses" {
-		body = `{"model":"` + model + `","input":"What is the weather in Paris?","tools":[{"type":"function",` + function[1:] + `]}`
+		body = `{"model":"` + model + `","input":"` + asks + `","tools":[` + strings.Join(tools, ",") + `]}`
 	}
 	request, _, _ := providerBody(t, path, body)
-	sent, _ := sjson.Delete(declaredFunction(gjson.GetBytes(request["tools"], "0")), "eager_input_streaming")
-	return sent
+	return request["tools"]
 }
 
 // declaredFunction returns the function of a tool, which Gemini's format holds in a list.

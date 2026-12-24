@@ -1,95 +1,105 @@
 package schemaforms
 
 import (
+	"strings"
 	"testing"
 )
 
 // TestAnOpenModelGetsAFunctionForItsAnswer gives each request for JSON beside functions another function for the
-// answer, which the server has the model call where it can. Where the request already forces a call, the format only
-// goes, and a request without functions, or whose model may call none, keeps it.
+// answer. Its call is required where the server takes that, and it is strict where the client's schema is, or where the
+// answer goes as a text and the server holds a call to a schema.
 func TestAnOpenModelGetsAFunctionForItsAnswer(t *testing.T) {
 	const (
 		look    = `{"type":"function","function":{"name":"look","parameters":{"type":"object","properties":{"at":{"type":"string"}}}}}`
 		schema  = `{"type":"object","properties":{"text":{"type":"string"},"by":{"$ref":"#/$defs/by"}},"required":["text"],"$defs":{"by":{"type":["string","null"]}}}`
 		list    = `{"type":"array","items":{"type":"string"}}`
 		started = "Gives the final answer to the user. Always answer by calling it, never in plain text, as soon as no other function has to be called first."
+		object  = `A string that holds a JSON object, such as {\"name\": \"value\"}.`
+		held    = `The answer as a JSON text. This JSON Schema describes it, and is no part of it: `
+		taken   = `{"type":"function","function":{"name":"answer_user"}},{"type":"function","function":{"name":"answer_user_2"}}`
 	)
-	request := func(tools, choice, format string) string {
-		if choice != "" {
-			choice = `,"tool_choice":` + choice
-		}
-		if format != "" {
-			format = `,"response_format":` + format
-		}
-		return `{"model":"m","messages":[],"tools":[` + tools + `]` + choice + format + `}`
-	}
 	bySchema := func(more string) string {
 		return `{"type":"json_schema","json_schema":{"name":"reply"` + more + `}}`
 	}
-	answer := func(name, description, parameters string) string {
-		return `,{"type":"function","function":{"name":"` + name + `","description":"` + description + `","parameters":` + parameters + `}}`
+	answer := func(name, description, parameters, strict string) string {
+		return `,{"type":"function","function":{"name":"` + name + `","description":"` + description + `","parameters":` + parameters + strict + `}}`
 	}
+	const always, whereHeld, never = `,"strict":true`, "?", ""
 	inText := func(description string) string {
-		return `{"type":"object","properties":{"json":{"type":"string","description":"` + description + `"}},"required":["json"]}`
+		return answer("answer_user", started, `{"type":"object","properties":{"json":{"type":"string","description":"`+description+`"}},"required":["json"],"additionalProperties":false}`, whereHeld)
 	}
-	const (
-		object = `A string that holds a JSON object, such as {\"name\": \"value\"}.`
-		held   = `A string that holds the answer in JSON by this schema: `
-	)
-	named := `{"type":"function","function":{"name":"look"}}`
-	taken := `{"type":"function","function":{"name":"final_answer"}},{"type":"function","function":{"name":"final_answer_2"}}`
 	for name, test := range map[string]struct {
-		request   string
-		want, any string // The body where the server can force a call, and where it can't if that differs.
-		answer    Answer
+		tools, choice, format string
+		function              string // What the model gets beside the client's tools.
+		by                    Answer
 	}{
-		"by a schema": {request(look, "", bySchema(`,"schema":`+schema)),
-			request(look+answer("final_answer", started, schema), `"required"`, ""), request(look+answer("final_answer", started, schema), "", ""), Answer{"final_answer", false}},
-		"by a schema, with a choice of none": {request(look, `"auto"`, bySchema(`,"schema":`+schema)),
-			request(look+answer("final_answer", started, schema), `"required"`, ""), request(look+answer("final_answer", started, schema), `"auto"`, ""), Answer{"final_answer", false}},
-		"by a strict schema that says what it is": {request(look, "", bySchema(`,"description":"A \"reply\".","strict":true,"schema":`+schema)),
-			request(look+answer("final_answer", started+`\nA \"reply\".`, schema+`,"strict":true`), `"required"`, ""), request(look+answer("final_answer", started+`\nA \"reply\".`, schema+`,"strict":true`), "", ""), Answer{"final_answer", false}},
-		"by a schema that is not strict": {request(look, "", bySchema(`,"strict":false,"schema":`+schema)),
-			request(look+answer("final_answer", started, schema), `"required"`, ""), request(look+answer("final_answer", started, schema), "", ""), Answer{"final_answer", false}},
-		"by a schema of a list": {request(look, "", bySchema(`,"strict":true,"schema":`+list)),
-			request(look+answer("final_answer", started, inText(held+`{\"type\":\"array\",\"items\":{\"type\":\"string\"}}`)), `"required"`, ""), request(look+answer("final_answer", started, inText(held+`{\"type\":\"array\",\"items\":{\"type\":\"string\"}}`)), "", ""), Answer{"final_answer", true}},
-		"by a schema that names no property": {request(look, "", bySchema(`,"schema":{"type":"object","properties":{}}`)),
-			request(look+answer("final_answer", started, inText(held+`{\"type\":\"object\",\"properties\":{}}`)), `"required"`, ""), request(look+answer("final_answer", started, inText(held+`{\"type\":\"object\",\"properties\":{}}`)), "", ""), Answer{"final_answer", true}},
-		"by a schema that allows null": {request(look, "", bySchema(`,"schema":{"type":["object","null"],"properties":{"a":{}}}`)),
-			request(look+answer("final_answer", started, inText(held+`{\"type\":[\"object\",\"null\"],\"properties\":{\"a\":{}}}`)), `"required"`, ""), request(look+answer("final_answer", started, inText(held+`{\"type\":[\"object\",\"null\"],\"properties\":{\"a\":{}}}`)), "", ""), Answer{"final_answer", true}},
-		"by a format without a schema": {request(look, "", bySchema("")),
-			request(look+answer("final_answer", started, inText(object)), `"required"`, ""), request(look+answer("final_answer", started, inText(object)), "", ""), Answer{"final_answer", true}},
-		"in JSON mode": {request(look, "", `{"type":"json_object"}`),
-			request(look+answer("final_answer", started, inText(object)), `"required"`, ""), request(look+answer("final_answer", started, inText(object)), "", ""), Answer{"final_answer", true}},
-		"beside functions of that name": {request(taken, "", bySchema(`,"schema":`+schema)),
-			request(taken+answer("final_answer_3", started, schema), `"required"`, ""), request(taken+answer("final_answer_3", started, schema), "", ""), Answer{"final_answer_3", false}},
-		"in a turn that forces a call":                 {request(look, `"required"`, bySchema(`,"schema":`+schema)), request(look, `"required"`, ""), "", Answer{}},
-		"in a turn that forces a call of one function": {request(look, named, `{"type":"json_object"}`), request(look, named, ""), "", Answer{}},
-		"in a turn that allows no call":                {request(look, `"none"`, `{"type":"json_object"}`), "", "", Answer{}},
-		"beside no function":                           {request("", "", `{"type":"json_object"}`), "", "", Answer{}},
-		"without tools":                                {`{"messages":[],"response_format":{"type":"json_object"}}`, "", "", Answer{}},
-		"as a text":                                    {request(look, "", `{"type":"text"}`), "", "", Answer{}},
-		"of no format":                                 {request(look, "", ""), "", "", Answer{}},
+		"by a schema":                              {look, "", bySchema(`,"schema":` + schema), answer("answer_user", started, schema, never), Answer{"answer_user", false}},
+		"by a schema, with a choice of none":       {look, `"auto"`, bySchema(`,"schema":` + schema), answer("answer_user", started, schema, never), Answer{"answer_user", false}},
+		"by a schema that is not strict":           {look, "", bySchema(`,"strict":false,"schema":` + schema), answer("answer_user", started, schema, never), Answer{"answer_user", false}},
+		"by a strict schema that says what it is":  {look, "", bySchema(`,"description":"A \"reply\".","strict":true,"schema":` + schema), answer("answer_user", started+`\nA \"reply\".`, schema, always), Answer{"answer_user", false}},
+		"by a schema of a list":                    {look, "", bySchema(`,"schema":` + list), inText(held + `{\"type\":\"array\",\"items\":{\"type\":\"string\"}}`), Answer{"answer_user", true}},
+		"by a schema that names no property":       {look, "", bySchema(`,"schema":{"type":"object","properties":{}}`), inText(held + `{\"type\":\"object\",\"properties\":{}}`), Answer{"answer_user", true}},
+		"by a schema that allows null":             {look, "", bySchema(`,"schema":{"type":["object","null"],"properties":{"a":{}}}`), inText(held + `{\"type\":[\"object\",\"null\"],\"properties\":{\"a\":{}}}`), Answer{"answer_user", true}},
+		"by a format without a schema":             {look, "", bySchema(""), inText(object), Answer{"answer_user", true}},
+		"in JSON mode":                             {look, "", `{"type":"json_object"}`, inText(object), Answer{"answer_user", true}},
+		"beside functions of that name and a next": {taken, "", bySchema(`,"schema":` + schema), answer("answer_user_3", started, schema, never), Answer{"answer_user_3", false}},
 	} {
-		if test.want == "" {
-			test.want = test.request
-		}
-		if test.any == "" {
-			test.any = test.want
-		}
-		for forces, want := range map[bool]string{true: test.want, false: test.any} {
-			got, by := ForChat([]byte(test.request), forces)
-			if string(got) != want || by != test.answer {
-				t.Errorf("an answer %s, forces %t:\n got %s %+v\nwant %s %+v", name, forces, got, by, want, test.answer)
+		for _, forces := range []bool{true, false} {
+			for _, holds := range []bool{true, false} {
+				choice, strict := test.choice, never
+				if forces {
+					choice = `"required"`
+				}
+				if holds {
+					strict = always
+				}
+				want := chatRequest(test.tools+strings.Replace(test.function, whereHeld, strict, 1), choice, "")
+				got, by := ForChat([]byte(chatRequest(test.tools, test.choice, test.format)), forces, holds)
+				if string(got) != want || by != test.by {
+					t.Errorf("an answer %s, forces %t, holds %t:\n got %s %+v\nwant %s %+v", name, forces, holds, got, by, want, test.by)
+				}
 			}
 		}
 	}
 }
 
+// TestAnOpenModelAnswersInTheFormatItself leaves the format to the server where no answer can come beside a function:
+// a request without functions, or whose model may call none. Where the request forces a call, only the format goes.
+func TestAnOpenModelAnswersInTheFormatItself(t *testing.T) {
+	const look, named, format = `{"type":"function","function":{"name":"look"}}`, `{"type":"function","function":{"name":"look"}}`, `{"type":"json_object"}`
+	for name, test := range map[string]struct{ request, want string }{
+		"in a turn that forces a call":                 {chatRequest(look, `"required"`, format), chatRequest(look, `"required"`, "")},
+		"in a turn that forces a call of one function": {chatRequest(look, named, format), chatRequest(look, named, "")},
+		"in a turn that allows no call":                {chatRequest(look, `"none"`, format), ""},
+		"beside no function":                           {chatRequest("", "", format), ""},
+		"without tools":                                {`{"messages":[],"response_format":{"type":"json_object"}}`, ""},
+		"as a text":                                    {chatRequest(look, "", `{"type":"text"}`), ""},
+		"of no format":                                 {chatRequest(look, "", ""), ""},
+	} {
+		if test.want == "" {
+			test.want = test.request
+		}
+		if got, by := ForChat([]byte(test.request), true, true); string(got) != test.want || by != (Answer{}) {
+			t.Errorf("an answer %s:\n got %s %+v\nwant %s", name, got, by, test.want)
+		}
+	}
+}
+
+// chatRequest is a Chat Completions request with a tool choice and a format, unless they are empty.
+func chatRequest(tools, choice, format string) string {
+	if choice != "" {
+		choice = `,"tool_choice":` + choice
+	}
+	if format != "" {
+		format = `,"response_format":` + format
+	}
+	return `{"model":"m","messages":[],"tools":[` + tools + `]` + choice + format + `}`
+}
+
 // TestAnAnswerInATextIsRead reads what a model writes where the function takes its answer as a text: the text, with
 // the mistakes that models make in one, or the answer as the arguments themselves.
 func TestAnAnswerInATextIsRead(t *testing.T) {
-	inText := Answer{Function: "final_answer", InText: true}
+	inText := Answer{Function: "answer_user", InText: true}
 	for name, test := range map[string]struct {
 		by              Answer
 		arguments, want string
@@ -106,10 +116,35 @@ func TestAnAnswerInATextIsRead(t *testing.T) {
 		"an answer that has that property":   {inText, `{"json":"{}","answer":"Paris"}`, `{"json":"{}","answer":"Paris"}`},
 		"no arguments":                       {inText, `{}`, `{}`},
 		"arguments that are no JSON":         {inText, `{"json":"{\"a\":`, `{"json":"{\"a\":`},
-		"arguments in the client's form":     {Answer{Function: "final_answer"}, `{"json": "{}"}`, `{"json": "{}"}`},
+		"arguments in the client's form":     {Answer{Function: "answer_user"}, `{"json": "{}"}`, `{"json": "{}"}`},
 	} {
 		if got := test.by.Read(test.arguments); got != test.want {
 			t.Errorf("%s: %s is read as %s, want %s", name, test.arguments, got, test.want)
+		}
+	}
+}
+
+// TestAnAnswerInPlaceOfACallIsRead reads what gpt-oss writes as its text where no call gives the answer: the arguments
+// of that call, or the token that ends one. Any other text stays as the model wrote it.
+func TestAnAnswerInPlaceOfACallIsRead(t *testing.T) {
+	bySchema, inText := Answer{Function: "answer_user"}, Answer{Function: "answer_user", InText: true}
+	for name, test := range map[string]struct {
+		by         Answer
+		text, want string
+	}{
+		"the arguments":                         {inText, `{"json":"{\"a\": 1}"}`, `{"a":1}`},
+		"the arguments and the token":           {inText, `{"json":"{\"a\": 1}"}<|call|>`, `{"a":1}`},
+		"the answer and the token":              {inText, `{"a": 1}<|call|>`, `{"a": 1}`},
+		"the answer by a schema, and the token": {bySchema, `{"a": 1}<|call|>`, `{"a": 1}`},
+		"the answer":                            {inText, "{\n  \"a\": 1\n}", "{\n  \"a\": 1\n}"},
+		"an answer that has that property":      {bySchema, `{"json":"{\"a\": 1}"}`, `{"json":"{\"a\": 1}"}`},
+		"a text":                                {inText, "It is Paris.", "It is Paris."},
+		"a text about the token":                {inText, "A call ends with <|call|>", "A call ends with <|call|>"},
+		"arguments that hold no JSON":           {inText, `{"json":"Paris"}`, `{"json":"Paris"}`},
+		"nothing":                               {inText, "", ""},
+	} {
+		if got := test.by.ReadText(test.text); got != test.want {
+			t.Errorf("%s: %s is read as %s, want %s", name, test.text, got, test.want)
 		}
 	}
 }

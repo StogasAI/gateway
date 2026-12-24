@@ -877,6 +877,16 @@ func (r *ResolvedRequest) RunsGemmaOnBedrock() bool {
 	return r != nil && r.CoreProvider() == CoreProviderAWSResponses && strings.HasPrefix(r.Deployment.Upstream.Model, "google.gemma-")
 }
 
+// RunsGptOSSOnGoogleCloud reports whether the deployment runs one of OpenAI's open models on Agent Platform.
+func (r *ResolvedRequest) RunsGptOSSOnGoogleCloud() bool {
+	return r.CoreProvider() == CoreProviderGoogleCloudChatCompletions && r.runsModelOf("openai")
+}
+
+// RunsDeepSeekModel reports whether the deployment runs one of DeepSeek's models.
+func (r *ResolvedRequest) RunsDeepSeekModel() bool {
+	return r.runsModelOf("deepseek")
+}
+
 // RunsMetaModel reports whether the deployment runs one of Meta's Muse models, which take Meta's
 // Responses API.
 func (r *ResolvedRequest) RunsMetaModel() bool {
@@ -1228,9 +1238,10 @@ func (r *ResolvedRequest) KeptJSON() (bytes, values, objects int) {
 		inside, maps := rawjson.Values(value)
 		bytes, values, objects = bytes+len(value), values+inside, objects+maps
 	}
+	// The smallest map of Go takes more than the fields of a small tool.
 	split := func(tools []map[string]json.RawMessage) {
 		for _, tool := range tools {
-			values += 1 + len(tool)
+			values += 2 + len(tool)
 		}
 	}
 	sent := r.pricing.RawBody

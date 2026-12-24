@@ -21,12 +21,12 @@ import (
 const answerProperty = "json"
 
 // answerFunction returns the name of that function, which no other of the request has.
-func answerFunction(declared map[string]bool) string {
-	name := "final_answer"
-	for number := 2; declared[name]; number++ {
-		name = "final_answer_" + strconv.Itoa(number)
+func answerFunction(name string, declared map[string]bool) string {
+	free := name
+	for number := 2; declared[free]; number++ {
+		free = name + "_" + strconv.Itoa(number)
 	}
-	return name
+	return free
 }
 
 const answerDescription = "Gives the final answer to the user. Call it as soon as no other function has to be called first."
@@ -61,7 +61,7 @@ func answerAsCall(body []byte) ([]byte, string) {
 		if schema == "" {
 			schema = `{"type":"object"}`
 		}
-		name = answerFunction(declared)
+		name = answerFunction("final_answer", declared)
 		next, err = sjson.SetRawBytes(next, functions+".-1", []byte(`{"name":"`+name+`","description":"`+answerDescription+`","parametersJsonSchema":`+schema+`}`))
 		if err == nil {
 			next, err = sjson.SetBytes(next, mode, "ANY")

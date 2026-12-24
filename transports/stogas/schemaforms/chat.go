@@ -1,13 +1,18 @@
 package schemaforms
 
 import (
+	"strings"
+
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
 
-// chatAnswerDescription describes the function by which an open model gives its answer. With the words that Gemini
-// gets, some of these models answer a greeting in plain text where their server can't have them call a function.
-const chatAnswerDescription = "Gives the final answer to the user. Always answer by calling it, never in plain text, as soon as no other function has to be called first."
+// The function by which an open model gives its answer. Under the name that Gemini gets, Gemma 4 calls one of the
+// client's for some questions that need none, and with Gemini's words some models answer a greeting in plain text.
+const (
+	chatAnswerName        = "answer_user"
+	chatAnswerDescription = "Gives the final answer to the user. Always answer by calling it, never in plain text, as soon as no other function has to be called first."
+)
 
 // An Answer is the function by which an open model gives its answer in JSON.
 type Answer struct {
@@ -16,9 +21,9 @@ type Answer struct {
 }
 
 // ForChat returns the body of a Chat Completions request to an open model in which that gives its answer in JSON
-// beside functions by one of the gateway's. forces reports whether the server has the model call a function when a
-// request says so.
-func ForChat(body []byte, forces bool) ([]byte, Answer) {
+// beside functions by one of the gateway's. forces reports whether the server takes a request that requires a call,
+// and holds whether it holds the arguments of a call to a schema.
+func ForChat(body []byte, forces, holds bool) ([]byte, Answer) {
 	format, choice := gjson.GetBytes(body, "response_format"), gjson.GetBytes(body, "tool_choice")
 	if kind := format.Get("type").Str; kind != "json_schema" && kind != "json_object" || choice.Str == "none" {
 		return body, Answer{}
@@ -35,7 +40,7 @@ func ForChat(body []byte, forces bool) ([]byte, Answer) {
 	answer := Answer{}
 	if err == nil && (!choice.Exists() || choice.Str == "auto") {
 		var function []byte
-		function, answer = answerTool(format.Get("json_schema"), answerFunction(declared))
+		function, answer = answerTool(format.Get("json_schema"), answerFunction(chatAnswerName, declared), holds)
 		next, err = sjson.SetRawBytes(next, "tools.-1", function)
 		if err == nil && forces {
 			next, err = sjson.SetBytes(next, "tool_choice", "required")
@@ -48,20 +53,18 @@ func ForChat(body []byte, forces bool) ([]byte, Answer) {
 }
 
 // answerTool returns the tool that takes an answer in a client's format.
-func answerTool(format gjson.Result, name string) ([]byte, Answer) {
+func answerTool(format gjson.Result, name string, holds bool) ([]byte, Answer) {
 	description, schema := chatAnswerDescription, parse(format.Get("schema"))
 	if own := format.Get("description").Str; own != "" {
 		description += "\n" + own
 	}
-	function := object{keyword("name", quoted(name)), keyword("description", quoted(description))}
-	answer := Answer{Function: name, InText: !schema.describesArguments()}
+	answer, strict := Answer{Function: name, InText: !schema.describesArguments()}, format.Get("strict").Bool()
 	if answer.InText {
-		function = append(function, keyword("parameters", inText(schema)))
-	} else {
-		function = append(function, keyword("parameters", schema))
-		if format.Get("strict").Bool() {
-			function = append(function, keyword("strict", &node{text: "true"}))
-		}
+		schema, strict = inText(schema), holds
+	}
+	function := object{keyword("name", quoted(name)), keyword("description", quoted(description)), keyword("parameters", schema)}
+	if strict {
+		function = append(function, keyword("strict", &node{text: "true"}))
 	}
 	return objectOf(keyword("type", quoted("function")), keyword("function", objectOf(function...))).append(nil), answer
 }
@@ -79,12 +82,13 @@ func (n *node) describesArguments() bool {
 func inText(schema *node) *node {
 	description := textRule
 	if len(schema.members) > 0 {
-		description = quoted("A string that holds the answer in JSON by this schema: " + string(schema.append(nil)))
+		description = quoted("The answer as a JSON text. This JSON Schema describes it, and is no part of it: " + string(schema.append(nil)))
 	}
 	return objectOf(
 		keyword("type", quoted("object")),
 		keyword("properties", objectOf(keyword(answerProperty, objectOf(keyword("type", quoted("string")), keyword("description", description))))),
 		keyword("required", listOf(quoted(answerProperty))),
+		keyword("additionalProperties", noValue()),
 	)
 }
 
@@ -105,4 +109,14 @@ func (a Answer) Read(arguments string) string {
 		return string(held)
 	}
 	return value.Str
+}
+
+// ReadText returns the answer that a model wrote as its text in place of a call. gpt-oss at times writes the
+// arguments there, or the token that ends a call behind its answer (capture
+// google-cloud/chat-completions-answers-in-text).
+func (a Answer) ReadText(text string) string {
+	if answer := a.Read(strings.TrimSuffix(text, "<|call|>")); gjson.Valid(answer) {
+		return answer
+	}
+	return text
 }

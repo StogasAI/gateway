@@ -3,6 +3,8 @@ package stogas
 import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 // OpenAI's models and Gemini take a function without a description, and read missing parameters as none. Other
@@ -30,18 +32,53 @@ func wholeResponsesFunctions(params *schemas.ResponsesParameters) {
 	}
 }
 
-// looseChatFunctions takes the mark strict from the functions for Google Cloud's gpt-oss. None of its servers holds a
-// call to a schema, and some end a request with the mark with 500 (capture
+// looseFunctions takes the mark strict from the functions of a Chat Completions body where a server refuses it. A
+// request to DeepSeek marks every function or none (https://api-docs.deepseek.com/guides/tool_calls), which Azure and
+// some of Google Cloud's servers enforce. About half of Google Cloud's servers of gpt-oss end a request that marks any
+// with 500, and a request does not choose its server (captures azure/strict-functions and
 // google-cloud/chat-completions-strict-functions).
-func looseChatFunctions(resolution *catalog.ResolvedRequest, params *schemas.ChatParameters) {
-	if resolution.CoreProvider() != catalog.CoreProviderGoogleCloudChatCompletions || resolution.Deployment.Capabilities.StructuredOutputs {
-		return
+func looseFunctions(resolution *catalog.ResolvedRequest, body []byte) []byte {
+	none := resolution.RunsGptOSSOnGoogleCloud()
+	if !none && !resolution.RunsDeepSeekModel() {
+		return body
 	}
-	for _, tool := range params.Tools {
-		if tool.Function != nil {
-			tool.Function.Strict = nil
+	tools := gjson.GetBytes(body, "tools").Array()
+	marked := 0
+	for _, tool := range tools {
+		if mark := tool.Get("function.strict"); mark.Bool() || none && mark.Exists() {
+			marked++
 		}
 	}
+	if marked == 0 || marked == len(tools) && !none {
+		return body
+	}
+	loose := []byte("[")
+	for _, tool := range tools {
+		text, err := sjson.Delete(tool.Raw, "function.strict")
+		if err != nil {
+			return body // The body is no JSON.
+		}
+		loose = append(append(loose, text...), ',')
+	}
+	loose[len(loose)-1] = ']'
+	if next, err := sjson.SetRawBytes(body, "tools", loose); err == nil {
+		return next
+	}
+	return body
+}
+
+// takesRequiredCall reports whether the server of an open model takes tool_choice required. The catalog states forced
+// tools only where a model always holds to them. Azure and Google Cloud take the choice for their other models too,
+// which then call a function far more often, and refuse it only for gpt-oss (captures
+// openai/json-answers-beside-functions and google-cloud/chat-completions-fields).
+func takesRequiredCall(resolution *catalog.ResolvedRequest) bool {
+	switch resolution.Provider {
+	case schemas.Azure:
+		return true
+	case catalog.ProviderGoogleCloud:
+		return !resolution.RunsGptOSSOnGoogleCloud()
+	}
+	return resolution.Deployment.Capabilities.ToolChoice
 }
 
 func leaveNothingOut(description **string, parameters **schemas.ToolFunctionParameters) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -31,10 +32,15 @@ func jsonAnswerRequest(t *testing.T, path, deployment, schema string, recorded g
 		effort = "none"
 	}
 	limit := max(recorded.Get("max_tokens").Int(), recorded.Get("max_completion_tokens").Int())
-	function := recorded.Get("tools.0.function").Raw
+	var functions []string
+	for _, tool := range recorded.Get("tools").Array() {
+		if function := tool.Get("function"); function.Get("name").Str != "answer_user" {
+			functions = append(functions, function.Raw)
+		}
+	}
 	if path == geminiChatPath {
 		request["messages"], request["max_completion_tokens"] = json.RawMessage(recorded.Get("messages").Raw), limit
-		request["tools"] = json.RawMessage(`[{"type":"function","function":` + function + `}]`)
+		request["tools"] = json.RawMessage(`[{"type":"function","function":` + strings.Join(functions, `},{"type":"function","function":`) + `}]`)
 		request["response_format"] = map[string]string{"type": "json_object"}
 		if schema != "" {
 			request["response_format"] = json.RawMessage(`{"type":"json_schema","json_schema":{"name":"answer","strict":true,"schema":` + schema + `}}`)
@@ -57,7 +63,10 @@ func jsonAnswerRequest(t *testing.T, path, deployment, schema string, recorded g
 		return true
 	})
 	request["input"], request["max_output_tokens"] = json.RawMessage("["+strings.Join(input, ",")+"]"), limit
-	request["tools"] = json.RawMessage(`[{"type":"function",` + function[1:] + `]`)
+	for index, function := range functions {
+		functions[index] = `{"type":"function",` + function[1:]
+	}
+	request["tools"] = json.RawMessage(`[` + strings.Join(functions, ",") + `]`)
 	request["text"] = json.RawMessage(`{"format":{"type":"json_object"}}`)
 	if schema != "" {
 		request["text"] = json.RawMessage(`{"format":{"type":"json_schema","name":"answer","strict":true,"schema":` + schema + `}}`)
@@ -97,26 +106,43 @@ func openReply(took providerExchange) (text string, names, arguments []string) {
 	return text, names, arguments
 }
 
+// azurePreviewModels are the deployments of the models that were deployed on Azure only for their recordings.
+var azurePreviewModels = map[string]string{
+	"deepseek-v4-flash":        "azure-deepseek-v4-flash-0423",
+	"deepseek-v4-flash-0731":   "azure-deepseek-v4-flash-0731",
+	"deepseek-v4-pro":          "azure-deepseek-v4-pro-0423",
+	"deepseek-v4.1-flash":      "azure-deepseek-v4.1-flash-0910",
+	"deepseek-v4.1-flash-1017": "azure-deepseek-v4.1-flash-1017",
+	"kimi-k2.5":                "azure-kimi-k2.5-v1",
+	"kimi-k2.6":                "azure-kimi-k2.6",
+	"kimi-k2.7-code":           "azure-kimi-k2.7-code",
+}
+
 // TestOpenModelsGiveTheirAnswerByAFunction has clients of both interfaces ask each recorded open model for JSON beside
 // a function. Its server gets the request that it took in the recordings, in which another function gives the answer,
 // and the client reads the answer as the text of the reply, and nothing of that function.
 func TestOpenModelsGiveTheirAnswerByAFunction(t *testing.T) {
 	deployments := map[string]string{
 		"google-cloud xai/grok-4.7": "google-cloud-grok-4.7", "azure grok-4.7": "azure-grok-4.7-v1", "azure kimi-k3.1-pro": "azure-kimi-k3.1-pro",
-		"azure mistral-large-4": "azure-mistral-large-4-v1", "azure mistral-medium-3-5": "azure-mistral-medium-3-5-v1", "chutes Qwen/Qwen3.6-27B-TEE": "chutes-qwen3.6-27b",
+		"azure mistral-large-3": "azure-mistral-large-2512-v1", "azure mistral-large-4": "azure-mistral-large-4-v1", "azure mistral-medium-3-5": "azure-mistral-medium-3-5-v1", "chutes Qwen/Qwen3.6-27B-TEE": "chutes-qwen3.6-27b",
 	}
 	for model, deployment := range googleOpenModels {
 		deployments["google-cloud "+model] = deployment
 	}
+	for model, deployment := range azurePreviewModels {
+		deployments["azure "+model] = deployment
+	}
+	recorded := providerCapture(t, "openai/json-answers-beside-functions")
+	maps.Copy(recorded, providerCapture(t, "azure/strict-functions"))
 	runs := 0
-	for name, took := range providerCapture(t, "openai/json-answers-beside-functions") {
+	for name, took := range recorded {
 		model, scene, _ := strings.Cut(name, ": ")
+		if !strings.Contains(scene, ", a function") {
+			continue
+		}
 		deployment := deployments[model]
 		if deployment == "" {
 			t.Fatalf("no deployment for %s", name)
-		}
-		if strings.HasSuffix(scene, ", the format") {
-			continue
 		}
 		schema := jsonAnswerSchema
 		switch {
@@ -162,7 +188,7 @@ func TestOpenModelsGiveTheirAnswerByAFunction(t *testing.T) {
 				text, names, arguments := openReply(took)
 				want, ends := text, map[string][2]string{geminiChatPath: {"stop", "tool_calls"}, geminiResponsesPath: {"completed", "completed"}}[path]
 				switch {
-				case len(names) == 1 && names[0] == "final_answer":
+				case len(names) == 1 && names[0] == "answer_user":
 					want = arguments[0]
 					if held := gjson.Get(want, "json").Str; held != "" {
 						var object bytes.Buffer
@@ -188,8 +214,48 @@ func TestOpenModelsGiveTheirAnswerByAFunction(t *testing.T) {
 			})
 		}
 	}
-	if runs != 96 {
+	if runs != 166 {
 		t.Errorf("ran %d requests", runs)
+	}
+}
+
+// TestGptOssAnswersInItsTextToo has clients of both interfaces read each form in which gpt-oss-120b wrote its answer as
+// its text, as it came and in a stream, in place of calling the function for it.
+func TestGptOssAnswersInItsTextToo(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "google-cloud/chat-completions-answers-in-text")
+	if len(recorded) != 4 {
+		t.Fatalf("the capture holds %d forms", len(recorded))
+	}
+	for form, took := range recorded {
+		written, _, _ := openReply(took)
+		for _, path := range []string{geminiChatPath, geminiResponsesPath} {
+			for _, stream := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s%s, stream %t", form, path, stream), func(t *testing.T) {
+					asks, reply := gjson.ParseBytes(took.Request.Body), took
+					if stream {
+						asks = gjson.Parse(strings.Replace(asks.Raw, "{", `{"stream":true,`, 1))
+						reply = modelAnswer(t, asks.Get("model").Str, openAnswer(t, true, "stop", openPiece{text: written[:9]}, openPiece{text: written[9:]}))
+					}
+					state, err := resolveGoogleState(t, path, jsonAnswerRequest(t, path, "google-cloud-gpt-oss-120b", "", asks))
+					if err != nil {
+						t.Fatal(err)
+					}
+					call, err := runCall(t, state, answerAsGoogle(reply))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !stream && !sameJSON(t, call.sent, took.Request.Body) {
+						t.Errorf("sent %s, the provider took %s", call.sent, took.Request.Body)
+					}
+					read, _, _ := strings.Cut(call.view(nil), " | ")
+					var answer map[string]string
+					if err := json.Unmarshal([]byte(read), &answer); err != nil || len(answer) != 2 || answer["reason"] == "" || answer["answer"] == "" {
+						t.Errorf("the client reads %s for %s", read, written)
+					}
+				})
+			}
+		}
 	}
 }
 
@@ -243,6 +309,18 @@ func openAnswer(t *testing.T, stream bool, finish string, pieces ...openPiece) p
 	return took
 }
 
+// modelAnswer is a stream of openAnswer as another model gives it.
+func modelAnswer(t *testing.T, model string, took providerExchange) providerExchange {
+	t.Helper()
+	for index, event := range took.Response.Events {
+		var err error
+		if took.Response.Events[index], err = sjson.SetBytes(event, "model", model); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return took
+}
+
 // TestAClientOfAnOpenModelReadsOneAnswer reads what an open model can write beside the call that gives its answer,
 // whole and in a stream, on both interfaces, where that call takes the client's schema and where it takes a text: a
 // call of the client's function, another answer, text, or no such call at all.
@@ -255,7 +333,7 @@ func TestAClientOfAnOpenModelReadsOneAnswer(t *testing.T) {
 	}
 	for _, inText := range []bool{false, true} {
 		answer := func(index int, arguments ...string) openPiece {
-			return openPiece{index: index, id: fmt.Sprintf("answer_%d", index), name: "final_answer", arguments: arguments}
+			return openPiece{index: index, id: fmt.Sprintf("answer_%d", index), name: "answer_user", arguments: arguments}
 		}
 		whole := func(index int) openPiece { return answer(index, `{"reason":"a",`, `"answer":"b"}`) }
 		other, broken, cut := answer(1, `{"reason":"c",`, `"answer":"d"}`), answer(0, `{"reason":"a",`, `"answer":"nev`), `{"reason":"a","answer":"nev`
@@ -274,8 +352,9 @@ func TestAClientOfAnOpenModelReadsOneAnswer(t *testing.T) {
 			"an answer":                          {[]openPiece{whole(0)}, "tool_calls", read, "", "stop", "completed", false},
 			"an answer that ends as a text":      {[]openPiece{whole(0)}, "stop", read, "", "stop", "completed", false},
 			"an answer beside a call":            {[]openPiece{whole(0), weather(1)}, "tool_calls", read, look, "tool_calls", "completed", false},
-			"an answer after a call":             {[]openPiece{weather(0), whole(1)}, "tool_calls", read, look, "tool_calls", "completed", false},
-			"an answer between calls, one asked": {[]openPiece{weather(0), whole(1), weather(2)}, "tool_calls", read, look, "tool_calls", "completed", true},
+			"an answer after a call":             {[]openPiece{weather(0), whole(1)}, "tool_calls", "", look, "tool_calls", "completed", false},
+			"an answer between calls, one asked": {[]openPiece{weather(0), whole(1), weather(2)}, "tool_calls", "", look, "tool_calls", "completed", true},
+			"an answer before calls, one asked":  {[]openPiece{whole(0), weather(1), weather(2)}, "tool_calls", read, look, "tool_calls", "completed", true},
 			"two calls after an answer":          {[]openPiece{whole(0), weather(1), weather(2)}, "tool_calls", read, look + " | " + look, "tool_calls", "completed", false},
 			"two answers":                        {[]openPiece{whole(0), other}, "tool_calls", read, "", "stop", "completed", false},
 			"an answer after a text":             {[]openPiece{text("I know. "), whole(0)}, "tool_calls", read, "", "stop", "completed", false},
@@ -284,6 +363,8 @@ func TestAClientOfAnOpenModelReadsOneAnswer(t *testing.T) {
 			"an answer that the limit cut":       {[]openPiece{broken}, "length", cut, "", "length", "incomplete: max_output_tokens", false},
 			"a text beside a call":               {[]openPiece{text("I look."), weather(0)}, "tool_calls", "I look.", look, "tool_calls", "completed", false},
 			"an answer as a text":                {[]openPiece{text(`{"reason":"a",`), text(`"answer":"b"}`)}, "stop", read, "", "stop", "completed", false},
+			"the arguments as a text":            {[]openPiece{text(whole(0).arguments[0]), text(whole(0).arguments[1])}, "stop", read, "", "stop", "completed", false},
+			"an answer and the end of a call":    {[]openPiece{text(read), text("<|call|>")}, "stop", read, "", "stop", "completed", false},
 			"a text that is no JSON":             {[]openPiece{text("It is b.")}, "stop", "It is b.", "", "stop", "completed", false},
 			"a text that the limit cut":          {[]openPiece{text(`{"reason":"a`)}, "length", `{"reason":"a`, "", "length", "incomplete: max_output_tokens", false},
 		} {
@@ -332,7 +413,7 @@ func TestAStreamedAnswerArrivesInItsPieces(t *testing.T) {
 		{jsonAnswerSchema, []string{`{"reason":`, `"a",`, `"answer":"b"}`}, []string{`{"reason":`, `"a",`, `"answer":"b"}`}},
 		{"", []string{`{"json":"`, `{\"reason\":`, `\"a\"}`, `"}`}, []string{`{"reason":"a"}`}},
 	} {
-		took := openAnswer(t, true, "tool_calls", openPiece{text: "Well, "}, openPiece{id: "a", name: "final_answer", arguments: test.pieces})
+		took := openAnswer(t, true, "tool_calls", openPiece{text: "Well, "}, openPiece{id: "a", name: "answer_user", arguments: test.pieces})
 		call, err := runCall(t, resolveAzureState(t, geminiChatPath, jsonAnswerRequest(t, geminiChatPath, "azure-grok-4.7-v1", test.schema, gjson.Parse(asks))), answerAsGoogle(took))
 		if err != nil {
 			t.Fatal(err)
@@ -363,10 +444,7 @@ func TestAFallbackStreamsItsOwnText(t *testing.T) {
 	planned := func(deployment string) *State {
 		return resolveAzureState(t, geminiChatPath, jsonAnswerRequest(t, geminiChatPath, deployment, jsonAnswerSchema, gjson.Parse(asks)))
 	}
-	took := openAnswer(t, true, "stop", openPiece{text: `{"reason":"a",`}, openPiece{text: `"answer":"b"}`})
-	for index, event := range took.Response.Events {
-		took.Response.Events[index], _ = sjson.SetBytes(event, "model", "gpt-5.6-sol")
-	}
+	took := modelAnswer(t, "gpt-5.6-sol", openAnswer(t, true, "stop", openPiece{text: `{"reason":"a",`}, openPiece{text: `"answer":"b"}`}))
 	state := planned("azure-grok-4.7-v1")
 	prepareCall(t, state, http.NotFound)
 	state.Pair = planned("azure-gpt-5.6-sol route:azure-chat-completions").Pair

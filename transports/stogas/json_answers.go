@@ -10,7 +10,8 @@ import (
 
 // jsonAnswer turns the call by which an open model gives its answer in JSON beside functions (schemaforms.ForChat)
 // into the text that the client asked for. As with Gemini, a client reads one answer, so the first counts, and no
-// text beside it. A stream keeps its text until the end, because an answer can still follow it.
+// text beside it. An answer behind a call of the client's can't know what that brings, so it is none. A stream keeps
+// its text until the end, because an answer can still follow it.
 type jsonAnswer struct {
 	by schemaforms.Answer
 	// calls hold the index that the client gets for each call of the provider's, or what the call is instead, asked
@@ -24,7 +25,7 @@ type jsonAnswer struct {
 
 const (
 	givesAnswer = -1 // The call that gives the answer,
-	givesOther  = -2 // and one that gives another.
+	givesNone   = -2 // and one that gives another, or gives it too early.
 )
 
 // read changes a whole reply.
@@ -34,16 +35,21 @@ func (a *jsonAnswer) read(response *schemas.BifrostChatResponse) {
 	}
 	for index := range response.Choices {
 		choice := &response.Choices[index]
-		if choice.ChatNonStreamResponseChoice == nil || choice.Message == nil || choice.Message.ChatAssistantMessage == nil {
+		if choice.ChatNonStreamResponseChoice == nil || choice.Message == nil {
 			continue
 		}
 		message := choice.Message
-		for position := range message.ToolCalls {
-			message.ToolCalls[position].Index = uint16(position) // Google Cloud's servers number them otherwise.
+		if message.ChatAssistantMessage != nil {
+			for position := range message.ToolCalls {
+				message.ToolCalls[position].Index = uint16(position) // Google Cloud's servers number them otherwise.
+			}
+			message.ToolCalls = a.take(message.ToolCalls)
 		}
-		message.ToolCalls = a.take(message.ToolCalls)
 		if a.given {
 			text := a.rest(choice)
+			message.Content = &schemas.ChatMessageContent{ContentStr: &text}
+		} else if content := message.Content; content != nil && content.ContentStr != nil {
+			text := a.by.ReadText(*content.ContentStr)
 			message.Content = &schemas.ChatMessageContent{ContentStr: &text}
 		}
 	}
@@ -70,7 +76,7 @@ func (a *jsonAnswer) readChunk(response *schemas.BifrostChatResponse) {
 		case a.given && (ended || !a.by.InText):
 			text = a.rest(choice)
 		case ended && !a.given:
-			text = drain(&a.text)
+			text = a.by.ReadText(drain(&a.text))
 		}
 		if text != "" {
 			delta.Content = &text
@@ -88,8 +94,8 @@ func (a *jsonAnswer) take(calls []schemas.ChatAssistantMessageToolCall) []schema
 			case stringValue(call.Function.Name) != a.by.Function:
 				index = a.asked
 				a.asked++
-			case a.given:
-				index = givesOther
+			case a.given || a.asked > 0:
+				index = givesNone
 			default:
 				index, a.given = givesAnswer, true
 			}
@@ -101,7 +107,7 @@ func (a *jsonAnswer) take(calls []schemas.ChatAssistantMessageToolCall) []schema
 		switch index {
 		case givesAnswer:
 			a.answer.WriteString(call.Function.Arguments)
-		case givesOther:
+		case givesNone:
 		default:
 			call.Index = uint16(index)
 			asked = append(asked, call)

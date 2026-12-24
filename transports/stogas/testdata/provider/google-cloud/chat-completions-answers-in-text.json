@@ -1,0 +1,580 @@
+{
+	"shows": "On Agent Platform, gpt-oss-120b does not always call the function that takes its answer in JSON mode, which its server can't require. After the result of an action it wrote the answer as its text in 70 of 107 replies, the arguments of the call in 3, and either of them in front of <|call|>, the token that ends a call in its format, in 6.",
+	"recorded": "2026-12-24",
+	"exchanges": [
+		{
+			"name": "the answer",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_tokens": 3000,
+					"reasoning_effort": "low",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Send an email to ada@example.com that the meeting moves to Friday at 10. Answer as a JSON object with the fields reason and answer."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"index": 0,
+									"id": "call1a2b3",
+									"type": "function",
+									"function": {
+										"name": "send_email",
+										"arguments": "{\"to\":\"ada@example.com\",\"subject\":\"Meeting\",\"body\":\"The meeting moves to Friday at 10.\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call1a2b3",
+							"content": "Sent."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "send_email",
+								"description": "Sends an email.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"to": {
+											"type": "string"
+										},
+										"subject": {
+											"type": "string"
+										},
+										"body": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"to",
+										"subject",
+										"body"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "answer_user",
+								"description": "Gives the final answer to the user. Always answer by calling it, never in plain text, as soon as no other function has to be called first.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"json": {
+											"type": "string",
+											"description": "A string that holds a JSON object, such as {\"name\": \"value\"}."
+										}
+									},
+									"required": [
+										"json"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200002,
+							"message": {
+								"content": "{\n  \"reason\": \"Email sent successfully.\",\n  \"answer\": \"The meeting has been moved to Friday at 10.\"\n}",
+								"reasoning": null,
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798128857,
+					"id": "93c42332-2bd7-4ce5-b006-3a6a68332f3f",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 31,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 251,
+						"prompt_tokens_details": null,
+						"total_tokens": 282
+					}
+				}
+			}
+		},
+		{
+			"name": "the arguments",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_tokens": 3000,
+					"reasoning_effort": "low",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Send an email to ada@example.com that the meeting moves to Friday at 10. Answer as a JSON object with the fields reason and answer."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"index": 0,
+									"id": "call1a2b3",
+									"type": "function",
+									"function": {
+										"name": "send_email",
+										"arguments": "{\"to\":\"ada@example.com\",\"subject\":\"Meeting\",\"body\":\"The meeting moves to Friday at 10.\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call1a2b3",
+							"content": "Sent."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "send_email",
+								"description": "Sends an email.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"to": {
+											"type": "string"
+										},
+										"subject": {
+											"type": "string"
+										},
+										"body": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"to",
+										"subject",
+										"body"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "answer_user",
+								"description": "Gives the final answer to the user. Always answer by calling it, never in plain text, as soon as no other function has to be called first.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"json": {
+											"type": "string",
+											"description": "A string that holds a JSON object, such as {\"name\": \"value\"}."
+										}
+									},
+									"required": [
+										"json"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200002,
+							"message": {
+								"content": "{\"json\":\"{\\\"reason\\\": \\\"Meeting rescheduled as requested.\\\", \\\"answer\\\": \\\"Email sent to ada@example.com confirming the meeting is moved to Friday at 10.\\\"}\"}",
+								"reasoning": null,
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798128857,
+					"id": "59b780c0-6c0b-4660-abbf-673dc0bf3651",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 45,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 251,
+						"prompt_tokens_details": null,
+						"total_tokens": 296
+					}
+				}
+			}
+		},
+		{
+			"name": "the answer and the token",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_tokens": 3000,
+					"reasoning_effort": "low",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Send an email to ada@example.com that the meeting moves to Friday at 10. Answer as a JSON object with the fields reason and answer."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"index": 0,
+									"id": "call1a2b3",
+									"type": "function",
+									"function": {
+										"name": "send_email",
+										"arguments": "{\"to\":\"ada@example.com\",\"subject\":\"Meeting\",\"body\":\"The meeting moves to Friday at 10.\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call1a2b3",
+							"content": "Sent."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "send_email",
+								"description": "Sends an email.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"to": {
+											"type": "string"
+										},
+										"subject": {
+											"type": "string"
+										},
+										"body": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"to",
+										"subject",
+										"body"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "answer_user",
+								"description": "Gives the final answer to the user. Always answer by calling it, never in plain text, as soon as no other function has to be called first.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"json": {
+											"type": "string",
+											"description": "A string that holds a JSON object, such as {\"name\": \"value\"}."
+										}
+									},
+									"required": [
+										"json"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200012,
+							"message": {
+								"content": "{\"reason\":\"Email sent to ada@example.com confirming the meeting time change.\", \"answer\":\"The email has been sent successfully.\"}<|call|>",
+								"reasoning_content": "Now need to answer user with JSON containing reason and answer. Use answer_user.",
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798128926,
+					"id": "c39e0a69-475b-41c9-953b-198049c44e7e",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 66,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 293,
+						"prompt_tokens_details": {
+							"cached_tokens": 107
+						},
+						"total_tokens": 359
+					}
+				}
+			}
+		},
+		{
+			"name": "the arguments and the token",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_tokens": 3000,
+					"reasoning_effort": "low",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Send an email to ada@example.com that the meeting moves to Friday at 10. Answer as a JSON object with the fields reason and answer."
+						},
+						{
+							"role": "assistant",
+							"tool_calls": [
+								{
+									"index": 0,
+									"id": "call1a2b3",
+									"type": "function",
+									"function": {
+										"name": "send_email",
+										"arguments": "{\"to\":\"ada@example.com\",\"subject\":\"Meeting\",\"body\":\"The meeting moves to Friday at 10.\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call1a2b3",
+							"content": "Sent."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "send_email",
+								"description": "Sends an email.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"to": {
+											"type": "string"
+										},
+										"subject": {
+											"type": "string"
+										},
+										"body": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"to",
+										"subject",
+										"body"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "answer_user",
+								"description": "Gives the final answer to the user. Always answer by calling it, never in plain text, as soon as no other function has to be called first.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"json": {
+											"type": "string",
+											"description": "A string that holds a JSON object, such as {\"name\": \"value\"}."
+										}
+									},
+									"required": [
+										"json"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200012,
+							"message": {
+								"content": "{\"json\":\"{\\\"reason\\\": \\\"Email sent\\\", \\\"answer\\\": \\\"The meeting update has been emailed to ada@example.com.\\\"}\"}<|call|>",
+								"reasoning_content": "Now respond with answer_user JSON containing reason and answer.",
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798128928,
+					"id": "c52d1ee8-935a-41b1-ace5-9fad6d43c8b9",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 60,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 293,
+						"prompt_tokens_details": {
+							"cached_tokens": 256
+						},
+						"total_tokens": 353
+					}
+				}
+			}
+		}
+	]
+}
