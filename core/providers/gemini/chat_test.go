@@ -810,7 +810,7 @@ func TestVertexChatRecursiveToolParameters(t *testing.T) {
 	for _, tc := range []struct {
 		provider schemas.ModelProvider
 		bounded  bool
-	}{{schemas.Vertex, true}, {schemas.Gemini, true}} {
+	}{{schemas.Vertex, false}, {schemas.Gemini, false}} {
 		t.Run(string(tc.provider), func(t *testing.T) {
 			var params schemas.ChatParameters
 			require.NoError(t, schemas.Unmarshal([]byte(`{"tools":[{"type":"function","function":{"name":"search_records","parameters":`+parameters+`}}]}`), &params))

@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -25,36 +26,28 @@ func toolSchema(body []byte) string {
 }
 
 // TestEveryModelGetsASchemaThatItTakes sends each recorded form of a function's schema to every provider
-// that got it, on both interfaces. OpenAI and Azure get it as the client wrote it, and Claude and Gemini in
-// the form that they took where one of them refused the client's. What every model refuses goes as written,
-// so that the provider says what is wrong with it.
+// that got it, on both interfaces. OpenAI and Azure get it as the client wrote it, and so do Claude and
+// Gemini unless a form that says the same was recorded for them, which they took. What every model refuses
+// goes as written, so that the provider says what is wrong with it.
 func TestEveryModelGetsASchemaThatItTakes(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "openai/tool-schema-forms")
-	const written = "openai chat: "
-	compared, rewrote := 0, 0
-	for name := range recorded {
-		form, ok := strings.CutPrefix(name, written)
-		if !ok {
+	compared, rewrote := 0, map[string]int{}
+	for name, written := range recorded {
+		form, ok := strings.CutPrefix(name, "openai chat: ")
+		if !ok || form == "a list as properties" { // The gateway refuses such a list itself.
 			continue
 		}
-		schema := toolSchema(exchange(t, recorded, name).Request.Body)
-		portable := schema
-		for api, took := range recorded {
-			if strings.HasSuffix(api, ": "+form+", rewritten") {
-				if took.Response.Status != http.StatusOK {
-					t.Fatalf("%s got %d", api, took.Response.Status)
-				}
-				portable = toolSchema(took.Request.Body)
-			}
-		}
-		if portable != schema {
-			rewrote++
-		}
-		for deployment, want := range map[string]string{
-			"provider:openai gpt-5.5": schema, "azure-gpt-5.6-sol": schema, "anthropic-claude-haiku-5-5": portable,
-			"google-cloud-gemini-3.1-flash-lite": portable, "google-ai-studio-gemini-4-hydrogen": portable,
+		schema := toolSchema(written.Request.Body)
+		for deployment, api := range map[string]string{
+			"provider:openai gpt-5.5": "openai responses", "azure-gpt-5.6-sol": "azure responses", "anthropic-claude-haiku-5-5": "claude",
+			"google-cloud-gemini-3.1-flash-lite": "gemini on Agent Platform", "google-ai-studio-gemini-4-hydrogen": "gemini on the Developer API",
 		} {
+			want := schema
+			if rewritten := api + ": " + form + ", rewritten"; recorded[rewritten].Response.Status != 0 {
+				want = toolSchema(answered(t, recorded, rewritten, http.StatusOK).Request.Body)
+				rewrote[api]++
+			}
 			for at, client := range map[string]string{
 				"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"look","parameters":` + schema + `}}]`,
 				"/v1/responses":        `"input":"hi","tools":[{"type":"function","name":"look","strict":false,"parameters":` + schema + `}]`,
@@ -67,57 +60,80 @@ func TestEveryModelGetsASchemaThatItTakes(t *testing.T) {
 			}
 		}
 	}
-	if compared != 100 || rewrote != 6 {
-		t.Errorf("compared %d schemas, of which %d were rewritten", compared, rewrote)
+	if fmt.Sprint(compared, rewrote) != "150 map[claude:2 gemini on Agent Platform:11 gemini on the Developer API:11]" {
+		t.Errorf("compared %d schemas, of which %v were rewritten", compared, rewrote)
 	}
 }
 
-// TestPortableSchemas edits only what makes a schema portable: it finds each schema wherever JSON Schema
-// holds one, reads no data as one, and leaves every other byte, the order of the keys and the spaces.
-func TestPortableSchemas(t *testing.T) {
-	for _, test := range []struct{ name, schema, want string }{
-		{"nothing to edit", `{ "type": "object", "properties": {"b": {}, "a": {"type":"string"}}, "required": ["a", "b"] }`, ``},
-		{"no schema", `true`, ``},
-		{"properties before what requires them", `{"properties":{"a":{}},"required":["a","b","c"]}`, `{"properties":{"a":{},"b":{},"c":{}},"required":["a","b","c"]}`},
-		{"and after", `{"required":["b"], "properties":{"a":{}}}`, `{"required":["b"], "properties":{"a":{},"b":{}}}`},
-		{"empty properties", `{"properties":{ },"required":["a"]}`, `{"properties":{ "a":{}},"required":["a"]}`},
-		{"no properties", `{"type":"object","required":["a","a"]}`, `{"type":"object","required":["a","a"],"properties":{"a":{}}}`},
-		{"a name with quotes", `{"required":["a\"b","é\u00e9"],"properties":{"éé":{}}}`, `{"required":["a\"b","é\u00e9"],"properties":{"éé":{},"a\"b":{}}}`},
-		{"what additionalProperties says", `{"required":["a"],"additionalProperties":{"type":"object","required":["b"]}}`,
-			`{"required":["a"],"additionalProperties":{"type":"object","required":["b"],"properties":{"b":{}}},"properties":{"a":{"type":"object","required":["b"],"properties":{"b":{}}}}}`},
-		{"what a pattern can say instead", `{"required":["a"],"additionalProperties":{"type":"string"},"patternProperties":{"^a":{"type":"integer"}}}`,
-			`{"required":["a"],"additionalProperties":{"type":"string"},"patternProperties":{"^a":{"type":"integer"}},"properties":{"a":{}}}`},
-		{"no other properties", `{"required":["a"],"additionalProperties":false}`, `{"required":["a"],"additionalProperties":false,"properties":{"a":{}}}`},
-		{"a tuple", `{"items":[{"required":["a"]},{}],"minItems":2}`, `{"prefixItems":[{"required":["a"],"properties":{"a":{}}},{}],"minItems":2}`},
-		{"a tuple and more", `{"additionalItems":{"items":[{}]},"items":[{}]}`, `{"items":{"prefixItems":[{}]},"prefixItems":[{}]}`},
-		{"no more than a tuple", `{"items":[{}],"additionalItems":false}`, `{"prefixItems":[{}],"items":false}`},
-		{"additionalItems without a tuple", `{"items":{},"additionalItems":{"items":[{}]}}`, ``},
-		{"every place of a schema in one", `{"$defs":{"A":{"required":["a"]}},"definitions":{"B":{"items":[]}},"properties":{"p":{"items":{"required":["a"]}}},"prefixItems":[{"required":["a"]}]}`,
-			`{"$defs":{"A":{"required":["a"],"properties":{"a":{}}}},"definitions":{"B":{"prefixItems":[]}},"properties":{"p":{"items":{"required":["a"],"properties":{"a":{}}}}},"prefixItems":[{"required":["a"],"properties":{"a":{}}}]}`},
-		{"a choice alone", `{"anyOf":[{"required":["a"]},{"type":"null"}],"oneOf":[{"required":["a"]}]}`,
-			`{"anyOf":[{"required":["a"],"properties":{"a":{}}},{"type":"null"}],"oneOf":[{"required":["a"],"properties":{"a":{}}}]}`},
-		{"a choice of what properties declare", `{"anyOf":[{"required":["a"]},{"required":["b"]}],"properties":{"a":{},"b":{}}}`, ``},
-		{"schemas that narrow another", `{"allOf":[{"required":["a"]}],"if":{"required":["a"]},"then":{"required":["b"]},"else":{"required":["c"]},"not":{"required":["a"]},"dependentSchemas":{"a":{"required":["b"]}},"patternProperties":{"^x":{"required":["b"]}},"contains":{"required":["a"]},"propertyNames":{"required":["a"]},"unevaluatedItems":{"required":["a"]},"unevaluatedProperties":{"required":["a"]}}`, ``},
-		{"a tuple in one of those", `{"allOf":[{"items":[{}]}],"then":{"properties":{"a":{"items":[{}]}}}}`, `{"allOf":[{"prefixItems":[{}]}],"then":{"properties":{"a":{"prefixItems":[{}]}}}}`},
-		{"a pattern behind the properties", `{"required":["a"],"properties":{"b":{}},"patternProperties":{"^x":{"items":[{}]}}}`,
-			`{"required":["a"],"properties":{"b":{},"a":{}},"patternProperties":{"^x":{"prefixItems":[{}]}}}`},
-		{"properties named as keywords", `{"properties":{"required":{"type":"array"},"items":{"type":"array"},"properties":{"type":"string"}},"required":["items"]}`, ``},
-		{"data that looks like a schema", `{"properties":{"a":{"enum":[{"required":["b"]}],"default":{"items":[1]},"const":{"required":["b"]},"examples":[{"items":[1]}],"x-form":{"items":[1]}}}}`, ``},
-		{"required that is no list", `{"required":true,"properties":{"a":{"required":"a"}}}`, ``},
-		{"required that names no text", `{"required":[1,null,"a"]}`, `{"required":[1,null,"a"],"properties":{"a":{}}}`},
-		{"properties that are no object", `{"required":["a"],"properties":[]}`, ``},
+// TestGeminiGetsASchemaInTheFormThatItReads gives each schema of a function and of an answer that Google
+// took to Gemini on both interfaces, as the client wrote it or in the recorded form that says the same. The
+// root of a function's parameters is one object: core merges a choice in its place, which Gemini takes only at
+// mode AUTO, and beside properties it gets what the choice or allOf declares and requires.
+func TestGeminiGetsASchemaInTheFormThatItReads(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const parameters, answer = "tools.0.functionDeclarations.0.parametersJsonSchema", "generationConfig.responseJsonSchema"
+	send := func(model, at, place, schema string) []byte {
+		client := map[string]string{
+			geminiChatPath + parameters:      `"messages":[{"role":"user","content":"Look."}],"tools":[{"type":"function","function":{"name":"look","parameters":` + schema + `}}]`,
+			geminiResponsesPath + parameters: `"input":"Look.","tools":[{"type":"function","name":"look","strict":false,"parameters":` + schema + `}]`,
+			geminiChatPath + answer:          `"messages":[{"role":"user","content":"Look."}],"response_format":{"type":"json_schema","json_schema":{"name":"found","schema":` + schema + `}}`,
+			geminiResponsesPath + answer:     `"input":"Look.","text":{"format":{"type":"json_schema","name":"found","strict":false,"schema":` + schema + `}}`,
+		}[at+place]
+		return []byte(gjson.GetBytes(googleBody(t, at, `{"model":"`+model+`",`+client+`}`), place).Raw)
+	}
+	for _, test := range []struct{ capture, model, compared string }{
+		{"google-ai-studio/count-tokens-schemas", "google-ai-studio-gemini-4-hydrogen", "map[as written:28 rewritten:58]"},
+		{"google-cloud/generate-content-schemas", "google-cloud-gemini-3.8-flash", "map[as written:2 rewritten:30]"},
 	} {
-		want := test.want
-		if want == "" {
-			want = test.schema
+		recorded, compared := providerCapture(t, test.capture), map[string]int{}
+		schemaOf := func(name string) (schema, place string) {
+			body := recorded[name].Request.Body
+			if counted := gjson.GetBytes(body, "generateContentRequest"); counted.Exists() {
+				body = []byte(counted.Raw)
+			}
+			for _, place = range []string{parameters, answer} {
+				if found := gjson.GetBytes(body, place); found.Exists() {
+					return found.Raw, place
+				}
+			}
+			t.Fatalf("%s has no schema", name)
+			return "", ""
 		}
-		for before, after := range map[string]string{
-			`{"tools":[{"name":"look","input_schema":`:                                        `}]}`,
-			`{"tools":[{"googleSearch":{}},{"functionDeclarations":[{"parametersJsonSchema":`: `},{"name":"b"}]}]}`,
-			`{"generationConfig":{"responseJsonSchema":`:                                      `}}`,
-		} {
-			if got := string(portableSchemas([]byte(before + test.schema + after))); got != before+want+after {
-				t.Errorf("%s: %s, want %s", test.name, got, before+want+after)
+		for name, exchange := range recorded {
+			schema, place := schemaOf(name)
+			_, rewritten := recorded[name+", rewritten"]
+			if strings.HasSuffix(name, ", rewritten") || !rewritten && exchange.Response.Status != http.StatusOK ||
+				place == parameters && (gjson.Get(schema, "anyOf").Exists() || gjson.Get(schema, "allOf").Exists()) {
+				continue
+			}
+			want, kind := schema, "as written"
+			if rewritten {
+				want, _ = schemaOf(name + ", rewritten")
+				kind = "rewritten"
+			}
+			for _, at := range []string{geminiChatPath, geminiResponsesPath} {
+				if got := send(test.model, at, place, schema); !sameJSON(t, got, []byte(want)) {
+					t.Errorf("%s: %s sends %s, want %s", name, at, got, want)
+				}
+			}
+			compared[kind]++
+		}
+		if fmt.Sprint(compared) != test.compared {
+			t.Errorf("%s: compared %v schemas", test.capture, compared)
+		}
+	}
+	const choice = `"anyOf":[{"type":"object","properties":{"a":{"const":"x"}},"required":["a"]},{"type":"object","properties":{"a":{"const":"x"},"b":{"type":"integer"}},"required":["a","b"]}]`
+	const written = `"anyOf":[{"type":"object","properties":{"a":{"enum":["x"]}},"required":["a"]},{"type":"object","properties":{"a":{"enum":["x"]},"b":{"type":"integer"}},"required":["a","b"]}]`
+	for _, test := range []struct{ place, schema, want string }{
+		{parameters, `{` + choice + `}`, `{"type":"object","properties":{"a":{"enum":["x"]},"b":{"type":"integer"}},"required":["a"]}`},
+		{answer, `{` + choice + `}`, `{` + written + `}`},
+		{parameters, `{"type":"object","properties":{"c":{}},"allOf":[{"required":["d"]}]}`, `{"type":"object","properties":{"c":{},"d":{}},"required":["d"],"allOf":[{"required":["d"]}]}`},
+		{answer, `{"type":"object","properties":{"c":{}},"allOf":[{"required":["d"]}]}`, `{"type":"object","properties":{"c":{},"d":{}},"required":["d"]}`},
+		{parameters, `{"type":"object","properties":{"c":{}},` + choice + `}`, `{"type":"object","properties":{"c":{},"a":{"enum":["x"]},"b":{"type":"integer"}},"required":["a"],` + choice + `}`},
+	} {
+		for _, at := range []string{geminiChatPath, geminiResponsesPath} {
+			if got := send("google-ai-studio-gemini-4-hydrogen", at, test.place, test.schema); !sameJSON(t, got, []byte(test.want)) {
+				t.Errorf("%s goes to %s as %s, want %s", test.schema, test.place, got, test.want)
 			}
 		}
 	}

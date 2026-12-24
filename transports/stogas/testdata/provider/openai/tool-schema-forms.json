@@ -1,6 +1,6 @@
 {
-	"shows": "OpenAI and Azure on both interfaces, and Claude, take a function whose schema requires a property that it does not declare, at the root or in an object inside, also one that only additionalProperties or each branch of a choice describes. Gemini refuses each on Agent Platform and on the Developer API, and takes the schema once it declares the property. OpenAI and Azure take a tuple as a list of schemas in items, with additionalItems or without. Claude and Gemini refuse it, and take it in prefixItems. OpenAI, Azure and Claude take a reference to nothing, and Gemini refuses it. All of them refuse a type that JSON Schema does not have, and a boolean as required or as exclusiveMinimum.",
-	"recorded": "2026-12-23",
+	"shows": "OpenAI and Azure on both interfaces, and Claude, take a function whose schema requires a property that it does not declare, at the root or in an object inside, also one that only additionalProperties or each branch of a choice describes. Gemini refuses each on Agent Platform and on the Developer API, and takes the schema once it declares the property. OpenAI and Azure take a tuple as a list of schemas in items, with additionalItems or without. Claude and Gemini refuse it, and take it in prefixItems. OpenAI, Azure and Claude take a reference to nothing, one below a URN, a JSON value whose maps hold such values, a list whose last node is null, and an expression that requires its operands. Gemini refuses them, and takes the schema without the reference, with a path in place of the URN, with a map of any value, and with nodes and operands that can be null by their own type. All of them refuse a type that JSON Schema does not have, a list as properties, and a boolean as required or as exclusiveMinimum. All take a reference inside a schema with an address of its own, which starts from that schema.",
+	"recorded": "2026-12-24",
 	"exchanges": [
 		{
 			"name": "openai chat: a required property without a declaration",
@@ -3629,13 +3629,12 @@
 										"type": "object",
 										"properties": {
 											"place": {
-												"type": "object",
-												"required": [
-													"city"
-												],
 												"anyOf": [
 													{
 														"type": "object",
+														"required": [
+															"city"
+														],
 														"properties": {
 															"city": {
 																"type": "string"
@@ -3644,6 +3643,9 @@
 													},
 													{
 														"type": "object",
+														"required": [
+															"city"
+														],
 														"properties": {
 															"city": {
 																"type": "string"
@@ -3653,10 +3655,7 @@
 															}
 														}
 													}
-												],
-												"properties": {
-													"city": {}
-												}
+												]
 											}
 										}
 									}
@@ -3683,7 +3682,7 @@
 								"parts": [
 									{
 										"text": "OK.",
-										"thoughtSignature": "AY89a1+G3WVtqEPc25GWcfU7NYQaOlbEAg3APPm5R/2ud4c0KrzOOh9gvukq3OZNj7rPmCoWttuN8Ulk+ijx+QAahVb0Lr142aPod5/A/NEW/NumpN+5AURgcS1GSLve4XK2darn3nR4KV7Lwy+JW3RwRcvvsR0Lr8oGsz21Ilobg+yrcX4xVu5g5endbkNEnDqJqPqbGWzwULhW27TZ"
+										"thoughtSignature": "AY89a18ajKR6XylUV+NJBNpsL2cvbkE2jkycbT3XQEDAQ6gua1uCMPxszGiZMBjC0SY1LbwiXarO3s9z+K+DUH+ZGXNA2JA4EyM3QBbO3fqKEyy6Ag+CGNj9te5WqoUia82igQGglpiqLLNyvTARrLtBWTf5gcC92rsOa/qi3ltfNfmDBFv11v52jESki5MsLnxkcl/bJ9XukHajA2Na"
 									}
 								]
 							},
@@ -3691,14 +3690,14 @@
 						}
 					],
 					"usageMetadata": {
-						"promptTokenCount": 29,
+						"promptTokenCount": 44,
 						"candidatesTokenCount": 2,
-						"totalTokenCount": 31,
+						"totalTokenCount": 46,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 29
+								"tokenCount": 44
 							}
 						],
 						"candidatesTokensDetails": [
@@ -3709,8 +3708,8 @@
 						]
 					},
 					"modelVersion": "gemini-3.1-flash-lite",
-					"createTime": "2026-12-23T08:55:20.444180Z",
-					"responseId": "eIwra5SOG-C3otQP_eX-gAc"
+					"createTime": "2026-12-24T03:06:21.857764Z",
+					"responseId": "LYwsa6StNLnal7oPtqmb-Ag"
 				}
 			}
 		},
@@ -3742,13 +3741,12 @@
 											"type": "object",
 											"properties": {
 												"place": {
-													"type": "object",
-													"required": [
-														"city"
-													],
 													"anyOf": [
 														{
 															"type": "object",
+															"required": [
+																"city"
+															],
 															"properties": {
 																"city": {
 																	"type": "string"
@@ -3757,6 +3755,9 @@
 														},
 														{
 															"type": "object",
+															"required": [
+																"city"
+															],
 															"properties": {
 																"city": {
 																	"type": "string"
@@ -3766,10 +3767,7 @@
 																}
 															}
 														}
-													],
-													"properties": {
-														"city": {}
-													}
+													]
 												}
 											}
 										}
@@ -3784,11 +3782,11 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"totalTokens": 95,
+					"totalTokens": 135,
 					"promptTokensDetails": [
 						{
 							"modality": "TEXT",
-							"tokenCount": 95
+							"tokenCount": 135
 						}
 					]
 				}
@@ -6639,6 +6637,5732 @@
 					"error": {
 						"code": 400,
 						"message": "reference to undefined schema at properties.city",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a reference to nothing, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {}
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/7ciZ8Fobgp2mD4kCZXPgCRm81CO8xH0OI8Ykr2BAlf3jzO5tzc/IOvEu5XynLe3VeaBb+6noK+o3bD2f5tto5qQ8xtBN8686jLIUDn1q2pEAWiICkz0zAeDdPZaVYMIAgrYBIwK1T4e3bL+8XzJtUtOv8syOe5yPkHoZZ/70KyAkSuWUf92ggkroIWvBjMFLb21PFkTE/tsjr"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 23,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 25,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 23
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T02:36:30.537564Z",
+					"responseId": "LoUsa9znIIbkl7oPz4Oi8Qs"
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a reference to nothing, rewritten",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "get_weather",
+										"description": "Returns a city's weather.",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"city": {}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 79,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 79
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "openai chat: a reference below a URN",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"$id": "urn:example:weather",
+									"type": "object",
+									"properties": {
+										"other": {
+											"$ref": "#/$defs/Other"
+										}
+									},
+									"$defs": {
+										"Other": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EySytmpEbUb2x6FWUVKQ7UmY2odqt",
+					"object": "chat.completion",
+					"created": 1798079791,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 126,
+						"completion_tokens": 5,
+						"total_tokens": 131,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: a reference below a URN",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"$id": "urn:example:weather",
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798079793,
+					"created_at": 1798079792,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_07e92a54cb531480016b2c8530b38487d293777dc7d923c7dd",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_07e92a54cb531480016b2c85311a1487d28ccfb283038d3b9c",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"$defs": {
+									"Other": {
+										"type": "string"
+									}
+								},
+								"$id": "urn:example:weather",
+								"additionalProperties": false,
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"required": [
+									"other"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 44,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 50
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: a reference below a URN",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"$id": "urn:example:weather",
+									"type": "object",
+									"properties": {
+										"other": {
+											"$ref": "#/$defs/Other"
+										}
+									},
+									"$defs": {
+										"Other": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798079793,
+					"id": "chatcmpl-EySyvmZs79wlRkTWRbfNpYwOBcL09",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261218110417-286d9ef3-prefill-r11-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 126,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 131
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a reference below a URN",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"$id": "urn:example:weather",
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0a02c74e3bffb3ca016b2c8532eea487d1b339d258db1539dc",
+					"object": "response",
+					"created_at": 1798079794,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798079795,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 40,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0a02c74e3bffb3ca016b2c85337fa887d1a30c455c0d3fb62d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"$id": "urn:example:weather",
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"type": "string"
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"other"
+								]
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 44,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 50
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude: a reference below a URN",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"$id": "urn:example:weather",
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"type": "string"
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiKmmfxkDoCN15inQi2Vo",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 404,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a reference below a URN",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"$id": "urn:example:weather",
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "reference to undefined schema at properties.other",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a reference below a URN",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "get_weather",
+										"description": "Returns a city's weather.",
+										"parametersJsonSchema": {
+											"$id": "urn:example:weather",
+											"type": "object",
+											"properties": {
+												"other": {
+													"$ref": "#/$defs/Other"
+												}
+											},
+											"$defs": {
+												"Other": {
+													"type": "string"
+												}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "reference to undefined schema at properties.other",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a reference below a URN, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"$id": "urn/example/weather",
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/Gr3WRbvQBTC1cmfoS0qkpLwrsJpI+VC4iI2Fr+BQty7AiQpiDVZ6VyudQxWj021LE1/Md2OjK5i5pCIWQZZaVCAuzk9Ju7HFZzzUgHZDmE5jh+LkkFUuUhzwiMcqvy1Ds40v4ksaqaKdzx7PMqAF4+3inz8n41vHi5ImhBbJn2l2Jw9h4oa6BWhdZLz5WPPmdAR/k5sS2fe7+"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 25,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 27,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 25
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T02:36:37.427382Z",
+					"responseId": "NYUsa_aKGvHAsbwPkv_ymQE"
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a reference below a URN, rewritten",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "get_weather",
+										"description": "Returns a city's weather.",
+										"parametersJsonSchema": {
+											"$id": "urn/example/weather",
+											"type": "object",
+											"properties": {
+												"other": {
+													"$ref": "#/$defs/Other"
+												}
+											},
+											"$defs": {
+												"Other": {
+													"type": "string"
+												}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 84,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 84
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "openai chat: a reference in a schema with an address",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"place": {
+											"$id": "https://example.com/place.json",
+											"type": "object",
+											"properties": {
+												"other": {
+													"$ref": "#/$defs/Other"
+												}
+											},
+											"$defs": {
+												"Other": {
+													"type": "string"
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EySz0ApiVKlVj7xHJVJSxjqkvcfM1",
+					"object": "chat.completion",
+					"created": 1798079798,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 130,
+						"completion_tokens": 5,
+						"total_tokens": 135,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: a reference in a schema with an address",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"place": {
+										"$id": "https://example.com/place.json",
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798079799,
+					"created_at": 1798079799,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_09f05086264fe462016b2c85371ea887d287b9c93386602592",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_09f05086264fe462016b2c85377c4887d2a6b519b12be4d396",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"properties": {
+									"place": {
+										"$defs": {
+											"Other": {
+												"type": "string"
+											}
+										},
+										"$id": "https://example.com/place.json",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"type": "object"
+									}
+								},
+								"type": "object"
+							},
+							"strict": false,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 48,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 54
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: a reference in a schema with an address",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"place": {
+											"$id": "https://example.com/place.json",
+											"type": "object",
+											"properties": {
+												"other": {
+													"$ref": "#/$defs/Other"
+												}
+											},
+											"$defs": {
+												"Other": {
+													"type": "string"
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798079799,
+					"id": "chatcmpl-EySz1hePdqjAFbYqhD28VbntG9GKB",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261218110417-286d9ef3-prefill-r10-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 130,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 135
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a reference in a schema with an address",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"place": {
+										"$id": "https://example.com/place.json",
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_038ba9d465016e3d016b2c8539018487d18a0041e917369fe1",
+					"object": "response",
+					"created_at": 1798079801,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798079801,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 40,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_038ba9d465016e3d016b2c8539991c87d1a903458d859ad64f",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"place": {
+										"$id": "https://example.com/place.json",
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							},
+							"strict": false
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 48,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 54
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude: a reference in a schema with an address",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"place": {
+										"$id": "https://example.com/place.json",
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiKmn6qiBeCaYWGGW6gZZ",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 424,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a reference in a schema with an address",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"place": {
+												"$id": "https://example.com/place.json",
+												"type": "object",
+												"properties": {
+													"other": {
+														"$ref": "#/$defs/Other"
+													}
+												},
+												"$defs": {
+													"Other": {
+														"type": "string"
+													}
+												}
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/NfXG0Zu8ZrQ4Gl/l+/hoakfTfB3cCCP1i143SiekhiXMA7A/2ij9Ar4ZT3cXw55knV3O2LlSlun7vjzBq9aJPQE3a2Su13wKb8ZHmdJDW3LZzWqQvly53E3gYkxnYMlYHBOHxjr6zNT53Q0LNCsLeT9sY+iIri8SIrivhvAtz6y+qTv/dLEg1DlLuGL0kb0BL2iTgKdyoCIxA"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 29,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 31,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 29
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T02:36:42.480775Z",
+					"responseId": "OoUsa4esHY3bsbwPxb6r2QI"
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a reference in a schema with an address",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "get_weather",
+										"description": "Returns a city's weather.",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"place": {
+													"$id": "https://example.com/place.json",
+													"type": "object",
+													"properties": {
+														"other": {
+															"$ref": "#/$defs/Other"
+														}
+													},
+													"$defs": {
+														"Other": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 94,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 94
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "openai chat: a JSON value in a map",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"other": {
+											"$ref": "#/$defs/Other"
+										}
+									},
+									"$defs": {
+										"Other": {
+											"anyOf": [
+												{
+													"type": "string"
+												},
+												{
+													"type": "object",
+													"additionalProperties": {
+														"$ref": "#/$defs/Other"
+													}
+												}
+											]
+										}
+									}
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EySz5lfytWhCMtNMvcAjgxEBaVarR",
+					"object": "chat.completion",
+					"created": 1798079803,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 149,
+						"completion_tokens": 4,
+						"total_tokens": 153,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: a JSON value in a map",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "object",
+												"additionalProperties": {
+													"$ref": "#/$defs/Other"
+												}
+											}
+										]
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798079804,
+					"created_at": 1798079804,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0cc6e678da6304b5016b2c853c32f887d28211cd001ab81fd6",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0cc6e678da6304b5016b2c853c63c887d2b8f87563b5753e46",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"$defs": {
+									"Other": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"additionalProperties": {
+													"$ref": "#/$defs/Other"
+												},
+												"type": "object"
+											}
+										]
+									}
+								},
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"type": "object"
+							},
+							"strict": false,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 67,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 72
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: a JSON value in a map",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"other": {
+											"$ref": "#/$defs/Other"
+										}
+									},
+									"$defs": {
+										"Other": {
+											"anyOf": [
+												{
+													"type": "string"
+												},
+												{
+													"type": "object",
+													"additionalProperties": {
+														"$ref": "#/$defs/Other"
+													}
+												}
+											]
+										}
+									}
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798079804,
+					"id": "chatcmpl-EySz6Ickn7oZ2a1NDcssAccCQXWGp",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261218110417-286d9ef3-prefill-r11-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 149,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 154
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a JSON value in a map",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "object",
+												"additionalProperties": {
+													"$ref": "#/$defs/Other"
+												}
+											}
+										]
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_058cbe75860b7ae7016b2c853df50887d1a603bd58952dd003",
+					"object": "response",
+					"created_at": 1798079805,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798079807,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 40,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_058cbe75860b7ae7016b2c853ee4e887d1832ca83dd39a2107",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "object",
+												"additionalProperties": {
+													"$ref": "#/$defs/Other"
+												}
+											}
+										]
+									}
+								}
+							},
+							"strict": false
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 67,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 73
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude: a JSON value in a map",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "object",
+												"additionalProperties": {
+													"$ref": "#/$defs/Other"
+												}
+											}
+										]
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiKmnW4xPRDzKFEGmRkPF",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 436,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a JSON value in a map",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"anyOf": [
+													{
+														"type": "string"
+													},
+													{
+														"type": "object",
+														"additionalProperties": {
+															"$ref": "#/$defs/Other"
+														}
+													}
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "ref loops are only supported if they include optional or nullable property values, or a potentially-zero-length array items, but a ref loop of required fields was found at $defs.Other.anyOf.1.additionalProperties",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a JSON value in a map",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "get_weather",
+										"description": "Returns a city's weather.",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"other": {
+													"$ref": "#/$defs/Other"
+												}
+											},
+											"$defs": {
+												"Other": {
+													"anyOf": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "object",
+															"additionalProperties": {
+																"$ref": "#/$defs/Other"
+															}
+														}
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "ref loops are only supported if they include optional or nullable property values, or a potentially-zero-length array items, but a ref loop of required fields was found at $defs.Other.anyOf.1.additionalProperties",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a JSON value in a map, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"anyOf": [
+													{
+														"type": "string"
+													},
+													{
+														"type": "object"
+													}
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a19xAM1trISFrMm1JNh2340ibWJLI3j8tXO7oCwCKcUrfY2fS5rsaV1CkNPy5UNTugBP59BDw/++qvGjcoQAXtOwtl/KfHR4rFlwXdZ7gSfIuV7aDfkau3no4leUhjcF/oBj1QndJDtrejVC4Y2dj//b6I0aWMVESoFdF6mI/Q3Ont1Qr3LvX5IrOUwlssFmuRrVX7OpvUVq1dVU"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 29,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 31,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 29
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T02:36:48.521249Z",
+					"responseId": "QIUsa6HoH9yUsbwP1OjtiQM"
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a JSON value in a map, rewritten",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "get_weather",
+										"description": "Returns a city's weather.",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"other": {
+													"$ref": "#/$defs/Other"
+												}
+											},
+											"$defs": {
+												"Other": {
+													"anyOf": [
+														{
+															"type": "string"
+														},
+														{
+															"type": "object"
+														}
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 95,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 95
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "openai chat: a list whose last node is null",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"other": {
+											"$ref": "#/$defs/Other"
+										}
+									},
+									"$defs": {
+										"Other": {
+											"type": "object",
+											"properties": {
+												"value": {
+													"type": "number"
+												},
+												"next": {
+													"anyOf": [
+														{
+															"$ref": "#/$defs/Other"
+														},
+														{
+															"type": "null"
+														}
+													]
+												}
+											},
+											"required": [
+												"value",
+												"next"
+											]
+										}
+									}
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EySzB3dRhsJ8SQEirjT8SKYwZDaIT",
+					"object": "chat.completion",
+					"created": 1798079809,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 149,
+						"completion_tokens": 5,
+						"total_tokens": 154,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: a list whose last node is null",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"type": "object",
+										"properties": {
+											"value": {
+												"type": "number"
+											},
+											"next": {
+												"anyOf": [
+													{
+														"$ref": "#/$defs/Other"
+													},
+													{
+														"type": "null"
+													}
+												]
+											}
+										},
+										"required": [
+											"value",
+											"next"
+										]
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798079810,
+					"created_at": 1798079809,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_01625600d3f78c4e016b2c8541d2a487d2863520709526f23f",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_01625600d3f78c4e016b2c8542308087d2ba82a1794c173982",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"$defs": {
+									"Other": {
+										"additionalProperties": false,
+										"properties": {
+											"next": {
+												"anyOf": [
+													{
+														"$ref": "#/$defs/Other"
+													},
+													{
+														"type": "null"
+													}
+												]
+											},
+											"value": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"value",
+											"next"
+										],
+										"type": "object"
+									}
+								},
+								"additionalProperties": false,
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"required": [
+									"other"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 67,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 72
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: a list whose last node is null",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"other": {
+											"$ref": "#/$defs/Other"
+										}
+									},
+									"$defs": {
+										"Other": {
+											"type": "object",
+											"properties": {
+												"value": {
+													"type": "number"
+												},
+												"next": {
+													"anyOf": [
+														{
+															"$ref": "#/$defs/Other"
+														},
+														{
+															"type": "null"
+														}
+													]
+												}
+											},
+											"required": [
+												"value",
+												"next"
+											]
+										}
+									}
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798079810,
+					"id": "chatcmpl-EySzCUcO59vCtBkXal1ipnh5h3Bc4",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261218110417-286d9ef3-prefill-r9-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 149,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 154
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a list whose last node is null",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"type": "object",
+										"properties": {
+											"value": {
+												"type": "number"
+											},
+											"next": {
+												"anyOf": [
+													{
+														"$ref": "#/$defs/Other"
+													},
+													{
+														"type": "null"
+													}
+												]
+											}
+										},
+										"required": [
+											"value",
+											"next"
+										]
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_00c45409ceb7df2a016b2c8543a60887d1ab83bf11ce007fa9",
+					"object": "response",
+					"created_at": 1798079811,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798079812,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 40,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_00c45409ceb7df2a016b2c8544194087d1b5e7ce0cd72df444",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"type": "object",
+										"properties": {
+											"value": {
+												"type": "number"
+											},
+											"next": {
+												"anyOf": [
+													{
+														"$ref": "#/$defs/Other"
+													},
+													{
+														"type": "null"
+													}
+												]
+											}
+										},
+										"required": [
+											"value",
+											"next"
+										],
+										"additionalProperties": false
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"other"
+								]
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 67,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 73
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude: a list whose last node is null",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"type": "object",
+										"properties": {
+											"value": {
+												"type": "number"
+											},
+											"next": {
+												"anyOf": [
+													{
+														"$ref": "#/$defs/Other"
+													},
+													{
+														"type": "null"
+													}
+												]
+											}
+										},
+										"required": [
+											"value",
+											"next"
+										]
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiKmntGh4FVUVQoffXFMG",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 460,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a list whose last node is null",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"type": "object",
+												"properties": {
+													"value": {
+														"type": "number"
+													},
+													"next": {
+														"anyOf": [
+															{
+																"$ref": "#/$defs/Other"
+															},
+															{
+																"type": "null"
+															}
+														]
+													}
+												},
+												"required": [
+													"value",
+													"next"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "ref loops are only supported if they include optional or nullable property values, or a potentially-zero-length array items, but a ref loop of required fields was found at $defs.Other.properties.next.anyOf.0",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a list whose last node is null",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "get_weather",
+										"description": "Returns a city's weather.",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"other": {
+													"$ref": "#/$defs/Other"
+												}
+											},
+											"$defs": {
+												"Other": {
+													"type": "object",
+													"properties": {
+														"value": {
+															"type": "number"
+														},
+														"next": {
+															"anyOf": [
+																{
+																	"$ref": "#/$defs/Other"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														}
+													},
+													"required": [
+														"value",
+														"next"
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "ref loops are only supported if they include optional or nullable property values, or a potentially-zero-length array items, but a ref loop of required fields was found at $defs.Other.properties.next.anyOf.0",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a list whose last node is null, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"type": [
+													"object",
+													"null"
+												],
+												"properties": {
+													"value": {
+														"type": "number"
+													},
+													"next": {
+														"anyOf": [
+															{
+																"$ref": "#/$defs/Other"
+															},
+															{
+																"type": "null"
+															}
+														]
+													}
+												},
+												"required": [
+													"value",
+													"next"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a1/SguZIF9+MNApWzS7djKu+n/M1g1aHWxVLgRxHK5iXVnlnQo7dLjylr1M6Ejt0gA9wMDjos3q/dMlUonnq/x8u16g+AMZRIS/1HI1VNAJpMSy25U9bfKeZbmoQD93ymuYQrgG9PdQLLMig1CUEO1hC3q2NwvCLPNCYwkfw2TxhEV/qVTuIShHKcMO/6mHd0AM9Yed75nS2FRPA"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 229,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 231,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 229
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T02:36:53.543209Z",
+					"responseId": "RYUsa-mTIbiTsbwP24y1uQo"
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a list whose last node is null, rewritten",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "get_weather",
+										"description": "Returns a city's weather.",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"other": {
+													"$ref": "#/$defs/Other"
+												}
+											},
+											"$defs": {
+												"Other": {
+													"type": [
+														"object",
+														"null"
+													],
+													"properties": {
+														"value": {
+															"type": "number"
+														},
+														"next": {
+															"anyOf": [
+																{
+																	"$ref": "#/$defs/Other"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														}
+													},
+													"required": [
+														"value",
+														"next"
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 632,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 632
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "openai chat: an expression that requires its operand",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"other": {
+											"$ref": "#/$defs/Other"
+										}
+									},
+									"$defs": {
+										"Other": {
+											"anyOf": [
+												{
+													"type": "number"
+												},
+												{
+													"type": "object",
+													"properties": {
+														"value": {
+															"type": "number"
+														},
+														"next": {
+															"$ref": "#/$defs/Other"
+														}
+													},
+													"required": [
+														"value",
+														"next"
+													]
+												}
+											]
+										}
+									}
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-EySzGdqIzhSNct3C3j5pX4CQR4Qw6",
+					"object": "chat.completion",
+					"created": 1798079814,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 151,
+						"completion_tokens": 5,
+						"total_tokens": 156,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: an expression that requires its operand",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"anyOf": [
+											{
+												"type": "number"
+											},
+											{
+												"type": "object",
+												"properties": {
+													"value": {
+														"type": "number"
+													},
+													"next": {
+														"$ref": "#/$defs/Other"
+													}
+												},
+												"required": [
+													"value",
+													"next"
+												]
+											}
+										]
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798079815,
+					"created_at": 1798079815,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_03ed7f15d9a9e6b1016b2c854752e087d2b43ec9a91ef626df",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_03ed7f15d9a9e6b1016b2c8547c0ec87d2821113c7035f63f1",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"$defs": {
+									"Other": {
+										"anyOf": [
+											{
+												"type": "number"
+											},
+											{
+												"additionalProperties": false,
+												"properties": {
+													"next": {
+														"$ref": "#/$defs/Other"
+													},
+													"value": {
+														"type": "number"
+													}
+												},
+												"required": [
+													"value",
+													"next"
+												],
+												"type": "object"
+											}
+										]
+									}
+								},
+								"additionalProperties": false,
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"required": [
+									"other"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 68,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 74
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: an expression that requires its operand",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"other": {
+											"$ref": "#/$defs/Other"
+										}
+									},
+									"$defs": {
+										"Other": {
+											"anyOf": [
+												{
+													"type": "number"
+												},
+												{
+													"type": "object",
+													"properties": {
+														"value": {
+															"type": "number"
+														},
+														"next": {
+															"$ref": "#/$defs/Other"
+														}
+													},
+													"required": [
+														"value",
+														"next"
+													]
+												}
+											]
+										}
+									}
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798079816,
+					"id": "chatcmpl-EySzI3qEXElc5md2ql0mjeMBh40IR",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261218110417-286d9ef3-prefill-r8-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 151,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 156
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: an expression that requires its operand",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"anyOf": [
+											{
+												"type": "number"
+											},
+											{
+												"type": "object",
+												"properties": {
+													"value": {
+														"type": "number"
+													},
+													"next": {
+														"$ref": "#/$defs/Other"
+													}
+												},
+												"required": [
+													"value",
+													"next"
+												]
+											}
+										]
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0ea80f21f478e88f016b2c854980e887d1afee58f4cd5e831b",
+					"object": "response",
+					"created_at": 1798079817,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798079818,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 40,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0ea80f21f478e88f016b2c854a336c87d1a7246a7576c0927d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "function",
+							"description": "Returns a city's weather.",
+							"name": "get_weather",
+							"output_schema": null,
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"anyOf": [
+											{
+												"type": "number"
+											},
+											{
+												"type": "object",
+												"properties": {
+													"value": {
+														"type": "number"
+													},
+													"next": {
+														"$ref": "#/$defs/Other"
+													}
+												},
+												"required": [
+													"value",
+													"next"
+												],
+												"additionalProperties": false
+											}
+										]
+									}
+								},
+								"additionalProperties": false,
+								"required": [
+									"other"
+								]
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 68,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 74
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "claude: an expression that requires its operand",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"other": {
+										"$ref": "#/$defs/Other"
+									}
+								},
+								"$defs": {
+									"Other": {
+										"anyOf": [
+											{
+												"type": "number"
+											},
+											{
+												"type": "object",
+												"properties": {
+													"value": {
+														"type": "number"
+													},
+													"next": {
+														"$ref": "#/$defs/Other"
+													}
+												},
+												"required": [
+													"value",
+													"next"
+												]
+											}
+										]
+									}
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiKmoLocy2kfyMvWkzVpD",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 460,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: an expression that requires its operand",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"anyOf": [
+													{
+														"type": "number"
+													},
+													{
+														"type": "object",
+														"properties": {
+															"value": {
+																"type": "number"
+															},
+															"next": {
+																"$ref": "#/$defs/Other"
+															}
+														},
+														"required": [
+															"value",
+															"next"
+														]
+													}
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "ref loops are only supported if they include optional or nullable property values, or a potentially-zero-length array items, but a ref loop of required fields was found at $defs.Other.anyOf.1.properties.next",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: an expression that requires its operand",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "get_weather",
+										"description": "Returns a city's weather.",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"other": {
+													"$ref": "#/$defs/Other"
+												}
+											},
+											"$defs": {
+												"Other": {
+													"anyOf": [
+														{
+															"type": "number"
+														},
+														{
+															"type": "object",
+															"properties": {
+																"value": {
+																	"type": "number"
+																},
+																"next": {
+																	"$ref": "#/$defs/Other"
+																}
+															},
+															"required": [
+																"value",
+																"next"
+															]
+														}
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "ref loops are only supported if they include optional or nullable property values, or a potentially-zero-length array items, but a ref loop of required fields was found at $defs.Other.anyOf.1.properties.next",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: an expression that requires its operand, rewritten",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"other": {
+												"$ref": "#/$defs/Other"
+											}
+										},
+										"$defs": {
+											"Other": {
+												"anyOf": [
+													{
+														"type": "number"
+													},
+													{
+														"type": [
+															"object",
+															"null"
+														],
+														"properties": {
+															"value": {
+																"type": "number"
+															},
+															"next": {
+																"$ref": "#/$defs/Other"
+															}
+														},
+														"required": [
+															"value",
+															"next"
+														]
+													}
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a19n2lWrE5Bcb2qdP2pfwiJzFj4kVTZ84pQqpl4a/0lFvZ/aJUBfTj5BugREIfqz7cuCPMmOylQHjzM/S3eZZknmTZ1gqz2IWj2XirVELYeO7z8RfWd0hG6tRybV17EOHiawy761l9w4+iS4n7456c6pPy4czF7wEwVm2mEyUNlf51ctwn/HVt8+5prZWjh6rhFXgSx+1vfF3X28"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 233,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 235,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 233
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-24T02:36:59.718135Z",
+					"responseId": "S4Usa7fqK-mbotQPuqeIuAk"
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: an expression that requires its operand, rewritten",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "get_weather",
+										"description": "Returns a city's weather.",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": {
+												"other": {
+													"$ref": "#/$defs/Other"
+												}
+											},
+											"$defs": {
+												"Other": {
+													"anyOf": [
+														{
+															"type": "number"
+														},
+														{
+															"type": [
+																"object",
+																"null"
+															],
+															"properties": {
+																"value": {
+																	"type": "number"
+																},
+																"next": {
+																	"$ref": "#/$defs/Other"
+																}
+															},
+															"required": [
+																"value",
+																"next"
+															]
+														}
+													]
+												}
+											}
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"totalTokens": 643,
+					"promptTokensDetails": [
+						{
+							"modality": "TEXT",
+							"tokenCount": 643
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "openai chat: a list as properties",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": []
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for function 'get_weather': [] is not of type 'object'.",
+						"type": "invalid_request_error",
+						"param": "tools[0].function.parameters",
+						"code": "invalid_function_parameters"
+					}
+				}
+			}
+		},
+		{
+			"name": "openai responses: a list as properties",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": []
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_function_parameters",
+						"message": "Invalid schema for function 'get_weather': [] is not of type \"object\".",
+						"param": "tools[0].parameters",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat: a list as properties",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": []
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for function 'get_weather': [] is not of type 'object'.",
+						"type": "invalid_request_error",
+						"param": "tools[0].function.parameters",
+						"code": "invalid_function_parameters"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: a list as properties",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": []
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for function 'get_weather': [] is not of type 'object'.",
+						"type": "invalid_request_error",
+						"param": "tools[0].parameters",
+						"code": "invalid_function_parameters"
+					}
+				}
+			}
+		},
+		{
+			"name": "claude: a list as properties",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": []
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.custom.input_schema.properties: Input should be an object"
+					},
+					"request_id": "req_011CiKmoXLdyk9mAXPci2Ydf"
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform: a list as properties",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": []
+									}
+								}
+							]
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "value for properties at top-level must be an object",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini on the Developer API: a list as properties",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-4-hydrogen:countTokens",
+				"body": {
+					"generateContentRequest": {
+						"model": "models/gemini-4-hydrogen",
+						"contents": [
+							{
+								"parts": [
+									{
+										"text": "Say OK."
+									}
+								],
+								"role": "user"
+							}
+						],
+						"tools": [
+							{
+								"functionDeclarations": [
+									{
+										"name": "get_weather",
+										"description": "Returns a city's weather.",
+										"parametersJsonSchema": {
+											"type": "object",
+											"properties": []
+										}
+									}
+								]
+							}
+						],
+						"store": false
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "value for properties at top-level must be an object",
 						"status": "INVALID_ARGUMENT"
 					}
 				}

@@ -12,6 +12,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/schemaforms"
 )
 
 // GeminiAdapter serves Gemini on Google Cloud and on Google AI Studio, which both take Gemini's own
@@ -483,6 +484,11 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 	// google-cloud/generate-content-tool-combination).
 	if len(ownTools) > 0 {
 		params.IncludeServerSideToolInvocations = schemas.Ptr(true)
+	}
+	for index := range params.Tools {
+		if function := params.Tools[index].Function; function != nil {
+			function.Parameters = schemaforms.WithBranchProperties(function.Parameters)
+		}
 	}
 	// Gemini's seed has 32 bits and OpenAI's 64, of which the lower ones still give equal requests an
 	// equal seed.

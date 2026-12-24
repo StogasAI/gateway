@@ -19,6 +19,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/schemaforms"
 	"github.com/tidwall/gjson"
 )
 
@@ -138,9 +139,12 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		return bodyRefusal(bifrostErr)
 	}
 	settings.ServiceTier = resolution.RequestedTier()
+	switch {
+	case resolution.RunsGeminiModel():
+		body = schemaforms.ForGemini(body)
 	// A Messages request holds Claude's own form of a schema, which Anthropic checks.
-	if resolution.RunsGeminiModel() || !resolution.Messages && catalog.UsesClaudeWire(resolution.Provider, resolution.Deployment.ModelID) {
-		body = portableSchemas(body)
+	case !resolution.Messages && catalog.UsesClaudeWire(resolution.Provider, resolution.Deployment.ModelID):
+		body = schemaforms.ForClaude(body)
 	}
 	if resolution.Prewarms() {
 		var err error

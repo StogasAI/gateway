@@ -1,6 +1,6 @@
 {
-	"shows": "On Agent Platform's generateContent, Gemini 3.8 Flash calls a function with a value outside its schema at mode AUTO. At mode VALIDATED, as at ANY, a call holds only what the schema allows, and a model may still answer in text. VALIDATED takes a function without parameters, with an empty schema, and with references, constants and formats.",
-	"recorded": "2026-12-23",
+	"shows": "On Agent Platform's generateContent, Gemini 3.8 Flash calls a function with a value outside its schema at mode AUTO. At mode VALIDATED, as at ANY, a call holds only what the schema allows, and a model may still answer in text. VALIDATED takes a function without parameters, with an empty schema, and with references, a list of one value and formats.",
+	"recorded": "2026-12-24",
 	"exchanges": [
 		{
 			"name": "gemini-3.8-flash: AUTO",
@@ -971,7 +971,7 @@
 			}
 		},
 		{
-			"name": "gemini-3.8-flash: VALIDATED with references, constants and formats",
+			"name": "gemini-3.8-flash: VALIDATED with references, a list of one value and formats",
 			"provider": "google-cloud",
 			"request": {
 				"path": "/locations/global/publishers/google/models/gemini-3.8-flash:generateContent",
@@ -1017,7 +1017,9 @@
 												"pattern": "^[A-Z]{3}$"
 											},
 											"kind": {
-												"const": "tree"
+												"enum": [
+													"tree"
+												]
 											}
 										},
 										"required": [
@@ -1069,29 +1071,29 @@
 								"role": "model",
 								"parts": [
 									{
-										"text": "**My Thought Process for Saving a Tree Structure**\n\nAlright, so the task is to use this `save` function, and I need to figure out precisely what information it expects to get this tree structure saved correctly. I'm going to break down each parameter and make sure I'm feeding it exactly what it needs.\n\nFirst up is `code`. The documentation or schema here specifies a regex `^[A-Z]{3}$`, which means it needs to be exactly three uppercase letters. So, for my example, \"ABC\" fits the bill perfectly.\n\nNext is `when`. The user mentioned \"no time specified,\" and looking at the schema, `when` is marked as nullable. This makes perfect sense – if there's no specific time, I should just pass `null`.\n\nThen I have `kind`. This one is a bit more flexible, described as \"any value or null/string (`{}`)\". I could pass anything, but it's best to be sensible and descriptive. Since I'm dealing with a tree, \"tree\" seems like a logical and appropriate value to assign here. I could also pass `null` or an empty string, but \"tree\" provides more context.\n\nFinally, and most importantly, is `root`. This needs to be an object containing a `name` and `children`. For the `name`, \"oak\" sounds fitting for the top-level node. The `children` parameter is an array. Inside this array, I need to define the child nodes. The first child I have is \"acorn.\" So, the \"acorn\" object will have its own `name` set to \"acorn.\" Now, for its `children` – the schema specifies nested children, and in this case, \"acorn\" doesn't have any further sub-branches. The schema allows for an empty `children` array for nodes that don't have any children, and it also mentions `maxItems: 0` which confirms an empty array is the correct way to represent this.\n\nSo, to recap the structure I'm building for the `save` function:\n\n*   `code`: \"ABC\"\n*   `when`: `null`\n*   `kind`: \"tree\"\n*   `root`:\n    *   `name`: \"oak\"\n    *   `children`: [\n        *   {\n            *   `name`: \"acorn\"\n            *   `children`: []\n        *   }\n    ]\n\nI've also double-checked the required fields for these objects. Both the `root` object and its children are explicitly required to have `name` and `children` properties. My planned structure adheres to this. The `acorn` node correctly has an empty `children` array to signify it's a leaf node in this specific branch. Everything looks good and ready to be passed to the `save` function.\n\n",
+										"text": "**My Thought Process for Saving a Tree Structure**\n\nAlright, so the core task here is to persist a specific tree structure. I need to ensure that the data I'm working with adheres to a defined schema. Let's break down what I'm seeing and what needs to be true for this to be a successful save operation.\n\nFirst, the fundamental object is a \"tree.\" The `kind` property must be explicitly set to `\"tree\"`. This acts as a primary identifier for the type of data I'm dealing with.\n\nNext, there's a `code`. This `code` has a very specific format: three uppercase letters, and *only* three uppercase letters. So, I'm looking for a pattern like `^[A-Z]{3}$`. Anything else simply won't fit the bill for this particular tree.\n\nThen, there's the `when` property. The specification states \"no time.\" In my data model, that translates directly to `null`. This is crucial; it's not an empty string, it's explicitly the absence of a temporal value.\n\nFinally, the `root` is a key component. It's not just a single value; it's itself an object with two mandatory properties: `name` and `children`. The `name` for the root node is specified as `\"oak\"`.\n\nThe `children` of this `root` node are also structured. In this specific instance, I have one child. This child is an object with its own `name`, which is `\"acorn\"`, and importantly, its own `children` property. For the `\"acorn\"` node, the `children` array is empty, indicated by `[]`. This signifies a leaf node in that particular branch.\n\nSo, to recap the validation I'll be performing (or that I've already performed internally to construct this object):\n\n*   **`root` object:** Must exist and contain both `name` and `children`.\n*   **`acorn` (child of root):** Must exist within the `root.children` array, have a `name` of `\"acorn\"`, and have an *empty* `children` array (`[]`).\n*   **Top-level properties:** All of them – `root`, `when`, `code`, and `kind` – are mandatory. No exceptions.\n\nIf all these conditions are met, then I have a valid tree structure ready to be saved according to the defined requirements.\n\n",
 										"thought": true
 									},
 									{
 										"functionCall": {
 											"name": "save",
 											"args": {
+												"kind": "tree",
+												"when": null,
 												"code": "ABC",
 												"root": {
 													"name": "oak",
 													"children": [
 														{
-															"children": [],
-															"name": "acorn"
+															"name": "acorn",
+															"children": []
 														}
 													]
-												},
-												"kind": "tree",
-												"when": null
+												}
 											},
-											"id": "call_9841820917495724361"
+											"id": "call_5875127227423004347"
 										},
-										"thoughtSignature": "AY89a19IzkEj5HA81cQju8N0ufXD17OqLpnQclmZUgKQ3YXJQjDCmFcmaKnhAqAq39Bw13iBt6k2UgsSgKhinLGC3eysPPnkdGADX0cEXsHPwpRC2immR1GvH3FfAVf7080RUUF8b5ZOoeriQ44NkNDtb0wDkBTzWQjm9dGT5bpIg7lU5sGfvR+sOZYIYG0zRgDqi1epnbJmdV/kDnoeFLr9hWQOHlNFRXm8pnVpRIWZjl8tOPC4pT+i/5Y1wbChg4lN2kr4lFZoeKGrQOtXrW15JsisYO42kBF/S97/VkVu4hBVRQ/Qphdjo7jdD8npjWftZ3cCL5imL88Az5Sq5akN6Xn8rL2gGgRz2a58i0Ir95hulMD973F9EUD0opJfKHNTGmlalSUJnzYjhU4PMVnbQfJMZp/jhZxKrSac9iicWrSDEvvh1g/1b6YyuG4MmHim3kSZ03asglB2O1Ax4gmdnAvTiCydtIVXEF5UCGCYYsZmA1aaR6eaMGdSCLkL4ZRB4BBZD79kpQRJX7YMZlmtK/Bc3TupCrC3FX/KGL5OUsBjnWYoneQbuJjXrxuJUZrINtHfyv3sP1WB3zlX3N89HHDJrNHFiMEooPsPzU6w75DWfROXRjWXeROx2cXJ6GtSN5WEt9dfd5VONATgl6j4iLHzBJrPUYjKdlVTNWXGRvpbzXQIsDxyEpURVjDa1GmH1/6ZbaMBXech0qGRPKOYptsaoz6rxpwejFoS8ToRqpum8qCqiuOxzaeej2Ra8/LwmB0raw426OB4U1qTm5oqvG+ijBwumBjaafruIAC4EbkydDqHP7qSd6z4+YuGJQ7oPgmY+pv3+7ka6PZcYoFI75c7H333bysZ6A4cbrzqO3kUYtiSMIR0aq8S6k1AYJBqsK/CnY3d0S2hcvAO5mN+bXIfznBtzlMiWYZopW6EaMBJzMBM4zSnqCCK8XO2L+O244cmoEmvQHFz2xjf5XNmbPSvvYgwUGZfiQrB3GazyXR9R0/nIoO2sdPMEM6TUFeU7Lq5EY1EfgLcWgSyFhYmRMnK4aslHAcE905I4iw7bOO0ktcomZQ3zDIkGGg6scQKk07IrJZjYJLsRIEVUbtDjsMNYKf6RFzKR273sTcSw+SNAmxu9ASTGNHqgZz1uYkgPF5lCtIxnIfrp3IXNQQ3z8VoUf4PIIQfe4n26eRoKhrfVeTweFCe+QGxLl/lVDTNAelkZ+Zk0CizXqwuuvsmeTuH+1Q5IQeNMAvArHjgLOYWSftufWCGlZ+ABYcliA7wXHxhqUdwSELujn5UYxLDTOQPTKKDosE6AoC0BBIkv8ZMelfOCIz/+X5qQEWwqwCei7zvczMDX44LmXJVksla1+J012KyVCnjfGyif62S1GACI/psTEr26BYx3JL+kAukEWPN91+zdO0ebeNd2/yBJR/oqAodWmqvl5VXThE32x0Y33I9QJdsaCiSDZBb8A+ojj8n2WCT+85rRrvpdZ62rPnZmrf4wVMDJ2pQ59M6HM9c5szjGuEv47wbSuPo1uu3Ns3M/I2XsOSbhXNIs3mJgpa7T84LsF2ONNKmdV7R5qpBBub3c0ZxTn74"
+										"thoughtSignature": "AY89a1+VB1NsAvw5RBrtLYkJJ5K4ZFCdJnR1p4lFz5XrFADQeHa82ztvf1Y1CBG6ov5aa3uCqRKsyrBIzOqJv/rRQsV23jYIKwZm6JcvzSw6ErlCAeh1McrJ48kNqAKKL8SSjFdAaFlJOKTppj15OIgBgxYa/lq5uMYXN5k0uliQS0PuJYn6a7qxgEUeAj4TlQ7YvNYOdGZwdkF16W00HTVtm1PPs9j3zGO59kgepzsxUeyT/C9q10UTeDjt39p9dRWm3XRj+yLjCompiiJDFvsdYUEt8MvdAS7c/GpYrXBHqzCnZWBJrKFDyoyNY2+I4zclt7N8TOGN0DE8EZHsPRwXc+h6ymTyA1f1D2rrO54zkGIC4hOJikGwCDY7cDk5m11CnVduEXM7WSsh2cgJvtpq0yPHbTvFA8IhNfTSDcF9epHHeVhUmkhlSHWmiKt7fSexZeyDYxtnTm4K5VR+4gnedERcmZq3wl4abtyGuvIM6Bcg//6+NxC0qezzWqZkJBJu3H1zuSYXuLLn4gePrq1y9s8Z1f78qmxIYZxFTt8SGl0cD7ROXfSiRnTIzvWR0S1BXV63iR2GWqkrvE/SZzAMv5Q+BPqM2iY/h7hwu8WAZK3fDfU2874Jsd7LSq6iKPWCWwkFXAvN6Q/Hl+siOfsajhdObBR0cylJKUyKMJ+KRG49yopRWMTUIdGIm4c7NlE8Cv7nAalipn7X6LTfubFh/bL1CsYn"
 									}
 								]
 							},
@@ -1099,14 +1101,14 @@
 						}
 					],
 					"usageMetadata": {
-						"promptTokenCount": 208,
+						"promptTokenCount": 214,
 						"candidatesTokenCount": 45,
-						"totalTokenCount": 570,
+						"totalTokenCount": 385,
 						"trafficType": "ON_DEMAND",
 						"promptTokensDetails": [
 							{
 								"modality": "TEXT",
-								"tokenCount": 208
+								"tokenCount": 214
 							}
 						],
 						"candidatesTokensDetails": [
@@ -1115,11 +1117,11 @@
 								"tokenCount": 45
 							}
 						],
-						"thoughtsTokenCount": 317
+						"thoughtsTokenCount": 126
 					},
 					"modelVersion": "gemini-3.8-flash",
-					"createTime": "2026-12-23T05:25:37.984263Z",
-					"responseId": "UVsra8eJPOCbotQP-qu6iAM"
+					"createTime": "2026-12-24T03:53:57.650336Z",
+					"responseId": "VZcsa-DYJ9ybotQP_6XK4Ac"
 				}
 			}
 		}

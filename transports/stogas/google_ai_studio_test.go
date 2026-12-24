@@ -1,7 +1,6 @@
 package stogas
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -16,7 +15,6 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
-	"github.com/tidwall/gjson"
 )
 
 // TestGoogleAIStudioGetsEachCallInTheCustomersName sends a customer's request to the version of the
@@ -282,72 +280,6 @@ func TestGoogleAIStudioStoresNoReply(t *testing.T) {
 	// Agent Platform keeps no logs of a project and knows no such field.
 	if body := googleBody(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}]}`); strings.Contains(string(body), `"store"`) {
 		t.Errorf("Agent Platform gets %s", body)
-	}
-}
-
-// TestGeminiGetsASchemaAsTheClientWroteIt gives a function's parameters and a reply's schema to Gemini
-// with every keyword, type and reference that the client wrote, and in the form that Google took where it
-// refused the client's own (portableSchemas). Google checks them as JSON Schema and says what it refuses
-// (capture google-ai-studio/count-tokens-schemas). Core merges a union at the root of a function's
-// parameters, which Gemini takes only at mode AUTO, into one object of its properties.
-func TestGeminiGetsASchemaAsTheClientWroteIt(t *testing.T) {
-	catalogtest.UseFallback(t)
-	const parameters, answer = "tools.0.functionDeclarations.0.parametersJsonSchema", "generationConfig.responseJsonSchema"
-	send := func(at, place, schema string) []byte {
-		client := map[string]string{
-			geminiChatPath + parameters:      `"messages":[{"role":"user","content":"Look."}],"tools":[{"type":"function","function":{"name":"look","parameters":` + schema + `}}]`,
-			geminiResponsesPath + parameters: `"input":"Look.","tools":[{"type":"function","name":"look","strict":false,"parameters":` + schema + `}]`,
-			geminiChatPath + answer:          `"messages":[{"role":"user","content":"Look."}],"response_format":{"type":"json_schema","json_schema":{"name":"found","schema":` + schema + `}}`,
-			geminiResponsesPath + answer:     `"input":"Look.","text":{"format":{"type":"json_schema","name":"found","strict":false,"schema":` + schema + `}}`,
-		}[at+place]
-		sent := gjson.GetBytes(googleBody(t, at, `{"model":"google-ai-studio-gemini-4-hydrogen",`+client+`}`), place)
-		return []byte(sent.Raw)
-	}
-	recorded := providerCapture(t, "google-ai-studio/count-tokens-schemas")
-	schemaOf := func(name string) string {
-		request := gjson.GetBytes(exchange(t, recorded, name).Request.Body, "generateContentRequest")
-		return cmp.Or(request.Get(parameters).Raw, request.Get(answer).Raw)
-	}
-	compared := map[string]int{}
-	for name, counted := range recorded {
-		if strings.HasSuffix(name, ", rewritten") {
-			continue
-		}
-		form, forAnswer := strings.CutPrefix(name, "an answer: ")
-		took, rewritten := recorded[name+", rewritten"]
-		schema := schemaOf(name)
-		want, kind := schema, "as written"
-		switch {
-		case rewritten && took.Response.Status == http.StatusOK && counted.Response.Status == http.StatusBadRequest:
-			want, kind = schemaOf(name+", rewritten"), "rewritten"
-		case counted.Response.Status != http.StatusOK:
-			continue // TestEveryModelGetsASchemaThatItTakes sends what no form of the schema would change.
-		}
-		places := []string{parameters, answer}
-		switch {
-		case forAnswer:
-			places = places[1:]
-		case rewritten || schema == "{}": // OpenAI wants an object at the root of a reply's schema.
-			places = places[:1]
-		}
-		for _, at := range []string{geminiChatPath, geminiResponsesPath} {
-			for _, place := range places {
-				if got := send(at, place, schema); !sameJSON(t, got, []byte(want)) {
-					t.Errorf("%s: %s sends %s %s, want %s", form, at, place, got, want)
-				}
-			}
-		}
-		compared[kind]++
-	}
-	if compared["as written"] != 33 || compared["rewritten"] != 12 {
-		t.Errorf("compared %v schemas", compared)
-	}
-	const union = `{"anyOf":[{"type":"object","properties":{"a":{"type":"string"}},"required":["a"]},{"type":"object","properties":{"b":{"type":"integer"}},"required":["b"]}]}`
-	if got := send(geminiChatPath, parameters, union); !sameJSON(t, got, []byte(`{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"integer"}}}`)) {
-		t.Errorf("a union at the root goes as %s", got)
-	}
-	if got := send(geminiChatPath, answer, union); !sameJSON(t, got, []byte(union)) {
-		t.Errorf("a reply's union at the root goes as %s", got)
 	}
 }
 
