@@ -401,30 +401,26 @@ func (s *snapshot) unservedSelection(sel modelSelection, now time.Time) error {
 		modelID := s.models(sel)[0]
 		paths = map[string][]servedPath{modelID: paths[modelID]}
 	}
-	last, unserved := "", false
-	for _, named := range paths {
-		for _, path := range named {
-			if sel.deployment != "" && path.deployment != sel.deployment ||
-				sel.route != "" && path.route != sel.route ||
-				sel.provider != "" && path.provider != sel.provider ||
-				sel.author != "" && path.author != sel.author ||
-				sel.group != "" && !slices.Contains(path.groups, sel.group) {
-				continue
-			}
-			switch {
-			case retiredAt(path.retirementDate, now):
-				last = max(last, *path.retirementDate)
-			case path.unsupported:
-				unserved = true
-			default:
-				return nil
+	date, gone := withdrawn(func(yield func(servedPath) bool) {
+		for _, named := range paths {
+			for _, path := range named {
+				if sel.deployment != "" && path.deployment != sel.deployment ||
+					sel.route != "" && path.route != sel.route ||
+					sel.provider != "" && path.provider != sel.provider ||
+					sel.author != "" && path.author != sel.author ||
+					sel.group != "" && !slices.Contains(path.groups, sel.group) {
+					continue
+				}
+				if !yield(path) {
+					return
+				}
 			}
 		}
-	}
-	if last != "" {
-		return modelRetired(last)
-	}
-	if unserved {
+	}, now)
+	switch {
+	case date != "":
+		return modelRetired(date)
+	case gone:
 		return modelUnsupported()
 	}
 	return nil

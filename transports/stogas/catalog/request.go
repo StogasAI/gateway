@@ -68,8 +68,8 @@ func modelRetired(date string) APIError {
 }
 
 // modelUnsupported is the error for a request whose model field names only what the catalog lists
-// but Stogas does not serve, with the catalog's reason. No deployment can serve it, as for an ID
-// that the catalog does not list.
+// but Stogas does not serve, or nobody offers. No deployment can serve it, as for an ID that the
+// catalog does not list.
 func modelUnsupported() APIError {
 	return APIError{
 		StatusCode: http.StatusBadRequest, Code: ErrModelUnavailable.Code, Type: ErrorTypeInvalidRequest, Param: "model",

@@ -560,20 +560,7 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 			maps.DeleteFunc(deployment.Routes, func(id string, _ compiledDeploymentRoute) bool { return retiredRoutes[id] })
 		}
 	}
-	for id, summary := range summaries.Models {
-		if retiredAt(summary.RetirementDate, at) {
-			for _, selector := range append([]string{id}, summary.Aliases...) {
-				retired[selector] = *summary.RetirementDate
-			}
-		}
-	}
-	// A group retires once its models have, including those of the groups it contains.
-	for id, group := range summaries.Groups {
-		if retiredAt(group.RetirementDate, at) {
-			retired[groupSelector(id)] = *group.RetirementDate
-		}
-	}
-	// Each selector of a deployment, model, group or route that Stogas does not serve is kept,
+	// Each selector of a deployment, route, model or group that Stogas does not serve is kept,
 	// unless it has retired, which a request learns first.
 	unsupported := make(map[string]bool)
 	unserved := func(selector string, supported bool) {
@@ -588,17 +575,26 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 	for id, summary := range summaries.Routes {
 		unserved(routeSelector(id), parts[summary.Part].Serves())
 	}
-	for id, summary := range summaries.Models {
-		for _, selector := range append([]string{id}, summary.Aliases...) {
-			unserved(selector, parts[summary.Part].Serves())
-		}
-	}
-	for id, group := range summaries.Groups {
-		unserved(groupSelector(id), group.Serves())
-	}
 	paths, err := servedPaths(summaries, parts)
 	if err != nil {
 		return compiledCatalog{}, err
+	}
+	// A model serves through its paths, and a group through those of its models.
+	served := make(map[string][]servedPath)
+	for id, model := range summaries.Models {
+		for _, selector := range append([]string{id}, model.Aliases...) {
+			served[selector] = paths[id]
+		}
+		for _, groupID := range paths[id][0].groups {
+			served[groupSelector(groupID)] = append(served[groupSelector(groupID)], paths[id]...)
+		}
+	}
+	for selector, named := range served {
+		if date, gone := withdrawn(slices.Values(named), at); date != "" {
+			retired[selector] = date
+		} else if gone {
+			unsupported[selector] = true
+		}
 	}
 	// Groups are a namespace of their own.
 	groupNames := make(selectorRegistry)
@@ -670,22 +666,23 @@ func readChains(data []byte, starts map[string]int) (releaseChains, error) {
 }
 
 // servedPaths lists, for each model, every deployment of the root through each of its routes,
-// current or retired, so a model field names the day on which what it selects stopped serving, whether that was
-// before the release loaded or after.
+// current or retired, so that a request learns the day on which what it names stopped serving,
+// whether that was before the release loaded or after. A model that no deployment uses has one
+// path, and the routes that none uses stand under no model.
 func servedPaths(summaries rootSummaries, parts []partFile) (map[string][]servedPath, error) {
+	models := make(map[string]compiledModel, len(summaries.Models))
+	for id, model := range summaries.Models {
+		models[id] = compiledModel{GroupIDs: model.GroupIDs}
+	}
+	if err := inAncestorGroups(models, summaries.Groups); err != nil {
+		return nil, err
+	}
 	paths := make(map[string][]servedPath, len(summaries.Models))
-	groups := make(map[string][]string, len(summaries.Models))
+	reached := make(map[string]bool, len(summaries.Routes))
 	for deploymentID, deployment := range summaries.Deployments {
 		model, ok := summaries.Models[deployment.ModelID]
 		if !ok {
 			return nil, fmt.Errorf("deployment %s names model %s, which the root does not summarize", deploymentID, deployment.ModelID)
-		}
-		if _, ok := groups[deployment.ModelID]; !ok {
-			in := map[string]compiledModel{deployment.ModelID: {GroupIDs: model.GroupIDs}}
-			if err := inAncestorGroups(in, summaries.Groups); err != nil {
-				return nil, err
-			}
-			groups[deployment.ModelID] = in[deployment.ModelID].GroupIDs
 		}
 		for _, routeID := range deployment.RouteIDs {
 			route, ok := summaries.Routes[routeID]
@@ -696,13 +693,39 @@ func servedPaths(summaries rootSummaries, parts []partFile) (map[string][]served
 			if route.RetirementDate != nil && (date == nil || *route.RetirementDate < *date) {
 				date = route.RetirementDate
 			}
+			reached[routeID] = true
 			paths[deployment.ModelID] = append(paths[deployment.ModelID], servedPath{
 				author: model.AuthorID, provider: route.ProviderID, route: routeID, deployment: deploymentID,
-				groups: groups[deployment.ModelID], retirementDate: date, unsupported: !parts[deployment.Part].Serves(),
+				groups: models[deployment.ModelID].GroupIDs, retirementDate: date, unsupported: !parts[deployment.Part].Serves(),
 			})
 		}
 	}
+	for id, model := range summaries.Models {
+		if len(paths[id]) == 0 {
+			paths[id] = []servedPath{{author: model.AuthorID, groups: models[id].GroupIDs, unsupported: true}}
+		}
+	}
+	for id, route := range summaries.Routes {
+		if !reached[id] {
+			paths[""] = append(paths[""], servedPath{provider: route.ProviderID, route: id, unsupported: true})
+		}
+	}
 	return paths, nil
+}
+
+// withdrawn says why no path of some serves at a time: the last day on which one of them retired
+// or, when none has, no date, since Stogas serves none. It is false while a path serves.
+func withdrawn(paths iter.Seq[servedPath], at time.Time) (date string, gone bool) {
+	for path := range paths {
+		switch {
+		case retiredAt(path.retirementDate, at):
+			date = max(date, *path.retirementDate)
+		case !path.unsupported:
+			return "", false
+		}
+		gone = true
+	}
+	return date, gone
 }
 
 // routeSelector is the key of a retired route among retired selectors, apart from the models,

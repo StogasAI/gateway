@@ -63,17 +63,18 @@ type summary struct {
 	RouteIDs       []string `json:"routeIds"`
 }
 
-// groupSummary is what the gateway reads of a group: the groups that contain it and the date on
-// which it retires with its models. A model is in each group that it names
-// and in every group that contains one of them.
+// groupSummary is what the gateway reads of a group: the groups that contain it. A model is in
+// each group that it names and in every group that contains one of them, and a group serves and
+// retires with its models.
 type groupSummary struct {
-	AuthorID shown `json:"authorId"`
-	Name     shown `json:"name"`
-	Notes    shown `json:"notes"`
+	AuthorID       shown `json:"authorId"`
+	Name           shown `json:"name"`
+	Notes          shown `json:"notes"`
+	RetirementDate shown `json:"retirementDate"`
+	StogasByok     shown `json:"stogasByok"`
+	StogasManaged  shown `json:"stogasManaged"`
 
-	ParentIDs      []string `json:"parentIds"`
-	RetirementDate *string  `json:"retirementDate"`
-	Serving
+	ParentIDs []string `json:"parentIds"`
 }
 
 // locationNode is what the gateway reads of a location: the places that directly contain it.
@@ -246,11 +247,12 @@ type compiledCatalog struct {
 // servedPath is a deployment through one of its routes, current or retired, as the root
 // summarizes it: what a model field can name of it, and the date on which it stops serving, the
 // earlier of the deployment's and the route's. Groups hold every group that contains the model.
+// A model or a route that no deployment uses has a path alone, which nothing serves.
 type servedPath struct {
 	author, provider, route, deployment string
 	groups                              []string
 	retirementDate                      *string
-	// unsupported says that Stogas does not serve the deployment.
+	// unsupported says that Stogas does not serve the path.
 	unsupported bool
 }
 

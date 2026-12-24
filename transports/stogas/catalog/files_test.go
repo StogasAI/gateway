@@ -445,6 +445,101 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 	}
 }
 
+// The catalog lists the whole market, also what no provider offers and what Stogas does not serve.
+// So a field that names a listed record finds a deployment or learns why none serves, at any time,
+// and never that the catalog has no such record.
+func TestListedRecordsAreNeverUnknown(t *testing.T) {
+	restoreActiveCatalog(t)
+	for name, read := range map[string]func() ([]byte, map[string][]byte, error){"test catalog": readTestCatalog, "fallback": Fallback} {
+		root, files, err := read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		type record struct {
+			Aliases, GroupIDs, ParentIDs []string
+			AuthorID, ModelID            string
+			RetirementDate               *string
+		}
+		var listed struct {
+			Summaries map[string]map[string]record
+		}
+		if err := json.Unmarshal(root, &listed); err != nil {
+			t.Fatal(err)
+		}
+		// The terms of what a provider offers: models, with their authors and groups.
+		offered, dates := make(map[string]bool), make(map[string]bool)
+		var within func(groupIDs []string)
+		within = func(groupIDs []string) {
+			for _, id := range groupIDs {
+				offered["group:"+id] = true
+				within(listed.Summaries["groups"][id].ParentIDs)
+			}
+		}
+		for _, deployment := range listed.Summaries["deployments"] {
+			model := listed.Summaries["models"][deployment.ModelID]
+			offered["model:"+deployment.ModelID], offered["author:"+model.AuthorID] = true, true
+			within(model.GroupIDs)
+			if deployment.RetirementDate != nil {
+				dates[*deployment.RetirementDate] = true
+			}
+		}
+		retirements := slices.Sorted(maps.Keys(dates))
+		for _, day := range []string{retirements[0], retirements[len(retirements)/2], retirements[len(retirements)-1]} {
+			ends, err := time.Parse(time.DateOnly, day)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := ends.Add(36 * time.Hour)
+			snap, err := snapshotFromFiles(root, files, Identity{}, at)
+			if err != nil {
+				t.Fatalf("load the %s after %s: %v", name, day, err)
+			}
+			active.Store(snap)
+			answer := func(field string) error {
+				_, _, err := routingQuery{now: at, state: stateAt(at), route: RouteResponses, model: field}.selections()
+				return err
+			}
+			for kinds, records := range listed.Summaries {
+				kind := strings.TrimSuffix(kinds, "s") + ":"
+				for id, record := range records {
+					for _, selector := range append([]string{id}, record.Aliases...) {
+						err := answer(kind + selector)
+						if err != nil && strings.Contains(err.Error(), "The catalog has no") {
+							t.Errorf("%s after %s: %s%s: %v", name, day, kind, selector, err)
+						}
+						if kind != "model:" && kind != "author:" && kind != "group:" || offered[kind+id] {
+							continue
+						}
+						if err != modelUnsupported() {
+							t.Errorf("%s after %s: %s%s, which nobody offers: %v", name, day, kind, selector, err)
+						}
+						if err := answer(selector); kind == "model:" && err != modelUnsupported() {
+							t.Errorf("%s after %s: %s, which nobody offers: %v", name, day, selector, err)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// A route that no deployment uses is one that Stogas does not serve, alone and with its provider.
+func TestRouteWithoutDeploymentsIsUnserved(t *testing.T) {
+	paths, err := servedPaths(rootSummaries{Routes: map[string]summary{"spare": {ProviderID: "p"}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := &snapshot{index: &selectorIndex{paths: paths}}
+	for _, selection := range []modelSelection{{route: "spare"}, {route: "spare", provider: "p"}} {
+		if err := snap.unservedSelection(selection, time.Now()); err != modelUnsupported() {
+			t.Fatalf("%+v: %v", selection, err)
+		}
+	}
+	if err := snap.unservedSelection(modelSelection{route: "spare", provider: "q"}, time.Now()); err != nil {
+		t.Fatalf("a selection of no path: %v", err)
+	}
+}
+
 // A selection whose paths have all retired or are not served names the day on which the last
 // one retired; one whose paths are all not served says so; one with a path that serves gets
 // neither.
@@ -671,9 +766,9 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 		"a deployment that Stogas serves in other ways than its part": {func(r testRelease) {
 			r.record("deployments", deployment)["stogasManaged"] = true
 		}, "differ on how Stogas serves it"},
-		"a group in the graph that Stogas does not serve": {func(r testRelease) {
-			group := r.summary("groups", "gpt-5.5")
-			group["stogasByok"], group["stogasManaged"] = false, false
+		"a model that also goes by the ID of what Stogas does not serve": {func(r testRelease) {
+			r.summary("models", "gpt-6-luna")["aliases"] = []any{unsupportedDeployment}
+			r.record("models", "gpt-6-luna")["aliases"] = []any{unsupportedDeployment}
 		}, "but Stogas does not serve it"},
 		"a deployment served with Stogas's own account where the gateway holds none": {func(r testRelease) {
 			// Every record of the part says so, as a build would write it.
