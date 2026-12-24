@@ -280,6 +280,9 @@ func geminiSaid(t *testing.T, recorded providerExchange, path string) (view, cha
 		said = append(said, text)
 	}
 	said = append(append(said, calls...), end, fmt.Sprintf("%d+%d", input, output+thoughts))
+	if recorded.Provider == "google-ai-studio" && recorded.Response.Events == nil && end == "provider_error" {
+		return end, "0 0 0 0"
+	}
 	if finish == "RECITATION" && text == "" && recorded.Provider == "google-ai-studio" {
 		return strings.Join(said, " | "), "0 0 0 0"
 	}
@@ -290,12 +293,13 @@ func geminiSaid(t *testing.T, recorded providerExchange, path string) (view, cha
 // answer. Google gets each request as it was recorded, and the open objects of a schema as texts, at which
 // Gemini broke off a call. The client gets the text, the calls and the end of the reply. The request costs the
 // tokens that the last event reports, at the tier that ran, which the hold covers, and nothing where Google AI
-// Studio withheld the whole reply.
+// Studio withheld or broke off the whole reply.
 func TestGeminiAnswersRealRequests(t *testing.T) {
 	catalogtest.UseFallback(t)
 	answered := map[string]int{}
 	for _, capture := range []string{"google-ai-studio/generate-content-code-execution", "google-ai-studio/generate-content-files",
-		"google-ai-studio/generate-content-implicit-caching", "google-ai-studio/generate-content-models", "google-ai-studio/generate-content-quotes",
+		"google-ai-studio/generate-content-implicit-caching", "google-ai-studio/generate-content-malformed-calls", "google-ai-studio/generate-content-models",
+		"google-ai-studio/generate-content-quotes",
 		"google-ai-studio/generate-content-request-fields", "google-ai-studio/generate-content-service-tiers", "google-ai-studio/generate-content-tool-combination",
 		"google-ai-studio/generate-content-trailing-model-turn", "google-ai-studio/generate-content-url-context",
 		"google-cloud/generate-content-code-execution", "google-cloud/generate-content-implicit-caching", "google-cloud/generate-content-malformed-calls",
@@ -937,8 +941,10 @@ func TestGoogleAIStudioStopsWithItsClient(t *testing.T) {
 				written.Response.Events = append(written.Response.Events, event)
 				reported = append(reported, fmt.Sprint(count("prompt"), 0, count("candidates"), count("thoughts")))
 			}
-			if len(reported) == 0 {
-				continue
+			if !slices.ContainsFunc(written.Response.Events, func(event json.RawMessage) bool {
+				return !gjson.GetBytes(event, `candidates.0.content.parts.#(text=="")`).Exists()
+			}) {
+				continue // A stream starts with its first output, and until then no client leaves it.
 			}
 			stopped++
 			left := make(chan struct{})

@@ -1,0 +1,316 @@
+{
+	"shows": "On the Gemini Developer API, Gemini 3.1 Flash-Lite ends most calls of one function that takes open objects at MALFORMED_FUNCTION_CALL, whole and in a stream, with the call that it wrote in finishMessage. A whole reply reports no tokens but those of the input. A stream reports the tokens of the call before the event that ends it.",
+	"recorded": "2026-12-24",
+	"exchanges": [
+		{
+			"name": "a whole reply",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call the tool create_slideshow once. Make up realistic arguments, and fill every parameter that its schema describes, the optional ones too, with at least one entry in each object and list."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "create_slideshow",
+									"description": "Creates and renders a slideshow in one call from finished SVG and native editable layers.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"title": {
+												"type": "string",
+												"maxLength": 160
+											},
+											"aspectRatio": {
+												"enum": [
+													"1:1",
+													"4:3",
+													"16:9",
+													"9:16",
+													"custom"
+												],
+												"type": "string"
+											},
+											"background": {
+												"type": "object",
+												"additionalProperties": {},
+												"description": "The background of slides that have none."
+											},
+											"slides": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"svg": {
+															"type": "string",
+															"description": "A complete SVG with a viewBox."
+														},
+														"role": {
+															"enum": [
+																"hook",
+																"insight",
+																"problem",
+																"solution",
+																"proof",
+																"other"
+															],
+															"type": "string"
+														},
+														"layers": {
+															"type": "array",
+															"items": {
+																"type": "object",
+																"additionalProperties": {}
+															},
+															"description": "Native layers from the bottom to the top."
+														},
+														"background": {
+															"type": "object",
+															"additionalProperties": {}
+														}
+													},
+													"additionalProperties": false
+												},
+												"maxItems": 20,
+												"minItems": 1
+											}
+										},
+										"required": [
+											"slides"
+										]
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "**Planning the Slideshow Tool Execution**\n\nAs I process the request, my primary objective is to execute the `create_slideshow` tool exactly once while strictly adhering to the provided constraints. \n\nFirst, I need to invent realistic, context-appropriate arguments for the function. To satisfy the requirement of filling *every* parameter in the schema—including all optional fields—I will methodically review the parameter definitions to ensure no field is left blank. \n\nFinally, to meet the structural constraint, I must populate every list and object with at least one valid entry, ensuring the payload is both comprehensive and syntactically sound before generating the final tool call.\n\n",
+										"thought": true
+									},
+									{
+										"text": "",
+										"thoughtSignature": "EoAFCv0EAVjVB3vY/43s94HDUuw+v0CWmE2FbK9zoBwgmw9I0Pj7LHR+jSki3ZqCZGF8L+XZymPkySXpzweGP5QKC+o98+kwbznkZWmZk0zSwicH+tsWip4/w8CJn5SnGZhoBafdA0tfGiFB6LM3LdtkQZCv5mPrCuK++zvqJxFd7T2YOAtmdlLl9A2R3KA7eKKaCwTtUVVawL2QpPcKDnkOh/qUy4bf+/NIG3sDrBG3I5Ot5ymb9Ymki/8M+ciIT5mQOob6bnMGWhKfs/zCZR1Ep9lrWRmIaFcXhMnnb2xGrcg1Qb9IBxD7fbnDYhsDt9dN1Hh7rmILX52M/rObvQ1Cek1wxzBuF7lDnJ5iHfsmuFYrBMCl8eRN1Jga8sJLX9Syu9BCQdHhk91zCQbwophkQKoE2ls7mz6XDcCRS63xXxGkKBjLTSqm814rQ87H5EEUV/inKbdY/QfhNQhmhwPr72Y67iq/2/Pa0lChIuZ4XNy5TgXaCFVSTJ6LxppgBe47KCm/qZeFSwFyk4KdS3D2M7odMRoXsNQlBFjoe+8q8zp1pU9Qc+/8x3IYmmYa934gzh5J+w8zvNYCwOEjeoZrjQHKjGe79pQPWaWKAF9F3A559WZc3Aen0Vh/54trLXpCg2hkdP2W3/cMH6gIS1DfCILGOcWR6jfPGj8ivpm7XpBt57fPX2twGVyLbR0VBudIdVi4DxZLKiEgGB+3ssY4w8+hDMjACZ3V6f/rem3HuF3WWL1tdbdwDeDadE6H4cM8MhjDqeA7joj4D9rncWEGLxDA5Mt66DPsTAJYFkNOR3QXeGuVdOYnU80KPzLJFttVTwifh/qL6M8q6kRr/e4K5g=="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "MALFORMED_FUNCTION_CALL",
+							"index": 0,
+							"finishMessage": "Malformed function call: call:default_api:create_slideshow{aspectRatio: 16:9 ,background:{color: #f0f2f5 ,gradient: linear-gradient(45deg, #f0f2f5, #e0e7ff) },slides:[{background:{color: #ffffff },layers:[{text: The Future of Sustainable Energy ,type: text ,x:100,y:100}],role: hook ,svg: <svg viewBox=\"0 0 1920 1080\"><text x=\"960\" y=\"540\" font-size=\"80\" text-anchor=\"middle\" fill=\"#333\">The Future of Sustainable Energy</text></svg>},{background:{color: #ffffff },layers:[{text: Current energy production relies too heavily on fossil fuels. ,type: text ,x:150,y:150}],role: problem ,svg: <svg viewBox=\"0 0 1920 1080\"><text x=\"960\" y=\"540\" font-size=\"60\" text-anchor=\"middle\" fill=\"#ff4d4f\">The Carbon Crisis</text></svg>},{background:{color: #f6ffed },layers:[{text: Transitioning to solar and wind infrastructure. ,type: text ,x:200,y:200}],role: solution ,svg: <svg viewBox=\"0 0 1920 1080\"><text x=\"960\" y=\"540\" font-size=\"60\" text-anchor=\"middle\" fill=\"#52c41a\">The Green Solution</text></svg>},{background:{color: #e6f7ff },layers:[{text: Proven reduction in emissions by 40%. ,type: text ,x:250,y:250}],role: proof ,svg: <svg viewBox=\"0 0 1920 1080\"><text x=\"960\" y=\"540\" font-size=\"60\" text-anchor=\"middle\" fill=\"#1890ff\">The Proof of Concept</text></svg>}],title: Sustainable Energy Roadmap 2030 }"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 310,
+						"totalTokenCount": 310,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 310
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"responseId": "HNosa6iJNuHiytMPztvBoQ8"
+				}
+			}
+		},
+		{
+			"name": "a stream",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call the tool create_slideshow once. Make up realistic arguments, and fill every parameter that its schema describes, the optional ones too, with at least one entry in each object and list."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 4000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "create_slideshow",
+									"description": "Creates and renders a slideshow in one call from finished SVG and native editable layers.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"title": {
+												"type": "string",
+												"maxLength": 160
+											},
+											"aspectRatio": {
+												"enum": [
+													"1:1",
+													"4:3",
+													"16:9",
+													"9:16",
+													"custom"
+												],
+												"type": "string"
+											},
+											"background": {
+												"type": "object",
+												"additionalProperties": {},
+												"description": "The background of slides that have none."
+											},
+											"slides": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"svg": {
+															"type": "string",
+															"description": "A complete SVG with a viewBox."
+														},
+														"role": {
+															"enum": [
+																"hook",
+																"insight",
+																"problem",
+																"solution",
+																"proof",
+																"other"
+															],
+															"type": "string"
+														},
+														"layers": {
+															"type": "array",
+															"items": {
+																"type": "object",
+																"additionalProperties": {}
+															},
+															"description": "Native layers from the bottom to the top."
+														},
+														"background": {
+															"type": "object",
+															"additionalProperties": {}
+														}
+													},
+													"additionalProperties": false
+												},
+												"maxItems": 20,
+												"minItems": 1
+											}
+										},
+										"required": [
+											"slides"
+										]
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": ""
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 310,
+							"candidatesTokenCount": 672,
+							"totalTokenCount": 982,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 310
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "WNosa6LnMaqoxdIPxsu34Q8"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "ErwFCrkFAVjVB3tNLEjjXXWTssMFB9b3FqhQdD/jiVHxkRi0wPOy2Hz18MEh8eqHsAFDiEQAbLrj6+gA3b8tE54T9FkgXo9u4W3LVcsXDG8jBXHmxhqZVF3/Vm3dbFEWP/Z2AUUj76T5IyFZQ/gAYx6SaGt4Hg2b4+Q1TAOVVhwFUM9FEZWOTGQMktKJwqPjaBD7rUbYxQLj2vwq4cWGgNrqfgvWXAIAi8RyoC3v/dwo1povqX5tFi+ur+lPrAQm8v8Rr1l33H4faFJOYzKjHd32tirfVDEvmdcgvgEXbSs5oQXK3h+pnLjtDl26Ipuadgyi/b6Xz/DWUMicgy+4wFzdYmOp3Mxhi8Coi9KV0l0bx4JeLwmnTNdzwRticVQF3SliVRU6zs6jgszMj/ke4QYhF7qY9odT/tE3KXeTrzSyCxGcdlfVX7uFEkS5/DSzzlrtWYlCqz03CKECARGDLxYtJ9L1hLCXuDc0LWY0ckeqnlgFUmUBjSbkWrYkiuU1BDt0XU5slG0KVWtsg9Db4SvFtm4zt6EoJBz9lyRug3LImVs5pN7drSgBXJ4iDFylqY4nto47a6Fw4+IF9H3hSsgE1QwsXrrkNNJxrp+v5toVJVD9Ib+SLqUd5M3mhZDo2mqe0a2Rc4qF6zW+58P1HkFAI2OFRzK0aPxfjgbozkATIZUpedXjbzv7HAks4qRlwJV1ndGwuHAC4YLIlQGVNRZrITwFtB6zfOUciJUp+XhUjlAPq9qg/kSWNVTSUXlV3Awkrjx6MKaKtyq4duuxyiCKXlsEFgNt435s718sgjKotbip+F6MP+ju+1d8A2fp/9JIIp2dABtDcoctP6bFLnpHT37HgnfgUH6E5MOfgff2rd1+qIXbOI6nJFn6ytm+04hkKwc5cDD45y/OQO1mkxWySWzVeyn6SQFUydr2Qg=="
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "MALFORMED_FUNCTION_CALL",
+								"index": 0,
+								"finishMessage": "Malformed function call: call:default_api:create_slideshow{aspectRatio: 16:9 ,background:{backgroundColor: #f0f2f5 ,gradient: linear-gradient(45deg, #f0f2f5, #e0e4e8) },slides:[{background:{imageURL: https://example.com/slide-bg.png },layers:[{content: Global Quarterly Market Analysis ,fontSize:48,fontWeight: bold ,type: text ,x:50,y:200}],role: hook ,svg: <svg viewBox=\"0 0 1920 1080\"><text x=\"960\" y=\"540\" font-size=\"48\" text-anchor=\"middle\">Global Quarterly Market Analysis</text></svg>},{background:{color: #ffffff },layers:[{content: Our research indicates a 15% increase in sustainable tech adoption. ,fontSize:32,type: text ,x:100,y:100}],role: insight ,svg: <svg viewBox=\"0 0 1920 1080\"><text x=\"100\" y=\"100\" font-size=\"32\">Our research indicates a 15% increase in sustainable tech adoption.</text></svg>},{background:{color: #fcfcfc },layers:[{content: High entry barriers for startups in emerging markets. ,fontSize:32,type: text ,x:100,y:100}],role: problem ,svg: <svg viewBox=\"0 0 1920 1080\"><text x=\"100\" y=\"100\" font-size=\"32\">High entry barriers for startups in emerging markets.</text></svg>},{background:{color: #e8f5e9 },layers:[{content: Strategic partnerships and subsidized infrastructure grants. ,fontSize:32,type: text ,x:100,y:100}],role: solution ,svg: <svg viewBox=\"0 0 1920 1080\"><text x=\"100\" y=\"100\" font-size=\"32\">Strategic partnerships and subsidized infrastructure grants.</text></svg>},{background:{color: #e3f2fd },layers:[{content: Case Study: 30% revenue growth in initial pilot regions. ,fontSize:32,type: text ,x:100,y:100}],role: proof ,svg: <svg viewBox=\"0 0 1920 1080\"><text x=\"100\" y=\"100\" font-size=\"32\">Case Study: 30% revenue growth in initial pilot regions.</text></svg>}],title: Q3 2024 Strategic Business Presentation }"
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 310,
+							"candidatesTokenCount": 672,
+							"totalTokenCount": 982,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 310
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"responseId": "WNosa6LnMaqoxdIPxsu34Q8"
+					}
+				]
+			}
+		}
+	]
+}

@@ -327,7 +327,8 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"google-ai-studio/generate-content-server-timeout: google-ai-studio, standard: 20 seconds, streamed": {0, 0, never},
 		"google-ai-studio/generate-content-server-timeout: google-cloud, standard: 1 seconds, streamed":      {0, 0, 0},
 		// Gemini could not write its call, and gave nothing.
-		"google-cloud/generate-content-malformed-calls: a stream": {never, never, never},
+		"google-ai-studio/generate-content-malformed-calls: a stream": {never, never, never},
+		"google-cloud/generate-content-malformed-calls: a stream":     {never, never, never},
 
 		// A Responses stream starts with response.created and response.in_progress. The event that
 		// starts a hosted tool's call is the first output, although its query, its results or its
