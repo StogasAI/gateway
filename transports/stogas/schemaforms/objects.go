@@ -239,17 +239,22 @@ func (r *reader) item(schemas []*node, index int) (all []*node) {
 	return all
 }
 
-// heldValue returns the object or the list that a text holds in JSON, or nothing.
+// heldValue returns the object or the list that a text holds in JSON, or nothing. Gemini puts a comma behind a few of
+// these texts, and Gemini 3.5 Flash-Lite escapes a few of them once more, as {\"a\":1}.
 func heldValue(text string) []byte {
-	text = strings.TrimSpace(text)
+	text = strings.Trim(text, ", \t\r\n")
 	if !strings.HasPrefix(text, "{") && !strings.HasPrefix(text, "[") {
 		return nil
 	}
 	var value bytes.Buffer
-	if json.Compact(&value, []byte(text)) != nil && json.Compact(&value, closed(text)) != nil {
+	if json.Compact(&value, []byte(text)) == nil || json.Compact(&value, closed(text)) == nil {
+		return value.Bytes()
+	}
+	var inner string
+	if json.Unmarshal([]byte(`"`+text+`"`), &inner) != nil || inner == text {
 		return nil
 	}
-	return value.Bytes()
+	return heldValue(inner)
 }
 
 // closed returns a text of JSON that closes each bracket once. In about one of a hundred texts, Gemini closes one
