@@ -982,9 +982,17 @@ func inspectDelegation(entries []InspectionSource, documents []*SourceDocument, 
 			}
 		}
 	}
+	// It reads as in a policy: resources holds for every kind, and an entry for one kind narrows it.
+	var resources Permission
+	for _, permission := range permissions {
+		resources |= permission
+	}
 	result := map[string]any{}
+	if resources != allPermissions {
+		result["resources"] = resources
+	}
 	for scope, permission := range permissions {
-		if permission != allPermissions {
+		if permission != resources {
 			result[delegationTarget(scope)] = permission
 		}
 	}

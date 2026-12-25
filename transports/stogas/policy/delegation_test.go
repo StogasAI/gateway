@@ -338,23 +338,36 @@ func TestDelegationResourcesCoverEveryResourceBelow(t *testing.T) {
 	if err := inspect(`{}`, withheld, RoleScope, role, export); err != nil {
 		t.Fatalf("a folder's resources reached a role: %v", err)
 	}
-	// The combined delegation names what each kind below may save.
-	entries := []InspectionSource{
-		{Scope: OrganizationScope, Config: json.RawMessage(`{"delegation":{"resources":["routing","plugins"],"keys":{"default":["routing"],"exceptions":{"` + otherKey + `":false}}}}`)},
-		{Scope: KeyScope, ID: keyID, Config: json.RawMessage(`{}`)},
+	// The combined delegation says once what holds for every kind, and names a kind only to narrow it.
+	combined := func(organization, folderPolicy string) string {
+		inspection, err := InspectSources([]InspectionSource{
+			{Scope: OrganizationScope, Config: json.RawMessage(organization)},
+			{Scope: FolderScope, ID: folder, Config: json.RawMessage(folderPolicy)},
+			{Scope: KeyScope, ID: keyID, Config: json.RawMessage(`{}`)},
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, _ := json.Marshal(inspection.Effective["delegation"])
+		return string(text)
 	}
-	inspection, err := InspectSources(entries, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	both := permissionSections["routing"] | permissionSections["plugins"]
-	combined, _ := json.Marshal(inspection.Effective["delegation"])
-	want, _ := json.Marshal(map[string]any{
-		"folders": both, "roles": both, "members": both, "credentials": both,
-		"keys": permissionSections["routing"], "requests": false,
-	})
-	if string(combined) != string(want) {
-		t.Fatalf("combined delegation %s, want %s", combined, want)
+	for _, test := range [][3]string{
+		{withheld, `{}`, `{"requests":false,"resources":{"deny":["plugins.export"]}}`},
+		{`{"delegation":{"resources":false}}`, `{}`, `{"requests":false,"resources":false}`},
+		{`{"delegation":{"resources":["input"],"keys":{"default":["input.asciiOnly"],"exceptions":{"` + otherKey + `":false}}}}`, `{}`,
+			`{"keys":["input.asciiOnly"],"requests":false,"resources":["input.asciiOnly","input.mediaTypes"]}`},
+		{withheld, `{"delegation":{"resources":["plugins.export","limits"]}}`,
+			`{"folders":["limits"],"keys":["limits"],"requests":false,"resources":{"deny":["plugins.export"]}}`},
+		// What a folder withholds, and what only one kind lacks, holds for no other kind.
+		{`{}`, withheld, `{"folders":{"deny":["plugins.export"]},"keys":{"deny":["plugins.export"]},"requests":false}`},
+		{`{"delegation":{"keys":false}}`, `{}`, `{"keys":false,"requests":false}`},
+		// An exception can give a key more than the other kinds have.
+		{`{"delegation":{"resources":false,"keys":{"exceptions":{"` + keyID + `":true}}}}`, `{}`,
+			`{"credentials":false,"folders":false,"members":false,"requests":false,"roles":false}`},
+	} {
+		if got := combined(test[0], test[1]); got != test[2] {
+			t.Errorf("%s with %s: combined delegation %s, want %s", test[0], test[1], got, test[2])
+		}
 	}
 	// Requests of a key get only what resources lets the key's policy save.
 	compose := func(organization string) *Config {
