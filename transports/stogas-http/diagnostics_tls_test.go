@@ -1,7 +1,7 @@
 package stogashttp
 
 import (
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha512"
 	"crypto/tls"
@@ -21,10 +21,11 @@ import (
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 )
 
-func diagnosticsTestCertificate(t *testing.T, key ed25519.PrivateKey, start, end time.Time, usage x509.ExtKeyUsage) tls.Certificate {
+// diagnosticsTestCertificate has the kind of key that both private clients have.
+func diagnosticsTestCertificate(t *testing.T, key *mldsa.PrivateKey, start, end time.Time, usage x509.ExtKeyUsage) tls.Certificate {
 	t.Helper()
 	if key == nil {
-		_, generated, err := ed25519.GenerateKey(rand.Reader)
+		generated, err := mldsa.GenerateKey(mldsa.MLDSA87())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -70,7 +71,7 @@ func TestDiagnosticsTLSRejectsUnauthorizedClientsBeforeHTTP(t *testing.T) {
 	endpoint.TLS = config
 	endpoint.StartTLS()
 	defer endpoint.Close()
-	key := valid.PrivateKey.(ed25519.PrivateKey)
+	key := valid.PrivateKey.(*mldsa.PrivateKey)
 	for _, test := range []struct {
 		name        string
 		certificate *tls.Certificate
