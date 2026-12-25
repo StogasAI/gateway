@@ -91,6 +91,9 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 		if ctx.request.Body != http.NoBody {
 			response.body = ctx.request.Body
 			ctx.request.Body = &publicBody{ReadCloser: ctx.request.Body, response: response}
+			if ctx.request.Method != http.MethodPost {
+				response.dropUpload() // which no handler reads
+			}
 		}
 		if ctx.request.ProtoMajor < 2 {
 			_ = response.control.SetWriteDeadline(time.Time{}) // which the previous response set
@@ -148,13 +151,19 @@ func (r *publicResponse) WriteHeader(status int) {
 			if r.ctx.request.ContentLength-r.received.Load() > maxUnreadUpload {
 				r.Header().Set("Connection", "close")
 			}
-		} else {
-			// The stream would keep what has arrived until the response ends, which
-			// a client that stops reading can delay.
-			_ = r.body.Close()
 		}
+		r.dropUpload()
 	}
 	r.ResponseWriter.WriteHeader(status)
+}
+
+// dropUpload frees what has come of an upload that nobody will read. Over HTTP/2
+// the stream would keep it until the response ends, which a client that stops
+// reading can delay.
+func (r *publicResponse) dropUpload() {
+	if r.uploading() && r.ctx.request.ProtoMajor >= 2 {
+		_ = r.body.Close()
+	}
 }
 
 // endHTTP1 bounds what net/http does after the handler returns: it sends the

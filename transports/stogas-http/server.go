@@ -271,7 +271,10 @@ func (s *Server) routes() error {
 				// Go keeps a read buffer as large as the largest frame each connection
 				// has sent. TLS records carry at most 16 KiB, so larger frames save
 				// only frame headers.
-				MaxReadFrameSize: 16 << 10, MaxReceiveBufferPerConnection: 1 << 20, MaxReceiveBufferPerStream: 1 << 20,
+				MaxReadFrameSize: 16 << 10,
+				// A connection sends at most this much in a round trip. Small requests
+				// wait behind what a larger window lets pile up on the way.
+				MaxReceiveBufferPerConnection: 2 << 20, MaxReceiveBufferPerStream: 2 << 20,
 				WriteByteTimeout: downstreamWriteIdleTimeout,
 				CountError:       stogas.RecordHTTP2Error,
 			},

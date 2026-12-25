@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
@@ -46,6 +47,11 @@ func dialStalledHTTP2(t *testing.T, address string, window uint32) *stalledHTTP2
 	if _, err := proxyproto.HeaderProxyFromAddrs(2, &net.TCPAddr{IP: net.IPv4(192, 0, 2, 60), Port: 1000}, raw.RemoteAddr()).WriteTo(raw); err != nil {
 		t.Fatal(err)
 	}
+	return stalledHTTP2(t, raw, window)
+}
+
+func stalledHTTP2(t *testing.T, raw net.Conn, window uint32) *stalledHTTP2Client {
+	t.Helper()
 	conn := tls.Client(raw, &tls.Config{InsecureSkipVerify: true, NextProtos: []string{"h2"}})
 	if err := conn.HandshakeContext(t.Context()); err != nil {
 		t.Fatal(err)
@@ -121,6 +127,21 @@ func (c *stalledHTTP2Client) next(wait time.Duration, match func(http2.Frame) bo
 	}
 }
 
+// sendUnread sends more of an upload that nobody reads. The gateway throws it away and gives its
+// window back.
+func (c *stalledHTTP2Client) sendUnread(t *testing.T, stream uint32) {
+	t.Helper()
+	for c.next(100*time.Millisecond, func(http2.Frame) bool { return true }) != nil {
+	}
+	c.write(t, func(f *http2.Framer) error { return f.WriteData(stream, false, make([]byte, 4096)) })
+	if c.next(2*time.Second, func(frame http2.Frame) bool {
+		update, ok := frame.(*http2.WindowUpdateFrame)
+		return ok && update.StreamID == 0 && update.Increment >= 4096
+	}) == nil {
+		t.Fatal("the upload stayed in memory")
+	}
+}
+
 // proxiedClient sends each connection's PROXY header from a separate address.
 func proxiedClient(t *testing.T) *http.Client {
 	transport := &http.Transport{
@@ -148,6 +169,37 @@ func (c *stalledHTTP2Client) status(stream uint32, wait time.Duration) string {
 		return ""
 	}
 	return frame.(*http2.MetaHeadersFrame).PseudoValue("status")
+}
+
+// A client could otherwise fill the memory with uploads that nobody reads, by not reading the answers.
+func TestUploadsThatNobodyReadsTakeNoMemory(t *testing.T) {
+	handling, ended := make(chan struct{}), make(chan struct{})
+	f := newSessionHTTPFixture(t, func(ctx *requestContext) {
+		if ctx.encrypted != nil {
+			ctx.writer.WriteHeader(http.StatusTooManyRequests)
+		}
+		handling <- struct{}{}
+		<-ended
+	}, true)
+	defer close(ended)
+	raw, err := net.Dial("tcp", f.endpoint.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	client := stalledHTTP2(t, raw, 1<<20)
+
+	client.request(t, 1, "GET", "/v1/models", false)
+	<-handling
+	client.sendUnread(t, 1)
+
+	wire, _ := f.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), nil)
+	first := channel.RequestPrefixBytes + int(binary.BigEndian.Uint32(wire[channel.RequestPrefixBytes:]))
+	client.request(t, 3, "POST", sessionPath, false,
+		hpack.HeaderField{Name: "content-type", Value: sessionContentType}, hpack.HeaderField{Name: "stogas-node-id", Value: f.server.sessionNodeID})
+	client.write(t, func(f *http2.Framer) error { return f.WriteData(3, false, wire[:first]) })
+	<-handling // which has refused it within the session
+	client.sendUnread(t, 3)
 }
 
 func TestMemoryPressureEndsOnlyUnpaidResponsesWaitingOnClients(t *testing.T) {
@@ -187,16 +239,7 @@ func TestMemoryPressureEndsOnlyUnpaidResponsesWaitingOnClients(t *testing.T) {
 			t.Fatal("responses did not start waiting on the client")
 		}
 	}
-	// The rejected upload no longer buffers: the gateway returns its window.
-	for stalled.next(100*time.Millisecond, func(http2.Frame) bool { return true }) != nil {
-	}
-	stalled.write(t, func(f *http2.Framer) error { return f.WriteData(3, false, make([]byte, 4096)) })
-	if stalled.next(2*time.Second, func(frame http2.Frame) bool {
-		update, ok := frame.(*http2.WindowUpdateFrame)
-		return ok && update.StreamID == 0 && update.Increment >= 4096
-	}) == nil {
-		t.Fatal("rejected upload data stayed buffered")
-	}
+	stalled.sendUnread(t, 3)
 
 	// Every response waits on its client for a moment, so pressure ends none before it has stalled.
 	fresh := func() (string, error) {

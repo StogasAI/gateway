@@ -310,6 +310,9 @@ func (w *sessionResponse) Unwrap() http.ResponseWriter { return w.outer }
 func (w *sessionResponse) WriteHeader(status int) {
 	if w.status == 0 {
 		w.status = status
+		if outer, ok := w.outer.(*publicResponse); ok && status >= http.StatusBadRequest {
+			outer.dropUpload()
+		}
 	}
 }
 
