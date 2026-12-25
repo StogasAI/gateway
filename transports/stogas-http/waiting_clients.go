@@ -66,8 +66,9 @@ type publicBody struct {
 
 // maxUnreadUpload is how much of an upload over HTTP/1.1 net/http reads after the
 // response, so that the client can send its next request on the connection.
-// Beyond that it closes the connection. nginx waits as long as
-// unreadUploadTimeout for what it discards (lingering_timeout).
+// Beyond that it closes the connection, which takes what the client still sends
+// but no other request. nginx waits as long as unreadUploadTimeout for what it
+// discards (lingering_timeout).
 const (
 	maxUnreadUpload     = 256 << 10
 	unreadUploadTimeout = 5 * time.Second

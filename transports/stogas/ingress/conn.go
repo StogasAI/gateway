@@ -41,6 +41,9 @@ const (
 // once it is the client's turn.
 type Conn struct {
 	*tls.Conn
+	// Ended is called once the connection takes no place any more, neither here nor at the load
+	// balancer. That is some time after Close, which leaves the rest to the client.
+	Ended   func()
 	turns   *Turns
 	open    context.Context // ends when the connection closes
 	client  Client
@@ -273,6 +276,8 @@ type wire struct {
 	// leave frees the place that the handshake has. Whoever closes the connection writes an alert
 	// from another goroutine, perhaps in the moment in which the handshake ends.
 	leave atomic.Pointer[func()]
+	// sent is whether the last write went through, and over whether the connection has ended.
+	sent, over atomic.Bool
 }
 
 type handshakeKey struct{}
@@ -339,12 +344,9 @@ func (w *wire) Write(data []byte) (int, error) {
 		w.above.asked.Store(time.Now().UnixNano())
 		defer w.above.asked.Store(0)
 	}
-	return w.Conn.Write(data)
-}
-
-func (w *wire) Close() error {
-	w.closed(net.ErrClosed)
-	return w.Conn.Close()
+	n, err := w.Conn.Write(data)
+	w.sent.Store(err == nil)
+	return n, err
 }
 
 func (w *wire) take() error {

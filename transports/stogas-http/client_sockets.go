@@ -3,6 +3,7 @@ package stogashttp
 import (
 	"cmp"
 	"context"
+	"math"
 	"net"
 	"net/http"
 	"sync"
@@ -18,6 +19,7 @@ import (
 //
 // An idle socket is the cheapest state to give up, so memory pressure closes those too. It is in
 // setup, reading its first request headers or between requests, and its client only connects again.
+// Or the gateway is done with it, and it is the client's turn to close it.
 type clientSockets struct {
 	mu           sync.Mutex
 	all          map[net.Conn]*clientSocket
@@ -30,8 +32,8 @@ const (
 	maxUnpaidSockets = 2048
 	// protectedSockets of strangers stay while customers have some of the same kind.
 	protectedSockets = 256
-	// manySockets is more than a client needs idle. One with more loses its own
-	// before others lose theirs.
+	// manySockets is more than a client needs idle, or than share its address. Whoever has more loses
+	// their own before others lose theirs.
 	manySockets = 64
 	// firstMessageTime is how long after its connection the first message of a
 	// client may arrive. The load balancer connects only once the client has, so
@@ -52,8 +54,29 @@ type socketKind struct {
 }
 
 type socketGroup struct {
-	all    []*clientSocket
-	counts map[ingress.Client]*int
+	all     socketList
+	clients map[ingress.Client]*socketList
+}
+
+// socketList is all sockets of a group, or those that one client has there. Each knows its places
+// in both, so that it leaves at once.
+type socketList []*clientSocket
+
+const (
+	inGroup = iota
+	inOwn
+)
+
+func (l *socketList) add(socket *clientSocket, in int) {
+	socket.places[in] = len(*l)
+	*l = append(*l, socket)
+}
+
+func (l *socketList) drop(socket *clientSocket, in int) {
+	place, last := socket.places[in], len(*l)-1
+	(*l)[place], (*l)[last].places[in] = (*l)[last], place
+	(*l)[last] = nil
+	*l = (*l)[:last]
 }
 
 // clientSocket is the connection of a client.
@@ -61,13 +84,14 @@ type clientSocket struct {
 	conn    *ingressTLSConn
 	running bool // a request, from its handler's start until net/http reports the socket idle
 	held    int  // how many of its requests keep it open
-	// While none does: among which others it is, for whom, how many of them that
-	// client has, since when, and how much it had received by then.
+	parting bool // net/http is done with it, and its client has still to close it
+	// While none does: among which others it is, for whom, which others that client
+	// has there, since when, and how much it had received by then.
 	kind     *socketKind
 	group    *socketGroup
-	place    int
 	client   ingress.Client
-	count    *int
+	own      *socketList
+	places   [2]int
 	since    time.Time
 	received int64
 }
@@ -121,11 +145,16 @@ func (c *clientSockets) observe(conn net.Conn, state http.ConnState) {
 	case http.StateIdle:
 		c.update(conn, func(socket *clientSocket) { socket.running = false })
 	default:
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		if socket := c.all[conn]; socket != nil {
-			c.forget(socket)
-		}
+		c.update(conn, func(socket *clientSocket) { socket.parting = true })
+	}
+}
+
+// ended forgets a socket that takes no place any more.
+func (c *clientSockets) ended(conn net.Conn) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if socket := c.all[conn]; socket != nil {
+		c.forget(socket)
 	}
 }
 
@@ -164,6 +193,7 @@ func (s *clientSocket) evict() int64 {
 func (c *clientSockets) move(socket *clientSocket) (surplus *clientSocket) {
 	kind := &c.idle
 	switch {
+	case socket.parting:
 	case socket.held > 0:
 		socket.leave()
 		return nil
@@ -183,19 +213,18 @@ func (c *clientSockets) add(socket *clientSocket, kind *socketKind, client ingre
 	if client.Customer() {
 		group = &kind.customers
 	}
-	count := group.counts[client]
-	if count == nil {
-		if group.counts == nil {
-			group.counts = make(map[ingress.Client]*int)
+	own := group.clients[client]
+	if own == nil {
+		if group.clients == nil {
+			group.clients = make(map[ingress.Client]*socketList)
 		}
-		count = new(int)
-		group.counts[client] = count
+		own = new(socketList)
+		group.clients[client] = own
 	}
-	*count++
-	socket.kind, socket.group, socket.place = kind, group, len(group.all)
-	socket.client, socket.count = client, count
+	socket.kind, socket.group, socket.client, socket.own = kind, group, client, own
 	socket.since, socket.received = time.Now(), socket.conn.Received()
-	group.all = append(group.all, socket)
+	group.all.add(socket, inGroup)
+	own.add(socket, inOwn)
 	if len(kind.customers.all)+len(kind.strangers.all) > maxUnpaidSockets {
 		return c.remove(kind)
 	}
@@ -206,13 +235,9 @@ func (s *clientSocket) leave() {
 	if s.kind == nil {
 		return
 	}
-	group := s.group
-	last := len(group.all) - 1
-	group.all[s.place], group.all[last].place = group.all[last], s.place
-	group.all[last] = nil
-	group.all = group.all[:last]
-	if *s.count--; *s.count == 0 {
-		delete(group.counts, s.client)
+	s.group.all.drop(s, inGroup)
+	if s.own.drop(s, inOwn); len(*s.own) == 0 {
+		delete(s.group.clients, s.client)
 	}
 	s.kind = nil
 }
@@ -232,31 +257,37 @@ func (c *clientSockets) remove(kind *socketKind) *clientSocket {
 		return nil
 	}
 	now := time.Now()
-	socket := chooseFrom(group.all, func(s *clientSocket) closingRank { return s.closes(now) }, closingRank.compare)
+	first := func(sockets socketList) *clientSocket {
+		return chooseFrom(sockets, func(s *clientSocket) closingRank { return s.closes(now) }, closingRank.compare)
+	}
+	socket := first(group.all)
+	if own := first(*socket.own); own.closes(now).compare(socket.closes(now)) < 0 {
+		socket = own
+	}
 	c.forget(socket)
 	kind.closed++
 	return socket
 }
 
-// closingRank orders the sockets by how little closing them costs, and those of
-// a kind by order.
+// closingRank orders the sockets of a kind, from the first that closes. Of the idle ones those of a
+// client with too many come before those of all others, and then those that cost less to close.
 type closingRank struct {
-	kind  idleKind
+	spare int // how many more the client may have, or 0 while it has not too many
+	state idleState
 	order int64
 }
 
 func (r closingRank) compare(other closingRank) int {
-	return cmp.Or(cmp.Compare(r.kind, other.kind), cmp.Compare(r.order, other.order))
+	return cmp.Or(cmp.Compare(r.spare, other.spare), cmp.Compare(r.state, other.state), cmp.Compare(r.order, other.order))
 }
 
-type idleKind int
+type idleState int
 
 const (
-	idleSilent       idleKind = iota // its client has not begun
-	idleUnusedOfMany                 // waits for a client that has many
+	idleParting idleState = iota // the gateway is done with it
+	idleSilent                   // its client has not begun
 	idleUnused
-	idleInLineOfMany // its client waits for the gateway, with many
-	idleInLine
+	idleInLine // its client waits for the gateway
 	idleServed // the gateway has just worked for the client, which goes on now
 )
 
@@ -264,33 +295,32 @@ const (
 // the one that has received the least per second since they run, as for uploads.
 //
 // While the client of an idle one waits for the gateway, its place in line is all
-// that it has, and as in the queues whoever has opened the most connections is
-// the first to lose that, or else whoever came last. Of the other idle sockets it
-// is the one that has waited longest.
+// that it has, and as in the queues whoever has opened the most connections lately
+// is the first to lose that. Of the other idle sockets it is the one that has
+// waited longest.
 func (s *clientSocket) closes(now time.Time) closingRank {
-	if s.running {
+	if s.running && !s.parting {
 		received := s.conn.Received() - s.received + uploadCredit
 		return closingRank{order: received * 1e6 / max(1, now.Sub(s.since).Microseconds())}
 	}
-	began, waitsSince, many := s.conn.Began(), s.waitsSince(), *s.count > manySockets
+	began, waitsSince := s.conn.Began(), s.waitsSince()
 	inLine := waitsSince.IsZero() || began.IsZero() && now.Sub(waitsSince) < firstMessageTime
 	place := s.conn.Order()
 	if place.IsZero() {
 		place = s.since // it has only just come
 	}
+	spare := min(0, manySockets-len(*s.own))
 	switch {
+	case s.parting:
+		return closingRank{math.MinInt, idleParting, s.since.UnixNano()}
 	case !began.IsZero() && now.Sub(began) < answerTime:
-		return closingRank{idleServed, began.UnixNano()}
-	case inLine && many:
-		return closingRank{idleInLineOfMany, -place.UnixNano()}
+		return closingRank{spare, idleServed, began.UnixNano()}
 	case inLine:
-		return closingRank{idleInLine, -place.UnixNano()}
+		return closingRank{spare, idleInLine, -place.UnixNano()}
 	case began.IsZero():
-		return closingRank{idleSilent, waitsSince.UnixNano()}
-	case many:
-		return closingRank{idleUnusedOfMany, waitsSince.UnixNano()}
+		return closingRank{math.MinInt, idleSilent, waitsSince.UnixNano()}
 	default:
-		return closingRank{idleUnused, waitsSince.UnixNano()}
+		return closingRank{spare, idleUnused, waitsSince.UnixNano()}
 	}
 }
 

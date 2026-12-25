@@ -248,8 +248,10 @@ func (s *Server) routes() error {
 		observe := counters.observe
 		if !private {
 			observe = func(conn net.Conn, state http.ConnState) {
-				counters.observe(conn, state)
 				s.clientSockets.observe(conn, state)
+				if _, ok := conn.(*ingressTLSConn); !ok || state != http.StateClosed {
+					counters.observe(conn, state) // or else once it has ended
+				}
 			}
 		}
 		return &http.Server{
@@ -397,11 +399,17 @@ func (l *ingressTLSListener) Accept() (net.Conn, error) {
 	// PROXY parsing remains lazy, in net/http's connection goroutine. Its
 	// deadline and TLS authentication share the same acceptance-time budget.
 	_ = conn.SetDeadline(deadline)
-	return &ingressTLSConn{Conn: l.server.turns.Server(conn, l.config), server: l.server, socket: conn, deadline: deadline}, nil
+	secured := &ingressTLSConn{Conn: l.server.turns.Server(conn, l.config), server: l.server, socket: conn, deadline: deadline}
+	secured.Ended = func() {
+		secured.releaseMemory()
+		l.server.clientSockets.ended(secured)
+		l.server.publicConnections.observe(secured, http.StateClosed)
+	}
+	return secured, nil
 }
 
-// The socket's memory stays charged until its transport closes, because
-// crypto/tls retains the certificate and handshake state after setup.
+// The socket's memory stays charged until it has ended, because crypto/tls
+// retains the certificate and handshake state after setup.
 type ingressTLSConn struct {
 	*ingress.Conn
 	server   *Server
@@ -447,23 +455,17 @@ func (c *ingressTLSConn) hold(release func()) bool {
 	return true
 }
 
-func (c *ingressTLSConn) Close() error {
-	err := c.Conn.Close()
-	c.releaseMemory()
-	return err
-}
-
-// evict closes the transport directly: TLS close_notify could wait on a stalled
-// peer. net/http still runs its normal TLS cleanup afterwards. The memory counts
-// as free at once, and whoever needs it does not wait for the socket to close.
+// evict ends the connection without a word to its client, which may not listen.
+// net/http still runs its normal TLS cleanup afterwards. The memory counts as free
+// at once, and whoever needs it does not wait for the socket to close.
 func (c *ingressTLSConn) evict() {
 	c.releaseMemory()
-	go c.NetConn().Close()
+	go c.Reset()
 }
 
 // releaseMemory returns the socket's memory once. The lock stays held while it
 // does, so eviction, which counts the memory as free as soon as it returns,
-// waits for a release that net/http's own close started.
+// waits for a release that the socket's own end started.
 func (c *ingressTLSConn) releaseMemory() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -503,7 +505,7 @@ func (s *Server) admitConnection(c *ingressTLSConn) (netip.Addr, error) {
 // All must send v2; HTTP forwarding headers never establish client identity.
 func proxyIngress(listener net.Listener) net.Listener {
 	return &proxyproto.Listener{
-		Listener: listener, ReadHeaderTimeout: sessionSetupBudget,
+		Listener: ingress.Resetting{Listener: listener}, ReadHeaderTimeout: sessionSetupBudget,
 		ConnPolicy: func(proxyproto.ConnPolicyOptions) (proxyproto.Policy, error) {
 			return proxyproto.REQUIRE, nil
 		},

@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -126,7 +127,7 @@ func TestGatewayTLSNegotiatesHTTP2AndDrainsActiveResponse(t *testing.T) {
 	var rejected [1]byte
 	_, rejectErr := candidate.Read(rejected[:])
 	_ = candidate.Close()
-	if !errors.Is(rejectErr, io.EOF) {
+	if !errors.Is(rejectErr, syscall.ECONNRESET) {
 		t.Fatalf("full memory admitted a new socket: %v", rejectErr)
 	}
 	gateway.clientSockets.mu.Lock()

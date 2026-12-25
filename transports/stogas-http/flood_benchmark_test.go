@@ -40,6 +40,7 @@ import (
 	"github.com/pires/go-proxyproto"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/hpack"
+	"golang.org/x/sys/unix"
 )
 
 // TestFloodProbe measures what customers and new clients notice while attackers from any number of
@@ -146,7 +147,7 @@ type floodStats struct {
 	Sessions       channel.SessionDiagnostics `json:"sessions"`
 	Turns          ingress.Diagnostics        `json:"turns"`
 	Relays         relayDiagnostics           `json:"relays"`
-	// MostConnections were open at the same time since the gateway started.
+	// MostConnections took a place at the load balancer at the same time since the gateway started.
 	MostConnections int32 `json:"most_connections"`
 	// Scheduling is how long goroutines that could run waited for a processor.
 	Scheduling metrics.Float64Histogram `json:"scheduling"`
@@ -320,13 +321,14 @@ func TestFloodGateway(t *testing.T) {
 	}
 	_, server.config.Port, _ = net.SplitHostPort(listener.Addr().String())
 	stats := testListener(t)
+	places := &floodPlaces{Listener: listener}
 	go func() {
-		_ = server.server.Serve(server.ingressListener(listener, strongestKeyExchange(config)))
+		_ = server.server.Serve(server.ingressListener(places, strongestKeyExchange(config)))
 	}()
 	var most atomic.Int32
 	go func() {
 		for range time.Tick(time.Millisecond) {
-			most.Store(max(most.Load(), server.publicConnections.open.Load()))
+			most.Store(max(most.Load(), places.taken.Load()))
 		}
 	}()
 	profile := floodProfile(t)
@@ -351,6 +353,32 @@ func TestFloodGateway(t *testing.T) {
 	gateway, _ := json.Marshal(floodGateway{Address: listener.Addr().String(), Stats: stats.Addr().String(), Key: key[:]})
 	fmt.Printf("%s%s\n", floodLine, gateway)
 	_, _ = io.Copy(io.Discard, probe)
+}
+
+// floodPlaces counts the connections that take a place at the load balancer, which are those that the
+// gateway has accepted and whose socket has not ended.
+type floodPlaces struct {
+	net.Listener
+	taken atomic.Int32
+}
+
+type floodPlace struct {
+	*net.TCPConn
+	leave func()
+}
+
+func (p *floodPlaces) Accept() (net.Conn, error) {
+	conn, err := p.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	p.taken.Add(1)
+	return &floodPlace{TCPConn: conn.(*net.TCPConn), leave: sync.OnceFunc(func() { p.taken.Add(-1) })}, nil
+}
+
+func (p *floodPlace) Close() error {
+	defer p.leave()
+	return p.TCPConn.Close()
 }
 
 // floodProfile returns what starts the profile of the gateway's processors, if the probe wants one,
@@ -387,24 +415,50 @@ func floodAddress(block byte, index int) netip.Addr {
 	return netip.AddrFrom4([4]byte{100 + block, byte(index >> 16), byte(index >> 8), byte(index)})
 }
 
-// dial connects as the load balancer does for a client at the address. Floods would run out of
-// ports, so a closed connection leaves none in use, and each block of clients dials from many
-// addresses of its own.
+// dial connects as the load balancer does for a client at the address. Its header comes with the
+// connection, however much else the attackers have to do. Floods would run out of ports, so a
+// closed connection leaves none in use, and each block of clients dials from many addresses of its own.
 func (g floodGateway) dial(ctx context.Context, client netip.Addr) (net.Conn, error) {
-	from := client.As4()
-	dialer := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, from[0], from[3]%16, 1)}}
-	conn, err := dialer.DialContext(ctx, "tcp", g.Address)
+	target := netip.MustParseAddrPort(g.Address)
+	header, err := proxyproto.HeaderProxyFromAddrs(2, net.TCPAddrFromAddrPort(netip.AddrPortFrom(client, 40000)), net.TCPAddrFromAddrPort(target)).Format()
 	if err != nil {
 		return nil, err
 	}
-	_ = conn.(*net.TCPConn).SetLinger(0)
-	source := net.TCPAddrFromAddrPort(netip.AddrPortFrom(client, 40000))
-	if _, err := proxyproto.HeaderProxyFromAddrs(2, source, conn.RemoteAddr()).WriteTo(conn); err != nil {
-		_ = conn.Close()
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM|syscall.SOCK_NONBLOCK|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
 		return nil, err
+	}
+	socket := os.NewFile(uintptr(fd), "socket")
+	defer socket.Close()
+	from := client.As4()
+	err = errors.Join(
+		syscall.SetsockoptLinger(fd, syscall.SOL_SOCKET, syscall.SO_LINGER, &syscall.Linger{Onoff: 1}),
+		syscall.SetsockoptInt(fd, syscall.IPPROTO_IP, unix.IP_BIND_ADDRESS_NO_PORT, 1),
+		syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, from[0], from[3] % 16, 1}}),
+	)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Connect(fd, &syscall.SockaddrInet4{Addr: target.Addr().As4(), Port: int(target.Port())}); err != nil && err != syscall.EINPROGRESS {
+		return nil, err
+	}
+	// On the way within this machine the connection stands by now, or else the header waits for it.
+	sent, _ := syscall.Write(fd, header)
+	conn, err := net.FileConn(socket)
+	if err != nil {
+		return nil, err
+	}
+	if sent < len(header) {
+		deadline, _ := ctx.Deadline()
+		if err := errors.Join(conn.SetWriteDeadline(deadline), second(conn.Write(header[max(0, sent):])), conn.SetWriteDeadline(time.Time{})); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
 	}
 	return conn, nil
 }
+
+func second[T any](_ T, err error) error { return err }
 
 func floodTLS(groups ...tls.CurveID) *tls.Config {
 	return &tls.Config{InsecureSkipVerify: true, ServerName: "api-staging.stogas.ai", MinVersion: tls.VersionTLS13, CurvePreferences: groups, NextProtos: []string{"h2"}}

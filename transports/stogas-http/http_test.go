@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha512"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -742,6 +743,24 @@ func TestARefusalDoesNotWaitForTheUpload(t *testing.T) {
 				<-sent
 			})
 		})
+	}
+}
+
+// Many clients read a refusal only once they have sent the whole request.
+func TestAnUploadEndsBeforeItsClientReadsTheRefusal(t *testing.T) {
+	_, dial := handlingGateway(t, 8<<30, (*Server).notFound)
+	raw, err := dial(t.Context(), "192.0.2.50:1000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := tls.Client(raw, &tls.Config{InsecureSkipVerify: true, NextProtos: []string{"http/1.1"}})
+	defer conn.Close()
+	const size = 20 << 20
+	if _, err := fmt.Fprintf(conn, "POST /v1/unknown HTTP/1.1\r\nHost: a\r\nContent-Length: %d\r\n\r\n%s", size, strings.Repeat(" ", size)); err != nil {
+		t.Fatal(err)
+	}
+	if answer, err := io.ReadAll(conn); err != nil || !bytes.Contains(answer, []byte("Route not found")) {
+		t.Fatalf("the client got %q and %v", answer, err)
 	}
 }
 
