@@ -31,7 +31,7 @@ type bootLogSigner struct {
 	public reference.PublicKey
 }
 
-func newBootLogSigner(t *testing.T) *bootLogSigner {
+func newBootLogSigner(t testing.TB) *bootLogSigner {
 	t.Helper()
 	keys, err := verifier.GenerateNodeKeys(nil)
 	if err != nil {
