@@ -21,12 +21,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -247,6 +249,117 @@ func TestCollateralServesItsCachedCopyWhileIntelCannotBeRead(t *testing.T) {
 	age(collateralStaleFor)
 	if _, err := read(); err == nil {
 		t.Fatal("collateral served more than a day after its last read")
+	}
+}
+
+// A real quote passes with the documents that Intel signed for its platform. It fails once a byte of
+// it is not the one that the platform signed, and cannot be checked without Intel's own current
+// documents. The quote is a Chutes instance's of December 18, 2026, and the documents are what Intel
+// served for its platform a week later.
+func TestVerifyChecksARealQuote(t *testing.T) {
+	encoded, err := os.ReadFile("testdata/tdx-verification.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		ReadAt    time.Time `json:"read_at"`
+		Quote     []byte    `json:"quote"`
+		Documents map[string]struct {
+			Header map[string]string `json:"header"`
+			Body   []byte            `json:"body"`
+		} `json:"documents"`
+	}
+	if err := json.Unmarshal(encoded, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	unchanged := func(_ string, body []byte) []byte { return body }
+	// with runs use at a time, with a verifier that reads the documents as change leaves them.
+	with := func(at time.Time, change func(address string, body []byte) []byte, use func(verify func(quote []byte) error)) {
+		synctest.Test(t, func(t *testing.T) {
+			time.Sleep(time.Until(at))
+			verifier, err := NewTDX(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer verifier.Close()
+			verifier.collateral.client.Transport = roundTripFunc(func(request *http.Request) (*http.Response, error) {
+				document, recorded := fixture.Documents[request.URL.String()]
+				body := change(request.URL.String(), slices.Clone(document.Body))
+				if !recorded || body == nil {
+					return nil, errors.New("connection refused")
+				}
+				header := make(http.Header)
+				for name, value := range document.Header {
+					header.Set(name, value)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: header, Body: io.NopCloser(bytes.NewReader(body))}, nil
+			})
+			use(func(raw []byte) error {
+				quote, err := ParseQuote(raw)
+				if err != nil {
+					return err
+				}
+				return verifier.Verify(t.Context(), quote, time.Now())
+			})
+		})
+	}
+	with(fixture.ReadAt, unchanged, func(verify func([]byte) error) {
+		if err := verify(fixture.Quote); err != nil {
+			t.Fatalf("the recorded quote: %v", err)
+		}
+		// The header, the TD's report and the key that signed them, then the enclave's report on that
+		// key with its signature, then the platform's certificate.
+		const signedEnd, enclaveEnd, certificateStart = 764, 1218, 1400
+		for offset := 0; offset < enclaveEnd; offset += 11 {
+			if offset >= signedEnd && offset < signedEnd+6 {
+				continue // The type and the size of what follows, which the parser checks.
+			}
+			changed := slices.Clone(fixture.Quote)
+			changed[offset] ^= 0x01
+			if err := verify(changed); !errors.Is(err, ErrTDX) {
+				t.Errorf("a quote with another byte %d: %v", offset, err)
+			}
+		}
+		changed := slices.Clone(fixture.Quote)
+		changed[certificateStart] ^= 0x01
+		if err := verify(changed); !errors.Is(err, ErrTDX) {
+			t.Errorf("a quote with another certificate: %v", err)
+		}
+	})
+	isLevels := func(address string) bool { return strings.Contains(address, "/tcb?") }
+	outdated := func(body []byte) []byte { return bytes.ReplaceAll(body, []byte("UpToDate"), []byte("OutOfDate")) }
+	for name, test := range map[string]struct {
+		at     time.Time
+		change func(address string, body []byte) []byte
+		want   error
+	}{
+		// Someone between Intel and the gateway can add fields to a document, but not sign them.
+		"an unsigned copy of the levels beside the signed one": {fixture.ReadAt, func(address string, body []byte) []byte {
+			if !isLevels(address) {
+				return body
+			}
+			var document struct {
+				Levels json.RawMessage `json:"tcbInfo"`
+			}
+			if err := json.Unmarshal(body, &document); err != nil {
+				t.Fatal(err)
+			}
+			return fmt.Appendf(nil, `%s,"TCBINFO":%s}`, bytes.TrimSuffix(bytes.TrimSpace(body), []byte("}")), outdated(document.Levels))
+		}, nil},
+		"levels that Intel did not sign": {fixture.ReadAt, func(address string, body []byte) []byte {
+			if isLevels(address) {
+				return outdated(body)
+			}
+			return body
+		}, ErrCollateral},
+		"documents past their next update": {fixture.ReadAt.Add(31 * 24 * time.Hour), unchanged, ErrCollateral},
+		"no answer from Intel":             {fixture.ReadAt, func(string, []byte) []byte { return nil }, ErrCollateral},
+	} {
+		with(test.at, test.change, func(verify func([]byte) error) {
+			if err := verify(fixture.Quote); !errors.Is(err, test.want) {
+				t.Errorf("%s: %v, want %v", name, err, test.want)
+			}
+		})
 	}
 }
 

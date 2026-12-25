@@ -164,13 +164,19 @@ func (v *TDX) Close() {
 // its platform and that none of its certificates is revoked. A quote whose
 // collateral cannot be read fails with ErrCollateral instead of ErrTDX.
 func (v *TDX) Verify(ctx context.Context, quote *Quote, now time.Time) error {
-	getter := &scopedCollateralGetter{ctx: ctx, shared: v.collateral}
-	if err := verify.RawTdxQuote(quote.raw, &verify.Options{
+	getter := &scopedCollateralGetter{shared: v.collateral}
+	if err := verify.RawTdxQuoteContext(ctx, quote.raw, &verify.Options{
 		CheckRevocations: true,
 		GetCollateral:    true,
 		Getter:           getter,
-		Now:              now,
-		TrustedRoots:     v.roots,
+		Now: &verify.TimeSet{
+			PckCertChain: now,
+			TcbInfo:      now,
+			QeIdentity:   now,
+			PckCrl:       now,
+			RootCaCrl:    now,
+		},
+		TrustedRoots: v.roots,
 	}); err != nil {
 		if getter.failed != nil {
 			return fmt.Errorf("%w: %w", ErrCollateral, getter.failed)
@@ -398,13 +404,16 @@ func (g *collateralGetter) store(rawURL string, fresh collateralEntry, now time.
 
 // scopedCollateralGetter serves one verification and keeps the read that failed it.
 type scopedCollateralGetter struct {
-	ctx    context.Context
 	shared *collateralGetter
 	failed error
 }
 
 func (g *scopedCollateralGetter) Get(rawURL string) (map[string][]string, []byte, error) {
-	headers, body, err := g.shared.get(g.ctx, rawURL)
+	return g.GetContext(context.Background(), rawURL)
+}
+
+func (g *scopedCollateralGetter) GetContext(ctx context.Context, rawURL string) (map[string][]string, []byte, error) {
+	headers, body, err := g.shared.get(ctx, rawURL)
 	if err != nil && g.failed == nil {
 		g.failed = err
 	}

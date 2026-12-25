@@ -3,12 +3,14 @@ package chutese2ee
 import (
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -166,6 +168,37 @@ func TestEvidenceBindsTheWorkloadFromGuestRelease160(t *testing.T) {
 		if _, err := checkEvidence(test.evidence, test.chuteID, test.listing, test.nonce, &test.policy); !errors.Is(err, test.want) {
 			t.Errorf("%s: %v, want %v", name, err, test.want)
 		}
+	}
+}
+
+// An instance's operator writes the evidence, so a quote that is cut short or that names a length
+// beyond its end must fail that instance and nothing else: the check runs outside any request, where
+// a panic would stop the whole gateway.
+func TestDamagedQuotesFailTheirInstanceAlone(t *testing.T) {
+	fixture := readChutesEvidenceFixture(t)
+	policy := supportedMeasurements(fixture.Measurements)
+	instance := fixture.Instances[0]
+	quote, err := base64.StdEncoding.DecodeString(instance.Evidence.Quote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(name string, damaged []byte) {
+		t.Helper()
+		evidence := instance.Evidence
+		evidence.Quote = base64.StdEncoding.EncodeToString(damaged)
+		if _, err := checkEvidence(evidence, fixture.ChuteID, instance.Listing, fixture.Nonce, &policy); !errors.Is(err, ErrAttestationFailed) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	// The header, the TD's report and the lengths end long before the certificates do, so the first
+	// 2 KiB hold every length field.
+	for length := range min(len(quote), 2<<10) {
+		check(fmt.Sprintf("the first %d bytes", length), quote[:length])
+	}
+	for offset := range min(len(quote), 2<<10) - 1 {
+		damaged := slices.Clone(quote)
+		damaged[offset], damaged[offset+1] = 0xff, 0xff
+		check(fmt.Sprintf("0xffff at byte %d", offset), damaged)
 	}
 }
 

@@ -106,7 +106,7 @@ export function notices(sourceRoot, resultRoot, release) {
 		'Third-party notices',
 		'',
 		...wrap(
-			`The Stogas Gateway image includes the software below. Its license and notice texts follow, each after the software that ships it.${sources.length ? ` gpl-source.tar, beside the image in each release, holds the source code of ${list(sources.map(({ name }) => name))}.` : ''}`
+			`The Stogas Gateway image includes the software below. Its license and notice texts follow, each after the software that ships it. The source code of the Go modules is at https://proxy.golang.org and that of the Rust crates at https://crates.io, under these names and versions.${sources.length ? ` gpl-source.tar, beside the image in each release, holds the source code of ${list(sources.map(({ name }) => name))}.` : ''}`
 		),
 		'',
 		...components.map(({ name, license }) => `${name.padEnd(width)}${license}`.trimEnd())

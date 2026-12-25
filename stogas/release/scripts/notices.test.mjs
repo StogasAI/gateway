@@ -16,11 +16,12 @@ function holders(text) {
 
 test('the notices hold the license texts of each component that the image holds', (t) => {
 	const text = notices(...fixture(t), release);
+	// The MPL, as the GPL, asks that a reader learns where the source code is.
 	assert.ok(
 		text
 			.replaceAll('\n', ' ')
 			.includes(
-				`gpl-source.tar, beside the image in each release, holds the source code of glibc 2.41 and linux 6.18.67.`
+				'The source code of the Go modules is at https://proxy.golang.org and that of the Rust crates at https://crates.io, under these names and versions. gpl-source.tar, beside the image in each release, holds the source code of glibc 2.41 and linux 6.18.67.'
 			)
 	);
 	assert.match(text, /^digest 0\.10\.7 {2,}MIT OR Apache-2\.0$/m);
