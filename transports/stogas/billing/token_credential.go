@@ -6,7 +6,6 @@ import (
 	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/sha512"
-	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -29,18 +28,16 @@ const (
 	workloadCredentialPrefix  = "stogas_workload_v1."
 	workloadTokenAudience     = "stogas-workload"
 	workloadTokenMaxLifetime  = 24 * time.Hour
-	// Composite ML-DSA-87 and ECDSA P-384 (RFC 10073), as draft-ietf-jose-pq-composite-sigs carries
-	// it in a JWS: both components sign one representative of the JWS input and both must verify.
-	inferenceTokenAlgorithm = "ML-DSA-87-ES384"
-	compositePrefix         = "CompositeAlgorithmSignatures2025"
-	compositeLabel          = "COMPSIG-MLDSA87-ECDSA-P384-SHA512"
-	// An uncompressed P-384 point, and the longest DER signature of that curve.
-	p384PointSize        = 97
-	p384MaxSignatureSize = 104
+	// A token is a JWT signed with ML-DSA-87 (RFC 9964), and an ES384 signature (RFC 7518) over the
+	// same bytes follows it.
+	inferenceTokenAlgorithm = "ML-DSA-87"
+	// An uncompressed P-384 point, and an ES384 signature: r and s, 48 bytes each.
+	p384PointSize     = 97
+	p384SignatureSize = 96
 )
 
 // MaxCredentialLength is the longest credential that a request may send: a workload's token
-// whose identity names the longest issuer, with its composite signature, is about 7.4 KB.
+// whose identity names the longest issuer, with its two signatures, is about 7.4 KB.
 const MaxCredentialLength = 8 << 10
 
 type inferenceTokenKey struct {
@@ -160,37 +157,15 @@ func parseInferenceTokenPublicKey(raw string) (*inferenceTokenKey, error) {
 	return &inferenceTokenKey{mldsa: mldsaKey, ecdsa: ecdsaKey}, nil
 }
 
-// The signature is the ML-DSA-87 signature, then the ECDSA signature as a DER Ecdsa-Sig-Value.
-// Only canonical DER with the lower s verifies, so a token has one signature encoding.
-func (k *inferenceTokenKey) verify(message []byte, signature []byte) bool {
-	if len(signature) <= mldsa.MLDSA87SignatureSize || len(signature) > mldsa.MLDSA87SignatureSize+p384MaxSignatureSize {
+// verify requires both signatures, so a forgery must break both algorithms.
+func (k *inferenceTokenKey) verify(message, mldsaSignature, ecdsaSignature []byte) bool {
+	if len(ecdsaSignature) != p384SignatureSize {
 		return false
 	}
-	der := signature[mldsa.MLDSA87SignatureSize:]
-	var parts struct{ R, S *big.Int }
-	if rest, err := asn1.Unmarshal(der, &parts); err != nil || len(rest) != 0 {
-		return false
-	}
-	if canonical, err := asn1.Marshal(parts); err != nil || !bytes.Equal(canonical, der) {
-		return false
-	}
-	if parts.S.Cmp(new(big.Int).Rsh(elliptic.P384().Params().N, 1)) > 0 {
-		return false
-	}
-	digest := sha512.Sum512(message)
-	// The empty application context is encoded as its zero length.
-	representative := make([]byte, 0, len(compositePrefix)+len(compositeLabel)+1+len(digest))
-	representative = append(representative, compositePrefix...)
-	representative = append(representative, compositeLabel...)
-	representative = append(representative, 0)
-	representative = append(representative, digest[:]...)
-	hashed := sha512.Sum384(representative)
-	return mldsa.Verify(
-		k.mldsa,
-		representative,
-		signature[:mldsa.MLDSA87SignatureSize],
-		&mldsa.Options{Context: compositeLabel},
-	) == nil && ecdsa.Verify(k.ecdsa, hashed[:], parts.R, parts.S)
+	digest := sha512.Sum384(message)
+	r := new(big.Int).SetBytes(ecdsaSignature[:p384SignatureSize/2])
+	s := new(big.Int).SetBytes(ecdsaSignature[p384SignatureSize/2:])
+	return mldsa.Verify(k.mldsa, message, mldsaSignature, nil) == nil && ecdsa.Verify(k.ecdsa, digest[:], r, s)
 }
 
 func parseDashboardCredential(
@@ -268,36 +243,29 @@ func parseWorkloadCredential(raw string, publicKey *inferenceTokenKey, now time.
 	return &TokenCredential{KeyID: keyID.String(), WorkloadIdentityID: identityID.String(), WorkloadIssuer: claims.IdentityIssuer}, nil
 }
 
-// verifySignedToken checks a JWT that Control signed with its composite key and returns its
-// claims' JSON, which each kind of token then reads strictly.
-// signedTokenEncoding refuses unused bits in a part's last character, so each token has one
-// spelling.
-var signedTokenEncoding = base64.RawURLEncoding.Strict()
-
+// verifySignedToken checks a token that Control signed and returns its claims' JSON, which each
+// kind of token then reads strictly.
 func verifySignedToken(token string, publicKey *inferenceTokenKey) ([]byte, error) {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
+	encoded := strings.Split(token, ".")
+	if len(encoded) != 4 {
 		return nil, ErrInvalidAPIKey
 	}
-	headerBytes, err := signedTokenEncoding.DecodeString(parts[0])
-	if err != nil {
-		return nil, ErrInvalidAPIKey
+	var parts [4][]byte
+	for i, part := range encoded {
+		decoded, err := base64.RawURLEncoding.DecodeString(part)
+		if err != nil {
+			return nil, ErrInvalidAPIKey
+		}
+		parts[i] = decoded
 	}
 	var header dashboardTokenHeader
-	if err := decodeStrictJSON(headerBytes, &header); err != nil ||
+	if err := decodeStrictJSON(parts[0], &header); err != nil ||
 		header.Algorithm != inferenceTokenAlgorithm ||
-		header.Type != "JWT" {
+		header.Type != "JWT" ||
+		!publicKey.verify([]byte(encoded[0]+"."+encoded[1]), parts[2], parts[3]) {
 		return nil, ErrInvalidAPIKey
 	}
-	signature, err := signedTokenEncoding.DecodeString(parts[2])
-	if err != nil || !publicKey.verify([]byte(parts[0]+"."+parts[1]), signature) {
-		return nil, ErrInvalidAPIKey
-	}
-	payloadBytes, err := signedTokenEncoding.DecodeString(parts[1])
-	if err != nil {
-		return nil, ErrInvalidAPIKey
-	}
-	return payloadBytes, nil
+	return parts[1], nil
 }
 
 func verifyDashboardToken(

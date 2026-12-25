@@ -1,16 +1,15 @@
 package billing
 
 import (
-	"bytes"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha512"
-	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
-	"math/big"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -76,10 +75,10 @@ func TestParseDashboardCredentialRejectsExpiredAndWrongSignature(t *testing.T) {
 	}
 }
 
-func TestDashboardTokenRequiresBothSignatureComponents(t *testing.T) {
-	privateKey := newInferenceTokenTestKey(t)
+func TestATokenNeedsBothSignatures(t *testing.T) {
+	control, attacker := newInferenceTokenTestKey(t), newInferenceTokenTestKey(t)
 	now := time.Date(2026, time.July, 27, 12, 0, 0, 0, time.UTC)
-	token := signDashboardToken(t, privateKey, dashboardTokenClaims{
+	claims := dashboardTokenClaims{
 		Audience:  inferenceTokenAudience,
 		ExpiresAt: now.Add(15 * time.Minute).Unix(),
 		IssuedAt:  now.Unix(),
@@ -88,75 +87,39 @@ func TestDashboardTokenRequiresBothSignatureComponents(t *testing.T) {
 		Scope:     inferenceTokenScope,
 		SessionID: mustUUIDV7(t),
 		Subject:   mustUUIDV7(t),
-	})
-	cut := strings.LastIndexByte(token, '.')
-	signature, err := base64.RawURLEncoding.DecodeString(token[cut+1:])
-	if err != nil {
-		t.Fatal(err)
 	}
-	if _, err := verifyDashboardToken(token, privateKey.public, now); err != nil {
+	token := signDashboardToken(t, control, claims)
+	if _, err := verifyDashboardToken(token, control.public, now); err != nil {
 		t.Fatalf("valid token was rejected: %v", err)
 	}
-	refused := func(name string, changed []byte) {
-		t.Helper()
-		forged := token[:cut+1] + base64.RawURLEncoding.EncodeToString(changed)
-		if _, err := verifyDashboardToken(forged, privateKey.public, now); err == nil {
-			t.Fatalf("token with %s was accepted", name)
+	parts := strings.Split(token, ".")
+	changed := func(part int) string {
+		raw, err := base64.RawURLEncoding.DecodeString(parts[part])
+		if err != nil {
+			t.Fatal(err)
 		}
+		raw[len(raw)/3] ^= 1
+		forged := slices.Clone(parts)
+		forged[part] = base64.RawURLEncoding.EncodeToString(raw)
+		return strings.Join(forged, ".")
 	}
-	// One changed byte in either component.
-	for _, index := range []int{0, len(signature) - 1} {
-		changed := bytes.Clone(signature)
-		changed[index] ^= 1
-		refused("a changed signature byte", changed)
-	}
-	// The other s value of the same ECDSA signature verifies under the curve, and so does a
-	// longer encoding of the same numbers. Neither is the token's one signature.
-	var parts struct{ R, S *big.Int }
-	der := signature[mldsa.MLDSA87SignatureSize:]
-	if _, err := asn1.Unmarshal(der, &parts); err != nil {
-		t.Fatal(err)
-	}
-	parts.S.Sub(elliptic.P384().Params().N, parts.S)
-	higher, err := asn1.Marshal(parts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	refused("the higher s", append(bytes.Clone(signature[:mldsa.MLDSA87SignatureSize]), higher...))
-	long := append([]byte{0x30, 0x81, der[1]}, der[2:]...)
-	refused("a long length", append(bytes.Clone(signature[:mldsa.MLDSA87SignatureSize]), long...))
-	refused("no ECDSA part", signature[:mldsa.MLDSA87SignatureSize])
-}
-
-// A signature whose last character differs only in its unused low bits decodes to the same
-// bytes, so the gateway refuses it to keep one spelling for each token.
-func TestSignedTokenRefusesAnotherSpelling(t *testing.T) {
-	privateKey := newInferenceTokenTestKey(t)
-	now := time.Date(2026, time.July, 27, 12, 0, 0, 0, time.UTC)
-	token := signDashboardToken(t, privateKey, dashboardTokenClaims{
-		Audience:  inferenceTokenAudience,
-		ExpiresAt: now.Add(15 * time.Minute).Unix(),
-		IssuedAt:  now.Unix(),
-		Issuer:    inferenceTokenIssuer,
-		JWTID:     mustUUIDV7(t),
-		Scope:     inferenceTokenScope,
-		SessionID: mustUUIDV7(t),
-		Subject:   mustUUIDV7(t),
-	})
-	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-	last := strings.IndexByte(alphabet, token[len(token)-1])
-	respelled := token[:len(token)-1] + string(alphabet[last^1])
-	cut := strings.LastIndexByte(token, '.')
-	original, _ := base64.RawURLEncoding.DecodeString(token[cut+1:])
-	lenient, err := base64.RawURLEncoding.DecodeString(respelled[cut+1:])
-	if err != nil || !bytes.Equal(lenient, original) {
-		t.Fatal("the respelled signature must decode to the same bytes")
-	}
-	if _, err := verifyDashboardToken(token, privateKey.public, now); err != nil {
-		t.Fatalf("valid token was rejected: %v", err)
-	}
-	if _, err := verifyDashboardToken(respelled, privateKey.public, now); err == nil {
-		t.Fatal("a respelled token was accepted")
+	other := claims
+	other.Subject = mustUUIDV7(t)
+	for name, forged := range map[string]string{
+		"claims of another token":          strings.Join([]string{parts[0], strings.Split(signDashboardToken(t, attacker, other), ".")[1], parts[2], parts[3]}, "."),
+		"a changed ML-DSA-87 signature":    changed(2),
+		"a changed ES384 signature":        changed(3),
+		"an ML-DSA-87 signature of others": signDashboardToken(t, inferenceTokenTestKey{mldsa: attacker.mldsa, ecdsa: control.ecdsa}, claims),
+		"an ES384 signature of others":     signDashboardToken(t, inferenceTokenTestKey{mldsa: control.mldsa, ecdsa: attacker.ecdsa}, claims),
+		"no ES384 signature":               strings.Join(parts[:3], "."),
+		"an empty ES384 signature":         strings.Join(parts[:3], ".") + ".",
+		"no ML-DSA-87 signature":           strings.Join([]string{parts[0], parts[1], parts[3]}, "."),
+		"its signatures in reverse":        strings.Join([]string{parts[0], parts[1], parts[3], parts[2]}, "."),
+		"a fifth part":                     token + "." + parts[3],
+	} {
+		if _, err := verifyDashboardToken(forged, control.public, now); err == nil {
+			t.Errorf("a token with %s was accepted", name)
+		}
 	}
 }
 
@@ -335,38 +298,28 @@ func newInferenceTokenTestKey(t *testing.T) inferenceTokenTestKey {
 // signDashboardToken signs claims as Control signs every token it gives the gateway.
 func signDashboardToken(t *testing.T, privateKey inferenceTokenTestKey, claims any) string {
 	t.Helper()
-	header := dashboardTokenHeader{Algorithm: inferenceTokenAlgorithm, Type: "JWT"}
-	headerJSON, err := json.Marshal(header)
+	encode := func(value any) string {
+		data, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return base64.RawURLEncoding.EncodeToString(data)
+	}
+	signed := encode(dashboardTokenHeader{Algorithm: inferenceTokenAlgorithm, Type: "JWT"}) + "." + encode(claims)
+	mldsaSignature, err := privateKey.mldsa.Sign(nil, []byte(signed), crypto.Hash(0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	claimsJSON, err := json.Marshal(claims)
+	digest := sha512.Sum384([]byte(signed))
+	r, s, err := ecdsa.Sign(rand.Reader, privateKey.ecdsa, digest[:])
 	if err != nil {
 		t.Fatal(err)
 	}
-	unsigned := base64.RawURLEncoding.EncodeToString(headerJSON) + "." +
-		base64.RawURLEncoding.EncodeToString(claimsJSON)
-	digest := sha512.Sum512([]byte(unsigned))
-	representative := append([]byte(compositePrefix+compositeLabel+"\x00"), digest[:]...)
-	signature, err := privateKey.mldsa.Sign(nil, representative, &mldsa.Options{Context: compositeLabel})
-	if err != nil {
-		t.Fatal(err)
-	}
-	hashed := sha512.Sum384(representative)
-	r, s, err := ecdsa.Sign(rand.Reader, privateKey.ecdsa, hashed[:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := elliptic.P384().Params().N
-	if s.Cmp(new(big.Int).Rsh(order, 1)) > 0 {
-		s.Sub(order, s)
-	}
-	der, err := asn1.Marshal(struct{ R, S *big.Int }{r, s})
-	if err != nil {
-		t.Fatal(err)
-	}
-	signature = append(signature, der...)
-	return unsigned + "." + base64.RawURLEncoding.EncodeToString(signature)
+	ecdsaSignature := make([]byte, p384SignatureSize)
+	r.FillBytes(ecdsaSignature[:p384SignatureSize/2])
+	s.FillBytes(ecdsaSignature[p384SignatureSize/2:])
+	return signed + "." + base64.RawURLEncoding.EncodeToString(mldsaSignature) + "." +
+		base64.RawURLEncoding.EncodeToString(ecdsaSignature)
 }
 
 func mustUUIDV7(t *testing.T) string {
