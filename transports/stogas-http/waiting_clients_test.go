@@ -162,13 +162,14 @@ func TestMemoryPressureEndsOnlyUnpaidResponsesWaitingOnClients(t *testing.T) {
 		t.Fatal(err)
 	}
 	gateway.server.Handler = gateway.publicConnections.handler(requestHandler(gateway.publicRequests(func(ctx *requestContext) {
+		status := http.StatusOK
 		switch ctx.request.URL.Path {
 		case "/paid":
 			gateway.markPaid(ctx, "customer")
 		case "/upload":
-			closeUnreadRequest(ctx)
+			status = http.StatusRequestEntityTooLarge
 		}
-		gateway.writeResponse(ctx, http.StatusOK, []byte(ctx.request.URL.Path))
+		gateway.writeResponse(ctx, status, []byte(ctx.request.URL.Path))
 	})))
 	listener := testListener(t)
 	t.Cleanup(func() { _ = gateway.server.Close() })
@@ -488,6 +489,57 @@ func TestHTTP1ResponseEndCannotWaitForever(t *testing.T) {
 		if gateway.memory.reserved.Load() != 0 {
 			t.Fatal("request charge leaked")
 		}
+	})
+}
+
+// askSlowly sends requests over one HTTP/1.1 connection, and reads each reply only after a while.
+func askSlowly(t *testing.T, gateway *Server, handler requestHandler, status int, reading time.Duration, meanwhile func()) {
+	listener := &pipeListener{conns: make(chan net.Conn), closed: make(chan struct{})}
+	server := &http.Server{Handler: requestHandler(gateway.publicRequests(handler))}
+	go func() { _ = server.Serve(listener) }()
+	defer server.Close()
+	client, conn := net.Pipe()
+	defer client.Close()
+	listener.conns <- conn
+	received := bufio.NewReader(client)
+	for range 3 {
+		if _, err := io.WriteString(client, "POST / HTTP/1.1\r\nHost: gateway.test\r\nContent-Length: 2\r\n\r\n{}"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(reading)
+		meanwhile()
+		response, err := http.ReadResponse(received, nil)
+		if err != nil || response.StatusCode != status {
+			t.Fatal(response, err)
+		}
+		if _, err := io.Copy(io.Discard, response.Body); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The bound on what is left of an upload is not for a client that has sent all of it and only takes
+// its time to read the reply.
+func TestASlowReaderKeepsItsConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		askSlowly(t, new(Server), func(ctx *requestContext) {
+			if body, err := io.ReadAll(ctx.request.Body); err != nil || string(body) != "{}" || ctx.request.Context().Err() != nil {
+				t.Errorf("a request over the same connection: %q %v %v", body, err, ctx.request.Context().Err())
+			}
+			ctx.writer.WriteHeader(http.StatusTooManyRequests)
+		}, http.StatusTooManyRequests, 2*unreadUploadTimeout, func() {})
+	})
+}
+
+// A request without memory holds none, so memory pressure gets nothing for ending it.
+func TestARequestWithoutMemoryFreesNone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gateway := &Server{memory: &requestMemoryAdmission{budget: budgetToStart(requestRetainedBytes - 1)}}
+		askSlowly(t, gateway, func(*requestContext) { t.Error("a request without memory went on") }, http.StatusServiceUnavailable, 2*stalledWrite, func() {
+			if freed := gateway.waitingClients.reclaimWrite(); freed != 0 || gateway.memory.reserved.Load() != 0 {
+				t.Errorf("freed %d bytes, and %d stay reserved", freed, gateway.memory.reserved.Load())
+			}
+		})
 	})
 }
 

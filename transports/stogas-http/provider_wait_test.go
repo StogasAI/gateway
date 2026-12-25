@@ -56,7 +56,7 @@ func TestEncryptedProviderWaitPreservesStatusAndTransfersPendingWork(t *testing.
 				}
 				synctest.Test(t, func(t *testing.T) {
 					outer := &providerWaitRecorder{sessionDeadlineRecorder: &sessionDeadlineRecorder{httptest.NewRecorder()}}
-					writer := newSessionResponse(outer, input, false)
+					writer := newSessionResponse(outer, input.State)
 					if err := writer.acknowledge(); err != nil {
 						t.Fatal(err)
 					}

@@ -105,6 +105,7 @@ type requestDiagnostics struct {
 	JSONDecode    requestWorkDiagnostics      `json:"jsonDecode"`
 	Preprocessing requestWorkDiagnostics      `json:"preprocessing"`
 	CPUShare      cpuShareDiagnostics         `json:"cpuShare"`
+	Relays        relayDiagnostics            `json:"relays"`
 }
 
 func (s *Server) privateDiagnosticsSnapshot(details bool) privateNodeDiagnostics {
@@ -127,11 +128,11 @@ func (s *Server) privateDiagnosticsSnapshot(details bool) privateNodeDiagnostics
 		Public:      s.publicConnections.snapshot(0),
 		Diagnostics: s.diagnosticConnections.snapshot(readinessConcurrency),
 	}
-	s.idleConnections.mu.Lock()
-	result.Listeners.Public.ClosedIdle = s.idleConnections.closed
-	s.idleConnections.mu.Unlock()
+	s.clientSockets.mu.Lock()
+	result.Listeners.Public.ClosedIdle, result.Listeners.Public.EndedRequests = s.clientSockets.idle.closed, s.clientSockets.unpaid.closed
+	s.clientSockets.mu.Unlock()
 	s.waitingClients.mu.Lock()
-	result.Listeners.Public.EndedRequests = s.waitingClients.ended
+	result.Listeners.Public.EndedRequests += s.waitingClients.ended
 	s.waitingClients.mu.Unlock()
 	s.sessionStarts.mu.Lock()
 	result.Listeners.Public.EndedRequests += s.sessionStarts.ended
@@ -146,6 +147,7 @@ func (s *Server) privateDiagnosticsSnapshot(details bool) privateNodeDiagnostics
 		JSONDecode:    s.jsonDecode.diagnostics(),
 		Preprocessing: s.preprocessing.diagnostics(),
 		CPUShare:      s.share.diagnostics(),
+		Relays:        s.relayed.diagnostics(),
 	}
 	if s.runtime != nil {
 		result.AzureAuth = s.runtime.AzureAuthDiagnostics()

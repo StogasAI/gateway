@@ -32,6 +32,7 @@ import (
 	"time"
 
 	ref "github.com/StogasAI/stogas/go/reference"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
@@ -42,11 +43,11 @@ import (
 )
 
 // TestFloodProbe measures what customers and new clients notice while attackers from any number of
-// addresses send what costs the gateway the most. The gateway, the attackers and the measured
-// clients are processes of their own on processors of their own. Every connection comes through the
-// real listener, with the load balancer's PROXY header, TLS, the scheduler of what comes before a
-// payment and the admission of memory. The hardware's quotes, the accounts and the providers are
-// stand-ins.
+// addresses send what costs a gateway the most. One gateway owns the encrypted sessions, and another
+// one passes requests on to it. The gateways, the attackers and the measured clients are processes of
+// their own on processors of their own. Every connection comes through the real listener, with the
+// load balancer's PROXY header, TLS, the scheduler of what comes before a payment and the admission of
+// memory. The hardware's quotes, the accounts and the providers are stand-ins.
 func TestFloodProbe(t *testing.T) {
 	input := os.Getenv("STOGAS_FLOOD_PROBE")
 	if input == "" {
@@ -57,35 +58,44 @@ func TestFloodProbe(t *testing.T) {
 		t.Fatal("invalid flood configuration", err)
 	}
 	for _, attack := range config.Attacks {
-		if floodAttacks[strings.TrimPrefix(attack.Name, floodPays)] == nil || attack.Addresses < 1 || attack.Rate < 1 {
+		if name, _, _ := attack.kind(); floodAttacks[name] == nil || attack.Addresses < 1 || attack.Rate < 1 {
 			t.Fatal("invalid attack", attack)
 		}
 	}
-	gateway := startFloodProcess(t, config.GatewayCPUs, "TestFloodGateway", "GOMAXPROCS=4", "GOMEMLIMIT=8GiB", "STOGAS_FLOOD_PROFILE="+config.Profile)
-	var target floodTarget
-	if err := json.Unmarshal(gateway.line(t), &target); err != nil {
-		t.Fatal(err)
+	start := func(cpus string, environment ...string) (gateway floodGateway) {
+		process := startFloodProcess(t, cpus, "TestFloodGateway", append(environment, "GOMAXPROCS=4", "GOMEMLIMIT=8GiB")...)
+		if err := json.Unmarshal(process.line(t), &gateway); err != nil {
+			t.Fatal(err)
+		}
+		return gateway
 	}
-	clients := newFloodClients(t, target)
-	config.Target = target
-	encoded, _ := json.Marshal(config)
+	owner := start(config.GatewayCPUs, "STOGAS_FLOOD_PROFILE="+config.Profile)
+	encoded, _ := json.Marshal(owner)
+	other := start(config.OtherCPUs, "STOGAS_FLOOD_OWNER="+string(encoded))
+	config.Owner, config.Other = owner, other
+	clients := newFloodClients(t, owner, other)
+	encoded, _ = json.Marshal(config)
 	attackers := startFloodProcess(t, config.AttackerCPUs, "TestFloodAttackers", "STOGAS_FLOOD_ATTACK="+string(encoded))
 	attackers.line(t)
 	attackers.say(t)
 	attacked := time.Now()
 	time.Sleep(time.Duration(config.Before) * time.Second)
-	before := target.stats(t)
+	before, otherBefore := owner.stats(t), other.stats(t)
 	started := time.Now()
 	measured := clients.measure(attacked, time.Duration(config.Seconds)*time.Second)
 	elapsed := time.Since(started).Seconds()
-	after := target.stats(t)
+	after, otherAfter := owner.stats(t), other.stats(t)
 	attackers.say(t)
 	result, err := json.Marshal(map[string]any{
 		"attacks": config.Attacks, "clients": measured, "attacked": json.RawMessage(attackers.line(t)),
 		"processors_used": (after.CPUSeconds - before.CPUSeconds) / elapsed,
 		"before":          before.Turns, "after": after.Turns, "sessions_open": after.Sessions.Open,
-		"memory_reserved": after.MemoryReserved, "resident_bytes": after.ResidentBytes,
+		"memory_reserved": after.MemoryReserved, "resident_bytes": after.ResidentBytes, "most_connections": after.MostConnections,
 		"scheduling_ms": map[string]float64{"p50": after.waited(before, 50), "p95": after.waited(before, 95), "p99": after.waited(before, 99)},
+		"other": map[string]any{
+			"processors_used": (otherAfter.CPUSeconds - otherBefore.CPUSeconds) / elapsed, "relays": otherAfter.Relays,
+			"memory_reserved": otherAfter.MemoryReserved, "resident_bytes": otherAfter.ResidentBytes, "most_connections": otherAfter.MostConnections,
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -98,20 +108,35 @@ type floodConfig struct {
 	Before       int           `json:"before"` // seconds for which the attacks last before the measurement
 	Seconds      int           `json:"seconds"`
 	GatewayCPUs  string        `json:"gateway_cpus"`
+	OtherCPUs    string        `json:"other_cpus"`
 	AttackerCPUs string        `json:"attacker_cpus"`
 	Profile      string        `json:"profile"` // a file for what the gateway's processors do during the measurement
-	Target       floodTarget   `json:"target"`
+	// The gateway that owns the sessions, and the one that passes requests on to it.
+	Owner floodGateway `json:"owner"`
+	Other floodGateway `json:"other"`
 }
 
 type floodAttack struct {
-	Name      string `json:"name"` // one of floodAttacks, after floodPays if the attacker has an account
+	Name      string `json:"name"` // one of floodAttacks, perhaps after floodPays and floodAtOther
 	Addresses int    `json:"addresses"`
 	Rate      int    `json:"rate"` // that the attackers offer in a second
 }
 
-type floodTarget struct {
-	Gateway string `json:"gateway"`
+const (
+	floodPays    = "paid "  // from an attacker with an account
+	floodAtOther = "other " // against the gateway that passes requests on
+)
+
+func (a floodAttack) kind() (name string, pays, atOther bool) {
+	name, pays = strings.CutPrefix(a.Name, floodPays)
+	name, atOther = strings.CutPrefix(name, floodAtOther)
+	return name, pays, atOther
+}
+
+type floodGateway struct {
+	Address string `json:"address"`
 	Stats   string `json:"stats"`
+	Key     []byte `json:"key"` // the SHA-512 of its TLS key
 }
 
 type floodStats struct {
@@ -120,6 +145,9 @@ type floodStats struct {
 	MemoryReserved int64                      `json:"memory_reserved"`
 	Sessions       channel.SessionDiagnostics `json:"sessions"`
 	Turns          ingress.Diagnostics        `json:"turns"`
+	Relays         relayDiagnostics           `json:"relays"`
+	// MostConnections were open at the same time since the gateway started.
+	MostConnections int32 `json:"most_connections"`
 	// Scheduling is how long goroutines that could run waited for a processor.
 	Scheduling metrics.Float64Histogram `json:"scheduling"`
 }
@@ -141,9 +169,9 @@ func (s floodStats) waited(before floodStats, percent int) float64 {
 	return 0
 }
 
-func (target floodTarget) stats(t *testing.T) (stats floodStats) {
+func (g floodGateway) stats(t *testing.T) (stats floodStats) {
 	t.Helper()
-	response, err := http.Get("http://" + target.Stats)
+	response, err := http.Get("http://" + g.Stats)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,12 +245,22 @@ func floodRole(t *testing.T) *bufio.Reader {
 	return bufio.NewReader(os.Stdin)
 }
 
-const floodNode = "flooded"
+const floodNode = "owner"
 
 var floodBoot = attest.BootEvidence{Document: make([]byte, 8<<10), Inclusion: make([]byte, 11<<10)}
 
 func TestFloodGateway(t *testing.T) {
 	probe := floodRole(t)
+	nodeID, address, known := floodNode, "127.0.0.1:0", make(map[string]billing.Peer)
+	if encoded := os.Getenv("STOGAS_FLOOD_OWNER"); encoded != "" {
+		var owner floodGateway
+		if err := json.Unmarshal([]byte(encoded), &owner); err != nil {
+			t.Fatal(err)
+		}
+		host, port, _ := net.SplitHostPort(owner.Address)
+		known[floodNode] = billing.Peer{Address: netip.MustParseAddr(host), TLSKeySHA512: [64]byte(owner.Key)}
+		nodeID, address = "other", net.JoinHostPort("127.0.0.2", port)
+	}
 	memory := newRequestMemoryAdmission()
 	if err := memory.protectRequestMemory(128 << 20); err != nil {
 		t.Fatal(err)
@@ -240,7 +278,8 @@ func TestFloodGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &Server{memory: memory, requests: newRequestDrain(), sessions: sessions, sessionNodeID: floodNode, turns: turns}
+	server := &Server{memory: memory, requests: newRequestDrain(), sessions: sessions, sessionNodeID: nodeID, turns: turns}
+	server.peers.read = func(context.Context) (map[string]billing.Peer, error) { return known, nil }
 	memory.reclaim = server.reclaimIdleMemory
 	if err := server.routes(); err != nil {
 		t.Fatal(err)
@@ -264,12 +303,10 @@ func TestFloodGateway(t *testing.T) {
 		server.markPaid(ctx, organization)
 		_, _ = ctx.writer.Write(make([]byte, 4096))
 	}, server.publicRequests, securityHeaders, server.admitLocation, cors, server.sessionTransport)
-	certificates := testCertificateStore(t)
+	certificate, _ := testCertificateStore(t).ActiveTLSCertificate()
+	key := certificateKey(t, certificate)
 	config := server.ordinaryTLSConfig()
-	config.GetCertificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-		certificate, _ := certificates.ActiveTLSCertificate()
-		return &certificate, nil
-	}
+	config.GetCertificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &certificate, nil }
 	issuer, err := attest.NewNativeIssuer(attest.Production, "api-staging.stogas.ai", floodBoot, batcher)
 	if err != nil {
 		t.Fatal(err)
@@ -277,9 +314,20 @@ func TestFloodGateway(t *testing.T) {
 	if config, err = attest.ConfigureTLS(config, server.admissionReady, issuer); err != nil {
 		t.Fatal(err)
 	}
-	listener, stats := testListener(t), testListener(t)
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, server.config.Port, _ = net.SplitHostPort(listener.Addr().String())
+	stats := testListener(t)
 	go func() {
 		_ = server.server.Serve(server.ingressListener(listener, strongestKeyExchange(config)))
+	}()
+	var most atomic.Int32
+	go func() {
+		for range time.Tick(time.Millisecond) {
+			most.Store(max(most.Load(), server.publicConnections.open.Load()))
+		}
 	}()
 	profile := floodProfile(t)
 	go func() {
@@ -295,12 +343,13 @@ func TestFloodGateway(t *testing.T) {
 			_ = json.NewEncoder(writer).Encode(floodStats{
 				CPUSeconds:    time.Duration(usage.Utime.Nano() + usage.Stime.Nano()).Seconds(),
 				ResidentBytes: usage.Maxrss << 10, MemoryReserved: memory.reserved.Load(),
-				Sessions: sessions.Diagnostics(), Turns: turns.Diagnostics(), Scheduling: waits,
+				Sessions: sessions.Diagnostics(), Turns: turns.Diagnostics(), Scheduling: waits, Relays: server.relayed.diagnostics(),
+				MostConnections: most.Load(),
 			})
 		}))
 	}()
-	target, _ := json.Marshal(floodTarget{Gateway: listener.Addr().String(), Stats: stats.Addr().String()})
-	fmt.Printf("%s%s\n", floodLine, target)
+	gateway, _ := json.Marshal(floodGateway{Address: listener.Addr().String(), Stats: stats.Addr().String(), Key: key[:]})
+	fmt.Printf("%s%s\n", floodLine, gateway)
 	_, _ = io.Copy(io.Discard, probe)
 }
 
@@ -341,10 +390,10 @@ func floodAddress(block byte, index int) netip.Addr {
 // dial connects as the load balancer does for a client at the address. Floods would run out of
 // ports, so a closed connection leaves none in use, and each block of clients dials from many
 // addresses of its own.
-func (target floodTarget) dial(ctx context.Context, client netip.Addr) (net.Conn, error) {
+func (g floodGateway) dial(ctx context.Context, client netip.Addr) (net.Conn, error) {
 	from := client.As4()
 	dialer := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, from[0], from[3]%16, 1)}}
-	conn, err := dialer.DialContext(ctx, "tcp", target.Gateway)
+	conn, err := dialer.DialContext(ctx, "tcp", g.Address)
 	if err != nil {
 		return nil, err
 	}
@@ -368,8 +417,8 @@ func floodAttestedTLS() *tls.Config {
 }
 
 // connect opens an HTTP/2 connection for a client at the address.
-func (target floodTarget) connect(ctx context.Context, client netip.Addr, config *tls.Config) (*floodConnection, error) {
-	raw, err := target.dial(ctx, client)
+func (g floodGateway) connect(ctx context.Context, client netip.Addr, config *tls.Config) (*floodConnection, error) {
+	raw, err := g.dial(ctx, client)
 	if err != nil {
 		return nil, err
 	}
@@ -485,29 +534,34 @@ func (s *floodSession) ask(ctx context.Context, conn *floodConnection, organizat
 // floodClients are the clients that the probe measures: a customer with open connections and one
 // who opens new ones, and new clients from addresses that the gateway has never seen.
 type floodClients struct {
-	t         *testing.T
-	target    floodTarget
-	open      *floodConnection
-	encrypted *floodConnection
-	session   *floodSession
-	newcomers atomic.Int64
+	t                    *testing.T
+	owner, other         floodGateway
+	open, encrypted      *floodConnection // to the owner of the session
+	session              *floodSession
+	otherOpen, otherWise *floodConnection // to the other gateway, for its own customer and for the session
+	newcomers            atomic.Int64
 }
 
-func newFloodClients(t *testing.T, target floodTarget) *floodClients {
+func newFloodClients(t *testing.T, owner, other floodGateway) *floodClients {
 	t.Helper()
-	c := &floodClients{t: t, target: target}
+	c := &floodClients{t: t, owner: owner, other: other}
+	connect := func(gateway floodGateway, index int) *floodConnection {
+		conn, err := gateway.connect(t.Context(), floodAddress(floodCustomers, index), floodTLS())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return conn
+	}
+	c.open, c.encrypted, c.otherOpen, c.otherWise = connect(owner, 1), connect(owner, 2), connect(other, 1), connect(other, 2)
 	var err error
-	if c.open, err = target.connect(t.Context(), floodAddress(floodCustomers, 1), floodTLS()); err != nil {
-		t.Fatal(err)
-	}
-	if c.encrypted, err = target.connect(t.Context(), floodAddress(floodCustomers, 2), floodTLS()); err != nil {
-		t.Fatal(err)
-	}
 	if c.session, err = c.encrypted.openSession(t.Context(), t); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(c.open.ask(t.Context(), "customer", nil), c.session.ask(t.Context(), c.encrypted, "customer")); err != nil {
-		t.Fatal(err)
+	for range 2 {
+		if err := errors.Join(c.open.ask(t.Context(), "customer", nil), c.session.ask(t.Context(), c.encrypted, "customer"),
+			c.otherOpen.ask(t.Context(), "customer", nil), c.session.ask(t.Context(), c.otherWise, "customer")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return c
 }
@@ -525,8 +579,8 @@ type floodOutcome struct {
 }
 
 func (c *floodClients) measure(attacked time.Time, duration time.Duration) map[string]floodOutcome {
-	reconnect := func(ctx context.Context, address netip.Addr, config *tls.Config, use func(*floodConnection) error) error {
-		conn, err := c.target.connect(ctx, address, config)
+	reconnect := func(ctx context.Context, gateway floodGateway, address netip.Addr, config *tls.Config, use func(*floodConnection) error) error {
+		conn, err := gateway.connect(ctx, address, config)
 		if err != nil {
 			return err
 		}
@@ -554,15 +608,31 @@ func (c *floodClients) measure(attacked time.Time, duration time.Duration) map[s
 		"turn":    func(ctx context.Context) error { return c.session.ask(ctx, c.encrypted, "customer") },
 		// The same customer opens a new connection or session.
 		"connection": func(ctx context.Context) error {
-			return reconnect(ctx, floodAddress(floodCustomers, 1), floodTLS(), request(ctx))
+			return reconnect(ctx, c.owner, floodAddress(floodCustomers, 1), floodTLS(), request(ctx))
 		},
 		"attested": func(ctx context.Context) error {
-			return reconnect(ctx, floodAddress(floodCustomers, 1), floodAttestedTLS(), request(ctx))
+			return reconnect(ctx, c.owner, floodAddress(floodCustomers, 1), floodAttestedTLS(), request(ctx))
 		},
 		"session": func(ctx context.Context) error { return session(ctx)(c.encrypted) },
 		// Clients that the gateway does not know.
-		"new connection": func(ctx context.Context) error { return reconnect(ctx, newcomer(), floodTLS(), request(ctx)) },
-		"new session":    func(ctx context.Context) error { return reconnect(ctx, newcomer(), floodTLS(), session(ctx)) },
+		"new connection": func(ctx context.Context) error {
+			return reconnect(ctx, c.owner, newcomer(), floodTLS(), request(ctx))
+		},
+		"new session": func(ctx context.Context) error {
+			return reconnect(ctx, c.owner, newcomer(), floodTLS(), session(ctx))
+		},
+		// Requests that the other gateway passes on, over an open connection and over a new one.
+		"relayed turn": func(ctx context.Context) error { return c.session.ask(ctx, c.otherWise, "customer") },
+		"relayed connection": func(ctx context.Context) error {
+			return reconnect(ctx, c.other, floodAddress(floodCustomers, 2), floodTLS(), func(conn *floodConnection) error {
+				return c.session.ask(ctx, conn, "customer")
+			})
+		},
+		// Customers of the other gateway itself.
+		"other request": func(ctx context.Context) error { return c.otherOpen.ask(ctx, "customer", nil) },
+		"other connection": func(ctx context.Context) error {
+			return reconnect(ctx, c.other, floodAddress(floodCustomers, 1), floodTLS(), request(ctx))
+		},
 	}
 	const perSecond = 20
 	outcomes := make(map[string]floodOutcome, len(kinds))
@@ -631,7 +701,8 @@ const floodPending = 80_000
 // flooder sends one kind of attack from addresses of its own.
 type flooder struct {
 	t            *testing.T
-	target       floodTarget
+	target       floodGateway // which it floods
+	owner        floodGateway // of the sessions that it sends requests on
 	block        int
 	addresses    int
 	organization string // that pays for a request of each connection first, if any
@@ -650,8 +721,6 @@ func (f *flooder) dial(index int) (net.Conn, error) {
 	return f.target.dial(ctx, f.address(index))
 }
 
-const floodPays = "paid "
-
 // floodAttacks prepare an attack and return what sends its request number index.
 var floodAttacks = map[string]func(*flooder) func(index int) error{
 	// The first message of a TLS handshake makes the gateway do all of its work for it.
@@ -669,13 +738,60 @@ var floodAttacks = map[string]func(*flooder) func(index int) error{
 			return nil
 		}
 	},
+	"hold": (*flooder).hold,
 	// The setup of a session with the key exchange that costs the gateway the most.
 	"setup": func(f *flooder) func(int) error {
 		hello := channeltest.NewSetup(ref.MLKEM1024X448SNTRUP1277).Hello
-		return f.requests(func(*floodConnection) ([]byte, error) { return hello, nil })
+		return f.requests(func(int, *floodConnection) ([]byte, error) { return hello, nil })
+	},
+	// Setups that their client gives up while the gateway works on them, or that never arrive in full.
+	"abandoned": func(f *flooder) func(int) error {
+		return f.setups(func(c *floodWriter, hello []byte) {
+			if c.count > 0 {
+				c.frame(http2.FrameRSTStream, 0, c.stream, []byte{0, 0, 0, 8})
+			}
+			c.request(0, floodSetupFields)
+			c.frame(http2.FrameData, http2.FlagDataEndStream, c.stream, hello)
+			c.count++
+		})
+	},
+	"unfinished": func(f *flooder) func(int) error {
+		return f.setups(func(c *floodWriter, hello []byte) {
+			if c.count >= floodStreams {
+				c.frame(http2.FrameRSTStream, 0, c.stream-2*(floodStreams-1), []byte{0, 0, 0, 8})
+			}
+			c.request(0, floodSetupFields)
+			c.frame(http2.FrameData, 0, c.stream, hello[:len(hello)-1])
+			c.count++
+		})
 	},
 	// Only the client of a session can make each forged start cost the key exchange of its next turn.
 	"turn": (*flooder).turns,
+	// The other gateway passes the forged starts on.
+	"relayed turn": (*flooder).turns,
+	// For each new connection with a request for the owner, the other gateway opens one too. The owner
+	// refuses the request, because it has no such session.
+	"relay": func(f *flooder) func(int) error {
+		start := append([]byte("STGS\x01\x03"), make([]byte, 4<<10)...)
+		return func(index int) error {
+			ctx, cancel := context.WithTimeout(f.t.Context(), sessionSetupBudget)
+			defer cancel()
+			conn, err := f.target.connect(ctx, f.address(index), floodTLS(tls.X25519MLKEM768))
+			if err != nil {
+				return err
+			}
+			defer conn.close()
+			response, err := conn.post(ctx, sessionPath, "", start)
+			if err != nil {
+				return err
+			}
+			defer response.Body.Close()
+			if response.StatusCode != http.StatusBadRequest {
+				return fmt.Errorf("relay status %d", response.StatusCode)
+			}
+			return nil
+		}
+	},
 	// Anyone can send a request that holds nothing, and download the catalog.
 	"request": func(f *flooder) func(int) error {
 		connections := f.connections()
@@ -745,7 +861,7 @@ var floodAttacks = map[string]func(*flooder) func(index int) error{
 	},
 	// A body of single bytes, that of a session's setup, which anyone may send, or that of a request.
 	"data": func(f *flooder) func(int) error {
-		body, fields := channeltest.NewSetup(ref.MLKEM1024X448SNTRUP1277).Hello, floodFields(sessionPath, "content-type", sessionContentType)
+		body, fields := channeltest.NewSetup(ref.MLKEM1024X448SNTRUP1277).Hello, floodSetupFields
 		if f.organization != "" {
 			body, fields = make([]byte, 1<<20), floodFields(floodRequestPath, "authorization", "Bearer "+f.organization)
 		}
@@ -797,6 +913,8 @@ const (
 	// floodStreams is how many answers a blocked connection leaves open.
 	floodStreams = 200
 )
+
+var floodSetupFields = floodFields(sessionPath, "content-type", sessionContentType)
 
 // floodWriter is a connection over which an attacker writes what it likes.
 type floodWriter struct {
@@ -866,6 +984,12 @@ func floodFields(path string, more ...string) (fields []byte) {
 // write opens a connection for each address and sends what fill makes, over and over.
 func (f *flooder) write(protocol string, fill func(*floodWriter)) func(int) error {
 	return f.writeAfter(protocol, func(*floodWriter) {}, fill)
+}
+
+// setups does the same with the hello of a session, whose key exchange costs the gateway the most.
+func (f *flooder) setups(fill func(c *floodWriter, hello []byte)) func(int) error {
+	hello := channeltest.NewSetup(ref.MLKEM1024X448SNTRUP1277).Hello
+	return f.write("h2", func(c *floodWriter) { fill(c, hello) })
 }
 
 // blocked does the same over connections with answers for which the gateway has no window.
@@ -1018,6 +1142,68 @@ func (f *flooder) handshake(config *tls.Config) func(int) error {
 	}
 }
 
+// hold opens connections and keeps each for as long as the gateway lets it, in turn in every way that
+// anyone has. Only some of them get as far as they could, because each handshake waits for its turn.
+func (f *flooder) hold() func(int) error {
+	post := func(path, fields, body string) string {
+		return fmt.Sprintf("POST %s HTTP/1.1\r\nHost: a\r\nContent-Length: %d\r\n%s\r\n%s", path, 1<<20, fields, body)
+	}
+	const session, key = "Content-Type: " + sessionContentType + "\r\n", "Authorization: Bearer attacker\r\n"
+	const silent, slow, unread = "silent", 0, 1
+	ways := []string{
+		slow:   post(floodRequestPath, key, "{"),
+		unread: "GET " + floodCatalogPath + " HTTP/1.1\r\nHost: a\r\n\r\n",
+		// Each of these stops where it is.
+		2: silent, 3: "", 4: "GET / HTTP/1.1\r\n",
+		5: post(floodRequestPath, key, "{"),
+		6: post(floodRequestPath, "", "{"), // which the gateway refuses
+		7: post(sessionPath, session, "STGS\x01\x01"),
+		8: post(sessionPath, session+sessionNodeHeader+": "+floodNode+"\r\n", "STGS\x01\x03"),
+	}
+	config := floodTLS(tls.X25519MLKEM768)
+	config.NextProtos = []string{"http/1.1"}
+	return func(index int) error {
+		raw, err := f.dial(index)
+		if err != nil {
+			return err
+		}
+		defer raw.Close()
+		way, begin := index%len(ways), ways[index%len(ways)]
+		if begin == silent {
+			_, _ = raw.Read(make([]byte, 1))
+			return nil
+		}
+		conn := tls.Client(raw, config)
+		if f.organization != "" {
+			if _, err := io.WriteString(conn, "POST "+floodRequestPath+" HTTP/1.1\r\nHost: a\r\nContent-Length: 2\r\n"+key+"\r\n{}"); err != nil {
+				return err
+			}
+			response, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			if err != nil {
+				return err
+			}
+			if _, err := io.Copy(io.Discard, response.Body); err != nil {
+				return err
+			}
+		}
+		if _, err := io.WriteString(conn, begin); err != nil {
+			return err
+		}
+		switch way {
+		case slow:
+			for err == nil {
+				time.Sleep(100 * time.Millisecond)
+				_, err = conn.Write(make([]byte, 1<<10))
+			}
+		case unread:
+			<-f.t.Context().Done()
+		default:
+			_, _ = io.Copy(io.Discard, conn)
+		}
+		return nil
+	}
+}
+
 // each prepares something for every address, and tries again what the gateway refuses. A few may
 // fail for good, because attacks that are being prepared at once are a flood too.
 func (f *flooder) each(prepare func(index int) error) {
@@ -1110,12 +1296,12 @@ func (f *flooder) discard(held *floodHeld[*floodConnection], path string, body [
 }
 
 // requests sends the message that prepare makes for each address over and over.
-func (f *flooder) requests(prepare func(conn *floodConnection) ([]byte, error)) func(int) error {
+func (f *flooder) requests(prepare func(index int, conn *floodConnection) ([]byte, error)) func(int) error {
 	connections := f.connections()
 	messages := make([][]byte, len(connections))
 	f.each(func(index int) error {
 		return connections[index].use(func(conn *floodConnection) (err error) {
-			if messages[index], err = prepare(conn); err != nil {
+			if messages[index], err = prepare(index, conn); err != nil {
 				connections[index].closed()
 			}
 			return err
@@ -1126,9 +1312,15 @@ func (f *flooder) requests(prepare func(conn *floodConnection) ([]byte, error)) 
 	}
 }
 
-// turns opens a session for each address and forges the start of its next turn.
+// turns opens a session with the owner for each address and forges the start of its next turn.
 func (f *flooder) turns() func(int) error {
-	return f.requests(func(conn *floodConnection) ([]byte, error) {
+	return f.requests(func(index int, conn *floodConnection) (_ []byte, err error) {
+		if f.target.Address != f.owner.Address {
+			if conn, err = f.owner.connect(f.t.Context(), f.address(index), floodTLS()); err != nil {
+				return nil, err
+			}
+			defer conn.close()
+		}
 		session, err := conn.openSession(f.t.Context(), f.t)
 		if err == nil && f.organization != "" {
 			err = session.ask(f.t.Context(), conn, f.organization)
@@ -1161,8 +1353,11 @@ func TestFloodAttackers(t *testing.T) {
 	flooders := make([]*flooder, len(config.Attacks))
 	attacks := make([]func(int) error, len(config.Attacks))
 	for index, attack := range config.Attacks {
-		f := &flooder{t: t, target: config.Target, block: index, addresses: attack.Addresses}
-		name, pays := strings.CutPrefix(attack.Name, floodPays)
+		f := &flooder{t: t, target: config.Owner, owner: config.Owner, block: index, addresses: attack.Addresses}
+		name, pays, atOther := attack.kind()
+		if atOther || strings.HasPrefix(name, "relay") {
+			f.target = config.Other
+		}
 		if pays {
 			f.organization = "attacker"
 		}

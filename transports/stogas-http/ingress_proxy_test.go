@@ -145,9 +145,9 @@ func TestConnectionsCountForWhoeverPaid(t *testing.T) {
 				}
 				transport.CloseIdleConnections()
 				eventually(t, "the gateway has read the end of the connection", func() bool {
-					gateway.idleConnections.mu.Lock()
-					defer gateway.idleConnections.mu.Unlock()
-					return len(gateway.idleConnections.sockets) == 0
+					gateway.clientSockets.mu.Lock()
+					defer gateway.clientSockets.mu.Unlock()
+					return len(gateway.clientSockets.all) == 0
 				})
 				after := gateway.turns.Diagnostics()
 				if before.KeyExchanges.Customers.Completed < after.KeyExchanges.Customers.Completed != test.customer ||

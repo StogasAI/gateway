@@ -78,12 +78,29 @@ func newSessionHTTPFixture(t *testing.T, next requestHandler, http2 bool) *sessi
 
 func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 bool, reporter *sessionTestAttester) *sessionHTTPFixture {
 	t.Helper()
-	f := &sessionHTTPFixture{reporter: reporter}
+	f := &sessionHTTPFixture{reporter: reporter, server: newSessionGateway(t, "fixture-owner", reporter)}
+	f.endpoint = httptest.NewUnstartedServer(f.server.publicRequests(f.server.sessionTransport(next)))
+	f.endpoint.Config.ConnContext = withHTTPConnection
+	f.endpoint.Config.ConnState = f.server.clientSockets.observe
+	f.endpoint.EnableHTTP2 = http2
+	f.endpoint.StartTLS()
+	t.Cleanup(f.endpoint.Close)
+	var protocol int
+	f.client, protocol = openTestSession(t, f.endpoint.Client(), f.endpoint.URL)
+	if (protocol == 2) != http2 {
+		t.Fatal("fixture used the wrong HTTP version")
+	}
+	return f
+}
+
+// newSessionGateway is a gateway that opens encrypted sessions.
+func newSessionGateway(t *testing.T, nodeID string, reporter *sessionTestAttester) *Server {
+	t.Helper()
 	memory := newRequestMemoryAdmission()
 	if err := memory.protectRequestMemory(128 * 1024 * 1024); err != nil {
 		t.Fatal(err)
 	}
-	batcher, err := attest.NewBatcher(f.reporter, testBatchSigner(t), memory.confidentialReservation(quoteRetainedBytes))
+	batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), memory.confidentialReservation(quoteRetainedBytes))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,42 +116,47 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 		t.Fatal(err)
 	}
 	t.Cleanup(store.Close)
-	f.server = &Server{memory: memory, requests: newRequestDrain(), sessions: store, sessionNodeID: "fixture-owner", turns: turns}
-	memory.reclaim = f.server.reclaimIdleMemory
-	f.endpoint = httptest.NewUnstartedServer(f.server.sessionTransport(next))
-	f.endpoint.Config.ConnContext = withHTTPConnection
-	f.endpoint.Config.ConnState = f.server.idleConnections.observe
-	f.endpoint.EnableHTTP2 = http2
-	f.endpoint.StartTLS()
-	t.Cleanup(f.endpoint.Close)
-	client := channeltest.NewSetup(ref.MLKEM1024P384)
-	response := f.post(t, client.Hello, false)
-	if response.StatusCode != 200 {
-		t.Fatalf("setup status %d", response.StatusCode)
-	}
-	if (response.ProtoMajor == 2) != http2 {
-		t.Fatal("fixture used the wrong HTTP version")
-	}
-	wire, err := io.ReadAll(response.Body)
-	response.Body.Close()
+	server := &Server{memory: memory, requests: newRequestDrain(), sessions: store, sessionNodeID: nodeID, turns: turns}
+	memory.reclaim = server.reclaimIdleMemory
+	return server
+}
+
+// openTestSession opens a session of a new client, and returns the HTTP version that it came over.
+func openTestSession(t *testing.T, client *http.Client, url string) (session *channeltest.Client, protocol int) {
+	t.Helper()
+	setup := channeltest.NewSetup(ref.MLKEM1024P384)
+	response, err := sendSession(t.Context(), client, url, bytes.NewReader(setup.Hello), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.client = channeltest.NewClient(channeltest.Complete(t, client, wire, boot.Document))
-	return f
+	defer response.Body.Close()
+	wire, err := io.ReadAll(response.Body)
+	if err != nil || response.StatusCode != http.StatusOK {
+		t.Fatalf("setup status %d: %v", response.StatusCode, err)
+	}
+	return channeltest.NewClient(channeltest.Complete(t, setup, wire, []byte(sessionFixtureBoot))), response.ProtoMajor
+}
+
+// sendSession sends a message of an encrypted session, for its owner if it names one.
+func sendSession(ctx context.Context, client *http.Client, url string, body io.Reader, owner string) (*http.Response, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url+sessionPath, body)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Content-Type", sessionContentType)
+	if owner != "" {
+		request.Header.Set(sessionNodeHeader, owner)
+	}
+	return client.Do(request)
 }
 
 func (f *sessionHTTPFixture) post(t *testing.T, wire []byte, owner bool) *http.Response {
 	t.Helper()
-	request, err := http.NewRequest(http.MethodPost, f.endpoint.URL+sessionPath, bytes.NewReader(wire))
-	if err != nil {
-		t.Fatal(err)
-	}
-	request.Header.Set("Content-Type", sessionContentType)
+	node := ""
 	if owner {
-		request.Header.Set(sessionNodeHeader, f.server.sessionNodeID)
+		node = f.server.sessionNodeID
 	}
-	response, err := f.endpoint.Client().Do(request)
+	response, err := sendSession(t.Context(), f.endpoint.Client(), f.endpoint.URL, bytes.NewReader(wire), node)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,8 +339,8 @@ func TestSessionHTTPEarlyErrorClosesAbandonedHTTP1Upload(t *testing.T) {
 	if metadata.Status != http.StatusTooManyRequests {
 		t.Fatal("lost authenticated error")
 	}
-	// The server stops waiting for the upload unreadUploadDrainTimeout after its response. A server
-	// that keeps waiting fails at go test's -timeout.
+	// The server stops waiting for the upload unreadUploadTimeout after its response. A server that
+	// keeps waiting fails at go test's -timeout.
 	if err := connection.SetDeadline(time.Time{}); err != nil {
 		t.Fatal(err)
 	}
@@ -591,44 +613,67 @@ func TestSessionHTTPRejectsBodyBeforeDispatch(t *testing.T) {
 // inside the session. A closed listener would leave only an unauthenticated
 // proxy error, which the SDK cannot safely act on.
 func TestPublicDrainRefusesSessionRequestsUntilSessionsEnd(t *testing.T) {
-	for _, http2 := range []bool{false, true} {
-		f := newSessionHTTPFixture(t, func(*requestContext) { t.Error("draining gateway dispatched a session request") }, http2)
-		f.server.server = f.endpoint.Config
-		f.server.sessions.Seal()
-		drained := make(chan struct{})
-		go func() { f.server.drainPublic(); close(drained) }()
-		for !f.server.requests.diagnostics().Draining {
-			time.Sleep(time.Millisecond)
-		}
-		// The drain closes idle HTTP/1.1 connections, and a POST that meets that close fails without a retry.
-		f.endpoint.Client().CloseIdleConnections()
-		hello := sessionTestHello(t)
-		setup := f.post(t, hello, false)
-		_, _ = io.Copy(io.Discard, setup.Body)
-		setup.Body.Close()
-		if setup.StatusCode != http.StatusServiceUnavailable || setup.Header.Get("Stogas-Refused") != "?1" {
-			t.Fatalf("draining gateway answered setup with %d", setup.StatusCode)
-		}
-		time.Sleep(1500 * time.Millisecond)
-		wire, decoder := f.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte("undispatched request body"))
-		result, body := readSessionResponse(t, f.post(t, wire, true), decoder)
-		if result.Status != http.StatusServiceUnavailable || !result.Refused || !bytes.Contains(body, []byte("gateway_draining")) {
-			t.Fatal("draining gateway did not refuse inside the session")
-		}
-		select {
-		case <-drained:
-			t.Fatal("drain closed the listener while a session remained")
-		default:
-		}
-		wire, decoder = f.request([]byte(`{"method":"DELETE","path":"/v1/session","headers":{}}`), nil)
-		if result, _ := readSessionResponse(t, f.post(t, wire, true), decoder); result.Status != http.StatusNoContent {
-			t.Fatal("draining prevented authenticated cleanup")
-		}
-		select {
-		case <-drained:
-		case <-time.After(5 * time.Second):
-			t.Fatal("drain outlived its last session")
-		}
+	for _, way := range []string{"HTTP/1.1", "HTTP/2", "another gateway"} {
+		t.Run(way, func(t *testing.T) {
+			t.Parallel()
+			dispatched := func(*requestContext) { t.Error("draining gateway dispatched a session request") }
+			var gateway *Server
+			var session *sessionHTTPFixture
+			var client *http.Client // whose connections lead to the draining gateway
+			var ask func(wire []byte) *http.Response
+			url := relayURL
+			if way == "another gateway" {
+				fleet := newRelayFleet(t, func(_ *relayGateway, ctx *requestContext) { dispatched(ctx) }, "owner", "other")
+				owner, relayed := fleet.gateways[0].open("192.0.2.10:1"), fleet.gateways[1].client("192.0.2.10:1", true)
+				gateway, session, client = fleet.gateways[0].Server, &owner.sessionHTTPFixture, fleet.gateways[0].client("192.0.2.10:1", true)
+				ask = func(wire []byte) *http.Response { return owner.send(t, relayed, bytes.NewReader(wire)) }
+			} else {
+				session = newSessionHTTPFixture(t, dispatched, way == "HTTP/2")
+				gateway, client, url = session.server, session.endpoint.Client(), session.endpoint.URL
+				gateway.server = session.endpoint.Config
+				ask = func(wire []byte) *http.Response { return session.post(t, wire, true) }
+			}
+			gateway.sessions.Seal()
+			drained := make(chan struct{})
+			go func() { gateway.drainPublic(); close(drained) }()
+			for !gateway.requests.diagnostics().Draining {
+				time.Sleep(time.Millisecond)
+			}
+			// The drain closes idle HTTP/1.1 connections, and a POST that meets that close fails without a retry.
+			client.CloseIdleConnections()
+			setup, err := sendSession(t.Context(), client, url, bytes.NewReader(sessionTestHello(t)), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = io.Copy(io.Discard, setup.Body)
+			setup.Body.Close()
+			if setup.StatusCode != http.StatusServiceUnavailable || setup.Header.Get("Stogas-Refused") != "?1" {
+				t.Fatalf("draining gateway answered setup with %d", setup.StatusCode)
+			}
+			time.Sleep(1500 * time.Millisecond)
+			wire, decoder := session.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte("undispatched request body"))
+			result, body := readSessionResponse(t, ask(wire), decoder)
+			if result.Status != http.StatusServiceUnavailable || !result.Refused || !bytes.Contains(body, []byte("gateway_draining")) {
+				t.Fatal("draining gateway did not refuse inside the session")
+			}
+			select {
+			case <-drained:
+				t.Fatal("drain closed the listener while a session remained")
+			default:
+			}
+			wire, decoder = session.request([]byte(`{"method":"DELETE","path":"/v1/session","headers":{}}`), nil)
+			if result, _ := readSessionResponse(t, ask(wire), decoder); result.Status != http.StatusNoContent {
+				t.Fatal("draining prevented authenticated cleanup")
+			}
+			select {
+			case <-drained:
+			case <-time.After(5 * time.Second):
+				t.Fatal("drain outlived its last session")
+			}
+			if _, err := sendSession(t.Context(), client, url, bytes.NewReader(sessionTestHello(t)), ""); err == nil {
+				t.Fatal("a drained gateway takes connections")
+			}
+		})
 	}
 }
 
@@ -769,11 +814,11 @@ func TestSessionHTTPTransportMemoryOutlivesApplicationFinalization(t *testing.T)
 			t.Error(err)
 			return
 		}
-		if got := server.memory.reserved.Load(); got != encryptedSessionRetainedBytes+minimumRequestWeightBytes {
+		if got := server.memory.reserved.Load(); got != encryptedSessionRetainedBytes+requestRetainedBytes+minimumRequestWeightBytes {
 			t.Errorf("duplicated initial reservation: %d", got)
 		}
 		ctx.memory.release()
-		if got := server.memory.reserved.Load(); got != encryptedSessionRetainedBytes+int64(sessionAdapterRetainedBytes) {
+		if got := server.memory.reserved.Load(); got != encryptedSessionRetainedBytes+requestRetainedBytes+int64(sessionAdapterRetainedBytes) {
 			t.Errorf("released live encryption buffers: %d", got)
 		}
 		ctx.writer.WriteHeader(204)
@@ -805,6 +850,7 @@ type sessionDeadlineRecorder struct{ *httptest.ResponseRecorder }
 
 func (*sessionDeadlineRecorder) SetReadDeadline(time.Time) error  { return nil }
 func (*sessionDeadlineRecorder) SetWriteDeadline(time.Time) error { return nil }
+func (*sessionDeadlineRecorder) EnableFullDuplex() error          { return nil }
 
 // One address can open a hundred sessions a second, and each is charged for minutes. The flood may
 // only displace itself: not the session of a customer, not an idle connection, and no new client.
@@ -828,7 +874,7 @@ func TestAFloodOfSessionsKeepsNobodyOut(t *testing.T) {
 	peer, socket := net.Pipe()
 	defer peer.Close()
 	connection := &ingressTLSConn{Conn: ingress.NewTurns().Server(socket, &tls.Config{})}
-	f.server.idleConnections.track(connection, ingress.Client{})
+	f.server.clientSockets.track(connection, ingress.Client{})
 
 	// Sessions that open side by side compete for the memory that each of them frees.
 	hello := channeltest.NewSetup(ref.MLKEM1024).Hello
@@ -855,8 +901,8 @@ func TestAFloodOfSessionsKeepsNobodyOut(t *testing.T) {
 	f.client, f.sequence = channeltest.NewClient(channeltest.Complete(t, setup, wire, []byte(sessionFixtureBoot))), 0
 	send()
 	sessions, memory := f.server.sessions.Diagnostics(), f.server.memory.diagnostics()
-	if sessions.Rejected != 0 || memory.CapacityRefusals != 0 || sessions.Evicted < room || sessions.Open-sessions.Unpaid != 2 || f.server.idleConnections.closed != 0 {
-		t.Fatalf("%+v, %d connections closed", sessions, f.server.idleConnections.closed)
+	if sessions.Rejected != 0 || memory.CapacityRefusals != 0 || sessions.Evicted < room || sessions.Open-sessions.Unpaid != 2 || f.server.clientSockets.idle.closed != 0 {
+		t.Fatalf("%+v, %d connections closed", sessions, f.server.clientSockets.idle.closed)
 	}
 }
 

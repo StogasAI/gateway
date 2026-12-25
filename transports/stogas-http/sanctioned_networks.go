@@ -69,7 +69,6 @@ func (s *Server) admitLocation(next requestHandler) requestHandler {
 			next(ctx)
 			return
 		}
-		closeUnreadRequest(ctx)
 		if !listed {
 			s.rejectAdmission(ctx)
 			return

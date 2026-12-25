@@ -1,6 +1,7 @@
 package stogashttp
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -20,6 +22,7 @@ import (
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	proxyproto "github.com/pires/go-proxyproto"
+	"golang.org/x/net/http2"
 )
 
 // testSocket is a connection from one of many addresses.
@@ -46,14 +49,14 @@ func listen(t *testing.T, conn *ingressTLSConn, address int) {
 func TestMemoryPressureClosesOldestSocketWithoutRequest(t *testing.T) {
 	memory := &requestMemoryAdmission{budget: budgetToStart(3 * connectionRetainedBytes)}
 	turns := ingress.NewTurns()
-	var idle idleConnections
+	var sockets clientSockets
 	open := func(address int) (*ingressTLSConn, net.Conn) {
 		conn, peer, client := testSocket(t, turns, address)
 		release, ok := memory.confidentialReservation(connectionRetainedBytes)()
 		if !ok || !conn.hold(release) {
 			t.Fatal("socket admission failed")
 		}
-		idle.track(conn, client)
+		sockets.track(conn, client)
 		listen(t, conn, address)
 		return conn, peer
 	}
@@ -66,90 +69,94 @@ func TestMemoryPressureClosesOldestSocketWithoutRequest(t *testing.T) {
 	reading, readingPeer := open(2)
 	waiting, waitingPeer := open(3)
 	time.Sleep(firstMessageTime)
-	idle.busy(withHTTPConnection(context.Background(), running))
+	sockets.busy(running)
 	// Request headers still arriving do not protect a socket.
-	idle.observe(reading, http.StateActive)
-	if idle.reclaim() != connectionRetainedBytes || !closed(readingPeer) {
+	sockets.observe(reading, http.StateActive)
+	if sockets.reclaim() != connectionRetainedBytes || !closed(readingPeer) {
 		t.Fatal("pressure did not close the oldest socket without a request")
 	}
-	if idle.reclaim() != connectionRetainedBytes || !closed(waitingPeer) {
+	if sockets.reclaim() != connectionRetainedBytes || !closed(waitingPeer) {
 		t.Fatal("pressure skipped a socket without a request")
 	}
-	if idle.reclaim() != 0 || memory.reserved.Load() != connectionRetainedBytes {
+	if sockets.reclaim() != 0 || memory.reserved.Load() != connectionRetainedBytes {
 		t.Fatal("pressure closed a socket running a request")
 	}
-	idle.observe(running, http.StateIdle)
+	sockets.observe(running, http.StateIdle)
 	// A repeated idle report must not move the socket or add an entry.
-	idle.observe(running, http.StateIdle)
-	if idle.reclaim() != connectionRetainedBytes || !closed(runningPeer) || idle.reclaim() != 0 {
+	sockets.observe(running, http.StateIdle)
+	if sockets.reclaim() != connectionRetainedBytes || !closed(runningPeer) || sockets.reclaim() != 0 {
 		t.Fatal("finished request kept its socket from reclaim")
 	}
 	// net/http closes evicted sockets again later; memory returns only once.
 	for _, conn := range []*ingressTLSConn{running, reading, waiting} {
 		_ = conn.Close()
-		idle.observe(conn, http.StateClosed)
+		sockets.observe(conn, http.StateClosed)
 	}
-	if memory.reserved.Load() != 0 || idle.closed != 3 || !untracked(&idle) {
+	if memory.reserved.Load() != 0 || sockets.idle.closed != 3 || !untracked(&sockets) {
 		t.Fatal("socket tracking or memory leaked")
 	}
 }
 
-func untracked(idle *idleConnections) bool {
-	return len(idle.sockets) == 0 && len(idle.customers.all) == 0 && len(idle.strangers.all) == 0 &&
-		len(idle.customers.counts) == 0 && len(idle.strangers.counts) == 0
+func untracked(sockets *clientSockets) bool {
+	tracked := len(sockets.all)
+	for _, kind := range []*socketKind{&sockets.idle, &sockets.unpaid} {
+		for _, group := range []*socketGroup{&kind.customers, &kind.strangers} {
+			tracked += len(group.all) + len(group.counts)
+		}
+	}
+	return tracked == 0
 }
 
 // Opening sockets is free, so those of clients that never paid for a request close before those of
 // customers. A few of them stay, because new clients are opening those.
 func TestSocketsOfCustomersCloseLast(t *testing.T) {
 	turns := ingress.NewTurns()
-	var idle idleConnections
+	var sockets clientSockets
 	addresses := 0
 	open := func(paid bool) *ingressTLSConn {
 		addresses++
 		conn, _, client := testSocket(t, turns, addresses)
-		idle.track(conn, client)
-		idle.busy(withHTTPConnection(t.Context(), conn))
+		sockets.track(conn, client)
+		sockets.busy(conn)
 		if paid {
 			conn.Paid("customer")
 		}
-		idle.observe(conn, http.StateIdle)
+		sockets.observe(conn, http.StateIdle)
 		return conn
 	}
-	closed := func(conn *ingressTLSConn) bool { return idle.sockets[conn] == nil }
+	closed := func(conn *ingressTLSConn) bool { return sockets.all[conn] == nil }
 	customers := []*ingressTLSConn{open(true), open(true)}
-	strangers := make([]*ingressTLSConn, protectedConnections+2)
+	strangers := make([]*ingressTLSConn, protectedSockets+2)
 	for i := range strangers {
 		strangers[i] = open(false)
 	}
-	running := withHTTPConnection(t.Context(), customers[0])
-	idle.busy(running)
+	sockets.busy(customers[0])
 	for range 2 {
-		if idle.reclaim() != connectionRetainedBytes || closed(customers[1]) {
+		if sockets.reclaim() != connectionRetainedBytes || closed(customers[1]) {
 			t.Fatal("a customer's socket closed before those of strangers")
 		}
 	}
-	if idle.reclaim() != connectionRetainedBytes || !closed(customers[1]) || len(idle.strangers.all) != protectedConnections {
+	if sockets.reclaim() != connectionRetainedBytes || !closed(customers[1]) || len(sockets.idle.strangers.all) != protectedSockets {
 		t.Fatal("pressure closed the few sockets that new clients may be opening")
 	}
 	// No customer's socket is idle, so even those go.
-	if idle.reclaim() != connectionRetainedBytes || len(idle.strangers.all) != protectedConnections-1 || closed(customers[0]) {
+	if sockets.reclaim() != connectionRetainedBytes || len(sockets.idle.strangers.all) != protectedSockets-1 || closed(customers[0]) {
 		t.Fatal("pressure closed a socket that runs a request, or none")
 	}
 	// A customer's socket stays one after requests that cost nothing.
-	idle.observe(customers[0], http.StateIdle)
-	idle.busy(running)
-	idle.observe(customers[0], http.StateIdle)
-	if len(idle.customers.all) != 1 || len(idle.strangers.all) != protectedConnections-1 {
-		t.Fatalf("%d sockets of customers and %d others", len(idle.customers.all), len(idle.strangers.all))
+	sockets.observe(customers[0], http.StateIdle)
+	sockets.busy(customers[0])
+	sockets.observe(customers[0], http.StateIdle)
+	if len(sockets.idle.customers.all) != 1 || len(sockets.idle.strangers.all) != protectedSockets-1 {
+		t.Fatalf("%d sockets of customers and %d others", len(sockets.idle.customers.all), len(sockets.idle.strangers.all))
 	}
-	for conn := range idle.sockets {
-		idle.observe(conn, http.StateClosed)
+	for conn := range sockets.all {
+		sockets.observe(conn, http.StateClosed)
 	}
 	// What a request of a closed socket does later changes nothing.
-	idle.busy(running)
-	idle.observe(customers[0], http.StateIdle)
-	if idle.closed != 4 || !untracked(&idle) {
+	sockets.busy(customers[0])
+	sockets.observe(customers[0], http.StateIdle)
+	if sockets.idle.closed != 4 || !untracked(&sockets) {
 		t.Fatal("socket tracking leaked")
 	}
 }
@@ -158,7 +165,7 @@ func TestSocketsOfCustomersCloseLast(t *testing.T) {
 type idleLimit struct {
 	t     *testing.T
 	turns *ingress.Turns
-	idleConnections
+	clientSockets
 }
 
 // everyone is a flood from so many addresses that none of them has many sockets.
@@ -181,7 +188,7 @@ func (l *idleLimit) open(count int, silent bool, organization string, addresses 
 			client = ingress.Payer(organization)
 		}
 		l.track(conn, client)
-		if silent && l.sockets[conn] != nil {
+		if silent && l.all[conn] != nil {
 			listen(l.t, conn, address)
 		}
 		conns = append(conns, conn)
@@ -219,7 +226,7 @@ func (l *idleLimit) greet(address int, finish bool) *ingressTLSConn {
 
 func (l *idleLimit) count(conns ...*ingressTLSConn) (open int) {
 	for _, conn := range conns {
-		if l.sockets[conn] != nil {
+		if l.all[conn] != nil {
 			open++
 		}
 	}
@@ -235,13 +242,13 @@ func (l *idleLimit) stay(what string, conns ...*ingressTLSConn) {
 
 func (l *idleLimit) closeAll() {
 	l.t.Helper()
-	if len(l.sockets) != maxIdleConnections {
-		l.t.Errorf("%d sockets stay", len(l.sockets))
+	if len(l.all) != maxUnpaidSockets {
+		l.t.Errorf("%d sockets stay", len(l.all))
 	}
-	for conn := range l.sockets {
+	for conn := range l.all {
 		l.observe(conn, http.StateClosed)
 	}
-	if !untracked(&l.idleConnections) {
+	if !untracked(&l.clientSockets) {
 		l.t.Fatal("socket tracking leaked")
 	}
 }
@@ -300,7 +307,7 @@ func TestTheOrderInWhichIdleSocketsClose(t *testing.T) {
 		silent(cameBefore)
 		usedLately := greet(13, true) // which has asked for the next request since
 		unusedOld, unusedNew, unusedOfMany := greet(3, true), greet(4, false), greet(busy, true)
-		l.busy(withHTTPConnection(t.Context(), usedLately))
+		l.busy(usedLately)
 		l.observe(usedLately, http.StateIdle)
 		silentOld, silentNew := silent(7), silent(8)
 		time.Sleep(answerTime)
@@ -310,7 +317,7 @@ func TestTheOrderInWhichIdleSocketsClose(t *testing.T) {
 		inLineCameBefore, _ := l.wait(cameBefore)
 		inLineEarly, _ := l.wait(5)
 		inLineLate, _ := l.wait(6)
-		inLineOfMany := l.open(manyConnections, false, "", busy)[0]
+		inLineOfMany := l.open(manySockets, false, "", busy)[0]
 		justOpened := silent(12)
 		order := []*ingressTLSConn{
 			silentOld, silentNew, unusedOfMany, unusedOld, unusedNew, usedLately,
@@ -319,7 +326,7 @@ func TestTheOrderInWhichIdleSocketsClose(t *testing.T) {
 		now := time.Now()
 		for i, first := range order {
 			for j, second := range order {
-				if got := l.sockets[first].closes(now).compare(l.sockets[second].closes(now)); got != cmp.Compare(i, j) {
+				if got := l.all[first].closes(now).compare(l.all[second].closes(now)); got != cmp.Compare(i, j) {
 					t.Errorf("socket %d compares to %d as %d", i, j, got)
 				}
 			}
@@ -328,7 +335,7 @@ func TestTheOrderInWhichIdleSocketsClose(t *testing.T) {
 	})
 }
 
-const idleFlood = 3 * maxIdleConnections
+const idleFlood = 3 * maxUnpaidSockets
 
 // Whoever opens sockets only to leave them idle displaces their own. Nobody loses a place in line,
 // and nobody a handshake for which the gateway has just worked.
@@ -336,7 +343,7 @@ func TestIdleSocketsHaveALimit(t *testing.T) {
 	testIdleLimit(t, func(t *testing.T, l *idleLimit) {
 		customers := l.open(500, true, "customer", 0)
 		inLine := l.open(100, false, "", everyone()[idleFlood:]...)
-		silent := l.open(maxIdleConnections, true, "", everyone()...)
+		silent := l.open(maxUnpaidSockets, true, "", everyone()...)
 		served := []*ingressTLSConn{l.greet(1, true), l.greet(2, false)}
 		silent = append(silent, l.open(idleFlood, true, "", everyone()...)...)
 		l.stay("customers", customers...)
@@ -366,16 +373,179 @@ func TestIdleSocketsHaveALimit(t *testing.T) {
 // One address or one customer with more sockets than all others together loses its own.
 func TestWhoeverHasManySocketsLosesTheirOwn(t *testing.T) {
 	testIdleLimit(t, func(t *testing.T, l *idleLimit) {
-		newcomers := l.open(protectedConnections, false, "", everyone()...)
+		newcomers := l.open(protectedSockets, false, "", everyone()...)
 		l.open(idleFlood, false, "", 10_000)
 		l.stay("clients in line beside an address with many", newcomers...)
-		small := l.open(manyConnections, false, "small", 0)
+		small := l.open(manySockets, false, "small", 0)
 		l.open(idleFlood, false, "large", 0)
 		l.stay("sockets of a small customer", small...)
-		if len(l.strangers.all) != protectedConnections {
-			t.Fatalf("%d sockets of strangers stay", len(l.strangers.all))
+		if len(l.idle.strangers.all) != protectedSockets {
+			t.Fatalf("%d sockets of strangers stay", len(l.idle.strangers.all))
 		}
 		l.closeAll()
+	})
+}
+
+// run opens sockets on which a request runs, of which some records of 16 KB have come.
+func (l *idleLimit) run(count, records int, organization string) (conns []*ingressTLSConn) {
+	upload := bytes.Repeat(append([]byte{23, 3, 3, 64, 0}, make([]byte, 16<<10)...), records)
+	for range count {
+		conn, peer, client := testSocket(l.t, l.turns, 0)
+		if organization != "" {
+			conn.Paid(organization)
+		}
+		l.track(conn, client)
+		l.busy(conn)
+		go peer.Write(upload)
+		if _, err := io.ReadFull(conn.NetConn(), make([]byte, len(upload))); err != nil {
+			l.t.Fatal(err)
+		}
+		conns = append(conns, conn)
+		time.Sleep(time.Second / 8000)
+	}
+	return conns
+}
+
+// Whoever sends the least of a request that nobody has paid for loses the connection first, and
+// customers last. Idle connections and paid requests have nothing to do with that.
+func TestUnpaidRequestsHaveALimit(t *testing.T) {
+	testIdleLimit(t, func(t *testing.T, l *idleLimit) {
+		idle := l.open(100, true, "", everyone()[idleFlood:]...)
+		customers := l.run(100, 0, "customer")
+		uploads := l.run(20, 64, "")
+		paid := l.run(1, 0, "")
+		l.hold(paid[0])
+		l.hold(paid[0])
+		l.release(paid[0]) // another request on it still runs
+		silent := l.run(idleFlood, 0, "")
+		l.stay("idle sockets", idle...)
+		l.stay("customers", customers...)
+		l.stay("uploads", uploads...)
+		l.stay("sockets with a paid request", paid...)
+		l.stay("newest requests", silent[len(silent)-500:]...)
+		if unpaid := len(l.unpaid.customers.all) + len(l.unpaid.strangers.all); unpaid != maxUnpaidSockets || len(l.all) != unpaid+len(idle)+len(paid) {
+			t.Fatalf("%d sockets with unpaid requests stay, and %d in all", unpaid, len(l.all))
+		}
+		if l.unpaid.closed != idleFlood+100+20-maxUnpaidSockets || l.idle.closed != 0 {
+			t.Fatalf("%d sockets with requests closed, and %d idle ones", l.unpaid.closed, l.idle.closed)
+		}
+		// Without a payment one counts as the others do, and what came with earlier requests for nothing.
+		l.release(paid[0])
+		for _, conn := range uploads {
+			l.observe(conn, http.StateIdle)
+			l.busy(conn)
+		}
+		again := l.run(idleFlood, 0, "")
+		if old := l.count(slices.Concat(paid, uploads, silent)...); old != 0 {
+			t.Fatalf("%d old requests stay before new ones", old)
+		}
+		// Customers have one place that strangers want, and lose their own beyond that.
+		l.run(idleFlood, 0, "customer")
+		if strangers := len(l.unpaid.strangers.all); strangers != protectedSockets {
+			t.Fatalf("%d requests of strangers stay", strangers)
+		}
+		for _, conn := range again {
+			l.observe(conn, http.StateIdle)
+			l.observe(conn, http.StateIdle)
+		}
+		if len(l.unpaid.strangers.all) != 0 || len(l.idle.strangers.all) != len(idle)+protectedSockets {
+			t.Fatalf("%d requests of strangers run, and %d of their sockets are idle", len(l.unpaid.strangers.all), len(l.idle.strangers.all))
+		}
+		for conn := range l.all {
+			l.hold(conn)
+			l.observe(conn, http.StateClosed)
+			l.release(conn)
+		}
+		if !untracked(&l.clientSockets) {
+			t.Fatal("socket tracking leaked")
+		}
+	})
+}
+
+// A client that stops in the middle of a request, or does not read an answer, holds a connection as
+// long as one that says nothing. All of these make room for others, and nothing else does.
+func TestStalledRequestsMakeRoom(t *testing.T) {
+	answer := make(chan struct{})
+	gateway, dial := handlingGateway(t, 8<<30, func(gateway *Server, ctx *requestContext) {
+		switch ctx.request.URL.Path {
+		case "/upload":
+			if _, err := io.Copy(io.Discard, ctx.request.Body); err == nil {
+				t.Error("an upload looks complete")
+			}
+		case "/refused":
+			ctx.writer.WriteHeader(http.StatusUnauthorized)
+		case "/unread":
+			for range 1024 {
+				if _, err := ctx.writer.Write(make([]byte, 64<<10)); err != nil {
+					return
+				}
+			}
+			t.Error("a client got what it did not read")
+		case "/paid":
+			gateway.markPaid(ctx, "customer")
+			<-answer
+			gateway.writeResponse(ctx, http.StatusOK, []byte("ok"))
+		}
+	})
+	connect := func(protocol, begin string) *tls.Conn {
+		raw, err := dial(t.Context(), "192.0.2.50:1000")
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn := tls.Client(raw, &tls.Config{InsecureSkipVerify: true, NextProtos: []string{protocol}})
+		t.Cleanup(func() { _ = conn.Close() })
+		if _, err := io.WriteString(conn, begin); err != nil {
+			t.Fatal(err)
+		}
+		return conn
+	}
+	frames := bytes.NewBufferString(http2.ClientPreface)
+	framer, fields := http2.NewFramer(frames, nil), floodFields("/upload")
+	if err := errors.Join(framer.WriteSettings(), framer.WriteHeaders(http2.HeadersFrameParam{StreamID: 1, BlockFragment: fields, EndHeaders: true}), framer.WriteData(1, false, []byte("part"))); err != nil {
+		t.Fatal(err)
+	}
+	paid := connect("http/1.1", "GET /free HTTP/1.1\r\nHost: a\r\n\r\nGET /paid HTTP/1.1\r\nHost: a\r\n\r\n")
+	stalled := map[string]*tls.Conn{
+		"an upload over HTTP/1.1": connect("http/1.1", "POST /upload HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\n\r\npart"),
+		"an upload over HTTP/2":   connect("h2", frames.String()),
+		"a refused upload":        connect("http/1.1", "POST /refused HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\n\r\npart"),
+		"an answer":               connect("http/1.1", "GET /unread HTTP/1.1\r\nHost: a\r\n\r\n"),
+	}
+	sockets := &gateway.clientSockets
+	unpaid := func() (count int) {
+		sockets.mu.Lock()
+		defer sockets.mu.Unlock()
+		return len(sockets.unpaid.strangers.all) + len(sockets.unpaid.customers.all)
+	}
+	eventually(t, "each stalled request counts", func() bool { return unpaid() == len(stalled) })
+	for range stalled {
+		sockets.mu.Lock()
+		socket := sockets.remove(&sockets.unpaid)
+		sockets.mu.Unlock()
+		if socket.evict() == 0 {
+			t.Fatal("no socket closed")
+		}
+	}
+	for name, conn := range stalled {
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		var timeout net.Error
+		if _, err := io.Copy(io.Discard, conn.NetConn()); errors.As(err, &timeout) && timeout.Timeout() {
+			t.Error(name, " keeps its connection")
+		}
+	}
+	close(answer)
+	answers := bufio.NewReader(paid)
+	for _, request := range []string{"a free", "a paid"} {
+		response, err := http.ReadResponse(answers, nil)
+		if err != nil || response.StatusCode != http.StatusOK {
+			t.Fatal(request, " request lost its connection: ", response, err)
+		}
+		_, _ = io.Copy(io.Discard, response.Body)
+	}
+	eventually(t, "the connection of the paid request rests", func() bool {
+		sockets.mu.Lock()
+		defer sockets.mu.Unlock()
+		return len(sockets.all) == 1 && len(sockets.idle.customers.all) == 1
 	})
 }
 
@@ -391,14 +561,14 @@ func (s *slowSocket) Close() error {
 }
 
 func TestNobodyWaitsForASocketToClose(t *testing.T) {
-	var idle idleConnections
+	var sockets clientSockets
 	peer, server := net.Pipe()
 	slow := &slowSocket{Conn: server, closing: make(chan struct{})}
 	conn := &ingressTLSConn{Conn: ingress.NewTurns().Server(slow, &tls.Config{})}
 	freed := make(chan struct{})
 	conn.hold(func() { close(freed) })
-	idle.track(conn, ingress.Client{})
-	if idle.reclaim() != connectionRetainedBytes {
+	sockets.track(conn, ingress.Client{})
+	if sockets.reclaim() != connectionRetainedBytes {
 		t.Fatal("no socket closed")
 	}
 	<-freed
@@ -409,9 +579,16 @@ func TestNobodyWaitsForASocketToClose(t *testing.T) {
 	}
 }
 
-// listeningGateway answers every request with some bytes, and returns how to open a socket from a
-// source address.
+// listeningGateway answers every request with some bytes.
 func listeningGateway(t *testing.T, memory int64, answer []byte) (*Server, func(ctx context.Context, source string) (net.Conn, error)) {
+	return handlingGateway(t, memory, func(gateway *Server, ctx *requestContext) {
+		gateway.writeResponse(ctx, http.StatusOK, answer)
+	})
+}
+
+// handlingGateway handles every request as the test wants, and returns how to open a socket from a
+// source address.
+func handlingGateway(t *testing.T, memory int64, handle func(*Server, *requestContext)) (*Server, func(ctx context.Context, source string) (net.Conn, error)) {
 	gateway := &Server{
 		config: stogas.Config{Confidential: stogas.ConfidentialConfig{Environment: "staging"}},
 		secure: &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
@@ -421,9 +598,7 @@ func listeningGateway(t *testing.T, memory int64, answer []byte) (*Server, func(
 	if err := gateway.routes(); err != nil {
 		t.Fatal(err)
 	}
-	gateway.server.Handler = requestHandler(gateway.publicRequests(func(ctx *requestContext) {
-		gateway.writeResponse(ctx, http.StatusOK, answer)
-	}))
+	gateway.server.Handler = requestHandler(gateway.publicRequests(func(ctx *requestContext) { handle(gateway, ctx) }))
 	listener := testListener(t)
 	t.Cleanup(func() { _ = gateway.server.Close() })
 	go func() { _ = gateway.server.Serve(gateway.wrapListener(listener)) }()
@@ -488,9 +663,9 @@ func TestStalledSocketsCannotKeepClientsOut(t *testing.T) {
 	// a socket is ordered before opening the one that must be newer.
 	ordered := func(sockets int) {
 		eventually(t, "stalled sockets wait", func() bool {
-			gateway.idleConnections.mu.Lock()
-			defer gateway.idleConnections.mu.Unlock()
-			return len(gateway.idleConnections.strangers.all) == sockets
+			gateway.clientSockets.mu.Lock()
+			defer gateway.clientSockets.mu.Unlock()
+			return len(gateway.clientSockets.idle.strangers.all) == sockets
 		})
 	}
 	oldest := stall("192.0.2.30:1000")
@@ -535,11 +710,11 @@ func TestSilentSocketsCannotKeepDistantClientsOut(t *testing.T) {
 		}
 		answered <- err
 	}()
-	idle := &gateway.idleConnections
+	sockets := &gateway.clientSockets
 	eventually(t, "the client begins", func() bool {
-		idle.mu.Lock()
-		defer idle.mu.Unlock()
-		for conn := range idle.sockets {
+		sockets.mu.Lock()
+		defer sockets.mu.Unlock()
+		for conn := range sockets.all {
 			if !conn.(*ingressTLSConn).Began().IsZero() {
 				return true
 			}
@@ -549,7 +724,7 @@ func TestSilentSocketsCannotKeepDistantClientsOut(t *testing.T) {
 	var flood sync.WaitGroup
 	for worker := range 16 {
 		flood.Go(func() {
-			for i := range (maxIdleConnections + 1008) / 16 {
+			for i := range (maxUnpaidSockets + 1008) / 16 {
 				conn, err := dial(t.Context(), fmt.Sprintf("10.%d.%d.%d:1000", worker, i>>8, i&255))
 				if err != nil {
 					t.Error(err)
@@ -561,9 +736,9 @@ func TestSilentSocketsCannotKeepDistantClientsOut(t *testing.T) {
 	}
 	flood.Wait()
 	eventually(t, "the silent sockets close each other", func() bool {
-		idle.mu.Lock()
-		defer idle.mu.Unlock()
-		return idle.closed == 1009 && len(idle.sockets) == maxIdleConnections
+		sockets.mu.Lock()
+		defer sockets.mu.Unlock()
+		return sockets.idle.closed == 1009 && len(sockets.all) == maxUnpaidSockets
 	})
 	close(arrive)
 	if err := <-answered; err != nil {

@@ -53,10 +53,10 @@ func TestRecordConsumptionProbe(t *testing.T) {
 		beforeCPU, started := dosCPUSeconds(), time.Now()
 		count, err := io.Copy(io.Discard, incoming)
 		elapsed, cpu := time.Since(started).Seconds(), dosCPUSeconds()-beforeCPU
-		consumed := incoming.Consumed()
+		complete := incoming.terminal == io.EOF
 		incoming.Close()
 		session.Close()
-		if err != nil || count != int64(config.BodyBytes) || !consumed {
+		if err != nil || count != int64(config.BodyBytes) || !complete {
 			t.Fatal("authenticated body did not complete", count, err)
 		}
 		samples = append(samples, map[string]any{"elapsed_seconds": elapsed, "cpu_seconds": cpu, "records_per_second": float64(records) / elapsed})

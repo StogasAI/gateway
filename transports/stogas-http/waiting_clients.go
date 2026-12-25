@@ -50,6 +50,8 @@ type publicResponse struct {
 	write     *list.Element // guarded by waiting.mu
 	writing   time.Time     // since when, if it does; guarded by waiting.mu
 	upload    int           // index in waiting.uploads or -1; guarded by waiting.mu
+	body      io.Closer     // of the request, if it has one
+	uploaded  atomic.Bool   // once all of it is read
 	received  atomic.Int64
 	paid      atomic.Bool
 	released  atomic.Bool
@@ -62,6 +64,15 @@ type publicBody struct {
 	response *publicResponse
 }
 
+// maxUnreadUpload is how much of an upload over HTTP/1.1 net/http reads after the
+// response, so that the client can send its next request on the connection.
+// Beyond that it closes the connection. nginx waits as long as
+// unreadUploadTimeout for what it discards (lingering_timeout).
+const (
+	maxUnreadUpload     = 256 << 10
+	unreadUploadTimeout = 5 * time.Second
+)
+
 // publicRequests charges each public request until its handler returns and
 // keeps memory pressure from closing its socket meanwhile.
 func (s *Server) publicRequests(next requestHandler) requestHandler {
@@ -69,28 +80,32 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 		s.memory = newRequestMemoryAdmission()
 	}
 	return func(ctx *requestContext) {
-		s.idleConnections.busy(ctx.request.Context())
-		if conn := ingressConn(ctx.request.Context()); conn != nil && conn.Begin() != nil {
+		conn := ingressConn(ctx.request.Context())
+		s.clientSockets.busy(conn)
+		if conn != nil && conn.Begin() != nil {
 			panic(http.ErrAbortHandler) // the connection has closed
 		}
-		control := http.NewResponseController(ctx.writer)
+		response := &publicResponse{ResponseWriter: ctx.writer, control: http.NewResponseController(ctx.writer), waiting: &s.waitingClients, memory: s.memory, ctx: ctx, upload: -1}
+		ctx.writer, ctx.response = response, response
+		if ctx.request.Body != http.NoBody {
+			response.body = ctx.request.Body
+			ctx.request.Body = &publicBody{ReadCloser: ctx.request.Body, response: response}
+		}
 		if ctx.request.ProtoMajor < 2 {
-			// net/http ends an HTTP/1 response after its handler returns. Bound
-			// that write, and clear the bound the previous response set.
-			_ = control.SetWriteDeadline(time.Time{})
-			defer func() { _ = control.SetWriteDeadline(time.Now().Add(downstreamWriteIdleTimeout)) }()
+			_ = response.control.SetWriteDeadline(time.Time{}) // which the previous response set
+			defer response.endHTTP1()
 		}
 		if !s.memory.reserveWithin(requestLifetimeMemory, requestRetainedBytes, s.memory.startBudgetBytes()) {
-			closeUnreadRequest(ctx)
+			response.released.Store(true)
 			s.writeLocalError(ctx, errRequestMemoryCapacity)
 			return
 		}
-		response := &publicResponse{ResponseWriter: ctx.writer, control: control, waiting: &s.waitingClients, memory: s.memory, ctx: ctx, upload: -1}
 		defer response.release()
-		ctx.writer, ctx.response = response, response
-		if ctx.request.Body != http.NoBody {
-			ctx.request.Body = &publicBody{ReadCloser: ctx.request.Body, response: response}
-		}
+		defer func() {
+			if response.paid.Swap(true) {
+				s.clientSockets.release(conn)
+			}
+		}()
 		next(ctx)
 		if response.refused {
 			panic(http.ErrAbortHandler) // or the client would take what has come for all of it
@@ -108,14 +123,45 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 // encrypted session before others. From now on the gateway works on what the
 // client sends as for a customer.
 func (s *Server) markPaid(ctx *requestContext, organization string) {
-	if ctx.response != nil {
-		ctx.response.paid.Store(true)
+	conn := ingressConn(ctx.request.Context())
+	if ctx.response != nil && !ctx.response.paid.Swap(true) {
+		s.clientSockets.hold(conn)
 	}
 	if ctx.encrypted != nil {
 		ctx.encrypted.Paid(organization)
 	}
-	if conn := ingressConn(ctx.request.Context()); conn != nil {
+	if conn != nil {
 		conn.Paid(organization)
+	}
+}
+
+// uploading is whether some of the request may still come.
+func (r *publicResponse) uploading() bool { return r.body != nil && !r.uploaded.Load() }
+
+// WriteHeader sends an error without waiting for what is left of the upload,
+// because nobody reads it after that.
+func (r *publicResponse) WriteHeader(status int) {
+	if r.uploading() && status >= http.StatusBadRequest {
+		if r.ctx.request.ProtoMajor < 2 {
+			_ = r.control.EnableFullDuplex()
+			if r.ctx.request.ContentLength-r.received.Load() > maxUnreadUpload {
+				r.Header().Set("Connection", "close")
+			}
+		} else {
+			// The stream would keep what has arrived until the response ends, which
+			// a client that stops reading can delay.
+			_ = r.body.Close()
+		}
+	}
+	r.ResponseWriter.WriteHeader(status)
+}
+
+// endHTTP1 bounds what net/http does after the handler returns: it sends the
+// rest of the response, and then reads what is left of the upload.
+func (r *publicResponse) endHTTP1() {
+	_ = r.control.SetWriteDeadline(time.Now().Add(downstreamWriteIdleTimeout))
+	if r.uploading() {
+		_ = r.control.SetReadDeadline(time.Now().Add(unreadUploadTimeout))
 	}
 }
 
@@ -172,6 +218,9 @@ func (b *publicBody) Read(data []byte) (int, error) {
 	waited := b.response.waitUpload()
 	n, err := b.ReadCloser.Read(data)
 	b.response.received.Add(int64(n))
+	if err == io.EOF {
+		b.response.uploaded.Store(true)
+	}
 	if b.response.doneUpload(waited) {
 		return 0, errRequestMemoryCapacity
 	}

@@ -129,9 +129,9 @@ func TestGatewayTLSNegotiatesHTTP2AndDrainsActiveResponse(t *testing.T) {
 	if !errors.Is(rejectErr, io.EOF) {
 		t.Fatalf("full memory admitted a new socket: %v", rejectErr)
 	}
-	gateway.idleConnections.mu.Lock()
-	closed := gateway.idleConnections.closed
-	gateway.idleConnections.mu.Unlock()
+	gateway.clientSockets.mu.Lock()
+	closed := gateway.clientSockets.idle.closed
+	gateway.clientSockets.mu.Unlock()
 	gateway.waitingClients.mu.Lock()
 	ended := gateway.waitingClients.ended
 	gateway.waitingClients.mu.Unlock()

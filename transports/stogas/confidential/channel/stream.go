@@ -134,9 +134,6 @@ func (r *Incoming) Close() {
 	r.State.Close()
 }
 
-// Consumed reports authenticated completion followed by outer EOF.
-func (r *Incoming) Consumed() bool { return errors.Is(r.terminal, io.EOF) }
-
 // Outgoing has one response owner. It writes bounded binary records directly to
 // the outer response; no base64, entire-response buffer or response replay cache.
 type Outgoing struct {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 )
 
@@ -55,20 +56,24 @@ func TestSanctionedNetworksRefuseClientsBeforeReadingRequests(t *testing.T) {
 	handler := s.admitLocation(func(*requestContext) { called = true })
 	refusal := func(remoteAddr string) (*httptest.ResponseRecorder, string) {
 		t.Helper()
-		request := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		body := &countingRequestReader{reader: strings.NewReader("{}")}
+		request := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", body)
 		request.RemoteAddr = remoteAddr
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(&testResponseWriter{response}, request)
-		var body struct {
+		if body.reads != 0 {
+			t.Fatal("read the body before the client's place was known")
+		}
+		var answer struct {
 			Error struct{ Code string } `json:"error"`
 		}
-		_ = json.Unmarshal(response.Body.Bytes(), &body)
-		return response, body.Error.Code
+		_ = json.Unmarshal(response.Body.Bytes(), &answer)
+		return response, answer.Error.Code
 	}
 
 	response, code := refusal("[::ffff:198.51.100.15]:9000")
 	if called || response.Code != http.StatusUnavailableForLegalReasons || code != "region_unavailable" ||
-		response.Header().Get("Access-Control-Allow-Origin") != "*" || response.Header().Get("Connection") != "close" {
+		response.Header().Get("Access-Control-Allow-Origin") != "*" {
 		t.Fatalf("sanctioned client: %d %s", response.Code, response.Body)
 	}
 	if refusal("198.51.100.16:9000"); !called {

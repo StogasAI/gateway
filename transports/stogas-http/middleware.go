@@ -43,7 +43,6 @@ func cors(next requestHandler) requestHandler {
 		ctx.writer.Header().Set("Access-Control-Allow-Headers", corsAllowedHeaders(ctx))
 
 		if ctx.request.Method == http.MethodOptions {
-			closeUnreadRequest(ctx)
 			ctx.writer.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -90,35 +89,21 @@ func validHTTPFieldName(name string) bool {
 	return true
 }
 
-func closeUnreadRequest(ctx *requestContext) {
-	// Do not make HTTP/1 drain a rejected upload before returning its error.
-	if ctx.request.ProtoMajor < 2 {
-		ctx.writer.Header().Set("Connection", "close")
-		return
-	}
-	// HTTP/2 otherwise keeps the stream's buffered upload until the response
-	// ends, which a client that stops reading can delay.
-	_ = ctx.request.Body.Close()
-}
-
 func (s *Server) requestBodyAdmission(next requestHandler) requestHandler {
 	if s.memory == nil {
 		s.memory = newRequestMemoryAdmission()
 	}
 	return func(ctx *requestContext) {
 		if !isGatewayRequestPath(ctx.request.URL.Path) || ctx.request.Method != http.MethodPost {
-			closeUnreadRequest(ctx)
 			next(ctx)
 			return
 		}
 		credential, ok := s.requireInferenceHeaders(ctx)
 		if !ok {
-			closeUnreadRequest(ctx)
 			return
 		}
 		maxBytes := s.config.MaxRequestBodyMiB * 1024 * 1024
 		if ctx.request.ContentLength > int64(maxBytes) {
-			closeUnreadRequest(ctx)
 			s.writeRequestBodyTooLarge(ctx, maxBytes)
 			return
 		}
@@ -127,7 +112,6 @@ func (s *Server) requestBodyAdmission(next requestHandler) requestHandler {
 			lease, admitted = s.memory.acquire(0)
 		}
 		if !admitted {
-			closeUnreadRequest(ctx)
 			s.writeLocalError(ctx, errRequestMemoryCapacity)
 			return
 		}
@@ -140,14 +124,11 @@ func (s *Server) requestBodyAdmission(next requestHandler) requestHandler {
 			}
 		}()
 		if !s.memory.admitOrganization(credential.shareOwner(), lease) {
-			closeUnreadRequest(ctx)
 			s.writeLocalError(ctx, errRequestMemoryShare)
 			return
 		}
 		body, err := readAdmittedBody(ctx.request.Body, maxBytes, lease, 0, ctx.request.ContentLength)
-		_ = ctx.request.Body.Close()
 		if err != nil {
-			closeUnreadRequest(ctx)
 			s.writeBodyReadError(ctx, err, maxBytes)
 			return
 		}

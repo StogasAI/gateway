@@ -252,6 +252,7 @@ type Service struct {
 	byokCheckTargetQuery       string
 	stopAzureTargetQuery       string
 	recordByokCheckQuery       string
+	peersQuery                 string
 	// Each hold records the boot that owns it, so Control can release the
 	// holds of a boot that stopped.
 	nodeID                  string
@@ -320,6 +321,7 @@ func NewService(
 		byokCheckTargetQuery:    db.functionQuery("gateway_byok_check_target", "result, provider, encrypted_secret, encryption_key_id, target, encryption_keys", "$1::text, $2::text, $3::uuid"),
 		recordByokCheckQuery:    db.functionQuery("gateway_record_byok_check", "result, checked_at", "$1::text, $2::text, $3::uuid, $4::text, $5::text, $6::boolean"),
 		stopAzureTargetQuery:    db.functionQuery("gateway_stop_azure_target", "*", "$1::text, $2::uuid, $3::text"),
+		peersQuery:              db.functionQuery("gateway_peers", "node_id, address, tls_spki_sha512", ""),
 		inferenceTokenPublicKey: publicKey,
 		nodeID:                  nodeID,
 		apiKeyPepper:            apiKeyPepper,
@@ -337,6 +339,7 @@ func NewService(
 		service.byokCheckTargetQuery,
 		service.stopAzureTargetQuery,
 		service.recordByokCheckQuery,
+		service.peersQuery,
 	); err != nil {
 		db.Close()
 		return nil, err

@@ -66,7 +66,7 @@ func (s *Server) reclaimIdleMemory(needed int64) bool {
 	}
 	reclaimSessions(s.sessions.ReclaimUnpaid)
 	reclaimEach(s.waitingClients.reclaimWrite)
-	reclaimEach(s.idleConnections.reclaim)
+	reclaimEach(s.clientSockets.reclaim)
 	reclaimSessions(s.sessions.ReclaimIdle)
 	reclaimSessions(s.sessions.ReclaimLargest)
 	reclaimEach(s.waitingClients.reclaimUpload)

@@ -86,10 +86,12 @@ type Server struct {
 	providerCalls         providerCalls
 	pairWaits             pairWaits
 	networkLists          *networkLists
-	idleConnections       idleConnections
+	clientSockets         clientSockets
 	turns                 *ingress.Turns
 	sessionStarts         sessionStarts
 	waitingClients        waitingClients
+	peers                 peers
+	relayed               relayCounters
 	jsonDecode            requestWorkActivity
 	preprocessing         requestWorkActivity
 	share                 *cpuShare
@@ -161,6 +163,7 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 		runtime:      runtime,
 		secure:       secure,
 		networkLists: lists,
+		peers:        peers{read: runtime.Billing().Peers},
 		share:        share,
 	}
 	localReceivers := config.Confidential.Environment == "local" && config.AllowPrivateProviderNetwork
@@ -246,7 +249,7 @@ func (s *Server) routes() error {
 		if !private {
 			observe = func(conn net.Conn, state http.ConnState) {
 				counters.observe(conn, state)
-				s.idleConnections.observe(conn, state)
+				s.clientSockets.observe(conn, state)
 			}
 		}
 		return &http.Server{
@@ -273,12 +276,8 @@ func (s *Server) routes() error {
 		}
 	}
 	s.server = newServer(chain(dispatch, s.publicRequests, securityHeaders, s.admitLocation, cors, s.sessionTransport, s.publicAdmission, s.requestBodyAdmission), false, &s.publicConnections)
-	// Shared pools check /ready. The pool that routes a node's encryption
-	// sessions checks /live, so it keeps delivering their requests while the
-	// node refuses them during a drain or pause.
 	checks := http.NewServeMux()
 	checks.Handle("GET /ready", requestHandler(s.readiness))
-	checks.Handle("GET /live", requestHandler(func(ctx *requestContext) { ctx.writer.WriteHeader(http.StatusNoContent) }))
 	s.readinessServer = newServer(checks, true, &s.privateConnections)
 	management := http.NewServeMux()
 	management.Handle("GET /diagnostics/v1", requestHandler(s.diagnostics))
@@ -408,11 +407,14 @@ type ingressTLSConn struct {
 	server   *Server
 	socket   net.Conn
 	deadline time.Time
-	// Set by the handshake, before the connection's first request.
-	attested bool
-	mu       sync.Mutex
-	closed   bool
-	release  func()
+	// Set by the handshake, before the connection's first request. relayed is a
+	// connection that another gateway has opened for a client.
+	attested, relayed bool
+	relaying          sync.Once
+	owners            *relays
+	mu                sync.Mutex
+	closed            bool
+	release           func()
 }
 
 func (c *ingressTLSConn) HandshakeContext(ctx context.Context) error {
@@ -475,9 +477,11 @@ func (c *ingressTLSConn) releaseMemory() {
 // admitConnection charges the memory of a connection and returns the address of its client, or none
 // for one that comes through the onion service's relay, which has one address for every Tor client.
 func (s *Server) admitConnection(c *ingressTLSConn) (netip.Addr, error) {
-	if proxied, ok := c.socket.(*proxyproto.Conn); !ok || proxied.ProxyHeader() == nil {
+	proxied, ok := c.socket.(*proxyproto.Conn)
+	if !ok || proxied.ProxyHeader() == nil {
 		return netip.Addr{}, errInvalidIngressHeader
 	}
+	c.relayed = relayedConnection(proxied.ProxyHeader())
 	peer, err := netip.ParseAddrPort(c.RemoteAddr().String())
 	client := peer.Addr().Unmap()
 	if err != nil || client.IsUnspecified() || client.IsMulticast() {
@@ -490,13 +494,13 @@ func (s *Server) admitConnection(c *ingressTLSConn) (netip.Addr, error) {
 	if !ok || !c.hold(release) {
 		return netip.Addr{}, errRequestMemoryCapacity
 	}
-	s.idleConnections.track(c, s.turns.Known(ingress.At(client)))
+	s.clientSockets.track(c, s.turns.Known(ingress.At(client)))
 	return client, nil
 }
 
 // The deployment firewall restricts this listener to the load-balancer
-// allocation range and the private monitor. Both proxy paths must send v2;
-// HTTP forwarding headers never establish client identity.
+// allocation range, the environment's other gateways and the private monitor.
+// All must send v2; HTTP forwarding headers never establish client identity.
 func proxyIngress(listener net.Listener) net.Listener {
 	return &proxyproto.Listener{
 		Listener: listener, ReadHeaderTimeout: sessionSetupBudget,

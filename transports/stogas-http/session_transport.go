@@ -21,12 +21,6 @@ const sessionContentType = "application/vnd.stogas.session"
 const sessionNodeHeader = "Stogas-Node-ID"
 const sessionSetupBudget = 15 * time.Second
 
-// After a response that ends before its HTTP/1 upload, net/http reads up to 256 KiB more of the
-// upload, so a client that sent all of it can send its next request on the same connection. An
-// upload that has not ended this long after the response closes the connection. nginx waits as
-// long for more of a request body that it discards (lingering_timeout).
-const unreadUploadDrainTimeout = 5 * time.Second
-
 // Part of the existing request reservation, retained through the final encrypted write.
 const sessionAdapterRetainedBytes = 2*channel.MaxRecordBytes + (2*int(replyByteCost)+1)*serverReadBufferSize
 
@@ -54,12 +48,10 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 		if ctx.request.Method != http.MethodPost || ctx.request.URL.RawQuery != "" ||
 			len(ctx.request.Header.Values("Content-Type")) != 1 || !isContentType(ctx.request.Header.Get("Content-Type"), sessionContentType) ||
 			len(ctx.request.Header.Values("Content-Encoding")) != 0 {
-			closeUnreadRequest(ctx)
 			ctx.writer.WriteHeader(http.StatusBadRequest)
 			return
 		}
 		if s.sessions == nil {
-			closeUnreadRequest(ctx)
 			ctx.writer.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -75,7 +67,6 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 		}
 		lease, ok := s.memory.acquire(0)
 		if !ok {
-			closeUnreadRequest(ctx)
 			s.writeLocalError(ctx, errRequestMemoryCapacity)
 			return
 		}
@@ -101,13 +92,13 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 		}
 		input := io.MultiReader(bytes.NewReader(prefix[:]), outerBody)
 		var client ingress.Client
-		if conn := ingressConn(ctx.request.Context()); conn != nil {
+		conn := ingressConn(ctx.request.Context())
+		if conn != nil {
 			client = conn.Client()
 		}
 		if helloBytes, setup := channel.ClientSetupBytes(prefix); setup {
 			// The SDK never falls back to another key exchange, so this refusal is final.
 			if helloBytes == 0 {
-				closeUnreadRequest(ctx)
 				ctx.writer.WriteHeader(http.StatusBadRequest)
 				return
 			}
@@ -118,9 +109,12 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			writeSessionReadError(ctx, err)
 			return
 		}
-		owners := ctx.request.Header.Values(sessionNodeHeader)
-		if len(owners) != 1 || owners[0] != s.sessionNodeID {
-			closeUnreadRequest(ctx)
+		switch owners := ctx.request.Header.Values(sessionNodeHeader); {
+		case len(owners) == 1 && owners[0] == s.sessionNodeID:
+		case len(owners) == 1 && nodeIDs.MatchString(owners[0]) && conn != nil && !conn.relayed:
+			s.relay(ctx, start, owners[0], prefix[:], outerBody)
+			return
+		default:
 			ctx.writer.WriteHeader(http.StatusMisdirectedRequest)
 			return
 		}
@@ -134,12 +128,14 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			err = ingress.ErrBusy
 		}
 		if err != nil {
-			closeUnreadRequest(ctx)
 			writeSessionReadError(ctx, err)
 			return
 		}
 		defer incoming.Close()
-		writer := newSessionResponse(ctx.writer, incoming, ctx.request.ProtoMajor < 2)
+		if conn != nil && conn.relayed && incoming.State.Payer != "" {
+			ctx.writer.Header().Set(sessionPayerHeader, incoming.State.Payer)
+		}
+		writer := newSessionResponse(ctx.writer, incoming.State)
 		ctx.writer = writer
 		if err := writer.acknowledge(); err != nil {
 			panic(http.ErrAbortHandler)
@@ -174,7 +170,6 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 
 func (s *Server) openSession(ctx *requestContext, start *sessionStart, client ingress.Client, input io.Reader, helloBytes int, deadline time.Time) {
 	if len(ctx.request.Header.Values(sessionNodeHeader)) != 0 {
-		closeUnreadRequest(ctx)
 		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
@@ -188,7 +183,6 @@ func (s *Server) openSession(ctx *requestContext, start *sessionStart, client in
 	hello := make([]byte, helloBytes+1)
 	n, err := io.ReadFull(input, hello)
 	if n != helloBytes || !errors.Is(err, io.ErrUnexpectedEOF) {
-		closeUnreadRequest(ctx)
 		writeSessionReadError(ctx, err)
 		return
 	}
@@ -209,10 +203,17 @@ func (s *Server) openSession(ctx *requestContext, start *sessionStart, client in
 	}
 }
 
-// Memory pressure can end an upload, and too many key exchanges can refuse one;
-// the client may retry each. Other read failures are the client's.
+// temporary reports a failure after which the client may try again: memory
+// pressure can end an upload, too many key exchanges can refuse one, and the
+// database may not answer.
+func temporary(err error) bool {
+	return errors.Is(err, errRequestMemoryCapacity) || errors.Is(err, ingress.ErrBusy) || errors.Is(err, errPeersUnread)
+}
+
+// writeSessionReadError answers a request that did not begin. All failures that
+// are not temporary are the client's.
 func writeSessionReadError(ctx *requestContext, err error) {
-	if errors.Is(err, errRequestMemoryCapacity) || errors.Is(err, ingress.ErrBusy) {
+	if temporary(err) {
 		ctx.writer.Header().Set("Retry-After", spreadRetryAfter(0))
 		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
 		return
@@ -299,12 +300,10 @@ type sessionResponse struct {
 	started bool
 	refused bool
 	err     error
-	input   *channel.Incoming
-	http1   bool
 }
 
-func newSessionResponse(outer http.ResponseWriter, input *channel.Incoming, http1 bool) *sessionResponse {
-	return &sessionResponse{outer: outer, stream: channel.NewOutgoing(input.State, outer), header: make(http.Header), input: input, http1: http1}
+func newSessionResponse(outer http.ResponseWriter, request *channel.ServerRequest) *sessionResponse {
+	return &sessionResponse{outer: outer, stream: channel.NewOutgoing(request, outer), header: make(http.Header)}
 }
 func (w *sessionResponse) Header() http.Header         { return w.header }
 func (w *sessionResponse) Unwrap() http.ResponseWriter { return w.outer }
@@ -317,10 +316,8 @@ func (w *sessionResponse) WriteHeader(status int) {
 // A receipt authenticates the request start without committing its inner HTTP
 // status. HTTP/1 must allow the client to finish uploading after this flush.
 func (w *sessionResponse) acknowledge() error {
-	if w.http1 {
-		if err := http.NewResponseController(w.outer).EnableFullDuplex(); err != nil {
-			return err
-		}
+	if err := http.NewResponseController(w.outer).EnableFullDuplex(); err != nil {
+		return err
 	}
 	w.outer.Header().Set("Content-Type", sessionContentType)
 	w.outer.Header().Set("Cache-Control", "no-store")
@@ -364,14 +361,6 @@ func (w *sessionResponse) FlushError() error {
 	return w.err
 }
 func (w *sessionResponse) finish() error {
-	if w.http1 && !w.input.Consumed() {
-		// net/http sends the whole response before it reads the rest of the upload, and since
-		// Go 1.27 it closes the connection when that read fails, so a failed read never
-		// reaches the connection's next request.
-		if err := http.NewResponseController(w.outer).SetReadDeadline(time.Now().Add(unreadUploadDrainTimeout)); err != nil {
-			return err
-		}
-	}
 	return w.flushRecord(func() error {
 		if err := w.start(); err != nil {
 			return err

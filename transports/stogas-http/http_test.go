@@ -1,12 +1,14 @@
 package stogashttp
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha512"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/money"
 
+	"net"
 	"net/http"
 	"net/http/httptest"
 
@@ -482,13 +485,10 @@ func TestPrivateDiagnosticsV1ExposeActionableReasons(t *testing.T) {
 	}
 }
 
-// The shared pools check /ready and stop sending new connections to a node
+// The load balancer checks /ready and stops sending new connections to a node
 // that drains or cannot finalize billing or prove its runtime. Memory pressure
-// refuses single requests and leaves the node ready. The owner pool checks
-// /live, which stays up while the node serves, so its sessions' requests keep
-// arriving and get refusals that the SDK can verify instead of the load
-// balancer's own 503.
-func TestLiveOutlastsEveryReadinessFailure(t *testing.T) {
+// refuses single requests and leaves the node ready.
+func TestReadinessSaysWhetherANodeTakesNewConnections(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		setup func(t *testing.T, server *Server)
@@ -514,32 +514,16 @@ func TestLiveOutlastsEveryReadinessFailure(t *testing.T) {
 			if err := server.routes(); err != nil {
 				t.Fatal(err)
 			}
-			probe := func(handler http.Handler, method, path string) *httptest.ResponseRecorder {
-				ctx := newTestRequest(t)
-				ctx.request.Method = method
-				testRequestURI(ctx, path)
-				handler.ServeHTTP(ctx.writer, ctx.request)
-				return testResponse(ctx)
-			}
-			if live := probe(server.readinessServer.Handler, http.MethodGet, "/live"); live.Code != http.StatusNoContent || live.Body.Len() != 0 {
-				t.Fatalf("GET /live = %d %q", live.Code, live.Body.Bytes())
-			}
-			ready := probe(server.readinessServer.Handler, http.MethodGet, "/ready")
+			ctx := newTestRequest(t)
+			ctx.request.Method = http.MethodGet
+			testRequestURI(ctx, "/ready")
+			server.readinessServer.Handler.ServeHTTP(ctx.writer, ctx.request)
+			ready := testResponse(ctx)
 			if test.ready && (ready.Code != http.StatusNoContent || ready.Body.Len() != 0) {
 				t.Fatalf("GET /ready = %d %q, want 204", ready.Code, ready.Body.Bytes())
 			}
 			if !test.ready && (ready.Code != http.StatusServiceUnavailable || ready.Body.String() != `{"ok":false}`) {
 				t.Fatalf("GET /ready = %d %q, want 503 without reasons", ready.Code, ready.Body.Bytes())
-			}
-			// The public listener refuses or does not know the probe; under memory
-			// pressure it refuses before routing.
-			if public := probe(server.server.Handler, http.MethodGet, "/live"); public.Code == http.StatusNoContent {
-				t.Fatal("public GET /live answered as a probe")
-			}
-			for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
-				if other := probe(server.readinessServer.Handler, method, "/live"); other.Code == http.StatusNoContent {
-					t.Fatalf("%s /live answered as a probe", method)
-				}
 			}
 		})
 	}
@@ -613,9 +597,6 @@ func TestRequestBodyAdmissionChecksHeadersBeforeReadingStream(t *testing.T) {
 			if testResponse(ctx).Code != test.status {
 				t.Fatalf("status = %d, want %d", testResponse(ctx).Code, test.status)
 			}
-			if ctx.writer.Header().Get("Connection") != "close" {
-				t.Fatal("rejected streamed request must close its connection")
-			}
 			if used := server.memory.reserved.Load(); used != 0 {
 				t.Fatalf("rejected request retained %d memory bytes", used)
 			}
@@ -687,8 +668,80 @@ func TestRequestBodyAdmissionRejectsDeclaredOversizeWithoutReading(t *testing.T)
 	if testResponse(ctx).Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want 413", testResponse(ctx).Code)
 	}
-	if !(ctx.writer.Header().Get("Connection") == "close") {
-		t.Fatal("oversized streamed request must close its connection")
+}
+
+// An error does not wait for an upload that nobody reads. The client can go on with its connection if
+// it soon sends the rest, and cannot hold the gateway's side open if it does not.
+func TestARefusalDoesNotWaitForTheUpload(t *testing.T) {
+	const fixed, chunked = "Content-Length: 10\r\n\r\n{", "Transfer-Encoding: chunked\r\n\r\n1\r\n{\r\n"
+	for _, test := range []struct {
+		name, upload string
+		rest         []string // that the client sends after the refusal, one part each second
+		closes       bool
+		says         bool // in its refusal
+		after        time.Duration
+	}{
+		{name: "the rest comes", upload: fixed, rest: []string{"234567890"}},
+		{name: "the rest comes in parts", upload: chunked, rest: []string{"1\r\n}\r\n", "0\r\n\r\n"}},
+		{name: "the rest never comes", upload: fixed, closes: true, after: unreadUploadTimeout},
+		{name: "the rest comes too slowly", upload: fixed, rest: strings.Split("2345678", ""), closes: true, after: unreadUploadTimeout},
+		{name: "too much is left", upload: "Content-Length: 1000000\r\n\r\n{", closes: true, says: true},
+		{name: "the rest has no end", upload: chunked, rest: []string{fmt.Sprintf("%x\r\n", 1<<20) + strings.Repeat("a", 1<<20)}, closes: true, after: time.Second},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				gateway := new(Server)
+				if err := gateway.routes(); err != nil {
+					t.Fatal(err)
+				}
+				gateway.server.Handler = requestHandler(gateway.publicRequests(gateway.requestBodyAdmission(gateway.notFound)))
+				listener := &pipeListener{conns: make(chan net.Conn), closed: make(chan struct{})}
+				go func() { _ = gateway.server.Serve(listener) }()
+				defer gateway.server.Close()
+				client, server := net.Pipe()
+				defer client.Close()
+				listener.conns <- server
+				received := bufio.NewReader(client)
+				ask := func(request string, status int) *http.Response {
+					t.Helper()
+					go io.WriteString(client, request)
+					response, err := http.ReadResponse(received, nil)
+					if err != nil || response.StatusCode != status {
+						t.Fatal(response, err)
+					}
+					if _, err := io.Copy(io.Discard, response.Body); err != nil {
+						t.Fatal(err)
+					}
+					return response
+				}
+				started := time.Now()
+				refusal := ask("POST /v1/chat/completions HTTP/1.1\r\nHost: gateway.test\r\n"+test.upload, http.StatusUnauthorized)
+				if time.Since(started) != 0 || refusal.Close != test.says {
+					t.Fatalf("refused after %v, and says that the connection closes: %t", time.Since(started), refusal.Close)
+				}
+				sent := make(chan struct{})
+				go func() {
+					defer close(sent)
+					for _, part := range test.rest {
+						time.Sleep(time.Second)
+						if _, err := io.WriteString(client, part); err != nil {
+							return
+						}
+					}
+				}()
+				if !test.closes {
+					<-sent
+					ask("GET /v1/unknown HTTP/1.1\r\nHost: gateway.test\r\n\r\n", http.StatusNotFound)
+					return
+				}
+				// net/http gives the client a moment to read the refusal before it closes the connection.
+				if _, err := received.ReadByte(); err != io.EOF || time.Since(started) < test.after || time.Since(started) > test.after+time.Second {
+					t.Fatalf("closed after %v: %v", time.Since(started), err)
+				}
+				_ = client.Close()
+				<-sent
+			})
+		})
 	}
 }
 

@@ -270,6 +270,7 @@ func TestUploadsCountForTheirOrganization(t *testing.T) {
 			go func() {
 				arrived := false
 				server.requestBodyAdmission(func(*requestContext) { arrived = true })(ctx)
+				_ = reader.Close() // as net/http does
 				u.ends <- arrived
 			}()
 			synctest.Wait()

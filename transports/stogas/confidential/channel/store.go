@@ -176,6 +176,7 @@ func (s *Store) AcceptStart(ctx context.Context, client ingress.Client, id [32]b
 	entry.active++
 	s.wake(entry)
 	s.stats.Active++
+	request.Payer = entry.payer
 	request.pay = func(organization string) {
 		s.mu.Lock()
 		defer s.mu.Unlock()

@@ -47,6 +47,8 @@ type Conn struct {
 	payer   atomic.Pointer[string]
 	written atomic.Int64 // bytes of answers that no turn has counted yet
 	greeted atomic.Bool  // once the TLS handshake is over
+	// received is all bytes that have come from the client.
+	received atomic.Int64
 	// order is until when the connections that the client had opened as this one came count against
 	// it. began is when the gateway began to exchange keys with the client, and asked when the
 	// connection began to wait for it. All are 0 before, and asked also while the client waits for the
@@ -136,6 +138,9 @@ func (c *Conn) Began() time.Time { return moment(&c.began) }
 // WaitsSince is when the connection began to wait for its client: for what that sends next, or, in the
 // handshake, for room to send. It is zero while the client waits for the gateway.
 func (c *Conn) WaitsSince() time.Time { return moment(&c.asked) }
+
+// Received is how many bytes the client has sent on the connection.
+func (c *Conn) Received() int64 { return c.received.Load() }
 
 func moment(nanoseconds *atomic.Int64) time.Time {
 	if n := nanoseconds.Load(); n != 0 {
@@ -295,6 +300,7 @@ func (w *wire) Read(data []byte) (int, error) {
 		if n == 0 {
 			return n, err
 		}
+		w.above.received.Add(int64(n))
 		w.above.owes += messageWork
 		arrived = data[:n]
 	}
