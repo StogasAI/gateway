@@ -24,9 +24,8 @@
 (define %tag (environment "STOGAS_RELEASE_TAG"))
 
 ;; The build must run the Guix that channels.scm pins and no other channel.
-(define %guix-commit
-  (match (current-channels)
-    ((channel) (channel-commit channel))))
+(match (current-channels)
+  ((_) #t))
 
 (define %gcc (specification->package "gcc-toolchain"))
 
@@ -97,10 +96,8 @@
                   (error "command failed" command))
                 (string-trim-right text)))
 
-            (define (digest program file)
-              (car (string-split (output-of program file) #\space)))
             (define (sha512 file)
-              (digest "sha512sum" file))
+              (car (string-split (output-of "sha512sum" file) #\space)))
 
             ;; Canonical JSON sorts object keys.
             (define (canonical value)
@@ -127,15 +124,9 @@
             (define cmdline #$(release-file "guix/cmdline.txt"))
             (define dsdt-source #$(release-file "guix/dsdt.asl"))
             (define ntp-config #$(release-file "guix/ntp.toml"))
-            (define launch-policies #$(release-file "snp-launch-policies.json"))
-            ;; Verifiers bind the embedded launch policies to the hash of
-            ;; this file, so the file must be canonical JSON.
-            (define launch-policies-value
-              (canonical (call-with-input-file launch-policies json->scm)))
-            (unless (string=? (call-with-input-file launch-policies get-string-all)
-                              (string-append
-                               (scm->json-string launch-policies-value) "\n"))
-              (error "snp-launch-policies.json is not canonical JSON"))
+            (define launch-policies
+              (call-with-input-file #$(release-file "snp-launch-policies.json")
+                json->scm))
             ;; The oldest catalog release that this gateway's catalog loader reads.
             (define minimum-catalog-sequence
               (match (call-with-input-file #$(release-file "release-policy.json")
@@ -274,56 +265,15 @@
                  (canonical
                   `(("artifacts"
                      ("gateway.igvm"
-                      ("sha256" . ,(digest "sha256sum" igvm))
                       ("sha512" . ,(sha512 igvm))
                       ("size_bytes" . ,(stat:size (stat igvm)))))
-                    ("build"
-                     ("environment"
-                      ("lc_all" . "C")
-                      ("source_date_epoch" . "1")
-                      ("tz" . "UTC")
-                      ("umask" . "022"))
-                     ("go_vendor_tree_sha512"
-                      . #$(environment "STOGAS_RELEASE_VENDOR_SHA512"))
-                     ("go_version" . ,(output-of "go" "version"))
-                     ("guix_channel_commit" . #$%guix-commit)
-                     ("input_sha512"
-                      ,@(map (match-lambda
-                               ((name . file) (cons name (sha512 file))))
-                             `(("core/go.mod" . ,(string-append source "/core/go.mod"))
-                               ("core/go.sum" . ,(string-append source "/core/go.sum"))
-                               ("transports/go.mod"
-                                . ,(string-append source "/transports/go.mod"))
-                               ("transports/go.sum"
-                                . ,(string-append source "/transports/go.sum"))
-                               ("stogas/release/guix/cmdline.txt" . ,cmdline)
-                               ("stogas/release/guix/dsdt.asl" . ,dsdt-source)
-                               ("stogas/release/guix/ntp.toml" . ,ntp-config)
-                               ("stogas/release/pins.lock.json"
-                                . #$(release-file "pins.lock.json"))
-                               ("stogas/release/snp-launch-policies.json"
-                                . ,launch-policies)))
-                      ("verifier/source"
-                       . #$(environment "STOGAS_RELEASE_VERIFIER_SHA512")))
-                     ("initramfs_sha512" . ,(sha512 initramfs))
-                     ("kernel_config_sha512" . ,(sha512 kernel-config))
-                     ("kernel_version" . #$(package-version stogas-linux))
-                     ("linux_bz_image_sha512" . ,(sha512 kernel)))
                     ("minimum_catalog_sequence" . ,minimum-catalog-sequence)
                     ("platforms"
                      ("sev_snp"
-                      ("check_kvm" . #t)
                       ("launch_measurement" . ,measurement)
-                      ("launch_policies" . ,launch-policies-value)
-                      ("measurement_command"
-                       . "igvmmeasure --check-kvm gateway.igvm measure")
-                      ("measurement_tool" . "igvmmeasure")
-                      ("measurement_tool_sha512" . ,(sha512 igvmmeasure))
-                      ("measurement_tool_version"
-                       . #$(package-version stogas-igvmmeasure))
+                      ("launch_policies" . ,launch-policies)
                       ("memory_mib" . 16384)
-                      ("vcpu_count" . 4)
-                      ("vmm" . "qemu-kvm")))
+                      ("vcpu_count" . 4)))
                     ("schema" . "stogas.gateway.release.v1")
                     ("sequence" . #$(string->number
                                      (environment "STOGAS_RELEASE_SEQUENCE")))
@@ -452,8 +402,9 @@
                   archives)))
 
             ;; What sbom.mjs and notices.mjs need besides the source: what each
-            ;; program compiled, the hash of each program and the license texts
-            ;; of what the image holds. It is not a release file.
+            ;; program compiled, the hashes of the kernel and of each program,
+            ;; and the license texts of what the image holds. It is not a
+            ;; release file.
             (call-with-output-file (string-append #$output "/bom.json")
               (lambda (port)
                 (scm->json
@@ -476,6 +427,9 @@
                     ("gateway-link"
                      ("gcc" . #$(package-version %gcc))
                      ("glibc" . #$(package-version %gcc-libc)))
+                    ("kernel"
+                     ("sha512" . ,(sha512 kernel))
+                     ("version" . #$(package-version stogas-linux)))
                     ;; By the name of each component in the bill of materials.
                     ("licenses"
                      ("gcc" ,@(texts #$(documentation %gcc "gcc")
@@ -503,5 +457,5 @@
   (home-page "https://github.com/StogasAI/gateway")
   (synopsis "Stogas gateway IGVM release")
   (description "The SEV-SNP gateway IGVM image, its launch measurement, and
-the release manifest that records how it was built.")
+the manifest that names every file of the release.")
   (license license:asl2.0))

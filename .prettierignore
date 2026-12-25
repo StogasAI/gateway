@@ -12,5 +12,3 @@ transports/stogas/policy/regions.json
 # The tokenizer generator writes these files.
 transports/stogas/tokenizer/generate/licenses.json
 transports/stogas/tokenizer/generate/published.json
-# The release build accepts this file only as canonical JSON.
-stogas/release/snp-launch-policies.json

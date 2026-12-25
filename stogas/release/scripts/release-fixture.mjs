@@ -99,6 +99,7 @@ const built = {
 		)
 	},
 	'gateway-link': { gcc: '16.2.0', glibc: '2.41' },
+	kernel: { sha512: hex('b', 128), version: '6.18.67' },
 	crates: {
 		'digest@0.10.7': {
 			'LICENSE-APACHE': 'Apache License\n  2.0',
@@ -198,10 +199,7 @@ export function fixture(t, change = (value) => value) {
 	);
 	write(
 		'result/release-manifest.json',
-		JSON.stringify({
-			artifacts: { 'gateway.igvm': { sha256: hex('a'), sha512: hex('c', 128) } },
-			build: { kernel_version: '6.18.67', linux_bz_image_sha512: hex('b', 128) }
-		})
+		JSON.stringify({ artifacts: { 'gateway.igvm': { sha512: hex('c', 128) } } })
 	);
 	write('result/bom.json', JSON.stringify(change(structuredClone(built))));
 	return [join(root, 'source'), join(root, 'result')];

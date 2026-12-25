@@ -175,21 +175,19 @@ export function bom(sourceRoot, resultRoot, { tag, commit, time, verifierSnapsho
 	};
 
 	const gateway = `pkg:github/stogasai/gateway@${commit}`;
-	const { sha256, sha512 } = manifest.artifacts['gateway.igvm'];
 	const root = component('application', 'stogas-gateway', tag, gateway, {
 		manufacturer: STOGAS,
-		sha256,
-		sha512,
+		sha512: manifest.artifacts['gateway.igvm'].sha512,
 		license: 'Apache-2.0'
 	});
 
-	const kernel = manifest.build.kernel_version;
+	const { sha512, version: kernel } = built.kernel;
 	// Grype and Trivy read an operating-system component as the Linux distribution and look up no
 	// vulnerabilities for it, so the kernel is a library, as Syft lists kernels.
 	const linux = add(
 		component('library', 'linux', kernel, `pkg:generic/linux@${kernel}`, {
 			manufacturer: { name: 'The Linux Kernel Organization', url: ['https://www.kernel.org'] },
-			sha512: manifest.build.linux_bz_image_sha512,
+			sha512,
 			license: 'GPL-2.0-only WITH Linux-syscall-note',
 			cpe: cpe('o:linux:linux_kernel', kernel)
 		})

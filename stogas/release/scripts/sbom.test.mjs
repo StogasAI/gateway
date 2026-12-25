@@ -177,10 +177,7 @@ test('the bill of materials lists what each program in the image links', (t) => 
 			manufacturer: stogas,
 			name: 'stogas-gateway',
 			version: 'v1.2.3',
-			hashes: [
-				{ alg: 'SHA-256', content: hex('a') },
-				{ alg: 'SHA-512', content: hex('c', 128) }
-			],
+			hashes: [{ alg: 'SHA-512', content: hex('c', 128) }],
 			licenses: [{ expression: 'Apache-2.0', acknowledgement: 'declared' }],
 			purl: gateway
 		},

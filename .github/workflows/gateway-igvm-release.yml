@@ -116,8 +116,6 @@ jobs:
             '.schema == "stogas.gateway.release.v1" and .source.repository == $repository and
               .source.tag == $tag and .source.commit == $commit' release-manifest.json
           jq --compact-output --sort-keys . release-manifest.json | cmp - release-manifest.json
-          jq --raw-output '.artifacts | to_entries[] | "\(.value.sha256)  \(.key)"' release-manifest.json |
-            sha256sum --check --strict
           jq --raw-output '.artifacts | to_entries[] | "\(.value.sha512)  \(.key)"' release-manifest.json |
             sha512sum --check --strict
           diff <(jq --raw-output '"release-manifest.json", (.artifacts | keys[])' release-manifest.json | sort) \

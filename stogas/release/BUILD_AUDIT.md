@@ -26,10 +26,10 @@ Everything that can change the image is in the tagged commit. Besides the files,
 1. Copies the tracked files and any new files that Git does not ignore to a temporary directory, and builds only from that copy. It refuses uncommitted changes unless `STOGAS_RELEASE_ALLOW_DIRTY=1` is set for a local test build.
 2. Runs `scripts/verify-pins.mjs`, which checks the pins that Guix cannot check: a full Guix commit, the Go toolchain line in `transports/go.mod`, the commit of the Go verifier bindings, and full-commit GitHub Action pins.
 3. Downloads and vendors the Go modules with the pinned Go in a pure Guix environment. `go mod verify` checks every module against `go.sum`, and the build stops if vendoring changes `go.mod` or `go.sum`.
-4. Computes the source digests of the copy, the verifier source, and the vendored Go modules.
+4. Computes the source digest of the copy, which the manifest names.
 5. Runs `guix build -f guix/release.scm`. When `STOGAS_RELEASE_GUIX_ROOT` names a path, the build also links the result there as a Guix garbage collector root in place of an earlier link, which changes no output.
 6. Writes `sbom.cdx.json` with `scripts/sbom.mjs` and `THIRD-PARTY-NOTICES` with `scripts/notices.mjs` from the result's `bom.json`, which is not a release file.
-7. Adds the hashes and size of each file beside the image to `release-manifest.json` with `scripts/manifest.mjs`, so that the manifest names every other release file.
+7. Adds the SHA-512 and size of each file beside the image to `release-manifest.json` with `scripts/manifest.mjs`, so that the manifest names every other release file.
 
 A source digest identifies a directory with SHA-512 instead of Git's SHA-1. It is the SHA-512 of the canonical JSON array with one `{"mode","path","sha512"}` object per file, sorted by path: `mode` is `493` for an executable file and `420` otherwise, `path` is relative with `/` separators, and `sha512` is the file's SHA-512 in lowercase hex. `scripts/source-digest.mjs` computes it, and Stogas verifier and catalog releases use the same format.
 
@@ -77,7 +77,7 @@ Guix applies each patch with zero fuzz.
 - The image builder, the patched `igvmmeasure`, the ntpd-rs protocol and daemon libraries, and the verifier run their tests. The image builder's tests include a launch measurement that `igvmmeasure` computed. The PDF reader's tests run the built program, which reads a file only after the kernel accepts its system call filter. The Go compiler builds without the Go project's own test suite, which tests the compiler and the standard library and which the Go project runs for every version that it releases; the gateway's tests run on every commit with the Go project's own build of the same version.
 - The kernel build fails if the final configuration differs from any line in `guix/linux.config`.
 - `igvmmeasure --check-kvm` fails if the IGVM file breaks the rules that QEMU/KVM measurement depends on, and the release fails unless it finds the measurement that `stogas-igvm` printed.
-- The release fails if `snp-launch-policies.json` is not canonical JSON, because verifiers check the embedded policies against the hash of that file. Verifiers accept exactly the launch values that it sets, and CI fails if one of them lets the host debug or migrate the guest or give it CXL memory.
+- Verifiers accept exactly the launch values that `snp-launch-policies.json` sets, and CI fails if one of them lets the host debug or migrate the guest or give it CXL memory.
 - The release fails if a component has no license text, or if the image holds a component under the GPL or LGPL whose source `gpl-source.tar` lacks.
 
 ## Outputs
@@ -88,7 +88,7 @@ Guix applies each patch with zero fuzz.
 | `gateway.init`, `gateway.kernel`, `gateway.initramfs.cpio.zst`                                                         | Local tests.                                                          |
 | `kernel-config.txt`                                                                                                    | Review of the full kernel configuration.                              |
 
-The manifest records the size, SHA-256 and SHA-512 of every other release file. Build proofs and GitHub name a file by its SHA-256. The SHA-512 is as strong as Stogas's signature, which covers each file through the manifest. The manifest also records the launch measurement and launch policies, the guest's vCPU count and memory size, the source commit and digest, the digests of the verifier source and the vendored Go modules, the Guix commit, the hashes of the kernel, the initramfs and the measurement tool, and the hashes of the inputs above.
+The manifest records the size and SHA-512 of every other release file, so whoever trusts the manifest can check each of them. Both build proofs and Stogas's signature name the manifest. The proofs also name each file by its SHA-256, which is what `gh attestation verify` looks for. The manifest also names the source commit and digest, the launch measurement, the launch policies, the guest's vCPU count and memory size, and the oldest catalog that the gateway reads. It names no input and no part of the image: the source digest covers every input above, and the bill of materials names the kernel and each program with its hash, so it shows which part of a different rebuild differs.
 
 ## Bill of materials
 
@@ -101,7 +101,7 @@ The manifest records the size, SHA-256 and SHA-512 of every other release file. 
 
 A crate has the checksum of its archive, and a Go module its `go.sum` hash. A crate's license, authors and repository come from its `Cargo.toml`. The producer of a crate without authors, and of each Go module, is the account that holds its source on a code host such as GitHub, or else the domain of its repository or module path. Go modules declare no license, so `go-licenses.json` names each module's, and a test keeps it equal to the modules that `transports/go.mod` requires. The file lists the dependencies of the programs and the crates completely. Go records no dependencies between modules, and nothing records the code that the kernel and the toolchain libraries took from other projects, so their dependencies are `unknown`.
 
-Both build proofs of a release name the file, and the file names the image by its hashes.
+Both build proofs of a release name the file, and the file names the image by its SHA-512.
 
 ## License notices
 

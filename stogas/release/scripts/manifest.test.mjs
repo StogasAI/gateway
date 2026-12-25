@@ -11,11 +11,7 @@ import { nameFiles } from './manifest.mjs';
 const tag = 'v1.2.3';
 const commit = 'c'.repeat(40);
 const digest = (algorithm, text) => createHash(algorithm).update(text).digest('hex');
-const named = (text) => ({
-	sha256: digest('sha256', text),
-	sha512: digest('sha512', text),
-	size_bytes: Buffer.byteLength(text)
-});
+const named = (text) => ({ sha512: digest('sha512', text), size_bytes: Buffer.byteLength(text) });
 // Each file holds its own name.
 const files = [
 	'LICENSE',
@@ -66,7 +62,7 @@ function build(t) {
 // Clients accept exactly the launch values that a release names, so this file decides how gateways
 // launch. The bits are those of the guest policy in AMD's SEV-SNP firmware ABI specification.
 test('every launch policy keeps the host out of the guest', () => {
-	const { policies } = JSON.parse(
+	const policies = JSON.parse(
 		readFileSync(new URL('../snp-launch-policies.json', import.meta.url), 'utf8')
 	);
 	const debug = 1 << 19;
@@ -102,7 +98,7 @@ test('the manifest names every file of a release', (t) => {
 	assert.equal(text, `${JSON.stringify({ ...manifest, artifacts })}\n`);
 	assert.ok(accepted());
 
-	// GitLab's rebuild signs the same names and hashes.
+	// GitLab's rebuild signs the manifest and each file, by SHA-256 as GitHub's proof does.
 	const { subject } = JSON.parse(
 		execFileSync(
 			process.execPath,
@@ -112,11 +108,10 @@ test('the manifest names every file of a release', (t) => {
 	);
 	assert.deepEqual(
 		Object.fromEntries(subject.map(({ name, digest }) => [name, digest.sha256])),
-		Object.fromEntries(
-			Object.entries({ ...artifacts, 'release-manifest.json': named(text) }).map(
-				([name, { sha256 }]) => [name, sha256]
-			)
-		)
+		Object.fromEntries([
+			['release-manifest.json', digest('sha256', text)],
+			...files.map((name) => [name, digest('sha256', name)])
+		])
 	);
 });
 
@@ -144,7 +139,6 @@ test('the release workflow refuses a payload that differs from its manifest', (t
 			const path = join(release, 'release-manifest.json');
 			writeFileSync(path, JSON.stringify(JSON.parse(readFileSync(path)), null, 2));
 		},
-		'another SHA-256': (release) => rename(release, { sha256: digest('sha256', 'other') }),
 		'another SHA-512': (release) => rename(release, { sha512: digest('sha512', 'other') })
 	};
 	for (const [name, change] of Object.entries(changes)) {
