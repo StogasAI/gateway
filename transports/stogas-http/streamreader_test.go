@@ -13,8 +13,7 @@ func TestSSEStreamReaderCloseEndsDelivery(t *testing.T) {
 	reader := newSSEStreamReader(nil)
 	delivered := make(chan error, 1)
 	go func() {
-		_, err := reader.WriteTo(io.Discard)
-		delivered <- err
+		delivered <- reader.writeTo(plainEvents{io.Discard})
 	}()
 
 	if err := reader.Close(); err != nil {
@@ -36,7 +35,7 @@ func TestSSEStreamReaderAccountsOnlyUndeliveredBytes(t *testing.T) {
 	reader := newSSEStreamReader(delivery)
 	event := []byte("data: hello\n\n")
 
-	sent, capacityExceeded := reader.send(t.Context(), event)
+	sent, capacityExceeded := reader.sendEvent(t.Context(), sseStreamEvent{data: event, last: true})
 	if !sent || capacityExceeded {
 		t.Fatalf("send = (%t, %t), want (true, false)", sent, capacityExceeded)
 	}
@@ -100,7 +99,7 @@ func TestSSEStreamRetainsLeaseDuringBlockedWriteAndClose(t *testing.T) {
 	}
 	writer := &blockedFrameWriter{started: make(chan struct{}), release: make(chan struct{})}
 	copied := make(chan error, 1)
-	go func() { _, err := reader.WriteTo(writer); copied <- err }()
+	go func() { copied <- reader.writeTo(plainEvents{writer}) }()
 	<-writer.started
 	closed := make(chan struct{})
 	go func() { _ = reader.Close(); close(closed) }()
@@ -148,20 +147,20 @@ func TestSSERejectedFramesAndLateDeliveryAreCleared(t *testing.T) {
 				_ = reader.Close()
 				sent, _ = reader.send(ctx, data)
 			case "full":
-				reader.trySend([]byte("queued"))
-				sent, _ = reader.trySend(data)
+				reader.trySend(sseStreamEvent{data: []byte("queued")})
+				sent, _ = reader.trySend(sseStreamEvent{data: data})
 			case "unreserved-cancelled":
-				reader.trySend([]byte("queued"))
+				reader.trySend(sseStreamEvent{data: []byte("queued")})
 				cancel()
-				sent = reader.sendUnreserved(ctx, data)
+				sent = reader.sendUnreserved(ctx, sseStreamEvent{data: data})
 			case "unreserved-full":
-				reader.trySend([]byte("queued"))
-				sent = reader.trySendUnreserved(data)
+				reader.trySend(sseStreamEvent{data: []byte("queued")})
+				sent = reader.trySendUnreserved(sseStreamEvent{data: data})
 			case "unreserved-closed":
 				_ = reader.Close()
 				// Either select arm may win; producer completion must also clear
 				// a frame queued after the consumer finished.
-				sent = reader.trySendUnreserved(data)
+				sent = reader.trySendUnreserved(sseStreamEvent{data: data})
 			}
 			if sent && mode != "unreserved-closed" {
 				t.Fatal("rejected frame was delivered")
@@ -197,31 +196,24 @@ func TestSSECapacityFallbackPreservesErrorFrame(t *testing.T) {
 }
 
 func TestSSEWriteFailureClearsRemainingFrame(t *testing.T) {
-	for _, failure := range []error{nil, io.ErrClosedPipe} {
+	for _, last := range []bool{false, true} {
 		reader := newSSEStreamReader(nil)
 		frame := []byte("private response")
-		reader.send(t.Context(), frame)
+		reader.sendEvent(t.Context(), sseStreamEvent{data: frame, last: last})
 		reader.done()
-		writer := shortFrameWriter{failure: failure}
-		n, err := reader.WriteTo(&writer)
-		want := failure
-		if want == nil {
-			want = io.ErrShortWrite
-		}
-		if n != 3 || !errors.Is(err, want) || writer.received != "pri" || !bytes.Equal(frame, make([]byte, len(frame))) {
+		writer := shortFrameWriter{}
+		err := reader.writeTo(plainEvents{&writer})
+		if !errors.Is(err, io.ErrClosedPipe) || writer.received != "pri" || !bytes.Equal(frame, make([]byte, len(frame))) {
 			t.Fatal("failed write changed delivered bytes or retained its frame")
 		}
 	}
 }
 
-type shortFrameWriter struct {
-	failure  error
-	received string
-}
+type shortFrameWriter struct{ received string }
 
 func (w *shortFrameWriter) Write(data []byte) (int, error) {
 	w.received = string(data[:3])
-	return 3, w.failure
+	return 3, io.ErrClosedPipe
 }
 
 type blockedFrameWriter struct{ started, release chan struct{} }

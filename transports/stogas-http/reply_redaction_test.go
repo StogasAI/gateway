@@ -67,7 +67,7 @@ func readHeldReply(reader *sseStreamReader) (sent func() string, ended <-chan st
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = reader.WriteTo(&body)
+		_ = reader.writeTo(plainEvents{&body})
 	}()
 	return body.String, done
 }

@@ -3,7 +3,9 @@ package stogashttp
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -70,7 +72,7 @@ func TestPaddingCompletesSizesAndReadersSkipIt(t *testing.T) {
 		if len(sent) != stogas.PaddedSize(len(document), 512) || json.Unmarshal(sent, &got) != nil || got["text"] != text {
 			t.Fatalf("JSON of %d bytes became %d", len(document), len(sent))
 		}
-		// An event of each length, whose padding is one comment after it. No comment is shorter than
+		// An event of each length, whose padding is one comment before it. No comment is shorter than
 		// three bytes.
 		event := []byte("event: delta\ndata: " + text + "\n\n")
 		_, sent = sentWith(t, padEvents, event)
@@ -78,7 +80,7 @@ func TestPaddingCompletesSizesAndReadersSkipIt(t *testing.T) {
 		if missing := want - len(event); missing == 1 || missing == 2 {
 			want = stogas.PaddedSize(want+1, 512)
 		}
-		comment, isPadded := bytes.CutPrefix(sent, event)
+		comment, isPadded := bytes.CutSuffix(sent, event)
 		if len(sent) != want || !isPadded {
 			t.Fatalf("event of %d bytes became %d, want %d", len(event), len(sent), want)
 		}
@@ -132,18 +134,28 @@ func TestThePartsOfAReplyShowOnlyItsPaddedSize(t *testing.T) {
 }
 
 // The end of a long stream completes the size of all its events, so it does not show how many it
-// had. An encrypted session does the same in its own records.
+// had, and nothing follows the last one. An encrypted session does the same in its own records.
 func TestTheEndOfAStreamCompletesItsSize(t *testing.T) {
 	total := func(padding responsePadding, events int) int {
 		sent := &sentParts{}
 		writer := &responseWriter{writer: sent, control: http.NewResponseController(sent), idle: time.Minute, padding: padding}
-		for range events {
-			if _, err := writer.Write([]byte("data: a\n\n")); err != nil {
+		event := []byte("data: a\n\n")
+		for range events - 1 {
+			if _, err := writer.Write(event); err != nil {
 				t.Fatal(err)
 			}
 		}
-		writer.finish()
+		if err := writer.finish(event); err != nil {
+			t.Fatal(err)
+		}
 		stream := slices.Concat(sent.parts...)
+		if !bytes.HasSuffix(stream, event) {
+			t.Fatal("something follows the last event")
+		}
+		// The end of the source finds nothing left to complete.
+		if err := writer.finish(nil); err != nil || len(slices.Concat(sent.parts...)) != len(stream) {
+			t.Fatalf("the end was completed twice, %v", err)
+		}
 		if got := streamEvents(t, bytes.NewReader(stream)); len(got) != events {
 			t.Fatalf("%d events became %d", events, len(got))
 		}
@@ -321,14 +333,14 @@ func TestStreamIntervalSendsEventsTogether(t *testing.T) {
 	reader := newSSEStreamReader(nil)
 	tick := make(chan time.Time)
 	type result struct {
-		batch string
-		err   error
+		batch       string
+		last, ended bool
 	}
 	collected := make(chan result)
 	collect := func() {
 		go func() {
-			batch, err := reader.collect(nil, tick)
-			collected <- result{string(batch), err}
+			batch, last, ended := reader.collect(nil, tick)
+			collected <- result{string(batch), last, ended}
 		}()
 	}
 	collect()
@@ -343,8 +355,8 @@ func TestStreamIntervalSendsEventsTogether(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 	tick <- time.Now()
-	if got := <-collected; got.batch != "data: a\n\ndata: b\n\ndata: c\n\n" || got.err != nil {
-		t.Fatalf("first interval gave %q, %v", got.batch, got.err)
+	if got := <-collected; got != (result{batch: "data: a\n\ndata: b\n\ndata: c\n\n"}) {
+		t.Fatalf("first interval gave %+v", got)
 	}
 	collect()
 	tick <- time.Now() // An interval without an event.
@@ -357,17 +369,22 @@ func TestStreamIntervalSendsEventsTogether(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 	tick <- time.Now()
-	if got := <-collected; got.batch != "data: d\n\n" || got.err != nil {
-		t.Fatalf("second interval gave %q, %v", got.batch, got.err)
+	if got := <-collected; got != (result{batch: "data: d\n\n"}) {
+		t.Fatalf("second interval gave %+v", got)
 	}
-	// The end of the stream sends what is left without waiting for a tick.
+	// The last event leaves with what is left without waiting for a tick.
 	collect()
-	if sent, _ := reader.send(t.Context(), []byte("data: [DONE]\n\n")); !sent {
-		t.Fatal("the reader refused an event")
+	reader.send(t.Context(), []byte("data: e\n\n"))
+	if !reader.sendDone(t.Context()) {
+		t.Fatal("the reader refused the last event")
 	}
+	if got := <-collected; got != (result{batch: "data: e\n\ndata: [DONE]\n\n", last: true}) {
+		t.Fatalf("the last event gave %+v", got)
+	}
+	collect()
 	reader.done()
-	if got := <-collected; got.batch != "data: [DONE]\n\n" || got.err != io.EOF {
-		t.Fatalf("the end gave %q, %v", got.batch, got.err)
+	if got := <-collected; got != (result{ended: true}) {
+		t.Fatalf("the end gave %+v", got)
 	}
 	// A full batch leaves at once.
 	full := newSSEStreamReader(nil)
@@ -376,36 +393,87 @@ func TestStreamIntervalSendsEventsTogether(t *testing.T) {
 			full.send(t.Context(), bytes.Repeat([]byte{'x'}, streamBatchBytes/2))
 		}
 	}()
-	batch, err := full.collect(nil, nil)
-	if err != nil || len(batch) != streamBatchBytes {
-		t.Fatalf("a full batch held %d bytes, %v", len(batch), err)
+	if batch, last, ended := full.collect(nil, nil); last || ended || len(batch) != streamBatchBytes {
+		t.Fatalf("a full batch held %d bytes, %t, %t", len(batch), last, ended)
 	}
 }
 
-// A stream with an interval gives a client every event in a reply of a padded size, and keeps the
-// end of the write that sent the first token for the request's record.
-func TestIntervalStreamReachesTheClientPadded(t *testing.T) {
-	events := []string{"data: {\"text\":\"a\"}\n\n", "data: {\"text\":\" considerably longer\"}\n\n", "data: [DONE]\n\n"}
+// With and without an interval, a client gets every event in a stream of a padded size that ends
+// with its last event, because clients take a stream to end there and some refuse what follows.
+func TestStreamsReachTheClientPaddedAndEndWithTheirLastEvent(t *testing.T) {
+	for name, end := range map[string]struct {
+		send func(*sseStreamReader, context.Context)
+		want string
+	}{
+		"done": {func(reader *sseStreamReader, ctx context.Context) { reader.sendDone(ctx) }, "data: [DONE]"},
+		"terminal event": {func(reader *sseStreamReader, ctx context.Context) {
+			reader.sendEvent(ctx, sseStreamEvent{data: []byte("event: message_stop\ndata: {}\n\n"), last: true})
+		}, "event: message_stop\ndata: {}"},
+		"error": {func(reader *sseStreamReader, ctx context.Context) {
+			reader.sendErrorEvent(ctx, "error", []byte("{}"))
+		}, "event: error\ndata: {}"},
+	} {
+		for _, interval := range []int{0, 20} {
+			t.Run(fmt.Sprintf("%s, interval of %d ms", name, interval), func(t *testing.T) {
+				reader := newSSEStreamReader(nil)
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "text/event-stream")
+					ctx := &requestContext{request: r, writer: w}
+					ctx.padding.IntervalMilliseconds = interval
+					(&Server{}).writeStream(ctx, reader)
+				}))
+				defer server.Close()
+				// So many events that the end completes the size of the whole stream too.
+				var want []string
+				for index := range 40 {
+					want = append(want, fmt.Sprintf("data: %d", index))
+				}
+				go func() {
+					for _, event := range want {
+						reader.send(t.Context(), []byte(event+"\n\n"))
+					}
+					end.send(reader, t.Context())
+					reader.done()
+				}()
+				response, err := server.Client().Get(server.URL)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer response.Body.Close()
+				stream, err := io.ReadAll(response.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := streamEvents(t, bytes.NewReader(stream)); !slices.Equal(got, append(want, end.want)) {
+					t.Fatalf("the client read %q", got)
+				}
+				if !bytes.HasSuffix(stream, []byte("\n\n"+end.want+"\n\n")) {
+					t.Fatalf("the stream ends with %q", stream[len(stream)-100:])
+				}
+				if len(stream) != stogas.PaddedSize(len(stream), responseBlockBytes) {
+					t.Fatalf("the stream took %d bytes", len(stream))
+				}
+			})
+		}
+	}
+}
+
+// A stream with an interval keeps the end of the write that sent the first token for the request's
+// record.
+func TestIntervalStreamKeepsTheTimeOfItsFirstToken(t *testing.T) {
 	reader := newSSEStreamReader(nil)
-	listener := &recordedListener{}
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := &requestContext{request: r, writer: w}
 		ctx.padding.IntervalMilliseconds = 50
 		(&Server{}).writeStream(ctx, reader)
 	}))
-	listener.Listener = server.Listener
-	server.Listener = listener
-	server.Start()
 	defer server.Close()
-	tokenPassed := make(chan time.Time, 1)
+	passed := make(chan time.Time, 1)
 	go func() {
-		for index, event := range events {
-			if index == 1 {
-				tokenPassed <- time.Now()
-			}
-			reader.sendEvent(t.Context(), []byte(event), index == 1)
-		}
+		reader.send(t.Context(), []byte("data: role\n\n"))
+		passed <- time.Now()
+		reader.sendEvent(t.Context(), sseStreamEvent{data: []byte("data: token\n\n"), firstToken: true})
+		reader.sendDone(t.Context())
 		reader.done()
 	}()
 	response, err := server.Client().Get(server.URL)
@@ -413,20 +481,11 @@ func TestIntervalStreamReachesTheClientPadded(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
-	stream, err := io.ReadAll(response.Body)
-	if err != nil {
+	if _, err := io.Copy(io.Discard, response.Body); err != nil {
 		t.Fatal(err)
 	}
-	got := streamEvents(t, bytes.NewReader(stream))
-	want := []string{`data: {"text":"a"}`, `data: {"text":" considerably longer"}`, "data: [DONE]"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("the client read %q", got)
-	}
 	<-reader.sent
-	if len(stream) == 0 || len(stream) != stogas.PaddedSize(len(stream), responseBlockBytes) {
-		t.Fatalf("the stream took %d bytes", len(stream))
-	}
-	if passed := <-tokenPassed; reader.firstTokenWrittenAt.Before(passed) {
+	if passed := <-passed; reader.firstTokenWrittenAt.Before(passed) {
 		t.Fatalf("the first token's write ended at %v, before the gateway passed it on at %v", reader.firstTokenWrittenAt, passed)
 	}
 }

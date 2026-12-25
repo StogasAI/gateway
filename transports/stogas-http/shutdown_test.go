@@ -60,7 +60,7 @@ func TestBlockedSSESendEndsWhenRequestContextCloses(t *testing.T) {
 	}
 
 	cancel()
-	if _, err := streamBodyReader.WriteTo(io.Discard); err != nil {
+	if err := streamBodyReader.writeTo(plainEvents{io.Discard}); err != nil {
 		t.Fatal(err)
 	}
 	select {

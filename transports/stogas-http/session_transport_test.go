@@ -366,14 +366,18 @@ func TestSessionHTTPShowsNoTokenLength(t *testing.T) {
 	content, lengths := sessionRecords(t, func(ctx *requestContext) {
 		ctx.writer.Header().Set("Content-Type", "text/event-stream")
 		writer := boundedResponse(ctx, padEvents)
-		for _, token := range tokens {
+		for _, token := range tokens[:len(tokens)-1] {
 			event := "data: {\"delta\":\"" + token + "\"}\n\n"
 			events += event
 			if _, err := writer.Write([]byte(event)); err != nil {
 				t.Error(err)
 			}
 		}
-		writer.finish()
+		last := "data: {\"delta\":\"" + tokens[len(tokens)-1] + "\"}\n\n"
+		events += last
+		if err := writer.finish([]byte(last)); err != nil {
+			t.Error(err)
+		}
 	})
 	want := append(slices.Repeat([]int{channel.RecordOverhead + 512}, len(tokens)), channel.RecordOverhead)
 	if !slices.Equal(lengths, want) || string(content) != events {

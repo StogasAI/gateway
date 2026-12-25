@@ -2824,19 +2824,46 @@ func TestWriteSSEStreamAllowsQuietChatStream(t *testing.T) {
 // shorter limit here failed streams that a busy machine wrote slowly.
 func readResponseBodyStream(t *testing.T, reader *sseStreamReader) string {
 	t.Helper()
-	var body strings.Builder
-	if _, err := reader.WriteTo(&body); err != nil {
+	var body wholeStream
+	if err := reader.writeTo(&body); err != nil {
 		t.Fatalf("failed to read response body stream: %v", err)
 	}
+	if body.Len() != 0 && !body.ended || body.followed {
+		t.Fatalf("the stream does not end with an event that is marked as its last: %q", body.String())
+	}
 	return body.String()
+}
+
+// wholeStream keeps a stream's events and checks its end, where padding completes its size.
+type wholeStream struct {
+	strings.Builder
+	ended, followed bool
+}
+
+func (s *wholeStream) Write(events []byte) (int, error) {
+	s.followed = s.followed || s.ended
+	return s.Builder.Write(events)
+}
+
+func (s *wholeStream) finish(last []byte) error {
+	_, err := s.Write(last)
+	s.ended = true
+	return err
+}
+
+// plainEvents writes the events of a stream without padding.
+type plainEvents struct{ io.Writer }
+
+func (w plainEvents) finish(last []byte) error {
+	_, err := w.Write(last)
+	return err
 }
 
 // streamBody is what the client of a stream reads, for a test that reads it in steps.
 func streamBody(reader *sseStreamReader) io.Reader {
 	body, writer := io.Pipe()
 	go func() {
-		_, err := reader.WriteTo(writer)
-		_ = writer.CloseWithError(err)
+		_ = writer.CloseWithError(reader.writeTo(plainEvents{writer}))
 	}()
 	return body
 }

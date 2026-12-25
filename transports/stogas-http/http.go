@@ -604,7 +604,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		keepaliveC := keepalive.C
 		deliveryContext := wait.deliveryContext(request)
 		if pending != nil && !deliveryStopped {
-			reader.sendUnreserved(deliveryContext, frameSSEComment("STOGAS PROCESSING"))
+			reader.sendUnreserved(deliveryContext, sseStreamEvent{data: frameSSEComment("STOGAS PROCESSING")})
 		}
 		clientConnected := !deliveryStopped
 		clientClosed := reader.closed()
@@ -756,7 +756,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				}
 			}
 			if len(pendingTerminal) > 0 {
-				sent, _ := reader.send(deliveryContext, pendingTerminal)
+				sent, _ := reader.sendEvent(deliveryContext, sseStreamEvent{data: pendingTerminal, last: true})
 				if !sent {
 					return
 				}
@@ -845,7 +845,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				if streamProof != nil {
 					streamProof.SentEvent(frame)
 				}
-				sent, deliveryCapacityExceeded := reader.sendEvent(deliveryContext, frame, firstToken)
+				sent, deliveryCapacityExceeded := reader.sendEvent(deliveryContext, sseStreamEvent{data: frame, firstToken: firstToken, last: endsStream(event)})
 				if !sent {
 					if deliveryCapacityExceeded {
 						clear(frame)
@@ -1121,6 +1121,17 @@ type streamEvent struct {
 	// responses is the Responses event that payload holds, or the chunk whose Claude event a
 	// Messages stream's payload holds.
 	responses *schemas.BifrostResponsesStreamResponse
+}
+
+// endsStream reports the last event of a Responses or Messages stream. A Chat Completions stream
+// ends with [DONE], and each one that fails with an error.
+func endsStream(event streamEvent) bool {
+	switch event.name {
+	case string(schemas.ResponsesStreamResponseTypeCompleted), string(schemas.ResponsesStreamResponseTypeIncomplete), "message_stop":
+		return true
+	default:
+		return false
+	}
 }
 
 // heldChunk is a provider chunk of a held reply with the client's chunks for it, and the bytes

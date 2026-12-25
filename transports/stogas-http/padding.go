@@ -20,7 +20,8 @@ const (
 	noPadding responsePadding = iota
 	// Spaces after a JSON document.
 	padJSON
-	// Comments after the events of an event stream.
+	// Comments before the events of an event stream. A stream ends with its last event, and some
+	// clients refuse what follows it.
 	padEvents
 )
 
@@ -41,8 +42,8 @@ func (p responsePadding) missing(size int) int {
 	return missing
 }
 
-// add appends this many bytes to data.
-func (p responsePadding) add(data []byte, missing int) []byte {
+// appendTo appends this many bytes of padding to data.
+func (p responsePadding) appendTo(data []byte, missing int) []byte {
 	data = slices.Grow(data, missing)
 	if p != padEvents || missing == 0 {
 		return append(data, bytes.Repeat([]byte{' '}, missing)...)

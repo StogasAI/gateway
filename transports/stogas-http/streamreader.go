@@ -14,6 +14,14 @@ type sseStreamEvent struct {
 	reserved int
 	// firstToken marks the events of the chunk that carries the stream's first token.
 	firstToken bool
+	// last marks the event that ends the stream.
+	last bool
+}
+
+// eventWriter sends whole events, and the last ones of a stream with finish.
+type eventWriter interface {
+	io.Writer
+	finish(last []byte) error
 }
 
 type sseStreamReader struct {
@@ -48,40 +56,40 @@ func (r *sseStreamReader) delivered() {
 }
 
 // collect appends to batch the events that arrive before the next tick and returns them at
-// that tick, or at once when batch is full. A tick without an event passes. It returns io.EOF
-// with the last events.
-func (r *sseStreamReader) collect(batch []byte, tick <-chan time.Time) ([]byte, error) {
+// that tick, or at once when batch is full or holds the stream's last event. A tick without an
+// event passes. ended reports that no event follows.
+func (r *sseStreamReader) collect(batch []byte, tick <-chan time.Time) (events []byte, last, ended bool) {
 	r.readMu.Lock()
 	defer r.readMu.Unlock()
-	take := func(event sseStreamEvent) {
-		batch = append(batch, event.data...)
-		r.firstTokenTaken = r.firstTokenTaken || event.firstToken
-		r.releaseEvent(event)
-	}
 	for len(batch) < streamBatchBytes {
 		select {
 		case <-r.closeCh:
 			r.finishConsumer()
-			return batch, io.EOF
+			return batch, false, true
 		default:
 		}
 		select {
 		case event, ok := <-r.eventCh:
 			if !ok {
 				r.finishConsumer()
-				return batch, io.EOF
+				return batch, false, true
 			}
-			take(event)
+			batch = append(batch, event.data...)
+			r.firstTokenTaken = r.firstTokenTaken || event.firstToken
+			r.releaseEvent(event)
+			if event.last {
+				return batch, true, false
+			}
 		case <-r.closeCh:
 			r.finishConsumer()
-			return batch, io.EOF
+			return batch, false, true
 		case <-tick:
 			if len(batch) != 0 {
-				return batch, nil
+				return batch, false, false
 			}
 		}
 	}
-	return batch, nil
+	return batch, false, false
 }
 
 func (r *sseStreamReader) Close() error {
@@ -98,8 +106,9 @@ func (r *sseStreamReader) closed() <-chan struct{} {
 	return r.closeCh
 }
 
+// sendErrorEvent sends an error, which ends the stream.
 func (r *sseStreamReader) sendErrorEvent(ctx context.Context, eventType string, data []byte) bool {
-	event := frameSSEEvent(eventType, data)
+	event := sseStreamEvent{data: frameSSEEvent(eventType, data), last: true}
 	// Keep one bounded gateway error deliverable when data admission is full.
 	// The one-item reader queue still bounds this control frame.
 	if ctx.Err() != nil {
@@ -109,7 +118,7 @@ func (r *sseStreamReader) sendErrorEvent(ctx context.Context, eventType string, 
 		}
 		return sent
 	}
-	sent, capacityExceeded := r.send(ctx, event)
+	sent, capacityExceeded := r.sendEvent(ctx, event)
 	if !sent && capacityExceeded {
 		sent = r.sendUnreserved(ctx, event)
 	}
@@ -141,7 +150,7 @@ func frameSSEComment(comment string) []byte {
 }
 
 func (r *sseStreamReader) sendDone(ctx context.Context) bool {
-	sent, _ := r.send(ctx, frameSSEDone())
+	sent, _ := r.sendEvent(ctx, sseStreamEvent{data: frameSSEDone(), last: true})
 	return sent
 }
 
@@ -152,96 +161,91 @@ func frameSSEDone() []byte {
 // Send operations transfer ownership of the frame, or clear it on rejection.
 // Capacity rejection alone leaves ownership with the caller for error fallback.
 func (r *sseStreamReader) send(ctx context.Context, event []byte) (sent, capacityExceeded bool) {
-	return r.sendEvent(ctx, event, false)
+	return r.sendEvent(ctx, sseStreamEvent{data: event})
 }
 
-// sendEvent sends a frame like send, and marks it when it carries the stream's first token.
-func (r *sseStreamReader) sendEvent(ctx context.Context, event []byte, firstToken bool) (sent, capacityExceeded bool) {
+func (r *sseStreamReader) sendEvent(ctx context.Context, event sseStreamEvent) (sent, capacityExceeded bool) {
 	select {
 	case <-r.closeCh:
-		clear(event)
+		clear(event.data)
 		return false, false
 	case <-ctx.Done():
-		clear(event)
+		clear(event.data)
 		return false, false
 	default:
 	}
-	queued, ok := r.reserveEvent(event)
-	if !ok {
-		return false, true
-	}
-	queued.firstToken = firstToken
-	select {
-	case r.eventCh <- queued:
-		return true, false
-	case <-r.closeCh:
-		r.releaseEvent(queued)
-		return false, false
-	case <-ctx.Done():
-		r.releaseEvent(queued)
-		return false, false
-	}
-}
-
-func (r *sseStreamReader) trySend(event []byte) (sent, capacityExceeded bool) {
-	select {
-	case <-r.closeCh:
-		clear(event)
-		return false, false
-	default:
-	}
-	queued, ok := r.reserveEvent(event)
-	if !ok {
+	if !r.reserveEvent(&event) {
 		return false, true
 	}
 	select {
-	case r.eventCh <- queued:
+	case r.eventCh <- event:
 		return true, false
 	case <-r.closeCh:
-		r.releaseEvent(queued)
+		r.releaseEvent(event)
 		return false, false
-	default:
-		r.releaseEvent(queued)
+	case <-ctx.Done():
+		r.releaseEvent(event)
 		return false, false
 	}
 }
 
-func (r *sseStreamReader) sendUnreserved(ctx context.Context, data []byte) bool {
+func (r *sseStreamReader) trySend(event sseStreamEvent) (sent, capacityExceeded bool) {
 	select {
-	case r.eventCh <- sseStreamEvent{data: data}:
+	case <-r.closeCh:
+		clear(event.data)
+		return false, false
+	default:
+	}
+	if !r.reserveEvent(&event) {
+		return false, true
+	}
+	select {
+	case r.eventCh <- event:
+		return true, false
+	case <-r.closeCh:
+		r.releaseEvent(event)
+		return false, false
+	default:
+		r.releaseEvent(event)
+		return false, false
+	}
+}
+
+func (r *sseStreamReader) sendUnreserved(ctx context.Context, event sseStreamEvent) bool {
+	select {
+	case r.eventCh <- event:
 		return true
 	case <-r.closeCh:
-		clear(data)
+		clear(event.data)
 		return false
 	case <-ctx.Done():
-		clear(data)
+		clear(event.data)
 		return false
 	}
 }
 
-func (r *sseStreamReader) trySendUnreserved(data []byte) bool {
+func (r *sseStreamReader) trySendUnreserved(event sseStreamEvent) bool {
 	select {
-	case r.eventCh <- sseStreamEvent{data: data}:
+	case r.eventCh <- event:
 		return true
 	case <-r.closeCh:
-		clear(data)
+		clear(event.data)
 		return false
 	default:
-		clear(data)
+		clear(event.data)
 		return false
 	}
 }
 
-func (r *sseStreamReader) reserveEvent(data []byte) (sseStreamEvent, bool) {
-	event := sseStreamEvent{data: data}
-	if r.deliveryMemory == nil || len(data) == 0 {
-		return event, true
+func (r *sseStreamReader) reserveEvent(event *sseStreamEvent) bool {
+	if r.deliveryMemory == nil || len(event.data) == 0 {
+		return true
 	}
-	if !r.deliveryMemory.grow(len(data)) {
-		return sseStreamEvent{}, false
+	if !r.deliveryMemory.grow(len(event.data)) {
+		return false
 	}
-	event.reserved = len(data)
-	return event, true
+	event.reserved = len(event.data)
+	return true
 }
 
 func (r *sseStreamReader) releaseEvent(event sseStreamEvent) {
@@ -283,29 +287,29 @@ func (r *sseStreamReader) finishConsumer() {
 	}
 }
 
-// WriteTo writes each event whole, and keeps its memory reserved until Write, with its flush, has
-// returned.
-func (r *sseStreamReader) WriteTo(writer io.Writer) (int64, error) {
+// writeTo writes each event whole, and keeps its memory reserved until the write, with its flush,
+// has returned.
+func (r *sseStreamReader) writeTo(writer eventWriter) error {
 	r.readMu.Lock()
 	defer r.readMu.Unlock()
 	defer r.finishConsumer()
-	var total int64
 	for {
 		select {
 		case <-r.closeCh:
-			return total, nil
+			return nil
 		case event, ok := <-r.eventCh:
 			if !ok {
-				return total, nil
+				return nil
 			}
-			n, err := writer.Write(event.data)
-			total += int64(n)
+			var err error
+			if event.last {
+				err = writer.finish(event.data)
+			} else {
+				_, err = writer.Write(event.data)
+			}
 			r.releaseEvent(event)
 			if err != nil {
-				return total, err
-			}
-			if n != len(event.data) {
-				return total, io.ErrShortWrite
+				return err
 			}
 		}
 	}

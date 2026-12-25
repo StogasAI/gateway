@@ -25,38 +25,51 @@ type responseWriter struct {
 	// it up, so a caller that reads slowly or not at all never holds one.
 	share *shareTicket
 	// padding completes the size of each Write, which holds a whole JSON document or whole
-	// events. tail is the buffer that the end of a Write gets its padding in, and sent counts what
-	// went out.
+	// events. joint is the buffer where padding and data meet, and sent counts what went out.
 	padding responsePadding
-	tail    []byte
+	joint   []byte
 	sent    int
 }
 
-// Write sends data and flushes it. Its padding goes out with its last part, so that no flush, and
-// so no TLS record, has the length of the data alone.
+// Write sends data with its padding and flushes it.
 func (w *responseWriter) Write(data []byte) (int, error) {
 	w.share.leave()
-	missing := w.padding.missing(len(data))
+	return w.sendPadded(data, w.padding.missing(len(data)))
+}
+
+// finish sends the last events of a stream. Their padding also completes the size of everything
+// that was sent, so the end of a stream does not show how many events it had. A stream that ended
+// without a last event passes nil.
+func (w *responseWriter) finish(last []byte) error {
+	missing := w.padding.missing(len(last))
+	missing += w.padding.missing(w.sent + missing + len(last))
+	_, err := w.sendPadded(last, missing)
+	return err
+}
+
+// sendPadded sends data and this many bytes of padding in full parts, so that no flush, and so no
+// TLS record, has the length of the data alone. It copies only the part that holds both.
+func (w *responseWriter) sendPadded(data []byte, missing int) (int, error) {
 	if missing == 0 {
 		return w.send(data)
 	}
+	defer func() { clear(w.joint) }()
+	if w.padding == padEvents {
+		first := min(len(data), responsePartBytes-missing%responsePartBytes)
+		w.joint = append(w.padding.appendTo(w.joint[:0], missing), data[:first]...)
+		if n, err := w.send(w.joint); err != nil {
+			return max(0, n-missing), err
+		}
+		n, err := w.send(data[first:])
+		return first + n, err
+	}
 	whole := len(data) - len(data)%responsePartBytes
-	written, err := w.send(data[:whole])
-	if err != nil {
-		return written, err
+	if n, err := w.send(data[:whole]); err != nil {
+		return n, err
 	}
-	w.tail = w.padding.add(append(w.tail[:0], data[whole:]...), missing)
-	defer clear(w.tail)
-	n, err := w.send(w.tail)
-	return written + min(n, len(data)-whole), err
-}
-
-// finish completes the size of everything that was sent, so the end of a stream does not show how
-// many events it had.
-func (w *responseWriter) finish() {
-	if missing := w.padding.missing(w.sent); missing != 0 {
-		_, _ = w.send(w.padding.add(nil, missing))
-	}
+	w.joint = w.padding.appendTo(append(w.joint[:0], data[whole:]...), missing)
+	n, err := w.send(w.joint)
+	return whole + min(n, len(data)-whole), err
 }
 
 // send sends data in parts and flushes each.
@@ -108,9 +121,9 @@ func (s *Server) writeResponse(ctx *requestContext, status int, data []byte) {
 // streamBatchBytes is how much an interval holds before it is sent early.
 const streamBatchBytes = 32 << 10
 
-// writeStream sends an event stream, whose source gives whole events to each Write. With an
-// interval it sends what arrived in each one together, so the time of a write does not show
-// when a token arrived, and an interval without an event sends nothing.
+// writeStream sends an event stream, whose source gives whole events. With an interval it sends
+// what arrived in each one together, so the time of a write does not show when a token arrived,
+// and an interval without an event sends nothing.
 func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 	stop := context.AfterFunc(ctx.request.Context(), func() { _ = source.Close() })
 	defer stop()
@@ -121,8 +134,8 @@ func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 	defer source.delivered()
 	interval := time.Duration(ctx.padding.IntervalMilliseconds) * time.Millisecond
 	if interval == 0 {
-		if _, err := source.WriteTo(writer); err == nil {
-			writer.finish()
+		if source.writeTo(writer) == nil {
+			_ = writer.finish(nil)
 		}
 		return
 	}
@@ -130,21 +143,24 @@ func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 	defer ticker.Stop()
 	batch := make([]byte, 0, streamBatchBytes)
 	for {
+		events, last, ended := source.collect(batch[:0], ticker.C)
 		var err error
-		batch, err = source.collect(batch[:0], ticker.C)
-		if len(batch) != 0 {
-			_, failed := writer.Write(batch)
-			clear(batch)
-			if failed != nil {
-				return
-			}
-			if source.firstTokenTaken && source.firstTokenWrittenAt.IsZero() {
-				source.firstTokenWrittenAt = time.Now()
-			}
+		if last {
+			err = writer.finish(events)
+		} else if len(events) != 0 {
+			_, err = writer.Write(events)
 		}
+		clear(events)
 		if err != nil {
-			writer.finish()
 			return
 		}
+		if source.firstTokenTaken && source.firstTokenWrittenAt.IsZero() {
+			source.firstTokenWrittenAt = time.Now()
+		}
+		if ended {
+			_ = writer.finish(nil)
+			return
+		}
+		batch = events
 	}
 }
