@@ -130,13 +130,13 @@ func TestGatewayTLSNegotiatesHTTP2AndDrainsActiveResponse(t *testing.T) {
 		t.Fatalf("full memory admitted a new socket: %v", rejectErr)
 	}
 	gateway.idleConnections.mu.Lock()
-	evicted := gateway.idleConnections.evicted
+	closed := gateway.idleConnections.closed
 	gateway.idleConnections.mu.Unlock()
 	gateway.waitingClients.mu.Lock()
 	ended := gateway.waitingClients.ended
 	gateway.waitingClients.mu.Unlock()
-	if evicted != 0 || ended != 0 || gateway.memory.diagnostics().ConfidentialReservationFailures != 1 {
-		t.Fatalf("pressure closed active work: %d evicted, %d ended", evicted, ended)
+	if closed != 0 || ended != 0 || gateway.memory.diagnostics().ConfidentialReservationFailures != 1 {
+		t.Fatalf("pressure closed active work: %d sockets, %d requests", closed, ended)
 	}
 	defer cancel()
 	shutdownDone := make(chan struct{})

@@ -3,7 +3,6 @@ package channel
 import (
 	"context"
 	"errors"
-	"net/netip"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,6 +11,7 @@ import (
 
 	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 func storeFixture(t *testing.T, reporter *setupReporter) (*Store, *atomic.Int64) {
@@ -33,7 +33,7 @@ func storeFixture(t *testing.T, reporter *setupReporter) (*Store, *atomic.Int64)
 func openStoredSession(t *testing.T, store *Store) *channeltest.Client {
 	t.Helper()
 	setup := channeltest.NewSetup(ref.MLKEM1024)
-	id, response, err := store.Open(context.Background(), netip.Addr{}, setup.Hello)
+	id, response, err := store.Open(context.Background(), ingress.Client{}, setup.Hello)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,10 +49,10 @@ func TestStoreCapacityAndRemovalRetainActiveOwnership(t *testing.T) {
 	store, retained := storeFixture(t, reporter)
 	client := openStoredSession(t, store)
 	hello := channeltest.NewSetup(ref.MLKEM1024).Hello
-	if _, _, err := store.Open(context.Background(), netip.Addr{}, hello); !errors.Is(err, ErrSessionCapacity) || reporter.calls.Load() != 1 {
+	if _, _, err := store.Open(context.Background(), ingress.Client{}, hello); !errors.Is(err, ErrSessionCapacity) || reporter.calls.Load() != 1 {
 		t.Fatalf("capacity rejection spent quote work: %v", err)
 	}
-	request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 1, client.Start(1))
+	request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 1, client.Start(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestStoreCapacityAndRemovalRetainActiveOwnership(t *testing.T) {
 	if got := store.Diagnostics(); got.Open != 0 || got.Retained != 1 || got.Active != 1 || retained.Load() != 1 {
 		t.Fatalf("removal released active state: %+v", got)
 	}
-	if _, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 2, client.Start(2)); !errors.Is(err, ErrClosed) {
+	if _, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 2, client.Start(2)); !errors.Is(err, ErrClosed) {
 		t.Fatalf("removed session admitted a new start: %v", err)
 	}
 	if _, err := request.Seal(Metadata, []byte("response")); err != nil {
@@ -78,7 +78,7 @@ func TestStoreCapacityAndRemovalRetainActiveOwnership(t *testing.T) {
 	if retained.Load() != 0 || store.Diagnostics().Open != 0 {
 		t.Fatal("store close retained idle state")
 	}
-	if _, _, err := store.Open(context.Background(), netip.Addr{}, hello); !errors.Is(err, ErrClosed) {
+	if _, _, err := store.Open(context.Background(), ingress.Client{}, hello); !errors.Is(err, ErrClosed) {
 		t.Fatalf("closed store reopened: %v", err)
 	}
 }
@@ -91,7 +91,7 @@ func TestStoreIdleExpiryCountsOnlyAuthenticatedActivity(t *testing.T) {
 		time.Sleep(expiry - time.Second)
 		invalid := client.Start(1)
 		invalid[len(invalid)-1] ^= 1
-		if _, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 1, invalid); !errors.Is(err, ErrAuthentication) {
+		if _, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 1, invalid); !errors.Is(err, ErrAuthentication) {
 			t.Fatal(err)
 		}
 		store.ExpireIdle()
@@ -100,14 +100,14 @@ func TestStoreIdleExpiryCountsOnlyAuthenticatedActivity(t *testing.T) {
 		}
 		time.Sleep(time.Second)
 		// Lookup also enforces expiry before the maintenance loop runs.
-		if _, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 2, client.Start(2)); !errors.Is(err, ErrClosed) {
+		if _, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 2, client.Start(2)); !errors.Is(err, ErrClosed) {
 			t.Fatalf("invalid traffic extended idle life: %v", err)
 		}
 		if retained.Load() != 0 || store.Diagnostics().Expired != 1 {
 			t.Fatal("expired session retained its memory")
 		}
 		client = openStoredSession(t, store)
-		request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 0, client.Start(0))
+		request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 0, client.Start(0))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -118,7 +118,7 @@ func TestStoreIdleExpiryCountsOnlyAuthenticatedActivity(t *testing.T) {
 		}
 		request.Close()
 		time.Sleep(expiry - time.Second)
-		if _, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 0, client.Start(0)); !errors.Is(err, ErrReplay) {
+		if _, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 0, client.Start(0)); !errors.Is(err, ErrReplay) {
 			t.Fatalf("duplicate became usable: %v", err)
 		}
 		time.Sleep(time.Second)
@@ -133,13 +133,13 @@ func TestStoreSealKeepsSessionsWithoutRefusalsExtendingThem(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store, _ := storeFixture(t, &setupReporter{})
 		client := openStoredSession(t, store)
-		admitted, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 0, client.Start(0))
+		admitted, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 0, client.Start(0))
 		if err != nil {
 			t.Fatal(err)
 		}
 		store.Seal()
 		hello := channeltest.NewSetup(ref.MLKEM1024).Hello
-		if _, _, err := store.Open(context.Background(), netip.Addr{}, hello); !errors.Is(err, ErrClosed) {
+		if _, _, err := store.Open(context.Background(), ingress.Client{}, hello); !errors.Is(err, ErrClosed) {
 			t.Fatalf("sealed store opened a session: %v", err)
 		}
 		expiry := time.Duration(store.setup.idleSeconds)*time.Second + deliveryAllowance
@@ -150,7 +150,7 @@ func TestStoreSealKeepsSessionsWithoutRefusalsExtendingThem(t *testing.T) {
 		// The client may reuse the session for an expiry after this request ends.
 		admitted.Close()
 		time.Sleep(expiry - time.Second)
-		refused, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 1, client.Start(1))
+		refused, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 1, client.Start(1))
 		if err != nil {
 			t.Fatalf("sealed store could not authenticate a refusal: %v", err)
 		}
@@ -175,7 +175,7 @@ func TestStoreKeepsASessionInUseHoweverLongItHasBeenOpen(t *testing.T) {
 		number := uint64(0)
 		for elapsed := time.Duration(0); elapsed < time.Hour; elapsed += step {
 			time.Sleep(step)
-			request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, number, client.Start(number))
+			request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, number, client.Start(number))
 			if err != nil {
 				t.Fatalf("a session in use ended %v after setup: %v", elapsed+step, err)
 			}
@@ -200,7 +200,7 @@ func TestStoreCloseDuringSetupCannotPublishSession(t *testing.T) {
 		hello := channeltest.NewSetup(ref.MLKEM1024).Hello
 		result := make(chan error, 1)
 		go func() {
-			_, _, err := store.Open(context.Background(), netip.Addr{}, hello)
+			_, _, err := store.Open(context.Background(), ingress.Client{}, hello)
 			result <- err
 		}()
 		synctest.Wait()
@@ -220,13 +220,13 @@ func TestStoreFailedSetupReleasesReservation(t *testing.T) {
 		block := make(chan struct{})
 		reporter := &setupReporter{block: block}
 		store, retained := storeFixture(t, reporter)
-		if _, _, err := store.Open(context.Background(), netip.Addr{}, []byte("invalid")); !errors.Is(err, ErrRecord) || retained.Load() != 0 || reporter.calls.Load() != 0 {
+		if _, _, err := store.Open(context.Background(), ingress.Client{}, []byte("invalid")); !errors.Is(err, ErrRecord) || retained.Load() != 0 || reporter.calls.Load() != 0 {
 			t.Fatalf("malformed setup retained resources: %v", err)
 		}
 		hello := channeltest.NewSetup(ref.MLKEM1024).Hello
 		ctx, cancel := context.WithCancel(context.Background())
 		result := make(chan error, 1)
-		go func() { _, _, err := store.Open(ctx, netip.Addr{}, hello); result <- err }()
+		go func() { _, _, err := store.Open(ctx, ingress.Client{}, hello); result <- err }()
 		synctest.Wait()
 		cancel()
 		if err := <-result; !errors.Is(err, context.Canceled) || retained.Load() != 0 || store.Diagnostics().Open != 0 {
@@ -235,7 +235,7 @@ func TestStoreFailedSetupReleasesReservation(t *testing.T) {
 		// The batcher still owns the dispatched report; its separate reservation
 		// ends only when hardware returns. No session can be published afterward.
 		close(block)
-		if _, _, err := store.Open(ctx, netip.Addr{}, hello); !errors.Is(err, context.Canceled) || retained.Load() != 0 {
+		if _, _, err := store.Open(ctx, ingress.Client{}, hello); !errors.Is(err, context.Canceled) || retained.Load() != 0 {
 			t.Fatalf("already canceled setup allocated state: %v", err)
 		}
 	})
@@ -250,7 +250,7 @@ func TestStoreConcurrentStartsAndCloseReleaseAllState(t *testing.T) {
 		encoded := client.Start(number)
 		workers.Go(func() {
 			<-start
-			request, metadata, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, number, encoded)
+			request, metadata, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, number, encoded)
 			if err == nil {
 				request.Close()
 			} else if !errors.Is(err, ErrClosed) || request != nil || metadata != nil {
@@ -270,14 +270,14 @@ func TestStoreMaintenanceErasesSkippedKeysWithoutRetiringActiveSession(t *testin
 	synctest.Test(t, func(t *testing.T) {
 		store, _ := storeFixture(t, &setupReporter{})
 		client := openStoredSession(t, store)
-		request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 2, client.Start(2))
+		request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 2, client.Start(2))
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer request.Close()
 		time.Sleep(lateRequests)
 		store.ExpireIdle()
-		if _, _, err = store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 0, client.Start(0)); !errors.Is(err, ErrReplay) {
+		if _, _, err = store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 0, client.Start(0)); !errors.Is(err, ErrReplay) {
 			t.Fatal("maintenance retained expired key", err)
 		}
 		if got := store.Diagnostics(); got.Active != 1 || got.Open != 1 {

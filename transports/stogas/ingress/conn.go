@@ -1,0 +1,356 @@
+package ingress
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/tls"
+	"net"
+	"net/netip"
+	"sync/atomic"
+	"time"
+)
+
+// What the gateway does for a client, by the most that it takes. A client can make it spend a
+// thousand times as much on a byte as the byte costs to send, so what counts are the messages that
+// the bytes hold.
+const (
+	// arrivalWork is to accept a connection, beside its handshake.
+	arrivalWork = 100 * time.Microsecond
+	// messageWork is to receive something, and to deal with an HTTP/2 frame. recordWork is to
+	// decrypt a TLS record, which may change the client's keys and have the gateway change its own.
+	// replyWork is to send what a frame asks for: that it has arrived, or as much of an answer as
+	// the client now takes, if only a byte.
+	messageWork = 10 * time.Microsecond
+	recordWork  = 20 * time.Microsecond
+	replyWork   = 30 * time.Microsecond
+	// requestWork is to answer a request that nobody pays for, and headerByteWork is to read its
+	// headers, which are compressed.
+	requestWork    = 100 * time.Microsecond
+	headerByteWork = 10 * time.Nanosecond
+	// writtenByteWork is to encrypt and send a byte of an answer.
+	writtenByteWork = time.Nanosecond
+	// alertBytes is more than an alert takes, which tells the client why its handshake fails and does
+	// not wait for the network.
+	alertBytes = 64
+)
+
+// Conn is a client's TLS connection with the gateway. It has a place for a key exchange while the
+// gateway works on its handshake, and none while that waits for the client, for the socket or for
+// the hardware. The gateway looks at what the client sends, and begins each of its requests, only
+// once it is the client's turn.
+type Conn struct {
+	*tls.Conn
+	turns   *Turns
+	open    context.Context // ends when the connection closes
+	client  Client
+	payer   atomic.Pointer[string]
+	written atomic.Int64 // bytes of answers that no turn has counted yet
+	greeted atomic.Bool  // once the TLS handshake is over
+	// order is until when the connections that the client had opened as this one came count against
+	// it. began is when the gateway began to exchange keys with the client, and asked when the
+	// connection began to wait for it. All are 0 before, and asked also while the client waits for the
+	// gateway.
+	order, began, asked atomic.Int64
+	// Only whoever reads uses these. owes is the work on what the client has sent that no turn has
+	// counted yet, and frames are nil on a connection that speaks HTTP/1.1.
+	owes   time.Duration
+	frames *messages
+}
+
+// Server returns the gateway's side of a client's connection on a socket. The configuration comes
+// from ForClients.
+func (t *Turns) Server(socket net.Conn, config *tls.Config) *Conn {
+	c := &Conn{turns: t}
+	below := &wire{Conn: socket, above: c, records: messages{header: make([]byte, 0, 5), length: recordLength}}
+	c.open, below.closed = context.WithCancelCause(context.Background())
+	c.Conn = tls.Server(below, config)
+	return c
+}
+
+// ForClients returns a configuration for connections of clients.
+func ForClients(config *tls.Config) *tls.Config {
+	config = config.Clone()
+	choose := config.GetConfigForClient
+	config.GetConfigForClient = func(hello *tls.ClientHelloInfo) (chosen *tls.Config, err error) {
+		if choose != nil {
+			if chosen, err = choose(hello); err != nil {
+				return nil, err
+			}
+		}
+		w := hello.Conn.(*wire)
+		if err = w.take(); err == nil {
+			w.above.began.Store(time.Now().UnixNano())
+		}
+		return chosen, err
+	}
+	return config
+}
+
+// Start lets a client in once it is its turn, and does the TLS handshake. The address is invalid
+// for a client that comes through a relay, which has one for all of its clients.
+func (c *Conn) Start(ctx context.Context, address netip.Addr) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	defer context.AfterFunc(c.open, func() { cancel(net.ErrClosed) })()
+	c.client = At(address)
+	if err := c.turns.arrive(ctx, c); err != nil {
+		return err
+	}
+	w := c.NetConn().(*wire)
+	w.handshake = context.WithValue(ctx, handshakeKey{}, w)
+	defer func() {
+		w.free()
+		w.handshake = nil
+	}()
+	if err := c.HandshakeContext(w.handshake); err != nil {
+		// TLS says only that ctx has ended, and not why.
+		return cmp.Or(context.Cause(ctx), err)
+	}
+	c.greeted.Store(true)
+	if c.ConnectionState().NegotiatedProtocol == "h2" {
+		c.frames = &messages{header: make([]byte, 0, 9), length: frameLength, left: prefaceBytes}
+	}
+	return nil
+}
+
+// Client is whom the gateway works for on the connection: the organization that has paid for a request
+// on it or from its address, or else the address.
+func (c *Conn) Client() Client { return c.turns.Known(c.payerOrAddress()) }
+
+func (c *Conn) payerOrAddress() Client {
+	if payer := c.payer.Load(); payer != nil {
+		return Payer(*payer)
+	}
+	return c.client
+}
+
+// Order is the later the more connections the client had opened, or tried to, when this one came. The
+// key exchanges of all handshakes wait in this order. It is zero before the client's turn has come.
+func (c *Conn) Order() time.Time { return moment(&c.order) }
+
+// Began is when the gateway began to exchange keys with the client, or zero before. Until then the
+// connection has cost neither of them much.
+func (c *Conn) Began() time.Time { return moment(&c.began) }
+
+// WaitsSince is when the connection began to wait for its client: for what that sends next, or, in the
+// handshake, for room to send. It is zero while the client waits for the gateway.
+func (c *Conn) WaitsSince() time.Time { return moment(&c.asked) }
+
+func moment(nanoseconds *atomic.Int64) time.Time {
+	if n := nanoseconds.Load(); n != 0 {
+		return time.Unix(0, n)
+	}
+	return time.Time{}
+}
+
+// Paid notes that an organization paid for a request on the connection. What the connection sends
+// from now on no longer counts with what others send from the same address.
+func (c *Conn) Paid(organization string) {
+	if payer := c.payer.Load(); payer == nil || *payer != organization {
+		c.payer.Store(&organization)
+	}
+	c.turns.paid(c.client, organization)
+}
+
+// Begin waits until it is the client's turn for a request. One over HTTP/2 has had its turn before
+// the gateway read it, because a connection has many at once, which would all wait in its memory.
+func (c *Conn) Begin() error {
+	if c.frames != nil {
+		return nil
+	}
+	return c.take(requestWork)
+}
+
+func (c *Conn) Read(data []byte) (int, error) {
+	if c.owes >= slice {
+		if err := c.pay(); err != nil {
+			return 0, err
+		}
+	}
+	n, err := c.Conn.Read(data)
+	if c.frames != nil {
+		for header, rest := c.frames.next(data[:n]); header != nil; header, rest = c.frames.next(rest) {
+			c.owes += messageWork
+			switch header[3] {
+			case settingsFrame, pingFrame, windowUpdateFrame:
+				c.owes += replyWork
+			case headersFrame:
+				c.owes += requestWork
+				fallthrough
+			case continuationFrame:
+				c.owes += time.Duration(c.frames.left) * headerByteWork
+			}
+		}
+	}
+	return n, err
+}
+
+func (c *Conn) Write(data []byte) (int, error) {
+	if c.written.Add(int64(len(data))) >= int64(slice/writtenByteWork) {
+		if err := c.take(time.Duration(c.written.Swap(0)) * writtenByteWork); err != nil {
+			return 0, err
+		}
+	}
+	return c.Conn.Write(data)
+}
+
+// pay waits for the turn of the work on what the client has sent.
+func (c *Conn) pay() error {
+	work := c.owes
+	c.owes = 0
+	return c.take(work)
+}
+
+func (c *Conn) take(work time.Duration) error {
+	client, step := c.payerOrAddress(), message
+	switch {
+	case client.Customer():
+		step = paidMessage
+	case c.began.Load() == 0:
+		step = connection
+	}
+	return c.turns.read(c.open, client, step, work)
+}
+
+// Answer waits until the network has time for some bytes of an answer that nobody has paid for.
+func (c *Conn) Answer(ctx context.Context, bytes int) error {
+	return c.turns.carry(ctx, c.payerOrAddress(), answer, bytes)
+}
+
+// messages finds the headers of the messages that a client sends, however it splits them. All have
+// the same size, and say how many bytes follow them.
+type messages struct {
+	header []byte // what has arrived of the next one, with room for all of it
+	length func(header []byte) int
+	left   int // of what follows the last one
+}
+
+// next returns the next header that ends in data, and the data after it.
+func (m *messages) next(data []byte) (header, rest []byte) {
+	skipped := min(m.left, len(data))
+	m.left, data = m.left-skipped, data[skipped:]
+	n := min(cap(m.header)-len(m.header), len(data))
+	m.header, data = append(m.header, data[:n]...), data[n:]
+	if len(m.header) < cap(m.header) {
+		return nil, nil
+	}
+	header, m.header = m.header, m.header[:0]
+	m.left = m.length(header)
+	return header, data
+}
+
+// recordLength is for TLS, where the length comes after the type and the version.
+func recordLength(header []byte) int { return int(header[3])<<8 | int(header[4]) }
+
+const (
+	prefaceBytes      = 24 // that begin a connection over HTTP/2
+	headersFrame      = 1
+	settingsFrame     = 4
+	pingFrame         = 6
+	windowUpdateFrame = 8
+	continuationFrame = 9
+)
+
+// frameLength is for HTTP/2, where the length comes before the type.
+func frameLength(header []byte) int {
+	return int(header[0])<<16 | int(header[1])<<8 | int(header[2])
+}
+
+// wire is the connection beneath the TLS of a client's.
+type wire struct {
+	net.Conn
+	above     *Conn
+	closed    context.CancelCauseFunc
+	records   messages
+	later     []byte          // has arrived, and TLS gets it with the next turns
+	handshake context.Context // of the TLS handshake while it runs
+	// leave frees the place that the handshake has. Whoever closes the connection writes an alert
+	// from another goroutine, perhaps in the moment in which the handshake ends.
+	leave atomic.Pointer[func()]
+}
+
+type handshakeKey struct{}
+
+// Pause frees the place of the handshake that ctx belongs to, if any, for as long as the handshake
+// waits for something else than a processor. It returns what takes a place again.
+func Pause(ctx context.Context) (resume func() error) {
+	w, _ := ctx.Value(handshakeKey{}).(*wire)
+	if w == nil {
+		return func() error { return nil }
+	}
+	w.free()
+	return w.take
+}
+
+// Read returns what has arrived, a slice's worth of records at a time: TLS may deal with all that
+// it has without a pause, and a few bytes make it change its keys.
+func (w *wire) Read(data []byte) (int, error) {
+	w.free()
+	arrived := w.later
+	if len(arrived) == 0 {
+		w.above.asked.Store(time.Now().UnixNano())
+		n, err := w.Conn.Read(data)
+		w.above.asked.Store(0)
+		if n == 0 {
+			return n, err
+		}
+		w.above.owes += messageWork
+		arrived = data[:n]
+	}
+	now := arrived[:min(len(arrived), len(data))]
+	for header, rest := w.records.next(now); header != nil; header, rest = w.records.next(rest) {
+		if w.above.owes += recordWork; w.above.owes >= slice {
+			now = now[:len(now)-len(rest)]
+			break
+		}
+	}
+	if later := arrived[len(now):]; len(w.later) > 0 {
+		copy(data, now)
+		w.later = later
+	} else {
+		w.later = bytes.Clone(later)
+	}
+	if err := w.above.pay(); err != nil {
+		return 0, err
+	}
+	if w.handshake != nil && w.above.began.Load() != 0 {
+		if err := w.take(); err != nil {
+			return 0, err
+		}
+	}
+	return len(now), nil
+}
+
+func (w *wire) Write(data []byte) (int, error) {
+	w.free()
+	if !w.above.greeted.Load() {
+		if len(data) > alertBytes {
+			if err := w.above.turns.carry(w.above.open, w.above.client, greeting, len(data)); err != nil {
+				return 0, err
+			}
+		}
+		w.above.asked.Store(time.Now().UnixNano())
+		defer w.above.asked.Store(0)
+	}
+	return w.Conn.Write(data)
+}
+
+func (w *wire) Close() error {
+	w.closed(net.ErrClosed)
+	return w.Conn.Close()
+}
+
+func (w *wire) take() error {
+	leave, err := w.above.turns.enter(w.handshake, w.above.client, connection, w.above)
+	if err == nil {
+		w.leave.Store(&leave)
+	}
+	return err
+}
+
+func (w *wire) free() {
+	if leave := w.leave.Swap(nil); leave != nil {
+		(*leave)()
+	}
+}

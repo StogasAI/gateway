@@ -60,25 +60,24 @@ func (n *networkLists) sanctioned(address netip.Addr) (listed, loaded bool) {
 
 // admitLocation refuses clients in sanctioned places before reading their
 // requests, and every client while the list has not loaded, so the client's
-// SDK tries another gateway. admitIP rejects addresses that do not parse.
-func (s *Server) admitLocation(ctx *requestContext) bool {
-	peer, err := netip.ParseAddrPort(ctx.request.RemoteAddr)
-	if err != nil {
-		return true
+// SDK tries another gateway.
+func (s *Server) admitLocation(next requestHandler) requestHandler {
+	return func(ctx *requestContext) {
+		peer, err := netip.ParseAddrPort(ctx.request.RemoteAddr)
+		listed, loaded := s.networkLists.sanctioned(peer.Addr().Unmap())
+		if err == nil && loaded && !listed {
+			next(ctx)
+			return
+		}
+		closeUnreadRequest(ctx)
+		if !listed {
+			s.rejectAdmission(ctx)
+			return
+		}
+		ctx.writer.Header().Set("Cache-Control", "no-store")
+		ctx.writer.Header().Set("Access-Control-Allow-Origin", "*")
+		s.writeError(ctx, http.StatusUnavailableForLegalReasons, map[string]any{"error": map[string]any{
+			"type": "permission_denied", "code": "region_unavailable", "message": "Our service is not available in your region",
+		}})
 	}
-	listed, loaded := s.networkLists.sanctioned(peer.Addr().Unmap())
-	if loaded && !listed {
-		return true
-	}
-	closeUnreadRequest(ctx)
-	if !loaded {
-		s.rejectAdmission(ctx)
-		return false
-	}
-	ctx.writer.Header().Set("Cache-Control", "no-store")
-	ctx.writer.Header().Set("Access-Control-Allow-Origin", "*")
-	s.writeError(ctx, http.StatusUnavailableForLegalReasons, map[string]any{"error": map[string]any{
-		"type": "permission_denied", "code": "region_unavailable", "message": "Our service is not available in your region",
-	}})
-	return false
 }

@@ -164,7 +164,7 @@ func TestMemoryPressureEndsOnlyUnpaidResponsesWaitingOnClients(t *testing.T) {
 	gateway.server.Handler = gateway.publicConnections.handler(requestHandler(gateway.publicRequests(func(ctx *requestContext) {
 		switch ctx.request.URL.Path {
 		case "/paid":
-			ctx.markPaid()
+			gateway.markPaid(ctx, "customer")
 		case "/upload":
 			closeUnreadRequest(ctx)
 		}
@@ -197,13 +197,24 @@ func TestMemoryPressureEndsOnlyUnpaidResponsesWaitingOnClients(t *testing.T) {
 		t.Fatal("rejected upload data stayed buffered")
 	}
 
-	response, err := proxiedClient(t).Get("https://" + listener.Addr().String() + "/fresh")
-	if err != nil {
-		t.Fatal(err)
+	// Every response waits on its client for a moment, so pressure ends none before it has stalled.
+	fresh := func() (string, error) {
+		response, err := proxiedClient(t).Get("https://" + listener.Addr().String() + "/fresh")
+		if err != nil {
+			return "", err
+		}
+		defer response.Body.Close()
+		body, err := io.ReadAll(response.Body)
+		return strings.TrimRight(string(body), " "), err
 	}
-	body, err := io.ReadAll(response.Body)
-	_ = response.Body.Close()
-	if err != nil || strings.TrimRight(string(body), " ") != "/fresh" {
+	if body, _ := fresh(); body == "/fresh" || waitingWrites() != 1 {
+		t.Fatalf("pressure ended a response that had just begun: %q", body)
+	}
+	gateway.waitingClients.mu.Lock()
+	response := gateway.waitingClients.writes.Front().Value.(*publicResponse)
+	response.writing = response.writing.Add(-stalledWrite)
+	gateway.waitingClients.mu.Unlock()
+	if body, err := fresh(); err != nil || body != "/fresh" {
 		t.Fatalf("new request behind waiting responses: %q %v", body, err)
 	}
 	if stalled.next(2*time.Second, func(frame http2.Frame) bool {
@@ -300,7 +311,7 @@ func TestMemoryPressureEndsTheSlowestUpload(t *testing.T) {
 // record, so pressure must also end one that stalls before it.
 func TestMemoryPressureEndsEncryptedUploadBeforeItsFirstRecord(t *testing.T) {
 	f := newSessionHTTPFixture(t, func(*requestContext) { t.Error("stalled request reached dispatch") }, true)
-	endpoint := httptest.NewUnstartedServer(f.server.publicRequests(f.server.ipRequestAdmission(f.server.sessionTransport(func(*requestContext) {
+	endpoint := httptest.NewUnstartedServer(f.server.publicRequests(f.server.admitLocation(f.server.sessionTransport(func(*requestContext) {
 		t.Error("stalled request reached dispatch")
 	}))))
 	endpoint.EnableHTTP2 = true
@@ -479,3 +490,89 @@ func TestHTTP1ResponseEndCannotWaitForever(t *testing.T) {
 		}
 	})
 }
+
+// A client that asks for answers and reads none of them cannot fill the memory with them.
+func TestUnpaidResponsesThatNobodyReadsHaveALimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		waiting, memory := new(waitingClients), &requestMemoryAdmission{budget: 1 << 30}
+		wait := func(paid bool) (*publicResponse, *endableWriter) {
+			if !memory.reserveWithin(requestLifetimeMemory, requestRetainedBytes, memory.budget) {
+				t.Fatal("no memory")
+			}
+			writer := new(endableWriter)
+			response := &publicResponse{ResponseWriter: writer, control: http.NewResponseController(writer), waiting: waiting, memory: memory, upload: -1}
+			response.paid.Store(paid)
+			response.waitWrite()
+			return response, writer
+		}
+		first, firstWriter := wait(false)
+		_, paid := wait(true)
+		for range maxWaitingWrites + 100 {
+			wait(false)
+		}
+		if waiting.ended != 0 {
+			t.Fatal("a response ended before it stalled")
+		}
+		time.Sleep(stalledWrite)
+		wait(false)
+		if !firstWriter.ended || waiting.ended != 1 || waiting.writes.Len() != maxWaitingWrites+101 {
+			t.Fatalf("%d responses ended, and %d wait", waiting.ended, waiting.writes.Len())
+		}
+		// Its handler notices, and frees nothing twice.
+		reserved := memory.reserved.Load()
+		first.doneWrite(true)
+		first.release()
+		if paid.ended || memory.reserved.Load() != reserved || reserved != (maxWaitingWrites+102)*requestRetainedBytes {
+			t.Fatalf("%d bytes stay reserved", memory.reserved.Load())
+		}
+	})
+}
+
+// While the network has no time for all answers to strangers, the client that asked for the most gets
+// an answer that visibly ends early, and never a part of it that looks complete.
+func TestAnAnswerThatTheNetworkRefusesDoesNotLookComplete(t *testing.T) {
+	gateway, dial := listeningGateway(t, 8<<30, make([]byte, 10<<20))
+	fromElsewhere := func(ctx context.Context) (net.Conn, error) { return dial(ctx, "198.51.100.1:1000") }
+	flood, stop := context.WithCancel(t.Context())
+	defer stop()
+	for round, http2 := range []bool{false, true} {
+		others := make([]*ingressTLSConn, 1100)
+		for i := range others {
+			address := round*len(others) + i
+			others[i], _, _ = testSocket(t, gateway.turns, address)
+			listen(t, others[i], address)
+		}
+		before := gateway.turns.Diagnostics().Traffic.Answers.Completed
+		go func() {
+			for gateway.turns.Diagnostics().Traffic.Answers.Completed < before+20 && flood.Err() == nil {
+				time.Sleep(time.Millisecond)
+			}
+			for _, conn := range others {
+				go conn.Answer(flood, 1<<16)
+			}
+		}()
+		answer, err := ask(http2, fromElsewhere)
+		var timeout net.Error
+		if err == nil || errors.As(err, &timeout) && timeout.Timeout() || len(answer) == 10<<20 {
+			t.Fatalf("over HTTP/2: %t: %d bytes and %v", http2, len(answer), err)
+		}
+	}
+	stop()
+	eventually(t, "the queue empties", func() bool { return gateway.turns.Diagnostics().Traffic.Answers.Waiting == 0 })
+	if answer, err := ask(true, fromElsewhere); err != nil || len(answer) != 10<<20 {
+		t.Fatalf("%d bytes and %v", len(answer), err)
+	}
+}
+
+// endableWriter notes that a deadline ended it.
+type endableWriter struct {
+	http.ResponseWriter
+	ended bool
+}
+
+func (w *endableWriter) SetReadDeadline(at time.Time) error {
+	w.ended = !at.IsZero() && !at.After(time.Now())
+	return nil
+}
+
+func (w *endableWriter) SetWriteDeadline(at time.Time) error { return w.SetReadDeadline(at) }

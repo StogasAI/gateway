@@ -2,6 +2,7 @@ package stogashttp
 
 import (
 	"errors"
+	"math/rand/v2"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
@@ -41,9 +42,11 @@ const (
 // Finished exports are best effort and yield first, then the encrypted sessions
 // that nobody has paid to use, because anyone can open them at will. Unpaid
 // responses whose clients stopped reading go next, then sockets that are not
-// running a request, oldest first; those clients only retry or reconnect. An
-// idle session costs its client a new handshake and attestation. The slowest
-// upload goes last, because its client must send the request again.
+// running a request; those clients only retry or reconnect. An
+// idle session costs its client a new handshake and attestation, and one that
+// its client still uses also the next request. So those go only from the
+// organization with the most. The slowest upload goes last, because its client
+// must send the request again.
 func (s *Server) reclaimIdleMemory(needed int64) bool {
 	remaining := needed - s.exports.Reclaim(needed)
 	reclaimEach := func(reclaim func() int64) {
@@ -65,8 +68,27 @@ func (s *Server) reclaimIdleMemory(needed int64) bool {
 	reclaimEach(s.waitingClients.reclaimWrite)
 	reclaimEach(s.idleConnections.reclaim)
 	reclaimSessions(s.sessions.ReclaimIdle)
+	reclaimSessions(s.sessions.ReclaimLargest)
 	reclaimEach(s.waitingClients.reclaimUpload)
 	return remaining < needed
+}
+
+// chooseFrom returns the one of a few items chosen at random that ranks lowest,
+// as Redis samples keys for eviction. So choosing costs the same however many
+// there are, and what fills most places loses most of them.
+func chooseFrom[T, R any](items []T, rank func(T) R, compare func(a, b R) int) (chosen T) {
+	const samples = 16
+	var lowest R
+	for i := range min(len(items), samples) {
+		item := items[i]
+		if len(items) > samples {
+			item = items[rand.IntN(len(items))]
+		}
+		if r := rank(item); i == 0 || compare(r, lowest) < 0 {
+			chosen, lowest = item, r
+		}
+	}
+	return chosen
 }
 
 func (a *requestMemoryAdmission) confidentialReservation(bytes int) func() (func(), bool) {

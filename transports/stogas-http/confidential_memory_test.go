@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 func TestColdStateCannotConsumeRequestAdmissionHeadroom(t *testing.T) {
@@ -128,7 +129,7 @@ func TestConfidentialReservationsFollowConnectionAndSetupOwners(t *testing.T) {
 	}
 	client, server := net.Pipe()
 	defer client.Close()
-	conn := &ingressTLSConn{Conn: tls.Server(server, &tls.Config{})}
+	conn := &ingressTLSConn{Conn: ingress.NewTurns().Server(server, &tls.Config{})}
 	if !conn.hold(socketRelease) {
 		t.Fatal("open socket refused its charge")
 	}

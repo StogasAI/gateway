@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"os"
 	"slices"
 	"sync"
@@ -23,37 +22,35 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 )
 
-// Uses actual session/quote/request byte reservations and idle reclamation.
-// Quote latency is synthetic; no provider or account/database work runs.
+// Large encrypted uploads arrive beside a customer who opens a turn with each request. The byte
+// reservations of requests and sessions are the real ones. No provider, account or database work
+// runs. TestFloodProbe measures floods of handshakes, setups and forged turns.
 func TestSessionPressureProbe(t *testing.T) {
 	input := os.Getenv("STOGAS_SESSION_PRESSURE_PROBE")
 	if input == "" {
-		t.Skip("opt-in established-session and setup pressure probe")
+		t.Skip("opt-in pressure of large encrypted uploads")
 	}
 	var config struct {
-		Mode         string `json:"mode"`
-		Workers      int    `json:"workers"`
-		PerSecond    int    `json:"per_second"`
-		Seconds      int    `json:"seconds"`
-		QuoteMillis  int    `json:"quote_millis"`
-		BodyBytes    int    `json:"body_bytes"`
-		ChunkBytes   int    `json:"chunk_bytes"`
-		ChunkMicros  int    `json:"chunk_micros"`
-		CancelMillis int    `json:"cancel_millis"`
-		Corrupt      bool   `json:"corrupt"`
+		Workers      int  `json:"workers"`
+		Seconds      int  `json:"seconds"`
+		BodyBytes    int  `json:"body_bytes"`
+		ChunkBytes   int  `json:"chunk_bytes"`
+		ChunkMicros  int  `json:"chunk_micros"`
+		CancelMillis int  `json:"cancel_millis"`
+		Corrupt      bool `json:"corrupt"`
 	}
-	if err := json.Unmarshal([]byte(input), &config); err != nil || config.Seconds < 1 || config.Workers < 0 || config.PerSecond < 1 || config.QuoteMillis < 0 || (config.Mode != "setup" && config.Mode != "mixed" && config.Mode != "records") || (config.Mode == "records" && (config.BodyBytes < 1 || config.BodyBytes > channel.MaxRequestBodyBytes)) {
+	if err := json.Unmarshal([]byte(input), &config); err != nil || config.Seconds < 1 || config.Workers < 0 || config.BodyBytes < 1 || config.BodyBytes > channel.MaxRequestBodyBytes {
 		t.Fatal("invalid pressure configuration", err)
 	}
 	var dispatched atomic.Uint64
-	fixture := newSessionHTTPFixtureWithReporter(t, func(ctx *requestContext) {
+	fixture := newSessionHTTPFixture(t, func(ctx *requestContext) {
 		if _, err := io.Copy(io.Discard, ctx.request.Body); err != nil {
 			ctx.writer.WriteHeader(400)
 			return
 		}
 		dispatched.Add(1)
 		_, _ = ctx.writer.Write(make([]byte, 4096))
-	}, true, &sessionTestAttester{delay: time.Duration(config.QuoteMillis) * time.Millisecond})
+	}, true)
 	ready := httptest.NewServer(requestHandler(fixture.server.readiness))
 	t.Cleanup(ready.Close)
 	clientFor := func(index int) *http.Client {
@@ -62,7 +59,6 @@ func TestSessionPressureProbe(t *testing.T) {
 		t.Cleanup(transport.CloseIdleConnections)
 		return &http.Client{Transport: transport, Timeout: serverReadTimeout}
 	}
-	hello := sessionTestHello(t)
 	do := func(client *http.Client, wire []byte, reply *channeltest.Reply, pressure bool) (int, error) {
 		var input io.Reader = bytes.NewReader(wire)
 		ctx := context.Background()
@@ -79,15 +75,13 @@ func TestSessionPressureProbe(t *testing.T) {
 			return 0, err
 		}
 		request.Header.Set("Content-Type", sessionContentType)
-		if !bytes.Equal(wire, hello) {
-			request.Header.Set(sessionNodeHeader, fixture.server.sessionNodeID)
-		}
+		request.Header.Set(sessionNodeHeader, fixture.server.sessionNodeID)
 		response, err := client.Do(request)
 		if err != nil {
 			return 0, err
 		}
 		defer response.Body.Close()
-		if reply != nil && response.StatusCode == 200 {
+		if response.StatusCode == 200 {
 			metadata, _ := readSessionResponse(t, response, reply)
 			return metadata.Status, nil
 		}
@@ -109,30 +103,15 @@ func TestSessionPressureProbe(t *testing.T) {
 	inputs, replies := make([][]byte, config.Workers), make([]*channeltest.Reply, config.Workers)
 	for i := range attackers {
 		attackers[i] = clientFor(i + 1)
-		inputs[i] = hello
-		if config.Mode == "records" {
-			// Complete, independently encoded uploads reach the real receiver.
-			// Only the final record may be short. Encoding is outside timing.
-			inputs[i], replies[i] = fixture.request(metadata, make([]byte, config.BodyBytes))
-			if config.Corrupt {
-				inputs[i][len(inputs[i])-1] ^= 1
-			}
-		}
-		if config.Mode == "mixed" && i%2 != 0 {
-			id, _, err := fixture.server.sessions.Open(t.Context(), netip.Addr{}, hello)
-			if err != nil {
-				t.Fatal(err)
-			}
-			inputs[i] = forgedSessionStart(id)
-		}
-	}
-	if len(attackers) > 0 && config.Mode != "records" {
-		if status, err := do(attackers[0], hello, nil, false); err != nil || status != 200 {
-			t.Fatal("setup attacker warmup", status, err)
+		// Complete, independently encoded uploads reach the real receiver.
+		// Only the final record may be short. Encoding is outside timing.
+		inputs[i], replies[i] = fixture.request(metadata, make([]byte, config.BodyBytes))
+		if config.Corrupt {
+			inputs[i][len(inputs[i])-1] ^= 1
 		}
 	}
 	var stop atomic.Bool
-	var attempted, setupOK, recordOK, invalid, rateRejected, capacityRejected, networkErrors, canceled atomic.Uint64
+	var completed, invalid, capacityRejected, networkErrors, canceled atomic.Uint64
 	attackSeconds := make([]float64, len(attackers))
 	var workers sync.WaitGroup
 	var usage syscall.Rusage
@@ -148,44 +127,20 @@ func TestSessionPressureProbe(t *testing.T) {
 	finish := start.Add(time.Duration(config.Seconds) * time.Second)
 	for i := range attackers {
 		workers.Go(func() {
-			for n := i; !stop.Load(); n += len(attackers) {
-				if delay := time.Until(start.Add(time.Duration(n) * time.Second / time.Duration(config.PerSecond))); delay > 0 {
-					time.Sleep(delay)
-				}
-				if stop.Load() {
-					return
-				}
-				began := time.Now()
-				status, err := do(attackers[i], inputs[i], replies[i], true)
-				attackSeconds[i] += time.Since(began).Seconds()
-				attempted.Add(1)
-				if err != nil {
-					if config.CancelMillis > 0 && config.Mode == "records" && errors.Is(err, context.DeadlineExceeded) {
-						canceled.Add(1)
-						return
-					}
-					networkErrors.Add(1)
-					continue
-				}
-				switch status {
-				case 200:
-					if config.Mode == "records" {
-						recordOK.Add(1)
-					} else {
-						setupOK.Add(1)
-					}
-				case 400:
-					invalid.Add(1)
-				case 429:
-					rateRejected.Add(1)
-				case 503:
-					capacityRejected.Add(1)
-				default:
-					networkErrors.Add(1)
-				}
-				if config.Mode == "records" {
-					return
-				}
+			began := time.Now()
+			status, err := do(attackers[i], inputs[i], replies[i], true)
+			attackSeconds[i] = time.Since(began).Seconds()
+			switch {
+			case config.CancelMillis > 0 && errors.Is(err, context.DeadlineExceeded):
+				canceled.Add(1)
+			case err == nil && status == 200:
+				completed.Add(1)
+			case err == nil && status == 400:
+				invalid.Add(1)
+			case err == nil && status == 503:
+				capacityRejected.Add(1)
+			default:
+				networkErrors.Add(1)
 			}
 		})
 	}
@@ -242,13 +197,10 @@ func TestSessionPressureProbe(t *testing.T) {
 	stop.Store(true)
 	workers.Wait()
 	usedCPU := cpu() - beforeCPU
-	if config.Workers > 0 && config.Mode != "records" && setupOK.Load() == 0 {
-		t.Fatal("setup pressure never reached session creation")
+	if completed.Load()+canceled.Load()+invalid.Load() != uint64(config.Workers) {
+		t.Error("uploads did not finish", completed.Load(), canceled.Load(), invalid.Load())
 	}
-	if config.Mode == "records" && recordOK.Load()+canceled.Load()+invalid.Load() != uint64(config.Workers) {
-		t.Error("record requests did not finish", recordOK.Load(), canceled.Load(), invalid.Load())
-	}
-	if networkErrors.Load() != 0 || dispatched.Load() != uint64(outcomes[200])+recordOK.Load() {
+	if networkErrors.Load() != 0 || dispatched.Load() != uint64(outcomes[200])+completed.Load() {
 		t.Error("unexpected dispatch or transport failure", networkErrors.Load(), dispatched.Load(), outcomes)
 	}
 	stats := func(values []float64) map[string]any {
@@ -257,9 +209,8 @@ func TestSessionPressureProbe(t *testing.T) {
 	}
 	result := map[string]any{
 		"config": config, "elapsed_seconds": time.Since(start).Seconds(), "cpu_seconds": usedCPU, "max_rss_kib": usage.Maxrss,
-		"attack_operations": attempted.Load(), "setup_completed": setupOK.Load(), "record_requests_completed": recordOK.Load(), "forged_rejected": invalid.Load(), "ip_rejected": rateRejected.Load(), "capacity_rejected": capacityRejected.Load(),
-		"network_errors": networkErrors.Load(),
-		"canceled":       canceled.Load(), "attack_seconds": attackSeconds,
+		"uploads_completed": completed.Load(), "corrupt_rejected": invalid.Load(), "capacity_rejected": capacityRejected.Load(),
+		"network_errors": networkErrors.Load(), "canceled": canceled.Load(), "upload_seconds": attackSeconds,
 		"victim_outcomes": outcomes, "victim_latency": stats(latencies), "readiness": stats(readiness), "readiness_errors": readyErrors,
 		"sessions": fixture.server.sessions.Diagnostics(), "memory": fixture.server.memory.diagnostics(), "timeline": snapshots,
 	}

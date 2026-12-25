@@ -50,9 +50,9 @@ func TestSanctionedNetworksRefuseClientsBeforeReadingRequests(t *testing.T) {
 	lists.store("sanctioned", "dbip-city-lite-2026-11 CU", gzipLines(t, "198.51.100.0,198.51.100.15,CU"))
 	n := startNetworkLists(t.Context(), lists)
 	defer n.close()
-	s := &Server{ipAdmission: newIPAdmission(), networkLists: n, requests: newRequestDrain()}
+	s := &Server{networkLists: n, requests: newRequestDrain()}
 	called := false
-	handler := s.ipRequestAdmission(func(*requestContext) { called = true })
+	handler := s.admitLocation(func(*requestContext) { called = true })
 	refusal := func(remoteAddr string) (*httptest.ResponseRecorder, string) {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
@@ -71,11 +71,12 @@ func TestSanctionedNetworksRefuseClientsBeforeReadingRequests(t *testing.T) {
 		response.Header().Get("Access-Control-Allow-Origin") != "*" || response.Header().Get("Connection") != "close" {
 		t.Fatalf("sanctioned client: %d %s", response.Code, response.Body)
 	}
-	if s.ipAdmission.diagnostics().Request.Attempts != 0 {
-		t.Fatal("sanctioned client used the IP rate limit")
-	}
 	if refusal("198.51.100.16:9000"); !called {
 		t.Fatal("client outside the list was refused")
+	}
+	called = false
+	if response, _ := refusal("nowhere"); called || response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("client without an address: %d %s", response.Code, response.Body)
 	}
 	if !s.admissionReady() {
 		t.Fatal("a gateway with the list is not ready")

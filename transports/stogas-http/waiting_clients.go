@@ -1,9 +1,9 @@
 package stogashttp
 
 import (
+	"cmp"
 	"container/list"
 	"io"
-	"math/rand/v2"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -22,9 +22,15 @@ type waitingClients struct {
 	ended   uint64
 }
 
-// Pressure compares this many uploads chosen at random, as Redis samples keys
-// for eviction, so ending one costs the same at any upload count.
-const uploadSamples = 16
+// A client counts as one that stopped reading once a write has waited for it
+// this long. Others are always under way for a moment, those of customers too,
+// and a flood of connections frees memory thousands of times a second.
+const stalledWrite = time.Second
+
+// maxWaitingWrites unpaid responses wait for their clients at once. Beyond that,
+// each further one ends the one that has waited longest, if that is stalled. A
+// client could otherwise fill the memory with answers that it does not read.
+const maxWaitingWrites = 1024
 
 // A new request counts as having received about one round trip of data, so it
 // is not taken for a stalled upload before its first bytes arrive.
@@ -42,11 +48,13 @@ type publicResponse struct {
 	// reservation, and nothing else changes it.
 	ctx       *requestContext
 	write     *list.Element // guarded by waiting.mu
+	writing   time.Time     // since when, if it does; guarded by waiting.mu
 	upload    int           // index in waiting.uploads or -1; guarded by waiting.mu
 	received  atomic.Int64
 	paid      atomic.Bool
 	released  atomic.Bool
 	unflushed bool
+	refused   bool // once the network had no time for some of it
 }
 
 type publicBody struct {
@@ -62,6 +70,9 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 	}
 	return func(ctx *requestContext) {
 		s.idleConnections.busy(ctx.request.Context())
+		if conn := ingressConn(ctx.request.Context()); conn != nil && conn.Begin() != nil {
+			panic(http.ErrAbortHandler) // the connection has closed
+		}
 		control := http.NewResponseController(ctx.writer)
 		if ctx.request.ProtoMajor < 2 {
 			// net/http ends an HTTP/1 response after its handler returns. Bound
@@ -81,6 +92,9 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 			ctx.request.Body = &publicBody{ReadCloser: ctx.request.Body, response: response}
 		}
 		next(ctx)
+		if response.refused {
+			panic(http.ErrAbortHandler) // or the client would take what has come for all of it
+		}
 		if response.unflushed {
 			// Deliver buffered bytes while the request is charged and its write
 			// can still be ended.
@@ -90,17 +104,28 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 }
 
 // markPaid keeps memory pressure from ending the response once a billing hold
-// pays for its output, and from ending its encrypted session before others.
-func (ctx *requestContext) markPaid() {
+// of an organization pays for its output, and from ending its socket and its
+// encrypted session before others. From now on the gateway works on what the
+// client sends as for a customer.
+func (s *Server) markPaid(ctx *requestContext, organization string) {
 	if ctx.response != nil {
 		ctx.response.paid.Store(true)
 	}
 	if ctx.encrypted != nil {
-		ctx.encrypted.Paid()
+		ctx.encrypted.Paid(organization)
+	}
+	if conn := ingressConn(ctx.request.Context()); conn != nil {
+		conn.Paid(organization)
 	}
 }
 
 func (r *publicResponse) Write(data []byte) (int, error) {
+	if conn := ingressConn(r.ctx.request.Context()); conn != nil && !r.paid.Load() {
+		if err := conn.Answer(r.ctx.request.Context(), len(data)); err != nil {
+			r.refused = true
+			return 0, err
+		}
+	}
 	defer r.doneWrite(r.waitWrite())
 	n, err := r.ResponseWriter.Write(data)
 	if n > 0 {
@@ -123,8 +148,11 @@ func (r *publicResponse) waitWrite() bool {
 		return false
 	}
 	r.waiting.mu.Lock()
-	r.write = r.waiting.writes.PushBack(r)
-	r.waiting.mu.Unlock()
+	defer r.waiting.mu.Unlock()
+	r.write, r.writing = r.waiting.writes.PushBack(r), time.Now()
+	if r.waiting.writes.Len() > maxWaitingWrites {
+		r.waiting.endWrite()
+	}
 	return true
 }
 
@@ -192,13 +220,18 @@ func (r *publicResponse) release() int64 {
 	return requestRetainedBytes
 }
 
-// reclaimWrite ends the unpaid write that has waited longest on its client and
-// returns the request charge it released.
+// reclaimWrite ends the unpaid write that has waited longest on its client, if
+// it is stalled, and returns the request charge it released.
 func (w *waitingClients) reclaimWrite() int64 {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	return w.endWrite()
+}
+
+// endWrite runs under mu.
+func (w *waitingClients) endWrite() int64 {
 	item := w.writes.Front()
-	if item == nil {
+	if item == nil || time.Since(item.Value.(*publicResponse).writing) < stalledWrite {
 		return 0
 	}
 	response := w.writes.Remove(item).(*publicResponse)
@@ -221,18 +254,10 @@ func (w *waitingClients) reclaimUpload() int64 {
 		return 0
 	}
 	now := time.Now()
-	var slowest *publicResponse
-	var slowestRate float64
-	for i := range min(len(w.uploads), uploadSamples) {
-		candidate := w.uploads[i]
-		if len(w.uploads) > uploadSamples {
-			candidate = w.uploads[rand.IntN(len(w.uploads))]
-		}
-		rate := float64(candidate.received.Load()+uploadCredit) / float64(now.Sub(candidate.ctx.startedAt))
-		if slowest == nil || rate < slowestRate {
-			slowest, slowestRate = candidate, rate
-		}
+	rate := func(upload *publicResponse) float64 {
+		return float64(upload.received.Load()+uploadCredit) / float64(now.Sub(upload.ctx.startedAt))
 	}
+	slowest := chooseFrom(w.uploads, rate, cmp.Compare[float64])
 	w.removeUpload(slowest)
 	w.ended++
 	// The handler cannot leave this read before doneUpload takes the lock, so

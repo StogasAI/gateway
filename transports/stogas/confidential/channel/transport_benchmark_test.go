@@ -16,7 +16,6 @@ import (
 	"math/big"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"runtime"
 	"strconv"
@@ -28,6 +27,8 @@ import (
 	"time"
 
 	"golang.org/x/net/http2"
+
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 type benchmarkWire struct {
@@ -154,7 +155,7 @@ func TestTransportBenchmarkServer(t *testing.T) {
 				fail(err)
 				return
 			}
-			id, response, err := store.Open(r.Context(), netip.Addr{}, hello)
+			id, response, err := store.Open(r.Context(), ingress.Client{}, hello)
 			if err != nil {
 				fail(err)
 				return
@@ -169,7 +170,7 @@ func TestTransportBenchmarkServer(t *testing.T) {
 		output := io.Writer(w)
 		var outgoing *Outgoing
 		if r.URL.Path == "/e2ee" {
-			incoming, _, err := Accept(t.Context(), store, netip.Addr{}, r.Body)
+			incoming, _, err := Accept(t.Context(), store, ingress.Client{}, r.Body)
 			if err != nil {
 				fail(err)
 				return

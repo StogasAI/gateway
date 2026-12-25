@@ -21,6 +21,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/provision"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/readiness"
 	secretstore "github.com/maximhq/bifrost/transports/stogas/confidential/secrets"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 const (
@@ -44,6 +45,7 @@ var (
 type Resources struct {
 	Quote   attest.QuoteReservation
 	Session channel.SessionReservation
+	Turns   *ingress.Turns
 }
 
 type Runtime struct {
@@ -222,7 +224,7 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 		cleanupBatcher()
 		return nil, err
 	}
-	setup, err := channel.NewServerSetup(environment, logged, sessionIdleTimeout, batcher)
+	setup, err := channel.NewServerSetup(environment, logged, sessionIdleTimeout, batcher, resources.Turns)
 	if err != nil {
 		cleanupBatcher()
 		return nil, err

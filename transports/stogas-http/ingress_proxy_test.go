@@ -8,7 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/http/httptrace"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -79,34 +79,40 @@ func TestProxyIngressPreservesClientAddressThroughTLSAndHTTP2(t *testing.T) {
 	}
 }
 
-// Exercise connection-derived identity and the actual HTTP admission wrapper
-// together, including an exhausted source reconnecting through the same proxy.
-func TestProxyIngressAdmissionIsolatesSourcesAcrossReuseAndReconnect(t *testing.T) {
+// The gateway works for whoever has paid from the address that the load balancer names, whatever
+// the client writes itself. All clients of the onion relay share its address, so none of them makes
+// customers of the others.
+func TestConnectionsCountForWhoeverPaid(t *testing.T) {
 	for _, h2 := range []bool{false, true} {
-		name := "http1"
-		if h2 {
-			name = "http2"
-		}
-		t.Run(name, func(t *testing.T) {
+		t.Run(map[bool]string{false: "HTTP/1.1", true: "HTTP/2"}[h2], func(t *testing.T) {
 			gateway := &Server{
-				config:      stogas.Config{Confidential: stogas.ConfidentialConfig{Environment: "staging"}},
-				secure:      &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
-				ipAdmission: newIPAdmission(),
+				config: stogas.Config{Confidential: stogas.ConfidentialConfig{Environment: "staging"}, OnionRelayAddress: netip.MustParseAddr("192.0.2.9")},
+				secure: &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
 			}
 			if err := gateway.routes(); err != nil {
 				t.Fatal(err)
 			}
-			gateway.server.Handler = gateway.ipRequestAdmission(func(ctx *requestContext) {
-				_, _ = io.WriteString(ctx.writer, ctx.request.RemoteAddr)
+			gateway.server.Handler = gateway.publicRequests(func(ctx *requestContext) {
+				if organization := ctx.request.Header.Get("Authorization"); organization != "" {
+					gateway.markPaid(ctx, organization)
+				}
 			})
 			listener := testListener(t)
 			t.Cleanup(func() { _ = gateway.server.Close() })
 			go func() { _ = gateway.server.Serve(gateway.wrapListener(listener)) }()
-			clients := make([]*http.Client, 2)
-			transports := make([]*http.Transport, 2)
-			sources := []string{"192.0.2.10:12345", "192.0.2.11:12345"}
-			for i, source := range sources {
-				address, _ := net.ResolveTCPAddr("tcp", source)
+			for step, test := range []struct {
+				source, organization string
+				requests             int
+				customer             bool // before the first request
+				paid                 bool // after it
+			}{
+				{source: "192.0.2.10", requests: 2},
+				{source: "192.0.2.10", organization: "customer", requests: 2, paid: true},
+				{source: "192.0.2.10", requests: 1, customer: true, paid: true},
+				{source: "192.0.2.11", requests: 2},
+				{source: "192.0.2.9", organization: "customer", requests: 2, paid: true},
+				{source: "192.0.2.9", requests: 2},
+			} {
 				transport := &http.Transport{
 					TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, ForceAttemptHTTP2: h2,
 					DialContext: func(ctx context.Context, network, target string) (net.Conn, error) {
@@ -114,56 +120,43 @@ func TestProxyIngressAdmissionIsolatesSourcesAcrossReuseAndReconnect(t *testing.
 						if err != nil {
 							return nil, err
 						}
-						if _, err := proxyproto.HeaderProxyFromAddrs(2, address, listener.Addr()).WriteTo(conn); err != nil {
-							_ = conn.Close()
-							return nil, err
-						}
-						return conn, nil
+						source := net.TCPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr(test.source), 12345))
+						_, err = proxyproto.HeaderProxyFromAddrs(2, source, listener.Addr()).WriteTo(conn)
+						return conn, err
 					},
 				}
-				transports[i] = transport
-				clients[i] = &http.Client{Transport: transport, Timeout: 5 * time.Second}
-				t.Cleanup(transport.CloseIdleConnections)
-			}
-			request := func(source, status int, reused bool) {
-				t.Helper()
-				var connection httptrace.GotConnInfo
-				ctx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) { connection = info }})
-				req, _ := http.NewRequestWithContext(ctx, "GET", "https://"+listener.Addr().String(), nil)
-				req.Header.Set("X-Forwarded-For", "192.0.2.11")
-				req.Header.Set("Forwarded", "for=192.0.2.11")
-				response, err := clients[source].Do(req)
-				if err != nil {
-					t.Fatal(err)
+				client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
+				before := gateway.turns.Diagnostics()
+				for number := range test.requests {
+					request, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+listener.Addr().String(), nil)
+					request.Header.Set("X-Forwarded-For", "192.0.2.10")
+					request.Header.Set("Forwarded", "for=192.0.2.10")
+					if number == 0 && test.organization != "" {
+						request.Header.Set("Authorization", test.organization)
+					}
+					response, err := client.Do(request)
+					if err != nil {
+						t.Fatal(err)
+					}
+					_ = response.Body.Close()
+					if response.StatusCode != http.StatusOK || (response.ProtoMajor == 2) != h2 {
+						t.Fatal(response.Status, response.Proto)
+					}
 				}
-				body, err := io.ReadAll(response.Body)
-				_ = response.Body.Close()
-				protocol := 1
-				if h2 {
-					protocol = 2
+				transport.CloseIdleConnections()
+				eventually(t, "the gateway has read the end of the connection", func() bool {
+					gateway.idleConnections.mu.Lock()
+					defer gateway.idleConnections.mu.Unlock()
+					return len(gateway.idleConnections.sockets) == 0
+				})
+				after := gateway.turns.Diagnostics()
+				if before.KeyExchanges.Customers.Completed < after.KeyExchanges.Customers.Completed != test.customer ||
+					before.KeyExchanges.Strangers.Completed < after.KeyExchanges.Strangers.Completed == test.customer {
+					t.Errorf("connection %d exchanged keys for the wrong client", step)
 				}
-				if err != nil || response.StatusCode != status || response.ProtoMajor != protocol || connection.Reused != reused {
-					t.Fatalf("source %s: status %d / %s, reused %v: %v", sources[source], response.StatusCode, response.Proto, connection.Reused, err)
+				if before.Reading.Customers.Completed < after.Reading.Customers.Completed != test.paid {
+					t.Errorf("connection %d was read for the wrong client", step)
 				}
-				if status == http.StatusOK && string(body) != sources[source] {
-					t.Fatalf("source changed: %s", body)
-				}
-			}
-			request(0, http.StatusOK, false)
-			request(1, http.StatusOK, false)
-			// Move this bucket's clock forward to keep its depletion deterministic
-			// during real network I/O; no production clock hook or traffic flood.
-			exhaustedAt := time.Now().Add(time.Hour)
-			for range ipRequestBurst {
-				_, _ = gateway.ipAdmission.allow(sources[0], false, exhaustedAt)
-			}
-			request(0, http.StatusTooManyRequests, true)
-			request(1, http.StatusOK, true)
-			transports[0].CloseIdleConnections()
-			request(0, http.StatusTooManyRequests, false)
-			request(1, http.StatusOK, true)
-			if got := gateway.ipAdmission.diagnostics(); got.Entries != 2 || got.Request.Rejected != 2 {
-				t.Fatalf("source buckets merged or reset: %+v", got)
 			}
 		})
 	}

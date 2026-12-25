@@ -10,6 +10,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 func TestPrivateDiagnosticsRetainsCountersWhenDetailOverflows(t *testing.T) {
@@ -87,7 +88,7 @@ func TestDiagnosticMemoryOwnershipAndSaturatedFallback(t *testing.T) {
 	for _, failedWrite := range []bool{false, true} {
 		t.Run(map[bool]string{false: "complete", true: "disconnected"}[failedWrite], func(t *testing.T) {
 			memory := &requestMemoryAdmission{budget: requestMemoryBudgetBytes}
-			s := &Server{memory: memory}
+			s := &Server{memory: memory, turns: ingress.NewTurns()}
 			ctx := newTestRequest(t)
 			ctx.writer = diagnosticLeaseWriter{ResponseRecorder: httptest.NewRecorder(), t: t, memory: memory, fail: failedWrite}
 			s.diagnostics(ctx)
@@ -96,7 +97,7 @@ func TestDiagnosticMemoryOwnershipAndSaturatedFallback(t *testing.T) {
 			}
 		})
 	}
-	s := &Server{memory: &requestMemoryAdmission{budget: 1}}
+	s := &Server{memory: &requestMemoryAdmission{budget: 1}, turns: ingress.NewTurns()}
 	ctx := newTestRequest(t)
 	s.diagnostics(ctx)
 	var payload struct {

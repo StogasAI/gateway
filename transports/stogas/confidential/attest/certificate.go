@@ -17,6 +17,7 @@ import (
 	"time"
 
 	verifier "github.com/StogasAI/stogas/go"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 // rustls bounds a certificate handshake to 64 KiB. Leave room for DER/TLS
@@ -54,12 +55,13 @@ func NewNativeIssuer(environment Environment, hostname string, boot BootEvidence
 		if err != nil {
 			return nil, err
 		}
+		resume := ingress.Pause(ctx)
 		quote, err := batcher.Quote(ctx, leaf)
 		if err != nil {
 			return nil, err
 		}
 		defer quote.Close()
-		if err := ctx.Err(); err != nil {
+		if err := resume(); err != nil {
 			return nil, err
 		}
 		evidence, err := quote.Evidence(boot, true)

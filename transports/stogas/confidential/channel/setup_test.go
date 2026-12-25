@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
-	"net/netip"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -18,6 +17,7 @@ import (
 	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 type setupReporter struct {
@@ -47,6 +47,9 @@ func testBatchSigner(t testing.TB) *verifier.NodeKeys {
 	return keys
 }
 
+// reserved is the reservation of a session whose memory the test does not count.
+func reserved() error { return nil }
+
 func newSetup(t *testing.T, reporter *setupReporter) *ServerSetup {
 	t.Helper()
 	batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), func() (func(), bool) { return func() {}, true })
@@ -58,7 +61,7 @@ func newSetup(t *testing.T, reporter *setupReporter) *ServerSetup {
 			t.Error(err)
 		}
 	})
-	setup, err := NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{"fixture":"synthetic boot record"}`), Inclusion: []byte(`{"fixture":"synthetic inclusion"}`)}, time.Minute, batcher)
+	setup, err := NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{"fixture":"synthetic boot record"}`), Inclusion: []byte(`{"fixture":"synthetic inclusion"}`)}, time.Minute, batcher, ingress.NewTurns())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +75,7 @@ func TestSetupEstablishesReusableUniqueSession(t *testing.T) {
 			server := newSetup(t, reporter)
 			var lastID [32]byte
 			for range 2 {
-				session, response, err := server.Accept(context.Background(), netip.Addr{}, setup.Hello)
+				session, response, err := server.Accept(context.Background(), ingress.Client{}, reserved, setup.Hello)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -154,13 +157,13 @@ func TestSetupRejectsInvalidHelloBeforeQuote(t *testing.T) {
 		"too short":    hello[:len(hello)-1],
 		"too long":     append(slices.Clone(hello), 0),
 	} {
-		if session, _, err := setup.Accept(context.Background(), netip.Addr{}, invalid); err == nil || session != nil {
+		if session, _, err := setup.Accept(context.Background(), ingress.Client{}, reserved, invalid); err == nil || session != nil {
 			t.Fatalf("accepted a hello with an invalid %s", name)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if session, _, err := setup.Accept(ctx, netip.Addr{}, hello); !errors.Is(err, context.Canceled) || session != nil {
+	if session, _, err := setup.Accept(ctx, ingress.Client{}, reserved, hello); !errors.Is(err, context.Canceled) || session != nil {
 		t.Fatal("accepted canceled setup")
 	}
 	if reporter.calls.Load() != 0 {
@@ -176,7 +179,7 @@ func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
 		if !ok || size != len(hello) {
 			t.Fatalf("setup header %x names %d bytes", hello[:6], size)
 		}
-		session, response, err := setup.Accept(context.Background(), netip.Addr{}, hello)
+		session, response, err := setup.Accept(context.Background(), ingress.Client{}, reserved, hello)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -190,7 +193,7 @@ func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
 		for _, other := range channeltest.KeyExchanges {
 			mixed := slices.Clone(hello)
 			mixed[4] = byte(other)
-			if session, _, err := setup.Accept(context.Background(), netip.Addr{}, mixed); other != exchange && (err == nil || session != nil) {
+			if session, _, err := setup.Accept(context.Background(), ingress.Client{}, reserved, mixed); other != exchange && (err == nil || session != nil) {
 				t.Fatalf("accepted a hello of %s as %s", exchange.Name(), other.Name())
 			}
 		}
@@ -216,7 +219,7 @@ func TestCanceledSetupNeverPublishesSession(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		result := make(chan error, 1)
 		go func() {
-			session, response, err := setup.Accept(ctx, netip.Addr{}, hello)
+			session, response, err := setup.Accept(ctx, ingress.Client{}, reserved, hello)
 			if session != nil || response != nil {
 				result <- errors.New("canceled setup published state")
 			} else {
@@ -245,11 +248,11 @@ func TestSetupConfigurationTakesWholeSecondsOfIdleTime(t *testing.T) {
 	t.Cleanup(func() { _ = batcher.Close(context.Background()) })
 	boot := attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}
 	for _, invalid := range []time.Duration{0, time.Second - 1, 1500 * time.Millisecond, (1 << 32) * time.Second} {
-		if _, err := NewServerSetup(attest.Production, boot, invalid, batcher); err == nil {
+		if _, err := NewServerSetup(attest.Production, boot, invalid, batcher, ingress.NewTurns()); err == nil {
 			t.Fatalf("accepted an idle time of %v", invalid)
 		}
 	}
-	if _, err := NewServerSetup(attest.Production, boot, (1<<32-1)*time.Second, batcher); err != nil {
+	if _, err := NewServerSetup(attest.Production, boot, (1<<32-1)*time.Second, batcher, ingress.NewTurns()); err != nil {
 		t.Fatal(err)
 	}
 }

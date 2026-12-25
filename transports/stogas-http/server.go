@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"slices"
@@ -23,6 +24,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	"github.com/maximhq/bifrost/transports/stogas/keyexchange"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
@@ -39,7 +41,12 @@ const (
 	readinessReadBufferSize = 4 * 1024
 	serverReadTimeout       = 5 * time.Minute
 	readinessReadTimeout    = 30 * time.Second
-	serverIdleTimeout       = 60 * time.Second
+	readinessIdleTimeout    = time.Minute
+	// Longer than OkHttp's five minutes, the most that a common client keeps an
+	// idle connection, so that clients close first and never send a request into
+	// a closing one. Someone who reads an answer before the next turn also pays
+	// no new attested handshake. Memory pressure closes idle sockets sooner.
+	serverIdleTimeout = 6 * time.Minute
 	// A quiet model does not write to the client and does not use this timeout.
 	// It applies only while a socket write cannot make progress.
 	downstreamWriteIdleTimeout = time.Minute
@@ -78,9 +85,10 @@ type Server struct {
 	providers             providerReach
 	providerCalls         providerCalls
 	pairWaits             pairWaits
-	ipAdmission           *ipAdmission
 	networkLists          *networkLists
 	idleConnections       idleConnections
+	turns                 *ingress.Turns
+	sessionStarts         sessionStarts
 	waitingClients        waitingClients
 	jsonDecode            requestWorkActivity
 	preprocessing         requestWorkActivity
@@ -108,9 +116,11 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 			return nil, err
 		}
 	}
+	turns := ingress.NewTurns()
 	secure, err := confidentialruntime.Start(ctx, config.Confidential, confidentialruntime.Resources{
 		Quote:   memory.confidentialReservation(quoteRetainedBytes),
 		Session: memory.confidentialReservation(encryptedSessionRetainedBytes),
+		Turns:   turns,
 	})
 	if err != nil {
 		return nil, classifyConfidentialRuntimeInitializationError(err)
@@ -146,6 +156,7 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 		config:       config,
 		requests:     newRequestDrain(),
 		memory:       memory,
+		turns:        turns,
 		startedAt:    time.Now().UTC(),
 		runtime:      runtime,
 		secure:       secure,
@@ -189,8 +200,9 @@ func classifyConfidentialRuntimeInitializationError(err error) error {
 }
 
 func (s *Server) routes() error {
-	s.ipAdmission = newIPAdmission()
-	s.ipAdmission.relay = s.config.OnionRelayAddress
+	if s.turns == nil {
+		s.turns = ingress.NewTurns()
+	}
 	dispatch := func(ctx *requestContext) {
 		switch {
 		case ctx.request.Method == http.MethodGet && ctx.request.URL.Path == "/v1/catalog":
@@ -223,9 +235,9 @@ func (s *Server) routes() error {
 	s.httpErrors = newSecureHTTPLogWriter(os.Stderr)
 	connectionLogger := log.New(s.httpErrors, "", 0)
 	newServer := func(handler http.Handler, private bool, counters *connectionCounters) *http.Server {
-		readTimeout, headerBytes := serverReadTimeout, serverReadBufferSize
+		readTimeout, idleTimeout, headerBytes := serverReadTimeout, serverIdleTimeout, serverReadBufferSize
 		if private {
-			readTimeout, headerBytes = readinessReadTimeout, readinessReadBufferSize
+			readTimeout, idleTimeout, headerBytes = readinessReadTimeout, readinessIdleTimeout, readinessReadBufferSize
 		}
 		protocols := new(http.Protocols)
 		protocols.SetHTTP1(true)
@@ -247,7 +259,7 @@ func (s *Server) routes() error {
 				return attest.WithSetupDeadline(withHTTPConnection(ctx, conn), deadline)
 			},
 			Protocols: protocols, ReadHeaderTimeout: readinessReadTimeout,
-			ReadTimeout: readTimeout, IdleTimeout: serverIdleTimeout, MaxHeaderBytes: headerBytes,
+			ReadTimeout: readTimeout, IdleTimeout: idleTimeout, MaxHeaderBytes: headerBytes,
 			ErrorLog: connectionLogger,
 			HTTP2: &http.HTTP2Config{
 				MaxConcurrentStreams: 250, MaxDecoderHeaderTableSize: 4096, MaxEncoderHeaderTableSize: 4096,
@@ -260,7 +272,7 @@ func (s *Server) routes() error {
 			},
 		}
 	}
-	s.server = newServer(chain(dispatch, s.publicRequests, securityHeaders, s.ipRequestAdmission, cors, s.sessionTransport, s.publicAdmission, s.requestBodyAdmission), false, &s.publicConnections)
+	s.server = newServer(chain(dispatch, s.publicRequests, securityHeaders, s.admitLocation, cors, s.sessionTransport, s.publicAdmission, s.requestBodyAdmission), false, &s.publicConnections)
 	// Shared pools check /ready. The pool that routes a node's encryption
 	// sessions checks /live, so it keeps delivering their requests while the
 	// node refuses them during a drain or pause.
@@ -364,13 +376,17 @@ func (s *Server) wrapListener(listener net.Listener) net.Listener {
 	if s.memory == nil {
 		s.memory = newRequestMemoryAdmission()
 	}
-	return &ingressTLSListener{Listener: proxyIngress(listener), config: s.confidentialTLSConfig(), admit: s.admitConnection}
+	return s.ingressListener(listener, s.confidentialTLSConfig())
+}
+
+func (s *Server) ingressListener(listener net.Listener, config *tls.Config) net.Listener {
+	return &ingressTLSListener{Listener: proxyIngress(listener), server: s, config: ingress.ForClients(config)}
 }
 
 type ingressTLSListener struct {
 	net.Listener
+	server *Server
 	config *tls.Config
-	admit  func(*ingressTLSConn) error
 }
 
 func (l *ingressTLSListener) Accept() (net.Conn, error) {
@@ -382,15 +398,16 @@ func (l *ingressTLSListener) Accept() (net.Conn, error) {
 	// PROXY parsing remains lazy, in net/http's connection goroutine. Its
 	// deadline and TLS authentication share the same acceptance-time budget.
 	_ = conn.SetDeadline(deadline)
-	return &ingressTLSConn{Conn: tls.Server(conn, l.config), deadline: deadline, admit: l.admit}, nil
+	return &ingressTLSConn{Conn: l.server.turns.Server(conn, l.config), server: l.server, socket: conn, deadline: deadline}, nil
 }
 
 // The socket's memory stays charged until its transport closes, because
 // crypto/tls retains the certificate and handshake state after setup.
 type ingressTLSConn struct {
-	*tls.Conn
+	*ingress.Conn
+	server   *Server
+	socket   net.Conn
 	deadline time.Time
-	admit    func(*ingressTLSConn) error
 	// Set by the handshake, before the connection's first request.
 	attested bool
 	mu       sync.Mutex
@@ -399,16 +416,15 @@ type ingressTLSConn struct {
 }
 
 func (c *ingressTLSConn) HandshakeContext(ctx context.Context) error {
-	if c.admit != nil {
-		if err := c.admit(c); err != nil {
-			return err
-		}
+	client, err := c.server.admitConnection(c)
+	if err != nil {
+		return err
 	}
 	// net/http sets its TLS deadlines after RemoteAddr has parsed PROXY. A
 	// handshake-only context prevents that from renewing the setup allowance.
 	ctx, cancel := context.WithDeadline(ctx, c.deadline)
 	defer cancel()
-	if err := c.Conn.HandshakeContext(ctx); err != nil {
+	if err := c.Start(ctx, client); err != nil {
 		return err
 	}
 	c.attested = attest.PresentsEvidence(c.Conn.ConnectionState())
@@ -436,10 +452,11 @@ func (c *ingressTLSConn) Close() error {
 }
 
 // evict closes the transport directly: TLS close_notify could wait on a stalled
-// peer. net/http still runs its normal TLS cleanup afterwards.
+// peer. net/http still runs its normal TLS cleanup afterwards. The memory counts
+// as free at once, and whoever needs it does not wait for the socket to close.
 func (c *ingressTLSConn) evict() {
-	_ = c.NetConn().Close()
 	c.releaseMemory()
+	go c.NetConn().Close()
 }
 
 // releaseMemory returns the socket's memory once. The lock stays held while it
@@ -455,25 +472,26 @@ func (c *ingressTLSConn) releaseMemory() {
 	}
 }
 
-// A socket spends its source's setup allowance as soon as the PROXY header
-// names the client, before TLS and before its memory charge. Sources over
-// their allowance therefore never make the gateway close other sockets.
-func (s *Server) admitConnection(c *ingressTLSConn) error {
-	proxied, ok := c.NetConn().(*proxyproto.Conn)
-	if !ok || proxied.ProxyHeader() == nil {
-		return errInvalidIngressHeader
+// admitConnection charges the memory of a connection and returns the address of its client, or none
+// for one that comes through the onion service's relay, which has one address for every Tor client.
+func (s *Server) admitConnection(c *ingressTLSConn) (netip.Addr, error) {
+	if proxied, ok := c.socket.(*proxyproto.Conn); !ok || proxied.ProxyHeader() == nil {
+		return netip.Addr{}, errInvalidIngressHeader
 	}
-	if s.ipAdmission != nil {
-		if wait, err := s.ipAdmission.allow(proxied.RemoteAddr().String(), true, time.Now()); err != nil || wait > 0 {
-			return errIPAdmission
-		}
+	peer, err := netip.ParseAddrPort(c.RemoteAddr().String())
+	client := peer.Addr().Unmap()
+	if err != nil || client.IsUnspecified() || client.IsMulticast() {
+		return netip.Addr{}, errInvalidIngressHeader
+	}
+	if client == s.config.OnionRelayAddress {
+		client = netip.Addr{}
 	}
 	release, ok := s.memory.confidentialReservation(connectionRetainedBytes)()
 	if !ok || !c.hold(release) {
-		return errRequestMemoryCapacity
+		return netip.Addr{}, errRequestMemoryCapacity
 	}
-	s.idleConnections.track(c)
-	return nil
+	s.idleConnections.track(c, s.turns.Known(ingress.At(client)))
+	return client, nil
 }
 
 // The deployment firewall restricts this listener to the load-balancer

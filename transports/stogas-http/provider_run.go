@@ -181,7 +181,7 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 	err = stogas.AuthorizeState(r.request, r.client.request.Context(), r.server.runtime.Billing(), state, r.keyConfig, r.credential.EncryptionKeys, previous)
 	if previous == nil && state.Authorization != nil {
 		r.server.recordAdmission(r.client)
-		r.client.markPaid()
+		r.server.markPaid(r.client, shareOrganization(r.credential, r.keyConfig))
 	}
 	// A request without a hold costs nothing, so its export never copies it.
 	if state.Authorization != nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
 	"github.com/maximhq/bifrost/transports/stogas/googleauth"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
 	"net"
 	"net/http"
@@ -46,16 +47,16 @@ type listenerDiagnostics struct {
 	Diagnostics serverListenerDiagnostics `json:"diagnostics"`
 }
 
-// Public sockets have no maximum. MemoryEvictions counts public sockets closed
-// to free memory while they were not running a request; MemoryResets counts
-// unpaid responses and uploads ended while they waited on the client.
+// Public sockets have no maximum, only idle ones do. ClosedIdle counts the idle
+// public sockets, and EndedRequests the requests that waited on their clients
+// before anyone had paid for them, that ended to make room for others.
 type serverListenerDiagnostics struct {
 	AcceptedConnections uint64 `json:"acceptedConnections"`
 	MaximumConnections  int    `json:"maximumConnections,omitempty"`
 	OpenConnections     int32  `json:"openConnections"`
 	ActiveHandlers      int64  `json:"activeHandlers"`
-	MemoryEvictions     uint64 `json:"memoryEvictions"`
-	MemoryResets        uint64 `json:"memoryResets"`
+	ClosedIdle          uint64 `json:"closedIdle"`
+	EndedRequests       uint64 `json:"endedRequests"`
 }
 
 type processDiagnostics struct {
@@ -95,7 +96,7 @@ type processDiagnostics struct {
 }
 
 type requestDiagnostics struct {
-	IPAdmission   ipAdmissionDiagnostics      `json:"ipAdmission"`
+	ingress.Diagnostics
 	Admission     requestAdmissionDiagnostics `json:"admission"`
 	Providers     providerReachDiagnostics    `json:"providers"`
 	ProviderCalls providerCallDiagnostics     `json:"providerCalls"`
@@ -127,13 +128,16 @@ func (s *Server) privateDiagnosticsSnapshot(details bool) privateNodeDiagnostics
 		Diagnostics: s.diagnosticConnections.snapshot(readinessConcurrency),
 	}
 	s.idleConnections.mu.Lock()
-	result.Listeners.Public.MemoryEvictions = s.idleConnections.evicted
+	result.Listeners.Public.ClosedIdle = s.idleConnections.closed
 	s.idleConnections.mu.Unlock()
 	s.waitingClients.mu.Lock()
-	result.Listeners.Public.MemoryResets = s.waitingClients.ended
+	result.Listeners.Public.EndedRequests = s.waitingClients.ended
 	s.waitingClients.mu.Unlock()
+	s.sessionStarts.mu.Lock()
+	result.Listeners.Public.EndedRequests += s.sessionStarts.ended
+	s.sessionStarts.mu.Unlock()
 	result.Requests = requestDiagnostics{
-		IPAdmission:   s.ipAdmission.diagnostics(),
+		Diagnostics:   s.turns.Diagnostics(),
 		Admission:     s.admission.diagnostics(),
 		Providers:     s.providers.diagnostics(),
 		ProviderCalls: s.providerCalls.diagnostics(time.Now()),

@@ -52,7 +52,7 @@ func TestOnlyDatabaseRefusalsHoldBack(t *testing.T) {
 	claims := &APIKeyClaims{admissionKey: "api:secret"}
 	for _, code := range []string{
 		"invalid_request", "request_too_large", "model_unavailable", "encryption_key_required",
-		"ip_rate_limit_exceeded", "rate_limit_exceeded", "gateway_capacity_exceeded", "gateway_unavailable",
+		"rate_limit_exceeded", "gateway_capacity_exceeded", "gateway_unavailable",
 		"key_configuration_changed", "provider_unavailable", "upstream_rate_limit_error", "request_timeout", "internal_error",
 	} {
 		s := &Service{}

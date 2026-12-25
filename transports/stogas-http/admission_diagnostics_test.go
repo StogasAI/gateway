@@ -8,10 +8,11 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 func TestAdmissionDiagnosticsBoundRejectedTrafficAndExcludeAdmittedErrors(t *testing.T) {
-	s := &Server{}
+	s := &Server{turns: ingress.NewTurns()}
 	var workers sync.WaitGroup
 	for i := range 1000 {
 		workers.Go(func() {

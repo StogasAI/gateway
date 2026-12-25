@@ -1,8 +1,8 @@
 package channel
 
-// Software-cost probes use real TLS, HPKE and ratchet implementations. Only the
-// hardware report comes from the existing synthetic test backend. They exclude
-// network ingress, account authorization, inference and hardware quote latency.
+// What a TLS handshake and the setup of an encrypted session cost the gateway, with real
+// cryptography. Only the hardware report is synthetic. TestFloodProbe in stogas-http measures what
+// floods of them do to others, and the SDK's sessions benchmark what each step of a session costs.
 
 import (
 	"bytes"
@@ -12,25 +12,21 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
-	"os"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
-	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 func dosCPUSeconds() float64 {
@@ -39,12 +35,6 @@ func dosCPUSeconds() float64 {
 		panic(err)
 	}
 	return float64(usage.Utime.Sec+usage.Stime.Sec) + float64(usage.Utime.Usec+usage.Stime.Usec)/1e6
-}
-
-// An attacker needs no ratchet root or account credential to construct this
-// valid-shaped header and invalid tag. The same bytes can be submitted again.
-func dosForgedStart(exchange ref.Exchange, number uint64) []byte {
-	return ref.NewRecordWriter(make([]byte, 32), make([]byte, 32), number, 1, make([]byte, exchange.HeaderBytes())).Seal(byte(Metadata), []byte{0})
 }
 
 type dosWire struct {
@@ -112,7 +102,7 @@ func newDoSSetup(t testing.TB) *dosSetup {
 		t.Fatal("ClientHello capture failed", err)
 	}
 	probe.hello = slices.Clone(wire.output.Bytes())
-	probe.e2ee, err = NewServerSetup(attest.Production, boot, time.Minute, batcher)
+	probe.e2ee, err = NewServerSetup(attest.Production, boot, time.Minute, batcher, ingress.NewTurns())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +123,7 @@ func (p *dosSetup) abandonedTLS() error {
 	return nil
 }
 
-func BenchmarkUnauthenticatedAdmission(b *testing.B) {
+func BenchmarkAdmission(b *testing.B) {
 	// Match the replayed ClientHello/abandoned server-flight method below,
 	// using ordinary TLS with a pre-existing certificate and no attestation.
 	for _, profile := range []struct {
@@ -185,37 +175,6 @@ func BenchmarkUnauthenticatedAdmission(b *testing.B) {
 			b.ReportMetric(float64(len(hello)), "request-B/op")
 		})
 	}
-	// The three things that a forged start can cost: a header that does not open, the path to a
-	// number that is still missing, and, for the client of the session alone, the key exchange of
-	// the next turn.
-	for _, kind := range []string{"header", "missing_number", "next_turn"} {
-		b.Run("forged_start/"+kind, func(b *testing.B) {
-			session, client := testServerSession(b, ref.MLKEM1024P384)
-			defer session.Close()
-			forged := dosForgedStart(ref.MLKEM1024P384, 0)
-			switch kind {
-			case "missing_number":
-				request, _, err := session.AcceptStart(1<<13, client.Start(1<<13))
-				if err != nil {
-					b.Fatal(err)
-				}
-				request.Close()
-			case "next_turn":
-				forged = client.Start(0)
-				forged[len(forged)-1] ^= 1
-			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			cpu := dosCPUSeconds()
-			for range b.N {
-				if _, _, err := session.AcceptStart(0, forged); !errors.Is(err, ErrAuthentication) {
-					b.Fatal(err)
-				}
-			}
-			b.ReportMetric((dosCPUSeconds()-cpu)*1e9/float64(b.N), "cpu-ns/op")
-			b.ReportMetric(float64(len(forged)+RequestPrefixBytes), "request-B/op")
-		})
-	}
 	b.Run("native_tls_abandoned_software_only", func(b *testing.B) {
 		probe := newDoSSetup(b)
 		b.ReportAllocs()
@@ -240,7 +199,7 @@ func BenchmarkUnauthenticatedAdmission(b *testing.B) {
 			b.ResetTimer()
 			cpu := dosCPUSeconds()
 			for range b.N {
-				session, _, err := probe.e2ee.Accept(context.Background(), netip.Addr{}, hello)
+				session, _, err := probe.e2ee.Accept(context.Background(), ingress.Client{}, reserved, hello)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -250,138 +209,4 @@ func BenchmarkUnauthenticatedAdmission(b *testing.B) {
 			b.ReportMetric(float64(len(hello)), "request-B/op")
 		})
 	}
-}
-
-// Runs only when explicitly requested, on caller-selected CPUs. A genuine warm
-// TLS request/reply competes with independent forged ratchet starts or native
-// TLS ClientHellos. Rates are experiment inputs, never production policy.
-func TestAdmissionCPUContentionProbe(t *testing.T) {
-	input := os.Getenv("STOGAS_ADMISSION_CPU_PROBE")
-	if input == "" {
-		t.Skip("opt-in software CPU contention probe")
-	}
-	var config struct {
-		Kind      string `json:"kind"`
-		Workers   int    `json:"workers"`
-		PerSecond int    `json:"per_second"`
-		Seconds   int    `json:"seconds"`
-	}
-	if err := json.Unmarshal([]byte(input), &config); err != nil || config.Workers < 0 || config.Seconds <= 0 || config.PerSecond < 0 || (config.Kind != "ratchet" && config.Kind != "tls") {
-		t.Fatal("invalid benchmark configuration", err)
-	}
-	probe := newDoSSetup(t)
-	clientWire, serverWire := net.Pipe()
-	defer clientWire.Close()
-	defer serverWire.Close()
-	client, server := tls.Client(clientWire, probe.client), tls.Server(serverWire, probe.tlsConfig)
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	serverReady := make(chan error, 1)
-	go func() { serverReady <- server.HandshakeContext(ctx) }()
-	if err := client.HandshakeContext(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-serverReady; err != nil {
-		t.Fatal(err)
-	}
-	serverDone := make(chan struct{})
-	go func() {
-		defer close(serverDone)
-		var body [4096]byte
-		for {
-			if _, err := io.ReadFull(server, body[:]); err != nil {
-				return
-			}
-			if _, err := server.Write(body[:1]); err != nil {
-				return
-			}
-		}
-	}()
-	start := make(chan struct{})
-	var stop atomic.Bool
-	var attempted atomic.Uint64
-	var failed atomic.Uint64
-	var workers sync.WaitGroup
-	var began time.Time
-	for worker := range config.Workers {
-		session, client := testServerSession(t, ref.MLKEM1024P384)
-		request, _, err := session.AcceptStart(1<<13, client.Start(1<<13))
-		if err != nil {
-			t.Fatal(err)
-		}
-		request.Close()
-		forged := dosForgedStart(ref.MLKEM1024P384, 0)
-		workers.Go(func() {
-			defer session.Close()
-			<-start
-			for sequence := worker; !stop.Load(); sequence += config.Workers {
-				if config.PerSecond > 0 {
-					if wait := time.Until(began.Add(time.Duration(sequence) * time.Second / time.Duration(config.PerSecond))); wait > 0 {
-						time.Sleep(wait)
-					}
-				}
-				if stop.Load() {
-					return
-				}
-				var err error
-				if config.Kind == "ratchet" {
-					_, _, err = session.AcceptStart(0, forged)
-					if errors.Is(err, ErrAuthentication) {
-						err = nil
-					}
-				} else {
-					err = probe.abandonedTLS()
-				}
-				if err != nil {
-					failed.Add(1)
-				}
-				attempted.Add(1)
-			}
-		})
-	}
-	var unused atomic.Uint64
-	before := benchmarkStats(&unused, &unused, &unused)
-	began = time.Now()
-	finish := began.Add(time.Duration(config.Seconds) * time.Second)
-	close(start)
-	defer func() {
-		stop.Store(true)
-		workers.Wait()
-	}()
-	var payload [4096]byte
-	var reply [1]byte
-	var latency []int64
-	_ = clientWire.SetDeadline(finish.Add(5 * time.Second))
-	for time.Now().Before(finish) {
-		iteration := time.Now()
-		if _, err := client.Write(payload[:]); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := io.ReadFull(client, reply[:]); err != nil {
-			t.Fatal(err)
-		}
-		latency = append(latency, time.Since(iteration).Nanoseconds())
-	}
-	stop.Store(true)
-	workers.Wait()
-	elapsed := time.Since(began)
-	after := benchmarkStats(&unused, &unused, &unused)
-	clientWire.Close()
-	serverWire.Close()
-	<-serverDone
-	if failed.Load() != 0 || len(latency) == 0 {
-		t.Fatal("unexpected probe failures", failed.Load())
-	}
-	slices.Sort(latency)
-	percentile := func(percent int) float64 { return float64(latency[(len(latency)*percent+99)/100-1]) / 1e6 }
-	result, err := json.Marshal(map[string]any{
-		"config": config, "elapsed_seconds": elapsed.Seconds(), "attack_operations": attempted.Load(),
-		"completed_tls_roundtrips": len(latency), "p50_ms": percentile(50), "p95_ms": percentile(95), "p99_ms": percentile(99),
-		"max_ms": float64(latency[len(latency)-1]) / 1e6, "cpu_seconds": after.CPUSeconds - before.CPUSeconds,
-		"rss_before_kib": before.RSSKiB, "rss_after_kib": after.RSSKiB, "peak_rss_kib": after.PeakRSSKiB,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fmt.Printf("ADMISSION_CPU_PROBE=%s\n", result)
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -48,7 +49,7 @@ func TestPreprocessingActivityConcurrent(t *testing.T) {
 }
 
 func TestPreprocessingAcceptsBurstAndFinishesFailedResolution(t *testing.T) {
-	server := &Server{}
+	server := &Server{turns: ingress.NewTurns()}
 	burst := runtime.GOMAXPROCS(0)*2 + 1
 	finishes := make([]func(), burst)
 	for i := range finishes {
@@ -143,7 +144,7 @@ func TestRequestWorkBucketBoundaries(t *testing.T) {
 
 func TestJSONDecodeDiagnosticsIncludeRejectedRequests(t *testing.T) {
 	for _, body := range []string{`{"input":"private-marker",`, `{"input":"private-marker","input":"duplicate"}`, `{"input":"private-marker"}`} {
-		server := &Server{}
+		server := &Server{turns: ingress.NewTurns()}
 		ctx := newTestRequest(t)
 		testRequestBody(ctx, body)
 		ctx.credential = &apiCredential{Raw: "private-credential"}

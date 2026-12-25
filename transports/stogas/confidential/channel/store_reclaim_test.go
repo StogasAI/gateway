@@ -2,12 +2,13 @@ package channel
 
 import (
 	"errors"
-	"net/netip"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 func TestStoreRetiresClosedCryptoStateWithoutClosingAdmittedStreams(t *testing.T) {
@@ -21,7 +22,7 @@ func TestStoreRetiresClosedCryptoStateWithoutClosingAdmittedStreams(t *testing.T
 	}
 	defer store.Close()
 	client := openStoredSession(t, store)
-	request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 0, client.Start(0))
+	request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 0, client.Start(0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +30,7 @@ func TestStoreRetiresClosedCryptoStateWithoutClosingAdmittedStreams(t *testing.T
 	// The Rust owner reports Closed after exhausting its cryptographic budget.
 	// Exercise that real boundary without a test-only limit or millions of calls.
 	store.sessions[client.ID].session.core.Close()
-	if _, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, 1, client.Start(1)); !errors.Is(err, ErrClosed) {
+	if _, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 1, client.Start(1)); !errors.Is(err, ErrClosed) {
 		t.Fatal(err)
 	}
 	if stats := store.Diagnostics(); stats.Open != 0 || stats.Retained != 1 || stats.Active != 1 || retained.Load() != 1 {
@@ -60,11 +61,11 @@ func TestStoreReclaimOrdersIdleSessionsAndProtectsOwnedState(t *testing.T) {
 		time.Sleep(grace + deliveryAllowance)
 		old := openStoredSession(t, store)
 		active := openStoredSession(t, store)
-		request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, active.ID, 0, active.Start(0))
+		request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, active.ID, 0, active.Start(0))
 		if err != nil {
 			t.Fatal(err)
 		}
-		request2, _, err := store.AcceptStart(t.Context(), netip.Addr{}, active.ID, 1, active.Start(1))
+		request2, _, err := store.AcceptStart(t.Context(), ingress.Client{}, active.ID, 1, active.Start(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +78,7 @@ func TestStoreReclaimOrdersIdleSessionsAndProtectsOwnedState(t *testing.T) {
 		fresh := openStoredSession(t, store).ID
 		invalid := old.Start(0)
 		invalid[len(invalid)-1] ^= 1
-		if _, _, err := store.AcceptStart(t.Context(), netip.Addr{}, old.ID, 0, invalid); !errors.Is(err, ErrAuthentication) {
+		if _, _, err := store.AcceptStart(t.Context(), ingress.Client{}, old.ID, 0, invalid); !errors.Is(err, ErrAuthentication) {
 			t.Fatal(err)
 		}
 		if store.ReclaimIdle(0) != 0 || store.ReclaimIdle(1) != 1 || store.sessions[expired] != nil || store.sessions[old.ID] == nil {
@@ -118,15 +119,15 @@ func TestStoreReclaimsTheOldestUnpaidSessionsFirst(t *testing.T) {
 	}
 	defer store.Close()
 	customer := openStoredSession(t, store)
-	request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, customer.ID, 0, customer.Start(0))
+	request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, customer.ID, 0, customer.Start(0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if unpaid := store.Diagnostics().Unpaid; unpaid != 1 {
 		t.Fatalf("%d unpaid sessions before the hold", unpaid)
 	}
-	request.Paid()
-	request.Paid()
+	request.Paid("customer")
+	request.Paid("customer")
 	request.Close()
 	if store.Diagnostics().Unpaid != 0 {
 		t.Fatal("a hold did not mark its session")
@@ -135,7 +136,7 @@ func TestStoreReclaimsTheOldestUnpaidSessionsFirst(t *testing.T) {
 	store.sessions[authenticating].pins++
 	oldest, next := openStoredSession(t, store).ID, openStoredSession(t, store).ID
 	third := openStoredSession(t, store).ID
-	for range protectedUnpaidSessions - 1 {
+	for range protectedSessions - 1 {
 		openStoredSession(t, store)
 	}
 	if store.ReclaimUnpaid(0) != 0 || store.ReclaimUnpaid(1) != 1 || store.sessions[oldest] != nil || store.sessions[next] == nil {
@@ -148,12 +149,62 @@ func TestStoreReclaimsTheOldestUnpaidSessionsFirst(t *testing.T) {
 		t.Fatal("an authenticating session or a customer's was ended")
 	}
 	store.sessions[authenticating].pins--
-	if got := store.Diagnostics(); got.Open != protectedUnpaidSessions+1 || got.Unpaid != protectedUnpaidSessions || got.Evicted != 3 {
+	if got := store.Diagnostics(); got.Open != protectedSessions+1 || got.Unpaid != protectedSessions || got.Evicted != 3 {
 		t.Fatalf("%+v", got)
 	}
 	store.Close()
-	if got := store.Diagnostics(); got.Open != 0 || got.Unpaid != 0 || got.Retained != 0 || store.idle.Len() != 0 || store.unpaid.Len() != 0 {
+	if got := store.Diagnostics(); got.Open != 0 || got.Unpaid != 0 || got.Retained != 0 || store.idle.Len() != 0 || len(store.payers) != 0 || len(store.large) != 0 {
 		t.Fatalf("closing left %+v", got)
+	}
+}
+
+// A cheap request makes a session a customer's. One organization still cannot fill the memory with
+// such sessions, because the one with the most gives up its oldest when nothing else is left.
+func TestStoreReclaimsFromTheOrganizationWithTheMostSessions(t *testing.T) {
+	store, err := NewStore(newSetup(t, &setupReporter{}), func() (func(), bool) { return func() {}, true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	open := func(organization string, sessions int) (ids [][32]byte) {
+		for range sessions {
+			client := openStoredSession(t, store)
+			request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 0, client.Start(0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Paid(organization)
+			request.Close()
+			ids = append(ids, client.ID)
+		}
+		return ids
+	}
+	left := func(ids [][32]byte) (open int) {
+		for _, id := range ids {
+			if store.sessions[id] != nil {
+				open++
+			}
+		}
+		return open
+	}
+	large := open("large", protectedSessions+3)
+	small := open("small", protectedSessions)
+	unpaid := open("", 2)
+	middle := open("middle", protectedSessions+1)
+	if store.ReclaimLargest(0) != 0 || store.ReclaimLargest(2) != 2 || store.sessions[large[0]] != nil || store.sessions[large[1]] != nil || left(middle) != len(middle) {
+		t.Fatal("the largest organization did not give up its oldest sessions first")
+	}
+	// The oldest session of another one may be running a request.
+	store.sessions[middle[0]].pins++
+	if got := store.ReclaimLargest(1_000); got != 2 || store.sessions[middle[0]] == nil || store.sessions[middle[1]] != nil {
+		t.Fatalf("ended %d more sessions", got)
+	}
+	store.sessions[middle[0]].pins--
+	if left(large) != protectedSessions || left(middle) != protectedSessions || left(small) != protectedSessions || left(unpaid) != 2 {
+		t.Fatal("an organization lost sessions that it may keep")
+	}
+	if store.ReclaimLargest(1) != 0 || store.ReclaimUnpaid(1) != 0 || store.ReclaimIdle(1) != 0 {
+		t.Fatal("ended a session that nothing asks for")
 	}
 }
 
@@ -168,7 +219,7 @@ func TestStoreReclamationRacingWithStartsNeverDestroysAnAdmittedRequest(t *testi
 			wire := client.Start(number)
 			workers.Go(func() {
 				<-start
-				request, _, err := store.AcceptStart(t.Context(), netip.Addr{}, client.ID, number, wire)
+				request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, number, wire)
 				if errors.Is(err, ErrClosed) {
 					return
 				}

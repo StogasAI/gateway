@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"errors"
 	"io"
-	"net/netip"
 	"testing"
 
 	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 func requestWire(client *channeltest.Client, number uint64, body []byte) []byte {
@@ -35,7 +35,7 @@ func TestStreamOwnershipFragmentationAndCompletion(t *testing.T) {
 	body := bytes.Repeat([]byte("payload"), MaxRecordPlaintext/4)
 	for index, fragment := range []int{1, 3, 4096, MaxRecordBytes * 2} {
 		wire := requestWire(client, uint64(index), body)
-		incoming, metadata, err := Accept(t.Context(), store, netip.Addr{}, &fragmentReader{data: wire, size: fragment})
+		incoming, metadata, err := Accept(t.Context(), store, ingress.Client{}, &fragmentReader{data: wire, size: fragment})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -107,7 +107,7 @@ func TestStreamRejectsTruncationTrailingDataAndRepeatedStarts(t *testing.T) {
 	}
 	for number, end := range ends {
 		wire := requestWire(client, uint64(number), []byte("body"))
-		incoming, _, err := Accept(t.Context(), store, netip.Addr{}, bytes.NewReader(wire[:end]))
+		incoming, _, err := Accept(t.Context(), store, ingress.Client{}, bytes.NewReader(wire[:end]))
 		if err == nil {
 			_, err = io.ReadAll(incoming)
 			incoming.Close()
@@ -121,7 +121,7 @@ func TestStreamRejectsTruncationTrailingDataAndRepeatedStarts(t *testing.T) {
 		func(wire []byte) []byte { wire[len(wire)-1] ^= 1; return wire },
 	} {
 		wire := mutation(requestWire(client, uint64(len(ends)+index), []byte("body")))
-		incoming, _, err := Accept(t.Context(), store, netip.Addr{}, bytes.NewReader(wire))
+		incoming, _, err := Accept(t.Context(), store, ingress.Client{}, bytes.NewReader(wire))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,12 +131,12 @@ func TestStreamRejectsTruncationTrailingDataAndRepeatedStarts(t *testing.T) {
 		incoming.Close()
 	}
 	wire := requestWire(client, uint64(len(ends)+2), nil)
-	incoming, _, err := Accept(t.Context(), store, netip.Addr{}, bytes.NewReader(wire))
+	incoming, _, err := Accept(t.Context(), store, ingress.Client{}, bytes.NewReader(wire))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer incoming.Close()
-	if duplicate, _, err := Accept(t.Context(), store, netip.Addr{}, bytes.NewReader(wire)); !errors.Is(err, ErrReplay) || duplicate != nil {
+	if duplicate, _, err := Accept(t.Context(), store, ingress.Client{}, bytes.NewReader(wire)); !errors.Is(err, ErrReplay) || duplicate != nil {
 		t.Fatalf("duplicate start created another response owner: %v", err)
 	}
 	store.Remove(client.ID)
@@ -159,7 +159,7 @@ func (w *shortWriter) Write(data []byte) (int, error) { w.calls++; return len(da
 func TestOutgoingDoesNotResumeAfterPartialWrite(t *testing.T) {
 	store, _ := storeFixture(t, &setupReporter{})
 	client := openStoredSession(t, store)
-	incoming, _, err := Accept(t.Context(), store, netip.Addr{}, bytes.NewReader(requestWire(client, 0, nil)))
+	incoming, _, err := Accept(t.Context(), store, ingress.Client{}, bytes.NewReader(requestWire(client, 0, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

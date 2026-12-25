@@ -17,6 +17,7 @@ import (
 	ref "github.com/StogasAI/stogas/go/reference"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 func TestPrivateDrainRequiresActuatorAndExactGuest(t *testing.T) {
@@ -101,7 +102,7 @@ func TestPublicDrainFinishesStreamAndLeavesPrivateDiagnostics(t *testing.T) {
 	public.EnableHTTP2 = true
 	public.StartTLS()
 	defer public.Close()
-	s := &Server{server: public.Config, requests: newRequestDrain()}
+	s := &Server{server: public.Config, requests: newRequestDrain(), turns: ingress.NewTurns()}
 	private := httptest.NewServer(requestHandler(s.diagnostics))
 	defer private.Close()
 	response, err := public.Client().Get(public.URL)

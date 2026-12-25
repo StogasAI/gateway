@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -29,6 +28,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 func testBatchSigner(t testing.TB) *verifier.NodeKeys {
@@ -89,7 +89,8 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 	}
 	t.Cleanup(func() { _ = batcher.Close(context.Background()) })
 	boot := attest.BootEvidence{Document: []byte(sessionFixtureBoot), Inclusion: []byte(`{}`)}
-	setup, err := channel.NewServerSetup(attest.Production, boot, time.Minute, batcher)
+	turns := ingress.NewTurns()
+	setup, err := channel.NewServerSetup(attest.Production, boot, time.Minute, batcher, turns)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,9 +99,9 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 		t.Fatal(err)
 	}
 	t.Cleanup(store.Close)
-	f.server = &Server{memory: memory, requests: newRequestDrain(), sessions: store, sessionNodeID: "fixture-owner", ipAdmission: newIPAdmission()}
+	f.server = &Server{memory: memory, requests: newRequestDrain(), sessions: store, sessionNodeID: "fixture-owner", turns: turns}
 	memory.reclaim = f.server.reclaimIdleMemory
-	f.endpoint = httptest.NewUnstartedServer(f.server.ipRequestAdmission(f.server.sessionTransport(next)))
+	f.endpoint = httptest.NewUnstartedServer(f.server.sessionTransport(next))
 	f.endpoint.Config.ConnContext = withHTTPConnection
 	f.endpoint.Config.ConnState = f.server.idleConnections.observe
 	f.endpoint.EnableHTTP2 = http2
@@ -452,8 +453,9 @@ func testSessionHTTPStreamingReplayAndClose(t *testing.T, http2 bool) {
 	if got := f.server.memory.reserved.Load(); got != 0 {
 		t.Fatalf("retained HTTP memory: %d", got)
 	}
-	if limits := f.server.ipAdmission.diagnostics(); limits.Setup.Attempts != 1 || limits.Request.Attempts != 4 {
-		t.Fatalf("session reuse or close was counted as setup, or inner request counted twice: %#v", limits)
+	// The setup, and the turns of the first request and of the end. The duplicate cost none.
+	if got := f.server.turns.Diagnostics().KeyExchanges.Strangers.Completed; got != 3 {
+		t.Fatalf("the session made %d key exchanges", got)
 	}
 }
 
@@ -804,8 +806,9 @@ func (*sessionDeadlineRecorder) SetWriteDeadline(time.Time) error { return nil }
 // only displace itself: not the session of a customer, not an idle connection, and no new client.
 func TestAFloodOfSessionsKeepsNobodyOut(t *testing.T) {
 	const metadata = `{"method":"POST","path":"/v1/chat/completions","headers":{}}`
-	f := newSessionHTTPFixture(t, func(ctx *requestContext) {
-		ctx.markPaid()
+	var f *sessionHTTPFixture
+	f = newSessionHTTPFixture(t, func(ctx *requestContext) {
+		f.server.markPaid(ctx, "customer")
 		ctx.writer.WriteHeader(http.StatusNoContent)
 	}, true)
 	send := func() {
@@ -820,8 +823,8 @@ func TestAFloodOfSessionsKeepsNobodyOut(t *testing.T) {
 	f.server.memory.budget = budgetToStart(f.server.memory.confidentialHeadroom + (room+1)*encryptedSessionRetainedBytes)
 	peer, socket := net.Pipe()
 	defer peer.Close()
-	connection := &ingressTLSConn{Conn: tls.Server(socket, &tls.Config{})}
-	f.server.idleConnections.track(connection)
+	connection := &ingressTLSConn{Conn: ingress.NewTurns().Server(socket, &tls.Config{})}
+	f.server.idleConnections.track(connection, ingress.Client{})
 
 	// Sessions that open side by side compete for the memory that each of them frees.
 	hello := channeltest.NewSetup(ref.MLKEM1024).Hello
@@ -829,7 +832,7 @@ func TestAFloodOfSessionsKeepsNobodyOut(t *testing.T) {
 	for range 8 {
 		flood.Go(func() {
 			for range room / 2 {
-				if _, _, err := f.server.sessions.Open(t.Context(), netip.Addr{}, hello); err != nil {
+				if _, _, err := f.server.sessions.Open(t.Context(), ingress.Client{}, hello); err != nil {
 					t.Error(err)
 				}
 			}
@@ -848,8 +851,8 @@ func TestAFloodOfSessionsKeepsNobodyOut(t *testing.T) {
 	f.client, f.sequence = channeltest.NewClient(channeltest.Complete(t, setup, wire, []byte(sessionFixtureBoot))), 0
 	send()
 	sessions, memory := f.server.sessions.Diagnostics(), f.server.memory.diagnostics()
-	if sessions.Rejected != 0 || memory.CapacityRefusals != 0 || sessions.Evicted < room || sessions.Open-sessions.Unpaid != 2 || f.server.idleConnections.evicted != 0 {
-		t.Fatalf("%+v, %d connections closed", sessions, f.server.idleConnections.evicted)
+	if sessions.Rejected != 0 || memory.CapacityRefusals != 0 || sessions.Evicted < room || sessions.Open-sessions.Unpaid != 2 || f.server.idleConnections.closed != 0 {
+		t.Fatalf("%+v, %d connections closed", sessions, f.server.idleConnections.closed)
 	}
 }
 
@@ -862,7 +865,8 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 			t.Fatal(err)
 		}
 		defer batcher.Close(context.Background())
-		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, batcher)
+		turns := ingress.NewTurns()
+		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, batcher, turns)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -871,7 +875,7 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 			t.Fatal(err)
 		}
 		defer store.Close()
-		server := &Server{memory: memory, sessions: store, ipAdmission: newIPAdmission()}
+		server := &Server{memory: memory, sessions: store, turns: turns}
 		hello := sessionTestHello(t)
 		open := func() *httptest.ResponseRecorder {
 			request := httptest.NewRequest(http.MethodPost, sessionPath, bytes.NewReader(hello))
@@ -881,13 +885,6 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 			synctest.Wait()
 			return writer.ResponseRecorder
 		}
-		for range ipSetupBurst {
-			_, _ = server.ipAdmission.allow("192.0.2.1:1234", true, time.Now())
-		}
-		if rejected := open(); rejected.Code != http.StatusTooManyRequests || !slices.Contains([]string{"1", "2"}, rejected.Header().Get("Retry-After")) || reporter.calls.Load() != 0 || memory.reserved.Load() != 0 {
-			t.Fatal("IP setup rejection spent hardware work or retained memory")
-		}
-		time.Sleep(ipFullRefillInterval)
 		first := open()
 		if first.Code != http.StatusOK || open().Code != http.StatusOK {
 			t.Fatal("available session capacity was rejected")
@@ -955,7 +952,8 @@ func TestSessionHTTPSetupDeadlineIncludesUploadAndStalledQuote(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { close(blocked); _ = batcher.Close(context.Background()) }()
-		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, batcher)
+		turns := ingress.NewTurns()
+		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, batcher, turns)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -964,7 +962,7 @@ func TestSessionHTTPSetupDeadlineIncludesUploadAndStalledQuote(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer store.Close()
-		server := &Server{memory: newRequestMemoryAdmission(), sessions: store}
+		server := &Server{memory: newRequestMemoryAdmission(), sessions: store, turns: turns}
 		hello := sessionTestHello(t)
 		request := httptest.NewRequest(http.MethodPost, sessionPath, &delayedSessionInput{Reader: bytes.NewReader(hello)})
 		request.Header.Set("Content-Type", sessionContentType)

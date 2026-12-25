@@ -35,13 +35,14 @@ type ServerRequest struct {
 	incoming    *verifier.ChannelReader
 	outgoing    *verifier.ChannelWriter
 	once        sync.Once
-	pay         func()
+	pay         func(organization string)
 	release     func()
 }
 
-// Paid tells the store that a hold paid for the request, so that memory pressure
-// spares its session.
-func (r *ServerRequest) Paid() { r.pay() }
+// Paid tells the store that a hold of an organization paid for the request, so
+// that memory pressure spares its session and its key exchanges count for the
+// organization.
+func (r *ServerRequest) Paid(organization string) { r.pay(organization) }
 
 func (r *ServerRequest) Open(encoded []byte) (Kind, []byte, error) {
 	kind, content, err := r.incoming.Open(encoded)

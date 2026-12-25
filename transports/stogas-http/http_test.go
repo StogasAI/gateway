@@ -32,6 +32,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
@@ -276,7 +277,7 @@ func TestPrivateReadinessProbeFailsClosedForIncompleteConfidentialRuntime(t *tes
 }
 
 func TestTransientMemoryPressureShedsWorkWithoutFailingReadiness(t *testing.T) {
-	server := &Server{memory: &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}}
+	server := &Server{memory: &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}, turns: ingress.NewTurns()}
 	lease, ok := server.memory.acquire(0)
 	if !ok {
 		t.Fatal("initial memory reservation failed")
@@ -304,7 +305,7 @@ func TestTransientMemoryPressureShedsWorkWithoutFailingReadiness(t *testing.T) {
 // smallest request cannot fit, and opens again as soon as one fits.
 func TestReadinessClosesOnlyWhenDatabaseWaitsFillMemory(t *testing.T) {
 	const requests = 4
-	server := &Server{memory: &requestMemoryAdmission{budget: budgetToStart(requests * minimumRequestWeightBytes)}}
+	server := &Server{memory: &requestMemoryAdmission{budget: budgetToStart(requests * minimumRequestWeightBytes)}, turns: ingress.NewTurns()}
 	leases := make([]*requestMemoryLease, requests)
 	for i := range leases {
 		lease, ok := server.memory.acquire(0)

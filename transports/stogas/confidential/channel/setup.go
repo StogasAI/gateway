@@ -6,12 +6,12 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
-	"net/netip"
 	"slices"
 	"time"
 
 	verifier "github.com/StogasAI/stogas/go"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 // A setup message starts with "STGS", its key exchange and its kind. The key exchange selects the
@@ -45,12 +45,12 @@ type ServerSetup struct {
 	bootHash    [64]byte
 	idleSeconds uint32
 	batcher     *attest.Batcher
-	exchanges   *exchanges
+	turns       *ingress.Turns
 }
 
 // NewServerSetup takes the idle time after which a session ends, in whole seconds.
-func NewServerSetup(environment attest.Environment, boot attest.BootEvidence, idle time.Duration, batcher *attest.Batcher) (*ServerSetup, error) {
-	if environment != attest.Production && environment != attest.Staging || batcher == nil || idle < time.Second || idle%time.Second != 0 || idle/time.Second > math.MaxUint32 {
+func NewServerSetup(environment attest.Environment, boot attest.BootEvidence, idle time.Duration, batcher *attest.Batcher, turns *ingress.Turns) (*ServerSetup, error) {
+	if environment != attest.Production && environment != attest.Staging || batcher == nil || turns == nil || idle < time.Second || idle%time.Second != 0 || idle/time.Second > math.MaxUint32 {
 		return nil, errors.New("invalid encrypted session setup configuration")
 	}
 	// A busy batch must fit the same evidence bound as native certificates.
@@ -58,21 +58,25 @@ func NewServerSetup(environment attest.Environment, boot attest.BootEvidence, id
 		return nil, err
 	}
 	boot = attest.BootEvidence{Document: slices.Clone(boot.Document), Inclusion: slices.Clone(boot.Inclusion)}
-	return &ServerSetup{environment: environment, boot: boot, bootHash: sha512.Sum512(boot.Document), idleSeconds: uint32(idle / time.Second), batcher: batcher, exchanges: newExchanges()}, nil
+	return &ServerSetup{environment: environment, boot: boot, bootHash: sha512.Sum512(boot.Document), idleSeconds: uint32(idle / time.Second), batcher: batcher, turns: turns}, nil
 }
 
 // Accept creates the exchange locally, then quotes that exact exchange through
 // the typed batcher. A caller must publish the returned session before sending
 // its response and remove/close it if response publication fails. The client
 // verifies evidence and possession confirmation before sending credentials.
-func (s *ServerSetup) Accept(ctx context.Context, client netip.Addr, hello []byte) (*ServerSession, []byte, error) {
+// It calls reserve once the exchange has its place, so one that waits needs no
+// memory for its session.
+func (s *ServerSetup) Accept(ctx context.Context, client ingress.Client, reserve func() error, hello []byte) (*ServerSession, []byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
 	var prepared *verifier.ChannelSetup
 	var err error
-	if waited := s.exchanges.run(ctx, client, func() {
-		prepared, err = verifier.PrepareChannelSetup(byte(s.environment), s.idleSeconds, s.bootHash, hello)
+	if waited := s.turns.Run(ctx, client, ingress.Setup, func() {
+		if err = reserve(); err == nil {
+			prepared, err = verifier.PrepareChannelSetup(byte(s.environment), s.idleSeconds, s.bootHash, hello)
+		}
 	}); waited != nil {
 		return nil, nil, waited
 	}

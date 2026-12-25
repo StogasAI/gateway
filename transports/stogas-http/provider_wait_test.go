@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -16,6 +15,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 type providerWaitRecorder struct {
@@ -46,7 +46,7 @@ func TestEncryptedProviderWaitPreservesStatusAndTransfersPendingWork(t *testing.
 			t.Run(fmt.Sprintf("streaming=%v/%s", streaming, outcome), func(t *testing.T) {
 				fixture := newSessionHTTPFixture(t, func(*requestContext) { t.Fatal("unexpected inference") }, true)
 				wire, decoder := fixture.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte(`{}`))
-				input, _, err := channel.Accept(t.Context(), fixture.server.sessions, netip.Addr{}, bytes.NewReader(wire))
+				input, _, err := channel.Accept(t.Context(), fixture.server.sessions, ingress.Client{}, bytes.NewReader(wire))
 				if err != nil {
 					t.Fatal(err)
 				}

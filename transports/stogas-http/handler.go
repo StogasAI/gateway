@@ -80,7 +80,7 @@ func (ctx *requestContext) transport() string {
 	if ctx.encrypted != nil {
 		return policy.TransportE2EE
 	}
-	if conn, ok := ctx.request.Context().Value(httpConnectionKey{}).(*ingressTLSConn); ok && conn.attested {
+	if conn := ingressConn(ctx.request.Context()); conn != nil && conn.attested {
 		return policy.TransportAttestedTLS
 	}
 	return policy.TransportHTTPS

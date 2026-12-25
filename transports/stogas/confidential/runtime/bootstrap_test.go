@@ -30,6 +30,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/identity"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/provision"
 	secretstore "github.com/maximhq/bifrost/transports/stogas/confidential/secrets"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 type bootReporter struct {
@@ -228,7 +229,7 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 			// A boot that cannot register retries until its context ends.
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
-			runtime, err := startBoot(ctx, stogas.ConfidentialConfig{Environment: "staging", ControlURL: control.URL, ControlAllowHTTP: true, InstanceID: "00000000-0000-4000-8000-000000000001"}, Resources{Quote: reserve, Session: reserve}, evidence, material, keys, reporter, roots)
+			runtime, err := startBoot(ctx, stogas.ConfidentialConfig{Environment: "staging", ControlURL: control.URL, ControlAllowHTTP: true, InstanceID: "00000000-0000-4000-8000-000000000001"}, Resources{Quote: reserve, Session: reserve, Turns: ingress.NewTurns()}, evidence, material, keys, reporter, roots)
 			if err != nil {
 				t.Fatal(err)
 			}

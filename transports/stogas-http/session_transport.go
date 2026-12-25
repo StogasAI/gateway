@@ -8,12 +8,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
 const sessionPath = "/v1/session"
@@ -67,9 +67,10 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 		// net/http owns closing the outer body after this handler returns.
 		setupDeadline := time.Now().Add(sessionSetupBudget)
 		readDeadline := time.Now().Add(serverReadTimeout)
-		control := http.NewResponseController(ctx.writer)
-		if err := control.SetReadDeadline(setupDeadline); err != nil {
-			ctx.writer.WriteHeader(http.StatusInternalServerError)
+		start := s.sessionStarts.begin(ctx.request.Context(), http.NewResponseController(ctx.writer))
+		defer start.done()
+		if err := start.readUntil(setupDeadline); err != nil {
+			writeSessionReadError(ctx, err)
 			return
 		}
 		lease, ok := s.memory.acquire(0)
@@ -99,12 +100,10 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			return
 		}
 		input := io.MultiReader(bytes.NewReader(prefix[:]), outerBody)
-		address, err := clientAddress(ctx.request.RemoteAddr)
-		if err != nil {
-			ctx.writer.WriteHeader(http.StatusInternalServerError)
-			return
+		var client ingress.Client
+		if conn := ingressConn(ctx.request.Context()); conn != nil {
+			client = conn.Client()
 		}
-		client := clientNetwork(address)
 		if helloBytes, setup := channel.ClientSetupBytes(prefix); setup {
 			// The SDK never falls back to another key exchange, so this refusal is final.
 			if helloBytes == 0 {
@@ -112,14 +111,11 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 				ctx.writer.WriteHeader(http.StatusBadRequest)
 				return
 			}
-			if !s.admitIP(ctx, true) {
-				return
-			}
-			s.openSession(ctx, client, input, helloBytes, setupDeadline)
+			s.openSession(ctx, start, client, input, helloBytes, setupDeadline)
 			return
 		}
-		if err := control.SetReadDeadline(readDeadline); err != nil {
-			ctx.writer.WriteHeader(http.StatusInternalServerError)
+		if err := start.readUntil(readDeadline); err != nil {
+			writeSessionReadError(ctx, err)
 			return
 		}
 		owners := ctx.request.Header.Values(sessionNodeHeader)
@@ -130,7 +126,13 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 		}
 		// Bound read-ahead while amortizing HTTP/2 body bookkeeping across small
 		// records. Only ciphertext is buffered; authentication still precedes use.
-		incoming, encoded, err := channel.Accept(ctx.request.Context(), s.sessions, client, bufio.NewReaderSize(input, serverReadBufferSize))
+		incoming, encoded, err := channel.Accept(start.ctx, s.sessions, client, bufio.NewReaderSize(input, serverReadBufferSize))
+		if !start.done() {
+			if err == nil {
+				incoming.Close()
+			}
+			err = ingress.ErrBusy
+		}
 		if err != nil {
 			closeUnreadRequest(ctx)
 			writeSessionReadError(ctx, err)
@@ -170,7 +172,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 	}
 }
 
-func (s *Server) openSession(ctx *requestContext, client netip.Addr, input io.Reader, helloBytes int, deadline time.Time) {
+func (s *Server) openSession(ctx *requestContext, start *sessionStart, client ingress.Client, input io.Reader, helloBytes int, deadline time.Time) {
 	if len(ctx.request.Header.Values(sessionNodeHeader)) != 0 {
 		closeUnreadRequest(ctx)
 		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
@@ -179,14 +181,9 @@ func (s *Server) openSession(ctx *requestContext, client netip.Addr, input io.Re
 	if !s.requireAdmission(ctx) {
 		return
 	}
-	setupContext, cancel := context.WithDeadline(ctx.request.Context(), deadline)
+	setupContext, cancel := context.WithDeadline(start.ctx, deadline)
 	defer cancel()
-	control := http.NewResponseController(ctx.writer)
-	if err := control.SetReadDeadline(deadline); err != nil {
-		ctx.writer.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	defer control.SetReadDeadline(time.Time{})
+	defer start.control.SetReadDeadline(time.Time{})
 	// The session adapter's retained reservation covers the hello of every key exchange.
 	hello := make([]byte, helloBytes+1)
 	n, err := io.ReadFull(input, hello)
@@ -196,6 +193,10 @@ func (s *Server) openSession(ctx *requestContext, client netip.Addr, input io.Re
 		return
 	}
 	id, response, err := s.sessions.Open(setupContext, client, hello[:n])
+	if !start.done() && err == nil {
+		s.sessions.Remove(id)
+		err = ingress.ErrBusy
+	}
 	if err != nil {
 		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
 		return
@@ -208,11 +209,10 @@ func (s *Server) openSession(ctx *requestContext, client netip.Addr, input io.Re
 	}
 }
 
-// Memory pressure can end an upload, and a full session store or too many key
-// exchanges can refuse one; the client may retry each. Other read failures are
-// the client's.
+// Memory pressure can end an upload, and too many key exchanges can refuse one;
+// the client may retry each. Other read failures are the client's.
 func writeSessionReadError(ctx *requestContext, err error) {
-	if errors.Is(err, errRequestMemoryCapacity) || errors.Is(err, channel.ErrSessionCapacity) {
+	if errors.Is(err, errRequestMemoryCapacity) || errors.Is(err, ingress.ErrBusy) {
 		ctx.writer.Header().Set("Retry-After", spreadRetryAfter(0))
 		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
 		return
