@@ -1846,44 +1846,6 @@ func TestWriteSSEStreamUsesExistingReservationAtSaturation(t *testing.T) {
 	}
 }
 
-func TestWriteSSEStreamKeepsMemoryReservedUntilBodyDrain(t *testing.T) {
-	admission := &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes)}
-	lease, ok := admission.acquire(0)
-	if !ok {
-		t.Fatal("admit")
-	}
-	server := &Server{memory: admission}
-	ctx := newTestRequest(t)
-	ctx.memory = lease
-	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
-	stream := make(chan *schemas.BifrostStreamChunk, 1)
-	stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
-		ID: "chatcmpl_memory", Object: "chat.completion.chunk", Choices: []schemas.BifrostResponseChoice{},
-	}}
-	close(stream)
-	completed := make(chan struct{})
-	reader := startTestStream(server, ctx, bifrostCtx, &stogas.State{Pair: stogas.Pair{Resolution: testResolution()}}, stream, cancel, func() { lease.release(); close(completed) })
-	defer reader.Close()
-	// Consume the model frame so the producer can queue its terminal frame and
-	// finish. The final delivery must keep its own pin after request completion.
-	first := make([]byte, 4096)
-	n, err := reader.Read(first)
-	if err != nil || !strings.Contains(string(first[:n]), "chatcmpl_memory") {
-		t.Fatalf("first frame: %q, %v", first[:n], err)
-	}
-	<-completed
-	if got := admission.reserved.Load(); got == 0 || got >= minimumRequestWeightBytes {
-		t.Fatalf("delivery tail reservation=%d", got)
-	}
-	rest := readResponseBodyStream(t, reader)
-	if rest != "data: [DONE]\n\n" {
-		t.Fatalf("terminal frame=%q", rest)
-	}
-	if got := admission.reserved.Load(); got != 0 {
-		t.Fatalf("body drain left %d reserved bytes", got)
-	}
-}
-
 func TestWriteSSEStreamEmitsOpenAIFramesFromBodyStream(t *testing.T) {
 	server := &Server{}
 	ctx := newTestRequest(t)
@@ -2859,13 +2821,23 @@ func TestWriteSSEStreamAllowsQuietChatStream(t *testing.T) {
 
 // A stream that never ends fails at go test's -timeout, which prints every goroutine's stack. A
 // shorter limit here failed streams that a busy machine wrote slowly.
-func readResponseBodyStream(t *testing.T, reader io.Reader) string {
+func readResponseBodyStream(t *testing.T, reader *sseStreamReader) string {
 	t.Helper()
-	body, err := io.ReadAll(reader)
-	if err != nil {
+	var body strings.Builder
+	if _, err := reader.WriteTo(&body); err != nil {
 		t.Fatalf("failed to read response body stream: %v", err)
 	}
-	return string(body)
+	return body.String()
+}
+
+// streamBody is what the client of a stream reads, for a test that reads it in steps.
+func streamBody(reader *sseStreamReader) io.Reader {
+	body, writer := io.Pipe()
+	go func() {
+		_, err := reader.WriteTo(writer)
+		_ = writer.CloseWithError(err)
+	}()
+	return body
 }
 
 func requireSSEDataPayload(t *testing.T, body string, id string) map[string]any {
@@ -2974,8 +2946,9 @@ func TestSilentStreamKeepaliveDoesNotCountAsOutput(t *testing.T) {
 		reader := startTestStream(server, ctx, request, state, provider, cancel, func() { close(finished) })
 		defer reader.Close()
 		time.Sleep(responseKeepaliveInterval)
+		body := streamBody(reader)
 		keepalive := make([]byte, len(": STOGAS PROCESSING\n\n"))
-		if _, err := io.ReadFull(reader, keepalive); err != nil {
+		if _, err := io.ReadFull(body, keepalive); err != nil {
 			t.Fatal(err)
 		}
 		if string(keepalive) != ": STOGAS PROCESSING\n\n" {
@@ -2985,7 +2958,7 @@ func TestSilentStreamKeepaliveDoesNotCountAsOutput(t *testing.T) {
 			t.Fatalf("keepalive counted as model output: %d", got)
 		}
 		close(provider)
-		rest, err := io.ReadAll(reader)
+		rest, err := io.ReadAll(body)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -3106,7 +3079,7 @@ func TestKeepaliveWhileProviderStartupIsSilent(t *testing.T) {
 		finished := make(chan struct{})
 		reader := server.startSSEStream(ctx, run, started, pending, call, func() { close(finished) })
 		comment := make([]byte, len(": STOGAS PROCESSING\n\n"))
-		if _, err := io.ReadFull(reader, comment); err != nil || string(comment) != ": STOGAS PROCESSING\n\n" {
+		if _, err := io.ReadFull(streamBody(reader), comment); err != nil || string(comment) != ": STOGAS PROCESSING\n\n" {
 			t.Fatalf("startup keepalive=%q, %v", comment, err)
 		}
 		_ = reader.Close()

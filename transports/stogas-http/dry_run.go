@@ -66,7 +66,7 @@ type dryRunCall struct {
 func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.ResolvedRequest) {
 	defer run.cancel()
 	defer run.releasePlan()
-	writer := boundedResponse(ctx)
+	writer := boundedResponse(ctx, padJSON)
 	ctx.writer.Header().Set("Content-Type", "application/json")
 	ctx.writer.Header().Set("Cache-Control", "no-store")
 	ctx.writer.WriteHeader(http.StatusOK)
@@ -100,7 +100,7 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 		if encodeErr != nil {
 			break
 		}
-		_, _ = writer.Write([]byte(separator))
+		data = append([]byte(separator), data...)
 		_, _ = writer.Write(data)
 		clear(data)
 		separator = ","

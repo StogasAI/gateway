@@ -160,7 +160,7 @@ var requirementChoices = []struct {
 	{"access.workloadIssuers.allow", []any{[]string{"https://a.example", "https://b.example"}, []string{"https://b.example"}}},
 	{"access.workloadIssuers.deny", []any{[]string{"https://a.example"}, []string{"https://c.example"}}},
 	{"input.asciiOnly", []any{true}},
-	{"plugins.padding", []any{map[string]any{"response": true}, map[string]any{"providerRequest": true, "intervalMilliseconds": 100}, map[string]any{"intervalMilliseconds": 250}}},
+	{"plugins.padding", []any{map[string]any{"providerRequest": true}, map[string]any{"providerRequest": true, "intervalMilliseconds": 100}, map[string]any{"intervalMilliseconds": 250}}},
 	{"input.mediaTypes.allow", []any{[]string{"image/*", "application/pdf"}, []string{"image/png"}, []string{"application/pdf", "text/plain"}}},
 	{"input.mediaTypes.deny", []any{[]string{"image/png"}, []string{"application/pdf"}}},
 	{"plugins.redaction", []any{map[string]any{"presets": []string{"email_address"}}, map[string]any{"presets": []string{"credit_card_number"}},

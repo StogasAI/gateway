@@ -181,7 +181,7 @@ func readSessionResponse(t *testing.T, response *http.Response, records *channel
 				t.Fatal("body before metadata")
 			}
 			body = append(body, plaintext...)
-		case channel.Keepalive:
+		case channel.Padding:
 			if len(plaintext) != 0 {
 				t.Fatal("nonempty keepalive")
 			}
@@ -258,7 +258,7 @@ func TestSessionHTTPAcknowledgesBeforeUploadAndPreservesLaterStatus(t *testing.T
 			}
 			defer response.Body.Close()
 			kind, payload, err := decoder.Read(response.Body)
-			if err != nil || channel.Kind(kind) != channel.Keepalive || len(payload) != 0 {
+			if err != nil || channel.Kind(kind) != channel.Padding || len(payload) != 0 {
 				t.Fatalf("first response was not an authenticated receipt: %v %v", kind, err)
 			}
 			if response.Close {
@@ -326,48 +326,80 @@ func TestSessionHTTPEarlyErrorClosesAbandonedHTTP1Upload(t *testing.T) {
 	}
 }
 
+// sessionRecords sends a request whose reply this handler writes, and returns the content and the
+// lengths of the reply's records after its metadata.
+func sessionRecords(t *testing.T, handler func(*requestContext)) (content []byte, lengths []int) {
+	t.Helper()
+	f := newSessionHTTPFixture(t, handler, true)
+	wire, reply := f.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte("{}"))
+	response := f.post(t, wire, true)
+	defer response.Body.Close()
+	wire, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := false
+	for len(wire) != 0 {
+		size := int(binary.BigEndian.Uint32(wire))
+		kind, plaintext, err := reply.Open(wire[:size])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if started {
+			content, lengths = append(content, plaintext...), append(lengths, size)
+		}
+		started = started || channel.Kind(kind) == channel.Metadata
+		wire = wire[size:]
+	}
+	if !reply.Finished {
+		t.Fatal("the reply did not end")
+	}
+	return content, lengths
+}
+
 // Each event of an encrypted stream is one record, and the records have one size whatever the
-// tokens are, also when the padding plugin has completed the events already.
+// tokens are. The events carry no padding of their own.
 func TestSessionHTTPShowsNoTokenLength(t *testing.T) {
-	for _, pads := range []bool{false, true} {
-		t.Run(fmt.Sprintf("plugin=%t", pads), func(t *testing.T) {
-			tokens := []string{"a", " considerably", " longer", " internationalization", strings.Repeat("z", 400), "."}
-			f := newSessionHTTPFixture(t, func(ctx *requestContext) {
-				ctx.writer.Header().Set("Content-Type", "text/event-stream")
-				writer := &responseWriter{writer: ctx.writer, control: http.NewResponseController(ctx.writer), idle: time.Minute, pads: pads, stream: true}
-				for _, token := range tokens {
-					if _, err := writer.Write([]byte("data: {\"delta\":\"" + token + "\"}\n\n")); err != nil {
-						t.Error(err)
-					}
-				}
-			}, true)
-			wire, reply := f.request([]byte(`{"method":"POST","path":"/v1/responses","headers":{}}`), []byte("{}"))
-			response := f.post(t, wire, true)
-			defer response.Body.Close()
-			wire, err := io.ReadAll(response.Body)
-			if err != nil {
-				t.Fatal(err)
+	tokens := []string{"a", " considerably", " longer", " internationalization", strings.Repeat("z", 400), "."}
+	var events string
+	content, lengths := sessionRecords(t, func(ctx *requestContext) {
+		ctx.writer.Header().Set("Content-Type", "text/event-stream")
+		writer := boundedResponse(ctx, padEvents)
+		for _, token := range tokens {
+			event := "data: {\"delta\":\"" + token + "\"}\n\n"
+			events += event
+			if _, err := writer.Write([]byte(event)); err != nil {
+				t.Error(err)
 			}
-			var stream []byte
-			var sizes []int
-			for len(wire) != 0 {
-				size := int(binary.BigEndian.Uint32(wire))
-				kind, content, err := reply.Open(wire[:size])
-				if err != nil {
-					t.Fatal(err)
-				}
-				if channel.Kind(kind) == channel.Data {
-					stream, sizes = append(stream, content...), append(sizes, size)
-				}
-				wire = wire[size:]
-			}
-			if len(sizes) != len(tokens) || len(slices.Compact(slices.Clone(sizes))) != 1 || sizes[0] != channel.RecordOverhead+512 {
-				t.Fatalf("records of %d bytes", sizes)
-			}
-			if events := streamEvents(t, bytes.NewReader(stream)); !reply.Finished || len(events) != len(tokens) || !strings.Contains(events[3], tokens[3]) {
-				t.Fatalf("read %q", events)
-			}
-		})
+		}
+		writer.finish()
+	})
+	want := append(slices.Repeat([]int{channel.RecordOverhead + 512}, len(tokens)), channel.RecordOverhead)
+	if !slices.Equal(lengths, want) || string(content) != events {
+		t.Fatalf("records of %d bytes carried %d bytes of %d", lengths, len(content), len(events))
+	}
+}
+
+// A buffered reply is completed as a whole, so its records show only its padded size, and all but
+// the last are full.
+func TestSessionHTTPShowsOnlyThePaddedSizeOfAReply(t *testing.T) {
+	records := func(size int) []int {
+		document := []byte(`"` + strings.Repeat("a", size-2) + `"`)
+		content, lengths := sessionRecords(t, func(ctx *requestContext) { (&Server{}).writeResponse(ctx, http.StatusOK, document) })
+		if !bytes.Equal(content, document) {
+			t.Fatalf("read %d bytes of %d", len(content), size)
+		}
+		return lengths
+	}
+	step := 8 << 10
+	want := []int{channel.MaxRecordBytes, channel.MaxRecordBytes, channel.MaxRecordBytes, channel.MaxRecordBytes, channel.RecordOverhead + 33*step - 4*channel.MaxRecordPlaintext, channel.RecordOverhead}
+	for _, size := range []int{32*step + 1, 32*step + 3_000, 33*step - 1, 33 * step} {
+		if got := records(size); !slices.Equal(got, want) {
+			t.Errorf("a reply of %d bytes took records of %d bytes, want %d", size, got, want)
+		}
+	}
+	if got := records(33*step + 1); slices.Equal(got, want) {
+		t.Error("the next size looks the same")
 	}
 }
 

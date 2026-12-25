@@ -45,13 +45,11 @@ type Pair struct {
 
 type State struct {
 	Pair
-	// responsePaddingBytes is what padding added to the reply that the gateway sent, and
-	// firstTokenDelay how long a padding interval held the stream's first token, which ttftAt
+	// firstTokenDelay is how long a padding interval held the stream's first token, which ttftAt
 	// marks when the gateway passed it on.
-	responsePaddingBytes uint32
-	firstTokenDelay      *uint32
-	ttftAt               time.Time
-	observedUsage        *StandardSignals
+	firstTokenDelay *uint32
+	ttftAt          time.Time
+	observedUsage   *StandardSignals
 	// screening keeps what the screening services of every pair answered.
 	screening        *screening.Run
 	Signals          Signals

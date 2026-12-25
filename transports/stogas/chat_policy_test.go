@@ -133,7 +133,7 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"store string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"store":"false"}`, "store has an invalid type or value"},
 		{"stream options without stream", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream_options":{"include_usage":false}}`, "stream_options requires stream=true"},
 		{"stream options unknown key", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"unknown":true}}`, "stream_options.unknown is not supported"},
-		{"chat stream obfuscation", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_obfuscation":true}}`, "stream_options.include_obfuscation is not supported for Chat Completions"},
+		{"stream obfuscation string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_obfuscation":"yes"}}`, "stream_options.include_obfuscation has an invalid type or value"},
 		{"anthropic mcp toolset", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"remote"}]}`, "Anthropic MCP connectors are not supported"},
 		{"openai mcp toolset", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"remote"}]}`, "tools[0].type must be function or custom on Chat Completions"},
 	}
@@ -167,14 +167,17 @@ func TestSDKDefaultsAreAcceptedAcrossProvidersAndInterfaces(t *testing.T) {
 		{"Anthropic Responses", true, "anthropic-claude-sonnet-4-6"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var err error
-			if tc.responses {
-				err = validateResolvedResponses(t, fmt.Sprintf(`{"model":%q,"input":"hi",%s}`, tc.model, responsesDefaults))
-			} else {
-				err = validateResolvedChat(t, fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"hi"}],%s}`, tc.model, chatDefaults))
-			}
-			if err != nil {
-				t.Fatalf("SDK defaults were rejected: %v", err)
+			// Every stream is padded, so every deployment takes a client's word on it.
+			for _, fields := range []string{"", `,"stream":true,"stream_options":{"include_obfuscation":true}`, `,"stream":true,"stream_options":{"include_obfuscation":false}`} {
+				var err error
+				if tc.responses {
+					err = validateResolvedResponses(t, fmt.Sprintf(`{"model":%q,"input":"hi",%s%s}`, tc.model, responsesDefaults, fields))
+				} else {
+					err = validateResolvedChat(t, fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"hi"}],%s%s}`, tc.model, chatDefaults, fields))
+				}
+				if err != nil {
+					t.Fatalf("SDK defaults%s were rejected: %v", fields, err)
+				}
 			}
 		})
 	}
@@ -1738,7 +1741,7 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"responses text format unknown field", `{"model":"provider:openai gpt-5.5","input":"hi","text":{"format":{"type":"text","future":true}}}`, "supports only type"},
 		{"responses text format missing schema", `{"model":"provider:openai gpt-5.5","input":"hi","text":{"format":{"type":"json_schema","name":"answer"}}}`, "schema must be an object"},
 		{"anthropic responses json object format", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","text":{"format":{"type":"json_object"}}}`, "must be json_schema for Anthropic-format"},
-		{"anthropic responses stream obfuscation", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","stream":true,"stream_options":{"include_obfuscation":true}}`, "cannot be preserved on Anthropic-format"},
+		{"stream obfuscation string", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","stream":true,"stream_options":{"include_obfuscation":"yes"}}`, "stream_options.include_obfuscation has an invalid type or value"},
 		{"responses stop unsupported before stop sequences conflict", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","stop":["DONE"],"stop_sequences":["END"]}`, "stop is not supported"},
 		{"openai context management", `{"model":"provider:openai gpt-5.5","input":"hi","context_management":{"edits":[{"type":"compact_20260112"}]}}`, "context_management.edits is supported only for Claude"},
 		{"reasoning effort bad type", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning.effort":3}`, "reasoning.effort must be a string"},

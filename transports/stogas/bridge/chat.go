@@ -287,11 +287,6 @@ func chatParameters(p *schemas.ResponsesParameters) *schemas.ChatParameters {
 		params.LogProbs = schemas.Ptr(true)
 		params.TopLogProbs = p.TopLogProbs
 	}
-	if p.StreamOptions != nil {
-		// A Responses stream always ends with the usage, which a Chat Completions stream gives only
-		// on request.
-		params.StreamOptions = &schemas.ChatStreamOptions{IncludeObfuscation: p.StreamOptions.IncludeObfuscation, IncludeUsage: schemas.Ptr(true)}
-	}
 	if r := p.Reasoning; r != nil {
 		summary := r.Summary
 		if summary == nil {

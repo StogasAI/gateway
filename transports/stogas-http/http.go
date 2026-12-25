@@ -149,7 +149,7 @@ func (s *Server) diagnostics(ctx *requestContext) {
 		s.writeError(ctx, http.StatusInternalServerError, map[string]any{"error": map[string]any{"type": "internal_error", "message": "Diagnostics exceed their encoding budget"}})
 		return
 	}
-	s.writeResponse(ctx, http.StatusOK, "application/json", payload)
+	s.writeResponse(ctx, http.StatusOK, payload)
 }
 
 func (s *Server) catalog(ctx *requestContext) {
@@ -201,11 +201,11 @@ func (s *Server) writeDocument(ctx *requestContext, document catalog.Document) {
 	if ctx.encrypted == nil && acceptsGzip(ctx.request.Header.Values("Accept-Encoding")) {
 		header.Set("Content-Encoding", "gzip")
 		header.Set("Content-Length", strconv.Itoa(len(document.Gzip())))
-		_, _ = boundedResponse(ctx).Write(document.Gzip())
+		_, _ = boundedResponse(ctx, noPadding).Write(document.Gzip())
 		return
 	}
 	header.Set("Content-Length", strconv.Itoa(document.Size()))
-	_, _ = document.WriteTo(boundedResponse(ctx))
+	_, _ = document.WriteTo(boundedResponse(ctx, noPadding))
 }
 
 // namesTag reports whether an If-None-Match header names a weak entity tag.
@@ -433,7 +433,6 @@ func (r *providerRun) report(memory *requestMemoryLease, last *schemas.BifrostEr
 func (s *Server) finalizeAfterResponse(ctx *requestContext, run *providerRun, call *schemas.BifrostContext) {
 	ctx.finalize = func() {
 		run.cancel()
-		run.state.SetResponsePadding(ctx.paddedBytes)
 		s.finalizeState(call, run.state, ctx.memory)
 	}
 }
@@ -558,7 +557,6 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 	if deliveryStopped {
 		_ = reader.Close()
 	}
-	shapesWrites := ctx.padding.Response || ctx.padding.IntervalMilliseconds > 0
 	includeChatUsage := clientRequestedChatStreamUsage(state)
 	// A bridged request's client gets the provider's chunks on the interface
 	// that the client called.
@@ -577,13 +575,12 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		defer streamProof.Close()
 		defer heldMemory.release()
 		defer func() { s.finalizeState(call, state, memory) }()
-		// The record states what padding added and how long an interval held the first token,
-		// which are known when the last write ends. That write has the deadline of every write,
-		// so a client cannot hold the record back.
+		// The record states how long an interval held the first token, which is known when the last
+		// write ends. That write has the deadline of every write, so a client cannot hold the
+		// record back.
 		defer func() {
-			if shapesWrites {
+			if ctx.padding.IntervalMilliseconds > 0 {
 				<-reader.sent
-				state.SetResponsePadding(reader.paddedBytes)
 				state.SetFirstTokenWrite(reader.firstTokenWrittenAt)
 			}
 		}()
@@ -1096,11 +1093,11 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 
 	if deliveryFailure != nil {
 		s.writeFailure(ctx, state, deliveryFailure)
-		reader.delivered(0)
+		reader.delivered()
 		return nil
 	}
 	if deliveryStopped {
-		reader.delivered(0)
+		reader.delivered()
 		return nil
 	}
 	ctx.writer.Header().Set("Content-Type", "text/event-stream")

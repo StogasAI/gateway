@@ -2615,10 +2615,10 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 		dropRawFieldIf(rawData, "response_format", rawJSONTextFormat)
 		// false asks for no log probabilities, which every deployment returns without it.
 		dropRawFieldIf(rawData, "logprobs", rawJSONFalse)
-		// Chat Completions streams carry no padding, which is what false asks for.
+		// The gateway pads every stream that it sends, whether or not a client asks for it.
 		if options := struct {
 			IncludeObfuscation *bool `json:"include_obfuscation"`
-		}{}; json.Unmarshal(rawData["stream_options"], &options) == nil && options.IncludeObfuscation != nil && !*options.IncludeObfuscation {
+		}{}; json.Unmarshal(rawData["stream_options"], &options) == nil && options.IncludeObfuscation != nil {
 			dropRawMember(rawData, "stream_options", "include_obfuscation")
 		}
 	case RouteResponses:

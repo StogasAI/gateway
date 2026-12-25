@@ -25,10 +25,12 @@ var (
 type Kind byte
 
 const (
-	Metadata  Kind = 1
-	Data      Kind = 2
-	Finished  Kind = 3
-	Keepalive Kind = 4
+	Metadata Kind = 1
+	Data     Kind = 2
+	Finished Kind = 3
+	// Padding is a record without content. Its zeros complete the size of a message, and without any
+	// it only keeps the connection alive.
+	Padding Kind = 4
 )
 
 // RecordSize bounds the transport's read allocation before calling the core.

@@ -42,10 +42,8 @@ type requestContext struct {
 	dryRun           bool
 	startedAt        time.Time
 	deliveryDeadline time.Time
-	// padding is what the request's policies pad (plugins.padding), and paddedBytes what a
-	// whole reply got. A stream counts in its reader, which outlives this context.
+	// padding is what the request's policies set (plugins.padding).
 	padding               policy.Padding
-	paddedBytes           int64
 	responseWait          *responseDeadline
 	stopClientObservation func()
 	// providerRan reports that a provider ran the request or may still be

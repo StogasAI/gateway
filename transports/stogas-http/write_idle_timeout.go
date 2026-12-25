@@ -1,38 +1,18 @@
 package stogashttp
 
 import (
-	"bytes"
 	"context"
-	"github.com/maximhq/bifrost/transports/stogas"
 	"io"
 	"net/http"
+	"slices"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 )
 
-const paddingBlockBytes = stogas.PaddingBlockBytes
-
-var paddingSpaces = bytes.Repeat([]byte{' '}, 2*paddingBlockBytes)
-
-// padded appends what brings data to whole blocks, for a reader that skips it: spaces after a
-// JSON document, or after a stream's events a comment of an event stream, which begins with a
-// colon and ends the way an event does. It changes no event and no JSON value, so receipts,
-// exports, logs and token counts are those of an unpadded reply.
-func padded(data []byte, stream bool) []byte {
-	missing := (paddingBlockBytes - len(data)%paddingBlockBytes) % paddingBlockBytes
-	if !stream {
-		return append(data, paddingSpaces[:missing]...)
-	}
-	if missing == 0 {
-		return data
-	}
-	const frame = len(":\n\n")
-	if missing < frame {
-		missing += paddingBlockBytes
-	}
-	data = append(data, ':')
-	data = append(data, paddingSpaces[:missing-frame]...)
-	return append(data, "\n\n"...)
-}
+// responsePartBytes is how much of a write goes out at once: the content of one record of an
+// encrypted session, whose records so are all full except the last of a write.
+const responsePartBytes = channel.MaxRecordPlaintext
 
 // Only the HTTP handler writes a response. Each pending bounded write and flush
 // has a deadline on its response stream; quiet provider time has none.
@@ -44,22 +24,45 @@ type responseWriter struct {
 	// share is the request's place among the requests that prepare. Each Write of an answer gives
 	// it up, so a caller that reads slowly or not at all never holds one.
 	share *shareTicket
-	// pads completes each Write to whole blocks, and stream says that a Write holds whole
-	// events of an event stream. padding is the buffer that the last part of a Write is
-	// completed in.
-	pads, stream bool
-	padding      []byte
-	// added counts the padding of the writes that succeeded.
-	added int64
+	// padding completes the size of each Write, which holds a whole JSON document or whole
+	// events. tail is the buffer that the end of a Write gets its padding in, and sent counts what
+	// went out.
+	padding responsePadding
+	tail    []byte
+	sent    int
 }
 
-// Write sends data in parts of at most 64 KiB, a whole number of blocks, and flushes each. A
-// padded Write completes its last part and sends both in one write, so that no flush, and so
-// no TLS or session record, has the length of the data alone.
+// Write sends data and flushes it. Its padding goes out with its last part, so that no flush, and
+// so no TLS record, has the length of the data alone.
 func (w *responseWriter) Write(data []byte) (int, error) {
 	w.share.leave()
+	missing := w.padding.missing(len(data))
+	if missing == 0 {
+		return w.send(data)
+	}
+	whole := len(data) - len(data)%responsePartBytes
+	written, err := w.send(data[:whole])
+	if err != nil {
+		return written, err
+	}
+	w.tail = w.padding.add(append(w.tail[:0], data[whole:]...), missing)
+	defer clear(w.tail)
+	n, err := w.send(w.tail)
+	return written + min(n, len(data)-whole), err
+}
+
+// finish completes the size of everything that was sent, so the end of a stream does not show how
+// many events it had.
+func (w *responseWriter) finish() {
+	if missing := w.padding.missing(w.sent); missing != 0 {
+		_, _ = w.send(w.padding.add(nil, missing))
+	}
+}
+
+// send sends data in parts and flushes each.
+func (w *responseWriter) send(data []byte) (int, error) {
 	written := 0
-	for len(data) > 0 {
+	for part := range slices.Chunk(data, responsePartBytes) {
 		deadline := time.Now().Add(w.idle)
 		if !w.deadline.IsZero() && w.deadline.Before(deadline) {
 			deadline = w.deadline
@@ -67,20 +70,11 @@ func (w *responseWriter) Write(data []byte) (int, error) {
 		if err := w.control.SetWriteDeadline(deadline); err != nil {
 			return written, err
 		}
-		part := data[:min(len(data), 64<<10)]
-		data = data[len(part):]
-		sent := part
-		if w.pads && len(data) == 0 {
-			w.padding = padded(append(w.padding[:0], part...), w.stream)
-			sent = w.padding
-		}
-		n, err := w.writer.Write(sent)
-		written += min(n, len(part))
-		if err == nil && n != len(sent) {
+		n, err := w.writer.Write(part)
+		written += n
+		w.sent += n
+		if err == nil && n != len(part) {
 			err = io.ErrShortWrite
-		}
-		if err == nil {
-			w.added += int64(len(sent) - len(part))
 		}
 		if err == nil {
 			err = w.control.Flush()
@@ -95,24 +89,23 @@ func (w *responseWriter) Write(data []byte) (int, error) {
 	return written, nil
 }
 
-func boundedResponse(ctx *requestContext) *responseWriter {
-	return &responseWriter{writer: ctx.writer, control: http.NewResponseController(ctx.writer), deadline: ctx.deliveryDeadline, idle: downstreamWriteIdleTimeout, share: ctx.share}
+// boundedResponse writes a reply whose reader skips this padding. An encrypted session pads its own
+// records.
+func boundedResponse(ctx *requestContext, padding responsePadding) *responseWriter {
+	if ctx.encrypted != nil {
+		padding = noPadding
+	}
+	return &responseWriter{writer: ctx.writer, control: http.NewResponseController(ctx.writer), deadline: ctx.deliveryDeadline, idle: downstreamWriteIdleTimeout, share: ctx.share, padding: padding}
 }
 
-// writeResponse sends a whole body. Only a JSON document has bytes that its reader skips, so
-// only it is padded.
-func (s *Server) writeResponse(ctx *requestContext, status int, contentType string, data []byte) {
-	ctx.writer.Header().Set("Content-Type", contentType)
+// writeResponse sends a whole JSON document.
+func (s *Server) writeResponse(ctx *requestContext, status int, data []byte) {
+	ctx.writer.Header().Set("Content-Type", "application/json")
 	ctx.writer.WriteHeader(status)
-	writer := boundedResponse(ctx)
-	writer.pads = ctx.padding.Response && contentType == "application/json"
-	_, _ = writer.Write(data)
-	ctx.paddedBytes += writer.added
+	_, _ = boundedResponse(ctx, padJSON).Write(data)
 }
 
-// streamBatchBytes is the most that an interval holds before it is sent early. It is a whole
-// number of blocks, as the 32 KiB that io.Copy reads at once is, so a write that ends inside
-// an event needs no padding and gets none.
+// streamBatchBytes is how much an interval holds before it is sent early.
 const streamBatchBytes = 32 << 10
 
 // writeStream sends an event stream, whose source gives whole events to each Write. With an
@@ -122,14 +115,15 @@ func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 	stop := context.AfterFunc(ctx.request.Context(), func() { _ = source.Close() })
 	defer stop()
 	defer source.Close()
-	writer := boundedResponse(ctx)
+	writer := boundedResponse(ctx, padEvents)
 	// The stream's own goroutine prepares a fallback while this one writes keepalives.
 	writer.share = nil
-	writer.pads, writer.stream = ctx.padding.Response, true
-	defer func() { source.delivered(writer.added) }()
+	defer source.delivered()
 	interval := time.Duration(ctx.padding.IntervalMilliseconds) * time.Millisecond
 	if interval == 0 {
-		_, _ = io.Copy(writer, source)
+		if _, err := source.WriteTo(writer); err == nil {
+			writer.finish()
+		}
 		return
 	}
 	ticker := time.NewTicker(interval)
@@ -149,6 +143,7 @@ func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 			}
 		}
 		if err != nil {
+			writer.finish()
 			return
 		}
 	}

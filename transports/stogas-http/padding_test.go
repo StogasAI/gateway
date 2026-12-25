@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -14,34 +13,149 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas"
 )
 
-// Every length gives whole blocks, and a reader that follows JSON or the event stream format
-// gets what an unpadded reply gives.
-func TestPaddingCompletesBlocksAndReadersSkipIt(t *testing.T) {
-	for length := range 3 * paddingBlockBytes {
+// sentParts keeps the parts that a reply went out in, each with a flush of its own.
+type sentParts struct {
+	http.ResponseWriter
+	parts [][]byte
+}
+
+func (w *sentParts) Write(data []byte) (int, error) {
+	w.parts = append(w.parts, slices.Clone(data))
+	return len(data), nil
+}
+func (w *sentParts) FlushError() error                { return nil }
+func (w *sentParts) SetWriteDeadline(time.Time) error { return nil }
+
+func (w *sentParts) lengths() (lengths []int) {
+	for _, part := range w.parts {
+		lengths = append(lengths, len(part))
+	}
+	return lengths
+}
+
+// sentWith returns what a reply with these writes sends, before and after its end.
+func sentWith(t *testing.T, padding responsePadding, writes ...[]byte) (*sentParts, []byte) {
+	t.Helper()
+	sent := &sentParts{}
+	writer := &responseWriter{writer: sent, control: http.NewResponseController(sent), idle: time.Minute, padding: padding}
+	for _, data := range writes {
+		original := slices.Clone(data)
+		if n, err := writer.Write(data); n != len(data) || err != nil {
+			t.Fatalf("wrote %d of %d bytes: %v", n, len(data), err)
+		}
+		if !bytes.Equal(data, original) {
+			t.Fatal("a write changed its data")
+		}
+	}
+	return sent, slices.Concat(sent.parts...)
+}
+
+// Every length is completed, and a reader that follows JSON or the event stream format gets what
+// an unpadded reply gives.
+func TestPaddingCompletesSizesAndReadersSkipIt(t *testing.T) {
+	lengths := []int{8_170, 20_000, 65_490, 65_500, 65_515, 70_000, 300_000, 5_000_000}
+	for length := range 3 * responseBlockBytes {
+		lengths = append(lengths, length)
+	}
+	for _, length := range lengths {
 		// A JSON document of each length.
-		document := []byte(`{"text":"` + strings.Repeat("a", length) + `"}`)
-		sent := padded(slices.Clone(document), false)
-		var got, want any
-		if len(sent)%paddingBlockBytes != 0 || len(sent)-len(document) >= paddingBlockBytes || json.Unmarshal(sent, &got) != nil ||
-			json.Unmarshal(document, &want) != nil || fmt.Sprint(got) != fmt.Sprint(want) {
+		text := strings.Repeat("a", length)
+		document := []byte(`{"text":"` + text + `"}`)
+		_, sent := sentWith(t, padJSON, document)
+		var got map[string]string
+		if len(sent) != stogas.PaddedSize(len(document), 512) || json.Unmarshal(sent, &got) != nil || got["text"] != text {
 			t.Fatalf("JSON of %d bytes became %d", len(document), len(sent))
 		}
-		// An event of each length, whose padding is one comment after it.
-		event := []byte("event: delta\ndata: " + strings.Repeat("a", length) + "\n\n")
-		sent = padded(slices.Clone(event), true)
+		// An event of each length, whose padding is one comment after it. No comment is shorter than
+		// three bytes.
+		event := []byte("event: delta\ndata: " + text + "\n\n")
+		_, sent = sentWith(t, padEvents, event)
+		want := stogas.PaddedSize(len(event), 512)
+		if missing := want - len(event); missing == 1 || missing == 2 {
+			want = stogas.PaddedSize(want+1, 512)
+		}
 		comment, isPadded := bytes.CutPrefix(sent, event)
-		if len(sent)%paddingBlockBytes != 0 || !isPadded || len(comment) >= paddingBlockBytes+3 {
-			t.Fatalf("event of %d bytes became %d", len(event), len(sent))
+		if len(sent) != want || !isPadded {
+			t.Fatalf("event of %d bytes became %d, want %d", len(event), len(sent), want)
 		}
-		if len(comment) != 0 && (comment[0] != ':' || !bytes.HasSuffix(comment, []byte("\n\n")) ||
-			strings.Trim(string(comment[1:len(comment)-2]), " ") != "") {
-			t.Fatalf("event of %d bytes got padding %q", len(event), comment)
+		if len(comment) != 0 && (!bytes.HasSuffix(comment, []byte("\n\n")) || bytes.Count(comment, []byte("\n\n")) != 1) {
+			t.Fatalf("event of %d bytes got padding of %d bytes with another end", len(event), len(comment))
 		}
-		if events := streamEvents(t, bytes.NewReader(sent)); !slices.Equal(events, []string{"event: delta\ndata: " + strings.Repeat("a", length)}) {
+		for line := range bytes.Lines(bytes.TrimSuffix(comment, []byte("\n"))) {
+			if line[0] != ':' || len(bytes.Trim(line[1:], " \n")) != 0 || len(line) > commentLineBytes {
+				t.Fatalf("event of %d bytes got a line of %d bytes", len(event), len(line))
+			}
+		}
+		if events := streamEvents(t, bytes.NewReader(sent)); !slices.Equal(events, []string{"event: delta\ndata: " + text}) {
 			t.Fatalf("event of %d bytes reads as %d events", len(event), len(events))
 		}
+	}
+	// Nothing needs no padding, and a reply that is not padded leaves as it is.
+	for _, padding := range []responsePadding{noPadding, padJSON, padEvents} {
+		if _, sent := sentWith(t, padding, nil); len(sent) != 0 {
+			t.Fatalf("nothing became %d bytes", len(sent))
+		}
+	}
+	if _, sent := sentWith(t, noPadding, []byte("a catalog")); string(sent) != "a catalog" {
+		t.Fatalf("sent %q", sent)
+	}
+}
+
+// The parts of a write show only its padded size, wherever its data ends within them.
+func TestThePartsOfAReplyShowOnlyItsPaddedSize(t *testing.T) {
+	step := 128 << 10
+	for _, padding := range []responsePadding{padJSON, padEvents} {
+		parts := func(length int) []int {
+			sent, _ := sentWith(t, padding, bytes.Repeat([]byte{'a'}, length))
+			return sent.lengths()
+		}
+		smallest := parts(32*step + 1)
+		total := 0
+		for index, length := range smallest {
+			if total += length; length != responsePartBytes && index != len(smallest)-1 {
+				t.Fatalf("part %d has %d bytes", index, length)
+			}
+		}
+		if total != 33*step {
+			t.Fatalf("sent %d bytes", total)
+		}
+		for _, length := range []int{32*step + 40_000, 33*step - 3, 33 * step} {
+			if got := parts(length); !slices.Equal(got, smallest) {
+				t.Fatalf("%d bytes went out as %v", length, got)
+			}
+		}
+	}
+}
+
+// The end of a long stream completes the size of all its events, so it does not show how many it
+// had. An encrypted session does the same in its own records.
+func TestTheEndOfAStreamCompletesItsSize(t *testing.T) {
+	total := func(padding responsePadding, events int) int {
+		sent := &sentParts{}
+		writer := &responseWriter{writer: sent, control: http.NewResponseController(sent), idle: time.Minute, padding: padding}
+		for range events {
+			if _, err := writer.Write([]byte("data: a\n\n")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writer.finish()
+		stream := slices.Concat(sent.parts...)
+		if got := streamEvents(t, bytes.NewReader(stream)); len(got) != events {
+			t.Fatalf("%d events became %d", events, len(got))
+		}
+		return len(stream)
+	}
+	for events, blocks := range map[int]int{1: 1, 32: 32, 33: 34, 1_025: 1_056, 1_056: 1_056, 1_057: 1_088} {
+		if got := total(padEvents, events); got != blocks*responseBlockBytes {
+			t.Errorf("%d events took %d bytes, want %d blocks", events, got, blocks)
+		}
+	}
+	if got := total(noPadding, 33); got != 33*len("data: a\n\n") {
+		t.Errorf("an unpadded stream took %d bytes", got)
 	}
 }
 
@@ -51,7 +165,7 @@ func streamEvents(t *testing.T, stream io.Reader) []string {
 	t.Helper()
 	var events, fields []string
 	lines := bufio.NewScanner(stream)
-	lines.Buffer(nil, 1<<20)
+	lines.Buffer(nil, 8<<20)
 	for lines.Scan() {
 		switch line := lines.Text(); {
 		case line == "":
@@ -107,7 +221,7 @@ func TestPaddedStreamShowsNoTokenLength(t *testing.T) {
 	}
 	for _, protocol := range []string{"HTTP/1.1", "HTTP/2"} {
 		t.Run(protocol, func(t *testing.T) {
-			observed := func(pads bool, tokens []string) (records []int, events []string) {
+			observed := func(padding responsePadding, tokens []string) (records []int, events []string) {
 				read := make(chan struct{})
 				listener := &recordedListener{}
 				count := func() int {
@@ -125,7 +239,7 @@ func TestPaddedStreamShowsNoTokenLength(t *testing.T) {
 					<-read
 					// The records from here to the last event are those of the events alone.
 					first = count()
-					writer := &responseWriter{writer: w, control: http.NewResponseController(w), idle: time.Minute, pads: pads, stream: true}
+					writer := &responseWriter{writer: w, control: http.NewResponseController(w), idle: time.Minute, padding: padding}
 					for _, token := range tokens {
 						event, _ := json.Marshal(map[string]any{"type": "content_block_delta", "delta": map[string]string{"text": token}})
 						if _, err := writer.Write([]byte("data: " + string(event) + "\n\n")); err != nil {
@@ -179,14 +293,14 @@ func TestPaddedStreamShowsNoTokenLength(t *testing.T) {
 			}
 			var padded, plain [][]int
 			for _, tokens := range answers {
-				records, events := observed(true, tokens)
+				records, events := observed(padEvents, tokens)
 				padded = append(padded, records)
 				// The padding changes no event.
-				_, unpaddedEvents := observed(false, tokens)
+				_, unpaddedEvents := observed(noPadding, tokens)
 				if !slices.Equal(events, unpaddedEvents) || len(events) != len(tokens) {
 					t.Fatalf("padded events %q, unpadded %q", events, unpaddedEvents)
 				}
-				records, _ = observed(false, tokens)
+				records, _ = observed(noPadding, tokens)
 				plain = append(plain, records)
 			}
 			// One record for each event, all of one size.
@@ -202,7 +316,7 @@ func TestPaddedStreamShowsNoTokenLength(t *testing.T) {
 
 // An interval sends what arrived in it together at its end: three events that arrive at once
 // leave in one write, an interval without an event sends nothing, and a later event waits for
-// the next tick. The reader then holds the bytes that padding added.
+// the next tick.
 func TestStreamIntervalSendsEventsTogether(t *testing.T) {
 	reader := newSSEStreamReader(nil)
 	tick := make(chan time.Time)
@@ -255,7 +369,7 @@ func TestStreamIntervalSendsEventsTogether(t *testing.T) {
 	if got := <-collected; got.batch != "data: [DONE]\n\n" || got.err != io.EOF {
 		t.Fatalf("the end gave %q, %v", got.batch, got.err)
 	}
-	// A full batch leaves at once, in whole blocks, so no write ends inside an event unpadded.
+	// A full batch leaves at once.
 	full := newSSEStreamReader(nil)
 	go func() {
 		for range 3 {
@@ -268,9 +382,8 @@ func TestStreamIntervalSendsEventsTogether(t *testing.T) {
 	}
 }
 
-// A stream with an interval and padding gives a client every event, in writes of whole
-// blocks, and counts the padding of those writes for the request's record, with the end of
-// the write that sent the first token.
+// A stream with an interval gives a client every event in a reply of a padded size, and keeps the
+// end of the write that sent the first token for the request's record.
 func TestIntervalStreamReachesTheClientPadded(t *testing.T) {
 	events := []string{"data: {\"text\":\"a\"}\n\n", "data: {\"text\":\" considerably longer\"}\n\n", "data: [DONE]\n\n"}
 	reader := newSSEStreamReader(nil)
@@ -278,7 +391,7 @@ func TestIntervalStreamReachesTheClientPadded(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		ctx := &requestContext{request: r, writer: w}
-		ctx.padding.Response, ctx.padding.IntervalMilliseconds = true, 50
+		ctx.padding.IntervalMilliseconds = 50
 		(&Server{}).writeStream(ctx, reader)
 	}))
 	listener.Listener = server.Listener
@@ -300,18 +413,18 @@ func TestIntervalStreamReachesTheClientPadded(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
-	got := streamEvents(t, response.Body)
+	stream, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := streamEvents(t, bytes.NewReader(stream))
 	want := []string{`data: {"text":"a"}`, `data: {"text":" considerably longer"}`, "data: [DONE]"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("the client read %q", got)
 	}
 	<-reader.sent
-	length := 0
-	for _, event := range events {
-		length += len(event)
-	}
-	if reader.paddedBytes <= 0 || (int64(length)+reader.paddedBytes)%paddingBlockBytes != 0 {
-		t.Fatalf("%d bytes of events got %d bytes of padding", length, reader.paddedBytes)
+	if len(stream) == 0 || len(stream) != stogas.PaddedSize(len(stream), responseBlockBytes) {
+		t.Fatalf("the stream took %d bytes", len(stream))
 	}
 	if passed := <-tokenPassed; reader.firstTokenWrittenAt.Before(passed) {
 		t.Fatalf("the first token's write ended at %v, before the gateway passed it on at %v", reader.firstTokenWrittenAt, passed)

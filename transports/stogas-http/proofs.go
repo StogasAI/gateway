@@ -109,7 +109,7 @@ func (s *Server) writeInferenceJSON(ctx *requestContext, bifrostCtx *schemas.Bif
 		}
 	}
 	state.MarkResponseReady()
-	s.writeResponse(ctx, statusCode, "application/json", data)
+	s.writeResponse(ctx, statusCode, data)
 }
 
 // nodeID names this gateway in request records: the attested node whose key

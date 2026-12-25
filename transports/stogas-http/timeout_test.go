@@ -3,7 +3,6 @@ package stogashttp
 import (
 	"context"
 	"errors"
-	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -73,12 +72,12 @@ func TestResponseDeadlinePreservesProviderLifetimeAndFinalUsage(t *testing.T) {
 						provider <- chunk(&schemas.ChatStreamResponseChoiceDelta{}, true)
 					}
 				}()
-				body, err := io.ReadAll(reader)
-				if err != nil || time.Since(startedAt) != test.wantTime {
-					t.Fatalf("response after %s, want %s: %v, %s", time.Since(startedAt), test.wantTime, err, body)
+				body := readResponseBodyStream(t, reader)
+				if time.Since(startedAt) != test.wantTime {
+					t.Fatalf("response after %s, want %s: %s", time.Since(startedAt), test.wantTime, body)
 				}
 				if test.completed {
-					if !strings.Contains(string(body), "data: [DONE]") || strings.Contains(string(body), `"error"`) {
+					if !strings.Contains(body, "data: [DONE]") || strings.Contains(body, `"error"`) {
 						t.Fatalf("completion became a timeout: %s", body)
 					}
 					time.Sleep(10 * time.Minute)
@@ -86,7 +85,7 @@ func TestResponseDeadlinePreservesProviderLifetimeAndFinalUsage(t *testing.T) {
 						t.Fatal("completed request retained a live output timer")
 					}
 				} else {
-					if payload := requireSSEErrorPayload(t, string(body)); payload["code"] != "request_timeout" {
+					if payload := requireSSEErrorPayload(t, body); payload["code"] != "request_timeout" {
 						t.Fatalf("timeout lost its public code: %v", payload)
 					}
 					if request.Err() != nil {

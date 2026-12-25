@@ -698,7 +698,6 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 		Classification []string             `json:"classification"`
 		Export         *exportconfig.Config `json:"export"`
 		Padding        *struct {
-			Response             *bool `json:"response"`
 			ProviderRequest      *bool `json:"providerRequest"`
 			IntervalMilliseconds *int  `json:"intervalMilliseconds"`
 		} `json:"padding"`
@@ -720,9 +719,6 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 	// An empty padding pads nothing, as an empty redaction redacts nothing, and replaces defaults.
 	if set := doc.Padding; set != nil {
 		padding = &Padding{}
-		if set.Response != nil {
-			padding.Response = *set.Response
-		}
 		if set.ProviderRequest != nil {
 			padding.ProviderRequest = *set.ProviderRequest
 		}

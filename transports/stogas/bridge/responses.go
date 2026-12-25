@@ -259,11 +259,6 @@ func responsesParameters(p *schemas.ChatParameters) *schemas.ResponsesParameters
 	if p.LogProbs != nil && *p.LogProbs {
 		params.Include = []string{schemas.ResponsesIncludeOutputTextLogProbs}
 	}
-	// A Responses stream always ends with the usage, which a Chat Completions stream gives only on
-	// request, so only obfuscation remains to ask for.
-	if p.StreamOptions != nil && p.StreamOptions.IncludeObfuscation != nil {
-		params.StreamOptions = &schemas.ResponsesStreamOptions{IncludeObfuscation: p.StreamOptions.IncludeObfuscation}
-	}
 	if r := p.Reasoning; r != nil {
 		summary := r.Summary
 		if summary == nil && r.Display != nil && *r.Display == "summarized" {

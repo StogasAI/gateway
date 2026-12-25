@@ -3761,6 +3761,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "socket2",
  "stogas-core",
  "thiserror",
  "tokio",
@@ -3797,7 +3798,6 @@ dependencies = [
  "rpassword",
  "serde",
  "serde_json",
- "serde_json_canonicalizer",
  "sha2 0.11.3",
  "stogas",
  "stogas-core",
@@ -3819,6 +3819,7 @@ dependencies = [
  "const-oid 0.10.3",
  "der 0.8.3",
  "ed448-goldilocks",
+ "fiat-crypto",
  "getrandom 0.4.4",
  "ghash",
  "hex",
@@ -3829,12 +3830,12 @@ dependencies = [
  "libcrux-ml-dsa",
  "libcrux-ml-kem",
  "libcrux-sha3",
+ "memchr",
  "ml-kem",
  "p256",
  "p384 0.14.0",
  "serde",
  "serde_json",
- "serde_json_canonicalizer",
  "sha2 0.11.3",
  "slh-dsa",
  "stogas-alloc-probe",
@@ -3844,7 +3845,6 @@ dependencies = [
  "subtle",
  "thiserror",
  "wasm-bindgen-test",
- "x448",
  "x509-cert 0.3.2",
  "zeroize",
 ]
@@ -3919,9 +3919,9 @@ dependencies = [
  "rsa 0.10.0",
  "rustls-pki-types",
  "rustls-webpki",
+ "ryu-js",
  "serde",
  "serde_json",
- "serde_json_canonicalizer",
  "sha1",
  "sha2 0.11.3",
  "signature 3.0.0",
@@ -4770,16 +4770,6 @@ checksum = "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6"
 dependencies = [
  "curve25519-dalek",
  "rand_core 0.10.1",
- "zeroize",
-]
-
-[[package]]
-name = "x448"
-version = "0.14.0-pre.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c166d06b9fa4328c890d46bda797269fb6aeca96393aeaad0e74b4b11550e06"
-dependencies = [
- "ed448-goldilocks",
  "zeroize",
 ]
 

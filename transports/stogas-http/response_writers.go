@@ -27,7 +27,7 @@ func (s *Server) writeJSON(ctx *requestContext, statusCode int, payload any) {
 	if _, borrowed := payload.([]byte); !borrowed {
 		defer clear(data)
 	}
-	s.writeResponse(ctx, statusCode, "application/json", data)
+	s.writeResponse(ctx, statusCode, data)
 }
 
 // Byte-slice payloads are borrowed; all other variants return an owned encoding.
@@ -85,7 +85,7 @@ func (s *Server) writeRefusal(ctx *requestContext, statusCode int, payload any, 
 		data = []byte(`{"error":{"message":"We could not complete the response.","type":"internal_error","code":"internal_error","param":null}}`)
 	}
 	defer clear(data)
-	s.writeResponse(ctx, statusCode, "application/json", data)
+	s.writeResponse(ctx, statusCode, data)
 }
 
 func (s *Server) writeCatalogError(ctx *requestContext, err error) {

@@ -819,7 +819,7 @@ func TestCPUShareFreesThePlaceBeforeAWrite(t *testing.T) {
 		if !server.enterShare(ctx, "a") {
 			t.Error("refused")
 		}
-		server.writeResponse(ctx, http.StatusOK, "application/json", make([]byte, 64<<20))
+		server.writeResponse(ctx, http.StatusOK, make([]byte, 64<<20))
 	}))
 	defer listener.Close()
 	response, err := http.Get(listener.URL)

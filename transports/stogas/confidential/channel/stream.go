@@ -11,11 +11,13 @@ import (
 // The HTTP adapter reserves its memory before Accept and calls Close only after
 // both the body reader and response producer have finished.
 type Incoming struct {
-	State    *ServerRequest
-	ID       [32]byte
-	input    io.Reader
-	buffer   [MaxRecordBytes]byte
-	used     int
+	State *ServerRequest
+	ID    [32]byte
+	input io.Reader
+	size  [4]byte
+	// buffer holds one record, so it grows to the largest that the request sends. A whole record's
+	// 64 KiB would cost a small request more than everything else that this package does for it.
+	buffer   []byte
 	content  []byte
 	terminal error
 }
@@ -39,7 +41,7 @@ func Accept(ctx context.Context, store *Store, client netip.Addr, input io.Reade
 	}
 	state, metadata, err := store.AcceptStart(ctx, client, id, number, encoded)
 	if err != nil {
-		clear(r.buffer[:])
+		clear(r.buffer)
 		return nil, nil, err
 	}
 	r.State = state
@@ -56,37 +58,10 @@ func (r *Incoming) Read(output []byte) (int, error) {
 	if r.terminal != nil {
 		return 0, r.terminal
 	}
-	if len(r.content) == 0 {
-		clear(r.buffer[:r.used])
-		encoded, err := r.record()
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-			err = ErrTruncated
-		}
-		if err != nil {
+	for len(r.content) == 0 {
+		if err := r.next(); err != nil {
 			return 0, r.fail(err)
 		}
-		kind, content, err := r.State.Open(encoded)
-		if err != nil {
-			return 0, r.fail(err)
-		}
-		if kind == Finished {
-			if err := r.State.Complete(); err != nil {
-				return 0, r.fail(err)
-			}
-			var extra [1]byte
-			count, err := io.ReadFull(r.input, extra[:])
-			if count != 0 {
-				return 0, r.fail(ErrRecord)
-			}
-			if !errors.Is(err, io.EOF) {
-				return 0, r.fail(err)
-			}
-			return 0, r.fail(io.EOF)
-		}
-		if kind != Data {
-			return 0, r.fail(ErrRecord)
-		}
-		r.content = content
 	}
 	n := copy(output, r.content)
 	clear(r.content[:n])
@@ -94,25 +69,62 @@ func (r *Incoming) Read(output []byte) (int, error) {
 	return n, nil
 }
 
+// next reads one record, which has no content when it only holds padding. It returns io.EOF once the
+// request is complete.
+func (r *Incoming) next() error {
+	clear(r.buffer)
+	encoded, err := r.record()
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return ErrTruncated
+	}
+	if err != nil {
+		return err
+	}
+	kind, content, err := r.State.Open(encoded)
+	if err != nil {
+		return err
+	}
+	switch kind {
+	case Data:
+		r.content = content
+		return nil
+	case Padding:
+		return nil
+	case Finished:
+		if err := r.State.Complete(); err != nil {
+			return err
+		}
+		var extra [1]byte
+		if count, err := io.ReadFull(r.input, extra[:]); count == 0 {
+			return err
+		}
+	}
+	return ErrRecord
+}
+
+// record reads one record over the last one, which the caller cleared.
 func (r *Incoming) record() ([]byte, error) {
-	if _, err := io.ReadFull(r.input, r.buffer[:4]); err != nil {
+	if _, err := io.ReadFull(r.input, r.size[:]); err != nil {
 		return nil, err
 	}
-	size, err := RecordSize(r.buffer[:4])
+	size, err := RecordSize(r.size[:])
 	if err != nil {
 		return nil, err
 	}
-	r.used = size
-	if _, err := io.ReadFull(r.input, r.buffer[4:size]); err != nil {
+	if size > cap(r.buffer) {
+		r.buffer = make([]byte, size)
+	}
+	r.buffer = r.buffer[:size]
+	if _, err := io.ReadFull(r.input, r.buffer[copy(r.buffer, r.size[:]):]); err != nil {
 		return nil, err
 	}
-	return r.buffer[:size], nil
+	return r.buffer, nil
 }
 
 func (r *Incoming) fail(err error) error {
 	r.terminal = err
-	clear(r.buffer[:])
-	r.content = nil
+	clear(r.buffer)
+	r.buffer, r.content = nil, nil
 	return err
 }
 
@@ -137,7 +149,7 @@ func NewOutgoing(state *ServerRequest, output io.Writer) *Outgoing {
 }
 
 func (w *Outgoing) Metadata(encoded []byte) error { return w.record(Metadata, encoded) }
-func (w *Outgoing) Keepalive() error              { return w.record(Keepalive, nil) }
+func (w *Outgoing) Keepalive() error              { return w.record(Padding, nil) }
 func (w *Outgoing) Finish() error                 { return w.record(Finished, nil) }
 
 func (w *Outgoing) Write(data []byte) (int, error) {

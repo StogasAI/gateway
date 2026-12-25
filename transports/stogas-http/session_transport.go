@@ -203,7 +203,7 @@ func (s *Server) openSession(ctx *requestContext, client netip.Addr, input io.Re
 	ctx.writer.Header().Set("Content-Type", sessionContentType)
 	ctx.writer.Header().Set("Cache-Control", "no-store")
 	ctx.deliveryDeadline = deadline
-	if _, err := boundedResponse(ctx).Write(response); err != nil {
+	if _, err := boundedResponse(ctx, noPadding).Write(response); err != nil {
 		s.sessions.Remove(id)
 	}
 }

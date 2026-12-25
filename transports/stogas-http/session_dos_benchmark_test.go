@@ -278,7 +278,7 @@ func TestSessionHTTPDoSProbe(t *testing.T) {
 		latency = append(latency, result.completed.Nanoseconds())
 		if !result.first.received.IsZero() {
 			firstLatency = append(firstLatency, result.first.received.Sub(result.started).Nanoseconds())
-			if result.kind != channel.Keepalive && result.kind != channel.Metadata {
+			if result.kind != channel.Padding && result.kind != channel.Metadata {
 				t.Fatal("invalid first response record", result.kind)
 			}
 			firstKinds[result.kind]++

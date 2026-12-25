@@ -162,11 +162,10 @@ func TestChatRequestCarriesParameters(t *testing.T) {
 			MaxOutputTokens: schemas.Ptr(100), User: schemas.Ptr("u"), SafetyIdentifier: schemas.Ptr("s"), Store: schemas.Ptr(false),
 			ParallelToolCalls: schemas.Ptr(false), PromptCacheKey: schemas.Ptr("k"), Metadata: &map[string]any{"a": "b"},
 			Include: []string{schemas.ResponsesIncludeOutputTextLogProbs}, TopLogProbs: schemas.Ptr(3),
-			StreamOptions: &schemas.ResponsesStreamOptions{IncludeObfuscation: schemas.Ptr(false)},
-			Reasoning:     &schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("low"), GenerateSummary: schemas.Ptr("auto")},
-			Text:          &schemas.ResponsesTextConfig{Format: &schemas.ResponsesTextConfigFormat{Type: "json_object"}, Verbosity: schemas.Ptr("low")},
-			Instructions:  schemas.Ptr("Answer in French."),
-			Tools:         tools,
+			Reasoning:    &schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("low"), GenerateSummary: schemas.Ptr("auto")},
+			Text:         &schemas.ResponsesTextConfig{Format: &schemas.ResponsesTextConfigFormat{Type: "json_object"}, Verbosity: schemas.Ptr("low")},
+			Instructions: schemas.Ptr("Answer in French."),
+			Tools:        tools,
 			ToolChoice: &schemas.ResponsesToolChoice{ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{
 				Type: schemas.ResponsesToolChoiceTypeAllowedTools, Mode: schemas.Ptr("required"),
 				Tools: []schemas.ResponsesToolChoiceAllowedToolDef{{Type: "function", Name: schemas.Ptr("b")}},
@@ -184,9 +183,6 @@ func TestChatRequestCarriesParameters(t *testing.T) {
 	}
 	if p.LogProbs == nil || !*p.LogProbs || p.TopLogProbs == nil || *p.TopLogProbs != 3 {
 		t.Fatalf("logprobs = %v, top_logprobs = %v", p.LogProbs, p.TopLogProbs)
-	}
-	if p.StreamOptions == nil || p.StreamOptions.IncludeUsage == nil || !*p.StreamOptions.IncludeUsage || *p.StreamOptions.IncludeObfuscation {
-		t.Fatalf("stream_options = %+v", p.StreamOptions)
 	}
 	if p.Reasoning == nil || *p.Reasoning.Effort != "low" || *p.Reasoning.Summary != "auto" {
 		t.Fatalf("reasoning = %+v", p.Reasoning)

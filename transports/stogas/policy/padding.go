@@ -1,12 +1,10 @@
 package policy
 
-// Padding hides sizes and timing that an observer of the network reads from encrypted
-// traffic. It changes no event and no JSON value, so receipts, exports, token counts and
-// charges are those of a request without it.
+// Padding is what a policy adds to the padding of every reply, to hide more of what an observer of
+// the network reads from encrypted traffic. It changes no event and no JSON value, so receipts,
+// exports, token counts and charges are those of a request without it.
 type Padding struct {
-	// Response sends each reply, and each write of a stream, in whole blocks.
-	Response bool `json:"response,omitzero"`
-	// ProviderRequest sends the body of each provider request in whole blocks.
+	// ProviderRequest completes the size of each provider request's body.
 	ProviderRequest bool `json:"providerRequest,omitzero"`
 	// IntervalMilliseconds sends the events of a stream together once in each interval, so the
 	// time between two writes does not show when a token arrived.
@@ -20,7 +18,7 @@ const (
 	maxPaddingIntervalMilliseconds = 2000
 )
 
-// Padding returns what the policy's plugins pad: each part that any of them turns on, and the
+// Padding returns what the policy's plugins set: each part that any of them turns on, and the
 // longest interval. A policy that leaves a part off removes nothing, so no key turns off what
 // its organization requires.
 func (c *Config) Padding() Padding {
@@ -47,7 +45,6 @@ func combinePadding(parts []*Plugins) *Padding {
 		if out == nil {
 			out = &Padding{}
 		}
-		out.Response = out.Response || part.Padding.Response
 		out.ProviderRequest = out.ProviderRequest || part.Padding.ProviderRequest
 		out.IntervalMilliseconds = max(out.IntervalMilliseconds, part.Padding.IntervalMilliseconds)
 	}

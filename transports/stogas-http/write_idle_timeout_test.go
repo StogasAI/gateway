@@ -23,7 +23,7 @@ func TestResponseWritesBoundChunksAndClearDeadlines(t *testing.T) {
 	if n, err := writer.Write(data); err != nil || n != len(data) {
 		t.Fatalf("write = %d, %v", n, err)
 	}
-	if len(recorder.deadlines) != 6 || recorder.maxWrite != 64<<10 {
+	if len(recorder.deadlines) != 6 || recorder.maxWrite != responsePartBytes {
 		t.Fatalf("deadlines=%v max write=%d", recorder.deadlines, recorder.maxWrite)
 	}
 	for i, deadline := range recorder.deadlines {

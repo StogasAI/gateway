@@ -25,13 +25,10 @@ type sseStreamReader struct {
 	readMu         sync.Mutex
 	consumerDone   bool
 	producerDone   bool
-	current        sseStreamEvent
-	// sent closes when no write of the stream is left, and paddedBytes then holds what
-	// padding added to the writes that succeeded. With an interval, firstTokenWrittenAt then
+	// sent closes when no write of the stream is left. With an interval, firstTokenWrittenAt then
 	// holds when the write that sent the first token ended, which firstTokenTaken marks as due.
 	sent                chan struct{}
 	sentOnce            sync.Once
-	paddedBytes         int64
 	firstTokenTaken     bool
 	firstTokenWrittenAt time.Time
 }
@@ -45,12 +42,9 @@ func newSSEStreamReader(deliveryMemory *requestMemoryLease) *sseStreamReader {
 	}
 }
 
-// delivered ends the stream's writes with the bytes that padding added to them.
-func (r *sseStreamReader) delivered(paddedBytes int64) {
-	r.sentOnce.Do(func() {
-		r.paddedBytes = paddedBytes
-		close(r.sent)
-	})
+// delivered ends the stream's writes.
+func (r *sseStreamReader) delivered() {
+	r.sentOnce.Do(func() { close(r.sent) })
 }
 
 // collect appends to batch the events that arrive before the next tick and returns them at
@@ -63,10 +57,6 @@ func (r *sseStreamReader) collect(batch []byte, tick <-chan time.Time) ([]byte, 
 		batch = append(batch, event.data...)
 		r.firstTokenTaken = r.firstTokenTaken || event.firstToken
 		r.releaseEvent(event)
-	}
-	if len(r.current.data) != 0 {
-		take(r.current)
-		r.current = sseStreamEvent{}
 	}
 	for len(batch) < streamBatchBytes {
 		select {
@@ -92,45 +82,6 @@ func (r *sseStreamReader) collect(batch []byte, tick <-chan time.Time) ([]byte, 
 		}
 	}
 	return batch, nil
-}
-
-func (r *sseStreamReader) Read(p []byte) (int, error) {
-	r.readMu.Lock()
-	defer r.readMu.Unlock()
-	if len(p) == 0 {
-		return 0, nil
-	}
-	if len(r.current.data) == 0 {
-		select {
-		case <-r.closeCh:
-			r.finishConsumer()
-			return 0, io.EOF
-		default:
-		}
-		var (
-			event sseStreamEvent
-			ok    bool
-		)
-		select {
-		case event, ok = <-r.eventCh:
-		case <-r.closeCh:
-			r.finishConsumer()
-			return 0, io.EOF
-		}
-		if !ok {
-			r.finishConsumer()
-			return 0, io.EOF
-		}
-		r.current = event
-	}
-	n := copy(p, r.current.data)
-	clear(r.current.data[:n])
-	r.current.data = r.current.data[n:]
-	if len(r.current.data) == 0 {
-		r.releaseEvent(r.current)
-		r.current = sseStreamEvent{}
-	}
-	return n, nil
 }
 
 func (r *sseStreamReader) Close() error {
@@ -316,8 +267,6 @@ func (r *sseStreamReader) done() {
 // done repeats this cleanup after the last sender has returned.
 func (r *sseStreamReader) finishConsumer() {
 	r.consumerDone = true
-	r.releaseEvent(r.current)
-	r.current = sseStreamEvent{}
 	for {
 		select {
 		case event, ok := <-r.eventCh:
@@ -334,35 +283,30 @@ func (r *sseStreamReader) finishConsumer() {
 	}
 }
 
-// Keep the frame's lease until Write (including its flush) has returned.
-// io.Copy uses this method without allocating another copy buffer.
+// WriteTo writes each event whole, and keeps its memory reserved until Write, with its flush, has
+// returned.
 func (r *sseStreamReader) WriteTo(writer io.Writer) (int64, error) {
 	r.readMu.Lock()
 	defer r.readMu.Unlock()
 	defer r.finishConsumer()
 	var total int64
 	for {
-		if len(r.current.data) == 0 {
-			select {
-			case <-r.closeCh:
+		select {
+		case <-r.closeCh:
+			return total, nil
+		case event, ok := <-r.eventCh:
+			if !ok {
 				return total, nil
-			case event, ok := <-r.eventCh:
-				if !ok {
-					return total, nil
-				}
-				r.current = event
 			}
-		}
-		event := r.current
-		n, err := writer.Write(event.data)
-		total += int64(n)
-		r.releaseEvent(event)
-		r.current = sseStreamEvent{}
-		if err != nil {
-			return total, err
-		}
-		if n != len(event.data) {
-			return total, io.ErrShortWrite
+			n, err := writer.Write(event.data)
+			total += int64(n)
+			r.releaseEvent(event)
+			if err != nil {
+				return total, err
+			}
+			if n != len(event.data) {
+				return total, io.ErrShortWrite
+			}
 		}
 	}
 }

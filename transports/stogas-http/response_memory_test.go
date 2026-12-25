@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -13,8 +14,10 @@ func TestJSONResponseBuffersClearOnlyOwnedEncodings(t *testing.T) {
 	for _, mode := range []string{"json", "inference", "error"} {
 		for _, borrowed := range []bool{false, true} {
 			t.Run(mode+map[bool]string{false: "/owned", true: "/borrowed"}[borrowed], func(t *testing.T) {
-				original := []byte(`{"message":"private response"}`)
-				var payload any = map[string]any{"message": "private response"}
+				// The reply takes a whole part, which aliases its encoding, and an end with padding.
+				message := strings.Repeat("private response ", 5_000)
+				original := []byte(`{"message":"` + message + `"}`)
+				var payload any = map[string]any{"message": message}
 				if borrowed {
 					payload = original
 				}
@@ -34,19 +37,22 @@ func TestJSONResponseBuffersClearOnlyOwnedEncodings(t *testing.T) {
 				if writer.Body.Len() == 0 || len(writer.buffers) == 0 {
 					t.Fatal("response was not delivered")
 				}
-				if string(original) != `{"message":"private response"}` {
+				if string(original) != `{"message":"`+message+`"}` {
 					t.Fatal("response cleanup modified caller-owned bytes")
 				}
-				var delivered []byte
-				for _, buffer := range writer.buffers {
-					delivered = append(delivered, buffer...)
+				if mode != "error" && !bytes.Equal(bytes.TrimRight(writer.Body.Bytes(), " "), original) {
+					t.Fatal("the response changed during delivery")
 				}
-				if !borrowed || mode == "error" {
-					if !bytes.Equal(delivered, make([]byte, len(delivered))) {
-						t.Fatal("completed response retained its owned encoding")
-					}
-				} else if !bytes.Equal(delivered, original) || !bytes.Equal(writer.Body.Bytes(), original) {
-					t.Fatal("borrowed response changed during delivery")
+				var retained []byte
+				for _, buffer := range writer.buffers {
+					retained = append(retained, bytes.Trim(buffer, "\x00")...)
+				}
+				var want []byte
+				if borrowed && mode != "error" {
+					want = original[:responsePartBytes]
+				}
+				if !bytes.Equal(retained, want) {
+					t.Fatalf("the completed response retained %d bytes, want %d", len(retained), len(want))
 				}
 			})
 		}

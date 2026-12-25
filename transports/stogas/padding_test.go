@@ -29,16 +29,37 @@ func resolvedWithPolicy(t *testing.T, source string) *catalog.ResolvedRequest {
 	return resolved
 }
 
-// A padded provider body is the same JSON document in whole blocks, and the record states
-// what padding added to it and to the reply.
+// The sizes are those that a second implementation of the encrypted sessions gives.
+func TestPaddedSizeGrowsInBlocksAndThenInSteps(t *testing.T) {
+	for _, want := range []struct{ size, block, padded int }{
+		{0, 512, 0}, {1, 512, 512}, {512, 512, 512}, {513, 512, 1_024}, {8_193, 512, 8_704}, {16_385, 512, 17_408}, {32_769, 512, 34_816},
+		{1, 4_096, 4_096}, {4_097, 4_096, 8_192}, {65_516, 4_096, 65_536}, {131_073, 4_096, 135_168}, {1_048_577, 4_096, 1_081_344}, {5_000_000, 4_096, 5_111_808}, {5_000_000, 512, 5_111_808},
+	} {
+		if got := PaddedSize(want.size, want.block); got != want.padded {
+			t.Errorf("%d bytes in blocks of %d become %d, want %d", want.size, want.block, got, want.padded)
+		}
+	}
+	// No size grows by a block and by more than a sixteenth, and none passes a larger size's.
+	last := 0
+	for size := 1; size < 200<<20; size += 1 + size/997 {
+		padded := PaddedSize(size, 512)
+		if added := padded - size; added < 0 || added >= 512 && added*16 > size || padded < last {
+			t.Fatalf("%d bytes become %d", size, padded)
+		}
+		last = padded
+	}
+}
+
+// A padded provider body is the same JSON document, short ones all have one size, and the record
+// states what padding added.
 func TestProviderBodyPaddingKeepsTheDocument(t *testing.T) {
 	padded := resolvedWithPolicy(t, `{"plugins":{"padding":{"providerRequest":true}}}`)
-	for length := range 2 * PaddingBlockBytes {
+	for _, length := range []int{0, 1, 4_071, 4_072, 4_073, 4_074, 4_075, 100_000} {
 		document := []byte(`{"model":"m","input":"` + string(bytes.Repeat([]byte{'a'}, length)) + `"}`)
 		state := &State{Pair: Pair{Resolution: padded}}
 		body := padProviderBody(state, bytes.Clone(document))
 		var got, want map[string]string
-		if len(body)%PaddingBlockBytes != 0 || int(state.providerPaddingBytes) != len(body)-len(document) || len(body)-len(document) >= PaddingBlockBytes ||
+		if len(body) != PaddedSize(len(document), 4_096) || int(state.providerPaddingBytes) != len(body)-len(document) ||
 			json.Unmarshal(body, &got) != nil || json.Unmarshal(document, &want) != nil || got["input"] != want["input"] {
 			t.Fatalf("a body of %d bytes became %d with %d recorded", len(document), len(body), state.providerPaddingBytes)
 		}
@@ -46,8 +67,7 @@ func TestProviderBodyPaddingKeepsTheDocument(t *testing.T) {
 	state := &State{Pair: Pair{Resolution: padded}}
 	padProviderBody(state, []byte(`{"model":"m"}`))
 	state.FinalEvent = &billing.RequestEvent{Plugins: state.pluginMetrics()}
-	state.SetResponsePadding(1000)
-	if got, want := state.FinalEvent.Plugins.Padding, (plugins.PaddingMetrics{ResponseBytes: 1000, ProviderRequestBytes: PaddingBlockBytes - 13}); got == nil || *got != want {
+	if got, want := state.FinalEvent.Plugins.Padding, (plugins.PaddingMetrics{ProviderRequestBytes: 4_096 - 13}); got == nil || *got != want {
 		t.Fatalf("record states %+v, want %+v", got, want)
 	}
 	// A stream without an interval writes its first token at once and records no delay. With

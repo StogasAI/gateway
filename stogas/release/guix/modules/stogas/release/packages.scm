@@ -492,4 +492,7 @@ leaves in TARGET. SETUP runs before the build."
    #:install-directory "lib"
    ;; Guests run on EPYC processors with SEV-SNP, and the first of them already
    ;; has these instructions.  They halve the time of a session's ratchet step.
-   #:setup #~(setenv "RUSTFLAGS" "-C target-cpu=x86-64-v3")))
+   ;; The configuration flag, which is also in the verifier's Cargo
+   ;; configuration, puts P-384 on arithmetic that is proven correct.
+   #:setup #~(setenv "RUSTFLAGS"
+                     "-C target-cpu=x86-64-v3 --cfg p384_backend=\"fiat\"")))

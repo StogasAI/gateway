@@ -63,27 +63,30 @@ func heldReplyStateFor(t *testing.T, body string, options ...redaction.Options) 
 
 // readHeldReply reads what the client of a stream gets, and gives what it has got so far.
 func readHeldReply(reader *sseStreamReader) (sent func() string, ended <-chan struct{}) {
-	var lock sync.Mutex
-	var body strings.Builder
+	var body receivedBody
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		buffer := make([]byte, 4096)
-		for {
-			n, err := reader.Read(buffer)
-			lock.Lock()
-			body.Write(buffer[:n])
-			lock.Unlock()
-			if err != nil {
-				return
-			}
-		}
+		_, _ = reader.WriteTo(&body)
 	}()
-	return func() string {
-		lock.Lock()
-		defer lock.Unlock()
-		return body.String()
-	}, done
+	return body.String, done
+}
+
+type receivedBody struct {
+	lock  sync.Mutex
+	bytes strings.Builder
+}
+
+func (b *receivedBody) Write(data []byte) (int, error) {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	return b.bytes.Write(data)
+}
+
+func (b *receivedBody) String() string {
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	return b.bytes.String()
 }
 
 // heldReplyContents are the content deltas of the frames that the client got.

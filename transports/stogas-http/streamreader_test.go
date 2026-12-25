@@ -9,24 +9,24 @@ import (
 	"time"
 )
 
-func TestSSEStreamReaderCloseUnblocksRead(t *testing.T) {
+func TestSSEStreamReaderCloseEndsDelivery(t *testing.T) {
 	reader := newSSEStreamReader(nil)
-	readDone := make(chan error, 1)
+	delivered := make(chan error, 1)
 	go func() {
-		_, err := reader.Read(make([]byte, 1))
-		readDone <- err
+		_, err := reader.WriteTo(io.Discard)
+		delivered <- err
 	}()
 
 	if err := reader.Close(); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case err := <-readDone:
-		if !errors.Is(err, io.EOF) {
-			t.Fatalf("read error = %v, want EOF", err)
+	case err := <-delivered:
+		if err != nil {
+			t.Fatal(err)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("reader close did not unblock read")
+		t.Fatal("reader close did not end the delivery")
 	}
 }
 
@@ -44,23 +44,15 @@ func TestSSEStreamReaderAccountsOnlyUndeliveredBytes(t *testing.T) {
 		t.Fatalf("queued reservation = %d, want %d", got, want)
 	}
 
-	buffer := make([]byte, 4)
-	if _, err := reader.Read(buffer); err != nil {
-		t.Fatal(err)
+	reader.done()
+	if body := readResponseBodyStream(t, reader); body != "data: hello\n\n" {
+		t.Fatalf("delivered %q", body)
 	}
-	if string(buffer) != "data" || !bytes.Equal(event[:4], make([]byte, 4)) || string(event[4:]) != ": hello\n\n" {
-		t.Fatal("partial read did not clear only the consumed bytes")
-	}
-	if got, want := admission.reserved.Load(), int64(len(event)); got != want {
-		t.Fatalf("partial-read reservation = %d, want %d", got, want)
-	}
-	for admission.reserved.Load() != 0 {
-		if _, err := reader.Read(buffer); err != nil {
-			t.Fatal(err)
-		}
+	if got := admission.reserved.Load(); got != 0 {
+		t.Fatalf("delivery left %d bytes reserved", got)
 	}
 	if !bytes.Equal(event, make([]byte, len(event))) {
-		t.Fatal("completed read retained plaintext")
+		t.Fatal("delivery retained plaintext")
 	}
 }
 
@@ -69,13 +61,7 @@ func TestSSEStreamReaderCloseReleasesQueuedBytes(t *testing.T) {
 	delivery := admission.newLease(downstreamDeliveryMemory)
 	reader := newSSEStreamReader(delivery)
 
-	current, queued := []byte("partially read"), []byte("queued")
-	if sent, _ := reader.send(t.Context(), current); !sent {
-		t.Fatal("send failed")
-	}
-	if _, err := reader.Read(make([]byte, 3)); err != nil {
-		t.Fatal(err)
-	}
+	queued := []byte("queued")
 	if sent, capacityExceeded := reader.send(t.Context(), queued); !sent || capacityExceeded {
 		t.Fatalf("send = (%t, %t), want (true, false)", sent, capacityExceeded)
 	}
@@ -85,8 +71,8 @@ func TestSSEStreamReaderCloseReleasesQueuedBytes(t *testing.T) {
 	if got := admission.reserved.Load(); got != 0 {
 		t.Fatalf("close left %d queued bytes reserved", got)
 	}
-	if !bytes.Equal(current, make([]byte, len(current))) || !bytes.Equal(queued, make([]byte, len(queued))) {
-		t.Fatal("close retained consumed or queued plaintext")
+	if !bytes.Equal(queued, make([]byte, len(queued))) {
+		t.Fatal("close retained queued plaintext")
 	}
 }
 
@@ -114,7 +100,7 @@ func TestSSEStreamRetainsLeaseDuringBlockedWriteAndClose(t *testing.T) {
 	}
 	writer := &blockedFrameWriter{started: make(chan struct{}), release: make(chan struct{})}
 	copied := make(chan error, 1)
-	go func() { _, err := io.Copy(writer, reader); copied <- err }()
+	go func() { _, err := reader.WriteTo(writer); copied <- err }()
 	<-writer.started
 	closed := make(chan struct{})
 	go func() { _ = reader.Close(); close(closed) }()
@@ -202,9 +188,9 @@ func TestSSECapacityFallbackPreservesErrorFrame(t *testing.T) {
 			t.Fatal("bounded error fallback was rejected")
 		}
 		reader.done()
-		got, err := io.ReadAll(reader)
+		got := readResponseBodyStream(t, reader)
 		cancel()
-		if err != nil || !bytes.Equal(got, frameSSEEvent("", body)) || admission.reserved.Load() != 0 {
+		if got != string(frameSSEEvent("", body)) || admission.reserved.Load() != 0 {
 			t.Fatal("capacity fallback changed the error or retained its reservation")
 		}
 	}

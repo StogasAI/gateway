@@ -512,13 +512,6 @@ func chatWireFields(converted *schemas.BifrostChatRequest, stream *bool, reasoni
 		params = *converted.Params
 	}
 	params.Reasoning, params.ServiceTier, params.ExtraParams = reasoning, nil, nil
-	// The gateway asks every Chat Completions stream for its usage, and a converted stream carries no
-	// obfuscation, so only a request for obfuscation reaches the Chat Completions checks.
-	if options := params.StreamOptions; options == nil || options.IncludeObfuscation == nil || !*options.IncludeObfuscation {
-		params.StreamOptions = nil
-	} else {
-		params.StreamOptions = &schemas.ChatStreamOptions{IncludeObfuscation: options.IncludeObfuscation}
-	}
 	encoded, err := sonic.Marshal(&params)
 	if err != nil {
 		return nil, ErrInvalidJSON

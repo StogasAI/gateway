@@ -168,7 +168,7 @@ func TestMemoryPressureEndsOnlyUnpaidResponsesWaitingOnClients(t *testing.T) {
 		case "/upload":
 			closeUnreadRequest(ctx)
 		}
-		gateway.writeResponse(ctx, http.StatusOK, "text/plain", []byte(ctx.request.URL.Path))
+		gateway.writeResponse(ctx, http.StatusOK, []byte(ctx.request.URL.Path))
 	})))
 	listener := testListener(t)
 	t.Cleanup(func() { _ = gateway.server.Close() })
@@ -203,7 +203,7 @@ func TestMemoryPressureEndsOnlyUnpaidResponsesWaitingOnClients(t *testing.T) {
 	}
 	body, err := io.ReadAll(response.Body)
 	_ = response.Body.Close()
-	if err != nil || string(body) != "/fresh" {
+	if err != nil || strings.TrimRight(string(body), " ") != "/fresh" {
 		t.Fatalf("new request behind waiting responses: %q %v", body, err)
 	}
 	if stalled.next(2*time.Second, func(frame http2.Frame) bool {
@@ -240,7 +240,7 @@ func TestMemoryPressureEndsTheSlowestUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 	gateway.server.Handler = gateway.publicConnections.handler(requestHandler(gateway.publicRequests(gateway.requestBodyAdmission(func(ctx *requestContext) {
-		gateway.writeResponse(ctx, http.StatusOK, "text/plain", ctx.body)
+		gateway.writeResponse(ctx, http.StatusOK, ctx.body)
 	}))))
 	listener := testListener(t)
 	t.Cleanup(func() { _ = gateway.server.Close() })
@@ -278,7 +278,7 @@ func TestMemoryPressureEndsTheSlowestUpload(t *testing.T) {
 	}
 	body, err := io.ReadAll(response.Body)
 	_ = response.Body.Close()
-	if err != nil || response.StatusCode != http.StatusOK || string(body) != `{"fresh":true}` {
+	if err != nil || response.StatusCode != http.StatusOK || strings.TrimRight(string(body), " ") != `{"fresh":true}` {
 		t.Fatalf("new request behind stalled uploads: %d %q %v", response.StatusCode, body, err)
 	}
 	if status := stalled.status(1, 2*time.Second); status != "503" {

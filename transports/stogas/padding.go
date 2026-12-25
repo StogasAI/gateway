@@ -2,39 +2,40 @@ package stogas
 
 import (
 	"bytes"
-	"math"
+	"math/bits"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 )
 
-// PaddingBlockBytes is the size that padded data is a whole multiple of. An event that
-// carries a text delta is shorter on every interface, so the events of an answer have one
-// size whatever their tokens are. RFC 8467 recommends a fixed block over padding of a random
+// providerRequestBlock is the size that a padded provider request is a whole multiple of, as the
+// requests of an encrypted session are, so that short prompts have one size.
+const providerRequestBlock = 4096
+
+// PaddedSize is the size that padding gives to content of this size: a whole number of blocks, or
+// of the steps of Padmé (https://doi.org/10.2478/popets-2019-0056) where those are larger, which
+// add at most a sixteenth. Fixed blocks would show the length of long content. The records of
+// encrypted sessions follow the same rule. RFC 8467 recommends blocks over padding of a random
 // length, which many observations average out.
-const PaddingBlockBytes = 512
+func PaddedSize(size, block int) int {
+	if size <= 0 {
+		return 0
+	}
+	exponent := bits.Len(uint(size)) - 1
+	step := max(block, 1<<max(0, exponent-bits.Len(uint(exponent))))
+	return (size + step - 1) / step * step
+}
 
-var paddingSpaces = bytes.Repeat([]byte{' '}, PaddingBlockBytes)
-
-// padProviderBody completes a provider request's JSON body to whole blocks with spaces after
-// the document, which every JSON reader skips and no tokenizer sees.
+// padProviderBody completes a provider request's JSON body with spaces after the document, which
+// every JSON reader skips and no tokenizer sees.
 func padProviderBody(state *State, body []byte) []byte {
 	state.providerPaddingBytes = 0
 	if !state.Resolution.Padding().ProviderRequest {
 		return body
 	}
-	missing := (PaddingBlockBytes - len(body)%PaddingBlockBytes) % PaddingBlockBytes
+	missing := PaddedSize(len(body), providerRequestBlock) - len(body)
 	state.providerPaddingBytes = uint32(missing)
-	return append(body, paddingSpaces[:missing]...)
-}
-
-// SetResponsePadding records the bytes that padding added to the reply, which the record
-// takes when the reply is sent.
-func (s *State) SetResponsePadding(added int64) {
-	s.responsePaddingBytes = uint32(min(max(added, 0), math.MaxUint32))
-	if event := s.FinalEvent; event != nil && event.Plugins.Padding != nil {
-		event.Plugins.Padding.ResponseBytes = s.responsePaddingBytes
-	}
+	return append(body, bytes.Repeat([]byte{' '}, missing)...)
 }
 
 // SetFirstTokenWrite records when the write that held a stream's first token for a padding

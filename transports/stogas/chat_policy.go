@@ -59,7 +59,7 @@ func validateCommonChatCompletionPolicy(state *State) error {
 	if err := validatePromptCacheKey(raw["prompt_cache_key"]); err != nil {
 		return err
 	}
-	if err := validateStreamOptions(raw, true, false); err != nil {
+	if err := validateStreamOptions(raw, true); err != nil {
 		return err
 	}
 	if err := validateNumber(raw, "temperature"); err != nil {
@@ -334,7 +334,7 @@ func validateInteger(raw map[string]json.RawMessage, name string) error {
 	return nil
 }
 
-func validateStreamOptions(raw map[string]json.RawMessage, allowIncludeUsage bool, allowIncludeObfuscation bool) error {
+func validateStreamOptions(raw map[string]json.RawMessage, allowIncludeUsage bool) error {
 	valueRaw, ok := raw["stream_options"]
 	if !ok {
 		return nil
@@ -349,9 +349,6 @@ func validateStreamOptions(raw map[string]json.RawMessage, allowIncludeUsage boo
 	for name, rawValue := range options {
 		switch name {
 		case "include_obfuscation":
-			if !allowIncludeObfuscation {
-				return invalidRequest("stream_options.include_obfuscation is not supported for Chat Completions")
-			}
 			if err := validateRawJSONBool(rawValue, "stream_options."+name); err != nil {
 				return err
 			}

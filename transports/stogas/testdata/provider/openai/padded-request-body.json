@@ -1,6 +1,6 @@
 {
 	"shows": "Every provider reads a request body with spaces after its JSON document, as the padding plugin sends it, and counts the same input tokens as without them.",
-	"recorded": "2026-12-23",
+	"recorded": "2026-12-25",
 	"exchanges": [
 		{
 			"name": "openai plain",
@@ -21,9 +21,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "chatcmpl-EyOO6QrMtvBuGyXASIN0mcUITD719",
+					"id": "chatcmpl-EyqXkPTw2PhMaLLcXDbZJXc7MOO0g",
 					"object": "chat.completion",
-					"created": 1798062134,
+					"created": 1798170364,
 					"model": "gpt-5.4-nano-2026-03-17",
 					"choices": [
 						{
@@ -72,14 +72,14 @@
 					],
 					"max_completion_tokens": 64
 				},
-				"padding": 405
+				"padding": 3989
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "chatcmpl-EyOO7IDwV0Zi66GDFza358tIlzIf4",
+					"id": "chatcmpl-EyqXk5UQMQuCBWl2MSjqTTtq61KqJ",
 					"object": "chat.completion",
-					"created": 1798062135,
+					"created": 1798170364,
 					"model": "gpt-5.4-nano-2026-03-17",
 					"choices": [
 						{
@@ -172,123 +172,8 @@
 							}
 						}
 					],
-					"created": 1798062136,
-					"id": "chatcmpl-EyOO8hv81NNftiTqAS8FuunjVK4D3",
-					"model": "gpt-5.6-sol-2026-07-09",
-					"object": "chat.completion",
-					"prompt_filter_results": [
-						{
-							"prompt_index": 0,
-							"content_filter_results": {
-								"hate": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"jailbreak": {
-									"detected": false,
-									"filtered": false
-								},
-								"self_harm": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"sexual": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"violence": {
-									"filtered": false,
-									"severity": "safe"
-								}
-							}
-						}
-					],
-					"routing": {
-						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r8-dp0-prefill"
-					},
-					"service_tier": "default",
-					"system_fingerprint": null,
-					"usage": {
-						"completion_tokens": 4,
-						"completion_tokens_details": {
-							"accepted_prediction_tokens": 0,
-							"audio_tokens": 0,
-							"reasoning_tokens": 0,
-							"rejected_prediction_tokens": 0
-						},
-						"prompt_tokens": 10,
-						"prompt_tokens_details": {
-							"audio_tokens": 0,
-							"cache_write_tokens": 0,
-							"cached_tokens": 0
-						},
-						"total_tokens": 14
-					}
-				}
-			}
-		},
-		{
-			"name": "azure padded",
-			"provider": "azure",
-			"request": {
-				"path": "/openai/v1/chat/completions",
-				"body": {
-					"model": "gpt-5.6-sol",
-					"messages": [
-						{
-							"role": "user",
-							"content": "Reply with OK."
-						}
-					],
-					"max_completion_tokens": 64,
-					"reasoning_effort": "low"
-				},
-				"padding": 381
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"choices": [
-						{
-							"content_filter_results": {
-								"hate": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"protected_material_code": {
-									"detected": false,
-									"filtered": false
-								},
-								"protected_material_text": {
-									"detected": false,
-									"filtered": false
-								},
-								"self_harm": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"sexual": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"violence": {
-									"filtered": false,
-									"severity": "safe"
-								}
-							},
-							"finish_reason": "stop",
-							"index": 0,
-							"logprobs": null,
-							"message": {
-								"annotations": [],
-								"content": "OK",
-								"refusal": null,
-								"role": "assistant"
-							}
-						}
-					],
-					"created": 1798062137,
-					"id": "chatcmpl-EyOO9MyObYDVnID9aiiX1m87EPmFV",
+					"created": 1798170365,
+					"id": "chatcmpl-EyqXlVINRQx3hkAYv92KDNO2U9mpD",
 					"model": "gpt-5.6-sol-2026-07-09",
 					"object": "chat.completion",
 					"prompt_filter_results": [
@@ -343,6 +228,121 @@
 			}
 		},
 		{
+			"name": "azure padded",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					],
+					"max_completion_tokens": 64,
+					"reasoning_effort": "low"
+				},
+				"padding": 3965
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798170366,
+					"id": "chatcmpl-EyqXmpsIiqnrP5bS3v2hTB2OL6pxm",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r2-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 4,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 10,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 14
+					}
+				}
+			}
+		},
+		{
 			"name": "anthropic plain",
 			"provider": "anthropic",
 			"request": {
@@ -362,7 +362,7 @@
 				"status": 200,
 				"body": {
 					"model": "claude-haiku-4-5-20251001",
-					"id": "msg_011CiKPL37SjayuueHRtFeHe",
+					"id": "msg_011CiMkt5RSV3RtfMxzivPep",
 					"type": "message",
 					"role": "assistant",
 					"content": [
@@ -407,13 +407,13 @@
 						}
 					]
 				},
-				"padding": 412
+				"padding": 3996
 			},
 			"response": {
 				"status": 200,
 				"body": {
 					"model": "claude-haiku-4-5-20251001",
-					"id": "msg_011CiKPL4fD5WPpwbxcHenHa",
+					"id": "msg_011CiMkt6r26tffVG8zpxPY6",
 					"type": "message",
 					"role": "assistant",
 					"content": [
@@ -480,8 +480,8 @@
 							}
 						}
 					],
-					"created": 1798062139,
-					"id": "02ab1cd6-1f10-48a3-a7ad-1bbecbb4a523",
+					"created": 1798170368,
+					"id": "c6fb9ea6-79cc-4e01-9bc5-907f0faa6fd6",
 					"metadata": {
 						"weight_version": "default"
 					},
@@ -522,7 +522,7 @@
 						"thinking": false
 					}
 				},
-				"padding": 321
+				"padding": 3905
 			},
 			"response": {
 				"status": 200,
@@ -541,8 +541,8 @@
 							}
 						}
 					],
-					"created": 1798062140,
-					"id": "0e99b400-6957-407c-9d47-86f81ef35121",
+					"created": 1798170369,
+					"id": "3b08c422-5912-485d-aa04-0fd1acf24fab",
 					"metadata": {
 						"weight_version": "default"
 					},
@@ -600,7 +600,7 @@
 								"parts": [
 									{
 										"text": "OK.",
-										"thoughtSignature": "AY89a18/x2NdjKxvJ81axBXs7eHzXaImaxH+CAOqYrgUoeL4nG4MFREJUpOsbhZElpNTtJ8wmKZt2qkuYJfylQmpTrn9VZp9R6KlKDWRBBGJ4nHJtjmqGGXPrCvLmmCOITzM1FX/nT8JC3xIGLtAkW1eMdEB6P+8zr8sZhTxQztmJUtHoMHiIJ6mY1rrZhc7IyvaYZTR2TCiuUfE2bmr"
+										"thoughtSignature": "AY89a1+hjG6HHLI2fg3NKDAmWyzFRjPzv5rKttX+S9EUKJccIXMtwvIsSBDB5yNh56WsvH/Ee/31mQqR7N8FpjMfbaFsvintC2CMaJs6+g7Lue5aUx0YECWR1Ccnpbev5ILS3kWfby3kf6UbSrsC7CNzzQcjDUXaJc+elYDcm0t10HPTOg7kAj6freSGw2U2674cg92BpgiTydGplhve"
 									}
 								]
 							},
@@ -626,8 +626,8 @@
 						]
 					},
 					"modelVersion": "gemini-3.5-flash-lite",
-					"createTime": "2026-12-23T21:42:20.355731Z",
-					"responseId": "PEAsa5PbFeiz4_UPg8GQyA8"
+					"createTime": "2026-12-25T03:46:09.405252Z",
+					"responseId": "Aecta4TeGPXXsbwPy5SqwQY"
 				}
 			}
 		},
@@ -656,7 +656,7 @@
 						}
 					}
 				},
-				"padding": 308
+				"padding": 3892
 			},
 			"response": {
 				"status": 200,
@@ -668,7 +668,7 @@
 								"parts": [
 									{
 										"text": "OK.",
-										"thoughtSignature": "AY89a1/YjV2wQbGGskQmrMwRnsUs/wuBqPJXKhzbjWhbqdB3giBlfa3IaJ7WGQiq9LNU8J9wiaLeicrtLQsB8qXL4I31/O2Mlls/mKFtvlqyq4lCjGmB3ILqgWHOgiwOMUOdrjyUjaUK6dgeSudQcOuozHEz5cvT0HQdYegLN1ciUB2p2JQR4NBndLFeQ8gzarNYJUrtBQjWS+8YW7UV"
+										"thoughtSignature": "AY89a18CoE2tjM65VvO878cvoKatuROv1JzEZFEJ1j7j1Z7Q8SzmFPX7hDx0chp+lrlPvnm/ZiuG/6Wqt34dHLcpJpUrXbVEQy3HauD5gtqahwyL3rpRtbDJsBmgXaWvbH/GHjKkXSlnzpsKgQHGsRioXGGiQLYTT3PNADoutuCVnu6hLcRpTUJMKe+K+H4P+tCMijJD5YlZfT2lLAQ="
 									}
 								]
 							},
@@ -694,8 +694,8 @@
 						]
 					},
 					"modelVersion": "gemini-3.5-flash-lite",
-					"createTime": "2026-12-23T21:42:21.136761Z",
-					"responseId": "PUAsa7msCL-M4_UP6LKEuAk"
+					"createTime": "2026-12-25T03:46:10.046366Z",
+					"responseId": "Aucta57qAqbksbwPjN-14AY"
 				}
 			}
 		},
@@ -735,7 +735,7 @@
 								"parts": [
 									{
 										"text": "OK.",
-										"thoughtSignature": "EqMBCqABAVjVB3sdFFqR4D7YRFd5GHVN9UuPH9OCDjXmAWFGrvvEJDzA0Pj5x9qZp6tq5npPq68LIxFI8oRBqO1wN3LyzABeDGDOTp1jAGnBKXDIY9lrWjt+1+MCwquEqiPvH7sc18b1r2vvldp3EklSpzGbRbPEhnCdjBbRRL0AmZJmYUmjJ0ObPOk1XNPKrdPt5j6Aq2uPFMU0yiKNC16VhPyMnQ=="
+										"thoughtSignature": "EqQBCqEBAVjVB3sUgm1LyfznlZTgOW9O+65ao/sX+Xkhz4AM8iv0ppjd/ytqsGIBdQ4cgc8AKlkYSec9XGrnM7Sk+Sk9GzBnYb+r0R47z2+arXPR5CPgJ7y33CYuJrpbaFmt4vUzEysAesNz5FALeG+Xq8J6A5mj0KhU9WezXETKqn69baFx+Ab4UInHViYWp1DvTc0LG8VWLIEqxsGF3eBmuZVLs7s="
 									}
 								],
 								"role": "model"
@@ -757,7 +757,7 @@
 						"serviceTier": "standard"
 					},
 					"modelVersion": "gemini-3.5-flash-lite",
-					"responseId": "PkAsa-n9A4ylo_UPvK2jkAQ"
+					"responseId": "Aucta97UNceeytMPxpm1wAI"
 				}
 			}
 		},
@@ -787,7 +787,7 @@
 					},
 					"store": false
 				},
-				"padding": 294
+				"padding": 3878
 			},
 			"response": {
 				"status": 200,
@@ -798,7 +798,7 @@
 								"parts": [
 									{
 										"text": "OK.",
-										"thoughtSignature": "EqQBCqEBAVjVB3tgFgmAqIit6PcWLZc7cmYE6vXUBigpf0SX40V+G+P2EfcXi7F3uhNrfeN8TjUnaQe/XMNa9bQEXFa5uVxbyHJvumdfrVe1w1S0y63xkTWY0yMQnzLAWYjvDE9eXmeUCkZa0/+H4jJYpNGUKOQykv3N7sn9a0lp2gEGJIppFDQkXDocYIQzWVRS5KBn3PO/Srq8OV591hkKToncdko="
+										"thoughtSignature": "EqQBCqEBAVjVB3uqBY9/KJnHM8dCHioWClq9hFOwes6NRa02eWK0jDGx10Tq6FGKMpAnM+GLBg1bGM6S1gpxnE0Rqve6p7kq23M8GMhObjq9UPwXKKeO7SsDZKOEBV6cJDfC+fxbxj7HLpgfe4pQUGjvjeaNQn0nA9lwiyWvCC/y43I5bSxVHfKMOuQBR2FsErZDZvWvgt6nDpcsrSNHFf7Kd1PQAQk="
 									}
 								],
 								"role": "model"
@@ -820,7 +820,7 @@
 						"serviceTier": "standard"
 					},
 					"modelVersion": "gemini-3.5-flash-lite",
-					"responseId": "PkAsa_PALpKsuMYPvNHsyAs"
+					"responseId": "Bucta9qeLMLhytMPy7z26QQ"
 				}
 			}
 		},
@@ -843,9 +843,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "b8fc654b-37fd-97f1-ac38-82e661b3457d",
+					"id": "68728740-72db-935b-a9db-5c6bee733c87",
 					"object": "chat.completion",
-					"created": 1798062144,
+					"created": 1798170379,
 					"model": "deepseek-v4.1-flash-1017",
 					"choices": [
 						{
@@ -892,14 +892,14 @@
 					],
 					"max_completion_tokens": 64
 				},
-				"padding": 381
+				"padding": 3965
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "3d706439-35bd-937f-aedc-83fb1655afe4",
+					"id": "44fe13d3-adcd-9b03-8c88-3d63e442c6ec",
 					"object": "chat.completion",
-					"created": 1798062146,
+					"created": 1798170380,
 					"model": "deepseek-v4.1-flash-1017",
 					"choices": [
 						{
@@ -907,7 +907,7 @@
 							"message": {
 								"role": "assistant",
 								"content": "OK",
-								"reasoning_content": "The user just says \"Reply with OK.\" I should reply with OK."
+								"reasoning_content": ""
 							},
 							"logprobs": null,
 							"finish_reason": "stop"
@@ -916,15 +916,15 @@
 					"system_fingerprint": null,
 					"usage": {
 						"prompt_tokens": 34,
-						"completion_tokens": 18,
-						"total_tokens": 52,
+						"completion_tokens": 3,
+						"total_tokens": 37,
 						"prompt_tokens_details": {
 							"cached_tokens": 0,
 							"image_tokens": 0,
 							"text_tokens": 34
 						},
 						"completion_tokens_details": {
-							"reasoning_tokens": 15,
+							"reasoning_tokens": 0,
 							"text_tokens": 2
 						}
 					}

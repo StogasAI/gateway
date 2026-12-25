@@ -15,18 +15,16 @@ type Metrics struct {
 	// Screening is present when the request asked a screening service.
 	Screening      *ScreeningMetrics      `json:"screening,omitempty"`
 	Classification *ClassificationMetrics `json:"classification,omitempty"`
-	// Padding is present when a policy of the request pads or sets an interval.
+	// Padding is present when a policy of the request pads provider requests or sets an interval.
 	Padding *PaddingMetrics `json:"padding,omitempty"`
 	// ResponseHealing is present when the gateway checked a whole reply's JSON text.
 	ResponseHealing *ResponseHealingMetrics `json:"response_healing,omitempty"`
 }
 
-// PaddingMetrics counts the bytes that padding added: to the reply that the gateway sent, and
-// to the body of the provider call that served the request. FirstTokenDelayUS is how long a
-// stream's interval held its first token before the write that sent it, and is absent without
-// an interval or without a token.
+// PaddingMetrics counts the bytes that padding added to the body of the provider call that served
+// the request. FirstTokenDelayUS is how long a stream's interval held its first token before the
+// write that sent it, and is absent without an interval or without a token.
 type PaddingMetrics struct {
-	ResponseBytes        uint32  `json:"response_bytes"`
 	ProviderRequestBytes uint32  `json:"provider_request_bytes"`
 	FirstTokenDelayUS    *uint32 `json:"first_token_delay_us,omitempty"`
 }

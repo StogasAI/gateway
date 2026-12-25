@@ -335,9 +335,6 @@ func validateAnthropicResponsesPolicy(state *State) error {
 		return nil
 	}
 	raw := state.Resolution.RawBody()
-	if streamOptions, ok := rawObject(raw["stream_options"]); ok && rawBool(streamOptions["include_obfuscation"]) {
-		return invalidRequest("stream_options.include_obfuscation cannot be preserved on Anthropic-format deployments")
-	}
 	if reasoning, ok := rawObject(raw["reasoning"]); ok {
 		// OpenAI's summaries become Claude's summarized thinking, none omits it, and updates asks
 		// for Claude's progress updates without reasoning summaries.

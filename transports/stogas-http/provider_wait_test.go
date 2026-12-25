@@ -118,7 +118,7 @@ func TestEncryptedProviderWaitPreservesStatusAndTransfersPendingWork(t *testing.
 					outer.mu.Unlock()
 					for range 3 {
 						kind, payload, err := decoder.Read(controlRecords)
-						if err != nil || channel.Kind(kind) != channel.Keepalive || len(payload) != 0 {
+						if err != nil || channel.Kind(kind) != channel.Padding || len(payload) != 0 {
 							t.Fatalf("keepalive = %v, %v", kind, err)
 						}
 					}

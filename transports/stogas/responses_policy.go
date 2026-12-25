@@ -85,7 +85,7 @@ func validateCommonResponsesPolicy(state *State) error {
 	if err := validateJSONBool(raw, "stream"); err != nil {
 		return err
 	}
-	if err := validateStreamOptions(raw, false, true); err != nil {
+	if err := validateStreamOptions(raw, false); err != nil {
 		return err
 	}
 	if err := validateJSONBool(raw, "parallel_tool_calls"); err != nil {
