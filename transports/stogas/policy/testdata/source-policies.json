@@ -47,7 +47,7 @@
       {
         "delegation": {
           "requests": [
-            "routing.providers",
+            "routing.models",
             "routing.filter"
           ]
         }
@@ -65,7 +65,7 @@
         }
       }
     ],
-    "digest": "0fb1db07240029f1e2853c70182ade2b3a4baed554a027178ccd0dadc048503691622b247cd3864667b0002eb194398fa345aa21d72782c3b4b7a31fbd7d406c",
+    "digest": "ae092547840d3a7acb64aa7338c0b25bc53fb000b9b6c408094e0c865a4fd4233459b7e77e78fe75a151e90433af5d4882b0aaa95d516f7cc699812ebc5f785c",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -82,7 +82,7 @@
       },
       "requestPermission": [
         "routing.filter",
-        "routing.providers"
+        "routing.models"
       ],
       "schema": "stogas.key-config.compiled.v1"
     }
@@ -92,13 +92,11 @@
     "sources": [
       {
         "routing": {
-          "providers": {
-            "allow": [
-              "azure",
-              "openai"
-            ]
-          },
           "models": {
+            "allow": [
+              "provider:openai",
+              "provider:azure group:gpt"
+            ],
             "deny": [
               "gpt-a"
             ]
@@ -108,15 +106,10 @@
       null,
       {
         "routing": {
-          "providers": {
-            "allow": [
-              "chutes"
-            ],
-            "deny": [
-              "azure"
-            ]
-          },
           "models": {
+            "allow": [
+              "provider:chutes"
+            ],
             "deny": [
               "gpt-b",
               "gpt-a"
@@ -125,24 +118,32 @@
         }
       }
     ],
-    "digest": "cbce34345658b6ed5fc63b8aa24809e509bf3557bb7441e0854643c25c314764af90121efcccb620f30f8f0300071f3689e1f1bc3f44a3f9e92d536271629156",
+    "digest": "e382545c90c43b4ce1d3ea79aa610e0b7ce263f1b84973bc1f8deeea070d91fd08e73890ed79524a1f2f025feef118a0f7b0e62f6a5fdfc4006be5f6521e1d03",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
       "plugins": null,
       "routing": {
-        "providers": {
-          "allow": [["azure", "openai"], ["chutes"]],
-          "deny": [
-            "azure"
-          ]
-        },
-        "models": {
-          "deny": [
-            "gpt-a",
-            "gpt-b"
-          ]
-        },
+        "models": [
+          {
+            "allow": [
+              "provider:azure group:gpt",
+              "provider:openai"
+            ],
+            "deny": [
+              "gpt-a"
+            ]
+          },
+          {
+            "allow": [
+              "provider:chutes"
+            ],
+            "deny": [
+              "gpt-a",
+              "gpt-b"
+            ]
+          }
+        ],
         "query": null,
         "retries": 0,
         "fallbacks": 0
@@ -704,7 +705,7 @@
             "routing": {
               "sort": [
                 {
-                  "deployments": [
+                  "models": [
                     "deployment-a"
                   ]
                 }
@@ -715,7 +716,7 @@
       },
       {}
     ],
-    "digest": "4bea82b15f60859c8eb544e377801b8da3703da9ea3bd0dd7f2c4beeb8ccd3a800971ef5cc2e41fd0cc7ecd055bf559586660e14687164129b4947e9b189165a",
+    "digest": "5a900e7e4c37aef804113702ee9702479c34f46fcb44e22e5ccde29a8142d0d9c9e0eba773c272fc23599a57faa0f4b637da570e495fd379ef497bedcce17286",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -724,7 +725,7 @@
         "query": {
           "orderBy": [
             {
-              "deployments": [
+              "models": [
                 "deployment-a"
               ]
             },
@@ -886,9 +887,9 @@
         "routing": {
           "sort": [
             {
-              "deployments": [
+              "models": [
                 "deployment-b",
-                "deployment-a"
+                "provider:azure deployment-a"
               ]
             }
           ],
@@ -904,9 +905,9 @@
         "query": {
           "orderBy": [
             {
-              "deployments": [
+              "models": [
                 "deployment-b",
-                "deployment-a"
+                "provider:azure deployment-a"
               ]
             },
             {
@@ -921,7 +922,7 @@
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
     },
-    "digest": "a7ad8178a87a21fb321804770d41ba9b2ef307d304e6f0146251161803a85cc994bc6fbf9e343ef5a9a60785d89a170180cbb0b8fba6f97910900be01dee33ca"
+    "digest": "30d82f652d13198ae5de3269cd65551413af4030d8e219814331bc03e70a97a298b2bb10584ac35d21495a888fa2a7654ed838b04288c0dd1ce77bbc51f62f8c"
   },
   {
     "name": "rules and limits skip a key by its folder, its own ID or its kind",

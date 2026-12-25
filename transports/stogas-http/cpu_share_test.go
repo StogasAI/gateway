@@ -568,7 +568,12 @@ func TestPDFWithoutAReaderRefusesItsRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	order, err := policy.CompileRouting("", []policy.Sort{{Deployments: []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-sol"}}, {By: "random()"}})
+	source, err := policy.CompileSource([]byte(`{"plugins":{"textExtraction":{"pdf":"always"}},
+		"routing":{"fallbacks":2,"sort":[{"models":["openai-gpt-5.6-sol","azure-gpt-5.6-sol"]},{"by":"random()"}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -578,10 +583,7 @@ func TestPDFWithoutAReaderRefusesItsRequest(t *testing.T) {
 		Method: http.MethodPost, Path: "/v1/responses",
 		Body: []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_file","filename":"a.pdf","file_data":"data:application/pdf;base64,` +
 			base64.StdEncoding.EncodeToString(invoice) + `"}]}]}`),
-		Policy: &policy.Config{
-			Plugins: &policy.Plugins{TextExtraction: policy.TextExtraction{"pdf": policy.TextExtractionAlways}},
-			Routing: policy.Routing{Fallbacks: 2, Query: order},
-		},
+		Policy: config,
 		ReadPDF: func(func(context.Context)) error {
 			waits++
 			return share.refuse(share.org("org_a"), &shareTicket{}, time.Now())

@@ -299,7 +299,7 @@ func TestSourcesNearTheSizeBoundCombine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if allowed := result.Effective["routing"].(map[string]any)["models"].(*EffectiveLists).Allow; len(allowed) != 3 || len(allowed[2]) != 14_500 {
+	if allowed := result.Effective["routing"].(map[string]any)["models"].(*EffectiveModels).Allow; len(allowed) != 3 || len(allowed[2]) != 14_500 {
 		t.Fatalf("the combined view holds %d allow lists, want each policy's own", len(allowed))
 	}
 	if _, err := ComposeSources(sources); err != nil {
@@ -511,7 +511,7 @@ func TestInspectionShowsWhichRequirementsReplaceDefaults(t *testing.T) {
 	}
 
 	// Every ordering applies, so no requirement replaces a default one.
-	preferred := `{"rules":{"d":{"mode":"default","routing":{"sort":[{"deployments":["openai"]},{"by":"provider.id"}]}}}}`
+	preferred := `{"rules":{"d":{"mode":"default","routing":{"sort":[{"models":["provider:openai"]},{"by":"provider.id"}]}}}}`
 	for _, test := range []struct{ org string }{
 		{`{"routing":{"sort":[{"by":"model.id"}]}}`},
 		{preferred},
@@ -684,8 +684,8 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 		{"timeouts", "outputIdleSeconds", "60"},
 		{"routing", "retries", "1"},
 		{"routing", "filter", `"provider.id != 'x'"`},
-		{"routing", "providers", `{"allow":["openai"]}`},
-		{"routing", "models", `{"deny":["gpt"]}`},
+		{"routing", "models", `{"allow":["provider:openai"]}`},
+		{"routing", "models", `{"deny":["group:gpt"]}`},
 		{"input", "mediaTypes", `{"deny":["image/svg+xml"]}`},
 		{"plugins", "textExtraction", `{"text":"off"}`},
 		{"plugins", "redaction", `{"presets":["email_address"]}`},
@@ -867,65 +867,35 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 	t.Logf("checked %v", seen)
 }
 
-// The combined policy shows the allow list of each policy, because names and groups have no
-// intersection that a text comparison finds: an alias and an ID can name one record, and a group
-// can lie inside another. A list that another one narrows whole says nothing more.
-func TestCombinedPolicyShowsTheListsThatACandidateMustPass(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		// policies are the organization's, the folder's and the key's routing.
-		policies []string
-		want     string
-	}{
-		{"one policy", []string{`{"groups":{"allow":["gpt","claude"]}}`}, `{"groups":{"allow":[["claude","gpt"]]}}`},
-		{"only denied", []string{`{"groups":{"deny":["gpt"]}}`, `{"groups":{"deny":["claude","gpt"]}}`}, `{"groups":{"deny":["claude","gpt"]}}`},
-		{"a group inside another", []string{`{"groups":{"allow":["claude"]}}`, `{"groups":{"allow":["claude-sonnet"]}}`}, `{"groups":{"allow":[["claude"],["claude-sonnet"]]}}`},
-		{"a narrower list", []string{`{"providers":{"allow":["openai","azure","aws"]}}`, `{"providers":{"allow":["azure","openai"]}}`, `{"providers":{"allow":["openai"]}}`}, `{"providers":{"allow":[["openai"]]}}`},
-		{"a wider list", []string{`{"providers":{"allow":["openai"]}}`, `{"providers":{"allow":["azure","openai"]}}`}, `{"providers":{"allow":[["openai"]]}}`},
-		{"the same list again", []string{`{"models":{"allow":["b","a"]}}`, `{"models":{"allow":["a","b"],"deny":["b"]}}`}, `{"models":{"allow":[["a","b"]],"deny":["b"]}}`},
-		{"lists that overlap", []string{`{"routes":{"allow":["a","b"]}}`, `{"routes":{"allow":["b","c"]}}`}, `{"routes":{"allow":[["a","b"],["b","c"]]}}`},
-	} {
-		var entries []InspectionSource
-		for index, routing := range test.policies {
-			entries = append(entries, InspectionSource{Scope: []Scope{OrganizationScope, FolderScope, KeyScope}[index], ID: fmt.Sprint(index), Config: json.RawMessage(`{"routing":` + routing + `}`)})
-		}
-		result, err := InspectSources(entries, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, err := json.Marshal(result.Effective["routing"]); err != nil || string(got) != test.want {
-			t.Errorf("%s: %s, want %s (%v)", test.name, got, test.want, err)
-		}
-	}
-}
-
 func TestInspectSourceListsTheCatalogNamesThatItUses(t *testing.T) {
 	result, err := InspectSource([]byte(`{
 		"routing":{
-			"models":{"allow":["gpt-5.5","claude-sonnet-5-5"],"deny":["gpt-4o-search-preview"]},
+			"models":{"allow":["gpt-5.5","anthropic/claude-sonnet-5-5","provider:azure group:gpt-5"],"deny":["group:gpt-image"]},
 			"filter":"model.id != 'gpt-4o-mini' && 'frontier' in model.groupIds && !('model:gpt-5' in request.model) && request.interface != 'responses'",
-			"sort":[{"providers":["openai","azure"]},{"groups":["gpt-5.6"]},{"by":"deployment.id == 'openai-gpt-5.5' ? 0 : 1"}],
-			"groups":{"deny":["gpt-image"]}
+			"sort":[{"models":["provider:openai","gpt-5.5"]},{"by":"deployment.id == 'openai-gpt-5.5' ? 0 : 1"}]
 		},
-		"rules":{"cheap":{"when":"author.id == 'openai'","routing":{"deployments":{"deny":["azure-gpt-5.5"]}}}}
+		"rules":{
+			"cheap":{"when":"author.id == 'openai'","routing":{"models":{"deny":["azure-gpt-5.5"]}}},
+			"order":{"mode":"default","routing":{"sort":[{"models":["group:claude"]}]}}
+		}
 	}`))
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An entry of a list is a selector, which states its own kinds.
 	want := []InspectionName{
+		{"", "anthropic/claude-sonnet-5-5"},
+		{"", "azure-gpt-5.5"},
+		{"", "gpt-5.5"},
+		{"", "group:claude"},
+		{"", "group:gpt-image"},
+		{"", "provider:azure group:gpt-5"},
+		{"", "provider:openai"},
 		{"author", "openai"},
-		{"deployment", "azure-gpt-5.5"},
 		{"deployment", "openai-gpt-5.5"},
 		{"group", "frontier"},
-		{"group", "gpt-5.6"},
-		{"group", "gpt-image"},
-		{"model", "claude-sonnet-5-5"},
 		{"model", "gpt-4o-mini"},
-		{"model", "gpt-4o-search-preview"},
 		{"model", "gpt-5"},
-		{"model", "gpt-5.5"},
-		{"provider", "azure"},
-		{"provider", "openai"},
 	}
 	if !slices.Equal(result.Names, want) {
 		t.Fatalf("names = %v, want %v", result.Names, want)

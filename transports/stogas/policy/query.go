@@ -24,41 +24,20 @@ type Query struct {
 }
 
 // Sort is one routing criterion: a CEL expression in By, which Direction
-// orders asc by default, or one list of catalog node IDs, which ranks
-// candidates by position. Missing values and unlisted candidates sort last. A
-// random() criterion has no direction.
+// orders asc by default, or a list of selectors in Models, which ranks a
+// candidate by the first one that holds it. Missing values and unlisted
+// candidates sort last. A random() criterion has no direction.
 type Sort struct {
-	By          string   `json:"by,omitempty"`
-	Direction   string   `json:"direction,omitempty"`
-	Authors     []string `json:"authors,omitempty"`
-	Groups      []string `json:"groups,omitempty"`
-	Models      []string `json:"models,omitempty"`
-	Deployments []string `json:"deployments,omitempty"`
-	Routes      []string `json:"routes,omitempty"`
-	Providers   []string `json:"providers,omitempty"`
-	expression  *CELExpression
-	// ranks maps each listed ID to its position.
-	ranks map[string]int
-	// named holds the ranks of a policy's list with each name read by a
-	// catalog's Names. Compilation sets it.
-	named *namedRanks
+	By         string     `json:"by,omitempty"`
+	Direction  string     `json:"direction,omitempty"`
+	Models     *Selectors `json:"models,omitempty"`
+	expression *CELExpression
+	// rank gives the place of a candidate among what a list names, and whether
+	// the list names it.
+	rank func(names *Names, path *Path) (place int, listed bool)
 }
 
-// sortLists names each list a criterion can hold and the candidate field it
-// ranks. Lists name the same catalog IDs as the allow and deny lists of routing.
-var sortLists = [...]struct {
-	name, field string
-	ids         func(*Sort) []string
-}{
-	{"authors", "author.id", func(s *Sort) []string { return s.Authors }},
-	{"groups", "model.groupIds", func(s *Sort) []string { return s.Groups }},
-	{"models", "model.id", func(s *Sort) []string { return s.Models }},
-	{"deployments", "deployment.id", func(s *Sort) []string { return s.Deployments }},
-	{"routes", "route.id", func(s *Sort) []string { return s.Routes }},
-	{"providers", "provider.id", func(s *Sort) []string { return s.Providers }},
-}
-
-const sortKinds = "each routing.sort criterion takes by or one list of authors, groups, models, deployments, routes or providers"
+const sortKinds = "each routing.sort criterion takes by or models"
 
 // UnmarshalJSON requires exactly one kind, so an empty by cannot sit beside
 // a list unnoticed.
@@ -72,36 +51,20 @@ func (s *Sort) UnmarshalJSON(raw []byte) error {
 	if err := decodeStrict(raw, &value); err != nil {
 		return err
 	}
-	kinds := 0
-	for name := range members {
-		if name != "direction" {
-			kinds++
-		}
-	}
-	if kinds != 1 {
+	_, by := members["by"]
+	if _, models := members["models"]; by == models {
 		return configError(sortKinds)
 	}
 	*s = Sort(value)
 	return nil
 }
 
-// list returns the criterion's list kind, ranked field and IDs, or empty
-// values for an expression.
-func (s *Sort) list() (name, field string, ids []string) {
-	for _, kind := range sortLists {
-		if ids := kind.ids(s); ids != nil {
-			return kind.name, kind.field, ids
-		}
-	}
-	return "", "", nil
-}
-
 // key identifies what a criterion compares. A later criterion with the key
 // of an earlier one can never break its ties, whatever its direction: values
 // that tie one way tie the other. Composition keeps the first.
 func (s *Sort) key() string {
-	if name, _, ids := s.list(); name != "" {
-		return name + "\x00" + strings.Join(ids, "\x00")
+	if s.Models != nil {
+		return "models\x00" + strings.Join(s.Models.entries, "\x00")
 	}
 	by := strings.TrimSpace(s.By)
 	if s.expression != nil && s.expression.normalized != "" {
@@ -126,15 +89,8 @@ func (c *Config) CompositionBytes() int64 {
 	if c.Routing.Query != nil {
 		total += int64(unsafe.Sizeof(*c.Routing.Query)) + int64(cap(c.Routing.Query.Filters))*8
 	}
-	// A list that one policy alone sets is that policy's, which counts its own.
-	for _, list := range routingLists {
-		lists := *list.lists(&c.Routing)
-		if lists == nil || slices.ContainsFunc(c.sources, func(entry ScopedSource) bool { return *list.lists(&entry.Value.Config.Routing) == lists }) {
-			continue
-		}
-		total += int64(unsafe.Sizeof(*lists)) + int64(cap(lists.parts))*8
-	}
-	return total
+	// The model lists are the policies' own, which count them.
+	return total + int64(cap(c.Routing.Models))*8
 }
 
 func (e *CELExpression) MarshalJSON() ([]byte, error) { return json.Marshal(e.Source) }
@@ -142,23 +98,16 @@ func (e *CELExpression) MarshalJSON() ([]byte, error) { return json.Marshal(e.So
 // ProviderOrder ranks providers by their position in ids, as a request's
 // provider.order lists them.
 func ProviderOrder(ids []string) Sort {
-	criterion := Sort{Providers: ids, ranks: make(map[string]int, len(ids))}
-	for rank, id := range ids {
-		if _, listed := criterion.ranks[id]; !listed {
-			criterion.ranks[id] = rank
-		}
-	}
-	return criterion
+	return Sort{rank: func(_ *Names, path *Path) (int, bool) {
+		place := slices.Index(ids, path.Selection[ProviderKind])
+		return place, place >= 0
+	}}
 }
 
 // DeploymentsFirst ranks the listed deployments, which run at the service tier
 // that a request prefers, before the rest and leaves them tied with each other.
-func DeploymentsFirst(ids []string) Sort {
-	criterion := Sort{Deployments: ids, ranks: make(map[string]int, len(ids))}
-	for _, id := range ids {
-		criterion.ranks[id] = 0
-	}
-	return criterion
+func DeploymentsFirst(ids map[string]bool) Sort {
+	return Sort{rank: func(_ *Names, path *Path) (int, bool) { return 0, ids[path.Selection[DeploymentKind]] }}
 }
 
 // WithSort returns a query that sorts by q's criteria with criterion placed at
@@ -197,12 +146,8 @@ func compileRouting(filter string, order []Sort, compiler *celCompiler) (*Query,
 	}
 	for i := range query.OrderBy {
 		criterion := &query.OrderBy[i]
-		if _, _, ids := criterion.list(); ids != nil {
-			criterion.ranks = make(map[string]int, len(ids))
-			for rank, id := range ids {
-				criterion.ranks[id] = rank
-			}
-			criterion.named = &namedRanks{}
+		if criterion.Models != nil {
+			criterion.rank = criterion.Models.Find
 			continue
 		}
 		expression, err := compiler.compile(criterion.By, false)
@@ -270,30 +215,16 @@ func (q *Query) validate() error {
 	seen := map[string]bool{}
 	for i := range q.OrderBy {
 		item := &q.OrderBy[i]
-		name, _, ids := item.list()
-		kinds := 0
-		for _, kind := range sortLists {
-			if kind.ids(item) != nil {
-				kinds++
-			}
-		}
-		if item.By != "" {
-			kinds++
-		}
-		if kinds != 1 {
+		if (item.By != "") == (item.Models != nil) {
 			return configError(sortKinds)
 		}
-		if name != "" {
-			// Two lists of one kind rank the same field, so one list says
-			// the same.
-			if seen[name] {
-				return configError("use one %s list per policy; list its IDs in order", name)
-			}
-			seen[name] = true
-			if item.Direction != "" {
-				return configError("a %s list takes no direction; list the IDs in the order to try", name)
-			}
-			if err := validateSortList(name, ids); err != nil {
+		key := item.key()
+		if seen[key] {
+			return configError("routing.sort criteria must be unique")
+		}
+		seen[key] = true
+		if item.Models != nil {
+			if err := item.validateModels(); err != nil {
 				return err
 			}
 			continue
@@ -304,31 +235,27 @@ func (q *Query) validate() error {
 		if strings.TrimSpace(item.By) == "" || len(item.By) > MaxCELBytes {
 			return configError("routing sort expression size is invalid")
 		}
-		if seen["by\x00"+strings.TrimSpace(item.By)] {
-			return configError("sort expressions must be unique")
-		}
-		seen["by\x00"+strings.TrimSpace(item.By)] = true
 	}
 	return nil
 }
 
-// validateSortList requires a nonempty list of unique, well formed catalog IDs.
-func validateSortList(name string, ids []string) error {
-	if len(ids) == 0 {
-		return configError("a %s list of routing.sort requires at least one ID", name)
+// validateModels checks a criterion's list, whose order is that in which to try what it names.
+func (s *Sort) validateModels() error {
+	if s.Direction != "" {
+		return configError("a models list of routing.sort takes no direction; list the models in the order to try")
 	}
-	if err := checkListTerms("routing.sort "+name, ids); err != nil {
+	if len(s.Models.entries) == 0 {
+		return configError("a models list of routing.sort requires at least one entry")
+	}
+	if err := s.Models.validate("routing.sort models"); err != nil {
 		return err
 	}
-	seen := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		if !nodeIDPattern.MatchString(id) {
-			return configError("routing.sort %s has %q, which is not a catalog ID", name, id)
+	seen := make(map[string]bool, len(s.Models.entries))
+	for _, entry := range s.Models.entries {
+		if seen[entry] {
+			return configError("routing.sort models lists %s twice", entry)
 		}
-		if seen[id] {
-			return configError("routing.sort %s lists %s twice", name, id)
-		}
-		seen[id] = true
+		seen[entry] = true
 	}
 	return nil
 }
@@ -376,7 +303,7 @@ func (q *Query) Refuses(facts func() Values) int {
 
 // Sort returns indexes in order and, for each position after the first,
 // whether that candidate ties the one before it on every criterion. Missing
-// values and unlisted IDs sort last in either direction, and tied candidates
+// values and unlisted candidates sort last in either direction, and tied ones
 // keep their input order. Evaluation errors reject the whole ordering.
 //
 // random(weight) gives each deployment the key -ln(u) / weight, with u in (0, 1)
@@ -416,9 +343,10 @@ func (q *Query) Sort(candidates []Values, seed func() uint64) ([]int, []bool, er
 		keys[i] = make([]item, len(q.OrderBy))
 		for j := range q.OrderBy {
 			criterion := &q.OrderBy[j]
-			if criterion.ranks != nil {
-				if rank, listed := criterion.rank(candidate); listed {
-					keys[i][j] = item{number: float64(rank), present: true}
+			if criterion.rank != nil {
+				context := candidate.PolicyContext()
+				if place, listed := criterion.rank(context.Names, &context.Records.Path); listed {
+					keys[i][j] = item{number: float64(place), present: true}
 				}
 				continue
 			}
@@ -485,7 +413,7 @@ func (q *Query) Sort(candidates []Values, seed func() uint64) ([]int, []bool, er
 				continue
 			}
 			var comparison int
-			if criterion.ranks != nil {
+			if criterion.rank != nil {
 				comparison = cmp.Compare(left[i].number, right[i].number)
 			} else if criterion.expression.random {
 				// Candidates of one deployment tie, and other deployments follow by ID.

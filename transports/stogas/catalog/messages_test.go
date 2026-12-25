@@ -404,10 +404,10 @@ func TestMessagesNamesWhatWouldServe(t *testing.T) {
 	for _, test := range []struct{ model, routing, want string }{
 		{"provider:openai", ``, others},
 		{"gpt-5.6-sol", ``, others},
-		{"gpt-5.6-sol", `,"providers":{"allow":["azure"]}`, others},
-		{"gpt-5.6-sol", `,"authors":{"allow":["anthropic"]}`, ErrModelUnavailable.Message},
-		{"provider:anthropic", `,"deployments":{"allow":["anthropic-claude-opus-5-5-fast"]}`, "Your key can use the model only at speed fast."},
-		{"provider:anthropic", `,"authors":{"allow":["openai"]}`,
+		{"gpt-5.6-sol", `,"models":{"allow":["provider:azure"]}`, others},
+		{"gpt-5.6-sol", `,"models":{"allow":["author:anthropic"]}`, ErrModelUnavailable.Message},
+		{"provider:anthropic", `,"models":{"allow":["anthropic-claude-opus-5-5-fast"]}`, "Your key can use the model only at speed fast."},
+		{"provider:anthropic", `,"models":{"allow":["author:openai"]}`,
 			"The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy."},
 	} {
 		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"` + test.model + `","max_tokens":16,"messages":[{"role":"user","content":"hello"}]}`),

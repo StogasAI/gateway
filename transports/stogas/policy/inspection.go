@@ -32,11 +32,11 @@ type Inspection struct {
 	Names []InspectionName `json:"names,omitempty"`
 }
 
-// InspectionName is a name that a source gives a catalog record: in a routing or sort list, or as
-// a constant that an expression compares with a catalog ID or request.model. Kind is author,
-// model, group, deployment, route or provider.
+// InspectionName is a name that a source gives catalog records: a selector of a models list, whose
+// Kind is empty, or a constant that an expression compares with a field that holds the IDs of
+// records of Kind.
 type InspectionName struct {
-	Kind string `json:"kind"`
+	Kind string `json:"kind,omitempty"`
 	Name string `json:"name"`
 }
 
@@ -108,27 +108,31 @@ func sourceNames(source *Source, compiler *celCompiler) []InspectionName {
 			names = append(names, InspectionName{kind, name})
 		}
 	}
-	configs := []*Config{source.Config}
-	for _, rule := range source.Rules {
-		if rule.Value != nil {
-			configs = append(configs, rule.Value.Config)
+	addList := func(list *Selectors) {
+		if list != nil {
+			add("", list.entries...)
 		}
 	}
+	configs := []*Config{source.Config}
+	for _, rule := range source.Rules {
+		configs = append(configs, rule.Value.Config)
+	}
+	var criteria []Sort
 	for _, config := range configs {
-		for _, list := range routingLists {
-			if lists := *list.lists(&config.Routing); lists != nil {
-				add(list.noun, lists.Allow...)
-				add(list.noun, lists.Deny...)
-			}
+		for _, lists := range config.Routing.Models {
+			addList(lists.Allow)
+			addList(lists.Deny)
 		}
-		if config.Routing.Query == nil {
-			continue
+		if query := config.Routing.Query; query != nil {
+			criteria = append(criteria, query.OrderBy...)
 		}
-		for index := range config.Routing.Query.OrderBy {
-			if _, field, ids := config.Routing.Query.OrderBy[index].list(); ids != nil {
-				add(namedFields[field], ids...)
-			}
-		}
+	}
+	// Compiling moves the ordering of a default rule to its policy.
+	if source.defaultOrdering != nil {
+		criteria = append(criteria, source.defaultOrdering.sorts...)
+	}
+	for _, criterion := range criteria {
+		addList(criterion.Models)
 	}
 	for _, expression := range compiler.expressions {
 		if expression.named == nil {
@@ -331,10 +335,8 @@ func (v *Inspector) Finish() (*Inspection, error) {
 		effective["access"] = shown
 	}
 	routing := map[string]any{}
-	for _, list := range routingLists {
-		if lists := *list.lists(&compiled.Routing); lists != nil {
-			routing[list.kind] = lists.Effective()
-		}
+	if len(compiled.Routing.Models) > 0 {
+		routing["models"] = effectiveModels(compiled.Routing.Models)
 	}
 	if compiled.Routing.Query != nil {
 		if len(compiled.Routing.Query.Filters) > 0 {
@@ -640,10 +642,8 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	if mode := combinePromptCaching(compiled.PluginSources); mode != "" {
 		add("plugins.promptCaching", permissionPromptCaching, false, func(c *Config) bool { return c.Plugins != nil && c.Plugins.PromptCaching == mode })
 	}
-	for _, list := range routingLists {
-		if *list.lists(&compiled.Routing) != nil {
-			add("routing."+list.kind, list.permission, true, func(c *Config) bool { return *list.lists(&c.Routing) != nil })
-		}
+	if len(compiled.Routing.Models) > 0 {
+		add("routing.models", permissionModels, true, func(c *Config) bool { return len(c.Routing.Models) > 0 })
 	}
 	add("routing.fallbacks", permissionFallbacks, false, func(c *Config) bool { return c.Routing.Fallbacks == compiled.Routing.Fallbacks })
 	if compiled.Routing.FallbackOrder != "" {

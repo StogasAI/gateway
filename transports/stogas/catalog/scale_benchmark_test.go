@@ -166,7 +166,7 @@ func BenchmarkSelection(b *testing.B) {
 		for modelID, routes := range snap.index.deployments {
 			for routeID, deployments := range routes {
 				for _, id := range deployments {
-					snap.index.paths[modelID] = append(snap.index.paths[modelID], servedPath{route: routeID, deployment: id, unsupported: true})
+					snap.index.paths[modelID] = append(snap.index.paths[modelID], servedPath{unsupported: true, Path: policy.Path{Selection: policy.Selection{policy.RouteKind: routeID, policy.ModelKind: modelID, policy.DeploymentKind: id}}})
 				}
 			}
 		}
@@ -181,17 +181,17 @@ func BenchmarkSelection(b *testing.B) {
 		}
 		for _, test := range []struct {
 			name      string
-			selection modelSelection
+			selection policy.Selection
 			policy    *policy.Config
 		}{
-			{"model", modelSelection{model: "gpt-5.6-sol"}, nil},
-			{"group", modelSelection{group: "gpt-5.6"}, nil},
-			{"every, one admitted", modelSelection{}, admitsOne},
+			{"model", policy.Selection{policy.ModelKind: "gpt-5.6-sol"}, nil},
+			{"group", policy.Selection{policy.GroupKind: "gpt-5.6"}, nil},
+			{"every, one admitted", policy.Selection{}, admitsOne},
 		} {
 			b.Run(fmt.Sprintf("%s/%d", test.name, count), func(b *testing.B) {
 				b.ReportAllocs()
 				for b.Loop() {
-					if selections, err := snap.routingSelections(routingQuery{now: now, route: RouteResponses, policy: test.policy}, test.selection); err != nil || len(selections) == 0 {
+					if selections, err := (routingQuery{now: now, state: snap, route: RouteResponses, selection: test.selection, policy: test.policy}).selections(); err != nil || len(selections) == 0 {
 						b.Fatalf("%d deployments: %v", len(selections), err)
 					}
 				}
@@ -200,7 +200,7 @@ func BenchmarkSelection(b *testing.B) {
 		b.Run(fmt.Sprintf("unserved/%d", count), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if snap.unservedSelection(modelSelection{model: "gpt-5.6-sol"}, now) == nil {
+				if snap.unservedSelection(policy.Selection{policy.ModelKind: "gpt-5.6-sol"}, now) == nil {
 					b.Fatal("the model is served")
 				}
 			}

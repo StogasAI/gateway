@@ -21,8 +21,7 @@ const (
 	RemovedReasoningMode = "reasoning_mode"
 	// The provider does not run the model at the requested service tier.
 	RemovedServiceTier = "service_tier"
-	// An allow or deny list of routing excludes the deployment's author, model,
-	// deployment, route or provider.
+	// An allow or deny list of routing.models leaves the deployment out.
 	RemovedLists = "lists"
 	// Stogas does not serve the deployment with the credential's kind: a customer's own, or
 	// Stogas's account.
@@ -219,8 +218,6 @@ type routingTrace struct {
 	reached map[pairChoice]bool
 	// Credentials with one policy share the removal of the group's first one.
 	groups map[pairGroup]RemovedCandidate
-	// filters holds the filter that rules out each model by its own facts, or -1 (rulesOut).
-	filters map[string]int
 }
 
 type pairGroup struct {
@@ -260,35 +257,20 @@ func (t *routingTrace) removeSelection(selection routingSelection, reason string
 	t.remove(RemovedCandidate{Reason: reason, Provider: selection.provider, Deployment: selection.deployment.ID, Model: selection.deployment.ModelID, Origin: origin})
 }
 
-// rulesOut records and reports that the query's policy removes a deployment whatever credential
-// calls it: by its lists, or, where a selection has several models, by a filter that is false for
-// the model.
-func (t *routingTrace) rulesOut(snap *snapshot, q routingQuery, sel modelSelection, selection routingSelection) bool {
-	if !policyAllowsSelection(q.policy, selection) {
-		t.removeSelection(selection, RemovedLists, listsOrigin(q.policy, *selection.deployment))
-		return true
+// removePath records a deployment that the query's policy leaves out whatever credential calls it.
+func (t *routingTrace) removePath(q routingQuery, path *policy.Path, by refusal) {
+	if t == nil {
+		return
 	}
-	if sel.model != "" || sel.deployment != "" {
-		return false
+	removed := RemovedCandidate{Reason: RemovedLists, Provider: schemas.ModelProvider(path.Selection[policy.ProviderKind]),
+		Deployment: path.Selection[policy.DeploymentKind], Model: path.Selection[policy.ModelKind]}
+	if by != refusedByModels {
+		removed.Reason, removed.Expression = RemovedFilter, q.policy.Routing.Query.Filters[by].Source
 	}
-	modelID := selection.deployment.ModelID
-	filter, found := t.filters[modelID]
-	if !found {
-		filter = q.refusingFilter(snap, modelID)
-		if t.filters == nil {
-			t.filters = make(map[string]int)
-		}
-		t.filters[modelID] = filter
-	}
-	if filter < 0 {
-		return false
-	}
-	removed := RemovedCandidate{Reason: RemovedFilter, Provider: selection.provider, Deployment: selection.deployment.ID, Model: modelID, Expression: q.policy.Routing.Query.Filters[filter].Source}
-	if origin, ok := q.policy.FilterOrigin(filter); ok {
+	if origin, ok := q.refusedBy(path, by); ok {
 		removed.Origin = &origin
 	}
 	t.remove(removed)
-	return true
 }
 
 // removePair records a credential's removal. The other credentials of its
@@ -359,11 +341,4 @@ func (p *providerSkips) record() {
 	for _, provider := range providers {
 		p.trace.removeProvider(provider, p.reasons[provider])
 	}
-}
-
-func listsOrigin(config *policy.Config, deployment Deployment) *policy.Origin {
-	if origin, ok := config.ListsOrigin(deployment.snapshot.policyNames(), deployment.snapshot.candidateIDs(deployment.ID, deployment.RouteID)); ok {
-		return &origin
-	}
-	return nil
 }

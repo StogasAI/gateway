@@ -33,7 +33,7 @@ type CachedCredential struct {
 	Target          *CloudTarget             `json:"target"`
 	AccountOptions  []string                 `json:"accountOptions"`
 	// ModelAccess is the models that the owner says the account can call, or nil for every model.
-	ModelAccess   *policy.ModelAccess    `json:"modelAccess"`
+	ModelAccess   *policy.ModelLists     `json:"modelAccess"`
 	Policy        credentialPolicyRecord `json:"policy"`
 	policySource  *sharedCredentialPolicy
 	azureBindings map[azureBindingKey][]*AzureCredentialBinding
@@ -266,7 +266,7 @@ func (s *KeyConfigSnapshot) AzureHolders(target UpstreamTarget, usable func(Azur
 
 // ModelAccess gives the models that the owner of an assigned customer credential says its account
 // can call, or nil for every model and for Stogas's own credentials.
-func (s *KeyConfigSnapshot) ModelAccess(provider string, index int) *policy.ModelAccess {
+func (s *KeyConfigSnapshot) ModelAccess(provider string, index int) *policy.ModelLists {
 	if s == nil || index < 0 || index >= len(s.Credentials[provider]) || s.Credentials[provider][index].Credential == nil {
 		return nil
 	}

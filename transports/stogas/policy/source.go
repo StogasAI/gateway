@@ -195,17 +195,12 @@ type sourceBody struct {
 	Timeouts   *Timeouts       `json:"timeouts"`
 	Plugins    json.RawMessage `json:"plugins"`
 	Routing    *struct {
-		Authors     *Lists  `json:"authors"`
-		Groups      *Lists  `json:"groups"`
-		Models      *Lists  `json:"models"`
-		Deployments *Lists  `json:"deployments"`
-		Routes      *Lists  `json:"routes"`
-		Providers   *Lists  `json:"providers"`
-		Filter      *string `json:"filter"`
-		Sort        []Sort  `json:"sort"`
-		Affinity    *string `json:"affinity"`
-		Retries     *int    `json:"retries"`
-		Fallbacks   *int    `json:"fallbacks"`
+		Models    *ModelLists `json:"models"`
+		Filter    *string     `json:"filter"`
+		Sort      []Sort      `json:"sort"`
+		Affinity  *string     `json:"affinity"`
+		Retries   *int        `json:"retries"`
+		Fallbacks *int        `json:"fallbacks"`
 		// FallbackOrder is which pair a fallback calls: see the FallbackOrder constants.
 		FallbackOrder *string `json:"fallbackOrder"`
 		// MissingEncryptionKeys is skip or fail: see the MissingEncryptionKeys constants.
@@ -611,8 +606,9 @@ func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCom
 				}
 			}
 		}
-		config.Routing.Authors, config.Routing.Groups, config.Routing.Models = doc.Routing.Authors, doc.Routing.Groups, doc.Routing.Models
-		config.Routing.Deployments, config.Routing.Routes, config.Routing.Providers = doc.Routing.Deployments, doc.Routing.Routes, doc.Routing.Providers
+		if doc.Routing.Models != nil {
+			config.Routing.Models = []*ModelLists{doc.Routing.Models}
+		}
 		if doc.Routing.Retries != nil {
 			config.Routing.Retries = *doc.Routing.Retries
 		}
@@ -1143,18 +1139,10 @@ func (c *Config) DenyOrigin(now time.Time) (Origin, bool) {
 	return c.first(permissionSchedule, func(source *Source, _ Permission) bool { return source.Config.Access.schedule().refuses(now) })
 }
 
-// ListsOrigin locates the first policy whose routing lists exclude a
-// candidate, reading each listed name as names reads it.
-func (c *Config) ListsOrigin(names *Names, ids CandidateIDs) (Origin, bool) {
-	return c.first(routingListUnits, func(source *Source, units Permission) bool {
-		allowed := Routing{}
-		for _, list := range routingLists {
-			if units&list.permission != 0 {
-				*list.lists(&allowed) = *list.lists(&source.Config.Routing)
-			}
-		}
-		return !allowed.Admits(names, ids)
-	})
+// ModelsOrigin locates the first policy whose model lists leave a path out, reading each name as
+// names reads it.
+func (c *Config) ModelsOrigin(names *Names, path *Path) (Origin, bool) {
+	return c.first(permissionModels, func(source *Source, _ Permission) bool { return !source.Config.Routing.Admits(names, path) })
 }
 
 // FallbacksOrigin locates the policy that sets the composed fallback count.
@@ -1429,7 +1417,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	seenPeriods := map[string]bool{}
 	var networks []*Networks
 	var countries, transportLists, keyExchangeLists, authenticationLists, issuerLists []*Lists
-	var catalogLists [len(routingLists)][]*Lists
 	for index, entry := range sources {
 		scope, source := entry.Scope, entry.Value
 		if !scope.Valid() && scope != RequestScope || source == nil {
@@ -1552,11 +1539,11 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if allowed&permissionWorkloadIssuers != 0 && config.Access != nil && config.Access.WorkloadIssuers != nil {
 			issuerLists = append(issuerLists, config.Access.WorkloadIssuers)
 		}
-		// A candidate must be in every allow list of a kind and in no deny list.
-		for kind, list := range routingLists {
-			if lists := *list.lists(&config.Routing); lists != nil && allowed&list.permission != 0 {
-				catalogLists[kind] = append(catalogLists[kind], lists)
-			}
+		// A candidate must be in every allow list and in no deny list. The lists stay those of
+		// their policies, because they have no common form: two policies can name one record by
+		// different names, and one can allow a group and another a group inside it.
+		if allowed&permissionModels != 0 {
+			out.Routing.Models = append(out.Routing.Models, config.Routing.Models...)
 		}
 		set := allowed & source.settings
 		if set&permissionRetries != 0 && (retries == nil || *retries > config.Routing.Retries) {
@@ -1581,9 +1568,6 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 				out.pluginOrigins[at] = origin
 			}
 		}
-	}
-	for kind, list := range routingLists {
-		*list.lists(&out.Routing) = chainedLists(catalogLists[kind])
 	}
 	if networks != nil || countries != nil || transportLists != nil || keyExchangeLists != nil || authenticationLists != nil || issuerLists != nil {
 		if out.Access == nil {

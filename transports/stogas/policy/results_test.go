@@ -27,6 +27,10 @@ func (v *candidateValues) PolicyValue(path string) (Value, bool) {
 	return v.ruleValues.PolicyValue(path)
 }
 
+func testRecords(model, deployment, route, account string) Records {
+	return Records{Path: Path{Selection: Selection{ModelKind: model, DeploymentKind: deployment, RouteKind: route}}, Account: account}
+}
+
 // resultFacts are facts of each kind of record and of a request whose client has 200 tools.
 func resultFacts() ruleValues {
 	tools := make([]string, 200)
@@ -45,13 +49,13 @@ func resultFacts() ruleValues {
 // An expression runs again only for a candidate of another record that it reads: within a request
 // when it reads the request too, and within a catalog when it does not.
 func TestAnExpressionRunsOnceForTheRecordsThatItReads(t *testing.T) {
-	first := Records{Model: "model", Deployment: "deployment", Route: "route", Account: "account"}
+	first := testRecords("model", "deployment", "route", "account")
 	others := map[string]Records{
 		"nothing":    first,
-		"deployment": {Model: "model", Deployment: "other", Route: "route", Account: "account"},
-		"route":      {Model: "model", Deployment: "deployment", Route: "other", Account: "account"},
-		"account":    {Model: "model", Deployment: "deployment", Route: "route", Account: "other"},
-		"model":      {Model: "other", Deployment: "another", Route: "route", Account: "account"},
+		"deployment": testRecords("model", "other", "route", "account"),
+		"route":      testRecords("model", "deployment", "other", "account"),
+		"account":    testRecords("model", "deployment", "route", "other"),
+		"model":      testRecords("other", "another", "route", "account"),
 	}
 	for _, test := range []struct {
 		source  string
@@ -117,7 +121,7 @@ func TestPoliciesShareResultsOnlyWithinARequest(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			values := &candidateValues{resultFacts(), Context{Budget: budget, Results: results, Records: Records{Model: "model", Deployment: "deployment", Route: "route"}}, map[string]int{}}
+			values := &candidateValues{resultFacts(), Context{Budget: budget, Results: results, Records: testRecords("model", "deployment", "route", "")}, map[string]int{}}
 			_, matched, cost, err := expression.Evaluate(values)
 			if err != nil || !matched {
 				t.Fatalf("%s: matched=%v err=%v", source, matched, err)
@@ -160,7 +164,7 @@ func TestPartsThatReadOnlyTheRequestRunOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			for deployment := range deployments {
-				values := &candidateValues{resultFacts(), Context{Budget: budget, Records: Records{Model: "model", Deployment: strconv.Itoa(deployment)}}, map[string]int{}}
+				values := &candidateValues{resultFacts(), Context{Budget: budget, Records: testRecords("model", strconv.Itoa(deployment), "", "")}, map[string]int{}}
 				known, matched, cost, err := expression.Evaluate(values)
 				if err != nil || !known || !matched {
 					t.Fatalf("%s: known=%v matched=%v err=%v", source, known, matched, err)
@@ -198,7 +202,7 @@ func TestHeldResultsEqualNewEvaluations(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		records := Records{Model: "model", Deployment: "deployment", Route: "route"}
+		records := testRecords("model", "deployment", "route", "")
 		fresh := &candidateValues{facts, Context{Records: records}, map[string]int{}}
 		want, cost, wantErr := expression.evaluate(fresh)
 		results := NewCatalogResults()
@@ -244,11 +248,11 @@ func TestAModelAloneDecidesForNoCandidateWhatTheRequestDecides(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		context := Context{Budget: NewCELBudget(), Results: NewCatalogResults(), Records: Records{Model: "model"}}
+		context := Context{Budget: NewCELBudget(), Results: NewCatalogResults(), Records: testRecords("model", "", "", "")}
 		if known, _, _, err := expression.Evaluate(&candidateValues{model, context, map[string]int{}}); err != nil || known {
 			t.Errorf("%s decides for a model alone: %v", source, err)
 		}
-		context.Records = Records{Model: "model", Deployment: "deployment", Route: "route", Account: "account"}
+		context.Records = testRecords("model", "deployment", "route", "account")
 		for range 2 {
 			if known, matches, _, err := expression.Evaluate(&candidateValues{facts, context, map[string]int{}}); err != nil || !known || matches != want {
 				t.Errorf("%s gives a candidate %t %t %v, want %t", source, known, matches, err, want)
@@ -273,7 +277,7 @@ func TestAnAllowanceDoesNotDependOnTheNumberOfCandidates(t *testing.T) {
 		budget := NewCELBudget()
 		for candidate := range 30 {
 			for _, rule := range source.Rules {
-				values := &candidateValues{facts, Context{Budget: budget, Records: Records{Model: "model", Deployment: strconv.Itoa(candidate)}}, map[string]int{}}
+				values := &candidateValues{facts, Context{Budget: budget, Records: testRecords("model", strconv.Itoa(candidate), "", "")}, map[string]int{}}
 				_, _, _, err := rule.When.Evaluate(values)
 				if (err != nil) != test.stops || err != nil && !errors.Is(err, ErrPolicyWorkLimit) {
 					t.Fatalf("%d modalities, candidate %d, rule %s: %v", test.modalities, candidate, rule.Name, err)
@@ -300,7 +304,7 @@ func TestCandidatesThatMatchTheSameRulesShareTheirSettings(t *testing.T) {
 	activate := func(provider string, budget *CELBudget) *Config {
 		facts := resultFacts()
 		facts["provider.id"] = Value{Type: "string", String: provider}
-		active, err := config.Activate(&candidateValues{facts, Context{Budget: budget, Records: Records{Model: "model", Deployment: provider, Route: provider}}, map[string]int{}})
+		active, err := config.Activate(&candidateValues{facts, Context{Budget: budget, Records: testRecords("model", provider, provider, "")}, map[string]int{}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -355,7 +359,7 @@ func TestRequestsShareCatalogResultsConcurrently(t *testing.T) {
 		wait.Go(func() {
 			model := []string{"claude", "gpt", "gemini", "glm"}[i%4]
 			for range 50 {
-				values := &candidateValues{ruleValues{"model.id": {Type: "string", String: model}}, Context{Time: time.Now(), Budget: NewCELBudget(), Results: results, Records: Records{Model: model}}, map[string]int{}}
+				values := &candidateValues{ruleValues{"model.id": {Type: "string", String: model}}, Context{Time: time.Now(), Budget: NewCELBudget(), Results: results, Records: testRecords(model, "", "", "")}, map[string]int{}}
 				for _, expression := range []*CELExpression{expression, shared} {
 					if known, matched, _, err := expression.Evaluate(values); err != nil || !known || matched != (i%4 < 2) {
 						t.Errorf("%s: known=%v matched=%v err=%v", model, known, matched, err)

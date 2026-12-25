@@ -28,10 +28,11 @@ type Context struct {
 	Records Records
 }
 
-// Records are the IDs of the catalog records that a candidate reads its facts from. The facts of a
-// model alone, by which a filter rules it out whatever deployment serves it, name only the model.
+// Records are the catalog records that a candidate reads its facts from, which lists and orders
+// find it by. The facts of a model alone, by which a filter rules it out whatever deployment serves
+// it, have a path that names only the model.
 type Records struct {
-	Model, Deployment, Route string
+	Path
 	// Account stands for the facts of the candidate's credential, and for what the request makes
 	// the deployment do with its content.
 	Account string
@@ -39,7 +40,7 @@ type Records struct {
 
 // holdRequest reports whether the facts include the request's. Those of a model alone do not, so
 // what an expression gives without them holds for no candidate, and no result of it is kept.
-func (r *Records) holdRequest() bool { return r.Deployment != "" }
+func (r *Records) holdRequest() bool { return r.Selection[DeploymentKind] != "" }
 
 // recordSet names what an expression reads: the records of a candidate and the request.
 type recordSet uint8
@@ -86,20 +87,21 @@ func (e *CELExpression) resultKey(records *Records) (resultKey, bool) {
 		return key, true
 	}
 	const onDeployment = readsDeployment | readsRequestOnDeployment
+	model, deployment, route := records.Selection[ModelKind], records.Selection[DeploymentKind], records.Selection[RouteKind]
 	switch {
-	case e.reads&onDeployment != 0 && records.Deployment != "":
-		key.deployment, key.route, key.account = records.Deployment, records.Route, records.Account
+	case e.reads&onDeployment != 0 && deployment != "":
+		key.deployment, key.route, key.account = deployment, route, records.Account
 		return key, true
 	case e.reads&(readsAuthor|readsModel|onDeployment) != 0:
-		key.model = records.Model
+		key.model = model
 	}
 	if e.reads&(readsRoute|readsProvider) != 0 {
-		key.route = records.Route
+		key.route = route
 	}
 	if e.reads&readsCredential != 0 {
 		key.account = records.Account
 	}
-	return key, records.Model != ""
+	return key, model != ""
 }
 
 // catalogResultPlaces is how many results a catalog's table holds.

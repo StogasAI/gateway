@@ -42,13 +42,16 @@ func requestParent(t *testing.T, raw string) *Config {
 }
 
 func TestRequestPolicyIntersectionAndIsolation(t *testing.T) {
-	parent := requestParent(t, `{"delegation":{"requests":true},"routing":{"providers":{"allow":["openai"]},"filter":"deployment.capabilities.streaming == false"},"rules":{"baseline":{"mode":"default","routing":{"sort":[{"by":"provider.id","direction":"desc"}]}}}}`)
+	parent := requestParent(t, `{"delegation":{"requests":true},"routing":{"models":{"allow":["provider:openai"]},"filter":"deployment.capabilities.streaming == false"},"rules":{"baseline":{"mode":"default","routing":{"sort":[{"by":"provider.id","direction":"desc"}]}}}}`)
 	before, _ := json.Marshal(parent)
-	child, err := applyRequestJSON(parent, []byte(`{"routing":{"filter": "provider.id == \"anthropic\"", "sort": [{"by":"provider.id","direction":"asc"},{"by":"model.id","direction":"asc"}],"providers":{"allow":["anthropic"]}}}`))
+	child, err := applyRequestJSON(parent, []byte(`{"routing":{"filter": "provider.id == \"anthropic\"", "sort": [{"by":"provider.id","direction":"asc"},{"by":"model.id","direction":"asc"}],"models":{"allow":["provider:anthropic"]}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if child.Routing.Admits(nil, CandidateIDs{Provider: "openai"}) || child.Routing.Admits(nil, CandidateIDs{Provider: "anthropic"}) {
+	on := func(provider string) *Path {
+		return &Path{Selection: Selection{ProviderKind: provider, ModelKind: "gpt"}}
+	}
+	if child.Routing.Admits(anyNames, on("openai")) || child.Routing.Admits(anyNames, on("anthropic")) {
 		t.Fatal("empty intersection must deny every provider")
 	}
 	if len(child.Routing.Query.Filters) != 2 {
@@ -66,7 +69,7 @@ func TestRequestPolicyIntersectionAndIsolation(t *testing.T) {
 		t.Fatal("request changed cached parent")
 	}
 	next, err := applyRequestJSON(parent, []byte(`{"routing":{"models":{"allow":["gpt"]}}}`))
-	if err != nil || !next.Routing.Admits(nil, CandidateIDs{Model: "gpt", Provider: "openai"}) {
+	if err != nil || !next.Routing.Admits(anyNames, on("openai")) || next.Routing.Admits(anyNames, on("anthropic")) {
 		t.Fatalf("request restriction leaked: %v", err)
 	}
 }
@@ -93,11 +96,11 @@ func TestRequestPolicyPermissionsAndClosedDocument(t *testing.T) {
 	for _, raw := range []string{
 		`null`, `{"version":1}`, `{"version":2,"routing":{"filter": "has(provider.id)"}}`,
 		`{"routing":{"filter":null}}`,
-		`{"routing":{"filter":""}}`, `{"routing":{"unknown":{"allow":["openai"]}}}`,
-		`{"routing":{"providers":null}}`, `{"routing":{"providers":{}}}`, `{"routing":{"providers":{"allow":[]}}}`,
-		`{"routing":{"providers":{"allow":["openai"],"only":["openai"]}}}`, `{"routing":{"providers":["openai"]}}`,
-		`{"routing":{"providers":{"allow":["openai"],"deny":["openai"]}}}`, `{"routing":{"models":{"deny":["GPT"]}}}`,
-		`{"routing":{"Providers":{"allow":["openai"]}}}`,
+		`{"routing":{"filter":""}}`, `{"routing":{"providers":{"allow":["openai"]}}}`,
+		`{"routing":{"models":null}}`, `{"routing":{"models":{}}}`, `{"routing":{"models":{"allow":[]}}}`,
+		`{"routing":{"models":{"allow":["gpt"],"only":["gpt"]}}}`, `{"routing":{"models":["gpt"]}}`,
+		`{"routing":{"models":{"allow":["gpt"],"deny":["gpt"]}}}`, `{"routing":{"models":{"deny":["GPT 5"]}}}`,
+		`{"routing":{"Models":{"allow":["gpt"]}}}`,
 		`{"Version":1,"routing":{"filter": "has(provider.id)"}}`,
 		`{"routing":{"Query":"where exists(provider.id)"}}`,
 		`{"routing":{"filter": "has(provider.id)"},"plugins":{}}`,
@@ -108,7 +111,7 @@ func TestRequestPolicyPermissionsAndClosedDocument(t *testing.T) {
 			t.Fatalf("accepted invalid request: %s", raw)
 		}
 	}
-	if _, err := applyRequestJSON(parent, []byte(`{"routing":{"providers":{"deny":[]}}}`)); err != nil {
+	if _, err := applyRequestJSON(parent, []byte(`{"routing":{"models":{"deny":[]}}}`)); err != nil {
 		t.Fatal(err)
 	}
 }

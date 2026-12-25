@@ -1492,7 +1492,7 @@ func TestEachAttemptGetsWhatItsModelWouldGetAlone(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 				Method: "POST", Path: test.path, Body: []byte(test.body),
 				AvailableCredentials: map[string][]int{"openai": {0}, "azure": {0}, "anthropic": {0}, "google-cloud": {0}, "google-ai-studio": {0}},
-				Policy:               organizationPolicy(t, `{"routing":{"fallbacks":2,"deployments":{"allow":`+list+`},"sort":[{"deployments":`+list+`}]}}`),
+				Policy:               organizationPolicy(t, `{"routing":{"fallbacks":2,"models":{"allow":`+list+`},"sort":[{"models":`+list+`}]}}`),
 			})
 			if err != nil {
 				t.Fatalf("%s to %s: %v", test.name, order, err)

@@ -21,12 +21,7 @@ const (
 	permissionEncryptedPlugins
 	permissionFilter
 	permissionSort
-	permissionAuthors
-	permissionGroups
 	permissionModels
-	permissionDeployments
-	permissionRoutes
-	permissionProviders
 	permissionRetries
 	permissionFallbacks
 	permissionDelegation
@@ -52,9 +47,6 @@ const (
 	allPermissions     = permissionScreening | (permissionScreening - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
 )
-
-// routingListUnits are the lists of each kind of catalog ID.
-const routingListUnits = permissionAuthors | permissionGroups | permissionModels | permissionDeployments | permissionRoutes | permissionProviders
 
 // accessUnits are the settings of access, which decide whether a request may
 // use the key at all.
@@ -88,16 +80,11 @@ var permissionSections = map[string]Permission{
 	"plugins.redaction":             permissionRedaction,
 	"plugins.screening":             permissionScreening,
 	"plugins.encrypted":             permissionEncryptedPlugins,
-	"routing":                       permissionFilter | permissionSort | permissionAffinity | routingListUnits | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys,
+	"routing":                       permissionModels | permissionFilter | permissionSort | permissionAffinity | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys,
 	"routing.filter":                permissionFilter,
 	"routing.sort":                  permissionSort,
 	"routing.affinity":              permissionAffinity,
-	"routing.authors":               permissionAuthors,
-	"routing.groups":                permissionGroups,
 	"routing.models":                permissionModels,
-	"routing.deployments":           permissionDeployments,
-	"routing.routes":                permissionRoutes,
-	"routing.providers":             permissionProviders,
 	"routing.retries":               permissionRetries,
 	"routing.fallbacks":             permissionFallbacks,
 	"routing.fallbackOrder":         permissionFallbackOrder,

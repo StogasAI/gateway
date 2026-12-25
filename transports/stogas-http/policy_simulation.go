@@ -401,7 +401,7 @@ func keyRoutingInput(config *billing.KeyConfigSnapshot, now time.Time, chains ma
 		PolicyVersions:       config.Versions,
 		AvailableCredentials: available,
 		CredentialTarget:     stogas.CredentialTarget(config),
-		CredentialAccess: func(provider schemas.ModelProvider, index int) *policy.ModelAccess {
+		CredentialAccess: func(provider schemas.ModelProvider, index int) *policy.ModelLists {
 			return config.ModelAccess(string(provider), index)
 		},
 		CredentialKind: func(provider schemas.ModelProvider, index int) string {

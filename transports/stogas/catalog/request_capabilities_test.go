@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
@@ -36,7 +35,7 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 					setTestCapabilities(snap.graph.Deployments["openai-gpt-5.6-sol"], lacking)
 					setTestCapabilities(snap.graph.Deployments["anthropic-claude-sonnet-4-6"], capable)
 					config := policyConfig(1)
-					config.Routing.Deployments = &policy.Lists{Allow: []string{"openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6"}}
+					config.Routing.Models = allowModels("openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6")
 					fields := map[string]json.RawMessage{}
 					extra, path := tc.chat, "/v1/chat/completions"
 					fields["messages"] = json.RawMessage(`[{"role":"user","content":"hello"}]`)
@@ -94,7 +93,7 @@ func TestRoutingLeavesOutDeploymentsWithoutLogitBias(t *testing.T) {
 			}
 			config := policyConfig(1)
 			if tc.want != "" {
-				config.Routing.Deployments = &policy.Lists{Allow: order}
+				config.Routing.Models = allowModels(order...)
 				config.Routing.Query = orderedQuery(t, "", order...)
 			}
 			checks := 0

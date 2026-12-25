@@ -10,10 +10,10 @@ import (
 	"cel.dev/cel-go/common/types"
 )
 
-// Names reads a name that a policy gives a catalog record as a request's model field reads it: as
-// the record's ID, an alias that the catalog lists for it, or another spelling of one. The catalog
-// that a request uses builds them, so a policy that names a record by an alias matches the record
-// that the alias stands for in that catalog.
+// Names reads the name of a catalog record, in a request's model field and in a policy alike: as the
+// record's ID, an alias that the catalog lists for it, or another spelling of one. The catalog that
+// a request uses builds them, so a policy that names a record by an alias matches the record that
+// the alias stands for in that catalog.
 // Policies compile without them, and the lists and expressions that name records resolve again
 // for each catalog that a request uses.
 type Names struct {
@@ -34,6 +34,45 @@ func (n *Names) ID(kind, name string) string {
 		}
 	}
 	return name
+}
+
+// Selection returns what terms name in the catalog, and the place of the first one that names
+// nothing, or -1.
+func (n *Names) Selection(terms []Term) (selection Selection, unknown int) {
+	for at, term := range terms {
+		if n == nil || !n.add(&selection, term) {
+			return Selection{}, at
+		}
+	}
+	return selection, -1
+}
+
+// add adds the record that a term names to a selection.
+func (n *Names) add(selection *Selection, term Term) bool {
+	names := []string{term.ID}
+	if term.Author != "" {
+		author, ok := n.id("author", term.Author)
+		if !ok {
+			return false
+		}
+		selection[AuthorKind] = author
+		// A model whose name other authors use too has its author at the end of its ID, which a
+		// term that names the author can leave out.
+		names = []string{term.ID + "-" + author, term.ID}
+	}
+	kinds := []int{slices.Index(SelectionKinds[:], term.Kind)}
+	if term.Kind == "" {
+		kinds = []int{ModelKind, DeploymentKind}
+	}
+	for _, name := range names {
+		for _, kind := range kinds {
+			if id, ok := n.id(SelectionKinds[kind], name); ok {
+				selection[kind] = id
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // read returns the value that a constant of a field of kind stands for.
@@ -65,128 +104,10 @@ var namedFields = map[string]string{
 	"credential.accountOptions": "accountOption",
 }
 
-// recordField is the field that a list of kind ranks: the IDs of the records of that kind that a
-// candidate has.
-func recordField(kind string) string {
-	for _, list := range sortLists {
-		if namedFields[list.field] == kind {
-			return list.field
-		}
-	}
-	return ""
-}
-
-// namedLists holds a catalog list with its names read by the Names of the catalog that a request
-// last used. A catalog changes rarely, so each list resolves about once for each catalog.
-type namedLists struct {
-	current atomic.Pointer[resolvedLists]
-}
-
-type resolvedLists struct {
-	names *Names
-	lists *Lists
-}
-
-// admitsNamed reports whether the lists of kind admit a candidate with these records of the kind,
-// reading each listed name as names reads it. Only a model's groups are more than one.
-func (l *Lists) admitsNamed(kind string, names *Names, ids ...string) bool {
-	if l == nil {
-		return true
-	}
-	if l.parts == nil {
-		return l.named(kind, names).admitsAny(ids)
-	}
-	for _, part := range l.parts {
-		if !part.named(kind, names).admitsAny(ids) {
-			return false
-		}
-	}
-	return true
-}
-
-// named returns the lists of kind with each name read as the ID that it stands for.
-func (l *Lists) named(kind string, names *Names) *Lists {
-	if l == nil || names == nil || l.resolved == nil {
-		return l
-	}
-	if current := l.resolved.current.Load(); current != nil && current.names == names {
-		return current.lists
-	}
-	out := &Lists{Allow: resolveNames(l.Allow, kind, names), Deny: resolveNames(l.Deny, kind, names), sorted: true}
-	l.resolved.current.Store(&resolvedLists{names, out})
-	return out
-}
-
-// resolveNames returns the IDs that the names stand for, in order and each once. A list of IDs
-// alone, the usual case, comes back as it is.
-func resolveNames(list []string, kind string, names *Names) []string {
-	var out []string
-	for index, name := range list {
-		id := names.ID(kind, name)
-		if out == nil && id != name {
-			out = append(make([]string, 0, len(list)), list[:index]...)
-		}
-		if out != nil {
-			out = append(out, id)
-		}
-	}
-	if out == nil {
-		return list
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
-}
-
-// namedRanks holds a sort list's ranks with each name read by the Names of the catalog that a
-// request last used.
-type namedRanks struct {
-	current atomic.Pointer[resolvedRanks]
-}
-
-type resolvedRanks struct {
-	names *Names
-	ranks map[string]int
-}
-
-// rank returns the position of a candidate in the criterion's list, which for a list of groups is
-// that of the first one that holds the candidate's model.
-func (s *Sort) rank(candidate Values) (rank int, listed bool) {
-	_, field, _ := s.list()
-	value, present := candidate.PolicyValue(field)
-	if !present {
-		return 0, false
-	}
-	ranks, ids := s.namedRanks(candidate.PolicyContext().Names), value.Strings
-	if value.Type == "string" {
-		ids = []string{value.String}
-	}
-	for _, id := range ids {
-		if position, named := ranks[id]; named && (!listed || position < rank) {
-			rank, listed = position, true
-		}
-	}
-	return rank, listed
-}
-
-// namedRanks returns the position of each record that the criterion's list names, by its ID. A
-// record that the list names twice takes its first position.
-func (s *Sort) namedRanks(names *Names) map[string]int {
-	if names == nil || s.named == nil {
-		return s.ranks
-	}
-	if current := s.named.current.Load(); current != nil && current.names == names {
-		return current.ranks
-	}
-	_, field, listed := s.list()
-	ranks := make(map[string]int, len(listed))
-	for rank, name := range listed {
-		id := names.ID(namedFields[field], name)
-		if _, ranked := ranks[id]; !ranked {
-			ranks[id] = rank
-		}
-	}
-	s.named.current.Store(&resolvedRanks{names, ranks})
-	return ranks
+// recordFields are the fields that a candidate's record of each kind reads as.
+var recordFields = map[string]string{
+	"author": "author.id", "provider": "provider.id", "route": "route.id",
+	"model": "model.id", "group": "model.groupIds", "deployment": "deployment.id",
 }
 
 // namedProgram holds an expression that compares a catalog ID with a constant, as a program for the

@@ -20,7 +20,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
@@ -5244,9 +5243,7 @@ func TestSavedSelectionReachesProviderValidationWithoutRequestModel(t *testing.T
 			}
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 				Method: "POST", Path: path, Body: body,
-				Policy: &policy.Config{Routing: policy.Routing{
-					Deployments: &policy.Lists{Allow: []string{explicit.Deployment.ID}},
-				}},
+				Policy: organizationPolicy(t, `{"routing":{"models":{"allow":["`+explicit.Deployment.ID+`"]}}}`),
 			})
 			if err != nil {
 				t.Fatal(err)

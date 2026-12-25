@@ -5,6 +5,8 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // shown is a field that readers show and the gateway skips. Naming each one keeps decoding
@@ -245,13 +247,11 @@ type compiledCatalog struct {
 }
 
 // servedPath is a deployment through one of its routes, current or retired, as the root
-// summarizes it: what a model field can name of it, and the date on which it stops serving, the
-// earlier of the deployment's and the route's. Groups hold every group that contains the model.
-// A model or a route that no deployment uses has a path alone, which nothing serves.
+// summarizes it, with the date on which it stops serving, the earlier of the deployment's and the
+// route's. A model or a route that no deployment uses has a path alone, which nothing serves.
 type servedPath struct {
-	author, provider, route, deployment string
-	groups                              []string
-	retirementDate                      *string
+	policy.Path
+	retirementDate *string
 	// unsupported says that Stogas does not serve the path.
 	unsupported bool
 }

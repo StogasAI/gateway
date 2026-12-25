@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // testCatalog is the catalog that the gateway's tests read, which catalogtest installs for the
@@ -361,12 +362,12 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 			active.Store(snap)
 			for _, check := range retirement.checks {
 				if when == "before" {
-					_, _, err := routingQuery{now: retirement.ends.Add(-time.Nanosecond), state: stateAt(retirement.ends.Add(-time.Nanosecond)), route: retirement.route, model: check.field, variant: check.want}.selections()
+					_, err := selectModels(stateAt(retirement.ends.Add(-time.Nanosecond)), retirement.ends.Add(-time.Nanosecond), retirement.route, check.field, check.want)
 					if apiErr, ok := err.(APIError); ok && apiErr.Code == "model_retired" {
 						t.Fatalf("%q retired before %s: %v", check.field, retirement.ends, err)
 					}
 				}
-				_, _, err := routingQuery{now: retirement.ends, state: stateAt(retirement.ends), route: retirement.route, model: check.field, variant: check.want}.selections()
+				_, err := selectModels(stateAt(retirement.ends), retirement.ends, retirement.route, check.field, check.want)
 				apiErr, retired := err.(APIError)
 				retired = retired && apiErr.Code == "model_retired"
 				switch {
@@ -423,7 +424,7 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 			"provider:openai gpt-5.5-2026-04-23":        false,
 			"route:openai-responses gpt-5.5-2026-04-23": false,
 		} {
-			_, _, err := routingQuery{now: time.Now(), state: stateAt(time.Now()), route: RouteResponses, model: field}.selections()
+			_, err := selectModels(stateAt(time.Now()), time.Now(), RouteResponses, field, variant{})
 			if got := err == modelUnsupported(); got != unsupported {
 				t.Fatalf("loaded %s: %q: %v, want it unserved: %t", when, field, err, unsupported)
 			}
@@ -439,7 +440,7 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 	}
 	active.Store(snap)
 	for _, field := range []string{"route:openai-batch azure-gpt-oss-120b-v1-us", "azure-gpt-oss-120b-v1-us route:openai-batch"} {
-		if _, _, err := (routingQuery{now: retired, state: stateAt(retired), route: RouteResponses, model: field}).selections(); err != modelRetired("2127-09-15") {
+		if _, err := selectModels(stateAt(retired), retired, RouteResponses, field, variant{}); err != modelRetired("2127-09-15") {
 			t.Fatalf("%q: %v, want it retired on 2127-09-15", field, err)
 		}
 	}
@@ -496,7 +497,7 @@ func TestListedRecordsAreNeverUnknown(t *testing.T) {
 			}
 			active.Store(snap)
 			answer := func(field string) error {
-				_, _, err := routingQuery{now: at, state: stateAt(at), route: RouteResponses, model: field}.selections()
+				_, err := selectModels(stateAt(at), at, RouteResponses, field, variant{})
 				return err
 			}
 			for kinds, records := range listed.Summaries {
@@ -530,12 +531,12 @@ func TestRouteWithoutDeploymentsIsUnserved(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap := &snapshot{index: &selectorIndex{paths: paths}}
-	for _, selection := range []modelSelection{{route: "spare"}, {route: "spare", provider: "p"}} {
+	for _, selection := range []policy.Selection{{policy.RouteKind: "spare"}, {policy.RouteKind: "spare", policy.ProviderKind: "p"}} {
 		if err := snap.unservedSelection(selection, time.Now()); err != modelUnsupported() {
 			t.Fatalf("%+v: %v", selection, err)
 		}
 	}
-	if err := snap.unservedSelection(modelSelection{route: "spare", provider: "q"}, time.Now()); err != nil {
+	if err := snap.unservedSelection(policy.Selection{policy.RouteKind: "spare", policy.ProviderKind: "q"}, time.Now()); err != nil {
 		t.Fatalf("a selection of no path: %v", err)
 	}
 }
@@ -546,7 +547,9 @@ func TestRouteWithoutDeploymentsIsUnserved(t *testing.T) {
 func TestUnservedSelectionNamesRetirementFirst(t *testing.T) {
 	retired, now := "2127-01-15", time.Date(2128, time.January, 1, 0, 0, 0, 0, time.UTC)
 	path := func(deployment string, unsupported bool, date *string) servedPath {
-		return servedPath{author: "x", deployment: deployment, route: "r", unsupported: unsupported, retirementDate: date}
+		return servedPath{unsupported: unsupported, retirementDate: date, Path: policy.Path{Selection: policy.Selection{
+			policy.AuthorKind: "x", policy.RouteKind: "r", policy.ModelKind: "m", policy.DeploymentKind: deployment,
+		}}}
 	}
 	for _, test := range []struct {
 		paths []servedPath
@@ -558,12 +561,12 @@ func TestUnservedSelectionNamesRetirementFirst(t *testing.T) {
 		{[]servedPath{path("a", true, nil), path("d", false, nil)}, nil},
 	} {
 		snap := &snapshot{index: &selectorIndex{paths: map[string][]servedPath{"m": test.paths}}}
-		for _, selection := range []modelSelection{{model: "m"}, {author: "x"}} {
+		for _, selection := range []policy.Selection{{policy.ModelKind: "m"}, {policy.AuthorKind: "x"}} {
 			if err := snap.unservedSelection(selection, now); err != test.want {
 				t.Fatalf("%+v: %v, want %v", test.paths, err, test.want)
 			}
 		}
-		for _, selection := range []modelSelection{{model: "other"}, {author: "y"}} {
+		for _, selection := range []policy.Selection{{policy.ModelKind: "other"}, {policy.AuthorKind: "y"}} {
 			if err := snap.unservedSelection(selection, now); err != nil {
 				t.Fatalf("a selection of no path: %v", err)
 			}

@@ -596,7 +596,7 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 		for _, selector := range append([]string{id}, model.Aliases...) {
 			served[selector] = paths[id]
 		}
-		for _, groupID := range paths[id][0].groups {
+		for _, groupID := range paths[id][0].Groups {
 			served[groupSelector(groupID)] = append(served[groupSelector(groupID)], paths[id]...)
 		}
 	}
@@ -706,19 +706,26 @@ func servedPaths(summaries rootSummaries, parts []partFile) (map[string][]served
 			}
 			reached[routeID] = true
 			paths[deployment.ModelID] = append(paths[deployment.ModelID], servedPath{
-				author: model.AuthorID, provider: route.ProviderID, route: routeID, deployment: deploymentID,
-				groups: models[deployment.ModelID].GroupIDs, retirementDate: date, unsupported: !parts[deployment.Part].Serves(),
+				Path: policy.Path{Groups: models[deployment.ModelID].GroupIDs, Selection: policy.Selection{
+					policy.AuthorKind: model.AuthorID, policy.ProviderKind: route.ProviderID, policy.RouteKind: routeID,
+					policy.ModelKind: deployment.ModelID, policy.DeploymentKind: deploymentID,
+				}},
+				retirementDate: date, unsupported: !parts[deployment.Part].Serves(),
 			})
 		}
 	}
 	for id, model := range summaries.Models {
 		if len(paths[id]) == 0 {
-			paths[id] = []servedPath{{author: model.AuthorID, groups: models[id].GroupIDs, unsupported: true}}
+			paths[id] = []servedPath{{unsupported: true, Path: policy.Path{
+				Groups: models[id].GroupIDs, Selection: policy.Selection{policy.AuthorKind: model.AuthorID, policy.ModelKind: id},
+			}}}
 		}
 	}
 	for id, route := range summaries.Routes {
 		if !reached[id] {
-			paths[""] = append(paths[""], servedPath{provider: route.ProviderID, route: id, unsupported: true})
+			paths[""] = append(paths[""], servedPath{unsupported: true, Path: policy.Path{
+				Selection: policy.Selection{policy.ProviderKind: route.ProviderID, policy.RouteKind: id},
+			}})
 		}
 	}
 	return paths, nil
@@ -1163,7 +1170,8 @@ func validateCompiledGraph(graph compiledGraph, checks *valueChecks) error {
 	if err := validateCompiledProviders(graph); err != nil {
 		return err
 	}
-	selectors := make(selectorRegistry)
+	// A request that sends auto names no model, so no model or deployment takes that name.
+	selectors := selectorRegistry{policy.AutoModel: "any model"}
 	if err := validateCompiledModels(graph, selectors); err != nil {
 		return err
 	}

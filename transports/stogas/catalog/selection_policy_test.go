@@ -18,8 +18,9 @@ import (
 // A request's model field, the policies of its chain and its own provider choice name records in one
 // way, whatever each of them mixes and however it spells a name. Of the deployments that the field
 // reaches without policies, a request keeps those that every list, filter, matched rule and provider
-// choice admits by the deployments' own records. A term of the field narrows as an allow list of its
-// kind does, and a simulation reaches the same deployments and names what removed each other one.
+// choice admits by the deployments' own records, in the order of the policies' lists. The field and
+// an allow list that holds it reach the same, and a simulation reaches what a request does and names
+// what removed each other one.
 func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 	loadTestCatalog(t)
 	snap, now := activeState(), time.Now().UTC()
@@ -27,7 +28,7 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 	chance := func(one int) bool { return random.IntN(one) == 0 }
 
 	type pair struct{ deployment, route string }
-	// A pair's records are the IDs that a term, a list or a condition of each kind can name it by.
+	// A pair's records are the IDs that a term or a condition of each kind can name it by.
 	type records map[string][]string
 	recordsOf := func(of pair) records {
 		modelID := snap.graph.Deployments[of.deployment].ModelID
@@ -87,32 +88,99 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		return slices.ContainsFunc(own, func(id string) bool { return slices.Contains(ids, id) })
 	}
 
+	// A selected names at most one record of each kind, as a model field and an entry of a list do.
+	type selected map[string]string
+	// draw names some of a pair's records, now and then with one of another pair.
+	draw := func(near pair) selected {
+		names := selected{}
+		for _, kind := range []string{"author", "provider", "route"} {
+			if chance(4) {
+				names[kind] = some(kind, near, 1)[0]
+			}
+		}
+		if named := []string{"model", "group", "deployment"}[random.IntN(3)]; !chance(3) {
+			if ids := some(named, near, 1); len(ids) > 0 {
+				names[named] = ids[0]
+			}
+		}
+		return names
+	}
+	// written spells a selection out in any of the ways that a selector allows.
+	written := func(names selected) string {
+		var terms []string
+		author, model := names["author"], names["model"]
+		slashed := author != "" && model != "" && chance(2)
+		for _, kind := range policy.SelectionKinds {
+			id, ok := names[kind]
+			if !ok || slashed && kind == "author" {
+				continue
+			}
+			term := kind + ":" + spelled(kind, id)
+			switch {
+			case slashed && kind == "model":
+				name := id
+				if chance(2) {
+					// The ID of a model whose name other authors use too ends with its author.
+					name = strings.TrimSuffix(id, "-"+author)
+				}
+				term = spelled("author", author) + "/" + name
+			case (kind == "model" || kind == "deployment") && chance(2):
+				term = spelled(kind, id)
+			}
+			if chance(3) {
+				term = strings.ToUpper(term)
+			}
+			terms = append(terms, term)
+		}
+		random.Shuffle(len(terms), func(i, j int) { terms[i], terms[j] = terms[j], terms[i] })
+		return strings.Join(terms, " ")
+	}
+	holds := func(own records, names selected) bool {
+		for kind, id := range names {
+			if !slices.Contains(own[kind], id) {
+				return false
+			}
+		}
+		return true
+	}
+	// A list says at which entry it first holds a pair, or -1.
+	list := func(near pair, most int) ([]string, func(own records) int) {
+		var entries []string
+		var named []selected
+		for i := range 1 + random.IntN(most) {
+			from := near
+			if i > 0 && chance(2) {
+				from = pairs[random.IntN(len(pairs))]
+			}
+			names := draw(from)
+			if entry := written(names); entry != "" && !slices.Contains(entries, entry) {
+				entries, named = append(entries, entry), append(named, names)
+			}
+		}
+		return entries, func(own records) int {
+			return slices.IndexFunc(named, func(names selected) bool { return holds(own, names) })
+		}
+	}
+
 	// A check says whether a policy admits a pair for a request that names these terms.
 	type check func(own records, terms []string) bool
 	lists := func(near pair) (map[string]any, check) {
 		section, checks := map[string]any{}, []check{}
-		for _, kind := range policy.SelectionKinds {
-			sides := map[string][]string{}
-			if chance(5) {
-				sides["allow"] = some(kind, near, 3)
+		sides := map[string][]string{}
+		if chance(3) {
+			if entries, find := list(near, 4); len(entries) > 0 {
+				sides["allow"], checks = entries, append(checks, func(own records, _ []string) bool { return find(own) >= 0 })
 			}
-			if chance(8) {
-				// A deny list that holds the whole allow list fails when the policy is saved.
-				sides["deny"] = slices.DeleteFunc(some(kind, pairs[random.IntN(len(pairs))], 2), func(id string) bool { return slices.Contains(sides["allow"], id) })
+		}
+		if chance(6) {
+			// A deny list that holds the whole allow list fails when the policy is saved.
+			entries, find := list(pairs[random.IntN(len(pairs))], 3)
+			if len(entries) > 0 && !slices.ContainsFunc(entries, func(entry string) bool { return slices.Contains(sides["allow"], entry) }) {
+				sides["deny"], checks = entries, append(checks, func(own records, _ []string) bool { return find(own) < 0 })
 			}
-			written := map[string][]string{}
-			for side, ids := range sides {
-				if len(ids) == 0 {
-					continue
-				}
-				checks = append(checks, func(own records, _ []string) bool { return holdsAny(own[kind], ids) == (side == "allow") })
-				for _, id := range ids {
-					written[side] = append(written[side], spelled(kind, id))
-				}
-			}
-			if len(written) > 0 {
-				section[kind+"s"] = written
-			}
+		}
+		if len(sides) > 0 {
+			section["models"] = sides
 		}
 		return section, func(own records, terms []string) bool {
 			return !slices.ContainsFunc(checks, func(admits check) bool { return !admits(own, terms) })
@@ -197,15 +265,19 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		}
 		return config
 	}
-	// An order that never ties, and the permission for a request to send a policy.
-	ordered := func(value map[string]any) map[string]any {
+	// An order that never ties, after any lists, and the permission for a request to send a policy.
+	ordered := func(value map[string]any, lists ...[]string) map[string]any {
 		value = maps.Clone(value)
 		routing, _ := value["routing"].(map[string]any)
 		routing = maps.Clone(routing)
 		if routing == nil {
 			routing = map[string]any{}
 		}
-		routing["sort"] = []any{map[string]any{"by": "deployment.id"}}
+		order := []any{}
+		for _, entries := range lists {
+			order = append(order, map[string]any{"models": entries})
+		}
+		routing["sort"] = append(order, map[string]any{"by": "deployment.id"})
 		value["routing"], value["delegation"] = routing, map[string]any{"requests": true}
 		return value
 	}
@@ -235,57 +307,37 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 	open := compose(ordered(map[string]any{}))
 	// Few deployments take the Messages interface or Flex.
 	routes, tiers := []Route{RouteChat, RouteChat, RouteResponses, RouteResponses, RouteMessages}, []string{"", "", "", "", "", "flex", "priority"}
-	narrowed, refused, invalid := 0, 0, 0
+	narrowed, refused, invalid, reordered := 0, 0, 0, 0
 	for range 1500 {
 		near, route := pairs[random.IntN(len(pairs))], routes[random.IntN(len(routes))]
-		// The model field names some of the pair's records, now and then with one of another pair.
-		selected := map[string]string{}
-		for _, kind := range []string{"author", "provider", "route"} {
-			if chance(4) {
-				selected[kind] = some(kind, near, 1)[0]
-			}
-		}
-		if named := []string{"model", "group", "deployment"}[random.IntN(3)]; !chance(3) {
-			if ids := some(named, near, 1); len(ids) > 0 {
-				selected[named] = ids[0]
-			}
-		}
-		var terms, field []string
+		names := draw(near)
+		field := written(names)
+		var terms []string
 		for _, kind := range policy.SelectionKinds {
-			if id, ok := selected[kind]; ok {
+			if id, ok := names[kind]; ok {
 				terms = append(terms, kind+":"+id)
-				term := kind + ":" + spelled(kind, id)
-				if (kind == "model" || kind == "deployment") && chance(2) {
-					term = spelled(kind, id)
-				}
-				if chance(3) {
-					term = strings.ToUpper(term)
-				}
-				field = append(field, term)
 			}
 		}
-		random.Shuffle(len(field), func(i, j int) { field[i], field[j] = field[j], field[i] })
 		fields := map[string]any{}
-		if len(field) > 0 {
-			fields["model"] = strings.Join(field, " ")
+		if field != "" {
+			fields["model"] = field
+		} else if chance(2) {
+			fields["model"] = policy.AutoModel
 		}
 		if tier := tiers[random.IntN(len(tiers))]; tier != "" {
 			fields["service_tier"] = tier
 		}
 		base, baseErr := reach(route, open, fields, &routingTrace{})
 
-		// Lists of the same records leave a request that names none the same pairs. A route and a
-		// deployment are chosen before policies: a term for one also decides on which interface the
+		// A list that holds the field leaves a request that names nothing the same pairs. A route and
+		// a deployment are chosen before policies: a term for one also decides on which interface the
 		// gateway calls it, and at which tier.
-		if selected["route"] == "" && selected["deployment"] == "" && baseErr == nil {
-			routing := map[string]any{}
-			for kind, id := range selected {
-				routing[kind+"s"] = map[string][]string{"allow": {spelled(kind, id)}}
-			}
+		if field != "" && names["route"] == "" && names["deployment"] == "" && baseErr == nil {
 			without := maps.Clone(fields)
 			delete(without, "model")
-			if listed, err := reach(route, compose(ordered(map[string]any{"routing": routing})), without, &routingTrace{}); err != nil || !slices.Equal(listed, base) {
-				t.Fatalf("%s %v: lists reach %v (%v), and the model field %v", route, fields, listed, err, base)
+			allowed := map[string]any{"routing": map[string]any{"models": map[string]any{"allow": []string{field}}}}
+			if listed, err := reach(route, compose(ordered(allowed)), without, &routingTrace{}); err != nil || !slices.Equal(listed, base) {
+				t.Fatalf("%s %v: a list reaches %v (%v), and the model field %v", route, fields, listed, err, base)
 			}
 		}
 
@@ -293,7 +345,18 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		for i := range chain {
 			chain[i], checks[i] = settings(near)
 		}
-		chain[0] = ordered(chain[0])
+		var orders [][]string
+		var places []func(own records) int
+		for range random.IntN(4) {
+			ranked := near
+			if len(base) > 0 {
+				ranked = base[random.IntN(len(base))]
+			}
+			if entries, place := list(ranked, 4); len(entries) > 0 && !slices.ContainsFunc(orders, func(order []string) bool { return slices.Equal(order, entries) }) {
+				orders, places = append(orders, entries), append(places, place)
+			}
+		}
+		chain[0] = ordered(chain[0], orders...)
 		// The request can narrow further by its own provider choice and policy.
 		saved := !chance(2)
 		if !saved && chance(2) {
@@ -335,6 +398,18 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 				want = append(want, candidate)
 			}
 		}
+		slices.SortStableFunc(want, func(a, b pair) int {
+			for _, place := range places {
+				// What a list does not hold follows what it does.
+				first, second := place(recordsOf(a)), place(recordsOf(b))
+				if first != second && first >= 0 && second >= 0 {
+					return cmp.Compare(first, second)
+				} else if first != second {
+					return cmp.Compare(second, first)
+				}
+			}
+			return cmp.Compare(a.deployment, b.deployment)
+		})
 		if !slices.Equal(left, want) || !slices.Equal(called, want[:min(len(want), 1+policy.DefaultFallbacks)]) {
 			t.Fatalf("%s %v with %v leaves %v and calls %v (%v), want %v of %v", route, fields, chain, left, called, err, want, base)
 		}
@@ -357,9 +432,12 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		} else if len(want) < len(base) {
 			narrowed++
 		}
+		if !slices.IsSortedFunc(want, byID) {
+			reordered++
+		}
 	}
 	// The draws have to cover every outcome.
-	if narrowed < 150 || refused < 150 || invalid < 50 {
-		t.Fatalf("%d requests narrowed, %d refused and %d invalid", narrowed, refused, invalid)
+	if narrowed < 150 || refused < 150 || invalid < 50 || reordered < 100 {
+		t.Fatalf("%d requests narrowed, %d refused, %d invalid and %d reordered", narrowed, refused, invalid, reordered)
 	}
 }

@@ -2,7 +2,6 @@ package policy
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/sha512"
 	"encoding/json"
 	"errors"
@@ -255,23 +254,18 @@ func (t *Timeouts) OutputIdle() time.Duration {
 	return time.Duration(*t.OutputIdleSeconds) * time.Second
 }
 
-// The lists admit candidates by the catalog IDs of their author, model and its
-// groups, deployment, route and provider. Retries repeat a call to the same
+// Models limit the deployments that a request can use, by the lists of each
+// policy, which must all admit one. Retries repeat a call to the same
 // deployment and credential. Fallbacks move to another pair, so a request
 // calls at most three pairs; what failed decides which pair follows. Query
 // sorts candidates, and Affinity says which value its random() and balanced
 // credential lists draw from. Sorting never adds a deployment that lists,
 // filters or credentials exclude.
 type Routing struct {
-	Authors     *Lists `json:"authors,omitempty"`
-	Groups      *Lists `json:"groups,omitempty"`
-	Models      *Lists `json:"models,omitempty"`
-	Deployments *Lists `json:"deployments,omitempty"`
-	Routes      *Lists `json:"routes,omitempty"`
-	Providers   *Lists `json:"providers,omitempty"`
-	Fallbacks   int    `json:"fallbacks"`
-	Query       *Query `json:"query"`
-	Retries     int    `json:"retries"`
+	Models    []*ModelLists `json:"models,omitempty"`
+	Fallbacks int           `json:"fallbacks"`
+	Query     *Query        `json:"query"`
+	Retries   int           `json:"retries"`
 	// Affinity is "" where no policy sets it, which draws as AffinityConversation does.
 	Affinity string `json:"affinity,omitempty"`
 	// FallbackOrder is "" where no policy sets it, which orders as FallbackOrderFailure does.
@@ -341,88 +335,15 @@ func validMissingEncryptionKeys(value string) bool {
 
 func validFallbackOrder(value string) bool { return slices.Contains(fallbackOrders, value) }
 
-// routingList is one kind of catalog ID that routing lists take, with the
-// permission that sets it.
-type routingList struct {
-	kind, noun string
-	permission Permission
-	lists      func(*Routing) **Lists
-}
-
-var routingLists = [...]routingList{
-	{"authors", "author", permissionAuthors, func(r *Routing) **Lists { return &r.Authors }},
-	{"groups", "group", permissionGroups, func(r *Routing) **Lists { return &r.Groups }},
-	{"models", "model", permissionModels, func(r *Routing) **Lists { return &r.Models }},
-	{"deployments", "deployment", permissionDeployments, func(r *Routing) **Lists { return &r.Deployments }},
-	{"routes", "route", permissionRoutes, func(r *Routing) **Lists { return &r.Routes }},
-	{"providers", "provider", permissionProviders, func(r *Routing) **Lists { return &r.Providers }},
-}
-
-// CandidateIDs are the catalog records that lists can name a candidate by.
-type CandidateIDs struct {
-	Author string
-	// Groups are the model's groups with their ancestors.
-	Groups                             []string
-	Model, Deployment, Route, Provider string
-}
-
-// HasLists reports whether any list of catalog IDs applies.
-func (r *Routing) HasLists() bool {
-	return slices.ContainsFunc(routingLists[:], func(list routingList) bool { return *list.lists(r) != nil })
-}
-
-// Admits reports whether the lists accept a candidate, reading each listed name as names reads
-// it. An ID that the catalog in effect does not list matches nothing.
-func (r *Routing) Admits(names *Names, ids CandidateIDs) bool {
-	return r.AdmitsModel(names, ids.Author, ids.Groups, ids.Model) && r.AdmitsRoute(names, ids.Route, ids.Provider) &&
-		r.AdmitsDeployment(names, ids.Deployment)
-}
-
-// AdmitsModel reports whether the lists accept a model with its author and groups, as Admits
-// does. Lists that refuse one refuse every deployment of the model.
-func (r *Routing) AdmitsModel(names *Names, authorID string, groupIDs []string, modelID string) bool {
-	return r.Authors.admitsNamed("author", names, authorID) && r.Groups.admitsNamed("group", names, groupIDs...) &&
-		r.Models.admitsNamed("model", names, modelID)
-}
-
-// AdmitsRoute reports whether the lists accept a route and its provider, as Admits does.
-func (r *Routing) AdmitsRoute(names *Names, routeID, providerID string) bool {
-	return r.Routes.admitsNamed("route", names, routeID) && r.Providers.admitsNamed("provider", names, providerID)
-}
-
-// AdmitsDeployment reports whether the lists accept a deployment, as Admits does.
-func (r *Routing) AdmitsDeployment(names *Names, deploymentID string) bool {
-	return r.Deployments.admitsNamed("deployment", names, deploymentID)
-}
-
-func (r *Routing) validateLists() error {
-	for _, list := range routingLists {
-		lists := *list.lists(r)
-		if lists == nil {
-			continue
-		}
-		setting := "routing." + list.kind
-		if err := cmp.Or(checkListTerms(setting+".allow", lists.Allow), checkListTerms(setting+".deny", lists.Deny)); err != nil {
-			return err
-		}
-		if err := lists.validate(setting, list.noun+" ID", "a catalog ID", nodeIDPattern.MatchString); err != nil {
-			return err
-		}
-		lists.resolved = &namedLists{}
-	}
-	return nil
-}
-
-// checkListTerms refuses a term of a request's model field in a list of IDs, such as group:claude
-// in routing.models, with what to write: a list already says which kind of record it names.
-func checkListTerms(setting string, values []string) error {
-	for _, value := range values {
-		if kind, id, ok := modelFieldTerm(value); ok {
-			list := routingLists[slices.IndexFunc(routingLists[:], func(list routingList) bool { return list.noun == kind })]
-			return configError("%s has %q. Write %q in a list of %s", setting, value, id, list.kind)
+// Admits reports whether the lists of every policy leave a path, reading each name as names reads
+// it. A name that the catalog in effect does not list selects nothing.
+func (r *Routing) Admits(names *Names, path *Path) bool {
+	for _, lists := range r.Models {
+		if !lists.Admits(names, path) {
+			return false
 		}
 	}
-	return nil
+	return true
 }
 
 type Access struct {
@@ -775,8 +696,10 @@ func (c *Config) validate() error {
 			}
 		}
 	}
-	if err := c.Routing.validateLists(); err != nil {
-		return err
+	for _, lists := range c.Routing.Models {
+		if err := lists.validate("routing.models"); err != nil {
+			return err
+		}
 	}
 	if err := c.Routing.Query.validate(); err != nil {
 		return err

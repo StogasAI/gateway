@@ -149,15 +149,6 @@ func TestSavedSourceCompositionMatchesCompilerCorpus(t *testing.T) {
 			var actual, expected map[string]any
 			json.Unmarshal(actualJSON, &actual)
 			json.Unmarshal(row.Compiled, &expected)
-			// The chain's lists of catalog IDs hold the policies' own, which the combined policy shows.
-			for _, list := range routingLists {
-				if lists := *list.lists(&got.Routing); lists != nil {
-					raw, _ := json.Marshal(lists.Effective())
-					var shown any
-					json.Unmarshal(raw, &shown)
-					actual["routing"].(map[string]any)[list.kind] = shown
-				}
-			}
 			if !reflect.DeepEqual(actual, expected) {
 				t.Fatalf("actual %v\nexpected %v", actual, expected)
 			}
@@ -184,8 +175,8 @@ func TestSavedSourceRejectsMalformedRuntimePolicy(t *testing.T) {
 		`{"routing":{"fallbackOrder":"account"}}`, `{"routing":{"fallbackOrder":""}}`, `{"routing":{"fallbackOrder":null}}`, `{"routing":{"fallbackOrder":1}}`,
 		// A model belongs to several groups, and every candidate of a request for a group shares it.
 		`{"routing":{"fallbackOrder":"groups"}}`,
-		`{"routing":{"sort":[{"deployments":[]}]}}`, `{"routing":{"sort":[{"deployments":["deployment","deployment"]}]}}`,
-		`{"routing":{"sort":[{"deployments":["provider/model"]}]}}`, `{"routing":{"sort":[{"deployments":"deployment"}]}}`,
+		`{"routing":{"sort":[{"models":[]}]}}`, `{"routing":{"sort":[{"models":["model","model"]}]}}`,
+		`{"routing":{"sort":[{"models":["kind:model"]}]}}`, `{"routing":{"sort":[{"models":"model"}]}}`,
 		`{"routing":{"sort":[{"by":"provider.id","direction":"up"}]}}`,
 		`{"routing":{"sort":[{"by":"random()","direction":"asc"}]}}`,
 		`{"routing":{"sort":[{"by":"random()"},{"by":"provider.id"}]}}`,

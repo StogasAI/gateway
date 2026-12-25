@@ -102,7 +102,7 @@ func TestHeldResultsFollowEveryFactOfACandidate(t *testing.T) {
 		}
 		for _, condition := range conditionsOn(path, candidates, 3) {
 			query := mustRouting(t, condition, nil)
-			answers := map[string]int{}
+			answers := map[policy.Selection]int{}
 			for _, held := range candidates {
 				// A candidate without the catalog's results runs every expression itself.
 				fresh := *held
@@ -116,11 +116,11 @@ func TestHeldResultsFollowEveryFactOfACandidate(t *testing.T) {
 					t.Fatalf("%s for %+v: %d %t %v, want %d %t", condition, held.context.Records, got, known, err, want, wantKnown)
 				}
 				compared++
-				records := held.context.Records
-				if before, ok := answers[records.Deployment+records.Route]; ok && before != got {
+				deployment := held.context.Records.Selection
+				if before, ok := answers[deployment]; ok && before != got {
 					differed[path] = true
 				}
-				answers[records.Deployment+records.Route] = got
+				answers[deployment] = got
 			}
 		}
 	}

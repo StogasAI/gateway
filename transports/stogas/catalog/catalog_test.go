@@ -30,12 +30,7 @@ func testDeploymentForRoute(provider schemas.ModelProvider, model string, route 
 // one that it names, or else the one with the shortest ID, which carries no region or other
 // suffix.
 func testDeploymentAt(provider schemas.ModelProvider, model string, route Route, want variant) (Deployment, bool) {
-	snap := activeState()
-	selection, err := snap.parseModelSelection(model)
-	if err != nil {
-		return Deployment{}, false
-	}
-	selections, err := snap.routingSelections(routingQuery{now: time.Now(), route: route, variant: want}, selection)
+	selections, err := selectModels(activeState(), time.Now(), route, model, want)
 	if err != nil {
 		return Deployment{}, false
 	}
@@ -46,6 +41,15 @@ func testDeploymentAt(provider schemas.ModelProvider, model string, route Route,
 		}
 	}
 	return found, found.ID != ""
+}
+
+// selectModels returns the deployments that a model field reaches without policies.
+func selectModels(snap *snapshot, now time.Time, route Route, field string, want variant) ([]routingSelection, error) {
+	selection, err := snap.parseModelSelection(field)
+	if err != nil {
+		return nil, err
+	}
+	return routingQuery{now: now, state: snap, route: route, selection: selection, variant: want}.selections()
 }
 
 func TestClientHeaderCatalogOmitsRemovedProviderSecrets(t *testing.T) {
@@ -508,8 +512,8 @@ func TestRequestReachesABoundedNumberOfDeployments(t *testing.T) {
 	for fields, routing := range map[string]string{
 		`,"model":"gpt-5.6-sol"`:     ``,
 		``:                           `,"models":{"allow":["gpt-5.6-sol"]}`,
-		`,"service_tier":"flex"`:     `,"models":{"deny":["openai-more"]},"providers":{"allow":["openai"]}`,
-		`,"model":"provider:openai"`: `,"deployments":{"allow":["openai-gpt-5.6-sol"]}`,
+		`,"service_tier":"flex"`:     `,"models":{"allow":["provider:openai"],"deny":["group:openai-more"]}`,
+		`,"model":"provider:openai"`: `,"models":{"allow":["openai-gpt-5.6-sol"]}`,
 		`,"model":"group:gpt-5.6 provider:openai"`: ``,
 		` `:                        `,"filter":"model.id == 'gpt-5.6-sol' && deployment.contextWindowTokens > 1000"`,
 		`,"model":"author:openai"`: `,"filter":"author.id == 'openai' && !('openai-more' in model.groupIds)"`,
@@ -535,7 +539,7 @@ func TestRequestReachesABoundedNumberOfDeployments(t *testing.T) {
 func TestFiltersRuleOutModelsOnlyWithTheirDeployments(t *testing.T) {
 	loadTestCatalog(t)
 	snap, now := activeState(), time.Now()
-	candidates, err := snap.routingSelections(routingQuery{now: now, route: RouteResponses}, modelSelection{})
+	candidates, err := selectModels(snap, now, RouteResponses, "", variant{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -556,10 +560,11 @@ func TestFiltersRuleOutModelsOnlyWithTheirDeployments(t *testing.T) {
 		"deployment.contextWindowTokens >= 1000000":                                                  false,
 		"provider.id == 'openai'":                                                                    false,
 	} {
-		query := routingQuery{now: now, policy: composedPolicy(t, `{"routing":{"filter":`+strconv.Quote(filter)+`}}`)}
+		query := routingQuery{now: now, state: snap, policy: composedPolicy(t, `{"routing":{"filter":`+strconv.Quote(filter)+`}}`)}
+		screened := query.screen()
 		refused := 0
 		for _, candidate := range candidates {
-			if query.refusingFilter(snap, candidate.deployment.ModelID) < 0 {
+			if path := candidate.deployment.path(); screened(&path) == admitted {
 				continue
 			}
 			refused++
@@ -581,11 +586,7 @@ func TestModelFieldTerms(t *testing.T) {
 	snap := active.Load()
 	providers := func(field string) []string {
 		t.Helper()
-		selection, err := snap.parseModelSelection(field)
-		if err != nil {
-			t.Fatalf("%s: %v", field, err)
-		}
-		selections, err := snap.routingSelections(routingQuery{now: time.Now(), route: RouteResponses}, selection)
+		selections, err := selectModels(snap, time.Now(), RouteResponses, field, variant{})
 		if err != nil {
 			t.Fatalf("%s: %v", field, err)
 		}
@@ -641,23 +642,24 @@ func TestModelFieldTerms(t *testing.T) {
 		"glm-5.3-flash-uncensored":                 "glm-5.3-flash-uncensored is a group. Write group:glm-5.3-flash-uncensored to select among its models.",
 		"dealignai/deepseek-v4.1-flash-uncensored": "deepseek-v4.1-flash-uncensored is a group. Write author:dealignai group:deepseek-v4.1-flash-uncensored to select among its models.",
 		// The author of the original published none of these.
-		"z-ai/glm-5.3-flash-uncensored":                "glm-5.3-flash-uncensored is a group. Write group:glm-5.3-flash-uncensored to select among its models.",
-		"vendor:openai":                                `Unknown term "vendor:openai"`,
-		"provider:":                                    `Write "provider:" as kind:ID`,
-		":gpt-5.6-sol":                                 `Write ":gpt-5.6-sol" as kind:ID`,
-		"provider:azure provider:openai":               "names more than one provider",
-		"gpt-5.5-2026-04-23 claude-haiku-4-5":          "names more than one model, group or deployment",
-		"model:claude":                                 "claude is a group. Write group:claude to select among its models.",
-		"claude":                                       "claude is a group. Write group:claude to select among its models.",
-		"provider:openai gpt-6":                        "gpt-6 is a group. Write group:gpt-6",
-		"group:gpt-5.6-sol":                            "gpt-5.6-sol is a model. Write gpt-5.6-sol alone.",
-		"model:openai-gpt-5.6-sol":                     "openai-gpt-5.6-sol is a deployment. Write openai-gpt-5.6-sol alone.",
-		"model:openai/gpt-5.6-sol":                     `Write "model:openai/gpt-5.6-sol" as kind:ID, such as provider:azure, or author/model alone.`,
-		"group:gpt-5.7":                                "The catalog has no group gpt-5.7.",
-		"gpt-5.6 group:gpt-6":                          "names more than one model, group or deployment",
-		"anthropic-claude-opus-4-8-us-fast":            "The catalog has no model or deployment",
-		"author:openai author:anthropic gpt-5 a b c d": "at most 6 terms",
-		strings.Repeat("a", maxModelFieldBytes+1):      "at most 1024 bytes",
+		"z-ai/glm-5.3-flash-uncensored":       "glm-5.3-flash-uncensored is a group. Write group:glm-5.3-flash-uncensored to select among its models.",
+		"vendor:openai":                       `Unknown term "vendor:openai"`,
+		"provider:":                           `Write "provider:" as kind:ID`,
+		":gpt-5.6-sol":                        `Write ":gpt-5.6-sol" as kind:ID`,
+		"provider:azure provider:openai":      "names more than one provider",
+		"gpt-5.5-2026-04-23 claude-haiku-4-5": "names more than one model, group or deployment",
+		"model:claude":                        "claude is a group. Write group:claude to select among its models.",
+		"claude":                              "claude is a group. Write group:claude to select among its models.",
+		"provider:openai gpt-6":               "gpt-6 is a group. Write group:gpt-6",
+		"group:gpt-5.6-sol":                   "gpt-5.6-sol is a model. Write gpt-5.6-sol alone.",
+		"model:openai-gpt-5.6-sol":            "openai-gpt-5.6-sol is a deployment. Write openai-gpt-5.6-sol alone.",
+		"model:openai/gpt-5.6-sol":            `Write "model:openai/gpt-5.6-sol" as kind:ID, such as provider:azure, or author/model alone.`,
+		"group:gpt-5.7":                       "The catalog has no group gpt-5.7.",
+		"gpt-5.6 group:gpt-6":                 "names more than one model, group or deployment",
+		"anthropic-claude-opus-4-8-us-fast":   "The catalog has no model or deployment",
+		"auto provider:azure":                 "Write auto alone, or leave it out beside other terms.",
+		"model:auto":                          "The catalog has no model auto.",
+		strings.Repeat("a", 1025):             "at most 1024 bytes",
 	} {
 		_, err := snap.parseModelSelection(field)
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -717,6 +719,8 @@ func TestModelSelectionReadsAsCanonicalTerms(t *testing.T) {
 	snap := active.Load()
 	for field, want := range map[string][]string{
 		"":                              {},
+		"auto":                          {},
+		" AUTO ":                        {},
 		"GPT-5.5":                       {"model:gpt-5.5-2026-04-23"},
 		"provider:Azure openai/gpt_5.5": {"author:openai", "provider:azure", "model:gpt-5.5-2026-04-23"},
 		"claude-4.5-haiku":              {"model:claude-haiku-4-5"},
@@ -728,7 +732,7 @@ func TestModelSelectionReadsAsCanonicalTerms(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", field, err)
 		}
-		if got := selection.terms(); got == nil || !slices.Equal(got, want) {
+		if got := selection.Terms(); got == nil || !slices.Equal(got, want) {
 			t.Errorf("%q reads as %q, want %q", field, got, want)
 		}
 	}
@@ -1056,7 +1060,7 @@ func TestReasoningModeSelectsDeployments(t *testing.T) {
 	loadTestCatalog(t)
 	allowing := func(deployments ...string) *policy.Config {
 		config := policyConfig(2)
-		config.Routing.Deployments = &policy.Lists{Allow: deployments}
+		config.Routing.Models = allowModels(deployments...)
 		return config
 	}
 	for _, test := range []struct {
@@ -1457,9 +1461,16 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 		}
 	}
 
-	listed := map[string]bool{}
+	listed, newest := map[string]bool{}, int64(0)
+	var auto PublicModel
 	for _, model := range activeState().publicModels(time.Now()).Data {
-		listed[model.ID] = true
+		listed[model.ID], newest = true, max(newest, model.Created)
+		if model.ID == "auto" {
+			auto = model
+		}
+	}
+	if auto != (PublicModel{ID: "auto", Object: "model", Created: newest, OwnedBy: "stogas"}) {
+		t.Fatalf("/v1/models lists auto as %+v, want the date of the newest model, %d", auto, newest)
 	}
 	// Every group with an available deployment is listed as group:<id>, even one whose newest
 	// models share a release date, since policies choose, and one whose deployments all require an
@@ -2080,6 +2091,9 @@ func TestSnapshotValidationRefusesSelectorsThatCollideWhenNormalized(t *testing.
 		{"a model alias spells a deployment", func(graph map[string]any) {
 			graph["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"openai_gpt-5.6-sol"}
 		}, []string{"model:claude-haiku-4-5", "deployment:openai-gpt-5.6-sol"}},
+		{"a model alias spells auto, which names no model", func(graph map[string]any) {
+			graph["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"Auto"}
+		}, []string{"model:claude-haiku-4-5", "any model"}},
 		// Groups are a namespace apart, where the same rule holds.
 		{"a group spells another group", func(graph map[string]any) {
 			model := graph["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)

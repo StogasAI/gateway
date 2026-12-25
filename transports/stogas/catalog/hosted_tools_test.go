@@ -487,7 +487,7 @@ func TestSnapshotValidationRejectsCallPricesOutsideHostedTools(t *testing.T) {
 // the request does.
 func TestSimulationsRouteOpenAIOnlyToolsAsRequestsDo(t *testing.T) {
 	loadTestCatalog(t)
-	source, err := policy.CompileSource([]byte(`{"routing":{"sort":[{"providers":["azure","openai"]},{"by":"deployment.id"}]}}`))
+	source, err := policy.CompileSource([]byte(`{"routing":{"sort":[{"models":["provider:azure","provider:openai"]},{"by":"deployment.id"}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}

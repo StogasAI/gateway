@@ -15,53 +15,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-// A request's model field names what serves the request and, if the client wants, where. It
-// holds terms separated by spaces:
-//
-//   - an ID, which names a model by its ID or an alias, or a deployment, as the model field of an
-//     OpenAI or Anthropic client does;
-//   - author/ID, OpenRouter's form, which also names the author of the model;
-//   - kind:ID, where kind is author, provider, route, model, group or deployment.
-//
-// Groups have a namespace of their own, so a group needs group:, and an alias may share a group's
-// ID: gpt-5.6 names GPT-5.6 Sol, as at OpenAI, and group:gpt-5.6 every GPT-5.6 model. Each term
-// narrows the deployments that the field selects, each kind appears once, and the field names at
-// most one model, group or deployment. A field that names none selects among every model, like an
-// omitted field. Kinds and IDs ignore case, and a dot or an underscore in an ID matches a hyphen,
-// so claude-opus-4.5 names claude-opus-4-5; the catalog keeps the IDs of each namespace distinct
-// under that rule.
-type modelSelection struct {
-	author, provider, route  string
-	model, group, deployment string
-}
-
-// terms lists the selection as request.model reads it: kind:ID terms in the order of
-// policy.SelectionKinds with the catalog's IDs, so that policies read what a request names,
-// however the client spelled it. A selection that names nothing has none.
-func (sel modelSelection) terms() []string {
-	ids := [len(policy.SelectionKinds)]string{sel.author, sel.provider, sel.route, sel.model, sel.group, sel.deployment}
-	terms := make([]string, 0, len(ids))
-	for index, id := range ids {
-		if id != "" {
-			terms = append(terms, policy.SelectionKinds[index]+":"+id)
-		}
-	}
-	return terms
-}
-
-// maxModelTerms bounds the field: each kind once.
-const maxModelTerms = len(policy.SelectionKinds)
-
-// maxModelFieldBytes bounds the text that errors repeat: six terms of a kind and a 128-character
-// ID, the longest that policies accept, fit with room to spare.
-const maxModelFieldBytes = 1024
-
-// names says whether the selection names a model, group or deployment.
-func (sel modelSelection) names() bool {
-	return sel.model != "" || sel.group != "" || sel.deployment != ""
-}
-
-// normalizedID is the form in which the model field matches a catalog ID.
+// normalizedID is the form in which a selector matches a catalog ID.
 func normalizedID(id string) string {
 	return strings.Map(func(r rune) rune {
 		switch {
@@ -103,7 +57,7 @@ type selectorIndex struct {
 	deployments map[string]map[string][]string
 	// paths holds, for each model, every deployment through each of its routes, current or retired.
 	paths map[string][]servedPath
-	// policyNames reads the names that policies give records as the model field reads its terms.
+	// policyNames reads the names of records, in the model field and in policies.
 	policyNames *policy.Names
 }
 
@@ -167,8 +121,7 @@ func newSelectorIndex(graph compiledGraph) *selectorIndex {
 	return index
 }
 
-// recordID returns the ID of the record of kind that a name stands for, as a term of that kind in
-// the model field finds it.
+// recordID returns the ID of the record of kind that a name stands for.
 func (index *selectorIndex) recordID(kind, name string) (string, bool) {
 	key := normalizedID(name)
 	var id string
@@ -211,154 +164,139 @@ func unknownModel(kind, id string) APIError {
 	}
 }
 
-// parseModelSelection reads a request's model field.
-func (s *snapshot) parseModelSelection(field string) (modelSelection, error) {
-	var sel modelSelection
-	if len(field) > maxModelFieldBytes {
-		return sel, invalidModel("The model field takes at most %d bytes.", maxModelFieldBytes)
+// parseModelSelection reads a request's model field, which is a selector (policy.ParseSelector) or
+// policy.AutoModel, which names nothing, as an omitted field does.
+func (s *snapshot) parseModelSelection(field string) (policy.Selection, error) {
+	if s == nil {
+		return policy.Selection{}, ErrCatalogUnavailable
 	}
-	terms := strings.Fields(field)
-	if len(terms) > maxModelTerms {
-		return sel, invalidModel("The model field takes at most %d terms.", maxModelTerms)
+	if strings.EqualFold(strings.TrimSpace(field), policy.AutoModel) {
+		return policy.Selection{}, nil
 	}
-	// A term that names only what Stogas does not serve fails once every term has parsed, so
-	// that a term that retired, or that the field cannot take, goes first whatever the order.
-	unserved := false
-	for _, term := range terms {
-		kind, value, typed := strings.Cut(term, ":")
-		if !typed {
-			kind, value = "", term
-			if author, rest, slashed := strings.Cut(term, "/"); slashed {
-				if author == "" || rest == "" || strings.Contains(rest, "/") {
-					return sel, invalidModel("Write %q as author/model, such as openai/gpt-5.5, or use terms such as provider:azure gpt-5.5.", term)
-				}
-				if err := s.selectTerm(&sel, "author", author, term); err != nil {
-					return sel, err
-				}
-				value = rest
-				// A model whose name other authors use too has its author at the end of its ID, which a
-				// term that names the author can leave out.
-				own := normalizedID(rest + "-" + sel.author)
-				if _, served := s.index.names[own]; served || s.index.gone(own) != nil {
-					value = own
-				}
+	terms, err := policy.ParseSelector(field)
+	if err != nil {
+		return policy.Selection{}, invalidModel("%s", err)
+	}
+	selection, unknown := s.index.policyNames.Selection(terms)
+	if unknown >= 0 {
+		return selection, s.namingError(terms)
+	}
+	author, modelID := selection[policy.AuthorKind], selection[policy.ModelKind]
+	if deployment, ok := s.graph.Deployments[selection[policy.DeploymentKind]]; ok {
+		modelID = deployment.ModelID
+	}
+	if model, ok := s.graph.Models[modelID]; ok && author != "" && model.AuthorID != author {
+		for _, term := range terms {
+			if err := s.index.goneByAuthor(term, author); err != nil {
+				return selection, err
 			}
-		} else if kind == "" || value == "" || strings.ContainsAny(value, ":/") {
-			return sel, invalidModel("Write %q as kind:ID, such as provider:azure, or author/model alone.", term)
 		}
-		kind = strings.ToLower(kind)
-		if err := s.selectTerm(&sel, kind, value, term); err != nil {
-			if err == errUnservedTerm {
-				unserved = true
-				continue
-			}
-			return sel, err
-		}
+		return selection, invalidModel("%s is a model by %s, not by %s.", modelID, model.AuthorID, author)
 	}
-	if unserved {
-		return sel, modelUnsupported()
-	}
-	if sel.author != "" {
-		modelID := sel.model
-		if deployment, ok := s.graph.Deployments[sel.deployment]; ok {
-			modelID = deployment.ModelID
-		}
-		if model, ok := s.graph.Models[modelID]; ok && model.AuthorID != sel.author {
-			return sel, invalidModel("%s is a model by %s, not by %s.", modelID, model.AuthorID, sel.author)
-		}
-	}
-	return sel, nil
+	return selection, nil
 }
 
 // errUnservedTerm says that a term names only what Stogas does not serve.
 var errUnservedTerm = errors.New("Stogas does not serve what the term names")
 
-// selectTerm adds one term to a selection. An empty kind names a model or a deployment.
-func (s *snapshot) selectTerm(sel *modelSelection, kind, value, term string) error {
-	index := s.index
-	normalized := normalizedID(value)
-	var id string
-	var slot *string
-	switch kind {
-	case "author":
-		id, slot = index.authors[normalized], &sel.author
-	case "provider":
-		id, slot = index.providers[normalized], &sel.provider
+// namingError is the error for a model field with a term that names nothing in the catalog. A term
+// that names only what Stogas does not serve comes last, so that one that retired, or that names
+// nothing at all, decides whatever the order.
+func (s *snapshot) namingError(terms []policy.Term) error {
+	var author string
+	for _, term := range terms {
+		if selection, unknown := s.index.policyNames.Selection([]policy.Term{term}); unknown < 0 {
+			author = cmp.Or(author, selection[policy.AuthorKind])
+		}
+	}
+	for _, term := range terms {
+		if _, unknown := s.index.policyNames.Selection([]policy.Term{term}); unknown < 0 {
+			continue
+		}
+		if err := s.termError(term, author); err != errUnservedTerm {
+			return err
+		}
+	}
+	return modelUnsupported()
+}
+
+// termError says why a term names nothing in the catalog, and what to write where the name is one
+// of another kind. author is the author that the other terms of the field name, if one does.
+func (s *snapshot) termError(term policy.Term, author string) error {
+	index, id, normalized := s.index, term.ID, normalizedID(term.ID)
+	if term.Author != "" {
+		var ok bool
+		if author, ok = index.authors[normalizedID(term.Author)]; !ok {
+			if _, provider := index.providers[normalizedID(term.Author)]; provider {
+				return invalidModel("%s is not an author. To choose a provider, write provider:%s %s.", term.Author, term.Author, id)
+			}
+			return unknownModel("author", term.Author)
+		}
+		if err := index.goneByAuthor(term, author); err != nil {
+			return err
+		}
+	}
+	switch term.Kind {
+	case "author", "provider":
+		return unknownModel(term.Kind, id)
 	case "route":
-		id, slot = index.routes[normalized], &sel.route
-		if id == "" {
-			if err := index.gone(routeSelector(normalized)); err != nil {
-				return err
-			}
+		if err := index.gone(routeSelector(normalized)); err != nil {
+			return err
 		}
+		return unknownModel(term.Kind, id)
 	case "group":
-		id, slot = index.groups[normalized], &sel.group
-		if id == "" {
-			if err := index.gone(groupSelector(normalized)); err != nil {
-				return err
-			}
-			if target, ok := index.names[normalized]; ok {
-				return invalidModel("%s is a %s. Write %s alone.", value, target.kind, value)
-			}
+		if err := index.gone(groupSelector(normalized)); err != nil {
+			return err
 		}
-	case "", "model", "deployment":
-		target, ok := index.names[normalized]
-		if ok && kind != "" && target.kind != kind {
-			return invalidModel("%s is a %s. Write %s alone.", value, target.kind, value)
+	}
+	if target, ok := index.names[normalized]; ok {
+		return invalidModel("%s is a %s. Write %s alone.", id, target.kind, id)
+	}
+	if term.Kind == "group" {
+		return unknownModel(term.Kind, id)
+	}
+	if err := index.gone(normalized); err != nil {
+		return err
+	}
+	if group, ok := index.groups[normalized]; ok {
+		terms := "group:" + id
+		// An author that the field names stays, unless the group holds none of its models.
+		if slices.ContainsFunc(index.models["group:"+group], func(modelID string) bool {
+			return s.graph.Models[modelID].AuthorID == author
+		}) {
+			terms = "author:" + author + " " + terms
 		}
-		if !ok {
-			if err := index.gone(normalized); err != nil {
-				return err
-			}
-			if group, ok := index.groups[normalized]; ok {
-				terms := "group:" + value
-				// An author that the field names stays, unless the group holds none of its models.
-				if slices.ContainsFunc(index.models["group:"+group], func(modelID string) bool {
-					return s.graph.Models[modelID].AuthorID == sel.author
-				}) {
-					terms = "author:" + sel.author + " " + terms
-				}
-				return invalidModel("%s is a group. Write %s to select among its models.", value, terms)
-			}
-			if kind != "" {
-				return unknownModel(kind, value)
-			}
-			if err := index.gone(groupSelector(normalized)); err != nil {
-				return err
-			}
-			_, author := index.authors[normalized]
-			_, provider := index.providers[normalized]
-			switch {
-			case author && provider:
-				return invalidModel("%s is an author and a provider. Write author:%s to select among its models, or provider:%s to select among its deployments.", value, value, value)
-			case author:
-				return invalidModel("%s is an author. Write author:%s to select among its models.", value, value)
-			case provider:
-				return invalidModel("%s is a provider. Write provider:%s to select among its deployments.", value, value)
-			}
-			return unknownModel("model or deployment", value)
-		}
-		kind, id = target.kind, target.id
-		slot = map[string]*string{"model": &sel.model, "deployment": &sel.deployment}[kind]
-	default:
-		return invalidModel("Unknown term %q. Terms are IDs, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID.", term)
+		return invalidModel("%s is a group. Write %s to select among its models.", id, terms)
 	}
-	if id == "" {
-		if author, _, slashed := strings.Cut(term, "/"); slashed && kind == "author" && author == value {
-			if _, provider := index.providers[normalized]; provider {
-				return invalidModel("%s is not an author. To choose a provider, write provider:%s %s.", value, value, strings.TrimPrefix(term, author+"/"))
-			}
-		}
-		return unknownModel(kind, value)
+	if term.Kind != "" {
+		return unknownModel(term.Kind, id)
 	}
-	if (kind == "model" || kind == "group" || kind == "deployment") && sel.names() {
-		return invalidModel("The model field names more than one model, group or deployment.")
+	if err := index.gone(groupSelector(normalized)); err != nil {
+		return err
 	}
-	if *slot != "" {
-		return invalidModel("The model field names more than one %s.", kind)
+	if strings.EqualFold(id, policy.AutoModel) {
+		return invalidModel("Write auto alone, or leave it out beside other terms.")
 	}
-	*slot = id
-	return nil
+	_, isAuthor := index.authors[normalized]
+	_, isProvider := index.providers[normalized]
+	switch {
+	case isAuthor && isProvider:
+		return invalidModel("%s is an author and a provider. Write author:%s to select among its models, or provider:%s to select among its deployments.", id, id, id)
+	case isAuthor:
+		return invalidModel("%s is an author. Write author:%s to select among its models.", id, id)
+	case isProvider:
+		return invalidModel("%s is a provider. Write provider:%s to select among its deployments.", id, id)
+	}
+	return unknownModel("model or deployment", id)
+}
+
+// goneByAuthor returns the error for a term author/ID whose model retired or is not served, where
+// the model's ID ends with its author (policy.Names.Selection), and nil for any other.
+func (index *selectorIndex) goneByAuthor(term policy.Term, author string) error {
+	if term.Author == "" {
+		return nil
+	}
+	return index.gone(normalizedID(term.ID + "-" + author))
 }
 
 // gone returns the error for a selector, keyed as retired is, that names only what has retired or
@@ -373,20 +311,19 @@ func (index *selectorIndex) gone(key string) error {
 	return nil
 }
 
-// selects says whether a deployment on a route is one that the selection names.
-func (s *snapshot) selects(sel modelSelection, routeNode compiledRoute, deploymentID string, deployment *compiledDeployment) bool {
-	if sel.deployment != "" && deploymentID != sel.deployment ||
-		sel.model != "" && deployment.ModelID != sel.model ||
-		sel.route != "" && routeNode.ID != sel.route ||
-		sel.provider != "" && routeNode.ProviderID != sel.provider {
-		return false
-	}
-	if sel.group == "" && sel.author == "" {
-		return true
-	}
-	model := s.graph.Models[deployment.ModelID]
-	return (sel.group == "" || slices.Contains(model.GroupIDs, sel.group)) &&
-		(sel.author == "" || model.AuthorID == sel.author)
+// path returns the records that a deployment lies under through one of its routes.
+func (s *snapshot) path(deploymentID string, routeNode compiledRoute) policy.Path {
+	modelID := s.graph.Deployments[deploymentID].ModelID
+	model := s.graph.Models[modelID]
+	return policy.Path{Groups: model.GroupIDs, Selection: policy.Selection{
+		policy.AuthorKind: model.AuthorID, policy.ProviderKind: routeNode.ProviderID, policy.RouteKind: routeNode.ID,
+		policy.ModelKind: modelID, policy.DeploymentKind: deploymentID,
+	}}
+}
+
+// broad says whether a selection can hold several models.
+func broad(sel policy.Selection) bool {
+	return sel[policy.ModelKind] == "" && sel[policy.DeploymentKind] == ""
 }
 
 // unservedSelection is the error for a selection that names only paths that do not serve now:
@@ -395,27 +332,20 @@ func (s *snapshot) selects(sel modelSelection, routeNode compiledRoute, deployme
 // retired before the release loaded or after; otherwise the error says that Stogas does not serve
 // the model. A selection of a model, group, deployment, route, provider
 // or author, or of several, gets the same error. It is nil while a path serves.
-func (s *snapshot) unservedSelection(sel modelSelection, now time.Time) error {
-	if sel == (modelSelection{}) {
+func (s *snapshot) unservedSelection(sel policy.Selection, now time.Time) error {
+	if sel == (policy.Selection{}) {
 		return nil
 	}
 	// A selection that names a model or a deployment has the paths of one model.
 	paths := s.index.paths
-	if sel.model != "" || sel.deployment != "" {
+	if !broad(sel) {
 		modelID := s.models(sel)[0]
 		paths = map[string][]servedPath{modelID: paths[modelID]}
 	}
 	date, gone := withdrawn(func(yield func(servedPath) bool) {
 		for _, named := range paths {
 			for _, path := range named {
-				if sel.deployment != "" && path.deployment != sel.deployment ||
-					sel.route != "" && path.route != sel.route ||
-					sel.provider != "" && path.provider != sel.provider ||
-					sel.author != "" && path.author != sel.author ||
-					sel.group != "" && !slices.Contains(path.groups, sel.group) {
-					continue
-				}
-				if !yield(path) {
+				if sel.Selects(&path.Path) && !yield(path) {
 					return
 				}
 			}
@@ -431,75 +361,50 @@ func (s *snapshot) unservedSelection(sel modelSelection, now time.Time) error {
 }
 
 // models lists the models whose deployments a selection can name.
-func (s *snapshot) models(sel modelSelection) []string {
+func (s *snapshot) models(sel policy.Selection) []string {
 	switch {
-	case sel.deployment != "":
-		return []string{s.graph.Deployments[sel.deployment].ModelID}
-	case sel.model != "":
-		return []string{sel.model}
-	case sel.group != "":
-		return s.index.models["group:"+sel.group]
-	case sel.author != "":
-		return s.index.models["author:"+sel.author]
+	case sel[policy.DeploymentKind] != "":
+		return []string{s.graph.Deployments[sel[policy.DeploymentKind]].ModelID}
+	case sel[policy.ModelKind] != "":
+		return []string{sel[policy.ModelKind]}
+	case sel[policy.GroupKind] != "":
+		return s.index.models["group:"+sel[policy.GroupKind]]
+	case sel[policy.AuthorKind] != "":
+		return s.index.models["author:"+sel[policy.AuthorKind]]
 	}
 	return s.index.models[""]
 }
 
-// selectedRoutes yields, for each model that a selection can name and the query's policy does not
-// rule out by its own facts, each route that both allow with the deployments of the model on it.
-func (s *snapshot) selectedRoutes(q routingQuery, sel modelSelection) iter.Seq2[compiledRoute, []string] {
-	return func(yield func(compiledRoute, []string) bool) {
-		lists := q.lists()
-		for _, modelID := range s.models(sel) {
-			model := s.graph.Models[modelID]
-			// The filters run for each candidate too, so they rule out a model first only where a
-			// selection has several.
-			if !lists.AdmitsModel(s.index.policyNames, model.AuthorID, model.GroupIDs, modelID) ||
-				sel.model == "" && sel.deployment == "" && q.refusingFilter(s, modelID) >= 0 {
-				continue
-			}
-			for routeID, ids := range s.index.deployments[modelID] {
-				routeNode := s.graph.Routes[routeID]
-				if sel.route != "" && routeID != sel.route || sel.provider != "" && routeNode.ProviderID != sel.provider ||
-					!lists.AdmitsRoute(s.index.policyNames, routeID, routeNode.ProviderID) {
-					continue
-				}
-				if !yield(routeNode, ids) {
-					return
-				}
-			}
-		}
-	}
-}
-
-// maxSelections is the most deployments that one request can reach. Planning costs about 2 µs and
-// 1.3 KB for each, and up to 8 µs under the longest chain of policies, so without a bound the cost
+// maxSelections is the most deployments that one request can reach. Planning costs about 8 µs and
+// 6.4 KB for each, and up to 60 µs under the longest chain of policies, so without a bound the cost
 // of a request that names no model would grow with the catalog.
 const maxSelections = 8192
 
-// routingSelections returns the deployments that a selection reaches (candidates) in the order of
-// their IDs and then of their routes, since stable ties must not depend on Go map iteration or
-// catalog serialization.
-func (s *snapshot) routingSelections(q routingQuery, sel modelSelection) ([]routingSelection, error) {
-	reached := q
-	if q.trace != nil {
-		// A trace records each deployment that the policy rules out, so it reaches them all.
-		reached.policy = nil
-	}
+// selections returns the deployments that the query reaches (candidates) and that its policy does
+// not leave out whatever credential calls them (screen), in the order of their IDs and then of
+// their routes, since stable ties must not depend on Go map iteration or catalog serialization. It
+// returns none when the variant, a credential, the interface or the policy leaves none, and the
+// caller names which.
+func (q routingQuery) selections() ([]routingSelection, error) {
+	screened := q.screen()
 	selections := make([]routingSelection, 0)
-	for routeNode, id := range s.candidates(reached, sel) {
-		deployment, ok := s.deploymentFromCompiledAt(id, routeNode, q.now)
-		if !ok {
+	for path := range q.candidates() {
+		if by := screened(&path); by != admitted {
+			q.trace.removePath(q, &path, by)
 			continue
 		}
-		selection := routingSelection{deployment: &deployment, provider: schemas.ModelProvider(routeNode.ProviderID)}
-		if q.trace != nil && q.trace.rulesOut(s, q, sel, selection) {
+		routeNode := q.state.graph.Routes[path.Selection[policy.RouteKind]]
+		deployment, ok := q.state.deploymentFromCompiledAt(path.Selection[policy.DeploymentKind], routeNode, q.now)
+		if !ok {
 			continue
 		}
 		if len(selections) == maxSelections {
 			return nil, invalidModel("More than %d deployments can serve this request. Name a model, a group, an author or a provider in the model field, or limit the models in a policy.", maxSelections)
 		}
-		selections = append(selections, selection)
+		selections = append(selections, routingSelection{deployment: &deployment, provider: schemas.ModelProvider(routeNode.ProviderID)})
+	}
+	if len(selections) == 0 {
+		return nil, q.state.unservedSelection(q.selection, q.now)
 	}
 	slices.SortFunc(selections, func(a, b routingSelection) int {
 		return cmp.Or(cmp.Compare(a.deployment.ID, b.deployment.ID), cmp.Compare(a.deployment.RouteID, b.deployment.RouteID))
@@ -507,20 +412,24 @@ func (s *snapshot) routingSelections(q routingQuery, sel modelSelection) ([]rout
 	return selections, nil
 }
 
-// candidates yields each deployment that a selection reaches on the query's interface at its variant,
-// with its route, without those that the policy's lists or a model's own facts rule out. A named
-// deployment keeps its own tier and reasoning mode
-// unless the request sets one; other selections use the Standard tier, or the request's, which each
-// route serves at the first of its servingTiers that it offers for the model. A deployment joins on
-// one route (servedElsewhere).
+// candidates yields each deployment that the query's selection reaches on its interface at its
+// variant, through the route that serves it, whatever the policy says. A named deployment keeps its
+// own tier and reasoning mode unless the request sets one; other selections use the Standard tier,
+// or the request's, which each route serves at the first of its servingTiers that it offers for the
+// model. A deployment joins on one route (servedElsewhere).
 //
 // A trace names providers without a credential or the interface and, for a selection that names a
 // model, group or deployment, providers that serve it only at another tier or reasoning mode. A
 // selection without a name leaves out providers without the interface, since every provider would
 // show.
-func (s *snapshot) candidates(q routingQuery, sel modelSelection) iter.Seq2[compiledRoute, string] {
-	return func(yield func(compiledRoute, string) bool) {
-		pinned, want, trace, lists := sel.deployment != "", q.variant, q.trace, q.lists()
+func (q routingQuery) candidates() iter.Seq[policy.Path] {
+	return func(yield func(policy.Path) bool) {
+		s, sel, want, trace := q.state, q.selection, q.variant, q.trace
+		pinned := sel[policy.DeploymentKind]
+		named := !broad(sel) || sel[policy.GroupKind] != ""
+		// The records above a deployment decide for every deployment of a model on a route.
+		above := sel
+		above[policy.DeploymentKind] = ""
 		tiers, mode := servingTiers(cmp.Or(want.tier, TierStandard)), want.upstreamMode()
 		skipped := providerSkips{trace: trace}
 		// otherVariant holds the providers that serve the selection only at another variant, and
@@ -528,57 +437,60 @@ func (s *snapshot) candidates(q routingQuery, sel modelSelection) iter.Seq2[comp
 		otherVariant := map[schemas.ModelProvider]bool{}
 		served := map[schemas.ModelProvider]bool{}
 		var eligible []string
-		for routeNode, ids := range s.selectedRoutes(q, sel) {
-			provider := schemas.ModelProvider(routeNode.ProviderID)
-			bridging := routeBridges(routeNode, q.route)
-			supported := bridging || routeSupportsInterface(routeNode, q.route)
-			credentialed := q.credentials == nil || len(q.credentials[routeNode.ProviderID]) > 0
-			if trace == nil && (!supported || !credentialed) || trace != nil && !supported && !sel.names() {
-				continue
-			}
-			// best is the position in tiers of the tier that the route runs the model at.
-			best := len(tiers)
-			eligible = eligible[:0]
-			for _, id := range ids {
-				if pinned && id != sel.deployment {
+		for _, modelID := range s.models(sel) {
+			for routeID, ids := range s.index.deployments[modelID] {
+				routeNode := s.graph.Routes[routeID]
+				path := s.path(ids[0], routeNode)
+				if !above.Selects(&path) {
 					continue
 				}
-				compiled := s.graph.Deployments[id]
-				if !s.selects(sel, routeNode, id, compiled) || !servesAt(compiled, routeNode, q.now) ||
-					s.servedElsewhere(q, sel, routeNode, id, compiled) {
+				provider := schemas.ModelProvider(routeNode.ProviderID)
+				supported := routeBridges(routeNode, q.route) || routeSupportsInterface(routeNode, q.route)
+				credentialed := q.credentials == nil || len(q.credentials[routeNode.ProviderID]) > 0
+				if trace == nil && (!supported || !credentialed) || trace != nil && !supported && !named {
 					continue
 				}
-				eligible = append(eligible, id)
-				if rank := slices.Index(tiers, compiled.Upstream.ServiceTier); rank >= 0 && compiled.Upstream.ReasoningMode == mode {
-					best = min(best, rank)
-				}
-			}
-			for _, id := range eligible {
-				compiled := s.graph.Deployments[id]
-				inMode := compiled.Upstream.ReasoningMode == mode
-				atTier := best < len(tiers) && tiers[best] == compiled.Upstream.ServiceTier
-				if pinned {
-					inMode, atTier = want.mode == "" || inMode, want.tier == "" || slices.Contains(tiers, compiled.Upstream.ServiceTier)
-				}
-				if !inMode || !atTier {
-					if supported && credentialed {
-						otherVariant[provider] = otherVariant[provider] || inMode
+				// best is the position in tiers of the tier that the route runs the model at.
+				best := len(tiers)
+				eligible = eligible[:0]
+				for _, id := range ids {
+					compiled := s.graph.Deployments[id]
+					if pinned != "" && id != pinned || !servesAt(compiled, routeNode, q.now) || q.servedElsewhere(routeNode, id, compiled) {
+						continue
 					}
-					continue
+					eligible = append(eligible, id)
+					if rank := slices.Index(tiers, compiled.Upstream.ServiceTier); rank >= 0 && compiled.Upstream.ReasoningMode == mode {
+						best = min(best, rank)
+					}
 				}
-				if !supported || !credentialed {
-					skipped.add(provider, supported)
-					break
-				}
-				served[provider] = true
-				skipped.served(provider)
-				if lists.AdmitsDeployment(s.index.policyNames, id) && !yield(routeNode, id) {
-					return
+				for _, id := range eligible {
+					compiled := s.graph.Deployments[id]
+					inMode := compiled.Upstream.ReasoningMode == mode
+					atTier := best < len(tiers) && tiers[best] == compiled.Upstream.ServiceTier
+					if pinned != "" {
+						inMode, atTier = want.mode == "" || inMode, want.tier == "" || slices.Contains(tiers, compiled.Upstream.ServiceTier)
+					}
+					if !inMode || !atTier {
+						if supported && credentialed {
+							otherVariant[provider] = otherVariant[provider] || inMode
+						}
+						continue
+					}
+					if !supported || !credentialed {
+						skipped.add(provider, supported)
+						break
+					}
+					served[provider] = true
+					skipped.served(provider)
+					path.Selection[policy.DeploymentKind] = id
+					if !yield(path) {
+						return
+					}
 				}
 			}
 		}
 		skipped.record()
-		if trace == nil || !sel.names() {
+		if trace == nil || !named {
 			return
 		}
 		for _, provider := range slices.Sorted(maps.Keys(otherVariant)) {

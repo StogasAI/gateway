@@ -269,7 +269,7 @@ type RequestInput struct {
 	// CredentialAccess gives the models that a credential's owner says its account can call, or
 	// nil for every model. A credential serves no deployment that its access leaves out, as it
 	// serves none outside its target. Nil means that no credential states an access.
-	CredentialAccess func(schemas.ModelProvider, int) *policy.ModelAccess
+	CredentialAccess func(schemas.ModelProvider, int) *policy.ModelLists
 	// CredentialClass numbers the class of a credential. Credentials of one class have the same
 	// kind, account options, encryption key and policy, and the same target where the provider has
 	// no holders, so the first ones of a class show what the others could do. Nil puts each in a
@@ -1688,11 +1688,15 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if input.messages {
 		selectionRoute = RouteMessages
 	}
+	requested, err := input.state.parseModelSelection(base.Model)
+	if err != nil {
+		return nil, err
+	}
 	query := routingQuery{
-		now: input.now, state: input.state, route: selectionRoute, model: base.Model, variant: base.variant, throughResponses: throughResponses,
+		now: input.now, state: input.state, route: selectionRoute, selection: requested, variant: base.variant, throughResponses: throughResponses,
 		credentials: input.AvailableCredentials, policy: input.Policy, versions: input.PolicyVersions, budget: input.policyBudget, trace: input.trace,
 	}
-	selections, requested, err := query.selections()
+	selections, err := query.selections()
 	if err != nil {
 		return nil, err
 	}
@@ -1753,7 +1757,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, settingItems: taken, ciphertexts: ciphertexts, updates: updates,
 		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates), routedOut: query.routedOut, tier: base.variant.tier,
 	}
-	return planRequest(input, route, requested, providerPreference, variants)
+	return planRequest(input, route, requested.Terms(), providerPreference, variants)
 }
 
 func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, error) {

@@ -485,10 +485,9 @@ func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Con
 	if kind != "" {
 		kind = class + "/" + kind
 	}
-	candidate := CandidateIDs{
-		Author: pick("openai", "anthropic", "xai"), Groups: [][]string{nil, {"gpt"}, {"gpt", "gpt-5"}, {"claude"}}[rng.IntN(4)], Model: pick("gpt-5.5", "gpt-5.6-sol", "gpt-6-luna"),
-		Deployment: pick("openai-gpt-5.5", "azure-gpt-5.6-sol", "other"), Route: pick("openai-chat-completions", "openai-responses", "other"), Provider: pick("openai", "azure", "aws"),
-	}
+	candidate := testPath(pick("openai", "anthropic", "xai"), pick("openai", "azure", "aws"), pick("openai-chat-completions", "openai-responses", "other"),
+		pick("gpt-5.5", "gpt-5.6-sol", "gpt-6-luna"), pick("openai-gpt-5.5", "azure-gpt-5.6-sol", "other"),
+		[][]string{nil, {"gpt"}, {"gpt", "gpt-5"}, {"claude"}, {"claude", "claude-opus"}}[rng.IntN(5)]...)
 	arrival := Arrival{Client: Client{Address: netip.MustParseAddr(pick("10.1.2.3", "10.1.9.1", "10.9.0.1", "192.168.1.1", "172.16.0.1")), Country: pick("US", "DE", "FR", "JP", "")},
 		Transport: pick(transports...), KeyExchange: pick(keyExchanges...), Authentication: pick(AuthenticationSecret, AuthenticationWorkload, AuthenticationDashboard),
 		WorkloadIssuer: pick("https://a.example", "https://b.example", "https://c.example")}
@@ -501,7 +500,7 @@ func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Con
 	check("input check", func(c *Config) bool { return setting != "" && c.InputCheck() == setting }, active.InputCheckOrigin)
 	check("media type "+class+" "+kind, func(c *Config) bool { return c.MediaTypes().Refuses(class, kind) }, func() (Origin, bool) { return active.MediaTypesOrigin(class, kind) })
 	check("missing keys", func(c *Config) bool { return c.Routing.FailsMissingKeys() }, active.MissingEncryptionKeysOrigin)
-	check("lists", func(c *Config) bool { return !c.Routing.Admits(nil, candidate) }, func() (Origin, bool) { return active.ListsOrigin(nil, candidate) })
+	check("models", func(c *Config) bool { return !c.Routing.Admits(anyNames, &candidate) }, func() (Origin, bool) { return active.ModelsOrigin(anyNames, &candidate) })
 	for index, want := range filters {
 		if got, found := active.FilterOrigin(index); !found || got != want {
 			t.Fatalf("filter %d of %+v, want %+v\n%s", index, got, want, describeChain(chain))

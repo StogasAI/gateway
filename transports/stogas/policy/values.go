@@ -204,11 +204,7 @@ func init() {
 	}
 }
 
-// SelectionKinds are the kinds of terms in a request's model field, in the order in which
-// request.model lists them.
-var SelectionKinds = [...]string{"author", "provider", "route", "model", "group", "deployment"}
-
-// modelFieldTerm reads a kind:ID term of a request's model field.
+// modelFieldTerm reads a kind:ID term as request.model lists it.
 func modelFieldTerm(value string) (kind, id string, ok bool) {
 	kind, id, ok = strings.Cut(value, ":")
 	return kind, id, ok && slices.Contains(SelectionKinds[:], kind) && nodeIDPattern.MatchString(id)
@@ -357,7 +353,7 @@ func checkLiterals(path string, expression ast.Expr, named map[int64]string) err
 			named[value.ID()] = kind
 			// A field holds IDs alone, whose kind its name says, and never a term of a model field.
 			if kind, id, term := modelFieldTerm(string(text)); term && path != "request.model" {
-				return configError("%s cannot be '%s'; compare %s with '%s'", path, text, recordField(kind), id)
+				return configError("%s cannot be '%s'; compare %s with '%s'", path, text, recordFields[kind], id)
 			}
 		}
 		if ok && !domain.valid(string(text)) {

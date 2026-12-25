@@ -38,7 +38,7 @@ func TestConditionsReadHowTheRequestArrived(t *testing.T) {
 		{"'eu' in request.clientWithin && request.interface == 'chat_completions' && provider.id == 'openai'", true, false},
 		{"'eu' in request.clientWithin && provider.id == 'azure'", false, false},
 	} {
-		deny := composedPolicy(t, `{"rules":{"arrived":{"when":"`+test.when+`","routing":{"providers":{"deny":["openai"]}}}}}`)
+		deny := composedPolicy(t, `{"rules":{"arrived":{"when":"`+test.when+`","routing":{"models":{"deny":["provider:openai"]}}}}}`)
 		redact := composedPolicy(t, `{"rules":{"arrived":{"when":"`+test.when+`","plugins":{"redaction":{"literals":[{"values":["PROJECT_ATLAS"]}]}}}}}`)
 		for name, sent := range map[string]struct {
 			arrival policy.Arrival

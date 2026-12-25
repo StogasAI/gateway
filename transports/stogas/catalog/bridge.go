@@ -617,12 +617,15 @@ func newChatWireMessage(message *schemas.ChatMessage) chatWireMessage {
 // that the deployment serves through Responses (chatThroughResponses). The selection decides before
 // any policy, so that a policy only removes deployments and never changes the interface on which
 // the gateway calls one.
-func (s *snapshot) servedElsewhere(q routingQuery, sel modelSelection, visited compiledRoute, id string, deployment *compiledDeployment) bool {
+func (q routingQuery) servedElsewhere(visited compiledRoute, id string, deployment *compiledDeployment) bool {
 	bridging := routeBridges(visited, q.route)
 	for routeID := range deployment.Routes {
-		node, ok := s.graph.Routes[routeID]
+		node, ok := q.state.graph.Routes[routeID]
 		if !ok || routeBridges(node, q.route) == bridging || !routeBridges(node, q.route) && !routeSupportsInterface(node, q.route) ||
-			!servesAt(deployment, node, q.now) || !s.selects(sel, node, id, deployment) {
+			!servesAt(deployment, node, q.now) {
+			continue
+		}
+		if path := q.state.path(id, node); !q.selection.Selects(&path) {
 			continue
 		}
 		own, translated := visited, node

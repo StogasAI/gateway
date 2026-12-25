@@ -132,7 +132,7 @@ type budgetRuleValues struct {
 }
 
 func (v budgetRuleValues) PolicyContext() *Context {
-	return &Context{Budget: v.budget, Records: Records{Model: "model", Deployment: "deployment" + v.deployment, Route: "route", Account: "account"}}
+	return &Context{Budget: v.budget, Records: testRecords("model", "deployment"+v.deployment, "route", "account")}
 }
 
 func TestEachPolicyHasItsOwnExpressionBudget(t *testing.T) {
@@ -356,9 +356,9 @@ func TestTimeoutRulesComposeIndependentlyWithoutMutatingSavedPolicies(t *testing
 }
 
 func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t *testing.T) {
-	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"plugins":{"classification":["language"],"redaction":{"presets":["email_address"]},"promptCaching":"1h"},"routing":{"providers":{"allow":["openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0}`
+	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"plugins":{"classification":["language"],"redaction":{"presets":["email_address"]},"promptCaching":"1h"},"routing":{"models":{"allow":["provider:openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0}`
 	org := ruleSource(t, `{"rules":{"baseline":{"mode":"default",`+settings+`}}}`)
-	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"plugins":{"classification":[],"redaction":{},"promptCaching":"off"},"routing":{"providers":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2}}`)
+	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"plugins":{"classification":[],"redaction":{},"promptCaching":"off"},"routing":{"models":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2}}`)
 	required := ruleSource(t, `{`+settings+`}`)
 	for _, withRequired := range []bool{false, true} {
 		for _, reverse := range []bool{false, true} {
@@ -386,7 +386,7 @@ func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t
 			if want := map[bool][2]int{false: {3, 2}, true: {1, 0}}[withRequired]; active.Routing.Retries != want[0] || active.Routing.Fallbacks != want[1] {
 				t.Fatalf("required=%v: retries=%d fallbacks=%d, want %v", withRequired, active.Routing.Retries, active.Routing.Fallbacks, want)
 			}
-			if active.Routing.Admits(nil, CandidateIDs{Provider: "azure"}) == withRequired {
+			if active.Routing.Admits(anyNames, &Path{Selection: Selection{ProviderKind: "azure"}}) == withRequired {
 				t.Fatal("wrong catalog restriction")
 			}
 			if (active.MediaTypes() != nil && len(active.MediaTypes().Allow) > 0) != withRequired || (active.PromptCaching() == PromptCaching1h) != withRequired {
@@ -471,14 +471,14 @@ func TestRoutingOrderingsStack(t *testing.T) {
 			}
 		})
 	}
-	org := ruleSource(t, `{"routing":{"sort":[{"deployments":["deployment-b"]},{"by":"provider.id"}]}}`)
-	key := ruleSource(t, `{"routing":{"sort":[{"deployments":["deployment-a"]}]}}`)
+	org := ruleSource(t, `{"routing":{"sort":[{"models":["deployment:deployment-b"]},{"by":"provider.id"}]}}`)
+	key := ruleSource(t, `{"routing":{"sort":[{"models":["deployment:deployment-a"]}]}}`)
 	combined, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: KeyScope, Value: key}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sorts := combined.Routing.Query.OrderBy
-	if len(sorts) != 3 || !slices.Equal(sorts[0].Deployments, []string{"deployment-b"}) || sorts[1].By != "provider.id" || !slices.Equal(sorts[2].Deployments, []string{"deployment-a"}) {
+	if len(sorts) != 3 || !slices.Equal(sorts[0].Models.entries, []string{"deployment:deployment-b"}) || sorts[1].By != "provider.id" || !slices.Equal(sorts[2].Models.entries, []string{"deployment:deployment-a"}) {
 		t.Fatalf("ordering mixed policies: %+v", sorts)
 	}
 }
@@ -529,7 +529,7 @@ func TestRuleOrderingsAreUnconditionalDefaults(t *testing.T) {
 	sort := `"sort":[{"by":"provider.id","direction":"asc"}]`
 	for _, raw := range []string{
 		`{"rules":{"r":{"routing":{` + sort + `}}}}`,
-		`{"rules":{"r":{"mode":"required","routing":{"sort":[{"deployments":["deployment-a"]}]}}}}`,
+		`{"rules":{"r":{"mode":"required","routing":{"sort":[{"models":["deployment:deployment-a"]}]}}}}`,
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","mode":"default","routing":{` + sort + `}}}}`,
 		`{"rules":{"r":{"when":"provider.id == 'openai'","mode":"default","routing":{"sort":[]}}}}`,
 		`{"rules":{"r":{"when":"[1].exists(deployment, deployment == 1)","routing":{"sort":[{"by":"random()"}]}}}}`,
@@ -540,14 +540,14 @@ func TestRuleOrderingsAreUnconditionalDefaults(t *testing.T) {
 	}
 	// A policy may require one ordering and prefer another, but it prefers
 	// at most one.
-	if _, err := CompileSource([]byte(`{"routing":{` + sort + `},"rules":{"r":{"mode":"default","routing":{"sort":[{"deployments":["deployment-a"]}]}}}}`)); err != nil {
+	if _, err := CompileSource([]byte(`{"routing":{` + sort + `},"rules":{"r":{"mode":"default","routing":{"sort":[{"models":["deployment:deployment-a"]}]}}}}`)); err != nil {
 		t.Fatalf("required and default ordering rejected: %v", err)
 	}
-	raw := `{"rules":{"a":{"mode":"default","routing":{` + sort + `}},"b":{"mode":"default","routing":{"sort":[{"deployments":["deployment-a"]}]}}}}`
+	raw := `{"rules":{"a":{"mode":"default","routing":{` + sort + `}},"b":{"mode":"default","routing":{"sort":[{"models":["deployment:deployment-a"]}]}}}}`
 	if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "set routing.sort in one rule at most") {
 		t.Fatalf("second default ordering accepted: %s: %v", raw, err)
 	}
-	source := ruleSource(t, `{"rules":{"r":{"mode":"default","routing":{"filter":"provider.id != 'x'","sort":[{"deployments":["deployment-a"]},{"by":"provider.id","direction":"asc"}]}}}}`)
+	source := ruleSource(t, `{"rules":{"r":{"mode":"default","routing":{"filter":"provider.id != 'x'","sort":[{"models":["deployment:deployment-a"]},{"by":"provider.id","direction":"asc"}]}}}}`)
 	if source.defaultOrdering == nil || len(source.defaultOrdering.sorts) != 2 || source.Rules[0].Value.orders() || len(source.Rules[0].Value.Config.Routing.Query.Filters) != 1 {
 		t.Fatalf("default ordering did not move to its policy: %+v", source)
 	}
@@ -630,9 +630,9 @@ func TestRoutingAffinityTakesTheBroadestRequirementElseTheClosestDefault(t *test
 
 // A routing simulation names the policy, and the rule, behind each decision.
 func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
-	org := ruleSource(t, `{"routing":{"providers":{"allow":["openai","anthropic"]},"filter":"provider.id != 'blocked'","fallbacks":2},"rules":{"order":{"mode":"default","routing":{"sort":[{"by":"provider.id"}]}}}}`)
-	folder := ruleSource(t, `{"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"routing":{"deployments":{"deny":["openai-c"]},"fallbacks":1},"rules":{"loose":{"mode":"default","routing":{"filter":"provider.id == 'never'"}}}}`)
-	key := ruleSource(t, `{"rules":{"chat":{"when":"request.interface == 'chat_completions'","access":{"schedule":{"deny":[{"days":["tue"],"start":"00:00","end":"23:59","timeZone":"UTC"}]}},"routing":{"deployments":{"allow":["openai-a"]},"filter":"deployment.id != 'openai-b'"}}}}`)
+	org := ruleSource(t, `{"routing":{"models":{"allow":["provider:openai","provider:anthropic"]},"filter":"provider.id != 'blocked'","fallbacks":2},"rules":{"order":{"mode":"default","routing":{"sort":[{"by":"provider.id"}]}}}}`)
+	folder := ruleSource(t, `{"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"routing":{"models":{"deny":["deployment:openai-c"]},"fallbacks":1},"rules":{"loose":{"mode":"default","routing":{"filter":"provider.id == 'never'"}}}}`)
+	key := ruleSource(t, `{"rules":{"chat":{"when":"request.interface == 'chat_completions'","access":{"schedule":{"deny":[{"days":["tue"],"start":"00:00","end":"23:59","timeZone":"UTC"}]}},"routing":{"models":{"allow":["deployment:openai-a"]},"filter":"deployment.id != 'openai-b'"}}}}`)
 	base, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: FolderScope, Value: folder}, {Scope: KeyScope, Value: key}})
 	if err != nil {
 		t.Fatal(err)
@@ -649,6 +649,9 @@ func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
 	located := func(origin Origin, found bool) string {
 		return fmt.Sprintf("%d%s %v", origin.Source, origin.Rule, found)
 	}
+	lists := func(provider, deployment string) string {
+		return located(active.ModelsOrigin(anyNames, &Path{Selection: Selection{ProviderKind: provider, DeploymentKind: deployment}}))
+	}
 	monday, tuesday := time.Date(2026, 10, 12, 10, 0, 0, 0, time.UTC), time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
 		name      string
@@ -661,10 +664,10 @@ func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
 		{"policy deny", located(active.DenyOrigin(monday)), "1 true"},
 		{"rule deny", located(active.DenyOrigin(tuesday)), "2chat true"},
 		{"inactive rule deny", located(base.DenyOrigin(tuesday)), "0 false"},
-		{"policy allow list", located(active.ListsOrigin(nil, CandidateIDs{Deployment: "chutes-gpt", Provider: "chutes"})), "0 true"},
-		{"policy deny list", located(active.ListsOrigin(nil, CandidateIDs{Deployment: "openai-c", Provider: "openai"})), "1 true"},
-		{"rule lists", located(active.ListsOrigin(nil, CandidateIDs{Deployment: "openai-b", Provider: "openai"})), "2chat true"},
-		{"admitted", located(active.ListsOrigin(nil, CandidateIDs{Deployment: "openai-a", Provider: "openai"})), "0 false"},
+		{"policy allow list", lists("chutes", "chutes-gpt"), "0 true"},
+		{"policy deny list", lists("openai", "openai-c"), "1 true"},
+		{"rule lists", lists("openai", "openai-b"), "2chat true"},
+		{"admitted", lists("openai", "openai-a"), "0 false"},
 		{"smallest fallbacks", located(active.FallbacksOrigin()), "1 true"},
 	} {
 		if test.got != test.want {
@@ -674,7 +677,7 @@ func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
 	if len(active.Routing.Query.Filters) != 2 || active.Routing.Fallbacks != 1 {
 		t.Fatalf("composition changed: %+v", active.Routing)
 	}
-	required, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{}`)}, {Scope: KeyScope, Value: ruleSource(t, `{"routing":{"sort":[{"deployments":["a"]}]}}`)}})
+	required, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{}`)}, {Scope: KeyScope, Value: ruleSource(t, `{"routing":{"sort":[{"models":["deployment:a"]}]}}`)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -785,9 +788,8 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		"access.authentication", "access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports",
 		"access.workloadIssuers", "input.asciiOnly", "input.mediaTypes",
 		"plugins.classification", "plugins.export", "plugins.padding", "plugins.promptCaching", "plugins.redaction", "plugins.screening", "plugins.textExtraction.office",
-		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.authors",
-		"routing.deployments", "routing.fallbackOrder", "routing.fallbacks", "routing.filter", "routing.groups",
-		"routing.missingEncryptionKeys", "routing.models", "routing.providers", "routing.retries", "routing.routes",
+		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.fallbackOrder", "routing.fallbacks",
+		"routing.filter", "routing.missingEncryptionKeys", "routing.models", "routing.retries",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
 	}; !slices.Equal(names, want) {
 		t.Fatalf("names %q", names)
@@ -815,7 +817,7 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 	}
 	for _, raw := range []string{
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
-		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","providers":{"allow":["openai"]},"retries":2},"timeouts":{"outputIdleSeconds":60}}}}`,
+		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","models":{"allow":["provider:openai"]},"retries":2},"timeouts":{"outputIdleSeconds":60}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err != nil {
 			t.Fatalf("stable setting rejected: %s: %v", raw, err)
@@ -831,7 +833,7 @@ func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
 	for _, raw := range []string{
 		`{"routing":{"sort":[{"by":"provider.id","direction":"asc"}]}}`,
 		`{"routing":{"sort":[]}}`,
-		`{"routing":{"sort":[{"deployments":["deployment-a"]}]}}`,
+		`{"routing":{"sort":[{"models":["deployment:deployment-a"]}]}}`,
 		`{"rules":{"r":{"mode":"default","routing":{"sort":[{"by":"random()"}]}}}}`,
 		`{"routing":{"affinity":"none"}}`,
 		// Two roles of one member have no order, so neither could decide between two orders.
@@ -860,7 +862,7 @@ func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
 			t.Fatalf("credential request-wide setting accepted: %s: %v", raw, err)
 		}
 	}
-	allowed := ruleSource(t, `{"routing":{"filter":"provider.id == 'openai'","retries":2},"timeouts":{"outputIdleSeconds":60},"rules":{"r":{"when":"provider.id == 'openai'","routing":{"providers":{"allow":["openai"]}}}}}`)
+	allowed := ruleSource(t, `{"routing":{"filter":"provider.id == 'openai'","retries":2},"timeouts":{"outputIdleSeconds":60},"rules":{"r":{"when":"provider.id == 'openai'","routing":{"models":{"allow":["provider:openai"]}}}}}`)
 	if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: CredentialScope, Value: allowed}}); err != nil {
 		t.Fatalf("credential restriction rejected: %v", err)
 	}
@@ -918,7 +920,7 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 	for _, body := range []string{
 		`{"access":{"transports":{"allow":["e2ee"]}}}`,
 		`{"when":"provider.id == 'azure'","access":{"countries":{"deny":["US"]},"schedule":{"deny":[{"days":["mon"],"start":"00:00","end":"24:00","timeZone":"UTC"}]}}}`,
-		`{"routing":{"filter":"provider.id == 'azure'","providers":{"deny":["openai"]},"models":{"allow":["gpt-5.6-sol"]}}}`,
+		`{"routing":{"filter":"provider.id == 'azure'","models":{"allow":["gpt-5.6-sol"],"deny":["provider:openai"]}}}`,
 	} {
 		source, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"reportOnly",` + body[1:] + `}}`))
 		if err != nil {
@@ -932,7 +934,7 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if active.Access != nil || active.Routing.Query != nil || active.Routing.HasLists() {
+		if active.Access != nil || active.Routing.Query != nil || active.Routing.Models != nil {
 			t.Fatalf("%s: a report-only rule changed the settings: %+v", body, active)
 		}
 		if len(active.ReportOnlyRules) != 1 || active.ReportOnlyRules[0].Origin != (Origin{Rule: "trial"}) {

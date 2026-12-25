@@ -57,7 +57,7 @@
   {
     "sort": [
       {
-        "groups": ["gpt-6", "claude"]
+        "models": ["group:gpt-6", "provider:azure group:claude"]
       }
     ],
     "valid": true
@@ -65,7 +65,7 @@
   {
     "sort": [
       {
-        "groups": ["group:gpt-6"]
+        "models": ["family:gpt-6"]
       }
     ],
     "valid": false

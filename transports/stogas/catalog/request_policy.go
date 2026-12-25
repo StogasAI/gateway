@@ -156,8 +156,8 @@ func (input *RequestInput) credentialTarget(provider schemas.ModelProvider, inde
 		// Only a plan or a list of served deployments asks, and both set the state.
 		return "", false
 	}
-	model := state.graph.Models[deployment.ModelID]
-	return storage, access.Serves(state.index.policyNames, model.AuthorID, model.GroupIDs, deployment.ModelID, deployment.ID)
+	path := deployment.path()
+	return storage, access.Admits(state.policyNames(), &path)
 }
 
 // credentialReach is what a credential can do for a deployment before any policy reads the pair.
@@ -690,10 +690,10 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 			// excludes only this candidate, as an unmatched filter does.
 			pair := &PlannedPair{Provider: selection.provider, Credential: index}
 			listed := func(value RequestPolicy) bool {
-				if policyAllowsSelection(value.Config, selection) {
+				if values.admits(value.Config) {
 					return true
 				}
-				origin := listsOrigin(value.Config, *selection.deployment)
+				origin := values.modelsOrigin(value.Config)
 				routed(value, origin)
 				if trace != nil {
 					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedLists, Origin: origin})
@@ -785,7 +785,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				if reportBudget == nil {
 					reportBudget = policy.NewCELBudget()
 				}
-				candidate.reportOnlyRefusals, candidate.reportOnlyFailures = reportOnlyRefusals(value.Config.ReportOnlyRules, values, reportBudget, selection, input)
+				candidate.reportOnlyRefusals, candidate.reportOnlyFailures = reportOnlyRefusals(value.Config.ReportOnlyRules, values, reportBudget, input)
 			}
 			group.candidate = &candidate
 			if skips(selection, index, value) {

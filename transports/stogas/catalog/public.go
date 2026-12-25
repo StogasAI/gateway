@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 type PublicModelsResponse struct {
@@ -66,27 +68,31 @@ func PublicModels() (Document, bool) {
 	return list.document, true
 }
 
-// publicModels lists the selectors that reach an available deployment: model IDs, aliases and
-// deployment IDs, and groups as group:<id>, the form that selects them. Each entry shows the
-// release date and author of the model it names; a group shows its newest model's, because
-// policies, not the list, decide which of its models serves a request.
+// publicModels lists the model fields that reach an available deployment: model IDs, aliases and
+// deployment IDs, groups as group:<id>, the form that selects them, and auto, because many clients
+// offer only what is listed. Each entry shows the release date and author of the model it names. A
+// group and auto show their newest model's date, because policies, not the list, decide which model
+// serves a request.
 func (s *snapshot) publicModels(now time.Time) PublicModelsResponse {
 	modelIDsBySelector := make(map[string]string)
 	available := make(map[string]bool)
-	// groups maps each group's selector to its newest model, the first by ID on a tie.
-	groups := make(map[string]string)
+	// newest maps auto and each group's selector to their newest model, the first by ID on a tie.
+	newest := make(map[string]string)
 	for deploymentID, deployment := range s.graph.Deployments {
 		if !deploymentAvailableAt(deployment, now) {
 			continue
 		}
 		modelIDsBySelector[deploymentID] = deployment.ModelID
 		available[deployment.ModelID] = true
-		released := s.graph.Models[deployment.ModelID].ReleaseDate
-		for _, groupID := range s.graph.Models[deployment.ModelID].GroupIDs {
-			selector := groupSelector(groupID)
-			newest, listed := groups[selector]
-			if !listed || s.graph.Models[newest].ReleaseDate < released || s.graph.Models[newest].ReleaseDate == released && deployment.ModelID < newest {
-				groups[selector] = deployment.ModelID
+		model := s.graph.Models[deployment.ModelID]
+		selectors := []string{policy.AutoModel}
+		for _, groupID := range model.GroupIDs {
+			selectors = append(selectors, groupSelector(groupID))
+		}
+		for _, selector := range selectors {
+			other, listed := newest[selector]
+			if released := s.graph.Models[other].ReleaseDate; !listed || released < model.ReleaseDate || released == model.ReleaseDate && deployment.ModelID < other {
+				newest[selector] = deployment.ModelID
 			}
 		}
 	}
@@ -95,18 +101,17 @@ func (s *snapshot) publicModels(now time.Time) PublicModelsResponse {
 			modelIDsBySelector[selector] = modelID
 		}
 	}
-	maps.Copy(modelIDsBySelector, groups)
+	maps.Copy(modelIDsBySelector, newest)
 	models := make([]PublicModel, 0, len(modelIDsBySelector))
 	for _, id := range slices.Sorted(maps.Keys(modelIDsBySelector)) {
 		model := s.graph.Models[modelIDsBySelector[id]]
 		// The loader accepts only valid release dates.
 		released, _ := time.Parse(time.DateOnly, model.ReleaseDate)
-		models = append(models, PublicModel{
-			ID:      id,
-			Object:  "model",
-			Created: released.Unix(),
-			OwnedBy: model.AuthorID,
-		})
+		owner := model.AuthorID
+		if id == policy.AutoModel {
+			owner = "stogas"
+		}
+		models = append(models, PublicModel{ID: id, Object: "model", Created: released.Unix(), OwnedBy: owner})
 	}
 	return PublicModelsResponse{Object: "list", Data: models}
 }

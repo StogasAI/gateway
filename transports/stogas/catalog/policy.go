@@ -122,15 +122,15 @@ type policyNode struct {
 	fields any
 }
 
-// routingQuery is what a request selects deployments by: its interface, its model field, the
-// variant that it asks for, the credentials that it can use and the policy that applies to it.
+// routingQuery is what a request selects deployments by: its interface, what its model field names,
+// the variant that it asks for, the credentials that it can use and the policy that applies to it.
 type routingQuery struct {
 	now time.Time
 	// state is the catalog state that the request reads.
-	state   *snapshot
-	route   Route
-	model   string
-	variant variant
+	state     *snapshot
+	route     Route
+	selection policy.Selection
+	variant   variant
 	// throughResponses, which may be nil, reports a Chat Completions request that a deployment with
 	// both interfaces serves through Responses, from its route on each (chatThroughResponses).
 	throughResponses func(deployment string, chat, responses compiledRoute) bool
@@ -143,65 +143,65 @@ type routingQuery struct {
 	trace    *routingTrace
 }
 
-// selection reads the query's model field in the request's catalog state.
-func (q routingQuery) selection() (*snapshot, modelSelection, error) {
-	if q.state == nil {
-		return nil, modelSelection{}, ErrCatalogUnavailable
-	}
-	selection, err := q.state.parseModelSelection(q.model)
-	return q.state, selection, err
-}
+// refusal is what of a query's policy leaves a deployment out whatever credential calls it: its
+// model lists, or, from 0, the filter at that place.
+type refusal int
 
-// lists returns the routing lists of the query's policy, which admit every record without one.
-func (q routingQuery) lists() *policy.Routing {
+const (
+	admitted        refusal = -1
+	refusedByModels refusal = -2
+)
+
+// screen returns the function that says whether the query's policy leaves a path out whatever
+// credential calls it. Filters run for each candidate, so only where the selection has several
+// models does one that is false for a model, whatever deployment serves it, leave the model out
+// here. It reads a model once the lists admit a deployment of it, so that the policy's work
+// allowance pays for no other.
+func (q routingQuery) screen() func(path *policy.Path) refusal {
 	if q.policy == nil {
-		return &policy.Routing{}
+		return func(*policy.Path) refusal { return admitted }
 	}
-	return &q.policy.Routing
+	routing, several := &q.policy.Routing, broad(q.selection)
+	models := make(map[string]refusal)
+	return func(path *policy.Path) refusal {
+		if !routing.Admits(q.state.policyNames(), path) {
+			return refusedByModels
+		}
+		if !several {
+			return admitted
+		}
+		modelID := path.Selection[policy.ModelKind]
+		by, screened := models[modelID]
+		if !screened {
+			by = refusal(routing.Query.Refuses(func() policy.Values {
+				records := policy.Records{Path: policy.Path{Selection: policy.Selection{policy.ModelKind: modelID}}}
+				return &resolvedPolicyValues{context: q.state.policyContext(q.now, q.budget, records), state: q.state}
+			}))
+			models[modelID] = by
+		}
+		return by
+	}
 }
 
-// refusingFilter returns the first of the policy's filters that is false for a model whatever
-// deployment serves it, or -1.
-func (q routingQuery) refusingFilter(snap *snapshot, modelID string) int {
-	if q.policy == nil {
-		return -1
+// refusedBy locates the setting that leaves a path out.
+func (q routingQuery) refusedBy(path *policy.Path, by refusal) (policy.Origin, bool) {
+	if by == refusedByModels {
+		return q.policy.ModelsOrigin(q.state.policyNames(), path)
 	}
-	return q.policy.Routing.Query.Refuses(func() policy.Values {
-		return &resolvedPolicyValues{context: snap.policyContext(q.now, q.budget, policy.Records{Model: modelID}), state: snap}
-	})
-}
-
-// selections returns the deployments that the query reaches, without those that the policy's lists
-// or a model's own facts rule out, and the model field's terms as policies read them. It returns
-// no deployment when the variant, a credential, the interface or the policy leaves none, and the
-// caller names which.
-func (q routingQuery) selections() ([]routingSelection, []string, error) {
-	snap, selection, err := q.selection()
-	if err != nil {
-		return nil, nil, err
-	}
-	selections, err := snap.routingSelections(q, selection)
-	if err == nil && len(selections) == 0 {
-		err = snap.unservedSelection(selection, q.now)
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	return selections, selection.terms(), nil
+	return q.policy.FilterOrigin(int(by))
 }
 
 // tiers returns the service tiers of the deployments that the query would reach in a reasoning
 // mode, whatever tier it asks for.
 func (q routingQuery) tiers(mode string) []string {
-	snap, selection, err := q.selection()
-	if err != nil {
-		return nil
-	}
+	screened := q.screen()
 	reached := make(map[string]bool, len(tierOrder))
 	for _, tier := range tierOrder {
 		q.variant, q.trace = variant{tier: tier, mode: mode}, nil
-		for _, id := range snap.candidates(q, selection) {
-			reached[snap.graph.Deployments[id].Upstream.ServiceTier] = true
+		for path := range q.candidates() {
+			if screened(&path) == admitted {
+				reached[q.state.graph.Deployments[path.Selection[policy.DeploymentKind]].Upstream.ServiceTier] = true
+			}
 		}
 	}
 	return slices.DeleteFunc(slices.Clone(tierOrder), func(tier string) bool { return !reached[tier] })
@@ -221,31 +221,15 @@ func (q routingQuery) interfaceRefusal() error {
 	return refusal
 }
 
-// routedOut names the policies whose lists and filters rule out deployments that the query would
-// reach without them.
+// routedOut names the policies whose model lists and filters leave out deployments that the query
+// would reach without them.
 func (q routingQuery) routedOut() []billing.RefusedBy {
-	snap, selection, err := q.selection()
-	if err != nil || q.policy == nil {
-		return nil
-	}
-	open := q
-	open.policy, open.trace = nil, nil
+	q.trace = nil
+	screened, value := q.screen(), RequestPolicy{Config: q.policy, Versions: q.versions}
 	var refusals []billing.RefusedBy
-	value := RequestPolicy{Config: q.policy, Versions: q.versions}
-	filters := make(map[string]int)
-	for routeNode, id := range snap.candidates(open, selection) {
-		modelID := snap.graph.Deployments[id].ModelID
-		if origin, ok := q.policy.ListsOrigin(snap.index.policyNames, snap.candidateIDs(id, routeNode.ID)); ok {
-			refusals = appendRefusal(refusals, value.refusedBy(origin, ok))
-			continue
-		}
-		filter, found := filters[modelID]
-		if !found {
-			filter = q.refusingFilter(snap, modelID)
-			filters[modelID] = filter
-		}
-		if filter >= 0 {
-			refusals = appendRefusal(refusals, value.refusedBy(q.policy.FilterOrigin(filter)))
+	for path := range q.candidates() {
+		if by := screened(&path); by != admitted {
+			refusals = appendRefusal(refusals, value.refusedBy(q.refusedBy(&path, by)))
 		}
 	}
 	return refusals
@@ -276,24 +260,6 @@ func filterProviderSelections(snap *snapshot, selections []routingSelection, pre
 	return kept, nil
 }
 
-func policyAllowsSelection(config *policy.Config, selection routingSelection) bool {
-	if config == nil || !config.Routing.HasLists() {
-		return true
-	}
-	deployment := selection.deployment
-	return config.Routing.Admits(deployment.snapshot.policyNames(), deployment.snapshot.candidateIDs(deployment.ID, deployment.RouteID))
-}
-
-// candidateIDs returns the records that policies can name a deployment on a route by.
-func (s *snapshot) candidateIDs(deploymentID, routeID string) policy.CandidateIDs {
-	modelID := s.graph.Deployments[deploymentID].ModelID
-	model := s.graph.Models[modelID]
-	return policy.CandidateIDs{
-		Author: model.AuthorID, Groups: model.GroupIDs, Model: modelID,
-		Deployment: deploymentID, Route: routeID, Provider: s.graph.Routes[routeID].ProviderID,
-	}
-}
-
 // policyNames returns the names that policies give the records of the catalog.
 func (s *snapshot) policyNames() *policy.Names {
 	if s == nil || s.index == nil {
@@ -309,6 +275,18 @@ func (s *snapshot) policyContext(now time.Time, budget *policy.CELBudget, record
 		context.Results = s.policyResults()
 	}
 	return context
+}
+
+// path returns the records that the deployment lies under through its route.
+func (d *Deployment) path() policy.Path {
+	path := policy.Path{Selection: policy.Selection{
+		policy.AuthorKind: d.authorID(), policy.ProviderKind: d.providerID(), policy.RouteKind: d.RouteID,
+		policy.ModelKind: d.ModelID, policy.DeploymentKind: d.ID,
+	}}
+	if d.snapshot != nil {
+		path.Groups = d.snapshot.graph.Models[d.ModelID].GroupIDs
+	}
+	return path
 }
 
 // authorID returns the ID of the author of the deployment's model.
@@ -381,7 +359,7 @@ type reportOnlyRefusal struct {
 // or that uses up what is left of its policy's allowance, would have refused the request, as a
 // required rule's does. The expressions that then cannot run list nothing, so the record names
 // the rule to change.
-func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, selection routingSelection, input RequestInput) (refusals, failures []reportOnlyRefusal) {
+func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, input RequestInput) (refusals, failures []reportOnlyRefusal) {
 	reported := *values
 	reported.context.Budget = budget
 	// A policy that is saved at two scopes gives each of its rules twice, and
@@ -394,7 +372,7 @@ func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyVal
 	for _, rule := range rules {
 		outcome, checked := results[rule.Config]
 		if !checked {
-			outcome.code, outcome.failed = reportRule(rule, &reported, selection, input)
+			outcome.code, outcome.failed = reportRule(rule, &reported, input)
 			results[rule.Config] = outcome
 		}
 		if outcome.code == "" {
@@ -411,7 +389,7 @@ func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyVal
 
 // reportRule returns the code of the refusal that a report-only rule would give a candidate, or
 // nothing when it admits the candidate or does not apply, and whether an expression of its failed.
-func reportRule(rule policy.ReportOnlyRule, values *resolvedPolicyValues, selection routingSelection, input RequestInput) (code string, failed bool) {
+func reportRule(rule policy.ReportOnlyRule, values *resolvedPolicyValues, input RequestInput) (code string, failed bool) {
 	if rule.When != nil {
 		known, matched, _, err := rule.When.Evaluate(values)
 		switch {
@@ -425,13 +403,13 @@ func reportRule(rule policy.ReportOnlyRule, values *resolvedPolicyValues, select
 			return "", false
 		}
 	}
-	return reportCheck(rule.Config, values, selection, input)
+	return reportCheck(rule.Config, values, input)
 }
 
 // reportCheck returns the code of the refusal that a report-only rule's settings would give a
 // candidate, or nothing when they admit it, and whether an expression of theirs failed.
-func reportCheck(config *policy.Config, values *resolvedPolicyValues, selection routingSelection, input RequestInput) (code string, failed bool) {
-	if !policyAllowsSelection(config, selection) {
+func reportCheck(config *policy.Config, values *resolvedPolicyValues, input RequestInput) (code string, failed bool) {
+	if !values.admits(config) {
 		return ErrModelUnavailable.Code, false
 	}
 	if config.Routing.Query != nil {
@@ -633,14 +611,14 @@ func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedR
 		required++
 	}
 	if preference.Tier != "" {
-		var ids []string
+		preferred := make(map[string]bool)
 		for _, candidate := range filtered {
 			if candidate.Deployment.Upstream.ServiceTier == preference.Tier {
-				ids = append(ids, candidate.Deployment.ID)
+				preferred[candidate.Deployment.ID] = true
 			}
 		}
-		if len(ids) > 0 {
-			query = query.WithSort(required, policy.DeploymentsFirst(ids))
+		if len(preferred) > 0 {
+			query = query.WithSort(required, policy.DeploymentsFirst(preferred))
 		}
 	}
 	candidates := make([]policy.Values, len(filtered))
@@ -769,31 +747,32 @@ func newResolvedPolicyValues(candidate *ResolvedRequest, credential string) *res
 	if use := candidate.contentUse().key(); use != "" {
 		credential += "\x00" + use
 	}
-	records := policy.Records{Model: deployment.ModelID, Deployment: deployment.ID, Route: deployment.RouteID, Account: credential}
+	records := policy.Records{Path: deployment.path(), Account: credential}
 	return &resolvedPolicyValues{context: deployment.snapshot.policyContext(candidate.policyTime, candidate.policyBudget, records), state: deployment.snapshot, candidate: candidate}
 }
 
 // readNode returns the value that expressions read fields from by this name. The facts of a model
 // alone hold only the model and its author.
 func (v *resolvedPolicyValues) readNode(name string) (policyNode, bool) {
-	graph, records := &v.state.graph, &v.context.Records
+	graph, records := &v.state.graph, &v.context.Records.Selection
+	modelID, routeID := records[policy.ModelKind], records[policy.RouteKind]
 	switch name {
 	case "author":
-		id := graph.Models[records.Model].AuthorID
+		id := graph.Models[modelID].AuthorID
 		return policyNode{id: id, fields: graph.Authors[id]}, true
 	case "model":
-		return policyNode{id: records.Model, fields: graph.Models[records.Model]}, true
+		return policyNode{id: modelID, fields: graph.Models[modelID]}, true
 	}
 	if v.candidate == nil {
 		return policyNode{}, false
 	}
 	switch name {
 	case "deployment":
-		return policyNode{id: records.Deployment, fields: v.candidate.policyDeploymentData()}, true
+		return policyNode{id: records[policy.DeploymentKind], fields: v.candidate.policyDeploymentData()}, true
 	case "route":
-		return policyNode{id: records.Route, fields: graph.Routes[records.Route]}, true
+		return policyNode{id: routeID, fields: graph.Routes[routeID]}, true
 	case "provider":
-		id := graph.Routes[records.Route].ProviderID
+		id := graph.Routes[routeID].ProviderID
 		return policyNode{id: id, fields: graph.Providers[id]}, true
 	case "credential":
 		return policyNode{fields: policyCredentialData{Kind: v.candidate.credentialKind, AccountOptions: append([]string{}, v.candidate.accountOptions...)}}, true
@@ -882,6 +861,20 @@ func (r *ResolvedRequest) policyRequestData() policyRequestData {
 }
 
 func (v *resolvedPolicyValues) PolicyContext() *policy.Context { return &v.context }
+
+// admits reports whether the model lists of a configuration leave the candidate's deployment.
+func (v *resolvedPolicyValues) admits(config *policy.Config) bool {
+	return config == nil || config.Routing.Admits(v.context.Names, &v.context.Records.Path)
+}
+
+// modelsOrigin locates the first of a configuration's model lists that leaves the candidate's
+// deployment out.
+func (v *resolvedPolicyValues) modelsOrigin(config *policy.Config) *policy.Origin {
+	if origin, ok := config.ModelsOrigin(v.context.Names, &v.context.Records.Path); ok {
+		return &origin
+	}
+	return nil
+}
 
 // node returns the value that expressions read fields from by this name, which it reads once.
 func (v *resolvedPolicyValues) node(name string) (policyNode, bool) {
