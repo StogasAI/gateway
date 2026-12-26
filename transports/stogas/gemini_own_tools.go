@@ -11,9 +11,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/bytedance/sonic"
+	"github.com/maximhq/bifrost/core/bridge"
 	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/bridge"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/tidwall/gjson"
 )

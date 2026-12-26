@@ -1,8 +1,8 @@
 // Package bridge converts between Chat Completions and Responses for the deployments that take only
-// one of them. A conversion carries every part of a request or a reply that the other interface can
-// represent. ChatGap and ResponsesGap return the path of the first part of a request, such as
-// "tools[2].type", that the other interface cannot represent, so that the gateway refuses the request, or
-// serves it elsewhere, instead of losing that part, as Bifrost's own conversions do.
+// one of them, in place of the conversions in schemas/mux.go. A conversion carries every part of a
+// request or a reply that the other interface can represent. ChatGap and ResponsesGap return the path
+// of the first part of a request, such as "tools[2].type", that the other interface cannot represent,
+// so that the caller refuses the request, or serves it elsewhere, instead of losing that part.
 package bridge
 
 import (
@@ -19,9 +19,9 @@ import (
 
 // ChatGap returns the path of the first part of a Responses request that ChatRequest cannot carry, in the
 // order of the request's fields and then of its input, or "" when it carries the whole request.
-// Chat Completions has no namespaces, so the caller flattens namespace tools into function tools
-// before the conversion (catalog.FlattenNamespaces), which renames each input call in a namespace. A
-// namespace tool therefore counts by its tools.
+// Chat Completions has no namespaces, so the caller turns the tools of a namespace into function tools
+// before the conversion, and gives each earlier call in a namespace their names. A namespace tool
+// therefore counts by its tools.
 func ChatGap(request *schemas.BifrostResponsesRequest) string {
 	if request == nil {
 		return ""

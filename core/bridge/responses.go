@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 )
 
 // ResponsesGap returns the path of the first part of a Chat Completions request that ResponsesRequest cannot
@@ -415,11 +414,7 @@ func responsesInputBlocks(blocks []schemas.ChatContentBlock) []schemas.Responses
 		case schemas.ChatContentBlockTypeInputAudio:
 			part.Type = schemas.ResponsesInputMessageContentBlockTypeAudio
 			if audio := block.InputAudio; audio != nil {
-				format := ""
-				if audio.Format != nil {
-					format = *audio.Format
-				}
-				part.AudioURL = schemas.Ptr("data:" + inputfiles.AudioMediaType(format) + ";base64," + audio.Data)
+				part.AudioURL = schemas.Ptr("data:" + audioMediaType(audio.Format) + ";base64," + audio.Data)
 			}
 		default:
 			continue
@@ -427,6 +422,18 @@ func responsesInputBlocks(blocks []schemas.ChatContentBlock) []schemas.Responses
 		converted = append(converted, part)
 	}
 	return converted
+}
+
+// audioMediaType names the media type of a Chat audio part's format, such as wav.
+func audioMediaType(format *string) string {
+	if format == nil || *format == "" {
+		return ""
+	}
+	name := strings.ToLower(*format)
+	if name == "mp3" {
+		name = "mpeg"
+	}
+	return "audio/" + name
 }
 
 // responsesToolOutput converts a tool's output. Responses requires the output, so a message without
