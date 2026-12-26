@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -95,7 +96,7 @@ func TestGenerationConfig_AcceptsSnakeCaseCommonFields(t *testing.T) {
 	var cfg GenerationConfig
 	require.NoError(t, json.Unmarshal([]byte(body), &cfg))
 
-	assert.Equal(t, int32(2048), cfg.MaxOutputTokens, "max_output_tokens dropped")
+	assert.Equal(t, schemas.Ptr(int32(2048)), cfg.MaxOutputTokens, "max_output_tokens dropped")
 	assert.Equal(t, []string{"END"}, cfg.StopSequences, "stop_sequences dropped")
 	require.NotNil(t, cfg.TopP, "top_p dropped")
 	assert.InDelta(t, 0.5, *cfg.TopP, 1e-9)

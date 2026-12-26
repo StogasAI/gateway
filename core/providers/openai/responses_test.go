@@ -3796,12 +3796,12 @@ func TestToOpenAIResponsesRequest_ChatIngressToolImageDetail(t *testing.T) {
 	require.Equal(t, strings.Count(wire, `"input_image"`), strings.Count(wire, `"detail":"auto"`), "every input_image needs detail: %s", wire)
 }
 
-// TestToOpenAIResponsesRequest_DefaultsStrictOnFunctionTools verifies function tools
-// leave with an explicit strict rather than null. OpenAI resolves a null strict to
-// false, but strict-pydantic upstreams (sglang's ResponseTool.strict is a non-Optional
-// bool) reject the null with a bool_type validation error. Explicit caller values are
-// preserved and the caller's tools are never mutated.
-func TestToOpenAIResponsesRequest_DefaultsStrictOnFunctionTools(t *testing.T) {
+// TestToOpenAIResponsesRequest_LeavesMissingStrictOut verifies that a function tool without
+// strict leaves without it: OpenAI's Responses API reads a missing strict as true where the
+// schema allows it, and strict-pydantic upstreams (sglang's ResponseTool.strict is a
+// non-Optional bool) reject a null. Explicit caller values are preserved and the caller's
+// tools are never mutated.
+func TestToOpenAIResponsesRequest_LeavesMissingStrictOut(t *testing.T) {
 	bifrostReq := &schemas.BifrostResponsesRequest{
 		Model: "glm-5.2",
 		Input: []schemas.ResponsesMessage{{
@@ -3834,20 +3834,20 @@ func TestToOpenAIResponsesRequest_DefaultsStrictOnFunctionTools(t *testing.T) {
 		t.Fatal("converted request is nil")
 	}
 
-	if req.Tools[0].ResponsesToolFunction.Strict == nil || *req.Tools[0].ResponsesToolFunction.Strict {
-		t.Errorf("nil strict not defaulted to false: %v", req.Tools[0].ResponsesToolFunction.Strict)
+	if req.Tools[0].ResponsesToolFunction.Strict != nil {
+		t.Errorf("a missing strict was written: %v", *req.Tools[0].ResponsesToolFunction.Strict)
 	}
 	if req.Tools[1].ResponsesToolFunction.Strict == nil || !*req.Tools[1].ResponsesToolFunction.Strict {
 		t.Errorf("explicit strict not preserved: %v", req.Tools[1].ResponsesToolFunction.Strict)
 	}
 
-	// Wire-level: no tool may carry a null strict.
+	// Wire-level: no tool may carry a strict that the caller did not write.
 	data, err := sonic.Marshal(req)
 	if err != nil {
 		t.Fatalf("marshal converted request: %v", err)
 	}
-	if strings.Contains(string(data), `"strict":null`) {
-		t.Errorf("wire JSON carries a null strict: %s", data)
+	if strings.Count(string(data), `"strict"`) != 1 {
+		t.Errorf("wire JSON carries a strict that the caller did not write: %s", data)
 	}
 
 	// Caller's tools must remain untouched.
@@ -5844,7 +5844,7 @@ func TestToOpenAIResponsesRequest_MidConversationSystemFromDatasheet(t *testing.
 		out := ToOpenAIResponsesRequest(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), req)
 		require.Len(t, out.Input.OpenAIResponsesRequestInputArray, 5)
 		items := out.Input.OpenAIResponsesRequestInputArray
-		require.Equal(t, schemas.ResponsesInputMessageRoleDeveloper, *items[0].Role)
+		require.Equal(t, schemas.ResponsesInputMessageRoleSystem, *items[0].Role)
 		require.Equal(t, schemas.ResponsesInputMessageRoleUser, *items[2].Role)
 		require.Equal(t, "<system-reminder>\nanswer in french\n</system-reminder>\n", *items[2].Content.ContentBlocks[0].Text)
 		require.Equal(t, schemas.ResponsesInputMessageRoleUser, *items[3].Role)
@@ -5857,7 +5857,7 @@ func TestToOpenAIResponsesRequest_MidConversationSystemFromDatasheet(t *testing.
 	t.Run("datasheet_silent_keeps_mid_conversation_system", func(t *testing.T) {
 		installCapabilityRecord(t, model, nil)
 		out := ToOpenAIResponsesRequest(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), newReq())
-		require.Equal(t, schemas.ResponsesInputMessageRoleDeveloper, *out.Input.OpenAIResponsesRequestInputArray[2].Role)
+		require.Equal(t, schemas.ResponsesInputMessageRoleSystem, *out.Input.OpenAIResponsesRequestInputArray[2].Role)
 	})
 
 	t.Run("custom_provider_falls_back_to_base_row", func(t *testing.T) {

@@ -2753,11 +2753,7 @@ func IsFable51(model string) bool {
 //
 // Source: https://platform.claude.com/docs/en/models/opus-5-5/whats-new-opus-5-5
 func IsOpus55Plus(model string) bool {
-	m := strings.ToLower(model)
-	if !strings.Contains(m, "opus") {
-		return false
-	}
-	return strings.Contains(m, "5-5") || strings.Contains(m, "5.5")
+	return ClaudeSince(model, "opus", 5, 5)
 }
 
 // openAIDecisionModelPrefixes are the model families OpenAI serves on its

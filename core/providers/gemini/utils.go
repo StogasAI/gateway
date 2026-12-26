@@ -653,8 +653,8 @@ func (r *GeminiGenerationRequest) convertGenerationConfigToResponsesParameters(p
 	if config.TopK != nil {
 		params.ExtraParams["top_k"] = *config.TopK
 	}
-	if config.MaxOutputTokens > 0 {
-		params.MaxOutputTokens = schemas.Ptr(int(config.MaxOutputTokens))
+	if config.MaxOutputTokens != nil {
+		params.MaxOutputTokens = schemas.Ptr(int(*config.MaxOutputTokens))
 	}
 	if config.MediaResolution != "" {
 		params.ExtraParams["media_resolution"] = config.MediaResolution
@@ -667,8 +667,8 @@ func (r *GeminiGenerationRequest) convertGenerationConfigToResponsesParameters(p
 
 		// Determine max tokens for conversions
 		maxTokens := providerUtils.GetMaxOutputTokensOrDefault(provider, capModel, DefaultCompletionMaxTokens)
-		if config.MaxOutputTokens > 0 {
-			maxTokens = int(config.MaxOutputTokens)
+		if limit := config.MaxOutputTokens; limit != nil && *limit > 0 {
+			maxTokens = int(*limit)
 		}
 		budgetRange := getThinkingBudgetRange(schemas.ResolveModelCaps(provider, capModel), maxTokens)
 
@@ -1666,7 +1666,7 @@ func convertParamsToGenerationConfig(params *schemas.ChatParameters, responseMod
 		config.Seed = seed
 	}
 	if params.MaxCompletionTokens != nil {
-		config.MaxOutputTokens = int32(*params.MaxCompletionTokens)
+		config.MaxOutputTokens = schemas.Ptr(int32(*params.MaxCompletionTokens))
 	}
 	if params.Temperature != nil {
 		temp := float64(*params.Temperature)
@@ -1716,8 +1716,8 @@ func convertParamsToGenerationConfig(params *schemas.ChatParameters, responseMod
 				}
 			} else {
 				maxTokens := providerUtils.GetMaxOutputTokensOrDefault(provider, model, DefaultCompletionMaxTokens)
-				if config.MaxOutputTokens > 0 {
-					maxTokens = int(config.MaxOutputTokens)
+				if limit := config.MaxOutputTokens; limit != nil && *limit > 0 {
+					maxTokens = int(*limit)
 				}
 				budgetRange := getThinkingBudgetRange(caps, maxTokens)
 				// Gemini < 3.0 - must convert effort to budget
@@ -1737,8 +1737,9 @@ func convertParamsToGenerationConfig(params *schemas.ChatParameters, responseMod
 		switch rf.Type {
 		case "json_schema":
 			// OpenAI Structured Outputs: {"type": "json_schema", "json_schema": {...}}
+			// A format without a schema still asks for JSON, as it does on the Responses path.
+			config.ResponseMIMEType = "application/json"
 			if schemaMap := extractSchemaMapFromResponseFormat(params.ResponseFormat); schemaMap != nil {
-				config.ResponseMIMEType = "application/json"
 				config.ResponseJSONSchema = schemaMap
 			}
 		case "json_object":
@@ -2661,6 +2662,8 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 						parts = append(parts, &Part{
 							Text: *block.Text,
 						})
+					} else if block.Refusal != nil && *block.Refusal != "" {
+						parts = append(parts, &Part{Text: *block.Refusal})
 					} else if block.File != nil {
 						// Handle file blocks - use FileURL if available (uploaded file)
 						if block.File.FileURL != nil && *block.File.FileURL != "" {
@@ -2772,23 +2775,17 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 			signLastText(parts, message.ChatAssistantMessage.ReasoningDetails)
 		}
 
+		// Gemini has no refusals, so an earlier one is the text that the assistant wrote.
+		if message.ChatAssistantMessage != nil && message.ChatAssistantMessage.Refusal != nil && *message.ChatAssistantMessage.Refusal != "" {
+			parts = append(parts, &Part{Text: *message.ChatAssistantMessage.Refusal})
+		}
+
 		// Handle tool calls for assistant messages
 		if message.ChatAssistantMessage != nil && message.ChatAssistantMessage.ToolCalls != nil {
 			for _, toolCall := range message.ChatAssistantMessage.ToolCalls {
 				// Convert tool call to function call part
 				if toolCall.Function.Name != nil {
-					// Preserve original key ordering of tool arguments for prompt caching.
-					var argsRaw json.RawMessage
-					if toolCall.Function.Arguments != "" {
-						var buf bytes.Buffer
-						if err := json.Compact(&buf, []byte(toolCall.Function.Arguments)); err == nil {
-							argsRaw = buf.Bytes()
-						} else {
-							argsRaw = json.RawMessage("{}")
-						}
-					} else {
-						argsRaw = json.RawMessage("{}")
-					}
+					argsRaw := providerUtils.ObjectArguments(toolCall.Function.Arguments)
 					// Handle ID: use it if available, otherwise fallback to function name
 					callID := *toolCall.Function.Name
 					if toolCall.ID != nil && strings.TrimSpace(*toolCall.ID) != "" {

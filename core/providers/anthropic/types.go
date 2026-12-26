@@ -205,6 +205,7 @@ type ProviderFeatureSupport struct {
 	AdvancedToolUse        bool // advanced-tool-use-2025-11-20 bundle: allowed_callers only as of current docs — defer_loading now has its own beta, see ToolSearch (cite: A)
 	InputExamples          bool // tool.input_examples standalone — tool-examples-2025-10-29. Bedrock supports this independently of the AdvancedToolUse bundle (cite: B-header). On Anthropic / Azure the bundle implicitly covers it.
 	StructuredOutputs      bool // strict tool validation / output_format (cite: A)
+	StrictToolsHeaderless  bool // tool.strict served without the structured-outputs-* beta header, on a host whose StructuredOutputs is off
 	PromptCachingScope     bool // cache_control.scope — prompt-caching-scope-2026-01-05 (cite: A)
 	Compaction             bool // compact_20260112 (cite: A, B-header)
 	ContextEditing         bool // clear_tool_uses / clear_thinking (cite: A, B-header)
@@ -278,6 +279,8 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 	// Compaction is also documented on Vertex per the same overview table
 	// (compact-2026-01-12 beta header).
 	schemas.Vertex: {
+		StrictToolsHeaderless: true, // strict tool use GA on Google Cloud per A
+
 		WebSearch:   true, // web search GA on Vertex per A; earlier code restricted to web_search_20250305 — A doesn't qualify
 		ComputerUse: true, Bash: true, Memory: true, TextEditor: true, ToolSearch: true,
 		ContainerBasic:         true,
@@ -359,6 +362,8 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 	// outputs on AWS require Converse/InvokeModel on bedrock-runtime, i.e.
 	// schemas.Bedrock, which keeps the flag on.
 	schemas.BedrockMantle: {
+		StrictToolsHeaderless: true, // InvokeModel, for which the gateway builds this body, takes strict tools
+
 		ComputerUse: true, Bash: true, Memory: true, TextEditor: true, ToolSearch: true,
 		ContainerBasic:         true,
 		Compaction:             true,

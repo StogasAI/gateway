@@ -31,6 +31,8 @@ func ToGeminiChatCompletionRequestWithImageURLSchemes(ctx *schemas.BifrostContex
 	// Canonical model for capability gating only; wire model is untouched.
 	capModel := NormalizeModelName(schemas.ResolveCanonicalModel(ctx, bifrostReq.Model))
 
+	bifrostReq = schemas.OnlyAllowedChatTools(bifrostReq)
+
 	// Convert parameters to generation config
 	if bifrostReq.Params != nil {
 		// Copy: safety_settings, cached_content and labels are removed from the

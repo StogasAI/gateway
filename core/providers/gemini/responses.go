@@ -608,14 +608,7 @@ func ToGeminiResponsesResponse(bifrostResp *schemas.BifrostResponsesResponse) *G
 			if msg.Type != nil && *msg.Type == schemas.ResponsesMessageTypeFunctionCall && msg.ResponsesToolMessage != nil {
 				argsRaw := json.RawMessage("{}")
 				if msg.ResponsesToolMessage.Arguments != nil {
-					rawArgs := strings.TrimSpace(*msg.ResponsesToolMessage.Arguments)
-					if rawArgs == "" {
-						rawArgs = "{}"
-					}
-					var buf bytes.Buffer
-					if err := json.Compact(&buf, []byte(rawArgs)); err == nil {
-						argsRaw = buf.Bytes()
-					}
+					argsRaw = providerUtils.ObjectArguments(*msg.ResponsesToolMessage.Arguments)
 				}
 				functionCall := &FunctionCall{
 					Args: argsRaw,
@@ -5212,7 +5205,7 @@ func (r *GeminiGenerationRequest) convertParamsToGenerationConfigResponses(param
 		config.TopP = schemas.Ptr(float64(*params.TopP))
 	}
 	if params.MaxOutputTokens != nil {
-		config.MaxOutputTokens = int32(*params.MaxOutputTokens)
+		config.MaxOutputTokens = schemas.Ptr(int32(*params.MaxOutputTokens))
 	}
 	// Not clamped: an out-of-range value is Google's to reject, not ours to rewrite.
 	// Gemini only honours logprobs when responseLogprobs is on, so a positive value
@@ -5255,8 +5248,8 @@ func (r *GeminiGenerationRequest) convertParamsToGenerationConfigResponses(param
 				}
 			} else {
 				maxTokens := providerUtils.GetMaxOutputTokensOrDefault(provider, capModel, DefaultCompletionMaxTokens)
-				if config.MaxOutputTokens > 0 {
-					maxTokens = int(config.MaxOutputTokens)
+				if limit := config.MaxOutputTokens; limit != nil && *limit > 0 {
+					maxTokens = int(*limit)
 				}
 				budgetRange := getThinkingBudgetRange(caps, maxTokens)
 				// Gemini < 3.0 - must convert effort to budget

@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -1741,9 +1742,9 @@ func TestStripUnsupportedFieldsFromRawBody(t *testing.T) {
 		}
 	})
 
-	t.Run("vertex_strips_mcp_strict_and_input_examples_via_feature_check", func(t *testing.T) {
-		// Vertex: no MCP, no InputExamples, no StructuredOutputs.
-		// tool.strict stripped; tool.input_examples stripped; mcp_servers stripped.
+	t.Run("vertex_strips_mcp_and_input_examples_via_feature_check", func(t *testing.T) {
+		// Vertex: no MCP, no InputExamples. tool.strict is served without a beta header.
+		// tool.input_examples stripped; mcp_servers stripped.
 		// tool.cache_control.scope stripped (Vertex has no PromptCachingScope).
 		input := []byte(`{
 			"model":"claude-sonnet-4-6",
@@ -1754,20 +1755,20 @@ func TestStripUnsupportedFieldsFromRawBody(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		for _, path := range []string{"mcp_servers", "tools.0.strict", "tools.0.input_examples", "tools.0.cache_control.scope"} {
+		for _, path := range []string{"mcp_servers", "tools.0.input_examples", "tools.0.cache_control.scope"} {
 			if providerUtils.JSONFieldExists(result, path) {
 				t.Errorf("expected %q to be stripped for Vertex, got: %s", path, string(result))
 			}
+		}
+		if !providerUtils.JSONFieldExists(result, "tools.0.strict") {
+			t.Errorf("expected tool.strict to survive, got: %s", string(result))
 		}
 		if !providerUtils.JSONFieldExists(result, "tools.0.name") {
 			t.Errorf("expected tool name to survive")
 		}
 	})
 
-	t.Run("bedrock_mantle_strips_strict_keeps_input_examples", func(t *testing.T) {
-		// Mantle's native Anthropic surface rejects the structured-outputs beta:
-		// tools[].strict 400s with "tools.0.custom.strict: Extra inputs are not
-		// permitted". input_examples (tool-examples-2025-10-29) is unaffected.
+	t.Run("bedrock_mantle_keeps_strict_and_input_examples", func(t *testing.T) {
 		input := []byte(`{
 			"model":"claude-opus-4-8",
 			"tools":[{"name":"t1","strict":false,"input_examples":[{"input":{"a":1}}]}]
@@ -1776,8 +1777,8 @@ func TestStripUnsupportedFieldsFromRawBody(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if providerUtils.JSONFieldExists(result, "tools.0.strict") {
-			t.Errorf("expected tools[0].strict to be stripped for Bedrock Mantle, got: %s", string(result))
+		if !providerUtils.JSONFieldExists(result, "tools.0.strict") {
+			t.Errorf("expected tools[0].strict to survive on Bedrock Mantle, got: %s", string(result))
 		}
 		if !providerUtils.JSONFieldExists(result, "tools.0.input_examples") {
 			t.Errorf("expected tools[0].input_examples to survive on Bedrock Mantle, got: %s", string(result))
@@ -2137,19 +2138,18 @@ func TestToolSearchBetaHeaderPerProvider(t *testing.T) {
 }
 
 // TestStripUnsupportedAnthropicFields_StrictGating covers the typed path for
-// tools[].strict. Mantle's native Anthropic surface rejects the field outright
-// ("tools.0.custom.strict: Extra inputs are not permitted"), including the
-// strict:false the AI SDK emits, so both values must be cleared there.
+// tools[].strict, which reaches a host that serves it without the
+// structured-outputs beta header (StrictToolsHeaderless).
 func TestStripUnsupportedAnthropicFields_StrictGating(t *testing.T) {
 	for _, strict := range []bool{true, false} {
-		t.Run(fmt.Sprintf("bedrock_mantle_strips_strict_%t", strict), func(t *testing.T) {
+		t.Run(fmt.Sprintf("bedrock_mantle_keeps_strict_%t", strict), func(t *testing.T) {
 			req := &AnthropicMessageRequest{
 				Model: "claude-opus-4-8",
 				Tools: []AnthropicTool{{Name: "t1", Strict: schemas.Ptr(strict)}},
 			}
 			stripUnsupportedAnthropicFields(req, schemas.BedrockMantle, "claude-opus-4-8")
-			if req.Tools[0].Strict != nil {
-				t.Errorf("expected strict cleared for Bedrock Mantle, got %v", *req.Tools[0].Strict)
+			if req.Tools[0].Strict == nil || *req.Tools[0].Strict != strict {
+				t.Errorf("expected strict %t to survive for Bedrock Mantle, got %v", strict, req.Tools[0].Strict)
 			}
 			if req.Tools[0].Name != "t1" {
 				t.Errorf("expected tool otherwise untouched, got %+v", req.Tools[0])
@@ -6761,8 +6761,8 @@ func TestAddMissingBetaHeaders_SingleMCPClientDate(t *testing.T) {
 }
 
 // parseJSONInput backs every /v1/responses tool_use site (function_call,
-// mcp_call, mcp_approval_request). Invalid arguments must come back as {}:
-// the raw bytes would fail the request marshal with a 500.
+// mcp_call, mcp_approval_request). Invalid arguments must come back inside an
+// object: the raw bytes would fail the request marshal with a 500.
 func TestParseJSONInput(t *testing.T) {
 	cases := map[string]struct{ in, want string }{
 		"empty":            {``, `{}`},
@@ -6770,7 +6770,7 @@ func TestParseJSONInput(t *testing.T) {
 		"valid keeps keys": {`{"z": 1, "a": {"b": true}}`, `{"z":1,"a":{"b":true}}`},
 	}
 	for name, arguments := range invalidToolArgumentCases {
-		cases[name] = struct{ in, want string }{arguments, `{}`}
+		cases[name] = struct{ in, want string }{arguments, `{"INVALID_JSON":` + strconv.Quote(arguments) + `}`}
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

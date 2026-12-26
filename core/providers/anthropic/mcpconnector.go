@@ -248,3 +248,16 @@ func requestHoldsMCPToolListing(req *AnthropicMessageRequest) bool {
 	}
 	return false
 }
+
+// requestHoldsMCPCall reports whether the body holds an earlier call of an MCP server, which Claude
+// takes only under a version of the connector, also in a request that names no server.
+func requestHoldsMCPCall(req *AnthropicMessageRequest) bool {
+	for _, message := range req.Messages {
+		for _, block := range message.Content.ContentBlocks {
+			if block.Type == AnthropicContentBlockTypeMCPToolUse || block.Type == AnthropicContentBlockTypeMCPToolResult {
+				return true
+			}
+		}
+	}
+	return false
+}

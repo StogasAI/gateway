@@ -391,6 +391,7 @@ func BuildAnthropicResponsesRequestBody(ctx *schemas.BifrostContext, request *sc
 				paramsCopy.Tools = keep
 				reqCopy.Params = &paramsCopy
 				request = &reqCopy
+				recordDroppedTools(ctx, dropped...)
 			}
 		}
 

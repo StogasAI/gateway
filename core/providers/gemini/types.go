@@ -1206,7 +1206,8 @@ type GenerationConfig struct {
 	Logprobs *int32 `json:"logprobs,omitempty"`
 	// Optional. The maximum number of output tokens to generate per message. If empty,
 	// API will use a default value. The default value varies by model.
-	MaxOutputTokens int32 `json:"maxOutputTokens,omitempty"`
+	// A pointer, because a caller's limit of 0 is not the same as no limit.
+	MaxOutputTokens *int32 `json:"maxOutputTokens,omitempty"`
 	// Optional. If specified, the media resolution specified will be used.
 	MediaResolution string `json:"mediaResolution,omitempty"`
 	// Optional. Positive penalties.
@@ -1282,7 +1283,7 @@ func (g *GenerationConfig) UnmarshalJSON(data []byte) error {
 		EnableAffectiveDialogSnak *bool                           `json:"enable_affective_dialog,omitempty"`
 		FrequencyPenaltySnake     *float64                        `json:"frequency_penalty,omitempty"`
 		ImageConfigSnake          *GeminiImageConfig              `json:"image_config,omitempty"`
-		MaxOutputTokensSnake      int32                           `json:"max_output_tokens,omitempty"`
+		MaxOutputTokensSnake      *int32                          `json:"max_output_tokens,omitempty"`
 		MediaResolutionSnake      string                          `json:"media_resolution,omitempty"`
 		ModelSelectionConfigSnake *ModelSelectionConfig           `json:"model_selection_config,omitempty"`
 		PresencePenaltySnake      *float64                        `json:"presence_penalty,omitempty"`
@@ -1323,7 +1324,7 @@ func (g *GenerationConfig) UnmarshalJSON(data []byte) error {
 	if !hasJSONKey(data, "imageConfig") && aux.ImageConfigSnake != nil {
 		g.ImageConfig = aux.ImageConfigSnake
 	}
-	if !hasJSONKey(data, "maxOutputTokens") && aux.MaxOutputTokensSnake != 0 {
+	if !hasJSONKey(data, "maxOutputTokens") && aux.MaxOutputTokensSnake != nil {
 		g.MaxOutputTokens = aux.MaxOutputTokensSnake
 	}
 	if !hasJSONKey(data, "mediaResolution") && aux.MediaResolutionSnake != "" {

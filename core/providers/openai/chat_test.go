@@ -3508,7 +3508,7 @@ func TestToOpenAIChatRequest_MidConversationSystemFromDatasheet(t *testing.T) {
 		out := ToOpenAIChatRequest(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), req)
 		require.Len(t, out.Messages, 6)
 		require.Equal(t, schemas.ChatMessageRoleSystem, out.Messages[0].Role)
-		require.Equal(t, schemas.ChatMessageRoleDeveloper, out.Messages[1].Role)
+		require.Equal(t, schemas.ChatMessageRoleSystem, out.Messages[1].Role)
 		inlined := out.Messages[4]
 		require.Equal(t, schemas.ChatMessageRoleUser, inlined.Role)
 		require.Len(t, inlined.Content.ContentBlocks, 1)

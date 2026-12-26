@@ -636,7 +636,7 @@ func stripUnsupportedAnthropicFields(req *AnthropicMessageRequest, provider sche
 		if tool.EagerInputStreaming != nil && !caps.SupportsEagerInputStreaming(features.EagerInputStreaming) {
 			tool.EagerInputStreaming = nil
 		}
-		if tool.Strict != nil && !features.StructuredOutputs {
+		if tool.Strict != nil && !features.StructuredOutputs && !features.StrictToolsHeaderless {
 			tool.Strict = nil
 		}
 	}
@@ -1233,7 +1233,7 @@ func StripUnsupportedFieldsFromRawBody(jsonBody []byte, provider schemas.ModelPr
 					return nil, fmt.Errorf("strip raw %s.eager_input_streaming: %w", base, err)
 				}
 			}
-			if !features.StructuredOutputs && providerUtils.JSONFieldExists(jsonBody, base+".strict") {
+			if !features.StructuredOutputs && !features.StrictToolsHeaderless && providerUtils.JSONFieldExists(jsonBody, base+".strict") {
 				jsonBody, err = providerUtils.DeleteJSONField(jsonBody, base+".strict")
 				if err != nil {
 					return nil, fmt.Errorf("strip raw %s.strict: %w", base, err)
@@ -1387,7 +1387,7 @@ func IsOpus47Plus(model string) bool {
 // messages. Matching "opus-5" excludes "opus-4-5" and matches
 // Bedrock/Vertex/date-suffixed forms.
 func IsOpus5Plus(model string) bool {
-	return strings.Contains(strings.ToLower(model), "opus-5")
+	return schemas.ClaudeSince(model, "opus", 5, 0)
 }
 
 // IsSonnet5Plus returns true for Claude Sonnet 5 (and later Sonnet 5.x). Sonnet 5
@@ -1398,14 +1398,13 @@ func IsOpus5Plus(model string) bool {
 //
 // Source: https://platform.claude.com/docs/en/about-claude/models/whats-new-sonnet-5
 func IsSonnet5Plus(model string) bool {
-	return strings.Contains(strings.ToLower(model), "sonnet-5")
+	return schemas.ClaudeSince(model, "sonnet", 5, 0)
 }
 
-// IsSonnet55Plus returns true for Claude Sonnet 5.5, matching the
+// IsSonnet55Plus returns true for Claude Sonnet 5.5 and later, matching the
 // Bedrock/Vertex/date-suffixed forms.
 func IsSonnet55Plus(model string) bool {
-	m := strings.ToLower(model)
-	return strings.Contains(m, "sonnet-5-5") || strings.Contains(m, "sonnet-5.5")
+	return schemas.ClaudeSince(model, "sonnet", 5, 5)
 }
 
 // IsHaiku5Plus returns true for Claude Haiku 5.5 (and later Haiku 5.x). It shares
@@ -1420,7 +1419,7 @@ func IsSonnet55Plus(model string) bool {
 //   - https://platform.claude.com/docs/en/build-with-claude/thinking ("Configuring thinking" table)
 //   - https://platform.claude.com/docs/en/build-with-claude/effort
 func IsHaiku5Plus(model string) bool {
-	return strings.Contains(strings.ToLower(model), "haiku-5")
+	return schemas.ClaudeSince(model, "haiku", 5, 0)
 }
 
 // isHaiku55 returns true for Claude Haiku 5.5, dashed or dotted.
@@ -1616,7 +1615,8 @@ func ShouldDefaultEagerInputStreaming(provider schemas.ModelProvider, model stri
 	if !caps.SupportsEagerInputStreaming(true) {
 		return false
 	}
-	return DefaultEagerInputStreaming(provider, caps.Model())
+	// A record that says yes is about the model, on every host that has the feature.
+	return caps.SupportsEagerInputStreaming(false) || DefaultEagerInputStreaming(provider, caps.Model())
 }
 
 // isAnthropicCustomTool reports whether a typed tool is a client-defined
@@ -1901,11 +1901,11 @@ func CallerSetThinkingBlockBinding(ctx *schemas.BifrostContext, rawBody []byte, 
 }
 
 // DefaultSupportsBetweenToolsThinking: Sonnet 5.5 accepts thinking:{type:"between_tools"}
-// as its lowest setting (it rejects "disabled").
+// as its lowest setting (it rejects "disabled"). Sonnet 5.6 refuses it.
 //
 // Source: https://platform.claude.com/docs/en/build-with-claude/thinking
 func DefaultSupportsBetweenToolsThinking(model string) bool {
-	return IsSonnet55Plus(model)
+	return IsSonnet55Plus(model) && !schemas.ClaudeSince(model, "sonnet", 5, 6)
 }
 
 // PreservesCallerRequestSurface reports whether this provider forwards the
@@ -2271,7 +2271,7 @@ func midConversationSystemSupported(caps schemas.ModelCaps) bool {
 // effort, beta mid-conversation-output-config-2026-07-01), per the docs' availability table:
 // the Claude API, Vertex and Foundry on Claude Fable 5.1 / 5.2, Mythos 5.1 / 5.2, Opus 5 and
 // 5.5, Sonnet 5.5 and Haiku 5.5; Bedrock Mantle on Fable 5.1, Mythos 5.1 and Opus 5.5; Bedrock
-// InvokeModel on Fable 5.1 / 5.2, Mythos 5.2 and Opus 5.5. Other pairs return 400 ("requires a
+// InvokeModel on Fable 5.1 / 5.2, Mythos 5.2, Opus 5.5 and Sonnet 5.6. Other pairs return 400 ("requires a
 // model that supports per-turn effort", or "Extra inputs are not permitted" on Bedrock), so
 // callers drop the override when this is false and run the reply at the effort in effect.
 //
@@ -2284,16 +2284,15 @@ func DefaultSupportsMidConversationOutputConfig(provider schemas.ModelProvider, 
 	case schemas.BedrockMantle:
 		return schemas.IsFable51(m) || schemas.IsOpus55Plus(m)
 	case schemas.Bedrock:
-		return (schemas.IsFable51(m) && !strings.Contains(m, "mythos")) || isFableOrMythos52(m) || schemas.IsOpus55Plus(m)
+		return (schemas.IsFable51(m) && !strings.Contains(m, "mythos")) || isFableOrMythos52(m) || schemas.IsOpus55Plus(m) ||
+			schemas.ClaudeSince(m, "sonnet", 5, 6)
 	}
 	return false
 }
 
-// isFableOrMythos52 matches Claude Fable 5.2 and Claude Mythos 5.2.
+// isFableOrMythos52 matches Claude Fable 5.2 and Claude Mythos 5.2, and later versions of both.
 func isFableOrMythos52(model string) bool {
-	m := strings.ToLower(model)
-	return (strings.Contains(m, "fable") || strings.Contains(m, "mythos")) &&
-		(strings.Contains(m, "5-2") || strings.Contains(m, "5.2"))
+	return schemas.ClaudeSince(model, "fable", 5, 2) || schemas.ClaudeSince(model, "mythos", 5, 2)
 }
 
 // SupportsFastMode reports fast-mode support for a single (provider, model)
@@ -2933,7 +2932,7 @@ func addMissingBetaHeadersToContext(ctx *schemas.BifrostContext, req *AnthropicM
 	// Check for MCP servers. One mcp-client-* date only: an mcp_toolset defined by value
 	// needs the inline-tools-era date, which also covers mcp_servers, so it replaces the
 	// regular one instead of being sent alongside it.
-	if len(req.MCPServers) > 0 || signals.inlineMCPToolset {
+	if len(req.MCPServers) > 0 || signals.inlineMCPToolset || requestHoldsMCPCall(req) {
 		if !hasProvider || caps.SupportsMCP(features.MCP) {
 			mcpBeta := AnthropicMCPClientBetaHeader
 			if signals.inlineMCPToolset || requestHoldsMCPToolListing(req) {
@@ -4676,29 +4675,7 @@ func getImageURLFromBlock(block AnthropicContentBlock) string {
 // of the JSON input. This is critical for prompt caching, which relies on exact
 // byte-for-byte matching of the request prefix sent to providers.
 func parseJSONInput(jsonStr string) json.RawMessage {
-	if jsonStr == "" || jsonStr == "{}" {
-		return json.RawMessage("{}")
-	}
-
-	// Compact removes insignificant whitespace while preserving key order.
-	compacted := compactJSONBytes([]byte(jsonStr))
-	if compacted != nil {
-		return json.RawMessage(compacted)
-	}
-
-	// Invalid JSON as raw bytes fails the request marshal with a 500.
-	// Replay {} like the chat converter and the other providers do.
-	return json.RawMessage("{}")
-}
-
-// compactJSONBytes compacts JSON bytes, removing insignificant whitespace while
-// preserving key ordering. Returns nil if the input is not valid JSON.
-func compactJSONBytes(data []byte) []byte {
-	var buf bytes.Buffer
-	if err := json.Compact(&buf, data); err != nil {
-		return nil
-	}
-	return buf.Bytes()
+	return providerUtils.ObjectArguments(jsonStr)
 }
 
 // extractTypesFromValue extracts type strings from various formats (string, []string, []interface{})

@@ -163,13 +163,13 @@ func TestBedrockMantleHoistsAdditionalTools(t *testing.T) {
 			if got := gjson.GetBytes(out, "tools.0.format.syntax").String(); got != "lark" {
 				t.Fatalf("custom tool grammar lost: %s", gjson.GetBytes(out, "tools.0").Raw)
 			}
-			// Function parameters must survive, and strict must be false, not null —
-			// strict-pydantic upstreams reject an explicit null.
+			// Function parameters must survive, and a strict that the caller did not write
+			// must stay out: strict-pydantic upstreams reject an explicit null.
 			if !gjson.GetBytes(out, "tools.1.parameters").IsObject() {
 				t.Fatalf("function parameters lost: %s", gjson.GetBytes(out, "tools.1").Raw)
 			}
-			if got := gjson.GetBytes(out, "tools.1.strict"); got.Type != gjson.False {
-				t.Fatalf("hoisted function strict = %s, want false", got.Raw)
+			if got := gjson.GetBytes(out, "tools.1.strict"); got.Exists() {
+				t.Fatalf("hoisted function strict = %s, want none", got.Raw)
 			}
 			// The namespace's nested tool list must survive.
 			if got := gjson.GetBytes(out, "tools.2.tools.#").Int(); got != 1 {

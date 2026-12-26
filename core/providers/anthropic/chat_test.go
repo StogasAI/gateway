@@ -3,6 +3,7 @@ package anthropic
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -3146,10 +3147,10 @@ func TestToAnthropicChatRequest_ToolResultKeepsImagesNamesOtherMedia(t *testing.
 		Input: []schemas.ChatMessage{
 			{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("plot it")}},
 			{Role: schemas.ChatMessageRoleTool, ChatToolMessage: &schemas.ChatToolMessage{ToolCallID: schemas.Ptr("toolu_1")}, Content: &schemas.ChatMessageContent{ContentBlocks: []schemas.ChatContentBlock{
-		{Type: schemas.ChatContentBlockTypeText, Text: schemas.Ptr("chart below")},
-		{Type: schemas.ChatContentBlockTypeImage, ImageURLStruct: &schemas.ChatInputImage{URL: "data:image/png;base64,iVBORw0KGgo="}},
-		{Type: schemas.ChatContentBlockTypeInputAudio, InputAudio: &schemas.ChatInputAudio{Data: "SUQz", Format: schemas.Ptr("mp3")}},
-	}}},
+				{Type: schemas.ChatContentBlockTypeText, Text: schemas.Ptr("chart below")},
+				{Type: schemas.ChatContentBlockTypeImage, ImageURLStruct: &schemas.ChatInputImage{URL: "data:image/png;base64,iVBORw0KGgo="}},
+				{Type: schemas.ChatContentBlockTypeInputAudio, InputAudio: &schemas.ChatInputAudio{Data: "SUQz", Format: schemas.Ptr("mp3")}},
+			}}},
 		},
 	}
 	ctx, cancel := schemas.NewBifrostContextWithCancel(context.Background())
@@ -3371,16 +3372,17 @@ func toolUseInputsFromBody(t *testing.T, body []byte) []string {
 
 // Invalid function.arguments in a replayed assistant turn used to reach the
 // request marshal as raw bytes and fail it with a 500 ("failed to marshal request
-// body to JSON") before any provider call. They replay as {} instead: Anthropic
-// does not check history tool_use inputs against the tool schema, so the turn
-// succeeds and the model re-calls the tool after the error tool_result.
-func TestBuildAnthropicChatRequestBody_InvalidToolArgumentsReplayAsEmptyObject(t *testing.T) {
+// body to JSON") before any provider call. They replay whole inside an object
+// instead: Anthropic does not check history tool_use inputs against the tool
+// schema, so the turn succeeds and the model reads what it wrote before it
+// re-calls the tool after the error tool_result.
+func TestBuildAnthropicChatRequestBody_InvalidToolArgumentsReplayInsideAnObject(t *testing.T) {
 	cases := map[string]struct{ arguments, wantInput string }{
 		"empty":            {``, `{}`},
 		"valid keeps keys": {`{"z": 1, "a": {"b": true}}`, `{"z":1,"a":{"b":true}}`},
 	}
 	for name, arguments := range invalidToolArgumentCases {
-		cases[name] = struct{ arguments, wantInput string }{arguments, `{}`}
+		cases[name] = struct{ arguments, wantInput string }{arguments, `{"INVALID_JSON":` + strconv.Quote(arguments) + `}`}
 	}
 
 	for _, provider := range []schemas.ModelProvider{schemas.Anthropic, schemas.Bedrock} {

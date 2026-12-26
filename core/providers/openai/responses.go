@@ -1,9 +1,11 @@
 package openai
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/maximhq/bifrost/core/providers/utils"
@@ -727,7 +729,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 	messages = make([]schemas.ResponsesMessage, 0, len(bifrostReq.Input))
 	// Tools lifted out of codex additional_tools items for providers that reject them.
 	var hoistedTools []schemas.ResponsesTool
-	developerAsSystem := !caps.SupportsDeveloperRole(true)
+	developerAsSystem := !caps.SupportsDeveloperRole(takesDeveloperRole(bifrostReq.Provider, capModel))
 	keepAdditionalTools := supportsAdditionalToolsItem(bifrostReq.Provider)
 	keepsReasoningItemIDs := baseProvider == schemas.BedrockMantle || baseProvider == schemas.Bedrock
 	joinsReasoningBlocks := baseProvider == schemas.VLLM
@@ -741,6 +743,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 		return t.Type == schemas.ResponsesToolTypeComputer
 	})
 	signedSearches := schemas.SignedToolSearchCalls(bifrostReq.Input)
+	updatedEffort := ""
 	for _, message := range bifrostReq.Input {
 		if !keepAdditionalTools && message.Type != nil &&
 			*message.Type == schemas.ResponsesMessageTypeAdditionalTools {
@@ -763,6 +766,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 			if !keepConfigurationUpdate {
 				continue
 			}
+			updatedEffort = cmp.Or(message.UpdatedEffort(), updatedEffort)
 		}
 		// Role is swapped for a new pointer, so the caller's message keeps "developer".
 		if developerAsSystem && (message.Type == nil || *message.Type == schemas.ResponsesMessageTypeMessage) &&
@@ -957,6 +961,11 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 				(strings.HasPrefix(*message.ID, "rs_") || keepsReasoningItemIDs)) &&
 			!isNativeWebSearchCall(message) {
 			message.ID = nil
+		}
+		// A client such as Codex drops the ID, because OpenAI takes the item back without one.
+		if keepsReasoningItemIDs && message.Type != nil && *message.Type == schemas.ResponsesMessageTypeReasoning &&
+			(message.ID == nil || *message.ID == "") {
+			message.ID = schemas.Ptr("rs_" + strconv.Itoa(len(messages)))
 		}
 
 		// Preserve the name on unsolicited outputs: OpenAI requires it when there is
@@ -1202,6 +1211,8 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 		Input: OpenAIResponsesRequestInput{
 			OpenAIResponsesRequestInputArray: messages,
 		},
+		// AWS documents an effort and a summary by their values alone, and leaving them out.
+		leavesOutUnsetReasoning: baseProvider == schemas.BedrockMantle || baseProvider == schemas.Bedrock,
 	}
 	// Vertex returns meta/muse-* but its /publishers/meta/ endpoint rejects
 	// the redundant publisher in the request body. Keep the caller's ID intact.
@@ -1234,11 +1245,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 			req.BackgroundOptions = nil
 		}
 		req.ServiceTier = serviceTierForModel(caps, req.ServiceTier)
-		if req.ResponsesParameters.MaxOutputTokens != nil && *req.ResponsesParameters.MaxOutputTokens < MinMaxCompletionTokens {
-			req.ResponsesParameters.MaxOutputTokens = schemas.Ptr(MinMaxCompletionTokens)
-		}
-		// Drop user field if it exceeds OpenAI's 64 character limit
-		req.ResponsesParameters.User = SanitizeUserField(req.ResponsesParameters.User)
+
 		// Fable 5.1+ rejects forced tool use outright. Drop the choice so the model
 		// answers under the default "auto" rather than the provider returning a 400.
 		if req.ResponsesParameters.ToolChoice.IsForced() &&
@@ -1298,7 +1305,8 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 			}
 
 			// summary:"none" is Anthropic-specific (maps to display:"omitted"); strip it for OpenAI.
-			if req.ResponsesParameters.Reasoning.Summary != nil && *req.ResponsesParameters.Reasoning.Summary == "none" {
+			// So is "updates".
+			if s := req.ResponsesParameters.Reasoning.Summary; s != nil && (*s == "none" || *s == "updates") {
 				req.ResponsesParameters.Reasoning.Summary = nil
 			}
 
@@ -1330,7 +1338,10 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 			if summary := req.ResponsesParameters.Reasoning.Summary; summary != nil && *summary != "auto" {
 				switch schemas.ResolveBaseProvider(ctx, bifrostReq.Provider) {
 				case schemas.Bedrock, schemas.BedrockMantle:
-					req.ResponsesParameters.Reasoning.Summary = schemas.Ptr("auto")
+					// Grok takes each of them.
+					if !schemas.IsGrokModel(capModel) {
+						req.ResponsesParameters.Reasoning.Summary = schemas.Ptr("auto")
+					}
 				}
 			}
 
@@ -1363,6 +1374,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 			req.ResponsesParameters.Reasoning.Effort != nil {
 			effort = *req.ResponsesParameters.Reasoning.Effort
 		}
+		effort = cmp.Or(updatedEffort, effort)
 		if samplingParamUnsupported(caps, schemas.FieldTopP, capModel, effort) {
 			req.ResponsesParameters.TopP = nil
 		}
@@ -1414,9 +1426,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 		req.Tools = dropReservedNamespaceTools(req.Tools, reserved, substitute)
 	}
 
-	// Normalize function tool parameters for deterministic JSON serialization, and
-	// default a nil strict to false — OpenAI resolves null to false anyway, while
-	// strict-pydantic upstreams (e.g. sglang) reject the explicit null outright.
+	// Normalize function tool parameters for deterministic JSON serialization.
 	// We must copy the Tools slice since it shares the backing array with bifrostReq.Params.Tools.
 	if len(req.Tools) > 0 {
 		flattenRoot := !caps.SupportsRootSchemaComposition(schemas.ModelSupportsRootSchemaComposition(capModel))
@@ -1428,13 +1438,13 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 				if funcCopy.Parameters != nil {
 					funcCopy.Parameters = schemas.FlattenRootCompositionIf(funcCopy.Parameters, flattenRoot).Normalized()
 				}
-				if funcCopy.Strict == nil {
-					funcCopy.Strict = new(false)
-				}
 				normalizedTools[i].ResponsesToolFunction = &funcCopy
 			}
 		}
 		req.Tools = normalizedTools
+	}
+	if bifrostReq.Provider != schemas.OpenAI && !schemas.IsOpenAIModel(capModel) {
+		req.fitResponsesToOtherAuthors()
 	}
 
 	// Filter out tools that the OpenAI-compatible target doesn't support.
@@ -1483,7 +1493,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 // (top_p, temperature, top_logprobs, logprobs). The datasheet can mark it
 // unsupported outright, or conditionally via "when_effort_none" — accepted only
 // while reasoning is off. The fallback is name detection: OpenAI reasoning models
-// (o1/o3 series, GPT-6) reject it, except GPT-5.x while effort is "none". An
+// (o1/o3 series) reject it, except GPT-5.x and GPT-6 while effort is "none". An
 // omitted effort counts as "none" only where that is the model's default: the
 // datasheet's default_reasoning_effort, else GPT-5.1 through 5.4 by name. The
 // -pro variants always reason, so they always strip.
@@ -1508,7 +1518,7 @@ func samplingParamUnsupported(caps schemas.ModelCaps, field, model, effort strin
 	} else {
 		_, parsedModel := schemas.ParseModelString(model, schemas.OpenAI)
 		modelLower := strings.ToLower(parsedModel)
-		if strings.Contains(modelLower, "gpt-5.") && effortIsNone &&
+		if (strings.Contains(modelLower, "gpt-5.") || strings.Contains(modelLower, "gpt-6")) && effortIsNone &&
 			!strings.Contains(modelLower, "-pro") {
 			fallback = false
 		}

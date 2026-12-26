@@ -69,6 +69,9 @@ func convertFunctionToolToAnthropic(tool schemas.ChatTool) (AnthropicTool, error
 	// keeps the caller's parameters unmutated.
 	if tool.Function.Parameters != nil {
 		anthropicTool.InputSchema = schemas.DeepCopyToolFunctionParameters(tool.Function.Parameters)
+	} else {
+		// OpenAI's format reads missing parameters as none.
+		anthropicTool.InputSchema = &schemas.ToolFunctionParameters{Type: "object", Properties: schemas.NewOrderedMap()}
 	}
 
 	if anthropicTool.InputSchema != nil {
@@ -369,6 +372,7 @@ func toAnthropicChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bif
 	if bifrostReq == nil || bifrostReq.Input == nil {
 		return nil, fmt.Errorf("bifrost request is nil or input is nil")
 	}
+	bifrostReq = schemas.OnlyAllowedChatTools(bifrostReq)
 
 	messages := providerUtils.ChatBreakpointsAsCacheControl(bifrostReq.Input, bifrostReq.Params, AnthropicMaxCacheBreakpoints)
 	if ctx.Value(schemas.BifrostContextKeySupportsAssistantPrefill) == false {
@@ -456,6 +460,9 @@ func toAnthropicChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bif
 
 		if bifrostReq.Params.MaxCompletionTokens != nil {
 			anthropicReq.MaxTokens = clampToModelOutputCeiling(caps, *bifrostReq.Params.MaxCompletionTokens)
+		}
+		if bifrostReq.Params.User != nil {
+			anthropicReq.Metadata = &AnthropicMetaData{UserID: bifrostReq.Params.User}
 		}
 
 		// Opus 4.7+ and the Fable/Mythos family reject temperature, top_p, and
@@ -867,14 +874,14 @@ func toAnthropicChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bif
 						BudgetTokens: schemas.Ptr(budgetTokens),
 					}
 				}
+			} else if reasoningParams.Effort == nil && (reasoningParams.Enabled == nil || *reasoningParams.Enabled) {
+				anthropicReq.Thinking = ownThinking(caps, anthropicReq.MaxTokens)
 			} else if caps.CanDisableReasoning(DefaultCanDisableReasoning(capModel)) {
 				// Fable/Mythos reject thinking:{type:"disabled"} with a 400 —
 				// adaptive thinking is always on and cannot be disabled. Omit
 				// the thinking param entirely for that family; all other models
 				// take the explicit disabled path.
-				anthropicReq.Thinking = &AnthropicThinking{
-					Type: "disabled",
-				}
+				anthropicReq.Thinking = offThinking(caps)
 			}
 
 			// thinking.display — map the neutral ChatReasoning.Display onto
@@ -1166,12 +1173,22 @@ func toAnthropicChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bif
 								Text:         block.Text,
 								CacheControl: block.CacheControl,
 							})
+						} else if block.Refusal != nil {
+							if block := refusalBlock(*block.Refusal); block != nil {
+								content = append(content, *block)
+							}
 						} else if block.ImageURLStruct != nil {
 							content = append(content, ConvertToAnthropicImageBlock(block))
 						} else if block.File != nil {
 							content = append(content, ConvertToAnthropicDocumentBlock(block))
 						}
 					}
+				}
+			}
+
+			if msg.ChatAssistantMessage != nil && msg.ChatAssistantMessage.Refusal != nil {
+				if block := refusalBlock(*msg.ChatAssistantMessage.Refusal); block != nil {
+					content = append(content, *block)
 				}
 			}
 
@@ -1185,21 +1202,7 @@ func toAnthropicChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bif
 						CacheControl: toolCall.CacheControl,
 					}
 
-					// Preserve original key ordering of tool arguments for prompt caching.
-					// Using json.RawMessage avoids the map[string]interface{} round-trip
-					// that would destroy key order.
-					if toolCall.Function.Arguments == "" {
-						toolUse.Input = json.RawMessage("{}")
-					} else if compacted := compactJSONBytes([]byte(toolCall.Function.Arguments)); compacted != nil {
-						toolUse.Input = json.RawMessage(compacted)
-					} else {
-						// OpenAI-shaped history can carry arguments that are not valid JSON
-						// (truncated at max_tokens, concatenated objects). Anthropic needs an
-						// object here, and raw bytes fail the request marshal with a 500.
-						// Replay {} like the Gemini and Bedrock Converse converters do:
-						// Anthropic does not check history tool_use inputs against the schema.
-						toolUse.Input = json.RawMessage("{}")
-					}
+					toolUse.Input = providerUtils.ObjectArguments(toolCall.Function.Arguments)
 
 					content = append(content, toolUse)
 				}

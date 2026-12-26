@@ -5226,6 +5226,7 @@ func toAnthropicResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schema
 	if bifrostReq == nil {
 		return nil, fmt.Errorf("bifrost request is nil")
 	}
+	bifrostReq = schemas.OnlyAllowedResponsesTools(bifrostReq)
 
 	// capModel is the canonical model string used only for capability/version
 	// lookups; the wire Model below stays exactly as the caller sent it.
@@ -5385,8 +5386,13 @@ func toAnthropicResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schema
 				// the model applies its own default. Synthesizing thinking here would
 				// turn it on against the caller's request on every model that defaults
 				// it off (Opus 4.6/4.7/4.8, Sonnet 4.6).
+				// An effort that a layer in between gave the request is an instruction, and wins.
+				effort := native.Effort
+				if changed := bifrostReq.Params.Reasoning.Effort; changed != nil && *changed != "none" {
+					effort = *changed
+				}
 				if caps.SupportsNativeEffort(DefaultSupportsNativeEffort(caps.Model())) {
-					setEffortOnOutputConfig(anthropicReq, MapBifrostEffortToAnthropic(native.Effort))
+					setEffortOnOutputConfig(anthropicReq, MapBifrostEffortToAnthropic(effort))
 				}
 			} else {
 				if bifrostReq.Params.Reasoning.Effort != nil {
@@ -5425,9 +5431,7 @@ func toAnthropicResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schema
 							// adaptive thinking is always on and cannot be disabled. Omit
 							// the thinking param entirely for that family; all other
 							// models take the explicit disabled path.
-							anthropicReq.Thinking = &AnthropicThinking{
-								Type: "disabled",
-							}
+							anthropicReq.Thinking = offThinking(caps)
 						}
 						// Thinking off does not mean effort off: effort "affects all
 						// tokens in the response", tool calls and text included, and
@@ -5439,6 +5443,8 @@ func toAnthropicResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schema
 							setEffortOnOutputConfig(anthropicReq, MapBifrostEffortToAnthropic(native.Effort))
 						}
 					}
+				} else {
+					anthropicReq.Thinking = ownThinking(caps, anthropicReq.MaxTokens)
 				}
 			}
 			// between_tools takes no display field.
@@ -5663,6 +5669,7 @@ func toAnthropicResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schema
 			if err != nil {
 				return nil, err
 			}
+			recordUnconvertedTools(ctx, caps, tools, bifrostReq.Provider)
 			if len(anthropicTools) > 0 {
 				if anthropicReq.Tools == nil {
 					anthropicReq.Tools = anthropicTools
@@ -11387,6 +11394,10 @@ func convertContentBlockToAnthropicWithCaps(caps schemas.ModelCaps, block schema
 				}
 			}
 			return &anthropicBlock
+		}
+	case schemas.ResponsesOutputMessageContentTypeRefusal:
+		if block.ResponsesOutputMessageContentRefusal != nil {
+			return refusalBlock(block.ResponsesOutputMessageContentRefusal.Refusal)
 		}
 	case schemas.ResponsesInputMessageContentBlockTypeImage:
 		if block.ResponsesInputMessageContentBlockImage != nil && block.ResponsesInputMessageContentBlockImage.ImageURL != nil {

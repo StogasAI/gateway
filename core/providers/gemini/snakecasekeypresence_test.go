@@ -3,6 +3,7 @@ package gemini
 import (
 	"testing"
 
+	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -73,7 +74,7 @@ func TestGenerationConfig_ExplicitCamelCaseValueBeatsSnakeCase(t *testing.T) {
 			name: "camelCase wins when both carry real values",
 			body: `{"maxOutputTokens":100,"max_output_tokens":200}`,
 			assert: func(t *testing.T, g *GenerationConfig) {
-				assert.Equal(t, int32(100), g.MaxOutputTokens)
+				assert.Equal(t, schemas.Ptr(int32(100)), g.MaxOutputTokens)
 			},
 		},
 	} {

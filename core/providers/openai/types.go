@@ -1499,6 +1499,9 @@ type OpenAIResponsesRequest struct {
 	// ToOpenAIResponsesRequest when the target supports tool search; without it
 	// every deferred tool loads eagerly and the model never searches.
 	keepDeferLoading bool
+
+	// leavesOutUnsetReasoning leaves an unset effort or summary out of the body instead of sending null.
+	leavesOutUnsetReasoning bool
 }
 
 // MarshalJSON implements custom JSON marshalling for OpenAIResponsesRequest.
@@ -1619,12 +1622,12 @@ func (resp *OpenAIResponsesRequest) MarshalJSON() ([]byte, error) {
 	}
 	// Persistent reasoning requires reasoning.effort to be left unset, and Effort has no
 	// omitempty, so an unset effort is removed from the encoded body rather than sent as null.
-	if resp.Reasoning.Experimental != nil && resp.Reasoning.Effort == nil {
+	if resp.Reasoning.Effort == nil && (resp.Reasoning.Experimental != nil || resp.leavesOutUnsetReasoning) {
 		if data, err = providerUtils.DeleteJSONField(data, "reasoning.effort"); err != nil {
 			return nil, err
 		}
 	}
-	if resp.Provider != schemas.BytePlus {
+	if resp.Provider != schemas.BytePlus && (resp.Reasoning.Summary != nil || !resp.leavesOutUnsetReasoning) {
 		return data, nil
 	}
 	// Ark's Responses decoder rejects reasoning.summary as an unknown field, even when it is null,

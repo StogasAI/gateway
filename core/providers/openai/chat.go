@@ -79,7 +79,7 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		}
 	}
 
-	if !caps.SupportsDeveloperRole(true) {
+	if !caps.SupportsDeveloperRole(takesDeveloperRole(bifrostReq.Provider, capModel)) {
 		for i := range openaiReq.Messages {
 			if openaiReq.Messages[i].Role == schemas.ChatMessageRoleDeveloper {
 				openaiReq.Messages[i].Role = schemas.ChatMessageRoleSystem
@@ -94,11 +94,7 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 	if bifrostReq.Params != nil {
 		openaiReq.ChatParameters = *bifrostReq.Params
 		openaiReq.ServiceTier = serviceTierForModel(caps, openaiReq.ServiceTier)
-		if openaiReq.ChatParameters.MaxCompletionTokens != nil && *openaiReq.ChatParameters.MaxCompletionTokens < MinMaxCompletionTokens {
-			openaiReq.ChatParameters.MaxCompletionTokens = schemas.Ptr(MinMaxCompletionTokens)
-		}
-		// Drop user field if it exceeds OpenAI's 64 character limit
-		openaiReq.ChatParameters.User = SanitizeUserField(openaiReq.ChatParameters.User)
+
 		// Fable 5.1+ rejects forced tool use outright. Drop the choice so the model
 		// answers under the default "auto" rather than the provider returning a 400.
 		if openaiReq.ChatParameters.ToolChoice.IsForced() &&
@@ -181,10 +177,16 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		openaiReq.ChatParameters.PromptCacheOptions = nil
 	}
 
+	if bifrostReq.Provider != schemas.OpenAI && !schemas.IsOpenAIModel(capModel) {
+		openaiReq.fitChatToOtherAuthors(capModel)
+	}
+
 	switch bifrostReq.Provider {
 	case schemas.OpenAI, schemas.Azure:
 		openaiReq.normalizeReasoningEffort(caps)
-		openaiReq.stripUnsupportedSamplingParams(caps)
+		if !isGPTOSS(capModel) {
+			openaiReq.stripUnsupportedSamplingParams(caps)
+		}
 		// URL-sourced documents are NOT inlined here. Chat Completions rejects file_url, so they
 		// still have to be resolved before the request goes out - but that is a network fetch that
 		// can fail, and this function has no way to report a failure. Callers invoke

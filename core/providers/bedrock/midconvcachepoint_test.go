@@ -888,8 +888,8 @@ func TestInlinedSystemReminder_TrimsTheUserTextItJoins(t *testing.T) {
 	}{
 		{"claude 5 trims", claude5, nil, trimmed},
 		{"claude 4 keeps", anthropicModel, nil, marked},
-		{"unrecognised model keeps", "global.anthropic.claude-opus-6", nil, marked},
-		{"datasheet trims an unrecognised model", "global.anthropic.claude-opus-6", &schemas.ModelCapabilities{StripsUserTurnTrailingWhitespace: new(true)}, trimmed},
+		{"unrecognised model keeps", "global.anthropic.claude-saga-1", nil, marked},
+		{"datasheet trims an unrecognised model", "global.anthropic.claude-saga-1", &schemas.ModelCapabilities{StripsUserTurnTrailingWhitespace: new(true)}, trimmed},
 		{"datasheet keeps a claude 5 model", claude5, &schemas.ModelCapabilities{StripsUserTurnTrailingWhitespace: new(false)}, marked},
 	} {
 		if tc.row != nil {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -4763,15 +4764,15 @@ func TestToAnthropicResponsesRequest_PromptCacheBreakpointBudget(t *testing.T) {
 }
 
 // Same contract as the chat path (see
-// TestBuildAnthropicChatRequestBody_InvalidToolArgumentsReplayAsEmptyObject):
-// a function_call input item with invalid arguments replays as {} instead of
-// failing the request marshal with a 500.
-func TestBuildAnthropicResponsesRequestBody_InvalidFunctionCallArgumentsReplayAsEmptyObject(t *testing.T) {
+// TestBuildAnthropicChatRequestBody_InvalidToolArgumentsReplayInsideAnObject):
+// a function_call input item with invalid arguments replays inside an object
+// instead of failing the request marshal with a 500.
+func TestBuildAnthropicResponsesRequestBody_InvalidFunctionCallArgumentsReplayInsideAnObject(t *testing.T) {
 	cases := map[string]struct{ arguments, wantInput string }{
 		"valid keeps keys": {`{"z": 1, "a": {"b": true}}`, `{"z":1,"a":{"b":true}}`},
 	}
 	for name, arguments := range invalidToolArgumentCases {
-		cases[name] = struct{ arguments, wantInput string }{arguments, `{}`}
+		cases[name] = struct{ arguments, wantInput string }{arguments, `{"INVALID_JSON":` + strconv.Quote(arguments) + `}`}
 	}
 
 	for _, provider := range []schemas.ModelProvider{schemas.Anthropic, schemas.Bedrock} {

@@ -1147,9 +1147,6 @@ func (s *ResponsesTextConfigFormatJSONSchema) RawSchemaJSON() json.RawMessage {
 			return nil
 		}
 	}
-	if len(gjson.ParseBytes(encoded).Map()) == 0 {
-		return nil
-	}
 	return encoded
 }
 
@@ -3395,11 +3392,12 @@ type ResponsesFileSearchToolCall struct {
 }
 
 type ResponsesFileSearchToolCallResult struct {
-	Attributes *map[string]any `json:"attributes,omitempty"`
-	FileID     *string         `json:"file_id,omitempty"`
-	Filename   *string         `json:"filename,omitempty"`
-	Score      *float64        `json:"score,omitempty"`
-	Text       *string         `json:"text,omitempty"`
+	Attributes    *map[string]any `json:"attributes,omitempty"`
+	FileID        *string         `json:"file_id,omitempty"`
+	VectorStoreID *string         `json:"vector_store_id,omitempty"`
+	Filename      *string         `json:"filename,omitempty"`
+	Score         *float64        `json:"score,omitempty"`
+	Text          *string         `json:"text,omitempty"`
 }
 
 // ResponsesComputerToolCall represents a computer tool call
@@ -3427,6 +3425,8 @@ type ResponsesComputerToolCallAction struct {
 	ScrollY *int                                  `json:"scroll_y,omitempty"`
 	Text    *string                               `json:"text,omitempty"`
 	Region  []int                                 `json:"region,omitempty"` // [x1, y1, x2, y2] for zoom action (Anthropic Opus 4.5)
+
+	Unknown json.RawMessage `json:"-"` // An action of another type, whole (openaifields.go)
 }
 
 type ResponsesComputerToolCallActionPath struct {
@@ -4139,6 +4139,10 @@ type ResponsesTool struct {
 	Description *string           `json:"description,omitempty"` // Common description field (Function, Custom tools)
 	Async       *bool             `json:"async,omitempty"`       // OpenAI async tool calling (Function, Custom tools)
 
+	// Stogas: the version of OpenAI's own search that the client named, such as web_search_2025_08_26, of
+	// which Type holds the undated name.
+	OpenAIVersion ResponsesToolType `json:"-"`
+
 	// Not in OpenAI's schemas, but sent by a few providers (Anthropic, Bedrock are some of them)
 	CacheControl *CacheControl `json:"cache_control,omitempty"`
 
@@ -4192,7 +4196,7 @@ func (t ResponsesTool) MarshalJSON() ([]byte, error) {
 	var err error
 
 	// Set common fields in a fixed order
-	if data, err = sjson.SetBytes(data, "type", t.Type); err != nil {
+	if data, err = sjson.SetBytes(data, "type", t.namedType()); err != nil { // Stogas: OpenAI's versions stay
 		return nil, err
 	}
 	if t.Name != nil {
@@ -4382,6 +4386,7 @@ func (t *ResponsesTool) UnmarshalJSON(data []byte) error {
 	}
 	typeStr := typeField.String()
 	t.Type = normalizeResponsesToolType(ResponsesToolType(typeStr))
+	t.keepOpenAIVersion(typeStr) // Stogas
 
 	// Unmarshal common fields. Values of the wrong JSON type are skipped rather
 	// than rejected, preserving the tolerance of the `raw[k].(string)` /
@@ -4596,7 +4601,7 @@ func (t *ResponsesTool) UnmarshalJSON(data []byte) error {
 // ResponsesToolFunction represents a tool function
 type ResponsesToolFunction struct {
 	Parameters   *ToolFunctionParameters `json:"parameters,omitempty"`    // A JSON schema object describing the parameters
-	Strict       *bool                   `json:"strict"`                  // Whether to enforce strict parameter validation
+	Strict       *bool                   `json:"strict,omitempty"`        // Whether to enforce strict parameter validation
 	OutputSchema *OrderedMap             `json:"output_schema,omitempty"` // JSON schema of the value encoded in string outputs (OpenAI)
 }
 

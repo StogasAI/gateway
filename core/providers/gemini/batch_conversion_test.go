@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/core/providers/gemini"
+	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -49,7 +50,7 @@ func TestToGeminiBatchGenerateContentRequest(t *testing.T) {
 		require.NotNil(t, req.GenerationConfig)
 		require.NotNil(t, req.GenerationConfig.Temperature)
 		assert.InDelta(t, 0.5, *req.GenerationConfig.Temperature, 1e-9)
-		assert.Equal(t, int32(256), req.GenerationConfig.MaxOutputTokens)
+		assert.Equal(t, schemas.Ptr(int32(256)), req.GenerationConfig.MaxOutputTokens)
 	})
 
 	t.Run("PassesThroughNativeGeminiBody", func(t *testing.T) {

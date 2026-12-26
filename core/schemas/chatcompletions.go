@@ -717,7 +717,7 @@ func (t ToolFunctionParameters) MarshalJSON() ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		return t.keyOrder.Apply(data)
+		return t.keyOrder.Apply(t.keywords.appendTo(data))
 	}
 	if t.Properties == nil {
 		// Initialize with an empty map (not nil values) so it marshals to {} instead of null
@@ -1131,7 +1131,7 @@ type ChatToolChoiceCustom struct {
 
 // ChatToolChoiceAllowedTools represents a allowed tools choice.
 type ChatToolChoiceAllowedTools struct {
-	Mode  string                           `json:"mode"` // "auto" | "required"
+	Mode  string                           `json:"mode,omitempty"` // "auto" | "required"
 	Tools []ChatToolChoiceAllowedToolsTool `json:"tools"`
 }
 
