@@ -934,53 +934,6 @@ func TestUnusablePreferredProviderLeavesThePolicyOrder(t *testing.T) {
 	}
 }
 
-// An output limit below the least that a deployment takes rules out only that deployment, before
-// any pair is planned, so another deployment serves the request without a fallback. With none left,
-// the refusal names the client's field and the least limit of the first candidate.
-func TestOutputLimitBelowALeastLimitSkipsOnlyTheDeploymentsThatRefuseIt(t *testing.T) {
-	snap := loadTestCatalog(t)
-	chutes := *snap.graph.Deployments["chutes-glm-5.1"]
-	chutes.ModelID = "gpt-5.6-sol"
-	chutes.Upstream.Model = "gpt-5.6-sol"
-	snap.graph.Deployments["chutes-gpt-5.6-sol"] = &chutes
-	snap.index = newSelectorIndex(snap.graph)
-
-	for _, test := range []struct {
-		path, fields, want, refusal string
-	}{
-		// OpenAI and Azure take Responses limits from 16, and Chutes, which takes Chat
-		// Completions, from 1.
-		{"/v1/responses", `"max_output_tokens":15,"provider":{"order":["openai","azure"]}`, "chutes-gpt-5.6-sol", ""},
-		{"/v1/responses", `"max_output_tokens":16,"provider":{"order":["openai","azure"]}`, "openai-gpt-5.6-sol", ""},
-		{"/v1/responses", `"max_output_tokens":15,"provider":{"only":["openai","azure"]}`, "", "max_output_tokens must be at least 16"},
-		{"/v1/responses", `"max_output_tokens":0,"provider":{"order":["openai","azure"]}`, "", "max_output_tokens must be at least 16"},
-		{"/v1/chat/completions", `"max_tokens":1,"provider":{"order":["openai","azure"]}`, "openai-gpt-5.6-sol", ""},
-		{"/v1/chat/completions", `"max_tokens":0,"provider":{"order":["openai","azure"]}`, "", "max_tokens must be at least 1"},
-	} {
-		input := `"input":"hello"`
-		if test.path == "/v1/chat/completions" {
-			input = `"messages":[{"role":"user","content":"hello"}]`
-		}
-		resolution, err := ResolveRequest(RequestInput{
-			Method: "POST",
-			Path:   test.path,
-			Body:   []byte(`{"model":"gpt-5.6-sol",` + input + `,` + test.fields + `}`),
-			Policy: policyConfig(1),
-		})
-		if test.refusal == "" {
-			if err != nil || resolution.Deployment.ID != test.want {
-				t.Fatalf("%s %s: resolution=%v err=%v, want %s", test.path, test.fields, resolution, err, test.want)
-			}
-			continue
-		}
-		var apiErr APIError
-		param := strings.Fields(test.refusal)[0]
-		if !errors.As(err, &apiErr) || apiErr.Message != test.refusal || apiErr.Code != "parameter_limit_exceeded" || apiErr.Param != param {
-			t.Fatalf("%s %s: got %v, want %q", test.path, test.fields, err, test.refusal)
-		}
-	}
-}
-
 func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 	loadTestCatalog(t)
 	// Claude runs in several regions, so the request must choose one.
@@ -1995,7 +1948,7 @@ func TestCloudSelectorsKeepAWSRoutesApart(t *testing.T) {
 		{"aws-bedrock-runtime-openai-responses", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, false},
 		{"aws-bedrock-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, false},
 	} {
-		err := validateCloudSelector("test", "aws", "amazon", &compiledDeployment{
+		err := validateCloudSelector("test", "aws", "amazon", strings.HasPrefix(test.model, "claude-"), &compiledDeployment{
 			Hosting: test.hosting, ModelID: test.model, Routes: map[string]compiledDeploymentRoute{test.route: {}},
 			Upstream: compiledUpstream{InferenceGeo: test.geo, Model: test.upstream, Regions: test.regions},
 		})

@@ -4,12 +4,9 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
-	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -38,7 +35,6 @@ const (
 type openAIAdapterRoute string
 
 type openAIAdapterDeployment struct {
-	Model              string
 	MaxInputTokens     int
 	Pricing            billing.Pricing
 	ReasoningSupported bool
@@ -51,9 +47,7 @@ type openAIAdapterContext struct {
 	// client called. Empty means Route.
 	WireRoute            openAIAdapterRoute
 	Deployment           openAIAdapterDeployment
-	HasWebSearchOptions  bool
 	SearchContextSize    string
-	ToolsParseFailed     bool
 	RawBody              map[string]json.RawMessage
 	ToolTypes            []string
 	RawTools             []map[string]json.RawMessage
@@ -62,112 +56,6 @@ type openAIAdapterContext struct {
 	ActualFileSearchCalls int
 	// InputTokenLimit is the input that the base hold covers.
 	InputTokenLimit int
-}
-
-var (
-	errOpenAIUnsupportedTool         = errors.New("unsupported provider tool")
-	errOpenAIUnsupportedInput        = errors.New("unsupported input modality")
-	errOpenAIInvalidProviderToolSpec = errors.New("invalid provider tool specification")
-)
-
-func (a OpenAIAdapter) ValidateRequest(state *State) error {
-	if err := a.DefaultAdapter.ValidateRequest(state); err != nil {
-		return err
-	}
-	wire := wireState(state)
-	// A bridged request's body must pass the rules of its own interface too, so that the
-	// translation never drops a field that those rules refuse.
-	if wire != state {
-		if err := validateOpenAIWirePolicy(state); err != nil {
-			return err
-		}
-	}
-	if err := validateOpenAIWirePolicy(wire); err != nil {
-		return err
-	}
-	return openAIGuardrailError(validateOpenAIGuardrails(openAIAdapterContextForState(wire)))
-}
-
-// validateOpenAIWirePolicy checks a request with the rules of OpenAI's format for its interface.
-func validateOpenAIWirePolicy(state *State) error {
-	if err := validateOpenAIWireChatPolicy(state); err != nil {
-		return err
-	}
-	return validateOpenAIWireResponsesPolicy(state)
-}
-
-// validateOpenAIPromptCaching checks the form of OpenAI's prompt cache settings. A longer
-// retention costs nothing more, and the lifetimes of an explicit cache write are the ones that the
-// catalog prices: a new one could cost more to write.
-func validateOpenAIPromptCaching(route catalog.Route, raw map[string]json.RawMessage) error {
-	if retentionRaw := raw["prompt_cache_retention"]; rawJSONValueSet(retentionRaw) {
-		retention, ok := rawStringValue(retentionRaw)
-		if !ok {
-			return invalidRequest("prompt_cache_retention must be a string")
-		}
-		if retention != "in_memory" && retention != "24h" {
-			return invalidRequest("prompt_cache_retention must be in_memory or 24h")
-		}
-	}
-	if _, err := validatePromptCacheBreakpoints(rawPromptContent(route, raw)); err != nil {
-		return err
-	}
-	if !rawJSONValueSet(raw["prompt_cache_options"]) {
-		return nil
-	}
-	options, ok := rawObject(raw["prompt_cache_options"])
-	if !ok {
-		return invalidRequest("prompt_cache_options must be an object")
-	}
-	// Only Responses takes prewarm: OpenAI's Chat Completions refuses it by name (capture
-	// openai/prompt-cache-prewarm). Decoding the request has refused a prewarm that is no boolean.
-	if route == catalog.RouteResponses {
-		if !onlyRawKeysOptional(options, "mode", "ttl", "prewarm") {
-			return invalidRequest("prompt_cache_options supports only mode, ttl and prewarm")
-		}
-	} else if !onlyRawKeysOptional(options, "mode", "ttl") {
-		return invalidRequest("prompt_cache_options supports only mode and ttl")
-	}
-	if modeRaw, exists := options["mode"]; exists {
-		mode, ok := rawStringValue(modeRaw)
-		if !ok {
-			return invalidRequest("prompt_cache_options.mode must be a string")
-		}
-		if mode != "implicit" && mode != "explicit" {
-			return invalidRequest("prompt_cache_options.mode must be implicit or explicit")
-		}
-	}
-	if ttlRaw, exists := options["ttl"]; exists {
-		ttl, ok := rawStringValue(ttlRaw)
-		if !ok {
-			return invalidRequest("prompt_cache_options.ttl must be a string")
-		}
-		if !validPromptCacheTTL(ttl) {
-			return invalidRequest("prompt_cache_options.ttl must be 30m or 12h")
-		}
-	}
-	return nil
-}
-
-// validateImageOptions checks the form of OpenAI's image options on Responses, whose route alone
-// takes the field: context_compression with one of OpenAI's three values.
-func validateImageOptions(raw json.RawMessage) error {
-	if !rawJSONValueSet(raw) {
-		return nil
-	}
-	options, ok := rawObject(raw)
-	if !ok {
-		return invalidRequest("image must be an object")
-	}
-	if !onlyRawKeysOptional(options, "context_compression") {
-		return invalidRequest("image supports only context_compression")
-	}
-	if valueRaw, exists := options["context_compression"]; exists {
-		if value, ok := rawStringValue(valueRaw); !ok || value != "auto" && value != "enabled" && value != "disabled" {
-			return invalidRequest("image.context_compression must be auto, enabled or disabled")
-		}
-	}
-	return nil
 }
 
 func rawPromptContent(route catalog.Route, raw map[string]json.RawMessage) json.RawMessage {
@@ -191,38 +79,27 @@ type promptCacheBreakpoints struct {
 	total, twelveHours, inherited int
 }
 
-// The provider decides which prompt blocks accept a breakpoint and how many it
-// honors. The gateway checks only the mode and lifetime, because a new mode or
-// lifetime could change the cache-write price.
-func validatePromptCacheBreakpoints(raw json.RawMessage) (promptCacheBreakpoints, error) {
+// readPromptCacheBreakpoints counts a prompt's cache breakpoints, and refuses a mode or a lifetime that the
+// catalog does not price.
+func readPromptCacheBreakpoints(raw json.RawMessage) (promptCacheBreakpoints, error) {
 	var count promptCacheBreakpoints
 	for _, mark := range rawjson.Members(raw, "prompt_cache_breakpoint") {
 		if !rawJSONValueSet(mark) {
 			continue
 		}
-		breakpoint, ok := rawObject(mark)
-		if !ok || !onlyRawKeysOptional(breakpoint, "mode", "ttl") {
-			return count, invalidRequest("prompt_cache_breakpoint supports only mode and ttl")
-		}
-		mode, ok := rawStringValue(breakpoint["mode"])
-		if !ok {
-			return count, invalidRequest("prompt_cache_breakpoint.mode must be a string")
-		}
-		if mode != "explicit" {
+		breakpoint, _ := rawObject(mark)
+		if rawString(breakpoint["mode"]) != "explicit" {
 			return count, invalidRequest("prompt_cache_breakpoint.mode must be explicit")
 		}
 		count.total++
-		ttlRaw, exists := breakpoint["ttl"]
-		if !exists {
+		switch rawString(breakpoint["ttl"]) {
+		case "":
 			count.inherited++
-			continue
-		}
-		ttl, ok := rawStringValue(ttlRaw)
-		if !ok || !validPromptCacheTTL(ttl) {
-			return count, invalidRequest("prompt_cache_breakpoint.ttl must be 30m or 12h")
-		}
-		if ttl == promptCacheTTL12h {
+		case "30m":
+		case promptCacheTTL12h:
 			count.twelveHours++
+		default:
+			return count, invalidRequest("prompt_cache_breakpoint.ttl must be 30m or 12h")
 		}
 	}
 	return count, nil
@@ -235,221 +112,6 @@ func stringInSet(value string, allowed ...string) bool {
 		}
 	}
 	return false
-}
-
-// The Azure v1 data plane uses these OpenAI request schemas too. Provider
-// selection and dispatch remain native Azure concerns; this layer only validates
-// the shared representable wire surface before a hold is placed.
-func validateOpenAIWireChatPolicy(state *State) error {
-	if state == nil || state.Resolution == nil || state.Resolution.Route != catalog.RouteChat {
-		return nil
-	}
-	raw := state.Resolution.RawBody()
-	if err := validateJSONBool(raw, "logprobs"); err != nil {
-		return err
-	}
-	if err := validateChatReasoningDisplay(raw); err != nil {
-		return err
-	}
-	// Claude's context edits change what the model reads and what the reply holds.
-	if rawJSONValueSet(raw["context_management"]) {
-		return invalidRequest("context_management is supported only for Claude")
-	}
-	if err := validateOpenAIChatWebSearchOptions(raw["web_search_options"]); err != nil {
-		return err
-	}
-	tools, err := validateChatTools(raw["tools"])
-	if err != nil {
-		return err
-	}
-	if err := validateChatToolChoice(raw["tool_choice"], tools); err != nil {
-		return err
-	}
-	return nil
-}
-func validateOpenAIWireResponsesPolicy(state *State) error {
-	if state == nil || state.Resolution == nil || state.Resolution.Route != catalog.RouteResponses {
-		return nil
-	}
-	raw := state.Resolution.RawBody()
-	// OpenAI's Responses have no stop sequences, which decide where the reply ends.
-	if rawJSONValueSet(raw["stop_sequences"]) {
-		return invalidRequest("stop_sequences is supported only for Claude")
-	}
-	if err := validateOpenAIContextManagement(state, raw["context_management"]); err != nil {
-		return err
-	}
-	_, state.asksCompaction = catalog.OpenAICompaction(raw["context_management"], raw["input"])
-	return validateResponsesToolPolicy(state, raw, func(tools []schemas.ResponsesTool) error {
-		if !responsesHasHostedTool(tools) {
-			if _, ok := raw["max_tool_calls"]; ok {
-				return invalidRequest("max_tool_calls needs a hosted tool whose calls it caps")
-			}
-		}
-		return nil
-	})
-}
-
-// validateOpenAIContextManagement checks context_management on OpenAI's Responses wire: a list of
-// compaction entries, each with the input size from which OpenAI compacts the conversation
-// (capture openai/context-compaction). Claude's form is an object of edits, which change what the
-// model reads and what the reply holds, and no other model takes them. The least threshold and the
-// number of entries are OpenAI's rules.
-func validateOpenAIContextManagement(state *State, raw json.RawMessage) error {
-	if !rawJSONValueSet(raw) {
-		return nil
-	}
-	entries, err := rawjson.Array(raw)
-	if err != nil {
-		if _, object := rawObject(raw); object {
-			return invalidRequest("context_management.edits is supported only for Claude")
-		}
-		return invalidRequest("context_management must be a list of compaction entries")
-	}
-	if !state.Resolution.ServesCompaction("context_management") {
-		return invalidRequest(catalog.UnsupportedCompaction("context_management"))
-	}
-	if len(entries) == 0 {
-		return invalidRequest("context_management must hold at least one entry")
-	}
-	for index, entryRaw := range entries {
-		path := fmt.Sprintf("context_management[%d]", index)
-		entry, ok := rawObject(entryRaw)
-		if !ok {
-			return invalidRequest(path + " must be an object")
-		}
-		if err := rejectUnsupportedInputKeys(entry, path, "type", "compact_threshold"); err != nil {
-			return err
-		}
-		if rawString(entry["type"]) != "compaction" {
-			return invalidRequest(path + ".type must be compaction")
-		}
-		if threshold, set := entry["compact_threshold"]; set {
-			if value, ok := rawIntegerValue(threshold); !ok || value <= 0 {
-				return invalidRequest(path + ".compact_threshold must be a positive integer")
-			}
-		}
-	}
-	return nil
-}
-
-// validateResponsesCompactionInput checks a compaction item, which holds the conversation that
-// OpenAI compacted as encrypted content. Only the provider account that produced it reads it, so
-// it must come back as a reply of that account returned it (catalog.ResolvedRequest.OwnCiphertext).
-func validateResponsesCompactionInput(state *State, item map[string]json.RawMessage, path string) error {
-	if err := rejectUnsupportedInputKeys(item, path, "type", "id", "encrypted_content", "created_by"); err != nil {
-		return err
-	}
-	if err := validateResponsesInputItemIdentity(item, path); err != nil {
-		return err
-	}
-	if err := optionalInputStrings(item, path, "created_by"); err != nil {
-		return err
-	}
-	encrypted, err := requiredInputString(item, "encrypted_content", path, false)
-	if err != nil {
-		return err
-	}
-	return state.Resolution.CheckCiphertext(catalog.CompactionCiphertext, encrypted, path+".encrypted_content")
-}
-
-// validateChatReasoningDisplay checks the reasoning display of a Chat Completions request to a
-// deployment in OpenAI's format: summarized, omitted, or Claude's updates, which these models write
-// none of and so answer as omitted, as Claude's models without progress updates do. A display only
-// chooses how a reply shows the reasoning, so each deployment answers with what it can show.
-// OpenAI's models return summaries only on Responses, so a request that asks for them while the
-// model reasons goes through Responses (catalog's chatThroughResponses), and one that Responses
-// cannot carry whole gets its reply without summaries. Other models return their reasoning whole,
-// and a model without reasoning has none to show.
-func validateChatReasoningDisplay(raw map[string]json.RawMessage) error {
-	name, value := "reasoning_display", raw["reasoning_display"]
-	if reasoning, ok := rawObject(raw["reasoning"]); ok && rawJSONValueSet(reasoning["display"]) {
-		name, value = "reasoning.display", reasoning["display"]
-	}
-	if !rawJSONValueSet(value) {
-		return nil
-	}
-	if display, _ := rawStringValue(value); display != "summarized" && display != "omitted" && display != "updates" {
-		return invalidRequest(name + " must be summarized, omitted or updates")
-	}
-	return nil
-}
-
-func validateOpenAIChatWebSearchOptions(raw json.RawMessage) error {
-	if !rawJSONValueSet(raw) {
-		return nil
-	}
-	options, ok := rawObject(raw)
-	if !ok {
-		return invalidRequest("web_search_options must be an object")
-	}
-	for key, value := range options {
-		switch key {
-		case "search_context_size":
-			contextSize, ok := rawStringValue(value)
-			if !ok {
-				return invalidRequest("web_search_options.search_context_size must be a string")
-			}
-			switch contextSize {
-			case "low", "medium", "high":
-			default:
-				return invalidRequest("web_search_options.search_context_size must be low, medium, or high")
-			}
-		case "user_location":
-			if err := validateOpenAIChatWebSearchUserLocation(value); err != nil {
-				return err
-			}
-		default:
-			return invalidRequest("web_search_options." + key + " is not supported")
-		}
-	}
-	return nil
-}
-
-func validateOpenAIChatWebSearchUserLocation(raw json.RawMessage) error {
-	location, ok := rawObject(raw)
-	if !ok {
-		return invalidRequest("web_search_options.user_location must be an object")
-	}
-	for key := range location {
-		if key != "type" && key != "approximate" {
-			return invalidRequest("web_search_options.user_location." + key + " is not supported")
-		}
-	}
-	if _, exists := location["type"]; !exists {
-		return invalidRequest("web_search_options.user_location.type is required")
-	}
-	if _, exists := location["approximate"]; !exists {
-		return invalidRequest("web_search_options.user_location.approximate is required")
-	}
-	for key, value := range location {
-		switch key {
-		case "type":
-			locationType, ok := rawStringValue(value)
-			if !ok {
-				return invalidRequest("web_search_options.user_location.type must be a string")
-			}
-			if locationType != "approximate" {
-				return invalidRequest(`web_search_options.user_location.type must be "approximate"`)
-			}
-		case "approximate":
-			approximate, ok := rawObject(value)
-			if !ok {
-				return invalidRequest("web_search_options.user_location.approximate must be an object")
-			}
-			for field, fieldValue := range approximate {
-				switch field {
-				case "city", "country", "region", "timezone":
-					if _, ok := rawStringValue(fieldValue); !ok {
-						return invalidRequest("web_search_options.user_location.approximate." + field + " must be a string")
-					}
-				default:
-					return invalidRequest("web_search_options.user_location.approximate." + field + " is not supported")
-				}
-			}
-		}
-	}
-	return nil
 }
 
 func (a OpenAIAdapter) EstimateHold(state *State) error {
@@ -541,38 +203,6 @@ func (OpenAIAdapter) CalculateUpstreamCost(state *State) error {
 	return nil
 }
 
-func (OpenAIAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
-	rawType := rawString(tool["type"])
-	if err := hostedToolOffered(state, tool); err != nil {
-		return err
-	}
-	if rawType == "mcp" {
-		if !responsesMCPSupported(state) {
-			return invalidRequest("Remote MCP tools are not supported for this deployment")
-		}
-		return nil
-	}
-	if openAIResponsesToolTypeSupported(rawType) {
-		if openAIWebSearchToolType(rawType) {
-			if state != nil && state.Resolution != nil && !responsesHostedToolChoiceAllowsCalls(state.Resolution.RawBody()) {
-				return nil
-			}
-			if state == nil || state.Resolution == nil {
-				return invalidRequest("Hosted tools are not supported for this deployment")
-			}
-			meterKey := openAIResponsesWebSearchCallMeter(openAIAdapterContextForState(state))
-			if meterKey == "" {
-				return invalidRequest("Hosted tools are not supported for this deployment")
-			}
-			if _, ok := effectivePricingForState(state)[meterKey]; !ok {
-				return invalidRequest("Hosted tools are not supported for this deployment")
-			}
-		}
-		return nil
-	}
-	return invalidRequest(openAIUnsupportedResponsesToolMessage(rawType))
-}
-
 func openAIAdapterContextForState(state *State) openAIAdapterContext {
 	return openAIAdapterContextForDeployment(state, ExecutionDeployment(state))
 }
@@ -600,88 +230,17 @@ func openAIAdapterContextForDeployment(state *State, deployment catalog.Deployme
 		Route:     openAIAdapterRoute(resolution.Route),
 		WireRoute: openAIAdapterRoute(resolution.WireRoute()),
 		Deployment: openAIAdapterDeployment{
-			Model:              deployment.Upstream.Model,
 			MaxInputTokens:     deployment.MaxInputTokens,
 			Pricing:            pricing,
 			ReasoningSupported: deployment.ReasoningSupported,
 		},
-		HasWebSearchOptions:   resolution.HasWebSearchOptions(),
 		SearchContextSize:     resolution.SearchContextSize(),
-		ToolsParseFailed:      resolution.ToolsParseFailed(),
 		RawBody:               resolution.RawBody(),
 		ToolTypes:             resolution.ToolTypes(),
 		RawTools:              resolution.RawTools(),
 		ActualWebSearchCalls:  actualWebSearchCalls(state),
 		ActualFileSearchCalls: actualFileSearchCalls(state),
 		InputTokenLimit:       inputTokenLimit,
-	}
-}
-
-func openAIGuardrailError(err error) error {
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, errOpenAIUnsupportedTool), errors.Is(err, errOpenAIInvalidProviderToolSpec):
-		return catalog.ErrUnsupportedTool
-	case errors.Is(err, errOpenAIUnsupportedInput):
-		return invalidRequest("We cannot bill this input modality")
-	default:
-		return err
-	}
-}
-
-func validateOpenAIGuardrails(req openAIAdapterContext) error {
-	switch req.Route {
-	case openAIAdapterRouteChat:
-		if err := validateChatNoHostedTools(req); err != nil {
-			return err
-		}
-		if err := validateChatSearchModelWebSearchOptions(req); err != nil {
-			return err
-		}
-	case openAIAdapterRouteResponses:
-		if err := validateResponsesNoUnbilledHostedTools(req); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func openAIResponsesToolTypeSupported(rawType string) bool {
-	switch strings.TrimSpace(rawType) {
-	case "function", "custom", "namespace", "mcp", "shell", "apply_patch", "computer", "tool_search", "file_search",
-		"code_interpreter", "image_generation":
-		return true
-	default:
-		return openAIWebSearchToolType(rawType)
-	}
-}
-
-func openAIUnsupportedResponsesToolMessage(rawType string) string {
-	rawType = strings.TrimSpace(rawType)
-	normalized := strings.ReplaceAll(rawType, "-", "_")
-	switch {
-	case rawType == "":
-		return "tools must declare a type"
-	case normalized == "local_shell":
-		return "local_shell is not supported because OpenAI no longer serves it; use shell with a local environment"
-	case strings.HasPrefix(normalized, "code_execution"):
-		return rawType + " is Claude's tool; use code_interpreter"
-	case normalized == "computer_use_preview":
-		return "computer_use_preview is not supported because OpenAI retired the model that runs it; use the computer tool"
-	case normalized == "memory":
-		return rawType + " is not supported"
-	default:
-		return rawType + " tools are not supported. Use function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, mcp or web_search tools."
-	}
-}
-
-func openAIWebSearchToolType(rawType string) bool {
-	switch strings.TrimSpace(rawType) {
-	case "web_search", "web_search_2025_08_26", "web_search_preview", "web_search_preview_2025_03_11":
-		return true
-	default:
-		return false
 	}
 }
 
@@ -708,14 +267,12 @@ func openAIResponsesLoopCalls(req openAIAdapterContext) (calls int, reading int)
 	callable := catalog.EffectiveToolTypes(req.RawBody, req.ToolTypes)
 	searchKind := responsesSearchHoldKind(req)
 	searches := responsesHostedToolChoiceAllowsCalls(req.RawBody) && searchKind != ""
-	reads := searches && searchContentHoldTokensForKind(req, searchKind) > 0 ||
-		responsesMCPServerUnattended(enabledMCPServers(req.RawBody, req.RawTools)) ||
+	reads := searches ||
+		mcpRunsUnattended(req.RawBody, req.RawTools) ||
 		usesToolType(callable, string(schemas.ResponsesToolTypeCodeInterpreter)) ||
 		usesToolType(callable, string(schemas.ResponsesToolTypeImageGeneration))
-	if searches || reads {
-		calls = responsesHostedToolHoldQuantity(req)
-	}
 	if reads {
+		calls = responsesHostedToolHoldQuantity(req)
 		reading = calls
 	}
 	if hostedShellCallable(req, callable) {
@@ -771,42 +328,6 @@ func openAIFinalMeters(req openAIAdapterContext) []billing.MeterEstimate {
 	return meters
 }
 
-func validateChatNoHostedTools(req openAIAdapterContext) error {
-	if req.Route != openAIAdapterRouteChat {
-		return nil
-	}
-	return validateHostedTools(req)
-}
-
-func validateResponsesNoUnbilledHostedTools(req openAIAdapterContext) error {
-	if req.Route != openAIAdapterRouteResponses {
-		return nil
-	}
-	return validateHostedTools(req)
-}
-
-func validateHostedTools(req openAIAdapterContext) error {
-	if req.ToolsParseFailed {
-		return errOpenAIInvalidProviderToolSpec
-	}
-	for _, tool := range req.RawTools {
-		if err := validateTool(req.Route, tool); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func validateChatSearchModelWebSearchOptions(req openAIAdapterContext) error {
-	if req.Route != openAIAdapterRouteChat || !req.HasWebSearchOptions {
-		return nil
-	}
-	if meterKey, _ := chatSearchMeter(req); meterKey == "" {
-		return invalidRequest("web_search_options is not supported for the selected deployment")
-	}
-	return nil
-}
-
 func openAIResponsesHostedToolHoldMeters(req openAIAdapterContext) []billing.MeterEstimate {
 	meters := []billing.MeterEstimate{}
 	if !responsesHostedToolChoiceAllowsCalls(req.RawBody) {
@@ -814,8 +335,8 @@ func openAIResponsesHostedToolHoldMeters(req openAIAdapterContext) []billing.Met
 	}
 	quantity := responsesHostedToolHoldQuantity(req)
 	searchKind := responsesSearchHoldKind(req)
-	if contentTokens := searchContentHoldTokensForKind(req, searchKind); contentTokens > 0 {
-		meters = billing.AppendTokenMeterCost(meters, req.Deployment.Pricing, billing.MeterInputTokens, contentTokens*quantity, true, billing.TokenRateHighest)
+	if searchKind != "" {
+		meters = billing.AppendTokenMeterCost(meters, req.Deployment.Pricing, billing.MeterInputTokens, hostedCallContentTokens*quantity, true, billing.TokenRateHighest)
 	}
 	if meterKey := responsesSearchMeterForKind(req, searchKind); meterKey != "" {
 		meters = billing.AppendCallMeterCost(meters, req.Deployment.Pricing, meterKey, quantity, true)
@@ -845,8 +366,8 @@ func openAIResponsesCallOutputHoldMeters(req openAIAdapterContext) []billing.Met
 		reads += defaultResponsesHostedToolCalls
 	}
 	if (usesToolType(callable, string(schemas.ResponsesToolTypeCodeInterpreter)) || usesToolType(callable, string(schemas.ResponsesToolTypeImageGeneration))) &&
-		searchContentHoldTokensForKind(req, responsesSearchHoldKind(req)) == 0 &&
-		!responsesMCPServerUnattended(enabledMCPServers(req.RawBody, req.RawTools)) {
+		responsesSearchHoldKind(req) == "" &&
+		!mcpRunsUnattended(req.RawBody, req.RawTools) {
 		reads += responsesHostedToolHoldQuantity(req)
 	}
 	if reads == 0 {
@@ -877,9 +398,6 @@ func openAIResponsesHostedToolFinalMeters(req openAIAdapterContext) []billing.Me
 	meters := []billing.MeterEstimate{}
 	if quantity := req.ActualWebSearchCalls; quantity > 0 {
 		searchKind := responsesSearchKind(req)
-		if fixedContentTokens := webSearchFixedContentTokensForKind(req.Deployment.Model, searchKind); fixedContentTokens > 0 {
-			meters = billing.AppendTokenMeterCost(meters, req.Deployment.Pricing, billing.MeterInputTokens, fixedContentTokens*quantity, false, billing.TokenRateStandard)
-		}
 		if meterKey := responsesSearchMeterForKind(req, searchKind); meterKey != "" {
 			meters = billing.AppendCallMeterCost(meters, req.Deployment.Pricing, meterKey, quantity, false)
 		}
@@ -891,7 +409,7 @@ func openAIResponsesHostedToolFinalMeters(req openAIAdapterContext) []billing.Me
 }
 
 func openAIChatSearchModelHoldMeters(req openAIAdapterContext) []billing.MeterEstimate {
-	meterKey, rateKey := chatSearchMeter(req)
+	meterKey := openAIChatSearchMeter(req.Deployment.Pricing)
 	if meterKey == "" {
 		return nil
 	}
@@ -903,94 +421,38 @@ func openAIChatSearchModelHoldMeters(req openAIAdapterContext) []billing.MeterEs
 	if contentTokens := req.Deployment.MaxInputTokens - req.InputTokenLimit; contentTokens > 0 && meterKey == MeterOpenAIChatCompletionSearchModelCalls {
 		meters = billing.AppendTokenMeterCost(meters, req.Deployment.Pricing, billing.MeterInputTokens, contentTokens, true, billing.TokenRateHighest)
 	}
-	return billing.AppendCallMeterCostWithRate(meters, req.Deployment.Pricing, meterKey, rateKey, searchCallQuantity, true)
+	return billing.AppendCallMeterCostWithRate(meters, req.Deployment.Pricing, meterKey, chatSearchRate(req, meterKey), searchCallQuantity, true)
 }
 
 func openAIChatSearchModelFinalMeters(req openAIAdapterContext) []billing.MeterEstimate {
-	if meterKey, rateKey := chatSearchMeter(req); meterKey != "" {
-		return billing.AppendCallMeterCostWithRate(nil, req.Deployment.Pricing, meterKey, rateKey, searchCallQuantity, false)
+	if meterKey := openAIChatSearchMeter(req.Deployment.Pricing); meterKey != "" {
+		return billing.AppendCallMeterCostWithRate(nil, req.Deployment.Pricing, meterKey, chatSearchRate(req, meterKey), searchCallQuantity, false)
 	}
 	return nil
 }
 
-func validateTool(route openAIAdapterRoute, tool map[string]json.RawMessage) error {
-	toolType := rawjson.NormalizedStringField(tool, "type")
-	if route == openAIAdapterRouteResponses {
-		if !openAIResponsesToolTypeSupported(toolType) {
-			return errOpenAIUnsupportedTool
-		}
-		raw, err := sonic.Marshal(tool)
-		if err != nil {
-			return errOpenAIInvalidProviderToolSpec
-		}
-		var responsesTool schemas.ResponsesTool
-		if err := sonic.Unmarshal(raw, &responsesTool); err != nil {
-			return errOpenAIInvalidProviderToolSpec
-		}
-		switch responsesTool.Type {
-		case schemas.ResponsesToolTypeFunction,
-			schemas.ResponsesToolTypeCustom,
-			schemas.ResponsesToolTypeNamespace,
-			schemas.ResponsesToolTypeWebSearch,
-			schemas.ResponsesToolTypeWebSearchPreview,
-			schemas.ResponsesToolTypeMCP,
-			schemas.ResponsesToolTypeApplyPatch,
-			schemas.ResponsesToolTypeComputer,
-			schemas.ResponsesToolTypeToolSearch,
-			schemas.ResponsesToolTypeFileSearch,
-			schemas.ResponsesToolTypeShell,
-			schemas.ResponsesToolTypeCodeInterpreter,
-			schemas.ResponsesToolTypeImageGeneration:
-			return nil
-		default:
-			return errOpenAIUnsupportedTool
-		}
-	}
-	// Chat Completions takes function and custom tools, which the client runs.
-	switch toolType {
-	case "":
-		return errOpenAIInvalidProviderToolSpec
-	case "function", "custom":
-		return nil
-	default:
-		return errOpenAIUnsupportedTool
-	}
-}
-
+// responsesHostedToolHoldQuantity is the number of hosted calls that a hold covers: the typical ones of a
+// request without a cap, or fewer where max_tool_calls allows no more.
 func responsesHostedToolHoldQuantity(req openAIAdapterContext) int {
-	if req.Route != openAIAdapterRouteResponses {
-		return searchCallQuantity
+	if limit, ok := rawIntegerValue(req.RawBody["max_tool_calls"]); ok && limit >= searchCallQuantity {
+		return min(limit, defaultResponsesHostedToolCalls)
 	}
-	raw, ok := req.RawBody["max_tool_calls"]
-	if !ok {
-		return defaultResponsesHostedToolCalls
-	}
-	var quantity int
-	if err := sonic.Unmarshal(raw, &quantity); err != nil || quantity < searchCallQuantity {
-		return defaultResponsesHostedToolCalls
-	}
-	return quantity
+	return defaultResponsesHostedToolCalls
 }
 
-func chatSearchMeter(ctx openAIAdapterContext) (string, string) {
-	normalized := strings.ToLower(strings.TrimSpace(ctx.Deployment.Model))
-	meterKey := ""
-	switch {
-	case normalized == "gpt-5-search-api" || strings.HasPrefix(normalized, "gpt-5-search-api-") && hasDateSuffix(normalized):
-		meterKey = MeterOpenAIChatCompletionSearchModelCalls
-	case normalized == "gpt-4o-search-preview" || strings.HasPrefix(normalized, "gpt-4o-search-preview-") && hasDateSuffix(normalized):
-		meterKey = MeterOpenAIChatCompletionSearchPreviewModelCalls
-	case normalized == "gpt-4o-mini-search-preview" || strings.HasPrefix(normalized, "gpt-4o-mini-search-preview-") && hasDateSuffix(normalized):
-		meterKey = MeterOpenAIChatCompletionSearchPreviewModelCalls
+// openAIChatSearchMeter returns the meter of a model that searches the web in every Chat Completions request,
+// which its prices name, or "" for any other model.
+func openAIChatSearchMeter(pricing billing.Pricing) string {
+	for _, meter := range []string{MeterOpenAIChatCompletionSearchModelCalls, MeterOpenAIChatCompletionSearchPreviewModelCalls} {
+		if _, priced := pricing[meter]; priced {
+			return meter
+		}
 	}
-	if meterKey == "" {
-		return "", ""
-	}
-	return meterKey, searchContextRateKey(ctx.Deployment.Pricing, meterKey, ctx.SearchContextSize)
+	return ""
 }
 
-func responsesSearchMeter(ctx openAIAdapterContext) string {
-	return responsesSearchMeterForKind(ctx, responsesSearchKind(ctx))
+func chatSearchRate(req openAIAdapterContext, meterKey string) string {
+	return searchContextRateKey(req.Deployment.Pricing, meterKey, req.SearchContextSize)
 }
 
 func responsesSearchMeterForKind(ctx openAIAdapterContext, kind string) string {
@@ -1009,99 +471,35 @@ func responsesSearchMeterForKind(ctx openAIAdapterContext, kind string) string {
 	}
 }
 
+// responsesSearchKind returns the web search that a reply's calls are billed as. No call names the tool that
+// it ran, so a request with both kinds pays the higher price.
 func responsesSearchKind(ctx openAIAdapterContext) string {
-	if ctx.Route != openAIAdapterRouteResponses {
-		return ""
-	}
-	toolTypes := catalog.EffectiveToolTypes(ctx.RawBody, ctx.ToolTypes)
-	usesWebSearch := usesToolType(toolTypes, "web_search")
-	usesPreview := usesToolType(toolTypes, "web_search_preview")
-	switch {
-	case usesWebSearch && usesPreview:
-		return higherCostSearchKind(ctx)
-	case usesPreview:
-		return "web_search_preview"
-	case usesWebSearch:
-		return "web_search"
-	default:
-		return ""
-	}
+	return costliestSearch(ctx, "web_search", "web_search_preview")
 }
 
 // responsesSearchHoldKind returns the costliest search that the request lets the model call. The
 // searches share max_tool_calls, so the hold covers that many calls of this one.
 func responsesSearchHoldKind(ctx openAIAdapterContext) string {
+	return costliestSearch(ctx, "web_search", "web_search_preview", "file_search")
+}
+
+func costliestSearch(ctx openAIAdapterContext, kinds ...string) string {
 	if ctx.Route != openAIAdapterRouteResponses {
 		return ""
 	}
 	toolTypes := catalog.EffectiveToolTypes(ctx.RawBody, ctx.ToolTypes)
 	selected := ""
 	var highest *money.USD
-	for _, kind := range []string{"web_search", "web_search_preview", "file_search"} {
+	for _, kind := range kinds {
 		if !usesToolType(toolTypes, kind) {
 			continue
 		}
-		cost := searchKindEstimatedExtraCost(ctx, kind, searchContentHoldTokensForKind(ctx, kind))
+		cost := callRate(ctx.Deployment.Pricing, responsesSearchMeterForKind(ctx, kind))
 		if cost != nil && (highest == nil || cost.Cmp(highest) > 0) {
 			selected, highest = kind, cost
 		}
 	}
 	return selected
-}
-
-// searchContentHoldTokensForKind is the content that the hold covers for each search of kind:
-// what a hosted call typically reads, also where the provider reads a search's pages free, so
-// that the hold follows no provider's rule for which searches it bills as input. The passes after
-// a call read its content again from OpenAI's automatic cache (openAIResponsesLaterPassHoldMeters).
-func searchContentHoldTokensForKind(_ openAIAdapterContext, kind string) int {
-	if kind == "" {
-		return 0
-	}
-	return hostedCallContentTokens
-}
-
-func webSearchFixedContentTokensForKind(model string, kind string) int {
-	if kind != "web_search" {
-		return 0
-	}
-	normalized := strings.ToLower(strings.TrimSpace(model))
-	if strings.Contains(normalized, "search-preview") {
-		return 0
-	}
-	if strings.HasPrefix(normalized, "gpt-4.1-mini") || strings.HasPrefix(normalized, "gpt-4o-mini") {
-		return hostedCallContentTokens
-	}
-	return 0
-}
-
-func higherCostSearchKind(ctx openAIAdapterContext) string {
-	webSearchCost := searchKindEstimatedExtraCost(ctx, "web_search", webSearchFixedContentTokensForKind(ctx.Deployment.Model, "web_search"))
-	previewCost := searchKindEstimatedExtraCost(ctx, "web_search_preview", 0)
-	if previewCost != nil && (webSearchCost == nil || previewCost.Cmp(webSearchCost) >= 0) {
-		return "web_search_preview"
-	}
-	if webSearchCost != nil {
-		return "web_search"
-	}
-	return ""
-}
-
-func searchKindEstimatedExtraCost(ctx openAIAdapterContext, kind string, contentTokens int) *money.USD {
-	meterKey := responsesSearchMeterForKind(ctx, kind)
-	if meterKey == "" {
-		return nil
-	}
-	call := callRate(ctx.Deployment.Pricing, meterKey)
-	if call == nil {
-		return nil
-	}
-	total := billing.CostPerThousand(searchCallQuantity, call)
-	if contentTokens > 0 {
-		if _, inputRate, ok := billing.PricingRate(ctx.Deployment.Pricing, billing.MeterInputTokens, billing.TokenRateHighest); ok {
-			total = new(money.USD).Add(total, billing.CostPerMillion(contentTokens, inputRate))
-		}
-	}
-	return total
 }
 
 func searchContextRateKey(pricing billing.Pricing, meterKey string, searchContextSize string) string {
@@ -1145,28 +543,4 @@ func callRate(pricing billing.Pricing, meterKey string) *money.USD {
 		return nil
 	}
 	return rate
-}
-
-func hasDateSuffix(value string) bool {
-	if len(value) < len("2006-01-02") {
-		return false
-	}
-	suffix := value[len(value)-len("2006-01-02"):]
-	for i, char := range suffix {
-		switch i {
-		case 4, 7:
-			if char != '-' {
-				return false
-			}
-		default:
-			if char < '0' || char > '9' {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-func openAIResponsesWebSearchCallMeter(ctx openAIAdapterContext) string {
-	return responsesSearchMeter(ctx)
 }

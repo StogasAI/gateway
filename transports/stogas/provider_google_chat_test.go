@@ -100,7 +100,7 @@ func TestGoogleChatReasonsAsTheRequestAsks(t *testing.T) {
 				sent := googleBody(t, geminiChatPath, client)
 				var took *providerExchange
 				for name, candidate := range recorded {
-					if strings.HasPrefix(name, model+" ") && sameJSON(t, sent, candidate.Request.Body) {
+					if strings.HasPrefix(name, model+" ") && sameChatJSON(t, sent, candidate.Request.Body) {
 						took = &candidate
 						break
 					}
@@ -196,7 +196,7 @@ func TestGoogleChatStreamsReasoningApartFromTheAnswer(t *testing.T) {
 // below the model's context window, refused one that equals it, which leaves the prompt no room,
 // and refused a larger one with the limit that the deployment states, so the hold of a request
 // without a limit covers whatever Google lets the model write, and such a request goes out without
-// one. The gateway refuses a limit of 0 before it holds funds, and sends one above the deployment's
+// one. A limit of 0 reaches Google as the client wrote it, and one above the deployment's goes out
 // as no limit.
 func TestGoogleChatStatesTheLimitsThatGoogleTakes(t *testing.T) {
 	catalogtest.UseFallback(t)
@@ -238,8 +238,8 @@ func TestGoogleChatStatesTheLimitsThatGoogleTakes(t *testing.T) {
 			if sent.MaxTokens != nil || sent.MaxCompletionTokens != nil {
 				t.Fatal("a request without a limit went out with one")
 			}
-			if _, err := resolveGoogleState(t, geminiChatPath, googleChatRequest(t, exchange(t, recorded, model+" max_tokens of 0"))); err == nil || err.Error() != "max_tokens must be at least 1" {
-				t.Errorf("the gateway answered max_tokens of 0 with %v", err)
+			if none := exchange(t, recorded, model+" max_tokens of 0"); !sameChatJSON(t, googleBody(t, geminiChatPath, googleChatRequest(t, none)), none.Request.Body) {
+				t.Errorf("a limit of 0, which Google answered with %d, does not reach it", none.Response.Status)
 			}
 			// A limit above the maximum is no limit, so the request goes out without the value
 			// that Google refuses.
@@ -318,7 +318,7 @@ func TestGoogleChatBillsTheCacheAsGoogleReports(t *testing.T) {
 				t.Fatalf("Google answered %d: %s", recorded.Response.Status, recorded.Response.Body)
 			}
 			request := googleChatRequest(t, recorded)
-			if sent := googleBody(t, geminiChatPath, request); !sameJSON(t, sent, recorded.Request.Body) {
+			if sent := googleBody(t, geminiChatPath, request); !sameChatJSON(t, sent, recorded.Request.Body) {
 				t.Fatalf("sent %s, Google took %s", sent, recorded.Request.Body)
 			}
 			state, err := resolveGoogleState(t, geminiChatPath, request)
@@ -403,7 +403,7 @@ func TestGoogleGrokSendsTheEffortsThatGoogleTakesAndHoldsWhatItGenerates(t *test
 					took = "unset"
 				}
 				want := exchange(t, recorded, model+" effort "+took).Request.Body
-				if sent := googleBody(t, geminiChatPath, client); !sameJSON(t, sent, want) {
+				if sent := googleBody(t, geminiChatPath, client); !sameChatJSON(t, sent, want) {
 					t.Fatalf("sent %s, want the request that Google took, %s", sent, want)
 				}
 			})

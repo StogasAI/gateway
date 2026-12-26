@@ -78,7 +78,7 @@ func resolveAWSState(t *testing.T, path, body string) (*State, error) {
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
 	_, state.PreparedCredential = customerOpenAICredential(t)
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		return nil, err
 	}
 	return state, state.Adapter.SanitizeRequest(state)
@@ -129,7 +129,7 @@ func TestAWSChatSendsWhatBedrockTook(t *testing.T) {
 			if took.Response.Status != http.StatusOK {
 				t.Fatalf("Bedrock answered %d in the recording", took.Response.Status)
 			}
-			if sent := awsCustomerChatBody(t, `{"model":"aws-kimi-k3",`+test.client+`}`); !sameJSON(t, sent, took.Request.Body) {
+			if sent := awsCustomerChatBody(t, `{"model":"aws-kimi-k3",`+test.client+`}`); !sameChatJSON(t, sent, took.Request.Body) {
 				t.Fatalf("sent %s, Bedrock took %s", sent, took.Request.Body)
 			}
 		})
@@ -137,16 +137,14 @@ func TestAWSChatSendsWhatBedrockTook(t *testing.T) {
 }
 
 // TestAWSChatRefusesWhatBedrockLeavesUnapplied replays each recorded request that Bedrock answered
-// 200 without applying a field that decides what the reply holds: log probabilities, a token bias
-// or a web search (capture aws/chat-completions-request-fields). The gateway refuses each before
-// it holds funds. A field that only tunes sampling, or that no interface defines, never reaches
-// Bedrock.
+// 200 without applying a field that decides what the reply holds: a token bias or a web search
+// (capture aws/chat-completions-request-fields). The gateway refuses each before it holds funds. A
+// field that only tunes sampling, or that no interface defines, never reaches Bedrock.
 func TestAWSChatRefusesWhatBedrockLeavesUnapplied(t *testing.T) {
 	catalogtest.UseFallback(t)
 	fields := providerCapture(t, "aws/chat-completions-request-fields")
 	for _, recorded := range []providerExchange{
 		exchange(t, fields, "logit_bias with a key that names no token"),
-		exchange(t, fields, "logprobs"),
 		exchange(t, fields, "web_search_options"),
 	} {
 		t.Run(recorded.Name, func(t *testing.T) {
@@ -292,8 +290,8 @@ func TestAWSChatSendsOnlyEffortsThatBedrockTook(t *testing.T) {
 // TestAWSChatHoldsWhatKimiGenerates replays Kimi's recorded replies to an output limit of 12 under
 // either name (capture aws/chat-completions-output-limits). Kimi keeps reasoning and answer within
 // the limit and counts both in completion_tokens, so the hold is the client's limit and billing
-// counts every generated token. Bedrock refuses a limit of 0, which the gateway refuses first, and
-// one above the model's maximum, which the catalog states and the gateway sends as no limit.
+// counts every generated token. Bedrock refuses a limit of 0, which reaches it as the client wrote
+// it, and one above the model's maximum, which the catalog states and the gateway sends as no limit.
 func TestAWSChatHoldsWhatKimiGenerates(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "aws/chat-completions-output-limits")
@@ -329,8 +327,8 @@ func TestAWSChatHoldsWhatKimiGenerates(t *testing.T) {
 	if !strings.Contains(string(above.Response.Body), "("+strconv.Itoa(1048576)+")") {
 		t.Fatalf("Bedrock stated another maximum: %s", above.Response.Body)
 	}
-	if _, err := resolveAWSChatState(t, awsChatRequest(t, exchange(t, recorded, "max_tokens of 0"))); err == nil || err.Error() != "max_tokens must be at least 1" {
-		t.Fatalf("the gateway answered max_tokens of 0 with %v", err)
+	if none := exchange(t, recorded, "max_tokens of 0"); none.Response.Status != http.StatusBadRequest || !sameChatJSON(t, awsCustomerChatBody(t, awsChatRequest(t, none)), none.Request.Body) {
+		t.Fatalf("a limit of 0, which Bedrock answered with %d, does not reach it", none.Response.Status)
 	}
 	// A limit above the maximum is no limit, so the request goes out without the value that
 	// Bedrock refuses.
@@ -547,7 +545,7 @@ func TestAWSChatLeavesFilesInS3ToBedrock(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "is a provider file ID, which only a BYOK credential can read") {
+			if err := ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "is a provider file ID, which only a BYOK credential can read") {
 				t.Errorf("%s without a customer's credential gives %v", path, err)
 			}
 		}
@@ -587,7 +585,7 @@ func TestAWSChatTakesToolChoicesThatKimiFollows(t *testing.T) {
 				t.Fatalf("Bedrock answered %d in the recording", recorded.Response.Status)
 			}
 			request := awsChatRequest(t, recorded)
-			if sent := awsCustomerChatBody(t, request); !sameJSON(t, sent, recorded.Request.Body) {
+			if sent := awsCustomerChatBody(t, request); !sameChatJSON(t, sent, recorded.Request.Body) {
 				t.Fatalf("sent %s, Bedrock took %s", sent, recorded.Request.Body)
 			}
 			if !strings.Contains(name, "required") && !strings.Contains(name, "naming") {
@@ -618,7 +616,7 @@ func TestAWSChatStreamCountsReasoningAsBedrockReports(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := exchange(t, providerCapture(t, "aws/chat-completions-stream"), "stream with usage")
 	request := awsChatRequest(t, recorded)
-	if sent := awsCustomerChatBody(t, request); !sameJSON(t, sent, recorded.Request.Body) {
+	if sent := awsCustomerChatBody(t, request); !sameChatJSON(t, sent, recorded.Request.Body) {
 		t.Fatalf("sent %s, Bedrock took %s", sent, recorded.Request.Body)
 	}
 	state, err := resolveAWSChatState(t, request)
@@ -706,10 +704,8 @@ func recordedChatText(t *testing.T, recorded providerExchange) (string, int) {
 // gateway sends a request that the recording shows Bedrock applying as Bedrock took it, log
 // probabilities included, and refuses before it holds funds one that Bedrock refused or left
 // unapplied: n above 1, logit_bias where Bedrock refused it, and the forced tool choices and JSON
-// schema that gpt-oss-120b ignores. parallel_tool_calls false reaches Bedrock as it took it, and
-// the gateway keeps one call of each reply (TestOneToolCallReachesTheClient). repetition_penalty,
-// which Bedrock ignores, never reaches it, and a call under tool_choice none fails the reply's
-// checks.
+// schema that gpt-oss-120b ignores. parallel_tool_calls false reaches Bedrock as it took it.
+// repetition_penalty, which Bedrock ignores, never reaches it.
 func TestAWSChatInRegionServesWhatBedrockApplies(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "aws/chat-completions-in-region-fields")
@@ -755,7 +751,7 @@ func TestAWSChatInRegionServesWhatBedrockApplies(t *testing.T) {
 				if err != nil {
 					return
 				}
-				if sent := awsCustomerChatBody(t, request); !sameJSON(t, sent, took.Request.Body) {
+				if sent := awsCustomerChatBody(t, request); !sameChatJSON(t, sent, took.Request.Body) {
 					t.Fatalf("sent %s, Bedrock took %s", sent, took.Request.Body)
 				}
 			})
@@ -777,9 +773,9 @@ func TestAWSChatInRegionServesWhatBedrockApplies(t *testing.T) {
 // models that Bedrock runs in the Region of each request (capture
 // aws/chat-completions-in-region-limits). Each deployment states the maximum that Bedrock names in
 // its refusal, except DeepSeek V3.2's, which keeps the 128K that DeepSeek states, and the gateway
-// refuses before it holds funds a limit above the deployment's or of 0. A limit that leaves the
-// prompt no room reaches Bedrock, which refuses it for all but gpt-oss-120b
-// (TestRecordedProviderRefusalsKeepTheirMeaning).
+// sends a limit above the deployment's as no limit. One of 0, which Bedrock refuses, and one that
+// leaves the prompt no room, which it refuses for all but gpt-oss-120b, reach it as the client
+// wrote them (TestRecordedProviderRefusalsKeepTheirMeaning).
 func TestAWSChatInRegionStatesTheLimitsThatBedrockTakes(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "aws/chat-completions-in-region-limits")
@@ -802,8 +798,8 @@ func TestAWSChatInRegionStatesTheLimitsThatBedrockTakes(t *testing.T) {
 			if deployment := state.Resolution.Deployment; deployment.ContextWindowTokens != want || deployment.MaxOutputTokens != want {
 				t.Fatalf("the catalog states a context of %d and an output limit of %d tokens, want %d", deployment.ContextWindowTokens, deployment.MaxOutputTokens, want)
 			}
-			if _, err := resolveAWSChatState(t, awsChatRequest(t, exchange(t, recorded, model+" max_tokens of 0"))); err == nil || err.Error() != "max_tokens must be at least 1" {
-				t.Errorf("the gateway answered max_tokens of 0, which Bedrock refused, with %v", err)
+			if none := exchange(t, recorded, model+" max_tokens of 0"); none.Response.Status != http.StatusBadRequest || !sameChatJSON(t, awsCustomerChatBody(t, awsChatRequest(t, none)), none.Request.Body) {
+				t.Errorf("a limit of 0, which Bedrock answered with %d, does not reach it", none.Response.Status)
 			}
 			// A limit above the maximum is no limit, so the request goes out without the value
 			// that Bedrock refuses.
@@ -992,7 +988,7 @@ func TestAWSChatInRegionTakesOnlyTheFilesThatTheModelReads(t *testing.T) {
 			if err != nil {
 				return
 			}
-			if sent := awsCustomerChatBody(t, request); !sameJSON(t, sent, recorded.Request.Body) {
+			if sent := awsCustomerChatBody(t, request); !sameChatJSON(t, sent, recorded.Request.Body) {
 				t.Fatalf("sent %s, Bedrock took %s", sent, recorded.Request.Body)
 			}
 		})

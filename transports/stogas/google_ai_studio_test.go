@@ -36,7 +36,7 @@ func TestGoogleAIStudioGetsEachCallInTheCustomersName(t *testing.T) {
 		}
 		want := http.Header{
 			"Content-Length": {fmt.Sprint(len(call.sent))}, "Content-Type": {"application/json"},
-			"X-Goog-Api-Client": {"stogas-gateway/" + strings.TrimPrefix(GatewayVersion, "v")}, "X-Goog-Api-Key": {"customer-key"}, "X-Server-Timeout": {"1800"},
+			"X-Goog-Api-Client": {"stogas-gateway/" + strings.TrimPrefix(GatewayVersion, "v")}, "X-Goog-Api-Key": {"customer-key"}, "X-Server-Timeout": {"3600"},
 		}
 		if strings.Contains(test.client, `"stream"`) {
 			want["Accept"], want["Cache-Control"] = []string{"text/event-stream"}, []string{"no-cache"}
@@ -49,7 +49,7 @@ func TestGoogleAIStudioGetsEachCallInTheCustomersName(t *testing.T) {
 		}
 	}
 	call, err := runGemini(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}]}`, geminiEvents(geminiEvent(geminiCandidate("STOP", `{"text":"Hi."}`), geminiUsage)))
-	if name, seconds := call.headers.Values(googleClientHeader), call.headers.Get("X-Server-Timeout"); err != nil || name != nil || seconds != "1800" {
+	if name, seconds := call.headers.Values(googleClientHeader), call.headers.Get("X-Server-Timeout"); err != nil || name != nil || seconds != "3600" {
 		t.Errorf("Agent Platform, which does not ask for the name, got %q and %q seconds, %v", name, seconds, err)
 	}
 }

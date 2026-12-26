@@ -20,85 +20,81 @@ func TestChatGapNamesWhatChatCompletionsCannotCarry(t *testing.T) {
 	tests := []struct {
 		name    string
 		request schemas.BifrostResponsesRequest
-		param   string
-		feature string
+		want    string
 	}{
-		{"background", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Background: schemas.Ptr(true)}}, "background", "background mode"},
-		{"stored conversation", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Conversation: &schemas.ResponsesResponseConversation{}}}, "conversation", "stored conversations"},
-		{"stored response", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{PreviousResponseID: schemas.Ptr("resp_1")}}, "previous_response_id", "stored responses"},
-		{"tool call limit", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{MaxToolCalls: schemas.Ptr(2)}}, "max_tool_calls", "a limit on tool calls"},
-		{"automatic truncation", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Truncation: schemas.Ptr("auto")}}, "truncation", "automatic truncation"},
+		{"background", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Background: schemas.Ptr(true)}}, "background"},
+		{"stored conversation", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Conversation: &schemas.ResponsesResponseConversation{}}}, "conversation"},
+		{"stored response", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{PreviousResponseID: schemas.Ptr("resp_1")}}, "previous_response_id"},
+		{"tool call limit", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{MaxToolCalls: schemas.Ptr(2)}}, "max_tool_calls"},
+		{"automatic truncation", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Truncation: schemas.Ptr("auto")}}, "truncation"},
 		{"reasoning context", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Reasoning: &schemas.ResponsesParametersReasoning{Context: schemas.Ptr("all")}}},
-			"reasoning.context", "the reasoning context setting"},
+			"reasoning.context"},
 		{"hosted tool", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{function, {Type: schemas.ResponsesToolTypeWebSearch}}}},
-			"tools[1].type", "web_search tools"},
+			"tools[1].type"},
 		{"async tool", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("f"), Async: schemas.Ptr(true)}}}},
-			"tools[0].async", "async tools"},
+			"tools[0].async"},
 		{"output schema", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{{
 			Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("f"), ResponsesToolFunction: &schemas.ResponsesToolFunction{OutputSchema: &schemas.OrderedMap{}},
-		}}}}, "tools[0].output_schema", "function output schemas"},
+		}}}}, "tools[0].output_schema"},
 		{"hosted tool choice", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{function},
 			ToolChoice: &schemas.ResponsesToolChoice{ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{Type: schemas.ResponsesToolChoiceTypeFileSearch}}}},
-			"tool_choice.type", "file_search tools"},
+			"tool_choice.type"},
 		{"allowed hosted tool", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{function},
 			ToolChoice: &schemas.ResponsesToolChoice{ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{
 				Type: schemas.ResponsesToolChoiceTypeAllowedTools, Tools: []schemas.ResponsesToolChoiceAllowedToolDef{{Type: "function", Name: schemas.Ptr("lookup")}, {Type: "mcp"}},
-			}}}}, "tool_choice.tools[1].type", "mcp tools"},
+			}}}}, "tool_choice.tools[1].type"},
 		{"text format", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Text: &schemas.ResponsesTextConfig{Format: &schemas.ResponsesTextConfigFormat{Type: "grammar"}}}},
-			"text.format.type", "the grammar text format"},
+			"text.format.type"},
 		{"hosted item", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser, text(schemas.ResponsesInputMessageContentBlockTypeText)),
-			{Type: schemas.Ptr(schemas.ResponsesMessageTypeItemReference)}}}, "input[1].type", "item_reference items"},
-		{"custom tool call", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeCustomToolCall)}}},
-			"input[0].type", "custom_tool_call items"},
+			{Type: schemas.Ptr(schemas.ResponsesMessageTypeItemReference)}}}, "input[1].type"},
 		{"custom tool in a namespace", schemas.BifrostResponsesRequest{Params: &schemas.ResponsesParameters{Tools: []schemas.ResponsesTool{function, {
 			Type: schemas.ResponsesToolTypeNamespace, Name: schemas.Ptr("crm"), ResponsesToolNamespace: &schemas.ResponsesToolNamespace{Tools: []schemas.ResponsesTool{
 				{Type: schemas.ResponsesToolTypeFunction, Name: schemas.Ptr("find")}, {Type: schemas.ResponsesToolTypeCustom, Name: schemas.Ptr("query")},
 			}},
-		}}}}, "tools[1].tools[1].type", "custom tools"},
+		}}}}, "tools[1].tools[1].type"},
 		{"output text in a user message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser, text(schemas.ResponsesOutputMessageContentTypeText))}},
-			"input[0].content[0].type", "output_text parts in user messages"},
+			"input[0].content[0].type"},
 		{"audio in a system message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleSystem,
 			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, AudioURL: schemas.Ptr("data:audio/wav;base64,UklG")})}},
-			"input[0].content[0].type", "input_audio parts in system messages"},
+			"input[0].content[0].type"},
 		{"output text in a developer message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleDeveloper, text(schemas.ResponsesOutputMessageContentTypeText))}},
-			"input[0].content[0].type", "output_text parts in system messages"},
+			"input[0].content[0].type"},
 		{"output text in a message without a role", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Content: &schemas.ResponsesMessageContent{
 			ContentBlocks: []schemas.ResponsesMessageContentBlock{text(schemas.ResponsesOutputMessageContentTypeText)}}}}},
-			"input[0].content[0].type", "output_text parts in user messages"},
+			"input[0].content[0].type"},
 		{"image in an assistant message", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleAssistant,
-			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeImage})}}, "input[0].content[0].type", "input_image parts in assistant messages"},
+			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeImage})}}, "input[0].content[0].type"},
 		{"media resolution", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser,
 			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeImage, MediaResolution: &schemas.MediaResolution{Level: "high"}})}},
-			"input[0].content[0].media_resolution", "media resolution settings"},
+			"input[0].content[0].media_resolution"},
 		{"tool output part", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput),
 			ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c"), Output: &schemas.ResponsesToolMessageOutputStruct{
 				ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{text(schemas.ResponsesOutputMessageContentTypeRefusal)},
-			}}}}}, "input[0].output[0].type", "refusal parts in tool outputs"},
+			}}}}}, "input[0].output[0].type"},
 		{"tool output part without a type", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput),
 			ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c"), Output: &schemas.ResponsesToolMessageOutputStruct{
 				ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{{}},
-			}}}}}, "input[0].output[0].type", "parts without a type in tool outputs"},
+			}}}}}, "input[0].output[0].type"},
 		{"uploaded audio", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser,
 			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, FileID: schemas.Ptr("file-1")})}},
-			"input[0].content[0]", "audio that is not an audio file in a data URL"},
+			"input[0].content[0]"},
 		{"raw audio samples", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser,
 			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, AudioURL: schemas.Ptr("data:audio/pcm;base64,AAAA"),
 				AudioFormat: &schemas.ResponsesInputAudioFormat{Type: "audio/pcm", SampleRate: schemas.Ptr(16000)}})}},
-			"input[0].content[0]", "audio that is not an audio file in a data URL"},
+			"input[0].content[0]"},
 		{"raw audio samples in a tool output", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCallOutput),
 			ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c"), Output: &schemas.ResponsesToolMessageOutputStruct{
 				ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{{Type: schemas.ResponsesInputMessageContentBlockTypeAudio, AudioURL: schemas.Ptr("data:audio/pcm;base64,AAAA"),
 					AudioFormat: &schemas.ResponsesInputAudioFormat{Type: "audio/pcm", SampleRate: schemas.Ptr(16000)}}},
-			}}}}}, "input[0].output[0]", "audio that is not an audio file in a data URL"},
+			}}}}}, "input[0].output[0]"},
 		{"video", schemas.BifrostResponsesRequest{Input: []schemas.ResponsesMessage{message(schemas.ResponsesInputMessageRoleUser,
 			schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeVideoReference, FileID: schemas.Ptr("file-1")})}},
-			"input[0].content[0].type", "input_video_reference parts in user messages"},
+			"input[0].content[0].type"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			gap := ChatGap(&test.request)
-			if gap == nil || gap.Param != test.param || gap.Feature != test.feature {
-				t.Fatalf("gap = %+v, want %s: %s", gap, test.param, test.feature)
+			if gap := ChatGap(&test.request); gap != test.want {
+				t.Fatalf("gap = %q, want %q", gap, test.want)
 			}
 		})
 	}
@@ -139,11 +135,11 @@ func TestChatGapAcceptsWhatChatCompletionsCarry(t *testing.T) {
 			{Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("c3"), Name: schemas.Ptr("lookup"), Namespace: schemas.Ptr("functions"), Arguments: schemas.Ptr("{}")}},
 		},
 	}
-	if gap := ChatGap(&request); gap != nil {
+	if gap := ChatGap(&request); gap != "" {
 		t.Fatalf("gap = %+v, want none", gap)
 	}
 	var none *schemas.BifrostResponsesRequest
-	if gap := ChatGap(none); gap != nil {
+	if gap := ChatGap(none); gap != "" {
 		t.Fatalf("nil request gap = %+v", gap)
 	}
 }

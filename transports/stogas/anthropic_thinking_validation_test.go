@@ -311,15 +311,14 @@ func anthropicStreamLines(t *testing.T, blocks, stopReason string) []json.RawMes
 // What a request says of Claude's thinking without an effort leaves the thinking itself alone. A
 // model that thinks without being asked shows it in the display that the request asks for: a Chat
 // client gets it summarized unless it asks otherwise, and a Responses client only when it asks. A
-// model that does not think by default gets no thinking setting, and neither does a hidden display,
-// which is every such model's own default.
+// model that does not think by default gets no thinking setting.
 func TestClaudeDisplayWithoutAnEffortKeepsTheDefaultThinking(t *testing.T) {
-	const summarized, updates = `{"type":"adaptive","display":"summarized"}`, `{"type":"adaptive","display":"updates"}`
+	const summarized, updates, omitted = `{"type":"adaptive","display":"summarized"}`, `{"type":"adaptive","display":"updates"}`, `{"type":"adaptive","display":"omitted"}`
 	for _, test := range []struct{ model, display, chat, responses string }{
 		{"anthropic-claude-fable-5-1", "updates", updates, updates},
 		{"anthropic-claude-fable-5-1", "", summarized, ""},
 		{"anthropic-claude-opus-5", "summarized", summarized, summarized},
-		{"anthropic-claude-haiku-5-5", "omitted", "", ""},
+		{"anthropic-claude-haiku-5-5", "omitted", omitted, omitted},
 		{"anthropic-claude-haiku-5-5", "", summarized, ""},
 		{"anthropic-claude-opus-4-8", "summarized", "", ""},
 		{"anthropic-claude-opus-4-8", "", "", ""},
@@ -382,9 +381,8 @@ func TestMessagesThinkingReachesEveryClaudeHostingAsSent(t *testing.T) {
 }
 
 // Claude Sonnet 5.5 turns thinking off by a type of its own, which every API sends to every hosting
-// of the model for thinking that is off. A Messages request keeps its effort, and one that Claude
-// refuses while its thinking is off becomes the highest that Claude takes then (capture
-// anthropic/thinking-between-tools).
+// of the model for thinking that is off (capture anthropic/thinking-between-tools). A Messages request
+// keeps its effort, also one that Claude refuses while its thinking is off.
 func TestThinkingOffReachesClaudeSonnet55AsItsOwnType(t *testing.T) {
 	recorded := providerCapture(t, "anthropic/thinking-between-tools")
 	deployments := []string{"anthropic-claude-sonnet-5-5", "aws-claude-sonnet-5-5", "google-cloud-claude-sonnet-5-5", "azure-claude-sonnet-5-5-v2"}
@@ -397,13 +395,13 @@ func TestThinkingOffReachesClaudeSonnet55AsItsOwnType(t *testing.T) {
 		{"/v1/messages", `"thinking":{"type":"between_tools"}`, "", "between_tools"},
 		{"/v1/messages", `"thinking":{"type":"between_tools"}`, "low", "between_tools at low"},
 		{"/v1/messages", `"thinking":{"type":"disabled"}`, "medium", "between_tools at medium"},
-		{"/v1/messages", `"thinking":{"type":"between_tools"}`, "xhigh", "between_tools at high"},
-		{"/v1/messages", `"thinking":{"type":"disabled"}`, "max", "between_tools at high"},
+		{"/v1/messages", `"thinking":{"type":"between_tools"}`, "xhigh", "between_tools at xhigh"},
+		{"/v1/messages", `"thinking":{"type":"disabled"}`, "max", "between_tools at max"},
 	} {
 		taken := exchange(t, recorded, "claude-sonnet-5-5 "+test.taken)
 		var want map[string]json.RawMessage
-		if err := json.Unmarshal(taken.Request.Body, &want); err != nil || taken.Response.Status != 200 {
-			t.Fatalf("%s: %d, %v", test.taken, taken.Response.Status, err)
+		if err := json.Unmarshal(taken.Request.Body, &want); err != nil {
+			t.Fatalf("%s: %v", test.taken, err)
 		}
 		request := test.setting + `,"messages":[{"role":"user","content":"hi"}],"max_tokens":4096`
 		if test.path == "/v1/responses" {

@@ -15,8 +15,7 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 	// only tunes how a provider caches the prompt, and a deployment that does not take one never
 	// receives it (ResolvedRequest.KeepCarriedPreferences, ResolvedRequest.ToBifrost).
 	// parallel_tool_calls either allows parallel calls, the default that
-	// dropNoOpCompatibilityFields drops, or asks for one call per turn, which the gateway delivers
-	// itself from any deployment by keeping the first call of each reply (keepFirstToolCall).
+	// dropNoOpCompatibilityFields drops, or asks for one call per turn, which no model promises.
 	var required Capabilities
 	if value, ok := raw["stream"]; ok && !shared.Streaming {
 		if err := json.Unmarshal(value, &required.Streaming); err != nil {
@@ -24,8 +23,8 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 		}
 	}
 	// A custom tool, on its own or in a namespace, needs a deployment that takes custom tools: one
-	// without them can only describe the tool's grammar to its model. The checks of each deployment
-	// refuse a custom call that a conversation sends back to one without them.
+	// without them can only describe the tool's grammar to its model. An earlier call to one goes there as a
+	// function call (custom_calls.go).
 	value, ok := raw["tools"]
 	customs := !shared.CustomTools && bytes.Contains(value, []byte("custom"))
 	if ok && (!shared.FunctionCalling || customs) {

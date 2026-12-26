@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -431,8 +430,8 @@ func TestMuseTakesBackItsReasoningThroughChatCompletions(t *testing.T) {
 
 // TestMuseStatesTheLimitsThatGoogleTakes replays the recorded output limits of each Muse model on
 // Agent Platform (capture google-cloud/responses-limits). A request without a limit goes out
-// without one, as Google took it. The gateway refuses before it holds funds a limit under 16, as
-// Google does, and sends a limit above the deployment's as no limit.
+// without one, as Google took it. A limit under 16 reaches Google, which refuses it, and one above
+// the deployment's goes out as no limit.
 func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "google-cloud/responses-limits")
@@ -450,9 +449,7 @@ func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 			if status, message := museRefusal(t, under); status != outcome.InvalidRequest || !strings.Contains(message, ">= 16") {
 				t.Fatalf("Google refused a limit of 15 as %s with %q", status, message)
 			}
-			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, under)); err == nil || err.Error() != "max_output_tokens must be at least 16" {
-				t.Errorf("the gateway answered a limit of 15 with %v", err)
-			}
+			museSendsAsTaken(t, under)
 			// Google takes more output than Meta's own API allows, and the deployment states so.
 			if above, found := recorded[muse.model+" max_output_tokens above the limit of Meta's API"]; found {
 				museSendsAsTaken(t, above)
@@ -488,8 +485,8 @@ func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 // a required or named tool choice and parallel calls. It sends the functions of a namespace under
 // flat names, because Google returns a call to one under the name namespace.name, which no client
 // tool can have, and core returns the call under its namespace and name. The gateway refuses
-// before it holds funds a call in a namespace that the tools do not declare and the tools that
-// Google refuses, and returns a recorded stream's call.
+// before it holds funds the tools that would run at Google and custom tools, which Muse lacks, and
+// leaves a tool search to Google, which refuses it. It returns a recorded stream's call.
 func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "google-cloud/responses-tools")
@@ -497,15 +494,7 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 		t.Run(muse.model, func(t *testing.T) {
 			for name, least := range map[string]int{"required 1": 1, "named 1": 1, "parallel calls": 2} {
 				took := exchange(t, recorded, muse.model+" "+name)
-				want := decodedJSON(t, took.Request.Body)
-				if name == "named 1" {
-					// The gateway also asks for one call of a named function
-					// (TestNamedFunctionIsCalledAlone).
-					want["parallel_tool_calls"] = false
-				}
-				if sent, _ := museSent(t, "/v1/responses", museClientRequest(t, took)); !reflect.DeepEqual(decodedJSON(t, json.RawMessage(sent)), want) {
-					t.Fatalf("%s: sent %s, Google took %s", name, sent, took.Request.Body)
-				}
+				museSendsAsTaken(t, took)
 				if calls := museCalls(took.responsesReply(t)); len(calls) < least {
 					t.Fatalf("%s: the model called %v", name, calls)
 				}
@@ -515,7 +504,7 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 	t.Run("namespace", func(t *testing.T) {
 		flat := exchange(t, recorded, "muse-ember-1.1 namespace as the gateway sends it")
 		client := `{"model":"google-cloud-muse-ember-1.1","input":[{"role":"user","content":"What is the weather in Paris?"}],` +
-			`"tools":[{"type":"namespace","name":"weather","description":"Weather tools.","tools":[{"type":"function","name":"get_weather","description":"Returns a city's weather.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}]}],` +
+			`"tools":[{"type":"namespace","name":"weather","description":"Weather tools.","tools":[{"type":"function","name":"get_weather","description":"Returns a city's weather.","strict":false,"parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}]}],` +
 			`"reasoning":{"effort":"low"},"max_output_tokens":2000}`
 		sent, request := museSent(t, "/v1/responses", client)
 		if !sameJSON(t, sent, flat.Request.Body) {
@@ -536,7 +525,8 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 			t.Fatalf("the client gets the call as %+v", restored)
 		}
 	})
-	for _, name := range []string{"web search", "remote MCP server", "custom tool", "tool search"} {
+	t.Run("tool search", func(t *testing.T) { museSendsAsTaken(t, exchange(t, recorded, "muse-ember-1.1 tool search")) })
+	for _, name := range []string{"web search", "remote MCP server", "custom tool"} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, exchange(t, recorded, "muse-ember-1.1 "+name))); err == nil {
 				t.Fatal("the gateway took a tool that Google refuses")
@@ -660,16 +650,15 @@ func TestMuseBillsTheCacheAsGoogleReports(t *testing.T) {
 // TestMuseSendsOnlyTheFieldsThatGoogleTakes replays the recorded fields of Muse Ember on Agent
 // Platform (capture google-cloud/responses-fields). The gateway sends the instructions, a JSON
 // schema and a JSON object format, a reasoning summary, temperature, top_p, end-user IDs, a cache
-// retention, a stream's options and log probabilities as Google took them, and Google's refusal of
-// log probabilities with reasoning reaches the client. It sends parallel_tool_calls false to every
-// model, which each keeps to, so their replies need no cut. It leaves out top_k, which the model
-// does not apply, and automatic truncation, without which input that exceeds the context window
-// fails as it does by default. It refuses before it holds funds the state that Google cannot keep,
-// background responses and a cache retention that Google does not know.
+// retention, a stream's options, log probabilities and parallel_tool_calls false as Google took
+// them. Google's refusals of log probabilities with reasoning and of a cache retention that it does
+// not know reach the client. It leaves out top_k, which the model does not apply, and automatic
+// truncation, without which input that exceeds the context window fails as it does by default. It
+// refuses before it holds funds the state that Google cannot keep and background responses.
 func TestMuseSendsOnlyTheFieldsThatGoogleTakes(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "google-cloud/responses-fields")
-	for _, name := range []string{"instructions", "json schema", "json object", "reasoning summary", "temperature 2", "top_p 0.01 at temperature 2", "safety_identifier and user", "prompt_cache_retention 24h", "stream_options", "logprobs"} {
+	for _, name := range []string{"instructions", "json schema", "json object", "reasoning summary", "temperature 2", "top_p 0.01 at temperature 2", "safety_identifier and user", "prompt_cache_retention 24h", "prompt_cache_retention of another value", "stream_options", "logprobs"} {
 		t.Run(name, func(t *testing.T) {
 			museSendsAsTaken(t, exchange(t, recorded, "muse-ember-1.1 "+name))
 		})
@@ -704,7 +693,7 @@ func TestMuseSendsOnlyTheFieldsThatGoogleTakes(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{"store true", "previous_response_id", "conversation", "background", "prompt_cache_retention of another value"} {
+	for _, name := range []string{"store true", "previous_response_id", "conversation", "background"} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, exchange(t, recorded, "muse-ember-1.1 "+name))); err == nil {
 				t.Fatal("the gateway took what Google refuses")

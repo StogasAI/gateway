@@ -13,7 +13,7 @@ func (r *ResolvedRequest) PromptCaching() string {
 		return ""
 	}
 	switch {
-	case r.Deployment.Capabilities.ExplicitPromptCaching && UsesClaudeWire(r.Provider, r.Deployment.ModelID):
+	case r.Deployment.Capabilities.ExplicitPromptCaching && r.UsesClaudeWire():
 		if r.promptCaching == policy.PromptCaching12h {
 			return policy.PromptCaching1h
 		}

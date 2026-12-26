@@ -560,13 +560,13 @@ func checkFields[T any](t *testing.T, kind func(*T) outputKind, answer, reasonin
 }
 
 // TestEveryFieldOfAReplyIsOutputOrNot names each field that a provider's reply can have. The last
-// list of a part also holds the fields that the checks of a reply refuse or remove, or that no
-// request the gateway takes asks for: Chat audio and Azure's search context, and the images, files,
-// signatures and encrypted parts inside a message.
+// list of a part also holds the fields that no request the gateway takes asks for: Chat audio and Azure's
+// search context, and the images, files, signatures and encrypted parts inside a message. An item is worth
+// what its type says (TestEveryItemOfAReplyIsOutputOrNot), and the ones here have none that the gateway knows.
 func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 	checkFields(t, responsesEventOutput,
-		"Response Item Part Delta Text Refusal Arguments Input Command Diff Code PartialImageB64", "",
-		"Output ShellOutputDelta Annotation",
+		"Part Delta Text Refusal Arguments Input Command Diff Code PartialImageB64", "",
+		"Response Item Output ShellOutputDelta Annotation",
 		`Type SequenceNumber OutputIndex SummaryIndex ContentIndex ItemID Signature Obfuscation LogProbs
 		CommandIndex PartialImageIndex PartialImageBackground PartialImageOutputFormat PartialImageQuality
 		PartialImageSize AnnotationIndex Error Message Param EventID ExtraFields SafeguardResults
@@ -638,37 +638,30 @@ func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 	result, call := worth{noOutput, otherOutput}, worth{answerOutput, answerOutput}
 	want := map[schemas.ResponsesMessageType]worth{
 		schemas.ResponsesMessageTypeMessage: text, schemas.ResponsesMessageTypeReasoning: thought,
-		schemas.ResponsesMessageTypeMCPListTools: result, schemas.ResponsesMessageTypeShellCallOutput: result,
-		schemas.ResponsesMessageTypeToolSearchOutput: result,
-		schemas.ResponsesMessageTypeFunctionCall:     call, schemas.ResponsesMessageTypeCustomToolCall: call,
-		schemas.ResponsesMessageTypeShellCall: call, schemas.ResponsesMessageTypeApplyPatchCall: call,
-		schemas.ResponsesMessageTypeComputerCall: call, schemas.ResponsesMessageTypeWebSearchCall: call,
-		schemas.ResponsesMessageTypeWebFetchCall: call, schemas.ResponsesMessageTypeFileSearchCall: call,
-		schemas.ResponsesMessageTypeCodeInterpreterCall: call, schemas.ResponsesMessageTypeImageGenerationCall: call,
-		schemas.ResponsesMessageTypeMCPCall: call, schemas.ResponsesMessageTypeMCPApprovalRequest: call,
-		schemas.ResponsesMessageTypeToolSearchCall: call,
+		schemas.ResponsesMessageTypeConfigurationUpdate: {}, schemas.ResponsesMessageTypeMCPApprovalRequest: call,
 	}
-	// The checks refuse these in a reply: what a client sends, Anthropic's advisor, and what OpenAI
-	// writes only for requests that the gateway does not take, for its clock and video tools and
-	// for reasoning that goes on after the reply.
-	refused := []schemas.ResponsesMessageType{
+	for _, kind := range []schemas.ResponsesMessageType{
+		schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall, schemas.ResponsesMessageTypeShellCall,
+		schemas.ResponsesMessageTypeLocalShellCall, schemas.ResponsesMessageTypeApplyPatchCall, schemas.ResponsesMessageTypeComputerCall,
+		schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall, schemas.ResponsesMessageTypeFileSearchCall,
+		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeImageGenerationCall, schemas.ResponsesMessageTypeMCPCall,
+		schemas.ResponsesMessageTypeToolSearchCall, schemas.ResponsesMessageTypeAdvisorCall, schemas.ResponsesMessageTypeClockCall,
+		schemas.ResponsesMessageTypeVideoReadCall, schemas.ResponsesMessageTypeVideoMetadataCall,
+	} {
+		want[kind] = call
+	}
+	// What the model did not write or a client cannot read.
+	for _, kind := range []schemas.ResponsesMessageType{
+		schemas.ResponsesMessageTypeMCPListTools, schemas.ResponsesMessageTypeShellCallOutput, schemas.ResponsesMessageTypeToolSearchOutput,
 		schemas.ResponsesMessageTypeFunctionCallOutput, schemas.ResponsesMessageTypeCustomToolCallOutput,
 		schemas.ResponsesMessageTypeApplyPatchCallOutput, schemas.ResponsesMessageTypeComputerCallOutput,
-		schemas.ResponsesMessageTypeLocalShellCall, schemas.ResponsesMessageTypeLocalShellCallOutput,
-		schemas.ResponsesMessageTypeMCPApprovalResponses, schemas.ResponsesMessageTypeItemReference,
-		schemas.ResponsesMessageTypeRefusal, schemas.ResponsesMessageTypeCompaction, schemas.ResponsesMessageTypeAdditionalTools,
-		schemas.ResponsesMessageTypeAdvisorCall, schemas.ResponsesMessageTypeConfigurationUpdate, schemas.ResponsesMessageTypeAgentMessage,
-		schemas.ResponsesMessageTypeReasoningDeadline, schemas.ResponsesMessageTypeCurrentTimeReminder,
-		schemas.ResponsesMessageTypeClockCall, schemas.ResponsesMessageTypeClockCallOutput,
-		schemas.ResponsesMessageTypeVideoReadCall, schemas.ResponsesMessageTypeVideoReadCallOutput,
-		schemas.ResponsesMessageTypeVideoMetadataCall, schemas.ResponsesMessageTypeVideoMetadataCallOutput,
-	}
-	for _, kind := range refused {
-		item := &schemas.ResponsesMessage{ID: schemas.Ptr("item_1"), Type: &kind, ResponsesToolMessage: &schemas.ResponsesToolMessage{}}
-		if _, err := validateProviderResponsesItem(&State{}, item); err == nil {
-			t.Errorf("the checks take a %s item, so decide whether it is output", kind)
-		}
-		want[kind] = worth{}
+		schemas.ResponsesMessageTypeLocalShellCallOutput, schemas.ResponsesMessageTypeMCPApprovalResponses,
+		schemas.ResponsesMessageTypeItemReference, schemas.ResponsesMessageTypeRefusal, schemas.ResponsesMessageTypeCompaction,
+		schemas.ResponsesMessageTypeAdditionalTools, schemas.ResponsesMessageTypeAgentMessage, schemas.ResponsesMessageTypeReasoningDeadline,
+		schemas.ResponsesMessageTypeCurrentTimeReminder, schemas.ResponsesMessageTypeClockCallOutput,
+		schemas.ResponsesMessageTypeVideoReadCallOutput, schemas.ResponsesMessageTypeVideoMetadataCallOutput,
+	} {
+		want[kind] = result
 	}
 	for _, kind := range coreItemTypes(t) {
 		expected, listed := want[kind]
@@ -677,9 +670,6 @@ func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 			continue
 		}
 		delete(want, kind)
-		if expected == (worth{}) {
-			continue
-		}
 		empty := &schemas.ResponsesMessage{ID: schemas.Ptr("item_1"), Type: &kind, Status: schemas.Ptr("in_progress")}
 		whole := filled(reflect.TypeFor[*schemas.ResponsesMessage](), 10).Interface().(*schemas.ResponsesMessage)
 		whole.Type = &kind
@@ -698,7 +688,10 @@ func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 	for kind := range want {
 		t.Errorf("core has no %s item", kind)
 	}
-
+	unknown := schemas.ResponsesMessageType("browser_call")
+	if got := responsesItemOutput(&schemas.ResponsesMessage{Type: &unknown}); got != answerOutput {
+		t.Errorf("a call that core does not know is worth %v", got)
+	}
 }
 
 // itemEvent gives what an item is worth in an event of the given type.

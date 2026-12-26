@@ -188,7 +188,7 @@ func TestProcessCountsAudioByItsLength(t *testing.T) {
 			name:      "a provider's audio file",
 			responses: true,
 			parts:     `{"type":"input_audio","file_id":"file-1"}`,
-			want:      Stats{Count: 1, IDs: 1, Audio: 1, Opaque: "input[0].content[0]"},
+			want:      Stats{Count: 1, IDs: 1, Audio: 1, Opaque: "input[0].content[0]", FileID: "input[0].content[0]"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

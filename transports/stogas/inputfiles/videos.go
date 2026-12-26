@@ -3,8 +3,6 @@ package inputfiles
 import (
 	"bytes"
 	"encoding/json"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/bytedance/sonic"
@@ -27,9 +25,6 @@ func FoldVideos(fields map[string]json.RawMessage, responses bool) error {
 		if stringField(part, "type") != kind {
 			return nil, nil
 		}
-		if err := onlyMembers(path, part, "type", "video_url", "cache_control", "prompt_cache_breakpoint"); err != nil {
-			return nil, err
-		}
 		path += ".video_url"
 		source, file := part["video_url"], part
 		delete(part, "video_url")
@@ -37,9 +32,6 @@ func FoldVideos(fields map[string]json.RawMessage, responses bool) error {
 			video, err := rawjson.Object(source)
 			if err != nil {
 				return nil, &PartError{Path: path, Reason: "must be an object"}
-			}
-			if err := onlyMembers(path, video, "url"); err != nil {
-				return nil, err
 			}
 			path, source, file = path+".url", video["url"], map[string]json.RawMessage{}
 		}
@@ -72,15 +64,4 @@ func videoMediaType(url string) string {
 		return mediaType
 	}
 	return "video/mp4"
-}
-
-// onlyMembers refuses the first member of the object at path, in the order of their names, that is none of
-// those known. A null member is not set.
-func onlyMembers(path string, object map[string]json.RawMessage, known ...string) error {
-	for _, name := range slices.Sorted(maps.Keys(object)) {
-		if !slices.Contains(known, name) && !bytes.Equal(object[name], []byte("null")) {
-			return &PartError{Path: path + "." + name, Reason: "is not supported"}
-		}
-	}
-	return nil
 }

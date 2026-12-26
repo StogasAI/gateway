@@ -1,0 +1,436 @@
+package catalog
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
+)
+
+// chatBody and responsesBody list every name that a Chat Completions and a Responses request may hold, at
+// every depth: the fields of OpenAI's API and of the other APIs that the gateway carries, and the gateway's
+// own. They are the same for every deployment, and a request is checked once, as the client sent it, before
+// routing. A name belongs here only if core's request types keep it, since core would drop another without a
+// word (TestEveryRequestFieldReachesTheTypedRequest). A value has a kind here where core's decoder or a
+// conversion would drop one of another kind without a word. The typed decoding names every other one.
+
+// refusedEverywhere are controls that the gateway offers on neither interface.
+var refusedEverywhere = fields{
+	"container":     refusedShape{message: "container is not supported"},
+	"fallbacks":     refusedShape{message: "Fallbacks are not supported"},
+	"inference_geo": refusedShape{message: "inference_geo is not supported; use a regional deployment ID or a routing filter"},
+	"moderation":    refusedShape{message: "moderation is not supported; no request or response is moderated"},
+	"speed":         refusedShape{message: `speed is not supported; use service_tier "fast"`},
+}
+
+// contextEdits are Claude's, an object. Another kind of edit could cost what no hold covers, as a compaction does.
+// On Responses, context_management can also be OpenAI's compaction, a list.
+var (
+	claudeAmount = leaves("type", "value")
+	contextEdits = fields{"edits": listShape{taggedShape{tag: "type", shapes: map[string]fields{
+		"clear_thinking_20251015": {"type": anyValue, "keep": textOrObject{object: claudeAmount}}, // "all", or an amount
+		"clear_tool_uses_20250919": leaves("type", "clear_tool_inputs", "exclude_tools").and(fields{
+			"clear_at_least": claudeAmount, "keep": claudeAmount, "trigger": claudeAmount}),
+		"compact_20260112": leaves("type", "instructions", "pause_after_compaction").and(fields{"trigger": claudeAmount}),
+	}}}}
+)
+
+var (
+	cacheControlFields = fields{"cache_control": leaves("type", "ttl")}
+	// Both providers' cache marks stand on the same parts. A deployment gets those that it reads
+	// (KeepCarriedPreferences).
+	markFields = fields{"cache_control": leaves("type", "ttl"), "prompt_cache_breakpoint": leaves("mode", "ttl")}
+
+	// reasoningDisplay is the gateway's own control of the reasoning that a Chat Completions reply shows.
+	reasoningDisplay = oneOf{"omitted", "summarized", "updates"}
+
+	// The words of a tool choice, and the modes of a list of allowed tools. Every provider has words of its own
+	// for them, so another one would reach most as if the client had made no choice.
+	choiceWords = oneOf{"auto", "none", "required"}
+	listModes   = oneOf{"auto", "required"}
+
+	// included are the output fields that a Responses request can ask for beside the usual ones. Another value
+	// could ask for something that the gateway neither bills nor lets policies read.
+	included = oneOf{
+		"code_interpreter_call.outputs", "computer_call_output.output.image_url", "file_search_call.results", "message.input_image.image_url",
+		schemas.ResponsesIncludeOutputTextLogProbs, "reasoning.encrypted_content", "web_search_call.action.sources", "web_search_call.results",
+	}
+
+	approximateLocation = leaves("city", "country", "region", "timezone")
+	urlCitation         = leaves("type", "start_index", "end_index", "title", "url")
+)
+
+var (
+	chatTextPart = leaves("type", "text").and(markFields)
+	chatParts    = map[string]fields{
+		"text":        chatTextPart,
+		"image_url":   leaves("type").and(markFields, fields{"image_url": leaves("url", "detail")}),
+		"input_audio": leaves("type").and(markFields, fields{"input_audio": leaves("data", "format")}),
+		"file":        leaves("type").and(markFields, fields{"file": leaves("file_data", "file_url", "file_id", "filename", "file_type")}),
+		"video_url":   leaves("type").and(markFields, fields{"video_url": leaves("url")}),
+	}
+	chatContent = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: chatParts}}
+	chatMessage = leaves("role", "name").and(cacheControlFields, fields{"content": chatContent})
+	chatReply   = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: joinShapes(chatParts, map[string]fields{
+		"refusal": leaves("type", "refusal")})}}
+	chatCall = leaves("index", "type", "id").and(cacheControlFields, fields{
+		"function": leaves("name", "arguments"), "custom": leaves("name", "input")})
+	chatNeeds     = map[string][]string{"function": {"function.name"}, "custom": {"custom.name"}, "allowed_tools": {"allowed_tools.tools"}}
+	chatSelectors = map[string]fields{
+		"function": {"type": anyValue, "function": leaves("name")},
+		"custom":   {"type": anyValue, "custom": leaves("name")},
+	}
+
+	chatBody = leaves(
+		"model", "stream", "store", "metadata", "user", "safety_identifier", "service_tier",
+		"max_completion_tokens", "max_tokens", "temperature", "top_p", "top_k", "frequency_penalty", "presence_penalty",
+		"repetition_penalty", "seed", "stop", "stop_sequences", "logit_bias", "logprobs", "top_logprobs",
+		"parallel_tool_calls", "reasoning_effort", "reasoning_max_tokens", "verbosity",
+		"prompt_cache_key", "prompt_cache_retention",
+		"policy", "encryption_keys", "provider", "labels", "session_id",
+	).and(refusedEverywhere, cacheControlFields, fields{
+		"audio":                      refusedShape{message: "audio is not supported; a reply holds text"},
+		"function_call":              refusedShape{message: "function_call is not supported; use tool_choice"},
+		"functions":                  refusedShape{message: "functions is not supported; use tools"},
+		"instructions":               refusedShape{message: "instructions is a Responses field; use a system or developer message"},
+		"max_output_tokens":          refusedShape{message: "max_output_tokens is a Responses field; use max_completion_tokens"},
+		"modalities":                 refusedShape{message: "modalities is not supported; a reply holds text", harmless: `["text"]`},
+		"n":                          refusedShape{message: "n must be 1; send one request for each reply", harmless: "1"},
+		"prompt_cache_isolation_key": refusedShape{message: "prompt_cache_isolation_key is not supported; use prompt_cache_key"},
+		"text":                       refusedShape{message: "text is a Responses field; use response_format and verbosity"},
+
+		"context_management": contextEdits,
+		"messages": listShape{taggedShape{tag: "role", needs: map[string][]string{"tool": {"tool_call_id"}}, shapes: map[string]fields{
+			"system":    chatMessage,
+			"developer": chatMessage,
+			"user":      chatMessage,
+			"assistant": chatMessage.and(leaves("refusal", "reasoning", "reasoning_content"), fields{
+				"content":    chatReply,
+				"tool_calls": listShape{chatCall},
+				"reasoning_details": listShape{taggedShape{tag: "type", shapes: map[string]fields{
+					"reasoning.text":      leaves("id", "index", "format", "type", "text", "signature"),
+					"reasoning.summary":   leaves("id", "index", "format", "type", "summary"),
+					"reasoning.encrypted": leaves("id", "index", "format", "type").and(fields{"data": returnedReasoning{}}),
+				}}},
+				"annotations": listShape{fields{"type": anyValue, "url_citation": urlCitation}},
+			}),
+			"tool": chatMessage.and(leaves("tool_call_id", "is_error")),
+		}}},
+		"tools": listShape{taggedShape{needs: chatNeeds, tag: "type", shapes: map[string]fields{
+			"function": leaves("type").and(cacheControlFields, fields{"function": leaves("name", "description", "parameters", "strict")}),
+			"custom": {"type": anyValue, "custom": leaves("name", "description").and(fields{
+				"format": fields{"type": anyValue, "grammar": leaves("definition", "syntax")}})},
+		}}},
+		"tool_choice": textOrObject{choiceWords, taggedShape{needs: chatNeeds, tag: "type", shapes: joinShapes(chatSelectors, map[string]fields{
+			"allowed_tools": {"type": anyValue, "allowed_tools": fields{"mode": listModes,
+				"tools": listShape{taggedShape{needs: chatNeeds, tag: "type", shapes: chatSelectors}}}},
+		})}},
+		"response_format": taggedShape{tag: "type", needs: map[string][]string{"json_schema": {"json_schema"}}, open: fields{"type": stringValue,
+			"json_schema": fields{"name": stringValue, "description": stringValue, "schema": objectValue, "strict": boolValue}}},
+		"prediction":           fields{"type": anyValue, "content": listShape{leaves("type", "text")}},
+		"stream_options":       leaves("include_usage", "include_obfuscation"),
+		"web_search_options":   leaves("search_context_size").and(fields{"user_location": fields{"type": anyValue, "approximate": approximateLocation}}),
+		"prompt_cache_options": leaves("mode", "ttl"),
+		"reasoning":            leaves("effort", "max_tokens", "enabled", "mode").and(fields{"display": reasoningDisplay}),
+		"reasoning_display":    reasoningDisplay,
+		"task_budget":          leaves("type", "total", "remaining"),
+		"plugins":              listShape{each(stringValue, "id").and(each(boolValue, "enabled"))},
+	})
+)
+
+var (
+	responsesAttachments = map[string]fields{
+		"input_image": leaves("type", "image_url", "file_id", "detail").and(markFields),
+		"input_file":  leaves("type", "file_data", "file_url", "file_id", "filename", "file_type", "detail").and(markFields),
+		"input_audio": leaves("type", "audio_url", "file_id").and(markFields, fields{"format": leaves("type", "sample_rate")}),
+		"input_video": leaves("type", "video_url").and(markFields),
+	}
+	responsesInputText = map[string]fields{"input_text": leaves("type", "text").and(markFields)}
+	tokenLogprob       = leaves("token", "logprob", "bytes")
+	responsesContent   = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: joinShapes(responsesAttachments, responsesInputText, map[string]fields{
+		"output_text": leaves("type", "text").and(markFields, fields{
+			"logprobs": listShape{tokenLogprob.and(fields{"top_logprobs": listShape{tokenLogprob}})},
+			"annotations": listShape{taggedShape{tag: "type", shapes: map[string]fields{
+				// Claude's citations hold the text that they quote and their place in the search result.
+				"url_citation":            urlCitation.and(leaves("text", "encrypted_index")),
+				"file_citation":           leaves("type", "file_id", "filename", "index"),
+				"container_file_citation": leaves("type", "container_id", "file_id", "filename", "start_index", "end_index"),
+			}}},
+		}),
+		"refusal": leaves("type", "refusal"),
+		// Claude's summary of a conversation, which it reads in place of everything before it.
+		"compaction": leaves("type", "summary", "encrypted_content").and(markFields),
+	})}}
+	// The parts that a tool's output can hold.
+	responsesOutput = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: joinShapes(responsesAttachments, responsesInputText)}}
+
+	hostedCaller   = leaves("type", "tool_id")
+	computerAction = leaves("type", "x", "y", "button", "keys", "scroll_x", "scroll_y", "text", "region").and(fields{"path": listShape{leaves("x", "y")}})
+	mcpError       = textOrObject{object: leaves("type", "code", "message", "content")}
+	safetyChecks   = listShape{leaves("id", "code", "message")}
+	itemFields     = leaves("type", "id", "status")
+	clientCall     = itemFields.and(cacheControlFields, leaves("call_id", "name", "namespace"))
+	clientOutput   = clientCall.and(fields{"output": responsesOutput})
+
+	// responsesItems are the items of an input. Replies hold most of them, and a client sends them back.
+	responsesItems = map[string]fields{
+		// The role decides who speaks to the model, for policies too.
+		"message":                 itemFields.and(leaves("phase"), fields{"role": oneOf{"assistant", "developer", "system", "user"}, "content": responsesContent}),
+		"function_call":           clientCall.and(leaves("arguments", "encrypted_function_args")),
+		"function_call_output":    clientOutput,
+		"custom_tool_call":        clientCall.and(leaves("input")),
+		"custom_tool_call_output": clientOutput,
+		"reasoning": itemFields.and(leaves("format"), each(stringValue, "signature"),
+			fields{"encrypted_content": returnedReasoning{}, "summary": textsOf("summary_text"), "content": textsOf("reasoning_text")}),
+		"agent_message": leaves("type", "id", "author", "recipient").and(fields{"content": listShape{taggedShape{tag: "type",
+			shapes: map[string]fields{"input_text": leaves("type", "text"), EncryptedPart: leaves("type", "encrypted_content")}}}}),
+		"compaction":          leaves("type", "id", "encrypted_content", "created_by"),
+		CompactionTriggerItem: leaves("type", "id"),
+		// What an item that declares tools or settings holds joins the request (takeSettingItems).
+		additionalToolsItem:     leaves("type", "id", "role").and(fields{"tools": responsesTools}),
+		configurationUpdateItem: leaves("type", "id").and(fields{"reasoning": leaves("effort"), "text": fields{"format": responsesFormat}}),
+
+		"shell_call": itemFields.and(leaves("call_id"), fields{"action": leaves("timeout_ms", "max_output_length").and(each(stringValues, "commands")),
+			"environment": leaves("type", "container_id")}),
+		"shell_call_output": itemFields.and(leaves("call_id", "max_output_length"), fields{"output": listShape{
+			leaves("stdout", "stderr").and(fields{"outcome": leaves("type", "exit_code")})}}),
+		"apply_patch_call":        itemFields.and(leaves("call_id"), fields{"operation": leaves("type", "path", "diff")}),
+		"apply_patch_call_output": itemFields.and(leaves("call_id", "output")),
+		"computer_call": itemFields.and(leaves("call_id"), fields{"action": computerAction, "actions": listShape{computerAction},
+			"pending_safety_checks": safetyChecks}),
+		"computer_call_output": itemFields.and(leaves("call_id"), fields{"output": taggedShape{tag: "type", shapes: map[string]fields{
+			"computer_screenshot": leaves("type", "image_url", "file_id", "detail")}}, "acknowledged_safety_checks": safetyChecks}),
+		"tool_search_call":   itemFields.and(leaves("call_id", "execution", "arguments")),
+		"tool_search_output": itemFields.and(leaves("call_id", "execution"), fields{"tools": responsesLoadedTools}),
+
+		"mcp_list_tools":        leaves("type", "id", "server_label", "tools").and(fields{"error": mcpError}),
+		"mcp_call":              itemFields.and(leaves("server_label", "name", "arguments", "output", "approval_request_id"), fields{"error": mcpError}),
+		"mcp_approval_request":  leaves("type", "id", "server_label", "name", "arguments"),
+		"mcp_approval_response": leaves("type", "id", "approval_request_id", "approve", "reason"),
+
+		"web_search_call": itemFields.and(leaves("call_id"), fields{"tool_caller": hostedCaller, "error": leaves("type", "code"),
+			"action": leaves("type", "query", "queries", "url", "pattern").and(fields{
+				"sources": listShape{leaves("type", "url", "title", "encrypted_content", "page_age")}}),
+			"results": listShape{leaves("type", "url", "title", "snippet", "image_url", "thumbnail_url", "source_website_url",
+				"caption", "image_width", "image_height", "thumbnail_width", "thumbnail_height")}}),
+		"web_fetch_call": itemFields.and(leaves("call_id", "web_fetch_result_type", "web_fetch_result_url", "web_fetch_retrieved_at", "web_fetch_error_code"),
+			fields{"tool_caller": hostedCaller, "action": leaves("type", "url"), "web_fetch_document": leaves("type", "title").and(fields{
+				"source": leaves("type", "media_type", "data")})}),
+		"file_search_call": itemFields.and(leaves("queries"), fields{"results": listShape{leaves("file_id", "vector_store_id", "filename", "text", "score", "attributes")}}),
+		// OpenAI's code interpreter, and Claude's code execution that calls its web tools.
+		"code_interpreter_call": itemFields.and(leaves("call_id", "code", "container_id", "code_execution_tool_name", "code_execution_input",
+			"code_execution_result_type", "code_execution_stdout", "code_execution_stderr", "code_execution_return_code",
+			"code_execution_encrypted_stdout", "code_execution_error_code", "code_execution_container_expires_at"), fields{
+			"outputs": listShape{leaves("type", "logs", "url")}, "code_execution_caller": hostedCaller,
+			"code_execution_files": listShape{leaves("file_id")}}),
+		// Only the ID of a generated image goes on (keepImageCallIDs), so the image and its settings can come
+		// back in any form.
+		"image_generation_call": anyFields,
+	}
+)
+
+var (
+	domainFilters      = leaves("allowed_domains", "blocked_domains")
+	responsesFormat    = taggedShape{tag: "type", open: leaves("type", "name", "description", "schema", "strict")}
+	namedTool          = leaves("type").and(each(stringValue, "name", "description"))
+	responsesNeeds     = map[string][]string{"function": {"name"}, "custom": {"name"}, "namespace": {"name"}, "allowed_tools": {"tools"}}
+	functionToolFields = namedTool.and(leaves("parameters", "strict"), each(boolValue, "defer_loading"))
+	customToolFields   = namedTool.and(each(boolValue, "defer_loading"), fields{"format": leaves("type", "definition", "syntax")})
+	containerFields    = leaves("type", "file_ids", "memory_limit").and(fields{"network_policy": leaves("type", "allowed_domains").and(
+		fields{"domain_secrets": listShape{leaves("domain", "name", "value")}})})
+	// Only OpenAI's own search returns the schema of a function's output.
+	loadedFunction       = functionToolFields.and(leaves("output_schema"))
+	responsesLoadedTools = listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: map[string]fields{
+		"function": loadedFunction, "custom": customToolFields, "namespace": namespaceTool(loadedFunction)}}}
+	openAISearch    = leaves("type", "search_context_size").and(fields{"user_location": approximateLocation.and(leaves("type"))})
+	claudeWeb       = leaves("max_uses", "allowed_callers", "response_inclusion").and(each(stringValue, "name"), cacheControlFields, fields{"filters": domainFilters})
+	webSearchFields = openAISearch.and(claudeWeb, leaves("external_web_access", "search_content_types"), fields{"image_settings": leaves("max_results", "caption")})
+	webFetchFields  = claudeWeb.and(leaves("type", "max_content_tokens", "use_cache"))
+	mcpFilter       = leaves("tool_names", "read_only")
+
+	responsesToolShapes = map[string]fields{
+		"function":  functionToolFields.and(cacheControlFields),
+		"custom":    customToolFields.and(cacheControlFields),
+		"namespace": namespaceTool(functionToolFields),
+		"mcp": leaves("type", "server_label", "server_url", "connector_id", "tunnel_id", "server_description", "authorization", "headers",
+			"allowed_callers").and(each(boolValue, "defer_loading"), fields{"allowed_tools": mcpFilter,
+			"require_approval": fields{"always": mcpFilter, "never": mcpFilter}}),
+		"tool_search": leaves("type", "execution", "parameters").and(each(stringValue, "description")),
+
+		"web_search":                    webSearchFields,
+		"web_search_preview":            openAISearch,
+		"web_search_preview_2025_03_11": openAISearch,
+		"web_search_2025_08_26":         webSearchFields,
+		"web_fetch":                     webFetchFields,
+		"file_search": leaves("type", "vector_store_ids", "max_num_results").and(fields{"filters": fileFilter{},
+			"ranking_options": leaves("ranker", "score_threshold").and(fields{"hybrid_search": leaves("embedding_weight", "text_weight")})}),
+		"code_interpreter": leaves("type", "allowed_callers").and(fields{"container": containerFields}),
+		"image_generation": leaves("type", "action", "background", "complexity", "frame_count", "frame_duration_ms", "input_fidelity",
+			"model", "moderation", "output_compression", "output_format", "partial_images", "quality", "size").and(fields{
+			"input_image_mask": leaves("image_url", "file_id"), "svg": fields{"model": anyValue, "reasoning": leaves("effort")}}),
+		"shell": leaves("type", "allowed_callers").and(fields{"environment": taggedShape{tag: "type", shapes: map[string]fields{
+			"local":               leaves("type").and(fields{"skills": listShape{leaves("name", "description", "path")}}),
+			"container_reference": leaves("type", "container_id"),
+			"container_auto": containerFields.and(fields{"skills": listShape{taggedShape{tag: "type", shapes: map[string]fields{
+				"skill_reference": leaves("type", "skill_id", "version"),
+				"inline":          leaves("type", "name", "description").and(fields{"source": leaves("type", "media_type", "data")}),
+			}}}}),
+		}}}),
+		"apply_patch":               leaves("type"),
+		"computer":                  leaves("type"),
+		AnthropicBashToolType:       leaves("type").and(each(stringValue, "name"), cacheControlFields),
+		AnthropicTextEditorToolType: leaves("type").and(each(stringValue, "name"), each(integerValue, "max_characters"), cacheControlFields),
+
+		string(ResponsesToolTypeEnterpriseWebSearch): leaves("type"),
+		string(ResponsesToolTypeGoogleMaps):          leaves("type"),
+		string(ResponsesToolTypeVertexAISearch):      leaves("type", "datastore", "engine", "filter", "max_results"),
+	}
+	responsesTools = listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesToolShapes,
+		dated: map[string]fields{"web_search_": webSearchFields, "web_fetch_": webFetchFields}}}
+	// A selector names a function, a custom tool or a namespace by its name, an MCP server by its label and any
+	// other tool by its type.
+	responsesSelector  = leaves("type", "name", "server_label")
+	responsesSelectors = func() map[string]fields {
+		selectors := map[string]fields{}
+		for kind := range responsesToolShapes {
+			// Claude's own tools of the client are chosen as functions.
+			if _, own := AnthropicClientToolName(kind); !own {
+				selectors[kind] = responsesSelector
+			}
+		}
+		return selectors
+	}()
+	datedSelectors = map[string]fields{"web_search_": responsesSelector, "web_fetch_": responsesSelector}
+
+	responsesBody = leaves(
+		"model", "stream", "store", "metadata", "user", "safety_identifier", "service_tier", "instructions", "previous_response_id",
+		"max_output_tokens", "max_tool_calls", "temperature", "top_p", "top_k", "frequency_penalty", "presence_penalty", "top_logprobs",
+		"stop_sequences", "parallel_tool_calls", "truncation", "reasoning.effort",
+		"prompt_cache_key", "prompt_cache_retention", "client_metadata", "request_country",
+		"policy", "encryption_keys", "provider", "labels", "session_id",
+	).and(refusedEverywhere, cacheControlFields, fields{
+		"background":            refusedShape{message: "background is not supported; keep the connection open until the reply ends"},
+		"max_completion_tokens": refusedShape{message: "max_completion_tokens is a Chat Completions field; use max_output_tokens"},
+		"max_tokens":            refusedShape{message: "max_tokens is a Chat Completions field; use max_output_tokens"},
+		"prompt":                refusedShape{message: "prompt is not supported; send the prompt text in instructions and input"},
+		"reasoning_effort":      refusedShape{message: "reasoning_effort is a Chat Completions field; use reasoning.effort"},
+		"reasoning_max_tokens":  refusedShape{message: "reasoning_max_tokens is a Chat Completions field; use reasoning.max_tokens"},
+		"response_format":       refusedShape{message: "response_format is a Chat Completions field; use text.format"},
+		"stop":                  refusedShape{message: "stop is a Chat Completions field, which the Responses API does not have"},
+		"verbosity":             refusedShape{message: "verbosity is a Chat Completions field; use text.verbosity"},
+		"web_search_options":    refusedShape{message: "web_search_options is a Chat Completions field; use a web_search tool"},
+
+		"context_management": eitherShape{list: listShape{leaves("type", "compact_threshold")}, object: contextEdits},
+		"input":              contentShape{text: true, taggedShape: taggedShape{tag: "type", untagged: "message", needs: map[string][]string{"custom_tool_call_output": {"call_id"}}, shapes: responsesItems}},
+		"tools":              responsesTools,
+		"tool_choice": textOrObject{choiceWords, taggedShape{needs: responsesNeeds, tag: "type", dated: datedSelectors,
+			shapes: joinShapes(responsesSelectors, map[string]fields{"allowed_tools": {"type": anyValue, "mode": listModes,
+				"tools": listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesSelectors, dated: datedSelectors}}}})}},
+		"text":                 leaves("verbosity").and(fields{"format": responsesFormat}),
+		"reasoning":            leaves("effort", "max_tokens", "summary", "generate_summary", "mode", "context"),
+		"conversation":         leaves("id"),
+		"access_programs":      leaves("cyber"),
+		"image":                leaves("context_compression"),
+		"prompt_cache_options": leaves("mode", "ttl", "prewarm"),
+		"stream_options":       leaves("include_obfuscation"),
+		"include":              listShape{included},
+		"task_budget":          leaves("type", "total", "remaining"),
+		"plugins":              listShape{each(stringValue, "id").and(each(boolValue, "enabled"))},
+	})
+)
+
+// textsOf is a list of texts that all have one type.
+func textsOf(tag string) shape {
+	return listShape{taggedShape{tag: "type", shapes: map[string]fields{tag: leaves("type", "text")}}}
+}
+
+// namespaceTool is a namespace, which holds functions of a shape and custom tools.
+func namespaceTool(function fields) fields {
+	return namedTool.and(fields{"tools": listShape{taggedShape{needs: responsesNeeds, tag: "type",
+		shapes: map[string]fields{"function": function, "custom": customToolFields}}}})
+}
+
+// fileFilter is a filter of file search: a comparison, or and or or of more filters.
+type fileFilter struct{}
+
+func (fileFilter) misfit(raw json.RawMessage, kinds bool) *misfit {
+	filter := leaves("type", "key", "value")
+	for name := range rawjson.Fields(raw) {
+		if name == "filters" {
+			filter = fields{"type": anyValue, "filters": listShape{fileFilter{}}}
+		}
+	}
+	return filter.misfit(raw, kinds)
+}
+
+// joinShapes returns the shapes of each map in one map.
+func joinShapes(shapes ...map[string]fields) map[string]fields {
+	joined := map[string]fields{}
+	for _, each := range shapes {
+		maps.Copy(joined, each)
+	}
+	return joined
+}
+
+// requestBodies are the bodies of the interfaces that name a problem in OpenAI's words.
+var requestBodies = map[Route]fields{RouteChat: chatBody, RouteResponses: responsesBody}
+
+// KnownFields names the top-level fields of a request on route. Callers copy the set before they change it.
+func KnownFields(route Route) map[string]bool { return knownFields[route] }
+
+var knownFields = map[Route]map[string]bool{RouteChat: namesOf(chatBody), RouteResponses: namesOf(responsesBody)}
+
+func namesOf(object fields) map[string]bool {
+	names := make(map[string]bool, len(object))
+	for name := range object {
+		names[name] = true
+	}
+	return names
+}
+
+// checkRequestFields refuses a request without a prompt, and the first name that its interface does not take, in
+// OpenAI's words. A Messages request has passed messagesBody in Anthropic's.
+func checkRequestFields(rawData map[string]json.RawMessage, route Route) error {
+	prompt := map[Route]string{RouteChat: "messages", RouteResponses: "input"}[route]
+	switch raw := rawData[prompt]; {
+	case !rawJSONValueSet(raw):
+		return invalidInputItem(prompt, "Missing required parameter: '"+prompt+"'.")
+	case rawJSONNullOrEmptyArray(raw):
+		return invalidInputItem(prompt, "Invalid '"+prompt+"': empty array. Expected an array with minimum length 1, but got an empty array instead.")
+	}
+	found := requestBodies[route].decoded(rawData, false)
+	if found == nil {
+		return nil
+	}
+	var path strings.Builder
+	for _, step := range slices.Backward(found.path) {
+		switch {
+		case step.tag:
+		case step.name == "":
+			path.WriteString("[" + strconv.Itoa(step.index) + "]")
+		default:
+			if path.Len() > 0 {
+				path.WriteByte('.')
+			}
+			path.WriteString(step.name)
+		}
+	}
+	switch place := path.String(); found.problem {
+	case missingTag:
+		return invalidInputItem(place, "Missing required parameter: '"+place+"'.")
+	case unknownTag:
+		return invalidInputItem(place, "Invalid value: '"+found.value+"'. Supported values are: "+found.quoted()+".")
+	case refusedName:
+		return invalidInputItem(place, found.value)
+	case otherKind:
+		return invalidField(place)
+	case alteredValue:
+		return invalidInputItem(place, place+" must be sent back unchanged")
+	default:
+		return unknownParameter(place)
+	}
+}

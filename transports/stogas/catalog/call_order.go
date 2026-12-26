@@ -7,95 +7,60 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// callOrder writes the items of a Responses input with the result of each client tool call right behind the
-// turn that made the call, as every interface but Responses wants it (capture anthropic/tool-result-order).
-// On Responses a message can stand between the two, and a result before its call (capture
-// openai/messages-before-call-outputs): a user writes while a tool runs, or a client adds an image to each of
-// several results. Such a message goes behind the results.
-type callOrder struct {
-	written []schemas.ResponsesMessage
-	// calls are the IDs of the calls in the open turn, and waiting those of the calls without a result.
-	calls   []string
-	waiting map[string]bool
-	// ended reports that the turn of the waiting calls has ended.
-	ended bool
-	// early holds the results that came before their call, and later the items behind the waiting results.
-	early map[string]schemas.ResponsesMessage
-	later []schemas.ResponsesMessage
-	// open are the IDs of the calls in later whose result has not come.
-	open map[string]bool
-}
-
-// resultsBehindCalls is the input in that order. The request's checks have matched each call with one result.
+// resultsBehindCalls is the input with the result of each client tool call right behind the turn that made the
+// call, as every interface but Responses wants it (capture anthropic/tool-result-order). On Responses a message
+// can stand between the two, and a result before its call (capture openai/messages-before-call-outputs): a user
+// writes while a tool runs, or a client adds an image to each of several results. Such a message goes behind the
+// results. A result that no call takes stays in its place, for the provider to refuse.
 func resultsBehindCalls(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
-	if !slices.ContainsFunc(input, func(item schemas.ResponsesMessage) bool { return clientCallID(&item) != "" }) {
+	// results are the places of the results for each call ID. The calls with an ID take them in turn, because a
+	// later call can have the ID of one that has its result.
+	results := map[string][]int{}
+	for index := range input {
+		if id := clientCallID(&input[index]); id != "" && clientTurnItem(&input[index]) {
+			results[id] = append(results[id], index)
+		}
+	}
+	taken, resultOf := map[int]bool{}, map[int]int{}
+	for index := range input {
+		if id := clientCallID(&input[index]); len(results[id]) > 0 && !clientTurnItem(&input[index]) {
+			result := results[id][0]
+			taken[result], resultOf[index], results[id] = true, result, results[id][1:]
+		}
+	}
+	if len(taken) == 0 {
 		return input
 	}
-	order := callOrder{
-		written: make([]schemas.ResponsesMessage, 0, len(input)),
-		waiting: map[string]bool{},
-		early:   map[string]schemas.ResponsesMessage{},
-		open:    map[string]bool{},
-	}
-	for _, item := range input {
-		order.add(item)
-	}
-	order.endTurn()
-	return order.written
-}
-
-func (o *callOrder) add(item schemas.ResponsesMessage) {
-	if item.IsEffortOnlySystemItem() && len(o.later) == 0 {
-		// Claude takes a change of the effort anywhere (capture anthropic/message-effort).
-		o.written = append(o.written, item)
-		return
-	}
-	id := clientCallID(&item)
-	result := id != "" && clientTurnItem(&item)
-	switch {
-	case result && o.open[id]:
-		// The result stays behind its call, so that a call behind it stays a step of its own.
-		delete(o.open, id)
-		o.later = append(o.later, item)
-		return
-	case result && !o.waiting[id]:
-		o.early[id] = item
-		return
-	case clientTurnItem(&item):
-		o.endTurn()
-	}
-	if o.ended && len(o.waiting) > 0 && !result {
-		if o.later = append(o.later, item); id != "" {
-			o.open[id] = true
-		}
-		return
-	}
-	o.written = append(o.written, item)
-	switch {
-	case result:
-		delete(o.waiting, id)
-		if len(o.waiting) == 0 {
-			later := o.later
-			o.later = nil
-			clear(o.open)
-			for _, item := range later {
-				o.add(item)
-			}
-		}
-	case id != "":
-		o.calls, o.waiting[id], o.ended = append(o.calls, id), true, false
-	}
-}
-
-// endTurn writes the results of the turn's calls that came before them.
-func (o *callOrder) endTurn() {
-	for _, id := range o.calls {
-		if result, ok := o.early[id]; ok {
-			o.written = append(o.written, result)
-			delete(o.waiting, id)
+	written := make([]schemas.ResponsesMessage, 0, len(input))
+	var due []int     // The places of the open turn's results that are still to write.
+	var answered bool // Whether one of the turn's results stands behind it.
+	writeResults := func(last int) {
+		slices.Sort(due)
+		for len(due) > 0 && due[0] <= last {
+			written, due = append(written, input[due[0]]), due[1:]
 		}
 	}
-	o.calls, o.ended = nil, true
+	for index, item := range input {
+		switch {
+		case item.IsEffortOnlySystemItem(): // Claude takes one anywhere (capture anthropic/message-effort).
+		case slices.Contains(due, index):
+			writeResults(index)
+			answered = true
+			continue
+		case answered || clientTurnItem(&item):
+			writeResults(len(input))
+			answered = false
+		}
+		if taken[index] {
+			continue
+		}
+		written = append(written, item)
+		if result, ok := resultOf[index]; ok {
+			due = append(due, result)
+		}
+	}
+	writeResults(len(input))
+	return written
 }
 
 // takesUnaskedOutputs reports whether the deployment takes the output of a function that no call asked for

@@ -87,9 +87,7 @@ func (r *geminiReply) read(state *State, fields *schemas.BifrostResponseExtraFie
 		return nil
 	}
 	candidate := reply.Candidates[0]
-	if err := r.quote(gjson.Get(own, "candidates.0.citationMetadata")); err != nil {
-		return err
-	}
+	r.quote(gjson.Get(own, "candidates.0.citationMetadata"))
 	if grounding := candidate.GroundingMetadata; grounding != nil {
 		if grounding.SearchEntryPoint != nil {
 			suggest(&r.entryPoints, grounding.SearchEntryPoint.RenderedContent)
@@ -210,7 +208,7 @@ func (q geminiQuote) title() string {
 
 // quote takes the passages that an event names. A stream names a passage again in each event that
 // lengthens it, so a passage is whole once an event leaves it out or ends the reply.
-func (r *geminiReply) quote(metadata gjson.Result) error {
+func (r *geminiReply) quote(metadata gjson.Result) {
 	var named struct {
 		// Google Cloud's name for the list, and Google AI Studio's. The places of both count UTF-16 code units,
 		// although Google AI Studio's reference says bytes (capture google-ai-studio/generate-content-quotes).
@@ -218,9 +216,7 @@ func (r *geminiReply) quote(metadata gjson.Result) error {
 		CitationSources []geminiQuote `json:"citationSources"`
 	}
 	if metadata.IsObject() {
-		if err := sonic.UnmarshalString(metadata.Raw, &named); err != nil {
-			return ErrProviderResponseMalformed
-		}
+		_ = sonic.UnmarshalString(metadata.Raw, &named)
 	}
 	quotes := append(named.Citations, named.CitationSources...)
 	for _, earlier := range r.quotes {
@@ -233,7 +229,6 @@ func (r *geminiReply) quote(metadata gjson.Result) error {
 	if r.quotes = quotes; r.finish != "" {
 		r.quoted, r.quotes = append(r.quoted, r.quotes...), nil
 	}
-	return nil
 }
 
 // ground takes the sources of an event and the places that it grounds in them. By Google's definition a
@@ -257,12 +252,12 @@ type geminiCitation struct {
 // place: what Gemini grounded it in, and what it quotes. Any source is one that Google's terms have a
 // client show, a web page, a place of Google Maps, or a document of a data store, which has a link when it
 // is a web page or a stored file, and only its resource name when it was written in.
-func (r *geminiReply) annotations(state *State) []schemas.ChatAssistantMessageAnnotation {
+func (r *geminiReply) annotations() []schemas.ChatAssistantMessageAnnotation {
 	r.answer.WriteString(r.text)
 	var annotations []schemas.ChatAssistantMessageAnnotation
 	cite := func(start, end int, source, title string) {
 		citation := geminiCitation{start, end, source}
-		if _, cited := r.cited[citation]; cited || !geminiMayCite(state, source) {
+		if _, cited := r.cited[citation]; cited || source == "" {
 			return
 		}
 		if r.cited == nil {
@@ -293,10 +288,7 @@ func (r *geminiReply) annotations(state *State) []schemas.ChatAssistantMessageAn
 			case chunk.Maps != nil:
 				source, title = chunk.Maps.URI, chunk.Maps.Title
 			case chunk.RetrievedContext != nil:
-				source, title = chunk.RetrievedContext.URI, chunk.RetrievedContext.Title
-				if !geminiMayCite(state, source) {
-					source = chunk.RetrievedContext.DocumentName
-				}
+				source, title = cmp.Or(chunk.RetrievedContext.URI, chunk.RetrievedContext.DocumentName), chunk.RetrievedContext.Title
 			}
 			cite(start, end, source, title)
 		}
@@ -384,14 +376,14 @@ func (r *geminiReply) correctUsage(state *State, usage *schemas.BifrostLLMUsage)
 
 // nameSources adds the pages that the reply is grounded in to its first web search, as core does. A stream
 // names them at its end, so there only the last event, which holds the whole reply, shows them on the search.
-func (r *geminiReply) nameSources(state *State) {
+func (r *geminiReply) nameSources() {
 	if r.calls.search == nil {
 		return
 	}
 	// The events that started and ended the search can still hold its message.
 	message, search := *r.calls.search.ResponsesToolMessage, *r.calls.search.Action.ResponsesWebSearchToolCallAction
 	for _, chunk := range r.sources {
-		if chunk != nil && chunk.Web != nil && geminiMayCite(state, chunk.Web.URI) {
+		if chunk != nil && chunk.Web != nil {
 			search.Sources = append(search.Sources, schemas.ResponsesWebSearchToolCallActionSearchSource{
 				Type: "url", URL: chunk.Web.URI, Title: &chunk.Web.Title,
 			})

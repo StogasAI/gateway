@@ -2,7 +2,6 @@ package stogas
 
 import (
 	"encoding/json"
-	"errors"
 	"maps"
 	"slices"
 	"strconv"
@@ -191,11 +190,11 @@ func itemStates(output []schemas.ResponsesMessage) string {
 	return strings.Join(items, ", ")
 }
 
-// A reply holds a call without its result only where Claude gives a reason: beside a call of a
-// client's tool, in a paused turn (pause_turn, which Anthropic documents for a turn of many calls),
-// or where the output limit cut it. A result without its call answers a call of the same tool that
-// the request sent back, and a fetched page comes from the tool's domains.
-func TestClaudesCallsAndResultsNeedTheirOtherHalf(t *testing.T) {
+// Claude gives a call without its result beside a call of a client's tool, in a paused turn (pause_turn, which
+// Anthropic documents for a turn of many calls) and where the output limit cut it, and a result without its call
+// answers one that the request sent back. The client gets what Claude wrote also where none of these is the reason,
+// because Anthropic bills the reply.
+func TestClaudesCallsReachTheClientWithoutTheirOtherHalf(t *testing.T) {
 	catalogtest.UseFallback(t)
 	capture := providerCapture(t, "anthropic/server-tool-results")
 	const atOnce, run = "two web fetches at once", "web fetch run"
@@ -207,30 +206,25 @@ func TestClaudesCallsAndResultsNeedTheirOtherHalf(t *testing.T) {
 	for _, test := range []struct {
 		name, request string
 		reply         providerExchange
-		want          string // the items that the client gets, or "" when the reply is refused
+		want          string // the items that the client gets
 	}{
-		{"an ended turn", atOnce, claudeReplyEndedAt(t, exchange(t, capture, atOnce), 3, "end_turn"), ""},
-		{"an ended turn, streamed", atOnce, claudeReplyEndedAt(t, exchange(t, capture, atOnce+", streamed"), 3, "end_turn"), ""},
-		{"a turn that ends for a tool that nothing called", atOnce, claudeReplyEndedAt(t, exchange(t, capture, atOnce), 3, "tool_use"), ""},
+		{"an ended turn", atOnce, claudeReplyEndedAt(t, exchange(t, capture, atOnce), 3, "end_turn"), "web_fetch_call completed, web_fetch_call in_progress"},
+		{"an ended turn, streamed", atOnce, claudeReplyEndedAt(t, exchange(t, capture, atOnce+", streamed"), 3, "end_turn"), "web_fetch_call completed, web_fetch_call in_progress"},
+		{"a turn that ends for a tool that nothing called", atOnce, claudeReplyEndedAt(t, exchange(t, capture, atOnce), 3, "tool_use"), "web_fetch_call completed, web_fetch_call in_progress"},
 		{"a paused turn", atOnce, claudeReplyEndedAt(t, exchange(t, capture, atOnce), 3, "pause_turn"), "web_fetch_call completed, web_fetch_call in_progress"},
 		{"a paused turn, streamed", atOnce, claudeReplyEndedAt(t, exchange(t, capture, atOnce+", streamed"), 3, "pause_turn"), "web_fetch_call completed, web_fetch_call in_progress"},
 		{"a reply cut after a result", atOnce, claudeReplyEndedAt(t, exchange(t, capture, atOnce), 4, "max_tokens"), "web_fetch_call completed, web_fetch_call completed"},
 		{"a reply cut after a result, streamed", atOnce, claudeReplyEndedAt(t, exchange(t, capture, atOnce+", streamed"), 4, "max_tokens"), "web_fetch_call completed, web_fetch_call completed"},
 		{"a reply cut after a late result", run, claudeReplyEndedAt(t, exchange(t, capture, run), 1, "max_tokens"), "web_fetch_call completed"},
-		{"a result of a call that the request does not hold", "web fetch beside a client tool", exchange(t, capture, run), ""},
-		{"a result of another tool", run, otherTool, ""},
-		{"a page outside the tool's domains", "web fetch outside the tool domains", exchange(t, capture, atOnce), ""},
+		{"a result of a call that the request does not hold", "web fetch beside a client tool", exchange(t, capture, run), "web_fetch_call completed, message completed"},
+		{"a result of another tool", run, otherTool, "web_search_call completed"},
+		{"a page outside the tool's domains", "web fetch outside the tool domains", exchange(t, capture, atOnce), "web_fetch_call completed, web_fetch_call completed, message completed"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, _, ctx, state := claudeMessagesProviderCall(t, claudeCodeRequest{Name: test.name, Body: exchange(t, capture, test.request).Request.Body}, "anthropic-claude-haiku-5-5")
 			output, err := claudeMCPReply(t, ctx, state, test.reply)
-			switch {
-			case test.want == "" && !errors.Is(err, ErrProviderResponseMalformed):
-				t.Errorf("the reply passes: %v", err)
-			case test.want != "" && err != nil:
-				t.Errorf("the reply is refused: %v", err)
-			case test.want != "" && itemStates(output) != test.want:
-				t.Errorf("the client gets %s, want %s", itemStates(output), test.want)
+			if got := itemStates(output); err != nil || got != test.want {
+				t.Errorf("the client gets %s and %v, want %s", got, err, test.want)
 			}
 		})
 	}

@@ -150,23 +150,19 @@ func TestLaterSystemMessageKeepsItsCacheMark(t *testing.T) {
 	}
 }
 
-// The Messages route passes a later system message on where Anthropic takes one, and refuses it on
-// an older model as Anthropic does (capture anthropic/system-message-placement), so that a client
-// such as Claude Code handles the refusal as it does there.
+// The Messages route passes a later system message on to a model that takes one. Core gives an older model, such
+// as one that a fallback picks, the reminder in the user's turn that it gets on the other routes too, where
+// Anthropic would refuse the request (capture anthropic/system-message-placement).
 func TestMessagesKeepsLaterSystemMessages(t *testing.T) {
 	const messages = `"max_tokens":64,"messages":[{"role":"user","content":"first"},{"role":"system","content":"new policy"}]`
-	body, _, _ := providerBody(t, "/v1/messages", `{"model":"anthropic-claude-opus-4-8",`+messages+`}`)
-	if got := conversationOutline(t, body); got != "user: first | system: new policy" {
-		t.Errorf("sent %s", got)
-	}
-	var older struct{ Error struct{ Message string } }
-	refused := exchange(t, providerCapture(t, "anthropic/system-message-placement"), "on an older model")
-	if err := json.Unmarshal(refused.Response.Body, &older); err != nil || older.Error.Message == "" {
-		t.Fatalf("Anthropic answered %s: %v", refused.Response.Body, err)
-	}
-	for _, model := range []string{"anthropic-claude-haiku-4-5", "anthropic-claude-sonnet-5"} {
-		if err := requestCheckError(t, "/v1/messages", `{"model":"`+model+`",`+messages+`}`); err == nil || err.Error() != older.Error.Message {
-			t.Errorf("%s: %v, want %q", model, err, older.Error.Message)
+	for model, want := range map[string]string{
+		"anthropic-claude-opus-4-8":  "user: first | system: new policy",
+		"anthropic-claude-haiku-4-5": "user: first + reminder(new policy)",
+		"anthropic-claude-sonnet-5":  "user: first + reminder(new policy)",
+	} {
+		body, _, _ := providerBody(t, "/v1/messages", `{"model":"`+model+`",`+messages+`}`)
+		if got := conversationOutline(t, body); got != want {
+			t.Errorf("%s gets %s, want %s", model, got, want)
 		}
 	}
 }
@@ -236,7 +232,7 @@ func TestUnknownClaudeModelGetsTheNewestForm(t *testing.T) {
 		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 		request := &schemas.BifrostChatRequest{Provider: schemas.Anthropic, Model: model, Input: []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("hi")}}},
 			Params: &schemas.ChatParameters{MaxCompletionTokens: schemas.Ptr(8192), Reasoning: &schemas.ChatReasoning{Effort: schemas.Ptr("high")}}}
-		body, bifrostErr := chatProviderBody(ctx, request, false, catalog.Deployment{})
+		body, bifrostErr := chatProviderBody(ctx, &catalog.ResolvedRequest{Provider: schemas.Anthropic}, request, false)
 		if bifrostErr != nil {
 			t.Fatal(bifrostErr.Error)
 		}
@@ -257,12 +253,12 @@ func TestMessagesEffortIsTheDeploymentsNearest(t *testing.T) {
 		{"anthropic-claude-opus-5-5", ``, "xhigh", ``, "xhigh"},
 		// The model always thinks, so off is its lowest effort.
 		{"anthropic-claude-opus-5-5", off, "xhigh", adaptive, "low"},
-		// The model takes an effort above high only while it thinks.
-		{"anthropic-claude-haiku-5-5", off, "max", off, "high"},
+		// Anthropic answers for an effort above high that a model takes only while it thinks.
+		{"anthropic-claude-haiku-5-5", off, "max", off, "max"},
 		{"anthropic-claude-haiku-5-5", off, "low", off, "low"},
 		{"anthropic-claude-haiku-5-5", adaptive, "max", adaptive, "max"},
 		// Another model's name for off is off here too.
-		{"anthropic-claude-haiku-5-5", betweenTools, "max", off, "high"},
+		{"anthropic-claude-haiku-5-5", betweenTools, "max", off, "max"},
 		{"anthropic-claude-opus-5-5", betweenTools, "xhigh", adaptive, "low"},
 	} {
 		request := `{"model":"` + test.deployment + `","output_config":{"effort":"` + test.effort + `"},"max_tokens":4096,"messages":[{"role":"user","content":"first"}]`

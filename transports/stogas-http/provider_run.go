@@ -300,7 +300,7 @@ func (r *providerRun) prepareBody(pair *providerPair, resolution *catalog.Resolv
 		return nil, err
 	}
 	stogas.BindAccount(r.keyConfig, resolution)
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := stogas.ValidateRequest(state); err != nil {
 		return nil, err
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {

@@ -207,10 +207,6 @@ func AllClientHeadersValue() string {
 	return allClientHeadersValue
 }
 
-func KnownFields(route Route) map[string]bool {
-	return parameterSet(route)
-}
-
 func (s *snapshot) routes(provider schemas.ModelProvider, route Route) []compiledRoute {
 	routes := []compiledRoute{}
 	for _, routeNode := range s.graph.Routes {

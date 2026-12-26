@@ -39,7 +39,7 @@ func underPromptCaching(t *testing.T, mode, provider, path, body string) (*State
 	}
 	resolution.Deployment.Pricing = pricing
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-	for _, step := range []func(*State) error{state.Adapter.ValidateRequest, state.Adapter.SanitizeRequest, state.Adapter.EstimateHold} {
+	for _, step := range []func(*State) error{ValidateRequest, state.Adapter.SanitizeRequest, state.Adapter.EstimateHold} {
 		if err := step(state); err != nil {
 			t.Fatal(err)
 		}
@@ -239,7 +239,7 @@ func TestPolicyPromptCachingLeavesARequestWithItsOwnMarks(t *testing.T) {
 				t.Fatalf("resolved %#v, %v", resolution, err)
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {

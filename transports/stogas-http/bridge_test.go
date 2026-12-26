@@ -23,7 +23,7 @@ func preparedState(t *testing.T, path, body string) *stogas.State {
 		Pair:      stogas.Pair{Resolution: resolution, Adapter: stogas.AdapterFor(resolution.Provider)},
 		StartedAt: time.Now().Add(-5 * time.Millisecond),
 	}
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := stogas.ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {

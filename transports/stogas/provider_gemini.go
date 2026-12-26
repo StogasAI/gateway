@@ -27,120 +27,6 @@ func stateRunsGemini(state *State) bool {
 	return state != nil && state.Resolution != nil && state.Resolution.RunsGeminiModel()
 }
 
-func (a GeminiAdapter) ValidateRequest(state *State) error {
-	if err := a.OpenAIAdapter.ValidateRequest(state); err != nil {
-		return err
-	}
-	raw := wireState(state).Resolution.RawBody()
-	// Every Gemini model refuses log probabilities
-	// (capture google-cloud/generate-content-request-fields).
-	var logprobs bool
-	var topLogprobs int
-	_ = sonic.Unmarshal(raw["logprobs"], &logprobs)
-	_ = sonic.Unmarshal(raw["top_logprobs"], &topLogprobs)
-	if logprobs || topLogprobs > 0 {
-		return invalidRequest(logProbsField(state.Resolution.RawBody()) + " is not supported for Gemini")
-	}
-	// Google calls a search of either by one name (capture google-cloud/generate-content-tool-combination),
-	// so no reply says what each cost.
-	if hosted := state.Resolution.HostedTools(); slices.Contains(hosted, catalog.HostedToolWebSearch) &&
-		slices.Contains(hosted, catalog.HostedToolEnterpriseWebSearch) {
-		return invalidRequest("Use web_search or enterprise_web_search, not both, for Gemini")
-	}
-	return nil
-}
-
-// ValidateRawResponsesToolType checks the options of a hosted tool. The translation to Chat Completions has
-// refused every other tool than a function by now, but for Claude's code execution, which it reads as the
-// code interpreter that it is not.
-func (GeminiAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
-	if err := hostedToolOffered(state, tool); err != nil {
-		return err
-	}
-	if hosted, ok := catalog.HostedToolOf(tool); ok {
-		return validateGeminiBuiltInTool(hosted, tool)
-	}
-	toolType := rawString(tool["type"])
-	if catalog.CanonicalResponsesToolType(toolType) == schemas.ResponsesToolTypeCodeInterpreter {
-		return invalidRequest(toolType + " is not supported for Gemini, which runs code with code_interpreter")
-	}
-	return nil
-}
-
-// validateGeminiBuiltInTool refuses the options of a hosted tool, because Google Search, URL
-// context and code execution take none that the request's format can state
-// (capture google-cloud/generate-content-built-in-tools), and the gateway sends Web Grounding for
-// Enterprise and Grounding with Google Maps as their type alone. OpenAI's code interpreter needs a
-// container, so the automatic one without files passes. A data store tool names its source, which
-// Google checks.
-func validateGeminiBuiltInTool(hosted catalog.HostedTool, tool map[string]json.RawMessage) error {
-	if hosted == catalog.HostedToolVertexAISearch {
-		_, err := geminiVertexAISearchOf(tool)
-		return err
-	}
-	for key, value := range tool {
-		switch {
-		case key == "type":
-		case key == "external_web_access" && hosted == catalog.HostedToolWebSearch:
-			// Codex states live pages, the only ones that Google Search reads. Cached pages alone keep
-			// live ones, and the instructions they can hold, from the model.
-			if !rawBool(value) {
-				return invalidRequest("web_search.external_web_access must be true for Gemini, which searches only the live web")
-			}
-		case key == "container" && hosted == catalog.HostedToolCodeInterpreter:
-			container, ok := rawObject(value)
-			if !ok || len(container) != 1 || rawString(container["type"]) != "auto" {
-				return invalidRequest(`Gemini runs code in its own sandbox; set container to {"type":"auto"}`)
-			}
-		default:
-			return invalidRequest(string(hosted) + "." + key + " is not supported for Gemini")
-		}
-	}
-	return nil
-}
-
-// geminiVertexAISearch is Google's vertexAiSearch object: the data store or the search app that
-// Gemini reads, a filter on its documents, and how many documents a search returns.
-type geminiVertexAISearch struct {
-	Datastore  string `json:"datastore,omitempty"`
-	Engine     string `json:"engine,omitempty"`
-	Filter     string `json:"filter,omitempty"`
-	MaxResults int    `json:"maxResults,omitempty"`
-}
-
-// geminiVertexAISearchOf reads a vertex_ai_search tool. It names one source by its resource name,
-// a data store or a search app, which Google takes as alternatives and checks itself
-// (capture google-cloud/generate-content-data-store).
-func geminiVertexAISearchOf(tool map[string]json.RawMessage) (geminiVertexAISearch, error) {
-	const name = string(catalog.HostedToolVertexAISearch)
-	var search geminiVertexAISearch
-	for key, value := range tool {
-		var err error
-		switch key {
-		case "type":
-		case "datastore":
-			err = sonic.Unmarshal(value, &search.Datastore)
-		case "engine":
-			err = sonic.Unmarshal(value, &search.Engine)
-		case "filter":
-			err = sonic.Unmarshal(value, &search.Filter)
-		case "max_results":
-			if err = sonic.Unmarshal(value, &search.MaxResults); err == nil && search.MaxResults < 1 {
-				return search, invalidRequest(name + ".max_results must be a whole number of 1 or more")
-			}
-		default:
-			return search, invalidRequest(name + "." + key + " is not supported for Gemini")
-		}
-		if err != nil {
-			return search, invalidRequest(name + "." + key + " has the wrong type")
-		}
-	}
-	if (search.Datastore == "") == (search.Engine == "") {
-		return search, invalidRequest(name + " needs datastore or engine, the resource name of a data store or of a search app, and not both")
-	}
-	return search, nil
-}
-
 // geminiRetrievalTools returns Google's retrieval tool for each vertex_ai_search tool of the
 // request, in the request's order.
 func geminiRetrievalTools(state *State) ([]json.RawMessage, error) {
@@ -149,9 +35,15 @@ func geminiRetrievalTools(state *State) ([]json.RawMessage, error) {
 		if hosted, ok := catalog.HostedToolOf(tool); !ok || hosted != catalog.HostedToolVertexAISearch {
 			continue
 		}
-		search, err := geminiVertexAISearchOf(tool)
-		if err != nil {
-			return nil, err
+		search := make(map[string]json.RawMessage, len(tool))
+		for name, value := range tool {
+			switch name {
+			case "type":
+			case "max_results":
+				search["maxResults"] = value
+			default:
+				search[name] = value
+			}
 		}
 		body, err := sonic.Marshal(map[string]any{catalog.GeminiRetrievalTool: map[string]any{"vertexAiSearch": search}})
 		if err != nil {
@@ -301,8 +193,8 @@ func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostRespons
 				if err != nil {
 					return err
 				}
-				assistant.Annotations = state.gemini.annotations(state)
-				state.gemini.nameSources(state)
+				assistant.Annotations = state.gemini.annotations()
+				state.gemini.nameSources()
 				assistant.Reasoning, assistant.ReasoningDetails = geminiReasoning(state.Resolution, details, true)
 			}
 		}
@@ -325,13 +217,13 @@ func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 				state.gemini.take(stream.Delta.ToolCalls)
 				if choice.FinishReason != nil {
 					state.gemini.calls.close()
-					state.gemini.nameSources(state)
+					state.gemini.nameSources()
 				}
 				stream.Delta.Content, stream.Delta.Audio = nil, nil
 				if text := state.gemini.text; text != "" {
 					stream.Delta.Content = &text
 				}
-				stream.Delta.Annotations = state.gemini.annotations(state)
+				stream.Delta.Annotations = state.gemini.annotations()
 				details, err := state.gemini.ownToolDetails(stream.Delta.ReasoningDetails, choice.FinishReason != nil)
 				if err != nil {
 					return err

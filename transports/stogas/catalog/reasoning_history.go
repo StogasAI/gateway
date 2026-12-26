@@ -46,7 +46,7 @@ func (r *ResolvedRequest) ReadsReasoning(format ReasoningFormat) bool {
 	}
 	switch format {
 	case ClaudeReasoning:
-		return UsesClaudeWire(r.Provider, r.Deployment.ModelID)
+		return r.UsesClaudeWire()
 	case EncryptedReasoning:
 		// Only OpenAI's own models return it, and they take it back only on Responses.
 		return r.RunsOpenAIModel() && !r.runsOpenAIOnBedrock() && r.Deployment.ReasoningSupported && r.WireRoute() == RouteResponses
@@ -70,15 +70,15 @@ func (r *ResolvedRequest) ReadsReasoning(format ReasoningFormat) bool {
 		// (testdata/provider/google-cloud/responses-reasoning.json). Bedrock's Responses API gets
 		// none: Grok continues from its encrypted reasoning, and AWS says to leave out what Gemma
 		// thought in earlier turns, which can degrade its answers.
-		return !UsesClaudeWire(r.Provider, r.Deployment.ModelID) && !r.RunsOpenAIModel() && !r.RunsGeminiModel() &&
+		return !r.UsesClaudeWire() && !r.RunsOpenAIModel() && !r.RunsGeminiModel() &&
 			!r.RunsMetaModel() && r.CoreProvider() != CoreProviderAWSResponses &&
 			!(r.Provider == schemas.Azure && r.Deployment.Upstream.ModelFormat == "Mistral AI")
 	}
 	return false
 }
 
-// runsBedrockGrok reports whether the request runs Grok on Bedrock's Responses API, which returns
-// its reasoning encrypted.
+// runsBedrockGrok reports whether the request runs one of SpaceXSI's models on Bedrock's Responses API, which
+// returns their reasoning encrypted.
 func (r *ResolvedRequest) runsBedrockGrok() bool {
 	return r.CoreProvider() == CoreProviderAWSResponses && r.runsModelOf("spacex")
 }
@@ -203,9 +203,14 @@ func (r *ResolvedRequest) BindGeminiSignature(signature string) (string, bool) {
 	return geminiSignaturePrefix + r.accountTag + ":" + signature, true
 }
 
-// IntactEncryptedReasoning reports whether encrypted content that a client sent back keeps the
-// form that BindEncryptedReasoning or BindGeminiSignature gave it, when it has that form's prefix.
-func IntactEncryptedReasoning(content string) bool {
+// intactReasoning reports whether encrypted reasoning that a client sent back reads as a reply gave it: a
+// block of Claude's, or content in the form that BindEncryptedReasoning or BindGeminiSignature gave it. Content
+// without a prefix of either is not the gateway's.
+func intactReasoning(content string) bool {
+	if anthropicprovider.HoldsThinkingBlock(content) {
+		_, intact := anthropicprovider.DecodeThinkingBlock(content)
+		return intact
+	}
 	format := boundFormat(content)
 	if format == 0 {
 		return true
@@ -364,8 +369,8 @@ func responsesReasoningFormat(item *schemas.ResponsesMessage) ReasoningFormat {
 // one content block with the block's signature beside it, and its redacted thinking as encrypted
 // content with Claude's format. Encrypted content that the gateway bound or that holds a Claude block
 // already stays as it is. An item signed in another provider's format loses its content, so that
-// no deployment takes it back: redaction leaves a signed item as the client sent it. The request's
-// checks allowed at most one content block beside a signature.
+// no deployment takes it back: redaction leaves a signed item as the client sent it. The one signature of
+// an item covers the text of all its blocks.
 func claudeBlocksFromOpenRouter(raw json.RawMessage, input []schemas.ResponsesMessage) {
 	items, err := rawjson.Array(raw)
 	if err != nil || len(items) != len(input) {
@@ -399,8 +404,12 @@ func claudeBlocksFromOpenRouter(raw json.RawMessage, input []schemas.ResponsesMe
 				continue
 			}
 			thinking := ""
-			if item.Content != nil && len(item.Content.ContentBlocks) > 0 && item.Content.ContentBlocks[0].Text != nil {
-				thinking = *item.Content.ContentBlocks[0].Text
+			if item.Content != nil {
+				for _, part := range item.Content.ContentBlocks {
+					if part.Text != nil {
+						thinking += *part.Text
+					}
+				}
 			}
 			block.Thinking = &thinking
 		}
@@ -560,7 +569,7 @@ func chatEncryptedReasoningHistory(raw json.RawMessage) bool {
 // message that says nothing, which only OpenAI's models get back, on Responses (emptyAssistantMessage). The
 // request's checks have refused history that no deployment takes back. It also puts each output behind a call
 // where the deployment wants one (callsForOutputs), and right behind it where the interface wants that order
-// (callOrder). Translate reads what remains.
+// (resultsBehindCalls). Translate reads what remains.
 func (r *ResolvedRequest) KeepReadableHistory() {
 	switch {
 	case r == nil:
@@ -571,15 +580,15 @@ func (r *ResolvedRequest) KeepReadableHistory() {
 		if !r.takesUnaskedOutputs() {
 			input = callsForOutputs(input)
 		}
-		if r.WireRoute() != RouteResponses || UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
+		if r.WireRoute() != RouteResponses || r.UsesClaudeWire() {
 			input = resultsBehindCalls(input)
 		}
 		r.responses.Input.OpenAIResponsesRequestInputArray = input
 	}
 }
 
-// InputLeftOut reports that KeepReadableHistory left out all of the request's messages or items.
-func (r *ResolvedRequest) InputLeftOut() bool {
+// WithoutInput reports a request that holds no message or item.
+func (r *ResolvedRequest) WithoutInput() bool {
 	return r.chat != nil && len(r.chat.Messages) == 0 ||
 		r.responses != nil && r.responses.Input.OpenAIResponsesRequestInputStr == nil && len(r.responses.Input.OpenAIResponsesRequestInputArray) == 0
 }
@@ -594,7 +603,7 @@ func (r *ResolvedRequest) InputLeftOut() bool {
 func (r *ResolvedRequest) readableResponsesInput(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
 	var kept []schemas.ResponsesMessage
 	shells := hostedShellCalls(input)
-	claude := UsesClaudeWire(r.Provider, r.Deployment.ModelID)
+	claude := r.UsesClaudeWire()
 	leftOut := false
 	for index := range input {
 		item, keep, changed := r.readableResponsesItem(input[index], shells)
@@ -676,7 +685,7 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 		return item, keep, !keep
 	}
 	if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPCall && item.ID != nil &&
-		UsesClaudeWire(r.Provider, r.Deployment.ModelID) && r.claudeLost(*item.ID) {
+		r.UsesClaudeWire() && r.claudeLost(*item.ID) {
 		return item, false, true
 	}
 	// A server's tool list is only a record of what the provider fetched. Claude's connector
@@ -684,7 +693,7 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 	// the list of a server that the request does not declare (capture anthropic/mcp-tool-listing),
 	// which a Responses client sends when it drops the tool or keeps a list from another
 	// conversation. A Messages request keeps its own blocks.
-	if mcpToolList(&item) && UsesClaudeWire(r.Provider, r.Deployment.ModelID) &&
+	if mcpToolList(&item) && r.UsesClaudeWire() &&
 		(!r.Deployment.HostedTools[HostedToolMCP].RunsMCPToolListing() || !r.Messages && !r.declaresMCPServer(&item)) {
 		return item, false, true
 	}

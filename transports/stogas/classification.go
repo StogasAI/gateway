@@ -184,3 +184,15 @@ func (s *State) pluginMetrics() plugins.Metrics {
 	metrics.Classification = result
 	return metrics
 }
+
+// providerComputerActions returns the actions of a computer call: its list, or the one action of a
+// call of the retired preview.
+func providerComputerActions(tool *schemas.ResponsesToolMessage) []schemas.ResponsesComputerToolCallAction {
+	if tool.ResponsesComputerToolCall != nil && len(tool.ResponsesComputerToolCall.Actions) > 0 {
+		return tool.ResponsesComputerToolCall.Actions
+	}
+	if tool.Action != nil && tool.Action.ResponsesComputerToolCallAction != nil {
+		return []schemas.ResponsesComputerToolCallAction{*tool.Action.ResponsesComputerToolCallAction}
+	}
+	return nil
+}

@@ -69,30 +69,23 @@ func TestAzureGPT56CacheFieldsReachBothReviewedWireFormats(t *testing.T) {
 	}
 }
 
-func TestAzureRejectsMalformedAndMaliciousCacheParameters(t *testing.T) {
-	longKey := strings.Repeat("a", maxPromptCacheKeyBytes+1)
-	tests := map[string]string{
-		"empty key":            `"prompt_cache_key":""`,
-		"line break key":       `"prompt_cache_key":"tenant\nother"`,
-		"non-string key":       `"prompt_cache_key":1`,
-		"oversized key":        `"prompt_cache_key":"` + longKey + `"`,
-		"non-string retention": `"prompt_cache_retention":{"ttl":"24h"}`,
-		"other retention":      `"prompt_cache_retention":"30m"`,
-		"unpriced ttl":         `"prompt_cache_options":{"mode":"explicit","ttl":"1h"}`,
-	}
+// A cache lifetime that no price covers is refused before funds are held, and so is a value of another type. Any
+// other value is Azure's to judge (TestProvidersAnswerForTheirOwnRules).
+func TestAzureCacheParametersThatNoPriceCoversAreRefused(t *testing.T) {
 	const request = `{"model":"azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":64`
 	// The request passes without the field, so each refusal is the field's.
 	if err := validateResolvedChat(t, request+`}`); err != nil {
 		t.Fatalf("the Azure request without a cache field was refused: %v", err)
 	}
-	for name, field := range tests {
-		t.Run(name, func(t *testing.T) {
-			if validateResolvedChat(t, request+`,`+field+`}`) == nil {
-				t.Fatal("invalid Azure cache input was accepted")
-			}
-		})
+	for field, want := range map[string]string{
+		`"prompt_cache_key":1`:                                  "prompt_cache_key has an invalid type or value",
+		`"prompt_cache_retention":{"ttl":"24h"}`:                "prompt_cache_retention has an invalid type or value",
+		`"prompt_cache_options":{"mode":"explicit","ttl":"1h"}`: "prompt_cache_options.ttl must be 30m or 12h",
+	} {
+		if err := validateResolvedChat(t, request+`,`+field+`}`); err == nil || err.Error() != want {
+			t.Errorf("%s: got %v, want %q", field, err, want)
+		}
 	}
-
 }
 
 func TestAzureTakesOnlyClientExecutedTools(t *testing.T) {
@@ -135,7 +128,7 @@ func TestAzureTakesOnlyClientExecutedTools(t *testing.T) {
 				return
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err == nil {
+			if err := ValidateRequest(state); err == nil {
 				t.Fatal("unsupported Azure tool was accepted")
 			}
 		})
@@ -380,7 +373,7 @@ func TestAzureOtherFormatsSendWhatAzureTook(t *testing.T) {
 		t.Run(model, func(t *testing.T) {
 			took := exchange(t, recorded, model+" max_tokens and a system message")
 			body := azureCustomerChatBody(t, `{"model":"`+deployment+`","messages":[{"role":"developer","content":"Answer in one word."},{"role":"user","content":"Say OK."}],"max_completion_tokens":400,"user":"user-1","safety_identifier":"user-hash","store":false}`)
-			if sent, accepted := withoutModel(t, body), withoutModel(t, took.Request.Body); sent != accepted {
+			if sent, accepted := withoutModel(t, body), withoutModel(t, took.Request.Body); !sameChatJSON(t, []byte(sent), []byte(accepted)) {
 				t.Fatalf("sent %s, Azure took %s", sent, accepted)
 			}
 		})
@@ -802,7 +795,7 @@ func resolveAzureState(t *testing.T, path string, body string) *State {
 		t.Fatalf("provider = %q, want Azure", resolution.Provider)
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {

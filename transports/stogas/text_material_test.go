@@ -25,7 +25,7 @@ func TestChatTextMaterialSeparatesReasoningAndToolArguments(t *testing.T) {
 	}
 	for _, provider := range []schemas.ModelProvider{schemas.Anthropic, schemas.Azure} {
 		state.Resolution.Provider = provider
-		state.Resolution.Deployment.ModelID = "claude-opus-5"
+		state.Resolution.Deployment.Upstream.ModelFormat = "Anthropic"
 		if _, known := state.reasoningTextBytes(); known {
 			t.Fatalf("%s native thinking summary counted as complete reasoning", provider)
 		}
@@ -126,27 +126,6 @@ func TestResponsesReasoningContentAndSummaries(t *testing.T) {
 	}}})
 	if _, known := state.reasoningTextBytes(); known || state.textMaterial.output != 0 {
 		t.Fatal("encrypted reasoning must not contribute standard text units")
-	}
-}
-
-func TestTextMaterialOnlyObservesAcceptedProviderOutput(t *testing.T) {
-	state := chatResponseValidationState()
-	response := validUnaryChatProviderResponse()
-	response.Choices[0].Message.Content = &schemas.ChatMessageContent{ContentStr: schemas.Ptr("café")}
-	response.Object = "invalid"
-	adapter := DefaultAdapter{}
-	if err := adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: response}, nil); err == nil {
-		t.Fatal("invalid response accepted")
-	}
-	if state.textMaterialObserved {
-		t.Fatal("invalid response contributed text material")
-	}
-	response.Object = "chat.completion"
-	if err := adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: response}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if metersForState(state)[billing.MeterOutputTextBytes].Quantity != "5" {
-		t.Fatal("accepted output not counted")
 	}
 }
 

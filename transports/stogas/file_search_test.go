@@ -116,8 +116,8 @@ func TestOpenAIFileSearchRepliesPass(t *testing.T) {
 	}
 }
 
-// A search reaches the client as OpenAI returned it, apart from the vector_store_id of a result: null
-// without include, and an empty list when it found nothing.
+// A search reaches the client as OpenAI returned it: its results are null without include, and an empty list when
+// it found nothing.
 func TestOpenAIFileSearchResultsReachTheClient(t *testing.T) {
 	searches := []json.RawMessage{json.RawMessage(`{"id":"fs_1","type":"file_search_call","status":"completed","queries":["zorbia"],"results":[]}`)}
 	for _, name := range []string{"a search", "a search without its results"} {
@@ -133,20 +133,14 @@ func TestOpenAIFileSearchResultsReachTheClient(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := changedRequest(t, string(search), func(search map[string]any) {
-			results, _ := search["results"].([]any)
-			for _, result := range results {
-				delete(result.(map[string]any), "vector_store_id")
-			}
-		})
-		if !sameJSON(t, shown, json.RawMessage(want)) {
-			t.Fatalf("OpenAI sent %s, and the client gets %s", search, shown)
+		if missing := lost("", parsedJSON(t, string(search)), parsedJSON(t, string(shown))); missing != nil {
+			t.Fatalf("OpenAI sent %s, and the client gets %s: %v", search, shown, missing)
 		}
 	}
 }
 
 // A stream bills its search once, although its completed event, its done item and the completed
-// response all show it, and passes only with its stages in order.
+// response all show it.
 func TestOpenAIFileSearchStreamsAsRecorded(t *testing.T) {
 	recorded, request := fileSearchExchange(t, "a streamed search")
 	events := recorded.responsesStream(t)
@@ -171,23 +165,6 @@ func TestOpenAIFileSearchStreamsAsRecorded(t *testing.T) {
 	if got := fileSearchCalls(state.FinalMeters); got != "1" {
 		t.Fatalf("file search calls = %q, want 1", got)
 	}
-	for _, skipped := range []schemas.ResponsesStreamResponseType{
-		schemas.ResponsesStreamResponseTypeFileSearchCallInProgress,
-		schemas.ResponsesStreamResponseTypeFileSearchCallSearching,
-	} {
-		t.Run("without "+string(skipped), func(t *testing.T) {
-			state := customerFileSearchState(t, request)
-			var kept []*schemas.BifrostResponsesStreamResponse
-			for _, event := range recorded.responsesStream(t) {
-				if event.Type != skipped {
-					kept = append(kept, event)
-				}
-			}
-			if err := replayLocalToolStream(state, kept); err == nil {
-				t.Fatal("a file search stream out of order passed")
-			}
-		})
-	}
 }
 
 // A search that ends without completing is not billed, as a web search that ends so is not.
@@ -208,27 +185,6 @@ func TestOpenAIFileSearchBillsOnlyCompletedSearches(t *testing.T) {
 			}
 			if got := fileSearchCalls(state.FinalMeters); got != want {
 				t.Fatalf("file search calls = %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-// A file citation, as a URL citation, belongs to a reply whose request lets the model search.
-func TestOpenAIFileCitationsNeedFileSearch(t *testing.T) {
-	recorded, request := fileSearchExchange(t, "a search")
-	for choice, allowed := range map[string]bool{`"auto"`: true, `"none"`: false} {
-		t.Run(choice, func(t *testing.T) {
-			state := customerFileSearchState(t, changedRequest(t, request, func(body map[string]any) {
-				body["tool_choice"] = json.RawMessage(choice)
-			}))
-			reply := recorded.responsesReply(t)
-			reply.Model = state.Resolution.Deployment.Upstream.Model
-			// The message alone, with its citation of the searched file.
-			reply.Output = reply.Output[1:]
-			state.Signals = &StandardSignals{Prompt: 10, Completion: 10}
-			err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: reply}, nil)
-			if (err == nil) != allowed {
-				t.Fatalf("citation with tool_choice %s: %v", choice, err)
 			}
 		})
 	}
@@ -274,14 +230,13 @@ func TestOpenAIFileSearchCallsSentBack(t *testing.T) {
 		t.Fatalf("a search without its results reached OpenAI: %s", wire.Input)
 	}
 
-	// The gateway's replies drop the vector_store_id that OpenAI adds to each result, and a
-	// result that holds one would lose it.
+	// OpenAI adds the vector_store_id to each result, and reads it back.
 	withStore := changedRequest(t, request, func(body map[string]any) {
 		results := body["input"].([]any)[1].(map[string]any)["results"].([]any)
-		results[0].(map[string]any)["vector_store_id"] = ""
+		results[0].(map[string]any)["vector_store_id"] = "vs_1"
 	})
-	if _, err := customerRequestState(t, "responses", []byte(withStore)); err == nil || !strings.Contains(err.Error(), "vector_store_id") {
-		t.Fatalf("a result with vector_store_id got %v", err)
+	if sent := string(fileSearchProviderBody(t, customerFileSearchState(t, withStore))); !strings.Contains(sent, `"vector_store_id":"vs_1"`) {
+		t.Fatalf("OpenAI gets a result without its vector store: %s", sent)
 	}
 }
 
@@ -301,8 +256,6 @@ func TestFileCitationsReachOnlyOpenAI(t *testing.T) {
 		t.Fatalf("OpenAI got %s", body)
 	}
 	for name, annotation := range map[string]string{
-		"without a file":     `{"type":"file_citation","filename":"zorbia.txt","index":34}`,
-		"a negative index":   `{"type":"file_citation","file_id":"file-1","filename":"zorbia.txt","index":-1}`,
 		"another field":      `{"type":"file_citation","file_id":"file-1","filename":"zorbia.txt","index":34,"url":"https://example.com"}`,
 		"another annotation": `{"type":"file_path","file_id":"file-1","index":34}`,
 	} {
@@ -359,12 +312,12 @@ func TestOpenAIFileSearchRefusesWhatCoreWouldChange(t *testing.T) {
 		return []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"file_search",` + fields + `}]}`)
 	}
 	for _, test := range []struct{ name, fields, want string }{
-		{"an unknown key", `"vector_store_ids":["vs_1"],"max_results":2`, "tools[0].max_results is not supported"},
-		{"an unknown ranking key", `"vector_store_ids":["vs_1"],"ranking_options":{"rank":"auto"}`, "tools[0].ranking_options.rank is not supported"},
-		{"an unknown hybrid search key", `"vector_store_ids":["vs_1"],"ranking_options":{"hybrid_search":{"weight":1}}`, "tools[0].ranking_options.hybrid_search.weight is not supported"},
-		{"a comparison with an unknown key", `"vector_store_ids":["vs_1"],"filters":{"type":"eq","key":"a","value":1,"case":true}`, "tools[0].filters.case is not supported"},
-		{"a compound filter with a key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","key":"a","filters":[{"type":"eq","key":"a","value":1}]}`, "tools[0].filters.key is not supported"},
-		{"a nested comparison with an unknown key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","filters":[{"type":"or","filters":[{"type":"eq","key":"a","value":1,"x":1}]}]}`, "tools[0].filters.filters[0].filters[0].x is not supported"},
+		{"an unknown key", `"vector_store_ids":["vs_1"],"max_results":2`, "Unknown parameter: 'tools[0].max_results'."},
+		{"an unknown ranking key", `"vector_store_ids":["vs_1"],"ranking_options":{"rank":"auto"}`, "Unknown parameter: 'tools[0].ranking_options.rank'."},
+		{"an unknown hybrid search key", `"vector_store_ids":["vs_1"],"ranking_options":{"hybrid_search":{"weight":1}}`, "Unknown parameter: 'tools[0].ranking_options.hybrid_search.weight'."},
+		{"a comparison with an unknown key", `"vector_store_ids":["vs_1"],"filters":{"type":"eq","key":"a","value":1,"case":true}`, "Unknown parameter: 'tools[0].filters.case'."},
+		{"a compound filter with a key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","key":"a","filters":[{"type":"eq","key":"a","value":1}]}`, "Unknown parameter: 'tools[0].filters.key'."},
+		{"a nested comparison with an unknown key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","filters":[{"type":"or","filters":[{"type":"eq","key":"a","value":1,"x":1}]}]}`, "Unknown parameter: 'tools[0].filters.filters[0].filters[0].x'."},
 		{"a filter without a type", `"vector_store_ids":["vs_1"],"filters":{"key":"a","value":1}`, "tools[0].filters has an invalid type or value"},
 		{"an operator that OpenAI does not document", `"vector_store_ids":["vs_1"],"filters":{"type":"contains","key":"a","value":"x"}`, "tools[0].filters has an invalid type or value"},
 		{"a vector store that is not a string", `"vector_store_ids":[1]`, "tools[0].vector_store_ids[0] has an invalid type or value"},
@@ -379,10 +332,6 @@ func TestOpenAIFileSearchRefusesWhatCoreWouldChange(t *testing.T) {
 			}
 		})
 	}
-	twice := []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]},{"type":"file_search","vector_store_ids":["vs_2"]}]}`)
-	if _, err := customerRequestState(t, "responses", twice); err == nil {
-		t.Fatal("two file search tools passed")
-	}
 }
 
 // Only OpenAI's own Responses API runs file search, so the refusal for another deployment names
@@ -396,23 +345,13 @@ func TestOpenAIFileSearchRoutesOnlyToOpenAI(t *testing.T) {
 	}
 }
 
-// tool_choice can force a search or allow it, but only for a declared file search tool.
+// tool_choice can force a search or allow it.
 func TestOpenAIFileSearchToolChoice(t *testing.T) {
-	const declared = `"tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]`
-	for _, test := range []struct {
-		name, fields string
-		allowed      bool
-	}{
-		{"forced", declared + `,"tool_choice":{"type":"file_search"}`, true},
-		{"allowed", declared + `,"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"file_search"}]}`, true},
-		{"forced without the tool", `"tools":[{"type":"function","name":"lookup"}],"tool_choice":{"type":"file_search"}`, false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := customerRequestState(t, "responses", []byte(`{"model":"provider:openai gpt-5.5","input":"hi",`+test.fields+`}`))
-			if (err == nil) != test.allowed {
-				t.Fatalf("tool_choice %s: %v", test.fields, err)
-			}
-		})
+	for _, choice := range []string{`{"type":"file_search"}`, `{"type":"allowed_tools","mode":"required","tools":[{"type":"file_search"}]}`} {
+		fields := `"tools":[{"type":"file_search","vector_store_ids":["vs_1"]}],"tool_choice":` + choice
+		if missing := lost("", parsedJSON(t, `{`+fields+`}`), sentTo(t, "provider:openai gpt-5.5", "/v1/responses", `"input":"hi",`+fields)); missing != nil {
+			t.Errorf("%s: OpenAI misses %v", choice, missing)
+		}
 	}
 }
 

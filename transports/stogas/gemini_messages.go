@@ -19,7 +19,8 @@ import (
 type geminiMessages struct {
 	request    *schemas.BifrostChatRequest
 	deployment catalog.Deployment
-	// attached lists the attachments of the user messages in order, as the client sent them.
+	// attached lists the attachments of the messages in order, as the client sent them, without those of
+	// tool results.
 	attached []schemas.ChatContentBlock
 	results  []geminiToolResult
 	// ownTools holds the parts of Gemini's own tools of each assistant message that has any
@@ -55,7 +56,8 @@ func readGeminiMessages(request *schemas.BifrostChatRequest, deployment catalog.
 				return messages, err
 			}
 			message.ChatAssistantMessage = assistant
-			message.Content = withoutEmptyTexts(message.Content)
+			messages.attached = append(messages.attached, attachmentBlocks(message.Content)...)
+			message.Content = messages.withFiles(withoutEmptyTexts(message.Content))
 			if len(ownTools) > 0 {
 				messages.ownTools = append(messages.ownTools, ownTools)
 			}

@@ -215,7 +215,7 @@ func TestAzureReasoningFollowsTheResourceOfTheHeldDeployment(t *testing.T) {
 			t.Fatalf("the body names %q before the hold, reporting %q", resolution.Model, resolution.ReportedModel())
 		}
 		state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-		if err := state.Adapter.ValidateRequest(state); err != nil {
+		if err := ValidateRequest(state); err != nil {
 			t.Fatal(err)
 		}
 		state.Authorization = &billing.Authorization{AzureBinding: held}

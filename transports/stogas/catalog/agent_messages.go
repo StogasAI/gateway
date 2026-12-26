@@ -102,14 +102,23 @@ func boundCiphertexts(rawInput json.RawMessage) []accountCiphertext {
 	return bound
 }
 
-// CheckCiphertext refuses ciphertext, at its path in the input, that another provider account wrote or
-// that no reply of the gateway returned in this form.
-func (r *ResolvedRequest) CheckCiphertext(kind CiphertextKind, content, path string) error {
-	if _, own := r.OwnCiphertext(content); own {
+// CheckCiphertexts refuses an input with ciphertext that another provider account wrote or that no reply of
+// the gateway returned in this form.
+func (r *ResolvedRequest) CheckCiphertexts() error {
+	for ciphertext := range accountCiphertexts(r.RawBody()["input"]) {
+		if err := r.checkCiphertext(ciphertext); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *ResolvedRequest) checkCiphertext(ciphertext accountCiphertext) error {
+	if _, own := r.OwnCiphertext(ciphertext.content); own {
 		return nil
 	}
-	return OtherAccountError{APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: path,
-		Message: path + " is not " + string(kind) + " that this deployment's provider account returned. Send it back unchanged with the credential that returned it."}}
+	return OtherAccountError{APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: ciphertext.path,
+		Message: ciphertext.path + " is not " + string(ciphertext.kind) + " that this deployment's provider account returned. Send it back unchanged with the credential that returned it."}}
 }
 
 // UnsupportedEncryptedMessage is the message for an agent_message with ciphertext on a deployment that

@@ -45,7 +45,7 @@ func TestImagesHoldOneImageAndPreserveProviderPayload(t *testing.T) {
 					t.Fatalf("wrong attachment quantities: %+v", files)
 				}
 				state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-				if err := state.Adapter.ValidateRequest(state); err != nil {
+				if err := ValidateRequest(state); err != nil {
 					t.Fatal(err)
 				}
 				ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -122,32 +122,30 @@ func TestMalformedAttachmentsAreRefused(t *testing.T) {
 	const (
 		one = " requires exactly one inline payload, URL or provider file ID"
 		url = " requires an HTTP(S) URL or base64 data URL"
+		// A member that the interface does not have is named after the place.
+		unknown = "Unknown parameter: '"
 	)
 	for path, tests := range map[string]map[string]string{
 		"/v1/chat/completions": {
 			`{"type":"image_url"}`: " image_url must be an object",
-			`{"type":"image_url","image_url":"https://example.com/a.png"}`:                            " image_url must be an object",
-			`{"type":"image_url","image_url":{"detail":"high"}}`:                                      one,
-			`{"type":"image_url","image_url":{"url":""}}`:                                             one,
-			`{"type":"image_url","image_url":{"url":"https://example.com/a.png","file_id":"file-1"}}`: one,
-			`{"type":"image_url","image_url":{"file_id":"file-1"}}`:                                   ".image_url.file_id is not supported",
-			`{"type":"image_url","image_url":{"url":"https://example.com/a.png","format":"png"}}`:     ".image_url.format is not supported",
-			`{"type":"image_url","image_url":{"url":"iVBORw0KGgo="}}`:                                 url,
-			`{"type":"image_url","image_url":{"url":"file:///tmp/a.png"}}`:                            url,
-			`{"type":"image_url","image_url":{"url":"https:///a.png"}}`:                               url,
-			`{"type":"image_url","image_url":{"url":"https://exa mple.com/a.png"}}`:                   url,
-			`{"type":"file","file":"a.pdf"}`:                                                          " file must be an object",
-			`{"type":"file","file":{"filename":"a.pdf"}}`:                                             one,
-			`{"type":"input_audio","input_audio":"AAAA"}`:                                             " input_audio must be an object",
+			`{"type":"image_url","image_url":"https://example.com/a.png"}`:                        " image_url must be an object",
+			`{"type":"image_url","image_url":{"detail":"high"}}`:                                  one,
+			`{"type":"image_url","image_url":{"url":""}}`:                                         one,
+			`{"type":"image_url","image_url":{"file_id":"file-1"}}`:                               unknown + ".image_url.file_id'.",
+			`{"type":"image_url","image_url":{"url":"https://example.com/a.png","format":"png"}}`: unknown + ".image_url.format'.",
+			`{"type":"image_url","image_url":{"url":"iVBORw0KGgo="}}`:                             url,
+			`{"type":"image_url","image_url":{"url":"file:///tmp/a.png"}}`:                        url,
+			`{"type":"file","file":"a.pdf"}`:                                                      " file must be an object",
+			`{"type":"file","file":{"filename":"a.pdf"}}`:                                         one,
+			`{"type":"input_audio","input_audio":"AAAA"}`:                                         " input_audio must be an object",
 		},
 		"/v1/responses": {
 			`{"type":"input_image"}`: one,
-			`{"type":"input_image","image_url":{"url":"https://example.com/a.png"}}`:      one,
-			`{"type":"input_image","image_url":"ftp://example.com/a.png"}`:                url,
-			`{"type":"input_image","image_url":"https://example.com/a.png","width":10}`:   ".width is not supported",
-			`{"type":"input_file","filename":"a.pdf"}`:                                    one,
-			`{"type":"input_file","file":{"file_data":"JVBERi0xLjQK"}}`:                   one,
-			`{"type":"input_file","file_url":"data:application/pdf;base64,JVBERi0xLjQK"}`: " inline files must use file_data",
+			`{"type":"input_image","image_url":{"url":"https://example.com/a.png"}}`:    one,
+			`{"type":"input_image","image_url":"ftp://example.com/a.png"}`:              url,
+			`{"type":"input_image","image_url":"https://example.com/a.png","width":10}`: unknown + ".width'.",
+			`{"type":"input_file","filename":"a.pdf"}`:                                  one,
+			`{"type":"input_file","file":{"file_data":"JVBERi0xLjQK"}}`:                 unknown + ".file'.",
 		},
 	} {
 		for part, want := range tests {
@@ -157,8 +155,12 @@ func TestMalformedAttachmentsAreRefused(t *testing.T) {
 			}
 			for _, model := range []string{"openai-gpt-6-luna", "anthropic-claude-haiku-5-5", "google-cloud-gemini-3.8-flash"} {
 				err := requestCheckError(t, path, `{"model":"`+model+`",`+body)
-				if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Message != place+want {
-					t.Errorf("%s, %s: %v, want %q", model, part, err, place+want)
+				words := place + want
+				if member, ok := strings.CutPrefix(want, unknown); ok {
+					words = unknown + place + member
+				}
+				if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Message != words {
+					t.Errorf("%s, %s: %v, want %q", model, part, err, words)
 				}
 			}
 		}
@@ -233,7 +235,7 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 					t.Fatal("extracted file statistics incorrect")
 				}
 				state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-				if err := state.Adapter.ValidateRequest(state); err != nil {
+				if err := ValidateRequest(state); err != nil {
 					t.Fatal(err)
 				}
 				if metrics := state.PluginMetrics.TextExtraction; metrics == nil || metrics.FilesExtracted != 1 {
@@ -263,7 +265,7 @@ func TestProviderFileIDReservesFullInputAndRejectsWithoutBYOK(t *testing.T) {
 		t.Fatalf("file ID hold = %d, want %d", estimate, resolved.Deployment.MaxInputTokens)
 	}
 	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-	if err := state.Adapter.ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "BYOK") {
+	if err := ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "BYOK") {
 		t.Fatalf("file ID accepted without customer credential: %v", err)
 	}
 }
@@ -307,7 +309,7 @@ func TestProviderFileIDsWithPreparedBYOK(t *testing.T) {
 			resolved.Deployment.Pricing = billing.Pricing{billing.MeterInputTokens: {billing.RatePerMillionTokens: "1000000"}, billing.MeterOutputTokens: {billing.RatePerMillionTokens: "1000000"}}
 			state := NewState(resolved, "sk-test", snapshot.Claims, AdapterFor(resolved.Provider))
 			state.PreparedCredential = prepared
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			if err := state.Adapter.EstimateHold(state); err != nil {
@@ -341,9 +343,11 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 				name, cap, cache string
 				perTool, want    int
 			}{
-				{"conflicting caps", `,"max_tool_calls":2`, "", 9, -1},
+				{"a lower cap of the request", `,"max_tool_calls":2`, "", 9, 2},
+				{"a lower cap of the tool", `,"max_tool_calls":9`, "", 2, 2},
 				{"matching caps", `,"max_tool_calls":2`, "", 2, 2},
-				{"omission preserves tool", "", "", 12, 12},
+				{"a cap of the request that Claude refuses", `,"max_tool_calls":0`, "", 2, 0},
+				{"the tool's cap alone", "", "", 12, 12},
 				{"cache with narrow cap", `,"max_tool_calls":2`, `,"cache_control":{"type":"ephemeral"}`, 2, 2},
 			} {
 				t.Run(model+"/"+tool+"/"+tc.name, func(t *testing.T) {
@@ -360,15 +364,8 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 						meterAnthropicWebSearchCalls:         {billing.RatePerThousandCalls: "10"},
 					}
 					state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-					validationErr := state.Adapter.ValidateRequest(state)
-					if tc.want < 0 {
-						if validationErr == nil || !strings.Contains(validationErr.Error(), "conflicts") {
-							t.Fatalf("conflicting tool caps accepted: %v", validationErr)
-						}
-						return
-					}
-					if validationErr != nil {
-						t.Fatal(validationErr)
+					if err := ValidateRequest(state); err != nil {
+						t.Fatal(err)
 					}
 					if err := state.Adapter.SanitizeRequest(state); err != nil {
 						t.Fatal(err)
@@ -377,9 +374,13 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 						t.Fatal(err)
 					}
 					// An opaque file fills each pass's input limit, and a pass follows each call
-					// that the hold covers.
+					// that the hold covers: the cap, or ten where it is above them or no cap.
 					full := resolved.Deployment.MaxInputTokens
-					passes := 1 + min(9, tc.want)
+					held := min(10, tc.want)
+					if held < 1 {
+						held = 10
+					}
+					passes := 1 + min(9, held)
 					if tc.cache != "" {
 						if findMeter(state.Hold.Meters, billing.MeterCacheWrite5mInputTokens, strconv.Itoa(full)) == nil || findMeter(state.Hold.Meters, billing.MeterCachedInputTokens, strconv.Itoa(full*(passes-1))) == nil {
 							t.Fatalf("enabled cache loop hold: %+v", state.Hold)
@@ -387,7 +388,7 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 					} else if findMeter(state.Hold.Meters, billing.MeterInputTokens, strconv.Itoa(full*passes)) == nil {
 						t.Fatalf("uncached loop hold: %+v", state.Hold)
 					}
-					if strings.HasPrefix(tool, "web_search") && findMeter(state.Hold.Meters, meterAnthropicWebSearchCalls, strconv.Itoa(tc.want)) == nil {
+					if strings.HasPrefix(tool, "web_search") && findMeter(state.Hold.Meters, meterAnthropicWebSearchCalls, strconv.Itoa(held)) == nil {
 						t.Fatalf("wrong call allowance: %+v", state.Hold)
 					}
 					ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -404,7 +405,7 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 					var upstream struct {
 						Tools []struct {
 							Type    string `json:"type"`
-							MaxUses int    `json:"max_uses"`
+							MaxUses *int   `json:"max_uses"`
 						} `json:"tools"`
 					}
 					if err := json.Unmarshal(body, &upstream); err != nil {
@@ -414,8 +415,8 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 					for _, native := range upstream.Tools {
 						if strings.HasPrefix(native.Type, strings.Split(tool, "_20")[0]) {
 							matched = true
-							if native.MaxUses != tc.want {
-								t.Fatalf("upstream max_uses=%d, want %d", native.MaxUses, tc.want)
+							if native.MaxUses == nil || *native.MaxUses != tc.want {
+								t.Fatalf("upstream max_uses=%v, want %d", native.MaxUses, tc.want)
 							}
 						}
 					}
@@ -452,7 +453,7 @@ func TestNativeDocumentsPreserveProviderContent(t *testing.T) {
 						t.Fatal(err)
 					}
 					state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-					if err := state.Adapter.ValidateRequest(state); err != nil {
+					if err := ValidateRequest(state); err != nil {
 						t.Fatal(err)
 					}
 					ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -543,7 +544,7 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			// The gateway reads a text file, as a file or as extracted text, and holds its tokens.
@@ -631,7 +632,7 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 				t.Fatalf("opaque %v, hold %d of %d", opaque, estimate, resolved.Deployment.MaxInputTokens)
 			}
 			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -688,7 +689,7 @@ func TestAutoTextExtractionFollowsTheDeployment(t *testing.T) {
 				t.Fatalf("%d text bytes, files %+v", text, resolved.InputFiles())
 			}
 			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -740,7 +741,7 @@ func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 			return err
 		}
 		state := testPair(resolution)
-		return state.Adapter.ValidateRequest(state)
+		return ValidateRequest(state)
 	}
 	for _, name := range []string{"text", "one second", "six seconds", "two clips"} {
 		if err := validate(name, "openai-gpt-6.3-astra"); err != nil {
@@ -759,7 +760,7 @@ func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 		t.Errorf("audio on the Chat Completions route: %v", err)
 	}
 	for name, refusal := range map[string]struct{ model, words string }{
-		"Chat Completions' audio object": {"openai-gpt-6.3-astra", "content[0] requires exactly one inline payload, URL or provider file ID"},
+		"Chat Completions' audio object": {"openai-gpt-6.3-astra", "Unknown parameter: 'input[0].content[0].input_audio'."},
 		"another model":                  {"openai-gpt-6-luna", "audio input is not supported"},
 	} {
 		if err := validate(name, refusal.model); err == nil || !strings.Contains(err.Error(), refusal.words) {

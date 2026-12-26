@@ -3,7 +3,6 @@ package stogas
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"math/big"
 	"strconv"
 	"strings"
@@ -14,94 +13,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
-	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
-
-func TestValidateToolsAcceptsSupportedTools(t *testing.T) {
-	for _, item := range []struct {
-		name  string
-		route openAIAdapterRoute
-		body  string
-	}{
-		{"chat function", openAIAdapterRouteChat, `{"tools":[{"type":"function","function":{"name":"lookup"}}]}`},
-		{"chat custom", openAIAdapterRouteChat, `{"tools":[{"type":"custom","custom":{"name":"lookup"}}]}`},
-		{"responses function", openAIAdapterRouteResponses, `{"tools":[{"type":"function","name":"lookup"}]}`},
-		{"responses custom", openAIAdapterRouteResponses, `{"tools":[{"type":"custom","name":"lookup"}]}`},
-		{"responses web search", openAIAdapterRouteResponses, `{"tools":[{"type":"web_search"}]}`},
-		{"responses versioned web search", openAIAdapterRouteResponses, `{"tools":[{"type":"web_search_2025_08_26"}]}`},
-		{"responses versioned preview web search", openAIAdapterRouteResponses, `{"tools":[{"type":"web_search_preview_2025_03_11"}]}`},
-		{"responses local shell", openAIAdapterRouteResponses, `{"tools":[{"type":"shell","environment":{"type":"local"}}]}`},
-		{"responses hosted shell", openAIAdapterRouteResponses, `{"tools":[{"type":"shell","environment":{"type":"container_auto"}}]}`},
-		{"responses code interpreter", openAIAdapterRouteResponses, `{"tools":[{"type":"code_interpreter","container":"cntr_1"}]}`},
-	} {
-		t.Run(item.name, func(t *testing.T) {
-			if err := validateOpenAIGuardrails(toolAdapterContext(t, item.route, item.body)); err != nil {
-				t.Fatalf("expected tool request to pass: %v", err)
-			}
-		})
-	}
-}
-
-func TestValidateToolsRejectsOpenAINativeToolsAndBadShapes(t *testing.T) {
-	for _, item := range []struct {
-		name string
-		body string
-		err  error
-	}{
-		{"missing type", `{"tools":[{"function":{"name":"lookup"}}]}`, errOpenAIInvalidProviderToolSpec},
-		{"chat local shell alias", `{"tools":[{"type":"local_shell"}]}`, errOpenAIUnsupportedTool},
-		{"chat apply patch", `{"tools":[{"type":"apply_patch"}]}`, errOpenAIUnsupportedTool},
-		{"chat shell local", `{"tools":[{"type":"shell","environment":{"type":"local"}}]}`, errOpenAIUnsupportedTool},
-		{"chat web search", `{"tools":[{"type":"web_search"}]}`, errOpenAIUnsupportedTool},
-		{"chat preview web search", `{"tools":[{"type":"web_search_preview_2026_01_01"}]}`, errOpenAIUnsupportedTool},
-		{"file search", `{"tools":[{"type":"file_search"}]}`, errOpenAIUnsupportedTool},
-		{"versioned file search", `{"tools":[{"type":"file_search_2026_01_01"}]}`, errOpenAIUnsupportedTool},
-		{"code interpreter", `{"tools":[{"type":"code_interpreter"}]}`, errOpenAIUnsupportedTool},
-		{"versioned code interpreter", `{"tools":[{"type":"code_interpreter-2026-01-01"}]}`, errOpenAIUnsupportedTool},
-		{"image generation", `{"tools":[{"type":"image_generation"}]}`, errOpenAIUnsupportedTool},
-		{"computer use hyphen", `{"tools":[{"type":"computer-use-preview"}]}`, errOpenAIUnsupportedTool},
-		{"computer use underscore", `{"tools":[{"type":"computer_use_preview"}]}`, errOpenAIUnsupportedTool},
-		{"remote mcp", `{"tools":[{"type":"mcp","server_label":"docs"}]}`, errOpenAIUnsupportedTool},
-		{"shell missing environment", `{"tools":[{"type":"shell"}]}`, errOpenAIUnsupportedTool},
-		{"shell container auto", `{"tools":[{"type":"shell","environment":{"type":"container_auto"}}]}`, errOpenAIUnsupportedTool},
-		{"shell container reference", `{"tools":[{"type":"shell","environment":{"type":"container_reference","container_id":"cntr_123"}}]}`, errOpenAIUnsupportedTool},
-		{"shell local extra key", `{"tools":[{"type":"shell","environment":{"type":"local"},"max_uses":2}]}`, errOpenAIUnsupportedTool},
-		{"shell local environment extra key", `{"tools":[{"type":"shell","environment":{"type":"local","container_id":"cntr_123"}}]}`, errOpenAIUnsupportedTool},
-	} {
-		t.Run(item.name, func(t *testing.T) {
-			err := validateOpenAIGuardrails(toolAdapterContext(t, openAIAdapterRouteChat, item.body))
-			if !errors.Is(err, item.err) {
-				t.Fatalf("expected %v, got %v", item.err, err)
-			}
-		})
-	}
-
-	if err := validateOpenAIGuardrails(openAIAdapterContext{Route: openAIAdapterRouteChat, ToolsParseFailed: true}); !errors.Is(err, errOpenAIInvalidProviderToolSpec) {
-		t.Fatalf("expected malformed tools to fail closed, got %v", err)
-	}
-
-	for _, rawType := range []string{"web_search_20260209", "web_search_2026_01_01", "web_search_latest", "web_search_preview_20250311", "web_search_preview_2026_01_01", "web_search_preview_latest"} {
-		err := validateOpenAIGuardrails(toolAdapterContext(t, openAIAdapterRouteResponses, `{"tools":[{"type":"`+rawType+`"}]}`))
-		if !errors.Is(err, errOpenAIUnsupportedTool) {
-			t.Fatalf("expected unknown Responses tool type %q to fail closed, got %v", rawType, err)
-		}
-	}
-}
-
-// The guardrails check each tool's type. The Responses policy checks each MCP server's settings.
-func TestValidateResponsesGuardrailsAcceptRemoteMCP(t *testing.T) {
-	for _, body := range []string{
-		`{"tools":[{"type":"mcp","server_label":"remote","server_url":"https://example.com/mcp","require_approval":"never"}]}`,
-		`{"tools":[{"type":"mcp","server_label":"calendar","connector_id":"connector_googlecalendar","require_approval":"never"}]}`,
-	} {
-		if err := validateOpenAIGuardrails(toolAdapterContext(t, openAIAdapterRouteResponses, body)); err != nil {
-			t.Fatalf("guardrails refused %s: %v", body, err)
-		}
-	}
-	if err := validateOpenAIGuardrails(toolAdapterContext(t, openAIAdapterRouteChat, `{"tools":[{"type":"mcp","server_label":"remote","server_url":"https://example.com/mcp"}]}`)); !errors.Is(err, errOpenAIUnsupportedTool) {
-		t.Fatalf("expected remote MCP on chat completions to fail closed, got %v", err)
-	}
-}
 
 // OpenAI and Azure OpenAI accept Chat limits below 16 (live checks, October 28,
 // 2026), so the limit, the hold and the wire all keep the caller's value.
@@ -120,7 +32,7 @@ func TestOpenAIWireChatSendsSmallOutputCapsAsGiven(t *testing.T) {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
 			if resolution.OutputTokenLimit() != 5 {
@@ -146,43 +58,6 @@ func TestOpenAIWireChatSendsSmallOutputCapsAsGiven(t *testing.T) {
 				t.Fatalf("max_completion_tokens = %v, want 5", payload["max_completion_tokens"])
 			}
 		})
-	}
-}
-
-func TestValidateRequestAllowsTextResponsesInput(t *testing.T) {
-	for _, item := range []struct {
-		name  string
-		route openAIAdapterRoute
-		body  string
-	}{
-		{"chat text", openAIAdapterRouteChat, `{"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`},
-		{"responses text", openAIAdapterRouteResponses, `{"input":[{"type":"input_text","text":"summarize"}]}`},
-	} {
-		t.Run(item.name, func(t *testing.T) {
-			if err := validateOpenAIGuardrails(rawAdapterContext(t, item.route, item.body)); err != nil {
-				t.Fatalf("expected request to pass: %v", err)
-			}
-		})
-	}
-}
-
-func TestValidateRequestAllowsWebSearchOptionsOnlyForChatSearchModels(t *testing.T) {
-	err := validateOpenAIGuardrails(openAIAdapterContext{
-		Route:               openAIAdapterRouteChat,
-		HasWebSearchOptions: true,
-		Deployment:          openAIAdapterDeployment{Model: "gpt-5.5"},
-	})
-	if err == nil || err.Error() != "web_search_options is not supported for the selected deployment" {
-		t.Fatalf("expected normal chat model web_search_options rejection, got %v", err)
-	}
-
-	err = validateOpenAIGuardrails(openAIAdapterContext{
-		Route:               openAIAdapterRouteChat,
-		HasWebSearchOptions: true,
-		Deployment:          openAIAdapterDeployment{Model: "gpt-5-search-api"},
-	})
-	if err != nil {
-		t.Fatalf("expected search model web_search_options to pass, got %v", err)
 	}
 }
 
@@ -215,22 +90,17 @@ func TestValidateOpenAIChatWebSearchOptionsPreservesTypedShape(t *testing.T) {
 		{
 			name: "unknown option",
 			body: `{"model":"gpt-5-search-api","messages":[{"role":"user","content":"hi"}],"web_search_options":{"future_option":true},"max_completion_tokens":100}`,
-			want: "web_search_options.future_option is not supported",
+			want: "Unknown parameter: 'web_search_options.future_option'.",
 		},
 		{
 			name: "unknown location field",
 			body: `{"model":"gpt-5-search-api","messages":[{"role":"user","content":"hi"}],"web_search_options":{"user_location":{"type":"approximate","future_field":true}},"max_completion_tokens":100}`,
-			want: "web_search_options.user_location.future_field is not supported",
+			want: "Unknown parameter: 'web_search_options.user_location.future_field'.",
 		},
 		{
 			name: "unknown approximate field",
 			body: `{"model":"gpt-5-search-api","messages":[{"role":"user","content":"hi"}],"web_search_options":{"user_location":{"type":"approximate","approximate":{"postal_code":"94107"}}},"max_completion_tokens":100}`,
-			want: "web_search_options.user_location.approximate.postal_code is not supported",
-		},
-		{
-			name: "unpriced search context size",
-			body: `{"model":"gpt-5-search-api","messages":[{"role":"user","content":"hi"}],"web_search_options":{"search_context_size":"future"},"max_completion_tokens":100}`,
-			want: "web_search_options.search_context_size must be low, medium, or high",
+			want: "Unknown parameter: 'web_search_options.user_location.approximate.postal_code'.",
 		},
 	} {
 		t.Run(item.name, func(t *testing.T) {
@@ -242,74 +112,70 @@ func TestValidateOpenAIChatWebSearchOptionsPreservesTypedShape(t *testing.T) {
 	}
 }
 
-func TestWebSearchPricingRules(t *testing.T) {
-	if got := webSearchFixedContentTokensForKind("gpt-4o-mini", "web_search"); got != 8000 {
-		t.Fatalf("expected fixed non-preview content tokens, got %d", got)
+// TestWebSearchCallsPayTheirToolsPrice prices a search at the meter of the tool that ran it. No call names its tool, so
+// a request with both of OpenAI's search tools pays the costlier one, unless tool_choice leaves only the other.
+func TestWebSearchCallsPayTheirToolsPrice(t *testing.T) {
+	both := []string{"web_search", "web_search_preview"}
+	pricing := billing.Pricing{
+		MeterOpenAIResponsesWebSearchCalls:                    {billing.RatePerThousandCalls: "10"},
+		MeterOpenAIResponsesWebSearchPreviewCalls:             {billing.RatePerThousandCalls: "9"},
+		MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls: {billing.RatePerThousandCalls: "25"},
 	}
-	if got := webSearchFixedContentTokensForKind("gpt-4.1-mini-2026-01-01", "web_search"); got != 8000 {
-		t.Fatalf("expected fixed versioned non-preview content tokens, got %d", got)
+	for _, test := range []struct {
+		name      string
+		reasoning bool
+		tools     []string
+		choice    string
+		want      string
+	}{
+		{"a search", true, both[:1], ``, MeterOpenAIResponsesWebSearchCalls},
+		{"a preview search of a reasoning model", true, both[1:], ``, MeterOpenAIResponsesWebSearchPreviewCalls},
+		{"a preview search of another model", false, both[1:], ``, MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls},
+		{"both on a reasoning model", true, both, ``, MeterOpenAIResponsesWebSearchCalls},
+		{"both on another model", false, both, ``, MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls},
+		{"both, the search allowed", false, both, `{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search"}]}`, MeterOpenAIResponsesWebSearchCalls},
+		{"both, the preview allowed", true, both, `{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search_preview_2025_03_11"}]}`, MeterOpenAIResponsesWebSearchPreviewCalls},
+		{"both, a function chosen", false, both, `{"type":"function","name":"lookup"}`, ""},
+	} {
+		req := openAIAdapterContext{
+			Route: openAIAdapterRouteResponses, ToolTypes: test.tools,
+			Deployment: openAIAdapterDeployment{ReasoningSupported: test.reasoning, Pricing: pricing},
+		}
+		if test.choice != "" {
+			req.RawBody = rawJSON(t, `{"tool_choice":`+test.choice+`}`)
+		}
+		if got := responsesSearchMeterForKind(req, responsesSearchKind(req)); got != test.want {
+			t.Errorf("%s: %q, want %q", test.name, got, test.want)
+		}
 	}
-	if got := webSearchFixedContentTokensForKind("gpt-4o-mini-search-preview", "web_search"); got != 0 {
-		t.Fatalf("search-preview chat model must not use fixed Responses token block, got %d", got)
-	}
-	if got := webSearchFixedContentTokensForKind("gpt-4.1-mini-search-preview-2026-01-01", "web_search"); got != 0 {
-		t.Fatalf("search-preview gpt-4.1-mini slug must not use fixed Responses token block, got %d", got)
-	}
-	if got := webSearchFixedContentTokensForKind("gpt-4o-mini", "web_search_preview"); got != 0 {
-		t.Fatalf("preview tool must not use fixed non-preview token block, got %d", got)
-	}
+}
 
-	reasoningPreview := openAIAdapterContext{
-		Route: openAIAdapterRouteResponses,
-		Deployment: openAIAdapterDeployment{
-			Model:              "gpt-5.5",
-			ReasoningSupported: true,
+// TestSearchModelsPayTheirPricedMeter reads from its prices whether a model searches in every Chat Completions
+// request, and at which context size.
+func TestSearchModelsPayTheirPricedMeter(t *testing.T) {
+	pricing := billing.Pricing{
+		MeterOpenAIChatCompletionSearchPreviewModelCalls: {
+			RatePerThousandSearchContextLowCalls:    "25",
+			RatePerThousandSearchContextMediumCalls: "27",
+			RatePerThousandSearchContextHighCalls:   "30",
 		},
-		ToolTypes: []string{"web_search_preview"},
 	}
-	nonReasoningPreview := reasoningPreview
-	nonReasoningPreview.Deployment.Model = "gpt-4o-mini"
-	nonReasoningPreview.Deployment.ReasoningSupported = false
-	if got := responsesSearchMeter(reasoningPreview); got != MeterOpenAIResponsesWebSearchPreviewCalls {
-		t.Fatalf("reasoning preview search should use reasoning preview meter, got %q", got)
+	if got := openAIChatSearchMeter(pricing); got != MeterOpenAIChatCompletionSearchPreviewModelCalls {
+		t.Errorf("a preview search model pays %q", got)
 	}
-	if got := responsesSearchMeter(nonReasoningPreview); got != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls {
-		t.Fatalf("non-reasoning preview search should use non-reasoning preview meter, got %q", got)
+	if got := openAIChatSearchMeter(billing.Pricing{MeterOpenAIChatCompletionSearchModelCalls: {billing.RatePerThousandCalls: "10"}}); got != MeterOpenAIChatCompletionSearchModelCalls {
+		t.Errorf("a search model pays %q", got)
 	}
-
-	ambiguousSearch := openAIAdapterContext{
-		Route: openAIAdapterRouteResponses,
-		Deployment: openAIAdapterDeployment{Pricing: billing.Pricing{
-			MeterOpenAIResponsesWebSearchCalls:                    {billing.RatePerThousandCalls: "100"},
-			MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls: {billing.RatePerThousandCalls: "250"},
-		}},
-		ToolTypes: []string{"web_search", "web_search_preview"},
+	if got := openAIChatSearchMeter(billing.Pricing{MeterOpenAIResponsesWebSearchCalls: {billing.RatePerThousandCalls: "10"}}); got != "" {
+		t.Errorf("a model that searches on request pays %q", got)
 	}
-	if got := responsesSearchMeter(ambiguousSearch); got != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls {
-		t.Fatalf("expected ambiguous Responses web search tools to choose costlier meter, got %q", got)
-	}
-
-	ambiguousSearchWithExpensiveFixedTokens := ambiguousSearch
-	ambiguousSearchWithExpensiveFixedTokens.Deployment.Model = "gpt-4o-mini"
-	ambiguousSearchWithExpensiveFixedTokens.Deployment.Pricing[billing.MeterInputTokens] = map[string]string{billing.RatePerMillionTokens: "10000000"}
-	if got := responsesSearchMeter(ambiguousSearchWithExpensiveFixedTokens); got != MeterOpenAIResponsesWebSearchCalls {
-		t.Fatalf("expected fixed 8000 content tokens to make non-preview web_search costlier, got %q", got)
-	}
-
-	allowedNonPreviewSearch := ambiguousSearch
-	allowedNonPreviewSearch.RawBody = rawJSON(t, `{"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search"}]}}`)
-	if got := responsesSearchMeter(allowedNonPreviewSearch); got != MeterOpenAIResponsesWebSearchCalls {
-		t.Fatalf("expected allowed_tools to narrow Responses search meter to non-preview, got %q", got)
-	}
-	allowedPreviewSearch := ambiguousSearch
-	allowedPreviewSearch.RawBody = rawJSON(t, `{"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search_preview_2025_03_11"}]}}`)
-	if got := responsesSearchMeter(allowedPreviewSearch); got != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls {
-		t.Fatalf("expected versioned allowed_tools preview selector to use preview meter, got %q", got)
-	}
-	selectedFunction := ambiguousSearch
-	selectedFunction.RawBody = rawJSON(t, `{"tool_choice":{"type":"function","name":"lookup"}}`)
-	if got := responsesSearchMeter(selectedFunction); got != "" {
-		t.Fatalf("expected function tool_choice to remove hosted-search meter, got %q", got)
+	for size, want := range map[string]string{
+		"low": RatePerThousandSearchContextLowCalls, "": RatePerThousandSearchContextMediumCalls, "medium": RatePerThousandSearchContextMediumCalls,
+		"high": RatePerThousandSearchContextHighCalls, "future": RatePerThousandSearchContextHighCalls,
+	} {
+		if got := searchContextRateKey(pricing, MeterOpenAIChatCompletionSearchPreviewModelCalls, size); got != want {
+			t.Errorf("context size %q pays %q, want %q", size, got, want)
+		}
 	}
 }
 
@@ -335,7 +201,6 @@ func TestResponsesPreviewSearchHoldReservesContentPerCall(t *testing.T) {
 	req := openAIAdapterContext{
 		Route: openAIAdapterRouteResponses,
 		Deployment: openAIAdapterDeployment{
-			Model:              "gpt-5.5",
 			MaxInputTokens:     100,
 			ReasoningSupported: true,
 			Pricing: billing.Pricing{
@@ -360,7 +225,6 @@ func TestResponsesPreviewSearchNonReasoningUses25DollarMeter(t *testing.T) {
 	req := openAIAdapterContext{
 		Route: openAIAdapterRouteResponses,
 		Deployment: openAIAdapterDeployment{
-			Model:          "gpt-4.1",
 			MaxInputTokens: 200000,
 			Pricing: billing.Pricing{
 				billing.MeterInputTokens:                              {billing.RatePerMillionTokens: "1000000"},
@@ -400,7 +264,7 @@ func TestResponsesHoldCoversWhatLaterPassesReadAgain(t *testing.T) {
 	}
 	req := openAIAdapterContext{
 		Route:           openAIAdapterRouteResponses,
-		Deployment:      openAIAdapterDeployment{Model: "gpt-5.6-sol", MaxInputTokens: 30000, Pricing: pricing},
+		Deployment:      openAIAdapterDeployment{MaxInputTokens: 30000, Pricing: pricing},
 		ToolTypes:       []string{"web_search"},
 		InputTokenLimit: 5000,
 	}
@@ -452,7 +316,7 @@ func TestResponsesSearchHoldTakesTheCostlierCalls(t *testing.T) {
 	req := openAIAdapterContext{
 		Route: openAIAdapterRouteResponses,
 		Deployment: openAIAdapterDeployment{
-			Model: "gpt-4.1", MaxInputTokens: 1000000,
+			MaxInputTokens: 1000000,
 			Pricing: billing.Pricing{
 				billing.MeterInputTokens:                              {billing.RatePerMillionTokens: "2"},
 				MeterOpenAIResponsesWebSearchCalls:                    {billing.RatePerThousandCalls: "10"},
@@ -553,151 +417,6 @@ func TestResponsesWebSearchSettlementUsesActualCalls(t *testing.T) {
 	if len(meters) != 1 || meters[0].Quantity != "2" {
 		t.Fatalf("expected settlement to preserve the observed quantity for terminal authorization checks, got %#v", meters)
 	}
-}
-
-func TestResponsesAmbiguousWebSearchUsesOneCostlierTool(t *testing.T) {
-	req := openAIAdapterContext{
-		Route: openAIAdapterRouteResponses,
-		Deployment: openAIAdapterDeployment{
-			Model: "gpt-4o-mini",
-			Pricing: billing.Pricing{
-				billing.MeterInputTokens:                              {billing.RatePerMillionTokens: "0.000000000001"},
-				MeterOpenAIResponsesWebSearchCalls:                    {billing.RatePerThousandCalls: "10"},
-				MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls: {billing.RatePerThousandCalls: "25"},
-			},
-		},
-		ToolTypes: []string{"web_search", "web_search_preview"},
-		RawBody:   rawJSON(t, `{"max_tool_calls":2}`),
-	}
-	if got := responsesSearchMeter(req); got != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls {
-		t.Fatalf("expected ambiguous tools to choose preview call meter, got %q", got)
-	}
-	holdMeters := openAIResponsesHostedToolHoldMeters(req)
-	if len(holdMeters) != 2 || holdMeters[0].MeterKey != billing.MeterInputTokens || holdMeters[0].Quantity != "16000" {
-		t.Fatalf("expected two calls' content and one call meter for the costlier ambiguous tool, got %#v", holdMeters)
-	}
-	if holdMeters[1].MeterKey != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls || holdMeters[1].Quantity != "2" {
-		t.Fatalf("expected preview hold meter quantity 2, got %#v", holdMeters[1])
-	}
-
-	req.ActualWebSearchCalls = 1
-	settlementMeters := openAIResponsesHostedToolFinalMeters(req)
-	if len(settlementMeters) != 1 {
-		t.Fatalf("expected exactly one settlement meter for costlier ambiguous tool, got %#v", settlementMeters)
-	}
-	if settlementMeters[0].MeterKey != MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls || settlementMeters[0].Quantity != "1" {
-		t.Fatalf("expected preview settlement meter quantity 1, got %#v", settlementMeters[0])
-	}
-
-	req.RawBody = rawJSON(t, `{"max_tool_calls":2,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search"}]}}`)
-	req.ActualWebSearchCalls = 1
-	holdMeters = openAIResponsesHostedToolHoldMeters(req)
-	if len(holdMeters) != 2 {
-		t.Fatalf("expected non-preview fixed content token meter plus call hold meter, got %#v", holdMeters)
-	}
-	if holdMeters[0].MeterKey != billing.MeterInputTokens || holdMeters[0].Quantity != "16000" {
-		t.Fatalf("expected non-preview fixed content token hold for two calls, got %#v", holdMeters[0])
-	}
-	if holdMeters[1].MeterKey != MeterOpenAIResponsesWebSearchCalls || holdMeters[1].Quantity != "2" {
-		t.Fatalf("expected allowed_tools to narrow hold meter to non-preview, got %#v", holdMeters[1])
-	}
-	settlementMeters = openAIResponsesHostedToolFinalMeters(req)
-	if len(settlementMeters) != 2 {
-		t.Fatalf("expected non-preview fixed content token meter plus call settlement meter, got %#v", settlementMeters)
-	}
-	if settlementMeters[0].MeterKey != billing.MeterInputTokens || settlementMeters[0].Quantity != "8000" {
-		t.Fatalf("expected non-preview fixed content token settlement for one call, got %#v", settlementMeters[0])
-	}
-	if settlementMeters[1].MeterKey != MeterOpenAIResponsesWebSearchCalls || settlementMeters[1].Quantity != "1" {
-		t.Fatalf("expected allowed_tools to narrow settlement meter to non-preview, got %#v", settlementMeters[1])
-	}
-}
-
-func TestResponsesNonPreviewWebSearchAddsFixedContentTokensOnlyWhenSelected(t *testing.T) {
-	req := openAIAdapterContext{
-		Route: openAIAdapterRouteResponses,
-		Deployment: openAIAdapterDeployment{
-			Model: "gpt-4o-mini",
-			Pricing: billing.Pricing{
-				billing.MeterInputTokens:           {billing.RatePerMillionTokens: "1000000"},
-				MeterOpenAIResponsesWebSearchCalls: {billing.RatePerThousandCalls: "10"},
-			},
-		},
-		ToolTypes:            []string{"web_search"},
-		ActualWebSearchCalls: 1,
-	}
-	meters := openAIResponsesHostedToolFinalMeters(req)
-	if len(meters) != 2 {
-		t.Fatalf("expected fixed content token meter plus call meter, got %#v", meters)
-	}
-	if meters[0].MeterKey != billing.MeterInputTokens || meters[0].Quantity != "8000" {
-		t.Fatalf("expected fixed 8000 search content tokens, got %#v", meters[0])
-	}
-	if meters[1].MeterKey != MeterOpenAIResponsesWebSearchCalls || meters[1].Quantity != "1" {
-		t.Fatalf("expected web_search call meter, got %#v", meters[1])
-	}
-}
-
-func TestChatSearchModelPricingRules(t *testing.T) {
-	for _, item := range []struct {
-		model string
-		meter string
-	}{
-		{"gpt-5-search-api", MeterOpenAIChatCompletionSearchModelCalls},
-		{"gpt-5-search-api-2025-10-14", MeterOpenAIChatCompletionSearchModelCalls},
-		{"gpt-4o-search-preview", MeterOpenAIChatCompletionSearchPreviewModelCalls},
-		{"gpt-4o-mini-search-preview-2025-03-11", MeterOpenAIChatCompletionSearchPreviewModelCalls},
-		{"gpt-5-search-api-preview", ""},
-	} {
-		ctx := openAIAdapterContext{Deployment: openAIAdapterDeployment{Model: item.model}}
-		got, _ := chatSearchMeter(ctx)
-		if got != item.meter {
-			t.Fatalf("expected %s to use meter %q, got %q", item.model, item.meter, got)
-		}
-	}
-
-	pricing := billing.Pricing{
-		MeterOpenAIChatCompletionSearchPreviewModelCalls: {
-			RatePerThousandSearchContextLowCalls:    "25",
-			RatePerThousandSearchContextMediumCalls: "27",
-			RatePerThousandSearchContextHighCalls:   "30",
-		},
-	}
-	if got := searchContextRateKey(pricing, MeterOpenAIChatCompletionSearchPreviewModelCalls, "low"); got != RatePerThousandSearchContextLowCalls {
-		t.Fatalf("expected low-context rate key, got %q", got)
-	}
-	if got := searchContextRateKey(pricing, MeterOpenAIChatCompletionSearchPreviewModelCalls, "unexpected"); got != RatePerThousandSearchContextHighCalls {
-		t.Fatalf("expected fallback to highest known context rate key, got %q", got)
-	}
-}
-
-func toolAdapterContext(t *testing.T, route openAIAdapterRoute, body string) openAIAdapterContext {
-	t.Helper()
-	var raw map[string]json.RawMessage
-	if err := sonic.Unmarshal([]byte(body), &raw); err != nil {
-		t.Fatalf("invalid test JSON: %v", err)
-	}
-	var tools []map[string]json.RawMessage
-	if err := sonic.Unmarshal(raw["tools"], &tools); err != nil {
-		t.Fatalf("invalid tools JSON: %v", err)
-	}
-	toolTypes := make([]string, 0, len(tools))
-	for _, tool := range tools {
-		toolType := rawjson.NormalizedStringField(tool, "type")
-		if toolType != "" {
-			toolTypes = append(toolTypes, toolType)
-		}
-	}
-	return openAIAdapterContext{Route: route, RawTools: tools, ToolTypes: toolTypes}
-}
-
-func rawAdapterContext(t *testing.T, route openAIAdapterRoute, body string) openAIAdapterContext {
-	t.Helper()
-	var raw map[string]json.RawMessage
-	if err := sonic.Unmarshal([]byte(body), &raw); err != nil {
-		t.Fatalf("invalid test JSON: %v", err)
-	}
-	return openAIAdapterContext{Route: route, RawBody: raw}
 }
 
 func rawJSON(t *testing.T, body string) map[string]json.RawMessage {

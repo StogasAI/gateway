@@ -99,8 +99,7 @@ func TestOpenAIContainerRepliesPass(t *testing.T) {
 }
 
 // A stream passes with the events that OpenAI sent, and with code interpreter's lifecycle events
-// left out, which a call that max_tool_calls stops never finishes, but not out of order or with
-// code that its deltas did not write.
+// left out, which a call that max_tool_calls stops never finishes.
 func TestOpenAIContainerStreamsAsRecorded(t *testing.T) {
 	for _, test := range []struct{ capture, name, call string }{
 		{"code-interpreter", "a streamed run", "code_interpreter_call"},
@@ -139,92 +138,6 @@ func TestOpenAIContainerStreamsAsRecorded(t *testing.T) {
 	if err := replay(withoutLifecycle); err != nil {
 		t.Fatalf("a stream without the lifecycle events got %v", err)
 	}
-	for name, change := range map[string]func([]*schemas.BifrostResponsesStreamResponse) []*schemas.BifrostResponsesStreamResponse{
-		"interpreting before in progress": func(events []*schemas.BifrostResponsesStreamResponse) []*schemas.BifrostResponsesStreamResponse {
-			for index, event := range events {
-				if event.Type == schemas.ResponsesStreamResponseTypeCodeInterpreterCallInProgress {
-					event.Type = schemas.ResponsesStreamResponseTypeCodeInterpreterCallInterpreting
-				} else if event.Type == schemas.ResponsesStreamResponseTypeCodeInterpreterCallInterpreting {
-					events[index].Type = schemas.ResponsesStreamResponseTypeCodeInterpreterCallInProgress
-				}
-			}
-			return events
-		},
-		"code that the deltas did not write": func(events []*schemas.BifrostResponsesStreamResponse) []*schemas.BifrostResponsesStreamResponse {
-			for _, event := range events {
-				if event.Type == schemas.ResponsesStreamResponseTypeCodeInterpreterCallCodeDone {
-					event.Code = schemas.Ptr("print(1)\n")
-				}
-			}
-			return events
-		},
-		"a call on a request without the tool": func(events []*schemas.BifrostResponsesStreamResponse) []*schemas.BifrostResponsesStreamResponse {
-			return events
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			state := customerFileSearchState(t, request)
-			if name == "a call on a request without the tool" {
-				state = customerFileSearchState(t, changedRequest(t, request, func(body map[string]any) { body["tool_choice"] = "none" }))
-			}
-			if err := replayLocalToolStream(state, change(recorded.responsesStream(t))); err == nil {
-				t.Fatal("the stream passed")
-			}
-		})
-	}
-}
-
-// A reply's calls must run where the request lets them: a hosted shell's in a container, a local
-// shell's at the client, and output only for a hosted call of the reply.
-func TestOpenAIContainerReplyChecks(t *testing.T) {
-	hosted, hostedRequest := hostedToolExchange(t, "hosted-shell", "a hosted run")
-	local := changedRequest(t, hostedRequest, func(body map[string]any) {
-		body["tools"] = []any{map[string]any{"type": "shell", "environment": map[string]any{"type": "local"}}}
-	})
-	if err := ingestHostedToolReply(customerFileSearchState(t, local), hosted.responsesReply(t)); err == nil {
-		t.Fatal("a hosted run passed a request whose shell is local")
-	}
-	reply := hosted.responsesReply(t)
-	reply.Output[0].ResponsesShellCall.Environment = &schemas.ResponsesShellCallEnvironment{Type: "local"}
-	reply.Output = reply.Output[:1]
-	if err := ingestHostedToolReply(customerFileSearchState(t, hostedRequest), reply); err == nil {
-		t.Fatal("a local call passed a request whose shell is hosted")
-	}
-	reply = hosted.responsesReply(t)
-	reply.Output[1].ResponsesToolMessage.CallID = schemas.Ptr("call_other")
-	if err := ingestHostedToolReply(customerFileSearchState(t, hostedRequest), reply); err == nil {
-		t.Fatal("output of no call of the reply passed")
-	}
-
-	// Code prints any character.
-	ran, ranRequest := hostedToolExchange(t, "code-interpreter", "a run")
-	reply = ran.responsesReply(t)
-	reply.Output[0].ResponsesCodeInterpreterToolCall.Outputs[0].Logs = "a\x00b\x1b[0m"
-	if err := ingestHostedToolReply(customerFileSearchState(t, ranRequest), reply); err != nil {
-		t.Fatalf("a run that prints control characters: %v", err)
-	}
-
-	// A file citation of a container belongs to a reply whose request lets the model run code.
-	written, writtenRequest := hostedToolExchange(t, "code-interpreter", "a file that the code writes")
-	for choice, allowed := range map[string]bool{"auto": true, "none": false} {
-		state := customerFileSearchState(t, changedRequest(t, writtenRequest, func(body map[string]any) { body["tool_choice"] = choice }))
-		reply := written.responsesReply(t)
-		reply.Output = reply.Output[len(reply.Output)-1:]
-		if err := ingestHostedToolReply(state, reply); (err == nil) != allowed {
-			t.Fatalf("a container's file citation under tool_choice %s: %v", choice, err)
-		}
-	}
-}
-
-// max_tool_calls caps code interpreter's calls, but no hosted shell's (capture
-// openai/container-tool-calls), so a request whose only hosted tool is a shell cannot ask for it.
-func TestOpenAIContainerMaxToolCalls(t *testing.T) {
-	_, request := hostedToolExchange(t, "container-tool-calls", "two hosted runs under max_tool_calls 1")
-	if err := customerRequestError(t, []byte(request)); err == nil || !strings.Contains(err.Error(), "max_tool_calls needs a hosted tool whose calls it caps") {
-		t.Fatalf("max_tool_calls with a hosted shell got %v", err)
-	}
-	_, request = hostedToolExchange(t, "container-tool-calls", "two runs under max_tool_calls 1")
-	customerFileSearchState(t, request)
 }
 
 // Calls sent back reach OpenAI as the reply gave them, without their status, which core leaves out
@@ -303,22 +216,10 @@ func TestOpenAIContainerToolsReachOpenAIExactly(t *testing.T) {
 // refuses it at any depth, and a caller other than the model.
 func TestOpenAIContainerToolShapes(t *testing.T) {
 	for _, test := range []struct{ name, tool, want string }{
-		{"a container option that the gateway does not know", `{"type":"code_interpreter","container":{"type":"auto","volumes":["v"]}}`, "tools[0].container.volumes is not supported"},
-		{"a container without a type", `{"type":"code_interpreter","container":{}}`, "tools[0].container.type must be auto"},
-		{"no container", `{"type":"code_interpreter"}`, "tools[0].container must be a container ID or an object"},
-		{"an empty container ID", `{"type":"code_interpreter","container":" "}`, "tools[0].container must name a container"},
-		{"files as text", `{"type":"code_interpreter","container":{"type":"auto","file_ids":"file-1"}}`, "tools[0].container.file_ids"},
-		{"another network policy", `{"type":"code_interpreter","container":{"type":"auto","network_policy":{"type":"open"}}}`, "tools[0].container.network_policy.type must be disabled or allowlist"},
-		{"domains as text", `{"type":"code_interpreter","container":{"type":"auto","network_policy":{"type":"allowlist","allowed_domains":"example.com"}}}`, "tools[0].container.network_policy.allowed_domains"},
-		{"a domain secret of another shape", `{"type":"shell","environment":{"type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["example.com"],"domain_secrets":[{"domain":"example.com","name":"TOKEN","value":"secret","header":"X-Token"}]}}}`, "tools[0].environment.network_policy.domain_secrets[0].header is not supported"},
-		{"a disabled policy with domains", `{"type":"shell","environment":{"type":"container_auto","network_policy":{"type":"disabled","allowed_domains":["example.com"]}}}`, "tools[0].environment.network_policy.allowed_domains is not supported"},
-		{"a container reference without its ID", `{"type":"shell","environment":{"type":"container_reference"}}`, "tools[0].environment.container_id is required"},
-		{"a container reference with options", `{"type":"shell","environment":{"type":"container_reference","container_id":"cntr_1","file_ids":["file-1"]}}`, "tools[0].environment.file_ids is not supported"},
-		{"a stored skill without its ID", `{"type":"shell","environment":{"type":"container_auto","skills":[{"type":"skill_reference"}]}}`, "tools[0].environment.skills[0].skill_id is required"},
-		{"a skill of another kind", `{"type":"shell","environment":{"type":"container_auto","skills":[{"name":"lint","description":"Lint","path":"/skills/lint"}]}}`, "tools[0].environment.skills[0].type must be skill_reference or inline"},
-		{"an inline skill without its archive", `{"type":"shell","environment":{"type":"container_auto","skills":[{"type":"inline","name":"greet","description":"Greets","source":{"type":"base64","media_type":"application/zip"}}]}}`, "tools[0].environment.skills[0].source.data is required"},
-		{"programmatic calls", `{"type":"code_interpreter","container":{"type":"auto"},"allowed_callers":["code_execution"]}`, "tools[0].allowed_callers can only be direct"},
-		{"an empty list of callers", `{"type":"shell","environment":{"type":"container_auto"},"allowed_callers":[]}`, "tools[0].allowed_callers must list callers"},
+		{"a container option that the gateway does not know", `{"type":"code_interpreter","container":{"type":"auto","volumes":["v"]}}`, "Unknown parameter: 'tools[0].container.volumes'."},
+		{"a domain secret of another shape", `{"type":"shell","environment":{"type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["example.com"],"domain_secrets":[{"domain":"example.com","name":"TOKEN","value":"secret","header":"X-Token"}]}}}`, "Unknown parameter: 'tools[0].environment.network_policy.domain_secrets[0].header'."},
+		{"a container reference with options", `{"type":"shell","environment":{"type":"container_reference","container_id":"cntr_1","file_ids":["file-1"]}}`, "Unknown parameter: 'tools[0].environment.file_ids'."},
+		{"a skill of another kind", `{"type":"shell","environment":{"type":"container_auto","skills":[{"name":"lint","description":"Lint","path":"/skills/lint"}]}}`, "Missing required parameter: 'tools[0].environment.skills[0].type'."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := customerRequestError(t, []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":[`+test.tool+`]}`))
@@ -463,7 +364,7 @@ func TestContainerDomainSecretsStayOut(t *testing.T) {
 		t.Fatalf("secrets %q", secrets)
 	}
 	reply := &schemas.BifrostResponsesResponse{}
-	if err := sanitizeProviderResponsesEcho(state, reply); err != nil {
+	if err := echoRequest(state, reply); err != nil {
 		t.Fatal(err)
 	}
 	echo, err := json.Marshal(reply.Tools)
@@ -508,9 +409,7 @@ func TestContainerFileCitationsReachOnlyOpenAI(t *testing.T) {
 		t.Fatalf("OpenAI got %s", body)
 	}
 	for name, annotation := range map[string]string{
-		"without its container": `{"type":"container_file_citation","file_id":"cfile_1","filename":"chart.png","start_index":0,"end_index":0}`,
-		"a range backwards":     `{"type":"container_file_citation","container_id":"cntr_1","file_id":"cfile_1","filename":"chart.png","start_index":5,"end_index":4}`,
-		"another field":         `{"type":"container_file_citation","container_id":"cntr_1","file_id":"cfile_1","filename":"chart.png","start_index":0,"end_index":0,"url":"https://example.com"}`,
+		"another field": `{"type":"container_file_citation","container_id":"cntr_1","file_id":"cfile_1","filename":"chart.png","start_index":0,"end_index":0,"url":"https://example.com"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[` +

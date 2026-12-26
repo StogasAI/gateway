@@ -79,6 +79,12 @@ func TestPromptCacheMarksWorkOnEveryModelThatTakesMarks(t *testing.T) {
 		// Claude refuses a mark of an hour after one of five minutes, so its own marks go alone.
 		{"formats on different blocks for Claude", "anthropic", "anthropic-claude-sonnet-4-6", chat, `"messages":[{"role":"developer","content":[` + text(breakpoint) + `]},{"role":"user","content":[` + text(hour) + `]}]`,
 			[]string{hour}, []string{"prompt_cache_breakpoint", control}, billing.MeterCacheWrite1hInputTokens},
+		{"a mark on a tool call for Claude", "anthropic", "anthropic-claude-sonnet-4-6", chat, `"tools":[` + tool + `],"messages":[{"role":"user","content":[` + text(breakpoint) + `]},` +
+			`{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"look_up","arguments":"{}"},` + hour + `}]},{"role":"tool","tool_call_id":"call_1","content":"x"}]`,
+			[]string{hour}, []string{"prompt_cache_breakpoint", control}, billing.MeterCacheWrite1hInputTokens},
+		{"a mark on a call for Claude in Responses", "anthropic", "anthropic-claude-sonnet-4-6", responses, `"tools":[{"type":"function","name":"look_up","parameters":{"type":"object","properties":{}}}],"input":[{"role":"user","content":[` + strings.Replace(text(breakpoint), `"text"`, `"input_text"`, 1) + `]},` +
+			`{"type":"function_call","call_id":"call_1","name":"look_up","arguments":"{}",` + hour + `},{"type":"function_call_output","call_id":"call_1","output":"x"}]`,
+			[]string{hour}, []string{"prompt_cache_breakpoint", control}, billing.MeterCacheWrite1hInputTokens},
 		{"formats on different blocks for GPT", "openai", "openai-gpt-5.6-luna", chat, `"messages":[{"role":"developer","content":[` + text(control) + `]},{"role":"user","content":[` + text(breakpoint) + `]}]`,
 			[]string{`"content":[{"type":"text","text":"Rules."}]`, breakpoint}, []string{"cache_control"}, billing.MeterCacheWriteInputTokens},
 		{"a GPT model that takes no marks", "openai", "openai-gpt-5.5-2026-04-23", chat, conversation(chat, control),

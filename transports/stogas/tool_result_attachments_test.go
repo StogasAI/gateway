@@ -179,23 +179,9 @@ func TestToolResultAttachmentsNeedADeploymentThatReadsThem(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "messages[2].content[1] files in tool results are not supported by") {
 		t.Fatalf("a Chat Completions deployment took a file in a tool result: %v", err)
 	}
-	// The request's own checks treat audio in a tool result as any other attachment, and routing
-	// refuses it for a model that hears none there.
+	// Routing refuses audio in a tool result for a model that hears none there.
 	audio := strings.Replace(body, `{"type":"image_url","image_url":{"url":"`, `{"type":"input_audio","input_audio":{"format":"wav","data":"`, 1)
-	var messages struct {
-		Messages []map[string]json.RawMessage `json:"messages"`
-	}
-	if err := json.Unmarshal([]byte(audio), &messages); err != nil {
-		t.Fatal(err)
-	}
-	plain, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"` + chatRoute + `","messages":[{"role":"user","content":"Read the evidence."}]}`)})
-	if err != nil {
-		t.Fatal(err)
-	}
 	const noAudio = "messages[2].content[2] audio input is not supported by"
-	if err := validateChatMessageContent(&State{Resolution: plain}, messages.Messages[2]["content"], "messages[2].content", true); err == nil || !strings.Contains(err.Error(), noAudio) {
-		t.Fatalf("the request's checks gave their own reason for audio in a tool result: %v", err)
-	}
 	_, err = catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(strings.Replace(audio, chatRoute, "provider:anthropic anthropic-claude-sonnet-4-6", 1))})
 	if err == nil || !strings.Contains(err.Error(), noAudio) {
 		t.Fatalf("a deployment took audio in a tool result: %v", err)

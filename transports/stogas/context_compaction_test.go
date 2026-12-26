@@ -57,7 +57,7 @@ func compactionState(t *testing.T, path, body string) (*State, error) {
 		return nil, err
 	}
 	state := testPair(resolved)
-	return state, state.Adapter.ValidateRequest(state)
+	return state, ValidateRequest(state)
 }
 
 // OpenAI and Azure compact a conversation on the Responses API without stored state. The gateway
@@ -108,7 +108,7 @@ func TestRecordedCompactionsPassThrough(t *testing.T) {
 				reply = events[len(events)-1].Response
 			} else {
 				reply = recorded.responsesReply(t)
-				if err := validateProviderResponsesResponse(state, reply); err != nil {
+				if err := observeResponsesReply(state, reply); err != nil {
 					t.Fatalf("recorded reply refused: %v", err)
 				}
 			}
@@ -168,17 +168,14 @@ func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 		{name: "Claude refuses the field", model: "anthropic-claude-opus-4-8", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`, err: refusedField},
 		{name: "Claude refuses a trigger", model: "anthropic-claude-opus-4-8", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`, err: refusedItem},
 		{name: "Claude refuses an item", model: "anthropic-claude-opus-4-8", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`, err: refusedItem},
-		{name: "Claude's edits on OpenAI", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":{"edits":[{"type":"compact_20260112"}]}`, err: "context_management.edits is supported only for Claude"},
-		{name: "another type", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"clear"}]`, err: "context_management[0].type must be compaction"},
-		{name: "another member", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction","keep":1}]`, err: "context_management[0].keep is not supported"},
-		{name: "a threshold that is no count", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":"1000"}]`, err: "context_management[0].compact_threshold must be a positive integer"},
-		{name: "an empty list", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[]`, err: "context_management must hold at least one entry"},
+		{name: "Claude's edits on OpenAI", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":{"edits":[{"type":"compact_20260112"}]}`, err: "context_management is not supported on deployment openai-gpt-5.6-luna. Remove it or choose another deployment."},
+		{name: "another member", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction","keep":1}]`, err: "Unknown parameter: 'context_management[0].keep'."},
 		{name: "another account's item", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"openai:other:abc"},{"role":"user","content":"hi"}]`, err: otherAccount},
 		{name: "an item that no reply of the gateway returned", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"abc"},{"role":"user","content":"hi"}]`, err: otherAccount},
-		{name: "an item without content", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","id":"cmp_1"},{"role":"user","content":"hi"}]`, err: "input[0].encrypted_content is required"},
-		{name: "an item with another member", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `","name":"x"},{"role":"user","content":"hi"}]`, err: "input[0].name is not supported"},
-		{name: "a trigger with content", model: "provider:openai gpt-5.6-luna", fields: `"input":[` + turns + `,{"type":"compaction_trigger","content":"x"}]`, err: "input[2].content is not supported"},
-		{name: "Chat Completions", path: "/v1/chat/completions", model: "provider:openai gpt-5.6-luna", fields: `"messages":[{"role":"user","content":"hi"}],"context_management":[{"type":"compaction"}]`, err: "context_management is supported only for Claude"},
+		{name: "an item without content", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","id":"cmp_1"},{"role":"user","content":"hi"}]`, err: "input[0].encrypted_content is not a compaction that this deployment's provider account returned. Send it back unchanged with the credential that returned it."},
+		{name: "an item with another member", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `","name":"x"},{"role":"user","content":"hi"}]`, err: "Unknown parameter: 'input[0].name'."},
+		{name: "a trigger with content", model: "provider:openai gpt-5.6-luna", fields: `"input":[` + turns + `,{"type":"compaction_trigger","content":"x"}]`, err: "Unknown parameter: 'input[2].content'."},
+		{name: "Chat Completions", path: "/v1/chat/completions", model: "provider:openai gpt-5.6-luna", fields: `"messages":[{"role":"user","content":"hi"}],"context_management":[{"type":"compaction"}]`, err: "context_management has an invalid type or value"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			path := test.path
@@ -197,43 +194,6 @@ func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 			}
 			if provider := state.Resolution.Provider; provider != schemas.OpenAI && provider != schemas.Azure {
 				t.Fatalf("a compaction went to %s", provider)
-			}
-		})
-	}
-}
-
-// A reply holds compaction items only when the request asked for compaction, and each holds its
-// content.
-func TestCompactionReplyChecks(t *testing.T) {
-	for _, test := range []struct {
-		name, exchange string
-		request        func(map[string]any)
-		item           func(map[string]any)
-	}{
-		{name: "a compaction that the request did not ask for", exchange: "compaction above the threshold streamed",
-			request: func(body map[string]any) { delete(body, "context_management") }},
-		{name: "a compaction item without content", exchange: "compaction trigger streamed",
-			item: func(item map[string]any) {
-				if item["type"] == "compaction" {
-					delete(item, "encrypted_content")
-				}
-			}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			recorded, request := compactionExchange(t, "openai", test.exchange)
-			if test.request != nil {
-				request = changedRequest(t, request, test.request)
-			}
-			events := recorded.responsesStream(t)
-			if test.item != nil {
-				events = changedStream(t, recorded, test.item)
-			}
-			state, err := compactionState(t, "/v1/responses", request)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := replayLocalToolStream(state, events); !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v, want malformed provider response", err)
 			}
 		})
 	}
@@ -275,7 +235,7 @@ func TestCompactionBindsToItsAccount(t *testing.T) {
 	resolved.SetAccountTag("acct-other")
 	pair := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
 	var refusal catalog.OtherAccountError
-	if err := pair.Adapter.ValidateRequest(pair); !errors.As(err, &refusal) || catalog.PublicError(err).StatusCode != 400 {
+	if err := ValidateRequest(pair); !errors.As(err, &refusal) || catalog.PublicError(err).StatusCode != 400 {
 		t.Fatalf("error = %v, want the refusal that rules out the pair's account", err)
 	}
 }

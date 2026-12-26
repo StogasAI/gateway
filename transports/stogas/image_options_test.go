@@ -21,8 +21,7 @@ func TestImageOptionsReachOnlyOpenAIResponses(t *testing.T) {
 		{name: "OpenAI without a value", model: "provider:openai gpt-5.6-luna", image: `{}`, want: `{}`},
 		{name: "Azure goes without", model: "azure-gpt-5.6-luna", image: `{"context_compression":"disabled"}`},
 		{name: "Claude goes without", model: "anthropic-claude-opus-4-8", image: `{"context_compression":"disabled"}`},
-		{name: "another value", model: "azure-gpt-5.6-luna", image: `{"context_compression":"lossy"}`, err: "image.context_compression must be auto, enabled or disabled"},
-		{name: "another member", model: "provider:openai gpt-5.6-luna", image: `{"detail":"high"}`, err: "image supports only context_compression"},
+		{name: "another member", model: "provider:openai gpt-5.6-luna", image: `{"detail":"high"}`, err: "Unknown parameter: 'image.detail'."},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
@@ -32,7 +31,7 @@ func TestImageOptionsReachOnlyOpenAIResponses(t *testing.T) {
 			var state *State
 			if err == nil {
 				state = NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-				err = state.Adapter.ValidateRequest(state)
+				err = ValidateRequest(state)
 			}
 			if item.err != "" {
 				if err == nil || err.Error() != item.err || catalog.PublicError(err).StatusCode != 400 {

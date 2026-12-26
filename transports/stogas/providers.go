@@ -3,6 +3,7 @@ package stogas
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,15 +51,11 @@ const googleClientHeader = "x-goog-api-client"
 
 func googleClient() string { return "stogas-gateway/" + strings.TrimPrefix(GatewayVersion, "v") }
 
-// googleTimeoutHeader names the seconds that Google gives a call of Gemini. Without it, the Gemini Developer
-// API ends every call after 10 minutes, streams too, and Agent Platform one on Flex, where a call can wait
-// for capacity that long (capture google-ai-studio/generate-content-server-timeout). googleTimeout is the
-// most that Google documents
-// (https://docs.cloud.google.com/gemini/platform/models/consumption-options/paygo/flex).
-const (
-	googleTimeoutHeader = "X-Server-Timeout"
-	googleTimeout       = "1800"
-)
+// googleTimeoutHeader names the seconds that Google gives a call of Gemini, which the gateway sets to its own
+// limit for every request. Without it, the Gemini Developer API ends every call after 10 minutes, streams too,
+// and Agent Platform one on Flex, where a call can wait for capacity that long (capture
+// google-ai-studio/generate-content-server-timeout).
+const googleTimeoutHeader = "X-Server-Timeout"
 
 // googleAIStudioBaseURL is the host of the Gemini Developer API. Requests take its v1beta version,
 // which has every field and tool that Google documents, while v1 refuses labels.
@@ -122,11 +119,12 @@ func newCoreProvider(name, api schemas.ModelProvider, baseURL string, transport 
 		ConcurrencyAndBufferSize: schemas.ConcurrencyAndBufferSize{Concurrency: 1, BufferSize: 1},
 	}
 	config.NetworkConfig.BaseURL = baseURL
-	config.NetworkConfig.DefaultRequestTimeoutInSeconds = int(billing.GatewayRequestLifetime.Seconds())
+	seconds := int(billing.GatewayRequestLifetime.Seconds())
+	config.NetworkConfig.DefaultRequestTimeoutInSeconds = seconds
 	config.NetworkConfig.Transport = transport
 	config.NetworkConfig.BetaHeaderOverrides = claudeBetaOverrides
 	if api == schemas.Gemini {
-		config.NetworkConfig.ExtraHeaders = map[string]schemas.SecretVar{googleTimeoutHeader: literalSecret(googleTimeout)}
+		config.NetworkConfig.ExtraHeaders = map[string]schemas.SecretVar{googleTimeoutHeader: literalSecret(strconv.Itoa(seconds))}
 	}
 	if name == catalog.ProviderGoogleAIStudio {
 		config.NetworkConfig.ExtraHeaders[googleClientHeader] = literalSecret(googleClient())

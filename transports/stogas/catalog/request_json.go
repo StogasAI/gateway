@@ -64,7 +64,11 @@ func DecodeRequestBody(body []byte, admit func(values, objects int) error) (map[
 // from, and the provider's call keeps the rest until it ends.
 func typedChat(fields map[string]json.RawMessage) (*openaiprovider.OpenAIChatRequest, error) {
 	request := &openaiprovider.OpenAIChatRequest{}
-	return request, decodeApart(fields, request.UnmarshalJSON, map[string]any{"messages": &request.Messages, "tools": &request.Tools})
+	err := decodeApart(fields, request.UnmarshalJSON, map[string]any{"messages": &request.Messages, "tools": &request.Tools})
+	if err == nil {
+		err = decodeClaudeSettings(fields, RouteChat)
+	}
+	return request, err
 }
 
 func typedResponses(fields map[string]json.RawMessage) (*openaiprovider.OpenAIResponsesRequest, error) {
@@ -74,7 +78,32 @@ func typedResponses(fields map[string]json.RawMessage) (*openaiprovider.OpenAIRe
 		// Core's decoder tries a string first, which copies the input once more.
 		input = &request.Input.OpenAIResponsesRequestInputArray
 	}
-	return request, decodeApart(fields, func(rest []byte) error { return sonic.Unmarshal(rest, request) }, map[string]any{"input": input, "tools": &request.Tools})
+	err := decodeApart(fields, func(rest []byte) error { return sonic.Unmarshal(rest, request) }, map[string]any{"input": input, "tools": &request.Tools})
+	if err == nil {
+		err = decodeClaudeSettings(fields, RouteResponses)
+	}
+	return request, err
+}
+
+// decodeClaudeSettings holds the settings that OpenAI's formats borrow from Claude's to their types. Core keeps
+// them as raw JSON until it writes a body for Claude, which goes without one that does not decode. The own
+// context_management of OpenAI's Responses is a list, whose provider reads it.
+func decodeClaudeSettings(fields map[string]json.RawMessage, route Route) error {
+	for name, value := range map[string]any{
+		"context_management": new(anthropicprovider.ContextManagement),
+		"task_budget":        new(anthropicprovider.AnthropicTaskBudget),
+		"stop_sequences":     new([]string),
+		"top_k":              new(int),
+	} {
+		raw := fields[name]
+		if !rawJSONValueSet(raw) || name == "context_management" && route == RouteResponses && rawjson.Kind(raw) == '[' {
+			continue
+		}
+		if err := sonic.Unmarshal(raw, value); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func typedMessages(fields map[string]json.RawMessage) (*anthropicprovider.AnthropicMessageRequest, error) {
@@ -257,6 +286,9 @@ func locateInvalidValue(path string, value json.RawMessage, decodes func(json.Ra
 		return path
 	}
 	if elements, err := rawjson.Array(value); err == nil {
+		if !decodes(json.RawMessage("[]")) {
+			return path // The field takes no list.
+		}
 		for index, element := range elements {
 			alone := func(replacement json.RawMessage) bool {
 				return decodes(slices.Concat([]byte{'['}, replacement, []byte{']'}))

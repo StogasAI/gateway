@@ -26,8 +26,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
-	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
 )
 
 const (
@@ -768,7 +766,7 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 		// Translate has not run on a request that its deployment serves on the other interface.
 		return nil, ErrUnsupportedRequest
 	case r.chat != nil:
-		body := r.chat.ToBifrostChatRequest(ctx)
+		body := r.readableChat(ctx, r.chat.ToBifrostChatRequest(ctx))
 		if body == nil {
 			return nil, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Invalid chat completion request"}
 		}
@@ -781,7 +779,7 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 		}
 		return &schemas.BifrostRequest{RequestType: r.WireRequestType(), ChatRequest: body}, nil
 	case r.responses != nil:
-		body := r.responses.ToBifrostResponsesRequest(ctx)
+		body := r.readableResponses(ctx, r.responses.ToBifrostResponsesRequest(ctx))
 		if body == nil {
 			return nil, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Invalid responses request"}
 		}
@@ -798,7 +796,7 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 		if !r.takesPromptCacheKey() {
 			body.Params.PromptCacheKey = nil
 		}
-		if r.WireRoute() == RouteResponses && !UsesClaudeWire(r.Provider, r.Deployment.ModelID) && !r.RunsMetaModel() {
+		if r.WireRoute() == RouteResponses && !r.UsesClaudeWire() && !r.RunsMetaModel() {
 			joinToolOutputs(body.Input)
 		}
 		if tier := body.Params.ServiceTier; r.StandardOnly && tier != nil && *tier == schemas.BifrostServiceTierAuto {
@@ -844,6 +842,12 @@ func (r *ResolvedRequest) takesPromptCacheKey() bool {
 		return format == "OpenAI" || format == "DeepSeek"
 	}
 	return r.Provider == schemas.OpenAI || r.RunsMetaModel() || r.RunsOpenAIOnCloud()
+}
+
+// UsesClaudeWire reports whether the deployment takes Anthropic's Messages API, whatever the request's own
+// interface is.
+func (r *ResolvedRequest) UsesClaudeWire() bool {
+	return r != nil && r.Deployment.UsesClaudeWire(r.Provider)
 }
 
 // RunsOpenAIModel reports whether the deployment runs one of OpenAI's own models: on OpenAI, on
@@ -1047,7 +1051,21 @@ func (r *ResolvedRequest) HeldOutputTokens() int {
 	if r.Prewarms() {
 		return 0
 	}
+	// Only Claude answers a limit of 0 with nothing, to write its prompt cache. Others refuse it, or read it as
+	// none, as Chutes does.
+	if r.outputTokenLimit == 0 && !r.UsesClaudeWire() {
+		return r.Deployment.MaxOutputTokens
+	}
 	return r.outputTokenLimit
+}
+
+// runsModelOf reports a deployment of a model whose author in the catalog is authorID.
+func (r *ResolvedRequest) runsModelOf(authorID string) bool {
+	if r.Deployment.snapshot == nil {
+		return false
+	}
+	model, ok := r.Deployment.snapshot.graph.Models[r.Deployment.ModelID]
+	return ok && model.AuthorID == authorID
 }
 
 // Prewarms reports whether the request only writes the prompt cache and generates nothing:
@@ -1201,7 +1219,7 @@ func (r *ResolvedRequest) ReleaseInput() {
 	r.pricing, r.updates = r.pricing.withoutInput(), r.updates.withoutItems()
 	// Only a reply of Claude's holds the results of calls that the input left waiting. The first
 	// call reads them and lets go of the input.
-	if r.tools.waiting != nil && UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
+	if r.tools.waiting != nil && r.UsesClaudeWire() {
 		r.tools.waiting()
 	} else {
 		r.tools.waiting = nil
@@ -1387,19 +1405,21 @@ func (r *ResolvedRequest) SetSpeed(speed string) {
 	}
 }
 
-// SetResponsesToolMaxUses gives hosted tools of the given types that have no max_uses the cap that
-// the client set for the whole request, which the hold then reserves.
-func (r *ResolvedRequest) SetResponsesToolMaxUses(maxUses int, toolTypes ...schemas.ResponsesToolType) {
-	if r == nil || r.responses == nil || maxUses < 1 {
+// CapHostedToolUses lowers the max_uses of each hosted tool of the given types to most, the cap that the
+// client set for the whole request, which the hold then reserves.
+func (r *ResolvedRequest) CapHostedToolUses(most int, toolTypes ...schemas.ResponsesToolType) {
+	if r == nil || r.responses == nil {
 		return
 	}
-	allowed := make(map[schemas.ResponsesToolType]struct{}, len(toolTypes))
-	for _, toolType := range toolTypes {
-		allowed[toolType] = struct{}{}
+	lowered := func(uses *int) *int {
+		if uses != nil && *uses <= most {
+			return uses
+		}
+		return &most
 	}
 	for i := range r.responses.ResponsesParameters.Tools {
 		tool := &r.responses.ResponsesParameters.Tools[i]
-		if _, ok := allowed[tool.Type]; !ok {
+		if !slices.Contains(toolTypes, tool.Type) {
 			continue
 		}
 		switch tool.Type {
@@ -1407,23 +1427,21 @@ func (r *ResolvedRequest) SetResponsesToolMaxUses(maxUses int, toolTypes ...sche
 			if tool.ResponsesToolWebSearch == nil {
 				tool.ResponsesToolWebSearch = &schemas.ResponsesToolWebSearch{}
 			}
-			if tool.ResponsesToolWebSearch.MaxUses == nil {
-				tool.ResponsesToolWebSearch.MaxUses = schemas.Ptr(maxUses)
-			}
+			tool.ResponsesToolWebSearch.MaxUses = lowered(tool.ResponsesToolWebSearch.MaxUses)
 		case schemas.ResponsesToolTypeWebFetch:
 			if tool.ResponsesToolWebFetch == nil {
 				tool.ResponsesToolWebFetch = &schemas.ResponsesToolWebFetch{}
 			}
-			if tool.ResponsesToolWebFetch.MaxUses == nil {
-				tool.ResponsesToolWebFetch.MaxUses = schemas.Ptr(maxUses)
-			}
+			tool.ResponsesToolWebFetch.MaxUses = lowered(tool.ResponsesToolWebFetch.MaxUses)
 		}
 	}
 	for _, tool := range r.pricing.RawTools {
-		if _, ok := allowed[rawResponsesServerToolFamily(rawjson.NormalizedStringField(tool, "type"))]; !ok {
+		if !slices.Contains(toolTypes, rawResponsesServerToolFamily(rawjson.NormalizedStringField(tool, "type"))) {
 			continue
 		}
-		setRawIntIfMissing(tool, "max_uses", maxUses)
+		if uses, set := rawIntValue(tool["max_uses"]); !set || uses > most {
+			tool["max_uses"] = json.RawMessage(strconv.Itoa(most))
+		}
 	}
 }
 
@@ -1499,20 +1517,6 @@ func (r *ResolvedRequest) SetExtraParam(name string, value any) {
 		params[name] = value
 		r.responses.SetExtraParams(params)
 	}
-}
-
-func setRawIntIfMissing(raw map[string]json.RawMessage, name string, value int) {
-	if raw == nil {
-		return
-	}
-	if _, ok := raw[name]; ok {
-		return
-	}
-	encoded, err := sonic.Marshal(value)
-	if err != nil {
-		return
-	}
-	raw[name] = encoded
 }
 
 func rawIntValue(raw json.RawMessage) (int, bool) {
@@ -1599,19 +1603,21 @@ func planInputRoutes(input RequestInput, route Route) (*requestPlan, error) {
 		}
 	}
 	delete(rawData, "encryption_keys")
+	if !input.messages {
+		if err := checkRequestFields(rawData, route); err != nil {
+			return nil, err
+		}
+	}
 	return planRoutes(input, route, rawData)
 }
 
-// planRoutes runs the routing steps that every interface shares, from the
-// request policy and field checks to catalog selection and the pair plan.
+// planRoutes runs the routing steps that every interface and a simulation share, from the
+// request policy to catalog selection and the pair plan.
 func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMessage) (plan *requestPlan, err error) {
 	var taken settingItems
 	defer func() { err = taken.clientError(err, rawData) }()
 	requestPolicy, err := compileRequestPolicy(rawData, input)
 	if err != nil {
-		return nil, err
-	}
-	if err := rejectUnknownTopLevelFields(rawData, route); err != nil {
 		return nil, err
 	}
 	// Tools declared in input items are tools before the defaults that only a request without
@@ -1629,10 +1635,8 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if input.responseHealing, err = takeRequestPlugins(rawData); err != nil {
 		return nil, err
 	}
-	if route == RouteResponses {
-		if err := foldGenerateSummary(rawData); err != nil {
-			return nil, err
-		}
+	if err := foldReasoningNames(rawData, route); err != nil {
+		return nil, err
 	}
 	if err := inputfiles.FoldVideos(rawData, route == RouteResponses); err != nil {
 		return nil, partRefusal(err)
@@ -1651,12 +1655,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		if err := validateChatRawAliases(rawData); err != nil {
 			return nil, err
 		}
-		if err := validateRawReasoningParameters(rawData, chatRawReasoningFields, true, false); err != nil {
-			return nil, err
-		}
 		tokenFields = []string{"max_completion_tokens", "max_tokens"}
-	} else if err := validateRawReasoningParameters(rawData, responsesRawReasoningFields, false, true); err != nil {
-		return nil, err
 	}
 	updates, err := applyConfigurationUpdates(rawData, updateItems)
 	if err != nil {
@@ -1677,7 +1676,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		providerPreference.Tier = tiers[0]
 	}
 	// A bridged deployment serves a request only when the other interface carries it whole.
-	bridgeGap := sync.OnceValue(func() error { return rawConversionGap(rawData, route) })
+	bridgeGap := sync.OnceValue(func() string { return rawConversionGap(rawData, route) })
 	attachments := sync.OnceValue(func() []Attachment { return requestAttachments(rawData, route) })
 	var throughResponses func(deployment string, chat, responses compiledRoute) bool
 	if route == RouteChat {
@@ -1887,7 +1886,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		switch {
 		case err != nil || resolution.Bridged():
 		case input.messages:
-			if err = resolution.carryMessagesSystemTurns(&request); err == nil {
+			if err = resolution.carryMessageEfforts(&request); err == nil {
 				err = normalizeMessagesReasoning(request.ResponsesParameters.Reasoning, resolution.Deployment, resolution.outputTokenLimit)
 			}
 		default:
@@ -1947,13 +1946,11 @@ type ruledOut struct {
 
 // Apply catalog-known parameter constraints before credential checks, redaction,
 // typed message decoding or tokenization.
-func filterRequestParameters(selections []routingSelection, raw map[string]json.RawMessage, route Route, messages bool, bridgeGap func() error, fields ...string) ([]routingSelection, []ruledOut, error) {
+func filterRequestParameters(selections []routingSelection, raw map[string]json.RawMessage, route Route, messages bool, bridgeGap func() string, fields ...string) ([]routingSelection, []ruledOut, error) {
 	var requested *int
-	var field string
 	for _, name := range fields {
 		if value, ok := raw[name]; ok {
-			field = outputLimitName(name, messages)
-			limit, err := readOutputLimit(value, field)
+			limit, err := readOutputLimit(value, outputLimitName(name, messages))
 			if err != nil {
 				return nil, nil, err
 			}
@@ -1961,7 +1958,7 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 			break
 		}
 	}
-	validateReasoning, err := requestReasoningValidation(raw, route, requested, messages)
+	validateReasoning, err := requestReasoningValidation(raw, route, messages)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1976,17 +1973,16 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	// a deployment that ran the request without it would bill for a reply that nobody asked for.
 	prewarm := route == RouteResponses && prewarms(raw["prompt_cache_options"])
 	// Each API that runs OpenAI's models takes some of the tools that they call by type, which a
-	// request declares or whose earlier calls its conversation sends back. A deployment that lacks one
-	// refuses it in its own words, so the tools rule a candidate out only where another one takes them
-	// all.
+	// request declares or whose earlier calls its conversation sends back. A provider refuses one that it
+	// lacks in its own words, so the tools rule out a deployment on OpenAI's interface only where another one
+	// takes them all, and always a deployment on another interface, which has no place for them.
 	var typedTools []typedToolUse
+	takesTyped := false
 	if route == RouteResponses {
 		typedTools = typedToolUses(raw)
-		if !slices.ContainsFunc(selections, func(selection routingSelection) bool {
+		takesTyped = slices.ContainsFunc(selections, func(selection routingSelection) bool {
 			return refusedTypedTool(selection, route, typedTools) == nil
-		}) {
-			typedTools = nil
-		}
+		})
 	}
 	// OpenAI's compaction replaces a conversation with an item that only OpenAI's models read, so
 	// a deployment that runs none cannot serve the request.
@@ -1995,17 +1991,18 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		compactionField, _ = OpenAICompaction(raw["context_management"], raw["input"])
 		encryptedMessage = holdsEncryptedMessage(raw["input"])
 	}
-	geminiGap := sync.OnceValue(func() error { return rawChatCompletionsGap(raw, true) })
+	geminiGap := sync.OnceValues(func() (string, error) { return rawChatCompletionsGap(raw, true) })
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
 		outputLimit, err := effectiveOutputTokenLimit(requested, selection.deployment.MaxOutputTokens)
-		if least := leastOutputLimit(selection, route); err == nil && requested != nil && *requested < least {
-			err = outputLimitError(field, "must be at least "+strconv.Itoa(least))
-		}
 		if err == nil && selection.deployment.bridges(route) {
-			if err = bridgeGap(); err != nil && route == RouteResponses && selection.deployment.runsGemini() {
-				err = geminiGap()
+			gap := bridgeGap()
+			if gap != "" && route == RouteResponses && selection.deployment.runsGemini() {
+				gap, err = geminiGap()
+			}
+			if gap != "" {
+				err = selection.deployment.NoPlace(gap)
 			}
 		}
 		if err == nil && validateReasoning != nil {
@@ -2026,7 +2023,7 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		if err == nil && encryptedMessage && !selection.deployment.servesOpenAIModel(selection.provider, route, openAIResponsesProviders...) {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: UnsupportedEncryptedMessage(), Param: "input"}
 		}
-		if err == nil {
+		if err == nil && (takesTyped || selection.deployment.WireRoute(route) != RouteResponses || selection.deployment.UsesClaudeWire(selection.provider)) {
 			err = refusedTypedTool(selection, route, typedTools)
 		}
 		if err != nil {
@@ -2302,10 +2299,8 @@ func requestRoutingFields(raw map[string]json.RawMessage) (routingFields, error)
 		}
 		fields.variant.tier = tier
 	}
-	reasoning, _, err := rawReasoningObject(raw["reasoning"])
-	if err != nil {
-		return fields, err
-	}
+	reasoning, _ := rawObjectValue(raw["reasoning"])
+	var err error
 	fields.variant.mode, err = requestedMode(reasoning["mode"])
 	return fields, err
 }
@@ -2398,22 +2393,6 @@ func readOutputLimit(raw json.RawMessage, field string) (int, error) {
 	return limit, nil
 }
 
-// leastOutputLimit is the smallest output limit that a deployment takes for a request on route.
-// OpenAI, Azure OpenAI and Google, for Meta's models, refuse a Responses limit below 16 (capture
-// google-cloud/responses-limits). A limit of 0 leaves no room for an answer: OpenAI and Bedrock
-// refuse it, Google answers it without output, and Chutes takes it for no limit. Claude takes 0 to
-// only fill the cache, which its adapter checks, because the policy of each pair decides whether
-// the gateway marks the cache.
-func leastOutputLimit(selection routingSelection, route Route) int {
-	switch {
-	case UsesClaudeWire(selection.provider, selection.deployment.ModelID):
-		return 0
-	case selection.deployment.WireRoute(route) == RouteResponses:
-		return openaiprovider.MinMaxCompletionTokens
-	}
-	return 1
-}
-
 // outputLimitName is the client's name for the output limit field of its request: a Messages
 // request names max_tokens what its Responses form names max_output_tokens.
 func outputLimitName(field string, messages bool) string {
@@ -2426,19 +2405,6 @@ func outputLimitName(field string, messages bool) string {
 // outputLimitError refuses the output limit that field names.
 func outputLimitError(field, message string) APIError {
 	return APIError{StatusCode: http.StatusBadRequest, Code: "parameter_limit_exceeded", Type: ErrorTypeInvalidRequest, Message: field + " " + message, Param: field}
-}
-
-// OutputLimitTooSmall refuses the request's output limit for being below minimum, in the name
-// that the client gave the limit.
-func (r *ResolvedRequest) OutputLimitTooSmall(minimum int) error {
-	field := "max_output_tokens"
-	if r.Route == RouteChat {
-		field = "max_completion_tokens"
-		if _, ok := r.RawBody()[field]; !ok {
-			field = "max_tokens"
-		}
-	}
-	return outputLimitError(outputLimitName(field, r.Messages), "must be at least "+strconv.Itoa(minimum))
 }
 
 func routeForInput(input RequestInput) (Route, bool, bool) {
@@ -2466,35 +2432,6 @@ func filterRequestExtraParams(rawData map[string]json.RawMessage, provider schem
 	// upstream parameter merely because Bifrost learns it later.
 	extraParams := extractExtraParams(rawData, typedFields)
 	return FilterExtraParams(provider, route, extraParams), nil
-}
-
-// rejectUnknownTopLevelFields refuses a field outside the route's contract, as
-// OpenAI and Anthropic do, because dropping it could hide a control the
-// client relies on. JSON null names no value, so it counts as omitted here as
-// it does for known fields. The error names the first such field in byte
-// order, so the same body always gets the same error.
-func rejectUnknownTopLevelFields(rawData map[string]json.RawMessage, route Route) error {
-	knownFields := KnownFields(route)
-	if len(knownFields) == 0 {
-		return ErrCatalogUnavailable
-	}
-	unknown := ""
-	for name, raw := range rawData {
-		if knownFields[name] {
-			continue
-		}
-		if rawJSONNull(raw) {
-			delete(rawData, name)
-			continue
-		}
-		if unknown == "" || name < unknown {
-			unknown = name
-		}
-	}
-	if unknown != "" {
-		return unknownParameter(unknown)
-	}
-	return nil
 }
 
 // dropClientMetadata accepts what Codex sends about itself on Responses
@@ -2536,36 +2473,23 @@ func takeRequestPlugins(rawData map[string]json.RawMessage) (bool, error) {
 		return false, nil
 	}
 	delete(rawData, "plugins")
-	invalid := func(param, message string) error {
-		return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: message, Param: param}
+	var plugins []*struct {
+		ID      string `json:"id"`
+		Enabled *bool  `json:"enabled"`
 	}
-	var listed []map[string]json.RawMessage
-	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("[")) || json.Unmarshal(raw, &listed) != nil {
-		return false, invalid("plugins", "plugins must be an array of objects")
+	if json.Unmarshal(raw, &plugins) != nil || slices.Contains(plugins, nil) {
+		return false, invalidInputItem("plugins", "plugins must be an array of {id, enabled} objects")
 	}
-	healing, seen := false, false
-	for index, plugin := range listed {
-		path := "plugins[" + strconv.Itoa(index) + "]"
-		if plugin == nil {
-			return false, invalid(path, path+" must be an object")
+	healing := false
+	for index, plugin := range plugins {
+		path := "plugins[" + strconv.Itoa(index) + "].id"
+		switch {
+		case plugin.ID != responseHealingPlugin:
+			return false, invalidInputItem(path, path+" must be "+responseHealingPlugin+", the one plugin that requests can turn on")
+		case index > 0:
+			return false, invalidInputItem(path, path+" repeats a plugin")
 		}
-		for name, value := range plugin {
-			if name != "id" && name != "enabled" && !rawJSONNull(value) {
-				return false, unknownParameter(path + "." + name)
-			}
-		}
-		var id string
-		if json.Unmarshal(plugin["id"], &id) != nil || id != responseHealingPlugin {
-			return false, invalid(path+".id", path+".id must be "+responseHealingPlugin+", the one plugin that requests can turn on")
-		}
-		if seen {
-			return false, invalid(path+".id", path+".id repeats a plugin")
-		}
-		enabled := true
-		if value, ok := plugin["enabled"]; ok && !rawJSONNull(value) && json.Unmarshal(value, &enabled) != nil {
-			return false, invalid(path+".enabled", path+".enabled must be a boolean")
-		}
-		healing, seen = enabled, true
+		healing = plugin.Enabled == nil || *plugin.Enabled
 	}
 	return healing, nil
 }
@@ -2586,14 +2510,15 @@ func twoLetterCode(value string) bool {
 // accurately. Meaningful unsupported values remain and are rejected by route
 // policy.
 func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route) {
+	body := requestBodies[route]
 	for name, raw := range rawData {
-		if name != "model" && name != "messages" && name != "input" && rawJSONNull(raw) {
+		// A refused field that is still here asks for nothing.
+		if _, refused := body[name].(refusedShape); refused || name != "model" && name != "messages" && name != "input" && rawJSONNull(raw) {
 			delete(rawData, name)
 		}
 	}
 	dropRawFieldIf(rawData, "user", rawJSONNullOrEmptyString)
 	dropRawFieldIf(rawData, "safety_identifier", rawJSONNullOrEmptyString)
-	dropRawFieldIf(rawData, "fallbacks", rawJSONNullOrEmptyArray)
 	dropRawFieldIf(rawData, "tools", rawJSONNullOrEmptyArray)
 	dropRawFieldIf(rawData, "parallel_tool_calls", rawJSONTrue)
 	if _, ok := rawData["tools"]; !ok {
@@ -2606,16 +2531,6 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 
 	switch route {
 	case RouteChat:
-		dropRawFieldIf(rawData, "functions", rawJSONNullOrEmptyArray)
-		dropRawFieldIf(rawData, "modalities", func(raw json.RawMessage) bool {
-			modalities, ok := rawStringListValue(raw)
-			return ok && (len(modalities) == 0 || (len(modalities) == 1 && modalities[0] == "text"))
-		})
-		dropRawFieldIf(rawData, "n", func(raw json.RawMessage) bool {
-			n, ok := rawIntValue(raw)
-			return ok && n == 1
-		})
-		dropRawFieldIf(rawData, "prompt_cache_isolation_key", rawJSONNullOrEmptyString)
 		dropRawFieldIf(rawData, "response_format", rawJSONTextFormat)
 		// false asks for no log probabilities, which every deployment returns without it.
 		dropRawFieldIf(rawData, "logprobs", rawJSONFalse)
@@ -2626,7 +2541,6 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 			dropRawMember(rawData, "stream_options", "include_obfuscation")
 		}
 	case RouteResponses:
-		dropRawFieldIf(rawData, "background", rawJSONFalse)
 		dropRawFieldIf(rawData, "previous_response_id", rawJSONNullOrEmptyString)
 		dropRawFieldIf(rawData, "conversation", rawJSONNullOrEmptyString)
 		dropRawFieldIf(rawData, "text", func(raw json.RawMessage) bool {
@@ -2638,22 +2552,7 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 		})
 		dropCodeImageOutputs(rawData)
 		keepImageCallIDs(rawData)
-		if text, ok := rawData["text"]; ok {
-			rawData["text"] = keepNullStrict(text, "format.strict")
-		}
 	}
-}
-
-// keepNullStrict writes a null strict of a JSON schema format, at the path in raw, as false. OpenAI's Responses
-// API holds a reply to its schema unless strict is null or false (capture openai/json-schema-formats), and a
-// decoded request no longer tells a null from a missing strict.
-func keepNullStrict(raw json.RawMessage, path string) json.RawMessage {
-	if strict := gjson.GetBytes(raw, path); strict.Exists() && strict.Type == gjson.Null {
-		if kept, err := sjson.SetBytes(raw, path, false); err == nil {
-			return kept
-		}
-	}
-	return raw
 }
 
 // dropCodeImageOutputs removes the images that the input's code interpreter calls send back, which
@@ -2911,9 +2810,6 @@ func (r *ResolvedRequest) PrepareChutesChatWire() {
 		}
 	}
 	r.chat.MaxTokens = nil
-	// The gateway itself delivers one tool call to a client that asks for one, so Chutes needs no
-	// parallel_tool_calls, which no Chutes deployment is known to apply.
-	r.chat.ChatParameters.ParallelToolCalls = nil
 	effort, levels := r.ReasoningEffort()
 	_, enabled := r.ReasoningEnabled()
 	off := r.ReasoningOff()

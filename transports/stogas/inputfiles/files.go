@@ -7,6 +7,7 @@ package inputfiles
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha512"
 	"encoding/base64"
@@ -36,6 +37,8 @@ type Stats struct {
 	// there is none: a URL, a file ID, or a file that stays one, unless it is a text file, which
 	// Text reads. An Office file or a PDF that stays a file is opaque.
 	Opaque string
+	// FileID names the first attachment that a provider account holds and the request names by its ID.
+	FileID string
 	// Images counts the opaque attachments that are images. AudioSeconds is the longest that the
 	// inline audio plays whose bytes state it, and Audio counts the other audio.
 	// Uncounted names the first opaque attachment that is neither, or is "": a model's author
@@ -253,36 +256,31 @@ func describeSkillArchives(fields map[string]json.RawMessage) error {
 type ItemParts struct {
 	// Key names the member that holds them.
 	Key string
-	// ToolResult says that they are a tool's result.
-	ToolResult bool
+	// ToolResult says that they are a tool's result, and Instructions that they stand in a system or a
+	// developer message.
+	ToolResult, Instructions bool
 	// Single says that the member holds one part, as the output of a computer_call_output holds its
 	// screenshot, rather than an array of parts.
 	Single bool
 }
 
 // Parts names the member of a message or input item that holds the parts that can be attachments:
-// the content of a user message, the content of a Chat Completions tool message, the output of a
-// Responses tool output and the screenshot of a computer_call_output. It reports false for any
-// other item, where the request checks refuse an attachment.
+// the content of a message of any role, the output of a Responses tool output and the screenshot of a
+// computer_call_output. It reports false for any other item, whose shape holds no attachment.
 func Parts(item map[string]json.RawMessage, responses bool) (ItemParts, bool) {
 	if responses {
 		switch stringField(item, "type") {
 		case "", "message":
-			return ItemParts{Key: "content"}, stringField(item, "role") == "user"
 		case "function_call_output", "custom_tool_call_output":
 			return ItemParts{Key: "output", ToolResult: true}, true
 		case "computer_call_output":
 			return ItemParts{Key: "output", Single: true}, true
+		default:
+			return ItemParts{}, false
 		}
-		return ItemParts{}, false
 	}
-	switch stringField(item, "role") {
-	case "user":
-		return ItemParts{Key: "content"}, true
-	case "tool":
-		return ItemParts{Key: "content", ToolResult: true}, true
-	}
-	return ItemParts{}, false
+	role := stringField(item, "role")
+	return ItemParts{Key: "content", ToolResult: role == "tool", Instructions: role == "system" || role == "developer"}, true
 }
 
 // Blocks returns the item's parts with the path of each under prefix, such as input[2]: the
@@ -310,10 +308,9 @@ func (p ItemParts) Blocks(item map[string]json.RawMessage, prefix string) ([]jso
 	return blocks, paths, nil
 }
 
-// replaceBlocks visits the parts of each user message and tool result, and on Responses the mask of
-// each image generation tool, and re-encodes only the containers whose parts were replaced. It
-// names each part by its path, as messages[0].content[1], input[2].output[0] or
-// tools[1].input_image_mask. Other messages stay as sent.
+// replaceBlocks visits the parts of each message and tool result, and on Responses the mask of each
+// image generation tool, and re-encodes only the containers whose parts were replaced. It names each
+// part by its path, as messages[0].content[1], input[2].output[0] or tools[1].input_image_mask.
 func replaceBlocks(fields map[string]json.RawMessage, responses bool, replace func(string, map[string]json.RawMessage) (json.RawMessage, error)) error {
 	field := "messages"
 	if responses {
@@ -552,10 +549,16 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 	}
 	if id != "" {
 		p.stats.IDs++
+		p.stats.FileID = cmp.Or(p.stats.FileID, path)
 		p.opaque(path, image, audio)
 		return nil, nil
 	}
 	if sourceURL != "" {
+		// A provider reads a URL of another kind, such as gs://, with the rights of the account that the
+		// request runs on. A customer names such a file by its ID.
+		if scheme, _, _ := strings.Cut(sourceURL, "://"); !strings.EqualFold(scheme, "https") && !strings.EqualFold(scheme, "http") {
+			return nil, refuse("requires an HTTP(S) URL or base64 data URL")
+		}
 		p.stats.URLs++
 		p.opaque(path, image, audio)
 		return nil, nil

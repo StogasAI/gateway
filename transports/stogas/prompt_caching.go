@@ -25,7 +25,7 @@ func gatewayPromptCache(resolution *catalog.ResolvedRequest) string {
 	if len(cacheControls(resolution.Route, raw)) > 0 {
 		return ""
 	}
-	if breakpoints, err := validatePromptCacheBreakpoints(rawPromptContent(resolution.Route, raw)); err != nil || breakpoints.total > 0 {
+	if breakpoints, err := readPromptCacheBreakpoints(rawPromptContent(resolution.Route, raw)); err != nil || breakpoints.total > 0 {
 		return ""
 	}
 	options, _ := rawObject(raw["prompt_cache_options"])

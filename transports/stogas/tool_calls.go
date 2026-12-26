@@ -1,12 +1,10 @@
 package stogas
 
 import (
-	"cmp"
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
-	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
 // The request log times each tool call of the response on the gateway's clock and links a call
@@ -28,65 +26,22 @@ type observedToolCall struct {
 	doneAt    time.Time
 }
 
-// responsesLoggedToolCall reports whether the request log records an output item as a tool call,
-// and the ID that answers it. The client answers its own calls and the provider's approval
-// requests; the provider runs the rest.
-func (s *State) responsesLoggedToolCall(item providerResponsesItem) (string, bool) {
-	switch item.itemType {
-	case schemas.ResponsesMessageTypeShellCall:
-		if s.responsesHostedShellCalls[item.callID] {
-			return "", true
-		}
-		return item.callID, true
-	case schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall,
-		schemas.ResponsesMessageTypeApplyPatchCall, schemas.ResponsesMessageTypeComputerCall:
-		return item.callID, true
-	case schemas.ResponsesMessageTypeMCPApprovalRequest:
-		return item.id, true
-	case schemas.ResponsesMessageTypeToolSearchCall:
-		if item.execution == schemas.ToolSearchExecutionClient {
-			return item.callID, true
-		}
-		return "", true
-	case schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall, schemas.ResponsesMessageTypeFileSearchCall,
-		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeImageGenerationCall,
-		schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeMCPListTools,
-		schemas.ResponsesMessageType(catalog.HostedToolGoogleMaps + "_call"), schemas.ResponsesMessageType(catalog.HostedToolVertexAISearch + "_call"):
-		return "", true
-	default:
-		return "", false
-	}
-}
-
-// observeResponsesToolCall records a tool call the first time the response shows it: when a
-// stream adds it, or untimed in a whole response. Calls past the log's limit are left out.
-func (s *State) observeResponsesToolCall(item providerResponsesItem, at time.Time) {
-	if s == nil {
-		return
-	}
-	callID, ok := s.responsesLoggedToolCall(item)
-	if !ok || len(s.toolCalls) >= billing.MaxLoggedToolCalls {
-		return
-	}
-	if _, seen := s.toolCallPositions[item.id]; seen {
+// logToolCall records the call of an output item, which its key names, when a stream starts it, or untimed
+// in a whole reply. Calls past the log's limit are left out.
+func (s *State) logToolCall(key string, call observedToolCall) {
+	if len(s.toolCalls) >= billing.MaxLoggedToolCalls {
 		return
 	}
 	if s.toolCallPositions == nil {
 		s.toolCallPositions = make(map[string]int)
 	}
-	s.toolCallPositions[item.id] = len(s.toolCalls)
-	s.toolCalls = append(s.toolCalls, observedToolCall{
-		itemType: string(item.itemType), name: cmp.Or(item.name, item.mcpTool), namespace: item.namespace,
-		server: item.mcpServer, callID: callID, startedAt: at,
-	})
+	s.toolCallPositions[key] = len(s.toolCalls)
+	s.toolCalls = append(s.toolCalls, call)
 }
 
-// finishResponsesToolCall ends a streamed call when the stream marks its item done.
-func (s *State) finishResponsesToolCall(item providerResponsesItem, at time.Time) {
-	if s == nil {
-		return
-	}
-	if position, ok := s.toolCallPositions[item.id]; ok && !s.toolCalls[position].startedAt.IsZero() {
+// finishToolCall ends a streamed call when the stream marks its item done.
+func (s *State) finishToolCall(key string, at time.Time) {
+	if position, ok := s.toolCallPositions[key]; ok && !s.toolCalls[position].startedAt.IsZero() {
 		s.toolCalls[position].doneAt = at
 	}
 }
@@ -110,11 +65,7 @@ func (s *State) loggedToolCalls() []billing.ToolCallInput {
 	if s.Resolution != nil {
 		aliases = s.Resolution.NamespaceToolAliases()
 	}
-	for index := range min(len(s.chatToolCalls), billing.MaxLoggedToolCalls-len(calls)) {
-		call, ok := s.chatToolCalls[uint16(index)]
-		if !ok {
-			break
-		}
+	for _, call := range s.chatToolCalls[:min(len(s.chatToolCalls), billing.MaxLoggedToolCalls-len(calls))] {
 		name, namespace := call.name, ""
 		if alias, ok := aliases[call.name]; ok {
 			name, namespace = alias.Name, alias.Namespace

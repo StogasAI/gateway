@@ -547,8 +547,7 @@ func metersForState(state *State) gatewaybilling.EventMeters {
 			addCount(billing.MeterOutputTokens, output)
 		}
 	}
-	// Both response validators retain one identity per observed call. Terminal
-	// snapshots and stream updates reuse that identity; input results never enter it.
+	// A reply's observer counts each call once, also where a stream shows it again at its end.
 	clientCalls := state.responsesClientCalls + len(state.chatToolCalls)
 	hostedCalls := state.responsesToolCalls - state.responsesClientCalls
 	completedOutput := state.Response != nil && state.BifrostError == nil &&

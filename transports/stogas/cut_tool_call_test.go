@@ -49,7 +49,7 @@ func TestReplyCutInsideAFunctionCallPasses(t *testing.T) {
 		if err := sonic.Unmarshal(recorded.Response.Body, reply); err != nil {
 			t.Fatal(err)
 		}
-		if err := validateProviderChatResponse(state, reply, false); err != nil {
+		if err := observeChatReply(state, reply, false); err != nil {
 			t.Fatalf("recorded reply refused: %v", err)
 		}
 		if state.chatFinishReason != "length" || len(state.chatToolCalls) != 1 {
@@ -65,7 +65,7 @@ func TestReplyCutInsideAFunctionCallPasses(t *testing.T) {
 			if err := sonic.Unmarshal(data, chunk); err != nil {
 				t.Fatal(err)
 			}
-			if err := validateProviderChatResponse(state, chunk, true); err != nil {
+			if err := observeChatReply(state, chunk, true); err != nil {
 				t.Fatalf("recorded chunk %s refused: %v", data, err)
 			}
 		}
@@ -77,7 +77,7 @@ func TestReplyCutInsideAFunctionCallPasses(t *testing.T) {
 	t.Run("responses whole", func(t *testing.T) {
 		recorded := exchange(t, capture, "responses whole")
 		state := resolvedResponseValidationState(t, cutToolCallRequest(t, recorded))
-		if err := validateProviderResponsesResponse(state, recorded.responsesReply(t)); err != nil {
+		if err := observeResponsesReply(state, recorded.responsesReply(t)); err != nil {
 			t.Fatalf("recorded reply refused: %v", err)
 		}
 	})
@@ -92,7 +92,7 @@ func TestReplyCutInsideAFunctionCallPasses(t *testing.T) {
 }
 
 // A reply that the model ended by itself keeps the same arguments, because a model can write them so
-// (TestAFinishedReplyKeepsWhatTheModelWrote). Only an unfinished call, which no such reply holds, fails it.
+// (TestAFinishedReplyKeepsWhatTheModelWrote).
 func TestAFinishedCallKeepsUnfinishedArguments(t *testing.T) {
 	capture := providerCapture(t, "openai/tool-call-cut-at-output-limit")
 	recorded := exchange(t, capture, "chat whole")
@@ -100,7 +100,7 @@ func TestAFinishedCallKeepsUnfinishedArguments(t *testing.T) {
 		state := resolvedChatValidationState(t, cutToolCallRequest(t, recorded))
 		reply := recordedChatReply(t, recorded)
 		reply.Choices[0].FinishReason = schemas.Ptr(reason)
-		if err := validateProviderChatResponse(state, reply, false); err != nil {
+		if err := observeChatReply(state, reply, false); err != nil {
 			t.Fatalf("finish reason %s: %v", reason, err)
 		}
 	}
@@ -115,7 +115,7 @@ func TestAFinishedCallKeepsUnfinishedArguments(t *testing.T) {
 				reply.Output[index].Status = &itemStatus
 			}
 		}
-		if err := validateProviderResponsesResponse(state, reply); (err == nil) != (itemStatus == "completed") {
+		if err := observeResponsesReply(state, reply); err != nil {
 			t.Fatalf("a call with the status %s in a completed reply: %v", itemStatus, err)
 		}
 	}

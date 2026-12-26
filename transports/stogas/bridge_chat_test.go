@@ -3,7 +3,6 @@ package stogas
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -29,7 +28,7 @@ func chatBridgeValidation(t *testing.T, body string) (*State, error) {
 		t.Fatalf("deployment %s serves the request on Chat Completions", resolution.Deployment.ID)
 	}
 	state := testPair(resolution)
-	return state, state.Adapter.ValidateRequest(state)
+	return state, ValidateRequest(state)
 }
 
 // chatBridgeState prepares a Chat Completions request that reaches its deployment through Responses,
@@ -201,12 +200,12 @@ func TestChatWithMoreToolsThanChatTakesGoesThroughResponses(t *testing.T) {
 
 func TestChatBridgeRefusesWhatResponsesLackOrTheFormatRefuses(t *testing.T) {
 	for _, test := range []struct{ name, fields, want string }{
-		{"several choices", `"n":2`, "n: Responses deployments do not support several choices"},
-		{"stop sequences", `"stop":["END"]`, "stop: Responses deployments do not support stop sequences"},
-		{"logit bias", `"logit_bias":{"50256":-100}`, "logit_bias: Responses deployments do not support logit biases"},
-		{"reasoning display", `"reasoning":{"display":"brief"}`, "reasoning.display"},
+		{"several choices", `"n":2`, "n must be 1; send one request for each reply"},
+		{"stop sequences", `"stop":["END"]`, "stop is not supported on deployment openai-gpt-5.6-sol-pro. Remove it or choose another deployment."},
+		{"logit bias", `"logit_bias":{"50256":-100}`, "logit_bias is not supported on deployment openai-gpt-5.6-sol-pro. Remove it or choose another deployment."},
+		{"reasoning display", `"reasoning":{"display":"brief"}`, "Invalid value: 'brief'. Supported values are: 'omitted', 'summarized', 'updates'."},
 		{"prompt cache breakpoint member", `"messages":[{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"1h"}}]}]`, "prompt_cache_breakpoint.ttl must be 30m or 12h"},
-		{"prompt cache option", `"prompt_cache_options":{"mode":"implicit","scope":"org"}`, "prompt_cache_options supports only mode and ttl"},
+		{"prompt cache option", `"prompt_cache_options":{"mode":"implicit","scope":"org"}`, "Unknown parameter: 'prompt_cache_options.scope'."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			body := `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"}],` + test.fields + `}`
@@ -229,21 +228,20 @@ func TestChatBridgeRefusesWhatResponsesLackOrTheFormatRefuses(t *testing.T) {
 // Completions, and their provider gets no display.
 func TestChatSummarizedReasoningGoesThroughResponses(t *testing.T) {
 	const user = `"messages":[{"role":"user","content":"Find a1."}]`
-	for name, test := range map[string]struct{ body, route, err string }{
-		"summarized":                   {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"summarized"}`, "openai-responses", ""},
-		"summarized on Azure":          {`"model":"azure-gpt-5.6-sol",` + user + `,"reasoning_display":"summarized"`, "azure-responses", ""},
-		"summarized, with tools":       {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_display":"summarized",` + chatBridgeTools, "openai-responses", ""},
-		"summarized, reasoning off":    {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"summarized","effort":"none"}`, "openai-chat-completions", ""},
-		"summarized, enabled false":    {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"summarized","enabled":false}`, "openai-chat-completions", ""},
-		"omitted":                      {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_display":"omitted"`, "openai-chat-completions", ""},
-		"summarized with a seed":       {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_display":"summarized","seed":1`, "openai-responses", ""},
-		"summarized with a stop":       {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_display":"summarized","stop":["END"]`, "openai-chat-completions", ""},
-		"updates":                      {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"updates"}`, "openai-chat-completions", ""},
-		"an open model on Azure":       {`"model":"azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"display":"summarized"}`, "", ""},
-		"omitted on Chutes":            {`"model":"chutes-glm-5.2",` + user + `,"reasoning_display":"omitted"`, "", ""},
-		"updates on an open model":     {`"model":"azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"display":"updates"}`, "", ""},
-		"another display":              {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"brief"}`, "openai-chat-completions", "reasoning.display must be summarized, omitted or updates"},
-		"summarized on the Chat route": {`"model":"route:openai-chat-completions gpt-6-luna",` + user + `,"reasoning_display":"summarized"`, "openai-chat-completions", ""},
+	for name, test := range map[string]struct{ body, route string }{
+		"summarized":                   {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"summarized"}`, "openai-responses"},
+		"summarized on Azure":          {`"model":"azure-gpt-5.6-sol",` + user + `,"reasoning_display":"summarized"`, "azure-responses"},
+		"summarized, with tools":       {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_display":"summarized",` + chatBridgeTools, "openai-responses"},
+		"summarized, reasoning off":    {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"summarized","effort":"none"}`, "openai-chat-completions"},
+		"summarized, enabled false":    {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"summarized","enabled":false}`, "openai-chat-completions"},
+		"omitted":                      {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_display":"omitted"`, "openai-chat-completions"},
+		"summarized with a seed":       {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_display":"summarized","seed":1`, "openai-responses"},
+		"summarized with a stop":       {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_display":"summarized","stop":["END"]`, "openai-chat-completions"},
+		"updates":                      {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"updates"}`, "openai-chat-completions"},
+		"an open model on Azure":       {`"model":"azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"display":"summarized"}`, ""},
+		"omitted on Chutes":            {`"model":"chutes-glm-5.2",` + user + `,"reasoning_display":"omitted"`, ""},
+		"updates on an open model":     {`"model":"azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"display":"updates"}`, ""},
+		"summarized on the Chat route": {`"model":"route:openai-chat-completions gpt-6-luna",` + user + `,"reasoning_display":"summarized"`, "openai-chat-completions"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			body := "{" + test.body + "}"
@@ -254,8 +252,8 @@ func TestChatSummarizedReasoningGoesThroughResponses(t *testing.T) {
 			if test.route != "" && resolution.Deployment.RouteID != test.route {
 				t.Fatalf("route = %s, want %s", resolution.Deployment.RouteID, test.route)
 			}
-			if err := validateResolvedChat(t, body); test.err == "" && err != nil || test.err != "" && (err == nil || !strings.Contains(err.Error(), test.err)) {
-				t.Fatalf("error = %v, want %q", err, test.err)
+			if err := validateResolvedChat(t, body); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}
@@ -328,14 +326,9 @@ func TestResponsesSummaryReachesEveryReasoningModel(t *testing.T) {
 			}
 		})
 	}
-	for reasoning, want := range map[string]string{
-		`"summary":"brief"`: "reasoning.summary must be auto, concise, detailed, none or updates for Anthropic-format deployments",
-		`"summary":"auto","generate_summary":"detailed"`: "reasoning.generate_summary conflicts with reasoning.summary",
-	} {
-		err := requestCheckError(t, "/v1/responses", `{"model":"anthropic-claude-fable-5-1","input":"hi","reasoning":{`+reasoning+`}}`)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("%s: error = %v, want %q", reasoning, err, want)
-		}
+	err := requestCheckError(t, "/v1/responses", `{"model":"anthropic-claude-fable-5-1","input":"hi","reasoning":{"summary":"auto","generate_summary":"detailed"}}`)
+	if want := "reasoning.generate_summary conflicts with reasoning.summary"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("two summaries: error = %v, want %q", err, want)
 	}
 }
 
@@ -552,25 +545,6 @@ func TestChatBridgeKeepsAssistantCacheBreakpoints(t *testing.T) {
 	}
 }
 
-func TestChatBridgeRefusesBadReplies(t *testing.T) {
-	const ask = `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Find a1."}],` + chatBridgeTools
-	for name, test := range map[string]struct {
-		body     string
-		response *schemas.BifrostResponse
-	}{
-		"a Chat Completions reply": {ask + `}`, &schemas.BifrostResponse{ChatResponse: validUnaryChatProviderResponse()}},
-		"a call outside the allowed tools": {ask + `,"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{"name":"lookup"}}]}}}`,
-			chatBridgeReply(functionCallItem("fc_1", "call_1", "missing", `{}`))},
-	} {
-		t.Run(name, func(t *testing.T) {
-			state := chatBridgeState(t, test.body)
-			if err := state.Adapter.IngestResponse(state, test.response, nil); !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v", err)
-			}
-		})
-	}
-}
-
 // chatBridgeStream feeds a Responses stream, as OpenAI sends it, to a Chat Completions request's
 // state and converter, as the HTTP stream does.
 type chatBridgeStream struct {
@@ -738,14 +712,5 @@ func TestChatBridgeStreamCutShortEndsForLength(t *testing.T) {
 	want := `{"role":"assistant"}` + "\n" + `{"content":"One, two"}` + "\n" + `{} length` + "\nusage"
 	if got := s.deltas(); got != want {
 		t.Fatalf("chunks =\n%s\nwant\n%s", got, want)
-	}
-}
-
-func TestChatBridgeRefusesChatStreams(t *testing.T) {
-	state := chatBridgeState(t, `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"}],"stream":true}`)
-	if err := state.Adapter.IngestChunk(state, &schemas.BifrostStreamChunk{
-		BifrostChatResponse: validChatProviderChunk("chatcmpl_1", false),
-	}); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("streamed Chat Completions reply error = %v", err)
 	}
 }

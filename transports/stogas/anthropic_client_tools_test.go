@@ -3,7 +3,6 @@ package stogas
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
@@ -50,7 +49,7 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 			string(sent.Tools[2]["name"]) != `"lookup"` || sent.Tools[2]["type"] != nil {
 			t.Errorf("tools changed on Anthropic wire: %s", wire)
 		}
-		if forced && (sent.ToolChoice == nil || !sameJSON(t, sent.ToolChoice, []byte(`{"type":"tool","name":"str_replace_based_edit_tool","disable_parallel_tool_use":true}`))) {
+		if forced && (sent.ToolChoice == nil || !sameJSON(t, sent.ToolChoice, []byte(`{"type":"tool","name":"str_replace_based_edit_tool"}`))) {
 			t.Errorf("tool_choice changed on Anthropic wire: %s", sent.ToolChoice)
 		}
 		// Neither tool needs a beta header; only computer use does.
@@ -65,7 +64,7 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -96,7 +95,7 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 		for _, streaming := range []bool{false, true} {
 			t.Run(deployment, func(t *testing.T) {
 				state := resolveCloudState(t, "/v1/responses", deployment, `"input":"hi",`+tools)
-				if err := state.Adapter.ValidateRequest(state); err != nil {
+				if err := ValidateRequest(state); err != nil {
 					t.Fatal(err)
 				}
 				if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -127,28 +126,20 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 		"Azure-hosted Claude":   {`{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","input":"hi","tools":[` + anthropicBashTool + `]}`, ""},
 		"a call and its result": {`{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"list"},{"type":"function_call","call_id":"toolu_1","name":"bash","arguments":"{\"command\":\"ls\"}"},{"type":"function_call_output","call_id":"toolu_1","output":"a.txt"}],"tools":[` + anthropicBashTool + `]}`, ""},
 
-		"no name":                    {claude + `"tools":[{"type":"bash_20250124"}]}`, "tools[0].name must be bash"},
-		"another name":               {claude + `"tools":[{"type":"bash_20250124","name":"shell"}]}`, "tools[0].name must be bash"},
-		"the older editor name":      {claude + `"tools":[{"type":"text_editor_20250728","name":"str_replace_editor"}]}`, "tools[0].name must be str_replace_based_edit_tool"},
-		"a description":              {claude + `"tools":[{"type":"bash_20250124","name":"bash","description":"Runs commands"}]}`, "tools[0].description is not supported"},
-		"parameters":                 {claude + `"tools":[{"type":"bash_20250124","name":"bash","parameters":{"type":"object"}}]}`, "tools[0].parameters is not supported"},
-		"a view limit on bash":       {claude + `"tools":[{"type":"bash_20250124","name":"bash","max_characters":10}]}`, "tools[0].max_characters is not supported"},
-		"an empty view limit":        {claude + `"tools":[{"type":"text_editor_20250728","name":"str_replace_based_edit_tool","max_characters":0}]}`, "tools[0].max_characters must be a positive integer"},
-		"the tool twice":             {claude + `"tools":[` + anthropicBashTool + `,` + anthropicBashTool + `]}`, "tools[1].name duplicates another client tool"},
-		"a function of its name":     {claude + `"tools":[{"type":"function","name":"bash"},` + anthropicBashTool + `]}`, "tools[1].name duplicates another client tool"},
-		"an older bash":              {claude + `"tools":[{"type":"bash_20241022","name":"bash"}]}`, "Claude takes bash_20250124 and text_editor_20250728"},
-		"an older editor":            {claude + `"tools":[{"type":"text_editor_20250124","name":"str_replace_editor"}]}`, "Claude takes bash_20250124 and text_editor_20250728"},
-		"computer use":               {claude + `"tools":[{"type":"computer_20250124","name":"computer","display_width_px":1024,"display_height_px":768}]}`, "computer tools are not supported"},
-		"memory":                     {claude + `"tools":[{"type":"memory_20250818","name":"memory"}]}`, "memory tools are not supported"},
-		"a selector by type":         {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"bash_20250124"}}`, "tool_choice can select only function, web_search and web_fetch tools on Claude"},
-		"a forced undeclared tool":   {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"function","name":"str_replace_based_edit_tool"}}`, "tool_choice selects an unknown function tool"},
-		"max_tool_calls":             {claude + `"tools":[` + anthropicBashTool + `],"max_tool_calls":2}`, "max_tool_calls"},
-		"OpenAI":                     {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + anthropicBashTool + `]}`, "bash_20250124 tools are not supported. Use function, custom, namespace"},
-		"Azure OpenAI":               {`{"model":"azure-gpt-5.6-sol","input":"hi","tools":[` + anthropicEditorTool + `]}`, "The tool type text_editor_20250728 is not available on deployment azure-gpt-5.6-sol. Remove the tool or choose another deployment."},
-		"OpenAI's shell on Claude":   {claude + `"tools":[{"type":"shell"}]}`, "shell tools are not supported for Claude. Use function, namespace, bash_20250124, text_editor_20250728"},
-		"OpenAI's patch on Claude":   {claude + `"tools":[{"type":"apply_patch"}]}`, "apply_patch tools are not supported for Claude. Use function, namespace, bash_20250124, text_editor_20250728"},
-		"a shell call in history":    {`{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "The input item type shell_call is supported only for OpenAI's models on OpenAI and Google Cloud"},
-		"Chat Completions on Claude": {"chat", "tools[0].type must be function or custom on Chat Completions"},
+		"a description":              {claude + `"tools":[{"type":"bash_20250124","name":"bash","description":"Runs commands"}]}`, "Unknown parameter: 'tools[0].description'."},
+		"parameters":                 {claude + `"tools":[{"type":"bash_20250124","name":"bash","parameters":{"type":"object"}}]}`, "Unknown parameter: 'tools[0].parameters'."},
+		"a view limit on bash":       {claude + `"tools":[{"type":"bash_20250124","name":"bash","max_characters":10}]}`, "Unknown parameter: 'tools[0].max_characters'."},
+		"an older bash":              {claude + `"tools":[{"type":"bash_20241022","name":"bash"}]}`, "Invalid value: 'bash_20241022'. Supported values are:"},
+		"an older editor":            {claude + `"tools":[{"type":"text_editor_20250124","name":"str_replace_editor"}]}`, "Invalid value: 'text_editor_20250124'. Supported values are:"},
+		"computer use":               {claude + `"tools":[{"type":"computer_20250124","name":"computer","display_width_px":1024,"display_height_px":768}]}`, "Invalid value: 'computer_20250124'. Supported values are:"},
+		"memory":                     {claude + `"tools":[{"type":"memory_20250818","name":"memory"}]}`, "Invalid value: 'memory_20250818'. Supported values are:"},
+		"a selector by type":         {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"bash_20250124"}}`, "Invalid value: 'bash_20250124'. Supported values are:"},
+		"OpenAI":                     {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + anthropicBashTool + `]}`, "tools[0].type is not supported on deployment openai-gpt-5.5-2026-04-23. Remove it or choose another deployment."},
+		"Azure OpenAI":               {`{"model":"azure-gpt-5.6-sol","input":"hi","tools":[` + anthropicEditorTool + `]}`, "tools[0].type is not supported on deployment azure-gpt-5.6-sol. Remove it or choose another deployment."},
+		"OpenAI's shell on Claude":   {claude + `"tools":[{"type":"shell"}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
+		"OpenAI's patch on Claude":   {claude + `"tools":[{"type":"apply_patch"}]}`, "The tool apply_patch is supported only for OpenAI's models on OpenAI"},
+		"a shell call in history":    {`{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
+		"Chat Completions on Claude": {"chat", "Invalid value: 'bash_20250124'. Supported values are: 'custom', 'function'."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path, body := "/v1/responses", test.body
@@ -158,7 +149,7 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
 			if err == nil {
 				state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-				err = state.Adapter.ValidateRequest(state)
+				err = ValidateRequest(state)
 			}
 			if test.want == "" {
 				if err != nil {
@@ -173,8 +164,7 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 	}
 }
 
-// Claude calls Anthropic's tools as it calls a function, so the client gets each call as a function's, one
-// of a tool that the request does not declare too (TestAReplyCallsWhatTheRequestLeavesOpen).
+// Claude calls Anthropic's tools as it calls a function, so the client gets each call as a function's.
 func TestAnthropicClientToolCallsAreFunctionCalls(t *testing.T) {
 	const claude = `{"model":"anthropic-claude-sonnet-4-6","input":"hi",`
 	call := func(name, arguments string) *schemas.BifrostResponsesResponse {
@@ -190,31 +180,20 @@ func TestAnthropicClientToolCallsAreFunctionCalls(t *testing.T) {
 	for name, test := range map[string]struct {
 		request  string
 		response *schemas.BifrostResponsesResponse
-		refused  bool
 	}{
-		"bash":                {both, call("bash", `{"command":"ls -la"}`), false},
-		"bash restart":        {both, call("bash", `{"restart":true}`), false},
-		"text editor":         {both, call("str_replace_based_edit_tool", `{"command":"view","path":"/repo/a.txt"}`), false},
-		"an undeclared tool":  {claude + `"tools":[` + anthropicBashTool + `]}`, call("str_replace_based_edit_tool", `{"command":"view","path":"a"}`), false},
-		"the older name":      {both, call("str_replace_editor", `{"command":"view","path":"a"}`), false},
-		"a tool not chosen":   {both[:len(both)-1] + `,"tool_choice":{"type":"function","name":"bash"}}`, call("str_replace_based_edit_tool", `{"command":"view","path":"a"}`), true},
-		"tools turned off":    {both[:len(both)-1] + `,"tool_choice":"none"}`, call("bash", `{"command":"ls"}`), true},
-		"arguments not JSON":  {both, call("bash", `ls -la`), false},
-		"no tools in request": {claude[:len(claude)-1] + `}`, call("bash", `{"command":"ls"}`), true},
+		"bash":               {both, call("bash", `{"command":"ls -la"}`)},
+		"bash restart":       {both, call("bash", `{"restart":true}`)},
+		"text editor":        {both, call("str_replace_based_edit_tool", `{"command":"view","path":"/repo/a.txt"}`)},
+		"an undeclared tool": {claude + `"tools":[` + anthropicBashTool + `]}`, call("str_replace_based_edit_tool", `{"command":"view","path":"a"}`)},
+		"arguments not JSON": {both, call("bash", `ls -la`)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			state := resolvedResponseValidationState(t, test.request)
-			err := validateProviderResponsesResponse(state, test.response)
-			if test.refused && !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v, want malformed provider response", err)
+			if err := observeResponsesReply(state, test.response); err != nil {
+				t.Fatalf("reply refused: %v", err)
 			}
-			if !test.refused {
-				if err != nil {
-					t.Fatalf("reply refused: %v", err)
-				}
-				if calls := state.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "function_call" || calls[0].CallID != "toolu_1" {
-					t.Fatalf("logged calls = %+v, want the function call", calls)
-				}
+			if calls := state.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "function_call" || calls[0].CallID != "toolu_1" {
+				t.Fatalf("logged calls = %+v, want the function call", calls)
 			}
 		})
 	}

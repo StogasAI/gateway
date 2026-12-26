@@ -349,9 +349,9 @@ func newCloudRequest(provider schemas.ModelProvider, organizationID, secret stri
 			// Agent Platform takes Claude's Messages body raw and Gemini's generateContent body.
 			publisher, method := "google", ":generateContent"
 			switch {
-			case catalog.UsesClaudeWire(provider, deployment.ModelID) && streaming:
+			case deployment.UsesClaudeWire(provider) && streaming:
 				publisher, method = "anthropic", ":streamRawPredict"
-			case catalog.UsesClaudeWire(provider, deployment.ModelID):
+			case deployment.UsesClaudeWire(provider):
 				publisher, method = "anthropic", ":rawPredict"
 			case streaming:
 				method = ":streamGenerateContent?alt=sse"

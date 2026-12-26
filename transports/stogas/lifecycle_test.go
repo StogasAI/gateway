@@ -1326,7 +1326,7 @@ func TestOpenAIHoldPricesTokensAtTheTierOfItsInput(t *testing.T) {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -1371,7 +1371,7 @@ func TestOpenAICacheReadCalculateUpstreamCostStaysCoveredByNoCacheHold(t *testin
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
 			if err := state.Adapter.EstimateHold(state); err != nil {
@@ -1578,7 +1578,7 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 					t.Fatalf("%s/%s: resolve request: %v", deploymentID, interfaceName, err)
 				}
 				state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-				if err := state.Adapter.ValidateRequest(state); err != nil {
+				if err := ValidateRequest(state); err != nil {
 					t.Fatalf("%s/%s: validate request: %v", deploymentID, interfaceName, err)
 				}
 				if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -2004,7 +2004,7 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 					Pair: Pair{
 						Resolution: &catalog.ResolvedRequest{
 							Provider:   provider,
-							Deployment: catalog.Deployment{ModelID: "claude-fable-5-1", Pricing: pricing},
+							Deployment: catalog.Deployment{ModelID: "claude-fable-5-1", Upstream: catalog.Upstream{ModelFormat: "Anthropic"}, Pricing: pricing},
 						},
 					},
 					Signals:       &StandardSignals{Prompt: 10, Completion: 3, Reasoning: tt.reasoning},
@@ -3521,7 +3521,7 @@ func TestOpenAIChatSearchModelHoldAndFinalMetersUseContextRate(t *testing.T) {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -3630,7 +3630,7 @@ func TestOpenAIPromptCacheHoldCoversAllPossibleWrites(t *testing.T) {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
 			if err := state.Adapter.EstimateHold(state); err != nil {
@@ -3775,7 +3775,7 @@ func TestOpenAIHoldPricesTheCacheWritesThatTheRequestCanMake(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -3819,7 +3819,7 @@ func TestAnthropicHoldCoversToolSystemPromptOverhead(t *testing.T) {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
 	if err := state.Adapter.EstimateHold(state); err != nil {
@@ -3863,7 +3863,7 @@ func TestAnthropicHoldCoversCombinedFastUSCacheAndHostedToolPricing(t *testing.T
 		t.Fatalf("expected fast US deployment, got %#v", resolution.Deployment)
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
 	if err := state.Adapter.EstimateHold(state); err != nil {

@@ -14,10 +14,10 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
-// TestOneToolCallReachesTheClient replays recorded replies that call several tools in one turn,
-// from models that ignore parallel_tool_calls false or have no such setting. A client that asks
-// for one call gets the first, and every other client gets every call.
-func TestOneToolCallReachesTheClient(t *testing.T) {
+// TestEveryToolCallReachesTheClient replays recorded replies that call several tools in one turn,
+// from models that ignore parallel_tool_calls false or have no such setting. The provider bills
+// every call, so the client gets every one, also when it asked for one call at a time.
+func TestEveryToolCallReachesTheClient(t *testing.T) {
 	catalogtest.UseFallback(t)
 	calls := func(reply *schemas.BifrostChatResponse) int {
 		return len(reply.Choices[0].Message.ChatAssistantMessage.ToolCalls)
@@ -40,18 +40,17 @@ func TestOneToolCallReachesTheClient(t *testing.T) {
 		if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: reply}, nil); err != nil {
 			t.Fatal(err)
 		}
-		if calls(reply) != 1 {
+		if calls(reply) != 2 {
 			t.Fatalf("the client got %d calls", calls(reply))
 		}
 	})
 	t.Run("Gemini", func(t *testing.T) {
 		// Gemini has no setting for one call per turn (capture google-cloud/generate-content-tools).
 		recorded := exchange(t, providerCapture(t, "google-cloud/generate-content-tools"), "tools at mode AUTO")
-		if got := calls(geminiClientReply(t, geminiAsk+`}`, recorded)); got != 2 {
-			t.Fatalf("the client got %d calls without parallel_tool_calls, want 2", got)
-		}
-		if got := calls(geminiClientReply(t, geminiAsk+`,"parallel_tool_calls":false}`, recorded)); got != 1 {
-			t.Fatalf("the client got %d calls with parallel_tool_calls false", got)
+		for _, setting := range []string{``, `,"parallel_tool_calls":false`} {
+			if got := calls(geminiClientReply(t, geminiAsk+setting+`}`, recorded)); got != 2 {
+				t.Fatalf("the client got %d calls with %q, want 2", got, setting)
+			}
 		}
 	})
 	t.Run("Gemma 4 on Google Cloud", func(t *testing.T) {
@@ -81,7 +80,7 @@ func TestOneToolCallReachesTheClient(t *testing.T) {
 			if reply == nil || calls(reply) < 2 {
 				t.Fatal("the recording holds no reply with several calls")
 			}
-			first := *reply.Choices[0].Message.ChatAssistantMessage.ToolCalls[0].ID
+			want := calls(reply)
 			state, err := resolveGoogleState(t, geminiChatPath, googleChatRequest(t, sent))
 			if err != nil {
 				t.Fatal(err)
@@ -89,40 +88,22 @@ func TestOneToolCallReachesTheClient(t *testing.T) {
 			if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: reply}, nil); err != nil {
 				t.Fatal(err)
 			}
-			if calls(reply) != 1 || *reply.Choices[0].Message.ChatAssistantMessage.ToolCalls[0].ID != first {
-				t.Fatalf("the client got %d calls", calls(reply))
+			if calls(reply) != want {
+				t.Fatalf("the client got %d calls, want %d", calls(reply), want)
 			}
 		})
 		t.Run("stream", func(t *testing.T) {
 			sent := last("five cities streamed with parallel_tool_calls false")
-			for _, one := range []bool{true, false} {
-				request := map[string]json.RawMessage{}
-				if err := json.Unmarshal([]byte(googleChatRequest(t, sent)), &request); err != nil {
-					t.Fatal(err)
-				}
-				if !one {
-					delete(request, "parallel_tool_calls")
-				}
-				body, _ := json.Marshal(request)
-				state, err := resolveGoogleState(t, geminiChatPath, string(body))
-				if err != nil {
-					t.Fatal(err)
-				}
-				got := streamedToolCalls(t, state, model, sent.Response.Events)
-				want := 5
-				if one {
-					want = 1
-				}
-				if len(got) != want {
-					t.Fatalf("parallel_tool_calls false %t: the client got %d calls", one, len(got))
-				}
-				cities := map[string]bool{}
-				for _, call := range got {
-					cities[call.city(t)] = true
-				}
-				if len(cities) != want {
-					t.Fatalf("the calls name %d cities, want %d", len(cities), want)
-				}
+			state, err := resolveGoogleState(t, geminiChatPath, googleChatRequest(t, sent))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cities := map[string]bool{}
+			for _, call := range streamedToolCalls(t, state, model, sent.Response.Events) {
+				cities[call.city(t)] = true
+			}
+			if len(cities) != 5 {
+				t.Fatalf("the calls name %d cities, want 5", len(cities))
 			}
 		})
 	})

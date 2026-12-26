@@ -117,8 +117,10 @@ func responsesItemOutputText(index int, item *schemas.ResponsesMessage, visit fu
 			visit(source, tool.ResponsesCustomToolCall.Input, false)
 		}
 	case schemas.ResponsesMessageTypeShellCall:
-		for i, command := range providerShellCommands(item) {
-			visit(textSource{kind: responsesValue, item: index, part: i}, command, false)
+		if tool.Action != nil && tool.Action.ResponsesShellToolCallAction != nil {
+			for i, command := range tool.Action.ResponsesShellToolCallAction.Commands {
+				visit(textSource{kind: responsesValue, item: index, part: i}, command, false)
+			}
 		}
 	case schemas.ResponsesMessageTypeApplyPatchCall:
 		if call := tool.ResponsesApplyPatchCall; call != nil && call.Operation != nil {
@@ -307,7 +309,7 @@ func (s *State) reasoningBytes(material textMaterial, observed bool) (int, bool)
 		return 0, false
 	}
 	// Native Claude thinking is summarized even when core labels it text.
-	if responsesUsesAnthropicWire(s) && (material.visible > 0 || s.Resolution.Deployment.ReasoningSupported) {
+	if stateUsesClaudeWire(s) && (material.visible > 0 || s.Resolution.Deployment.ReasoningSupported) {
 		return 0, false
 	}
 	if material.visible > 0 {

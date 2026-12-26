@@ -2,18 +2,15 @@ package stogas
 
 import (
 	"encoding/json"
-	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
 
-	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
 )
 
 // claudeCalls lists the tools that a recorded Claude reply calls, whole or streamed.
@@ -270,9 +267,9 @@ func TestAllowedToolsReachEachModelAsItTakesThem(t *testing.T) {
 }
 
 // Beside functions, a list names a custom tool of OpenAI's models, which get it as sent, and one of
-// Claude's web tools by its type. Claude's tool_choice names no MCP server, so a list keeps every
-// server from Claude, with the lists of its tools, which Claude refuses without the server. The name of a
-// function names no namespace.
+// Claude's web tools by its type. Claude gets only the tools and the servers that the list names, and the list
+// of a server's tools only with the server, without which Claude refuses it. The name of a function names no
+// namespace.
 func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const custom = `{"model":"route:openai-chat-completions gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"look"}},` +
@@ -291,10 +288,12 @@ func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 		`"input":[{"role":"user","content":"hi"},{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki","tools":[{"name":"read","input_schema":{"type":"object"}}]},` +
 		`{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"read","arguments":"{}","output":"1 Overview","status":"completed"},` +
 		`{"role":"assistant","content":"One page."},{"role":"user","content":"Thanks"}],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[`
-	for _, test := range []struct{ allowed, want string }{
-		{`{"type":"function","name":"look"}`, "look"},
-		{`{"type":"web_fetch_20250910"}`, "web_fetch"},
-		{`{"type":"web_fetch_20250910"},{"type":"function","name":"look"},{"type":"web_search_20250305"}`, "look web_search web_fetch"},
+	for _, test := range []struct{ allowed, want, server, blocks string }{
+		{`{"type":"function","name":"look"}`, "look", "", "text mcp_tool_use mcp_tool_result text text"},
+		{`{"type":"web_fetch_20250910"}`, "web_fetch", "", "text mcp_tool_use mcp_tool_result text text"},
+		{`{"type":"web_fetch_20250910"},{"type":"function","name":"look"},{"type":"web_search_20250305"}`, "look web_search web_fetch", "", "text mcp_tool_use mcp_tool_result text text"},
+		{`{"type":"function","name":"look"},{"type":"code_interpreter"}`, "look", "", "text mcp_tool_use mcp_tool_result text text"},
+		{`{"type":"mcp","server_label":"wiki"}`, "", "wiki", "text mcp_tool_listing mcp_tool_use mcp_tool_result text text"},
 	} {
 		fields, ctx, _ := providerBody(t, "/v1/responses", claude+test.allowed+`]}}`)
 		body, err := json.Marshal(fields)
@@ -308,16 +307,25 @@ func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 		for _, block := range gjson.GetBytes(body, "messages.#.content.#.type|@flatten").Array() {
 			blocks = append(blocks, block.Str)
 		}
-		if strings.Join(names, " ") != test.want || fields["mcp_servers"] != nil {
-			t.Errorf("%s: Claude gets the tools %v and the servers %s, want %s", test.allowed, names, fields["mcp_servers"], test.want)
+		if server := gjson.GetBytes(body, "mcp_servers.0.name").Str; strings.Join(names, " ") != test.want || server != test.server {
+			t.Errorf("%s: Claude gets the tools %v and the server %q, want %s and %q", test.allowed, names, server, test.want, test.server)
 		}
-		if want := "text mcp_tool_use mcp_tool_result text text"; strings.Join(blocks, " ") != want || !slices.Equal(claudeMCPBetas(ctx), []string{anthropicprovider.AnthropicMCPClientBetaHeader}) {
-			t.Errorf("%s: Claude gets the blocks %v under %v, want %s", test.allowed, blocks, claudeMCPBetas(ctx), want)
+		if strings.Join(blocks, " ") != test.blocks || len(claudeMCPBetas(ctx)) != 1 {
+			t.Errorf("%s: Claude gets the blocks %v under %v, want %s", test.allowed, blocks, claudeMCPBetas(ctx), test.blocks)
 		}
 	}
-	for _, other := range []string{`{"type":"code_interpreter"}`, `{"type":"mcp","server_label":"wiki"}`, `{"type":"computer_20251124"}`} {
-		err := requestCheckError(t, "/v1/responses", claude+other+`]}}`)
-		if want := "tool_choice can select only function, web_search and web_fetch tools on Claude"; err == nil || !strings.Contains(err.Error(), want) {
+	for other, want := range map[string]string{
+		`{"type":"namespace","name":"look"}`: "tool_choice.tools[0].type is not supported on deployment anthropic-claude-haiku-5-5.",
+		`{"type":"computer_20251124"}`:       "Invalid value: 'computer_20251124'.",
+	} {
+		if err := requestCheckError(t, "/v1/responses", claude+other+`]}}`); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", other, err, want)
+		}
+	}
+	// A choice that forces one tool names a function or a web tool, which is what Claude's own can force.
+	for _, other := range []string{`{"type":"mcp","server_label":"wiki"}`, `{"type":"namespace","name":"look"}`} {
+		err := requestCheckError(t, "/v1/responses", claude[:strings.Index(claude, `{"type":"allowed_tools"`)]+other+`}`)
+		if want := "tool_choice.type is not supported on deployment anthropic-claude-haiku-5-5."; err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", other, err, want)
 		}
 	}
@@ -342,11 +350,10 @@ func allowedToolsRequest(t *testing.T, recorded providerExchange) (path, body st
 	return "/v1/responses", cutToolCallRequest(t, recorded)
 }
 
-// OpenAI and Azure get each list that they took as the client wrote it (captures
-// openai/chat-allowed-tools and openai/responses-allowed-tools). The gateway refuses the lists that
-// they refused, except one that names a function twice, which Chat Completions alone refuses. It
-// also refuses a list without a mode, which OpenAI documents as required and which says whether the
-// reply must hold a call.
+// OpenAI and Azure get each list as the client wrote it, also one that names a function twice or one that is
+// not declared, which they refuse themselves (captures openai/chat-allowed-tools and
+// openai/responses-allowed-tools). The gateway refuses what no model could get in its own words: a mode that is
+// none of a list's, and a list without tools.
 func TestAllowedToolsAreCheckedAsOpenAITakesThem(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for _, id := range []string{"openai/chat-allowed-tools", "openai/responses-allowed-tools"} {
@@ -358,12 +365,10 @@ func TestAllowedToolsAreCheckedAsOpenAITakesThem(t *testing.T) {
 			checked++
 			_, list, _ := strings.Cut(name, ": ")
 			path, body := allowedToolsRequest(t, recorded)
-			err := requestCheckError(t, path, body)
-			if taken := recorded.Response.Status == 200 && list != "no mode" || list == "the same function twice"; taken != (err == nil) {
-				t.Errorf("%s, %s: the provider answered %d and the checks %v", id, name, recorded.Response.Status, err)
-				continue
-			}
-			if err != nil {
+			if refusal := map[string]string{"the mode none": "Invalid value: 'none'. Supported values are: 'auto', 'required'.", "no tools": "Missing required parameter: "}[list]; refusal != "" {
+				if err := requestCheckError(t, path, body); err == nil || !strings.HasPrefix(err.Error(), refusal) || recorded.Response.Status != 400 {
+					t.Errorf("%s, %s: the provider answered %d and the checks %v", id, name, recorded.Response.Status, err)
+				}
 				continue
 			}
 			fields, _, _ := providerBody(t, path, body)
@@ -383,128 +388,57 @@ func TestAllowedToolsAreCheckedAsOpenAITakesThem(t *testing.T) {
 func TestMalformedAllowedToolsAreRefused(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const look = `{"type":"function","function":{"name":"look"}}`
+	missing := func(path string) string { return "Missing required parameter: 'tool_choice." + path + "'." }
+	unknown := func(path string) string { return "Unknown parameter: 'tool_choice." + path + "'." }
+	mode := func(word string) string {
+		return "Invalid value: '" + word + "'. Supported values are: 'auto', 'required'."
+	}
 	for _, test := range []struct{ choice, want string }{
-		{`{"type":"allowed_tools"}`, "tool_choice.allowed_tools must be an object"},
-		{`{"type":"allowed_tools","allowed_tools":null}`, "tool_choice.allowed_tools must be an object"},
-		{`{"type":"allowed_tools","allowed_tools":["look"]}`, "tool_choice.allowed_tools[0] has an invalid type or value"},
+		{`{"type":"allowed_tools"}`, missing("allowed_tools")},
+		{`{"type":"allowed_tools","allowed_tools":null}`, missing("allowed_tools")},
+		{`{"type":"allowed_tools","allowed_tools":["look"]}`, "tool_choice.allowed_tools has an invalid type or value"},
 		// The form of the Responses API.
-		{`{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"look"}]}`, "tool_choice.mode is not supported"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","name":"look"}]}}`, "tool_choice.allowed_tools.tools[0].name is not supported"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","strict":true,"tools":[` + look + `]}}`, "tool_choice.allowed_tools.strict is not supported"},
-		{`{"type":"allowed_tools","allowed_tools":{"tools":[` + look + `]}}`, "tool_choice.allowed_tools.mode must be auto or required"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":null,"tools":[` + look + `]}}`, "tool_choice.allowed_tools.mode must be auto or required"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"none","tools":[` + look + `]}}`, "tool_choice.allowed_tools.mode must be auto or required"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"validated","tools":[` + look + `]}}`, "tool_choice.allowed_tools.mode must be auto or required"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto"}}`, "tool_choice.allowed_tools.tools must list at least one tool"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":null}}`, "tool_choice.allowed_tools.tools must list at least one tool"},
+		{`{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"look"}]}`, unknown("mode")},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","name":"look"}]}}`, unknown("allowed_tools.tools[0].name")},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","strict":true,"tools":[` + look + `]}}`, unknown("allowed_tools.strict")},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"none","tools":[` + look + `]}}`, mode("none")},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"validated","tools":[` + look + `]}}`, mode("validated")},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto"}}`, missing("allowed_tools.tools")},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":null}}`, missing("allowed_tools.tools")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":5}}`, "tool_choice.allowed_tools.tools has an invalid type or value"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[]}}`, "tool_choice.allowed_tools.tools must list at least one tool"},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[]}}`, missing("allowed_tools.tools")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":["look"]}}`, "tool_choice.allowed_tools.tools[0] has an invalid type or value"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[` + look + `,null]}}`, "tool_choice.allowed_tools.tools[1].type must be function or custom"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"web_search"}]}}`, "tool_choice.allowed_tools.tools[0].type must be function or custom"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function"}]}}`, "tool_choice.allowed_tools.tools[0].function must be an object"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{}}]}}`, "tool_choice.allowed_tools.tools[0] must name a function tool"},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[` + look + `,null]}}`, "tool_choice.allowed_tools.tools[1] has an invalid type or value"},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"web_search"}]}}`, "Invalid value: 'web_search'. Supported values are: 'custom', 'function'."},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function"}]}}`, missing("allowed_tools.tools[0].function")},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{}}]}}`, missing("allowed_tools.tools[0].function.name")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{"name":5}}]}}`, "tool_choice.allowed_tools.tools[0].function.name has an invalid type or value"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"custom","function":{"name":"look"}}]}}`, "tool_choice.allowed_tools.tools[0].function is not supported"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"custom","custom":{"name":"look"}}]}}`, "tool_choice.allowed_tools.tools[0] selects an unknown custom tool"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[` + look + `,{"type":"function","function":{"name":"list"}}]}}`, "tool_choice.allowed_tools.tools[1] selects an unknown function tool"},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"custom","function":{"name":"look"}}]}}`, unknown("allowed_tools.tools[0].function")},
 	} {
 		for _, model := range []string{"provider:openai gpt-5.5", "anthropic-claude-haiku-5-5", "google-ai-studio-gemini-3.8-flash", "google-cloud-deepseek-v4.1-flash-1017"} {
 			err := requestCheckError(t, "/v1/chat/completions", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}],"tools":[`+look+`],"tool_choice":`+test.choice+`}`)
-			if err == nil || !strings.Contains(err.Error(), test.want) {
+			if err == nil || err.Error() != test.want {
 				t.Errorf("%s, %s: %v, want %q", model, test.choice, err, test.want)
 			}
 		}
 	}
-	const list = `"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[` + look + `]}}`
-	if err := requestCheckError(t, "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],`+list+`}`); err == nil || !strings.Contains(err.Error(), "tool_choice requires supported tools") {
-		t.Errorf("a list without tools: %v", err)
-	}
-}
-
-// The client gets a reply that keeps to its list, whole and streamed. One that calls a declared tool
-// outside the list fails, whatever the provider got, and so does an answer without a call under the
-// mode required.
-func TestRepliesKeepToTheAllowedTools(t *testing.T) {
-	catalogtest.UseFallback(t)
-	for _, id := range []string{"openai/chat-allowed-tools", "openai/responses-allowed-tools"} {
-		for name, recorded := range providerCapture(t, id) {
-			mode := gjson.GetBytes(recorded.Request.Body, "tool_choice.allowed_tools.mode").Str + gjson.GetBytes(recorded.Request.Body, "tool_choice.mode").Str
-			if recorded.Response.Status != 200 || mode == "" {
-				continue
-			}
-			t.Run(id+" "+name, func(t *testing.T) {
-				path, body := allowedToolsRequest(t, recorded)
-				check := func(reply string) error {
-					_, _, state := providerBody(t, path, body)
-					replayed := recorded
-					replayed.Response.Body = json.RawMessage(reply)
-					if path == "/v1/chat/completions" {
-						return validateProviderChatResponse(state, recordedChatReply(t, replayed), false)
-					}
-					return validateProviderResponsesResponse(state, replayed.responsesReply(t))
-				}
-				reply := string(recorded.Response.Body)
-				if err := check(reply); err != nil {
-					t.Fatalf("the recorded reply is refused: %v", err)
-				}
-				// The lists name get_time or note, and leave out get_weather.
-				outside := strings.NewReplacer(`"get_time"`, `"get_weather"`, `"note"`, `"get_weather"`).Replace(reply)
-				if err := check(outside); outside == reply || !errors.Is(err, ErrProviderResponseMalformed) {
-					t.Errorf("a call of a tool outside the list: %v", err)
-				}
-				text := reply
-				var err error
-				if path == "/v1/chat/completions" {
-					text, _ = sjson.Set(text, "choices.0.finish_reason", "stop")
-					text, _ = sjson.SetRaw(text, "choices.0.message", `{"role":"assistant","content":"No."}`)
-				} else {
-					text, err = sjson.SetRaw(text, "output", `[{"id":"msg_1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"No.","annotations":[]}]}]`)
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := check(text); (mode == "required") != errors.Is(err, ErrProviderResponseMalformed) {
-					t.Errorf("an answer without a call at mode %s: %v", mode, err)
-				}
-			})
-		}
-	}
-
-	// Gemini gets only the named function, whole and streamed, on both interfaces.
-	const parameters = `"parameters":{"type":"object","properties":{}}`
-	call := func(name string) string {
-		return geminiEvent(geminiCandidate("STOP", `{"functionCall":{"name":"`+name+`","args":{}},"thoughtSignature":"c2ln"}`), geminiUsage)
-	}
-	text := geminiEvent(geminiCandidate("STOP", `{"text":"No."}`), geminiUsage)
-	for path, request := range map[string]string{
-		geminiChatPath: `"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"look",` + parameters + `}},{"type":"function","function":{"name":"list",` + parameters + `}}],` +
-			`"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"MODE","tools":[{"type":"function","function":{"name":"look"}}]}}`,
-		geminiResponsesPath: `"input":"hi","tools":[{"type":"function","name":"look",` + parameters + `},{"type":"function","name":"list",` + parameters + `}],` +
-			`"tool_choice":{"type":"allowed_tools","mode":"MODE","tools":[{"type":"function","name":"look"}]}`,
+	// Without a mode, the model decides whether it calls a tool, and a list whose tools no request declares
+	// leaves it none.
+	for choice, want := range map[string]string{
+		`{"type":"allowed_tools","allowed_tools":{"tools":[` + look + `]}}`:                                                     `{"type":"auto"}`,
+		`{"type":"allowed_tools","allowed_tools":{"mode":"required","tools":[{"type":"function","function":{"name":"list"}}]}}`: `{"type":"none"}`,
 	} {
-		for _, stream := range []string{"false", "true"} {
-			for _, test := range []struct {
-				mode, event string
-				passes      bool
-			}{
-				{"auto", call("look"), true}, {"required", call("look"), true}, {"auto", call("list"), false}, {"required", call("list"), false},
-				{"auto", text, true}, {"required", text, false},
-			} {
-				body := `{"model":"google-ai-studio-gemini-3.8-flash","stream":` + stream + `,` + strings.Replace(request, "MODE", test.mode, 1) + `}`
-				if _, err := runGemini(t, path, body, geminiEvents(test.event)); (err == nil) != test.passes {
-					t.Errorf("%s, stream %s, mode %s, reply %s: %v", path, stream, test.mode, test.event, err)
-				}
-			}
+		fields, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}],"tools":[`+look+`],"tool_choice":`+choice+`}`)
+		if !sameJSON(t, fields["tool_choice"], []byte(want)) {
+			t.Errorf("%s: Claude gets the choice %s, want %s", choice, fields["tool_choice"], want)
 		}
 	}
 }
 
-// OpenAI's models call a function that tool_choice names once and nothing else, whatever the prompt
-// asks for (capture openai/named-tool-choice). Claude and Meta's models can call more, so the
-// gateway asks them for one call, on both of OpenAI's interfaces, also for a client that allows
-// several calls in a turn.
-func TestNamedFunctionIsCalledAlone(t *testing.T) {
+// A choice that names a function reaches every model as the client wrote it. OpenAI's models then call that
+// function once and nothing else, whatever the prompt asks for, while Claude and Meta's models can call it more
+// than once (capture openai/named-tool-choice), which only the client's own parallel_tool_calls rules out.
+func TestNamedFunctionReachesEveryModel(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const parameters = `"parameters":{"type":"object","properties":{"city":{"type":"string"}}}`
 	requests := map[string]string{
@@ -523,10 +457,11 @@ func TestNamedFunctionIsCalledAlone(t *testing.T) {
 		for _, test := range []struct {
 			name, model, choice, want string
 		}{
-			{"Claude", "anthropic-claude-haiku-5-5", named[path], `{"type":"tool","name":"look","disable_parallel_tool_use":true}`},
-			{"Claude, several calls allowed", "anthropic-claude-haiku-5-5", named[path] + `,"parallel_tool_calls":true`, `{"type":"tool","name":"look","disable_parallel_tool_use":true}`},
+			{"Claude", "anthropic-claude-haiku-5-5", named[path], `{"type":"tool","name":"look"}`},
+			{"Claude, several calls allowed", "anthropic-claude-haiku-5-5", named[path] + `,"parallel_tool_calls":true`, `{"type":"tool","name":"look"}`},
+			{"Claude, one call", "anthropic-claude-haiku-5-5", named[path] + `,"parallel_tool_calls":false`, `{"type":"tool","name":"look","disable_parallel_tool_use":true}`},
 			{"Claude, any tool", "anthropic-claude-haiku-5-5", `"required"`, `{"type":"any"}`},
-			{"Claude on Azure", "azure-claude-haiku-5-5-v2", named[path], `{"type":"tool","name":"look","disable_parallel_tool_use":true}`},
+			{"Claude on Azure", "azure-claude-haiku-5-5-v2", named[path], `{"type":"tool","name":"look"}`},
 			// A Chat request to OpenAI's models goes out in the Responses form, except where the
 			// client names the other route.
 			{"OpenAI", "provider:openai gpt-5.5", named[path], named["/v1/responses"]},
@@ -542,15 +477,12 @@ func TestNamedFunctionIsCalledAlone(t *testing.T) {
 		}
 	}
 
-	// Google took one call of Muse Ember with the field that the gateway adds.
 	capture := providerCapture(t, "openai/named-tool-choice")
-	client := museClientRequest(t, exchange(t, capture, "google-cloud muse"))
-	alone := exchange(t, capture, "google-cloud muse, one call")
-	if sent, _ := museSent(t, "/v1/responses", client); !sameJSON(t, sent, alone.Request.Body) {
-		t.Errorf("sent %s, Google took %s", sent, alone.Request.Body)
-	}
-	if got := museCalls(alone.responsesReply(t)); !slices.Equal(got, []string{"get_weather"}) {
-		t.Errorf("Muse Ember called %v", got)
+	for _, name := range []string{"google-cloud muse", "google-cloud muse, one call"} {
+		took := exchange(t, capture, name)
+		if sent, _ := museSent(t, "/v1/responses", museClientRequest(t, took)); !sameJSON(t, sent, took.Request.Body) {
+			t.Errorf("%s: sent %s, Google took %s", name, sent, took.Request.Body)
+		}
 	}
 }
 
@@ -583,8 +515,7 @@ func TestResponsesForcesClaudesWebTools(t *testing.T) {
 }
 
 // A choice of an MCP server binds OpenAI's model to its first call alone. The reply of a model that
-// goes on to a function passes, whole and streamed (capture openai/named-tool-choice), and a reply
-// to a named function that calls another one still fails.
+// goes on to a function passes, whole and streamed (capture openai/named-tool-choice).
 func TestForcedServerLeavesTheFunctionsCallable(t *testing.T) {
 	catalogtest.UseFallback(t)
 	capture := providerCapture(t, "openai/named-tool-choice")
@@ -594,32 +525,18 @@ func TestForcedServerLeavesTheFunctionsCallable(t *testing.T) {
 		return state
 	}
 	whole := exchange(t, capture, "openai MCP server before a function")
-	if err := validateProviderResponsesResponse(state(whole), whole.responsesReply(t)); err != nil {
+	if err := observeResponsesReply(state(whole), whole.responsesReply(t)); err != nil {
 		t.Errorf("the reply is refused: %v", err)
 	}
 	streamed := exchange(t, capture, "openai MCP server before a function, streamed")
 	checked := state(streamed)
 	for _, event := range streamed.responsesStream(t) {
-		if err := validateProviderResponsesStream(checked, event); err != nil {
+		if err := observeResponsesEvent(checked, event); err != nil {
 			t.Fatalf("%s is refused: %v", event.Type, err)
 		}
 	}
-	if checked.responsesHostedCalls != 1 || checked.responsesClientCalls != 1 {
-		t.Errorf("counted %d hosted and %d client calls", checked.responsesHostedCalls, checked.responsesClientCalls)
-	}
-
-	named := exchange(t, capture, "openai responses")
-	if err := validateProviderResponsesResponse(state(named), named.responsesReply(t)); err != nil {
-		t.Errorf("the named call is refused: %v", err)
-	}
-	other := named.responsesReply(t)
-	for index := range other.Output {
-		if call := other.Output[index].ResponsesToolMessage; call != nil && call.Name != nil {
-			call.Name = schemas.Ptr("get_time")
-		}
-	}
-	if err := validateProviderResponsesResponse(state(named), other); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Errorf("a call of another function than the named one: %v", err)
+	if hostedCallsOf(checked) != 1 || checked.responsesClientCalls != 1 {
+		t.Errorf("counted %d hosted and %d client calls", hostedCallsOf(checked), checked.responsesClientCalls)
 	}
 }
 
@@ -658,10 +575,10 @@ func heldMeters(t *testing.T, body string) map[string]string {
 	return held
 }
 
-// A model server can repeat the call of a named function, and vLLM ends a reply to one with
-// finish_reason stop. The client gets one whole call and tool_calls, whole and streamed, as OpenAI
-// answers (capture chutes/tool-choice).
-func TestNamedFunctionReachesTheChatClientOnce(t *testing.T) {
+// A model server can call a named function more than once, and vLLM ends a reply to such a choice with
+// finish_reason stop. The client gets every call as the server wrote it, and tool_calls, whole and streamed
+// (capture chutes/tool-choice).
+func TestCallsOfANamedFunctionReachTheChatClient(t *testing.T) {
 	catalogtest.UseFallbackOf(t, "chutes")
 	capture := providerCapture(t, "chutes/tool-choice")
 	models := map[string]string{"Ergo": "ergo", "Gemma 4": "gemma-4-26b-a4b"}
@@ -682,11 +599,16 @@ func TestNamedFunctionReachesTheChatClientOnce(t *testing.T) {
 		}
 		return resolveChutesState(t, string(body))
 	}
-	check := func(t *testing.T, reason string, calls map[uint16]string) {
+	check := func(t *testing.T, model, reason string, calls map[uint16]string) {
 		t.Helper()
-		var arguments struct{ City string }
-		if reason != "tool_calls" || len(calls) != 1 || json.Unmarshal([]byte(calls[0]), &arguments) != nil || arguments.City != "Paris" {
-			t.Errorf("the client gets %q after the calls %v", reason, calls)
+		cities := map[string][]string{"Ergo": {"Paris"}, "Gemma 4": {"Paris", "Rome", "Paris"}}[model]
+		if reason != "tool_calls" || len(calls) != len(cities) {
+			t.Fatalf("the client gets %q after the calls %v", reason, calls)
+		}
+		for index, city := range cities {
+			if got := gjson.Get(calls[uint16(index)], "city").Str; got != city {
+				t.Errorf("call %d is for %q, want %q", index, got, city)
+			}
 		}
 	}
 	for model := range models {
@@ -700,7 +622,7 @@ func TestNamedFunctionReachesTheChatClientOnce(t *testing.T) {
 			for index, call := range reply.Choices[0].Message.ChatAssistantMessage.ToolCalls {
 				calls[uint16(index)] = call.Function.Arguments
 			}
-			check(t, *reply.Choices[0].FinishReason, calls)
+			check(t, model, *reply.Choices[0].FinishReason, calls)
 		})
 		t.Run(model+" streamed", func(t *testing.T) {
 			recorded := exchange(t, capture, model+", streamed")
@@ -721,30 +643,20 @@ func TestNamedFunctionReachesTheChatClientOnce(t *testing.T) {
 					}
 				}
 			}
-			check(t, reason, calls)
+			check(t, model, reason, calls)
 		})
 	}
 
-	// The output limit can cut a call that the client does not get. Its reply then ends after the
-	// whole first call, while a client that takes every call reads that the limit cut the last.
-	for _, test := range []struct {
-		choice, want string
-		calls        int
-	}{
-		{"", "tool_calls", 1},
-		{`"required"`, "length", 3},
-	} {
-		recorded := exchange(t, capture, "Gemma 4")
-		reply, state := googleChatReply(t, recorded), state("Gemma 4", recorded, test.choice)
-		reply.Choices[0].FinishReason = schemas.Ptr("length")
-		calls := reply.Choices[0].Message.ChatAssistantMessage.ToolCalls
-		calls[len(calls)-1].Function.Arguments = `{"city":"Par`
-		if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: reply}, nil); err != nil {
-			t.Errorf("a cut reply to tool_choice %q: %v", test.choice, err)
-			continue
-		}
-		if reason, got := *reply.Choices[0].FinishReason, len(reply.Choices[0].Message.ChatAssistantMessage.ToolCalls); reason != test.want || got != test.calls {
-			t.Errorf("a cut reply to tool_choice %q: the client gets %s after %d calls, want %s after %d", test.choice, reason, got, test.want, test.calls)
-		}
+	// A reply that the output limit cut says so, with the calls before the cut.
+	recorded := exchange(t, capture, "Gemma 4")
+	reply, cut := googleChatReply(t, recorded), state("Gemma 4", recorded, "")
+	reply.Choices[0].FinishReason = schemas.Ptr("length")
+	calls := reply.Choices[0].Message.ChatAssistantMessage.ToolCalls
+	calls[len(calls)-1].Function.Arguments = `{"city":"Par`
+	if err := cut.Adapter.IngestResponse(cut, &schemas.BifrostResponse{ChatResponse: reply}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if reason, got := *reply.Choices[0].FinishReason, len(reply.Choices[0].Message.ChatAssistantMessage.ToolCalls); reason != "length" || got != 3 {
+		t.Errorf("a cut reply: the client gets %s after %d calls", reason, got)
 	}
 }

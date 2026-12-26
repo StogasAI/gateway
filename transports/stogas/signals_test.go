@@ -542,10 +542,10 @@ func TestAnthropicWireCacheWriteTTLReconciliation(t *testing.T) {
 	providers := []struct {
 		name     string
 		provider schemas.ModelProvider
-		modelID  string
+		format   string
 	}{
 		{name: "direct Anthropic", provider: schemas.Anthropic},
-		{name: "Azure Claude", provider: schemas.Azure, modelID: "claude-opus-5"},
+		{name: "Azure Claude", provider: schemas.Azure, format: "Anthropic"},
 	}
 	cases := []struct {
 		name         string
@@ -580,8 +580,8 @@ func TestAnthropicWireCacheWriteTTLReconciliation(t *testing.T) {
 						Resolution: &catalog.ResolvedRequest{
 							Provider: provider.provider,
 							Deployment: catalog.Deployment{
-								Pricing: pricing,
-								ModelID: provider.modelID,
+								Pricing:  pricing,
+								Upstream: catalog.Upstream{ModelFormat: provider.format},
 							},
 						},
 					},
@@ -633,7 +633,7 @@ func TestCumulativeCacheSnapshotsDoNotDoubleCountReclassification(t *testing.T) 
 	tests := []struct {
 		name        string
 		provider    schemas.ModelProvider
-		modelID     string
+		format      string
 		first       *schemas.ChatPromptTokensDetails
 		second      *schemas.ChatPromptTokensDetails
 		wantRead    int
@@ -672,7 +672,7 @@ func TestCumulativeCacheSnapshotsDoNotDoubleCountReclassification(t *testing.T) 
 		{
 			name:     "Anthropic unspecified write becomes authoritative TTL split",
 			provider: schemas.Azure,
-			modelID:  "claude-opus-5",
+			format:   "Anthropic",
 			first:    &schemas.ChatPromptTokensDetails{CachedWriteTokens: 10},
 			second: &schemas.ChatPromptTokensDetails{
 				CachedWriteTokens: 10,
@@ -738,7 +738,7 @@ func TestCumulativeCacheSnapshotsDoNotDoubleCountReclassification(t *testing.T) 
 				Pair: Pair{
 					Resolution: &catalog.ResolvedRequest{
 						Provider:   test.provider,
-						Deployment: catalog.Deployment{ModelID: test.modelID},
+						Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: test.format}},
 					},
 				},
 			}
@@ -763,13 +763,13 @@ func TestCumulativeCacheSnapshotsDoNotDoubleCountReclassification(t *testing.T) 
 func TestCacheUsageNormalizationExhaustsSupportedProviderStateSpace(t *testing.T) {
 	providers := []struct {
 		provider          schemas.ModelProvider
-		modelID           string
+		format            string
 		unspecifiedIsFive bool
 	}{
 		{provider: schemas.OpenAI},
 		{provider: schemas.Anthropic, unspecifiedIsFive: true},
-		{provider: schemas.Azure, modelID: "gpt-5.6-sol"},
-		{provider: schemas.Azure, modelID: "claude-opus-5", unspecifiedIsFive: true},
+		{provider: schemas.Azure, format: "OpenAI"},
+		{provider: schemas.Azure, format: "Anthropic", unspecifiedIsFive: true},
 		{provider: catalog.ProviderChutes},
 	}
 	values := []int{-1, 0, 1, 2}
@@ -801,7 +801,7 @@ func TestCacheUsageNormalizationExhaustsSupportedProviderStateSpace(t *testing.T
 											Pair: Pair{
 												Resolution: &catalog.ResolvedRequest{
 													Provider:   provider.provider,
-													Deployment: catalog.Deployment{ModelID: provider.modelID},
+													Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: provider.format}},
 												},
 											},
 										}
@@ -814,10 +814,10 @@ func TestCacheUsageNormalizationExhaustsSupportedProviderStateSpace(t *testing.T
 										got, _ := state.Signals.(*StandardSignals)
 										if want == nil {
 											if got != nil {
-												t.Fatalf("provider=%s model=%q prompt=%d read=%d write=%d 5m=%d 1h=%d 30m=%d 12h=%d details=%t: got %#v, want nil", provider.provider, provider.modelID, prompt, read, write, write5m, write1h, write30m, write12h, withTTLDetails, got)
+												t.Fatalf("provider=%s format=%q prompt=%d read=%d write=%d 5m=%d 1h=%d 30m=%d 12h=%d details=%t: got %#v, want nil", provider.provider, provider.format, prompt, read, write, write5m, write1h, write30m, write12h, withTTLDetails, got)
 											}
 										} else if got == nil || got.Prompt != want.Prompt || !sameCachePartition(*got, *want) {
-											t.Fatalf("provider=%s model=%q prompt=%d read=%d write=%d 5m=%d 1h=%d 30m=%d 12h=%d details=%t: got %#v, want %#v", provider.provider, provider.modelID, prompt, read, write, write5m, write1h, write30m, write12h, withTTLDetails, got, want)
+											t.Fatalf("provider=%s format=%q prompt=%d read=%d write=%d 5m=%d 1h=%d 30m=%d 12h=%d details=%t: got %#v, want %#v", provider.provider, provider.format, prompt, read, write, write5m, write1h, write30m, write12h, withTTLDetails, got, want)
 										}
 										cases++
 									}
@@ -901,12 +901,12 @@ func FuzzProviderUsageNormalization(f *testing.F) {
 	f.Fuzz(func(t *testing.T, prompt int, completion int, total int, reasoning int, read int, write int, write5m int, write1h int, write30m int, write12h int, providerIndex uint8, withTTL bool, withHold bool, hold int) {
 		providers := []struct {
 			provider schemas.ModelProvider
-			modelID  string
+			format   string
 		}{
 			{provider: schemas.OpenAI},
 			{provider: schemas.Anthropic},
-			{provider: schemas.Azure, modelID: "gpt-5.6-sol"},
-			{provider: schemas.Azure, modelID: "claude-opus-5"},
+			{provider: schemas.Azure, format: "OpenAI"},
+			{provider: schemas.Azure, format: "Anthropic"},
 			{provider: catalog.ProviderChutes},
 		}
 		provider := providers[int(providerIndex)%len(providers)]
@@ -914,7 +914,7 @@ func FuzzProviderUsageNormalization(f *testing.F) {
 			Pair: Pair{
 				Resolution: &catalog.ResolvedRequest{
 					Provider:   provider.provider,
-					Deployment: catalog.Deployment{ModelID: provider.modelID},
+					Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: provider.format}},
 				},
 			},
 		}
@@ -966,7 +966,7 @@ func FuzzProviderUsageNormalization(f *testing.F) {
 		if got.Reasoning > got.Completion {
 			t.Fatalf("reasoning partition exceeds completion: %#v", got)
 		}
-		if provider.provider == schemas.Anthropic || schemas.IsAnthropicModel(provider.modelID) {
+		if state.Resolution.UsesClaudeWire() {
 			if got.CacheWrite != 0 {
 				t.Fatalf("Anthropic-wire generic cache write was not normalized: %#v", got)
 			}
@@ -1122,9 +1122,6 @@ func TestOptionalExecutionMetadataCanBeOmitted(t *testing.T) {
 			},
 		},
 	}
-	if err := ValidateStreamExecutionBeforeOutput(state); err != nil {
-		t.Fatalf("missing optional stream metadata was rejected: %v", err)
-	}
 	if err := ValidateCompletedExecution(state); err != nil {
 		t.Fatalf("missing optional terminal metadata was rejected: %v", err)
 	}
@@ -1140,21 +1137,6 @@ func TestUnknownExecutionMetadataCannotRetargetPricing(t *testing.T) {
 	observeActualExecution(state, &unknownTier, &unknownSpeed)
 	if state.ActualTier != "" {
 		t.Fatalf("unknown metadata changed pricing selection: tier=%q", state.ActualTier)
-	}
-}
-
-func TestValidUsageSurvivesLaterResponseShapeFailure(t *testing.T) {
-	state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}}
-	err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{
-		ChatResponse: &schemas.BifrostChatResponse{Usage: &schemas.BifrostLLMUsage{
-			PromptTokens: 3, CompletionTokens: 2, TotalTokens: 5,
-		}},
-	}, nil)
-	if !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("IngestResponse error = %v, want malformed provider response", err)
-	}
-	if !HasMeasuredUsage(state) {
-		t.Fatalf("valid provider usage was discarded after a later shape error: %#v", state.Signals)
 	}
 }
 

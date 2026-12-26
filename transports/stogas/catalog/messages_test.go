@@ -25,7 +25,7 @@ func TestMessagesBetas(t *testing.T) {
 		"fast-mode-2026-02-01,compact-2026-01-12",
 		"",
 	})
-	want := []string{"claude-code-20250219", "interleaved-thinking-2025-05-14", "thinking-token-count-2026-05-13"}
+	want := []string{"claude-code-20250219", "interleaved-thinking-2025-05-14", "thinking-token-count-2026-05-13", "compact-2026-01-12"}
 	if err != nil || !reflect.DeepEqual(carried, want) {
 		t.Fatalf("carried = %v, err = %v, want %v", carried, err, want)
 	}
@@ -82,13 +82,15 @@ type recordedMessage struct {
 // that Claude Code can tell which capability to leave out. The list of the types that a field
 // takes is the route's own, which is shorter than Anthropic's.
 func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
-	// The route sends these on: the checks of every route refuse the first in their own words, and
-	// the others depend on the model, which Anthropic or routing refuses, or which gets the effort of
-	// a message as the request's. System messages before the conversation become its system prompt.
+	// The route sends these on: routing refuses a tool that no deployment runs, a message's effort can become
+	// the request's, and system messages before the conversation become its system prompt. Anthropic itself
+	// answers for the others.
 	later := []string{
-		"an output format of another type", "any with a thinking budget",
-		"any on a model that takes no forced tool", "web fetch that only code may call",
+		"any with a thinking budget", "any on a model that takes no forced tool", "web fetch that only code may call",
 		"on an older model", "an effort on an older model", "before the conversation",
+		"before a user message", "after the assistant's turn", "two toolsets of one server",
+		"any without tools", "any with empty tools", "any with an MCP server alone",
+		"an MCP server's tool", "a tool without tools", "an undeclared tool",
 	}
 	checked := 0
 	for _, id := range []string{"anthropic/messages-refusals", "anthropic/system-message-placement", "anthropic/tool-choice"} {
@@ -102,6 +104,9 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 			}
 			checked++
 			want, _, listed := strings.Cut(recorded.Response.Body.Error.Message, "any of the expected tags: ")
+			if recorded.Name == "an empty name" {
+				want = "tool_choice.tool.name: Field required" // Anthropic looks for a tool of that name.
+			}
 			// Anthropic's refusal of a role goes on with a link to its guide for tools.
 			want, _, _ = strings.Cut(want, " For instructions on how to use tools")
 			var refusal APIError
@@ -111,7 +116,7 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 			}
 		}
 	}
-	if checked < 80 {
+	if checked < 70 {
 		t.Errorf("checked %d refusals", checked)
 	}
 }
@@ -129,6 +134,20 @@ func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 		{"a tool that it does not offer", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"type":"memory_20250818","name":"memory"}]}`,
 			"tools.0: Input tag 'memory_20250818' found using 'type' does not match any of the expected tags: "},
 		{"no output token limit", `{"model":"m",` + message + `}`, "max_tokens: Field required"},
+		{"no message", `{"model":"m","max_tokens":1,"messages":[]}`, "messages: at least one message is required"},
+		// Core's conversion would leave these out.
+		{"an image without a source", `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"text","text":"a"},{"type":"image"}]}]}`,
+			"messages.0.content.1.image.source: Field required"},
+		{"a document without a source in a tool's result", `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"document","title":"a"}]}]}]}`,
+			"messages.0.content.0.tool_result.content.0.document.source: Field required"},
+		{"a call without an ID", `{"model":"m","max_tokens":1,"messages":[{"role":"assistant","content":[{"type":"tool_use","name":"a","input":{}}]}]}`,
+			"messages.0.content.0.tool_use.id: Field required"},
+		{"a call without a name", `{"model":"m","max_tokens":1,"messages":[{"role":"assistant","content":[{"type":"tool_use","id":"a","input":{}}]}]}`,
+			"messages.0.content.0.tool_use.name: Field required"},
+		{"a result without its call", `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"tool_result","content":"a"}]}]}`,
+			"messages.0.content.0.tool_result.tool_use_id: Field required"},
+		{"a tool without a name", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"description":"a","input_schema":{"type":"object"}}]}`,
+			"tools.0.custom.name: Field required"},
 		// A tool search that loads an MCP server's tools is unreviewed.
 		{"deferred loading of every tool", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[{"type":"mcp_toolset","mcp_server_name":"wiki","default_config":{"defer_loading":true}}]}`,
 			"tools.0.mcp_toolset.default_config.defer_loading: Deferred loading of MCP tools is not supported"},
@@ -264,24 +283,6 @@ func TestNormalizeMessagesReasoning(t *testing.T) {
 			t.Errorf("%s: %+v, err = %v, want %+v", test.name, reasoning, err, test.want)
 		}
 	}
-	// Adaptive thinking without an effort runs at the model's own, and as a budget on a model from
-	// before it.
-	for _, test := range []struct {
-		deployment Deployment
-		want       schemas.ResponsesParametersReasoning
-	}{
-		{Deployment{ModelID: "claude-opus-5-5", Reasoning: "required", ReasoningEfforts: efforts}, schemas.ResponsesParametersReasoning{}},
-		{Deployment{ModelID: "claude-sonnet-4-6", Reasoning: "optional", ReasoningMaxTokens: budgets, ReasoningEfforts: efforts}, schemas.ResponsesParametersReasoning{}},
-		{Deployment{ModelID: "claude-opus-4-5", Reasoning: "optional", ReasoningMaxTokens: budgets, ReasoningEfforts: efforts},
-			schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high")}},
-		{Deployment{ModelID: "claude-haiku-4-5", Reasoning: "optional", ReasoningMaxTokens: budgets},
-			schemas.ResponsesParametersReasoning{MaxTokens: schemas.Ptr(25804)}},
-	} {
-		var reasoning schemas.ResponsesParametersReasoning
-		if err := normalizeMessagesReasoning(&reasoning, test.deployment, 32000); err != nil || !reflect.DeepEqual(reasoning, test.want) {
-			t.Errorf("adaptive thinking on %s: %s, err = %v, want %s", test.deployment.ModelID, encodeReasoning(reasoning), err, encodeReasoning(test.want))
-		}
-	}
 }
 
 func encodeReasoning(reasoning schemas.ResponsesParametersReasoning) string {
@@ -414,38 +415,6 @@ func TestMessagesNamesWhatWouldServe(t *testing.T) {
 			Method: "POST", Path: "/v1/messages", Policy: composedPolicy(t, `{"routing":{"sort":[{"by":"deployment.id"}]`+test.routing+`}}`)})
 		if public := PublicError(err); public.Message != test.want {
 			t.Errorf("%s with %q: %+v, want %q", test.model, test.routing, public, test.want)
-		}
-	}
-}
-
-// System messages in a row stand as one: any of them with content puts them all under Anthropic's
-// rule for its place, which a server tool result that ends the assistant's turn meets as a user
-// message does.
-func TestMessagesSystemTurnsStandAsOne(t *testing.T) {
-	const (
-		user, assistant = `{"role":"user","content":"hi"}`, `{"role":"assistant","content":"hello"}`
-		served          = `{"role":"assistant","content":[{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"q"}},{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[]}]}`
-		system, effort  = `{"role":"system","content":"be brief"}`, `{"role":"system","content":[],"output_config":{"effort":"low"}}`
-	)
-	follow, precede := "role 'system' must follow a 'user' message", "role 'system' must precede an 'assistant' message"
-	for _, test := range []struct {
-		messages []string
-		want     string
-	}{
-		{[]string{user, system, system, assistant, user}, ""},
-		{[]string{user, system, effort}, ""},
-		{[]string{user, assistant, effort, user, effort}, ""},
-		{[]string{user, served, system}, ""},
-		{[]string{user, served, system, assistant, user}, ""},
-		{[]string{system, user}, ""},
-		{[]string{user, assistant, effort, system}, "messages.3: " + follow},
-		{[]string{user, effort, system, user}, "messages.2: " + precede},
-		{[]string{user, served, system, user}, "messages.2: " + precede},
-	} {
-		body := `{"model":"m","max_tokens":1,"messages":[` + strings.Join(test.messages, ",") + `]}`
-		_, _, err := messagesToResponses(messagesFields(t, body))
-		if (err == nil) != (test.want == "") || err != nil && !strings.HasPrefix(err.Error(), test.want) {
-			t.Errorf("%s: %v, want %q", body, err, test.want)
 		}
 	}
 }

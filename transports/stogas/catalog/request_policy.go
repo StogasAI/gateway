@@ -601,7 +601,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 					return !own
 				}); i >= 0 {
 					if otherAccount == nil {
-						otherAccount = pair.CheckCiphertext(readers[i].kind, readers[i].content, readers[i].path)
+						otherAccount = pair.checkCiphertext(readers[i])
 					}
 					continue
 				}

@@ -1,16 +1,10 @@
 package catalog
 
 import (
-	"crypto/sha512"
-	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"slices"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/bytedance/sonic"
-	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -37,18 +31,14 @@ var preferences = []struct {
 	carried func(*ResolvedRequest) bool
 	clear   func(*ResolvedRequest)
 }{
-	{"temperature", func(r *ResolvedRequest) bool {
-		return r.Deployment.Sampling.Temperature && !r.openAIRefusesSampling() && r.claudeTakesTemperature()
-	}, func(r *ResolvedRequest) {
+	{"temperature", func(r *ResolvedRequest) bool { return r.Deployment.Sampling.Temperature }, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.Temperature = nil }, func(p *schemas.ResponsesParameters) { p.Temperature = nil })
 	}},
-	{"top_p", func(r *ResolvedRequest) bool {
-		return r.Deployment.Sampling.TopP && !r.openAIRefusesSampling() && r.claudeTakesTopP()
-	}, func(r *ResolvedRequest) {
+	{"top_p", func(r *ResolvedRequest) bool { return r.Deployment.Sampling.TopP }, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.TopP = nil }, func(p *schemas.ResponsesParameters) { p.TopP = nil })
 	}},
 	// ApplyProviderSamplingParameters gives Claude top_k from the body, so it needs no typed field.
-	{"top_k", func(r *ResolvedRequest) bool { return r.Deployment.Sampling.TopK && !r.claudeThinks() }, func(r *ResolvedRequest) {
+	{"top_k", func(r *ResolvedRequest) bool { return r.Deployment.Sampling.TopK }, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.TopK = nil }, nil)
 	}},
 	{"frequency_penalty", func(r *ResolvedRequest) bool { return r.Deployment.Sampling.FrequencyPenalty }, func(r *ResolvedRequest) {
@@ -70,12 +60,12 @@ var preferences = []struct {
 	}},
 	// Anthropic calls a task budget advisory, and documents it on every hosting but Bedrock.
 	{"task_budget", func(r *ResolvedRequest) bool {
-		return UsesClaudeWire(r.Provider, r.Deployment.ModelID) && r.Deployment.Hosting != CompanyAmazon
+		return r.Deployment.UsesClaudeWire(r.Provider) && r.Deployment.Hosting != CompanyAmazon
 	}, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.TaskBudget = nil }, nil)
 	}},
 	// Claude caches only what a request marks. OpenAI's models and Chutes cache without marks.
-	{"cache_control", func(r *ResolvedRequest) bool { return UsesClaudeWire(r.Provider, r.Deployment.ModelID) }, func(r *ResolvedRequest) {
+	{"cache_control", func(r *ResolvedRequest) bool { return r.Deployment.UsesClaudeWire(r.Provider) }, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.CacheControl = nil }, nil)
 	}},
 	// Meta's Responses API takes OpenAI's retentions, and Google parses them for Meta's models
@@ -147,7 +137,7 @@ func clearReasoning(r *ResolvedRequest) {
 // that serves OpenAI's own interfaces: OpenAI, Azure for every model but Claude, and the other clouds
 // for OpenAI's GPT models.
 func (r *ResolvedRequest) usesOpenAIWire() bool {
-	return r.Provider == schemas.OpenAI || r.Provider == schemas.Azure && !UsesClaudeWire(r.Provider, r.Deployment.ModelID) ||
+	return r.Provider == schemas.OpenAI || r.Provider == schemas.Azure && !r.Deployment.UsesClaudeWire(r.Provider) ||
 		r.RunsOpenAIOnCloud()
 }
 
@@ -162,7 +152,7 @@ func (r *ResolvedRequest) takesResponsesControls() bool {
 // OpenAI's format that caches explicitly takes them, Kimi on AWS included (capture
 // aws/chat-completions-prompt-caching), and Claude takes its own cache_control instead.
 func (r *ResolvedRequest) marksPromptCache() bool {
-	return !UsesClaudeWire(r.Provider, r.Deployment.ModelID) && r.Deployment.Capabilities.ExplicitPromptCaching
+	return !r.Deployment.UsesClaudeWire(r.Provider) && r.Deployment.Capabilities.ExplicitPromptCaching
 }
 
 // takesPromptCacheOptions reports whether the deployment takes the request's prompt_cache_options:
@@ -191,8 +181,8 @@ func (r *ResolvedRequest) writesNoPromptCache() bool {
 		})
 }
 
-// contentMarked reports whether some content block of the conversation carries prompt cache marks
-// that marked accepts.
+// contentMarked reports whether some part of the conversation, a content block or a tool call, carries
+// prompt cache marks that marked accepts.
 func (r *ResolvedRequest) contentMarked(marked func(*schemas.CacheControl, *schemas.PromptCacheBreakpoint) bool) bool {
 	inBlocks := func(blocks []schemas.ResponsesMessageContentBlock) bool {
 		return slices.ContainsFunc(blocks, func(block schemas.ResponsesMessageContentBlock) bool {
@@ -204,11 +194,13 @@ func (r *ResolvedRequest) contentMarked(marked func(*schemas.CacheControl, *sche
 		return slices.ContainsFunc(r.chat.Messages, func(message openaiprovider.OpenAIMessage) bool {
 			return message.Content != nil && slices.ContainsFunc(message.Content.ContentBlocks, func(block schemas.ChatContentBlock) bool {
 				return marked(block.CacheControl, block.PromptCacheBreakpoint)
+			}) || message.OpenAIChatAssistantMessage != nil && slices.ContainsFunc(message.ToolCalls, func(call schemas.ChatAssistantMessageToolCall) bool {
+				return marked(call.CacheControl, nil)
 			})
 		})
 	case r.responses != nil:
 		return slices.ContainsFunc(r.responses.Input.OpenAIResponsesRequestInputArray, func(item schemas.ResponsesMessage) bool {
-			return item.Content != nil && inBlocks(item.Content.ContentBlocks) ||
+			return marked(item.CacheControl, nil) || item.Content != nil && inBlocks(item.Content.ContentBlocks) ||
 				item.ResponsesToolMessage != nil && item.Output != nil && inBlocks(item.Output.ResponsesFunctionToolCallOutputBlocks)
 		})
 	}
@@ -229,7 +221,7 @@ type takenCacheMarks struct{ cacheControl, breakpoint bool }
 // its default five minutes. Every other deployment gets no marks.
 func (r *ResolvedRequest) takenCacheMarks() takenCacheMarks {
 	switch {
-	case UsesClaudeWire(r.Provider, r.Deployment.ModelID):
+	case r.Deployment.UsesClaudeWire(r.Provider):
 		return takenCacheMarks{cacheControl: true, breakpoint: !r.marksWithCacheControl()}
 	case r.marksPromptCache():
 		return takenCacheMarks{breakpoint: true, cacheControl: !r.contentMarked(func(_ *schemas.CacheControl, breakpoint *schemas.PromptCacheBreakpoint) bool {
@@ -303,100 +295,6 @@ func (r *ResolvedRequest) dropPrewarmOff(raw map[string]json.RawMessage) {
 			params.PromptCacheOptions = nil
 		}
 	}
-}
-
-// openAIRefusesSampling reports whether the request's GPT model refuses temperature and top_p.
-// OpenAI and Azure take them from a GPT model only while reasoning is off
-// (testdata/provider/openai/reasoning-sampling.json), and the catalog's sampling facts say only
-// whether some reasoning setting takes them. A request that sets no reasoning gets the model's
-// default, which the catalog states.
-func (r *ResolvedRequest) openAIRefusesSampling() bool {
-	if !r.RunsOpenAIModel() || !r.Deployment.ReasoningSupported {
-		return false
-	}
-	if effort, enabled, set := r.requestedReasoning(); set {
-		return effort != "none" && enabled
-	}
-	return r.Deployment.ReasonsByDefault()
-}
-
-// Claude takes one of temperature and top_p, and while it thinks only a temperature of 1, a top_p of
-// at least 0.95 and no top_k (capture anthropic/sampling). A temperature of 1 is Claude's default and
-// says nothing, so it gives way to a top_p that Claude takes, and top_p gives way to any other.
-
-// claudeTakesTemperature reports whether Claude takes the request's temperature. It is true on every
-// other model.
-func (r *ResolvedRequest) claudeTakesTemperature() bool {
-	temperature, topP := r.sampling()
-	if !UsesClaudeWire(r.Provider, r.Deployment.ModelID) || temperature == nil {
-		return true
-	}
-	if *temperature != 1 {
-		return !r.claudeThinks()
-	}
-	return topP == nil || r.claudeThinks() && *topP < claudeThinkingTopP
-}
-
-// claudeTakesTopP reports whether Claude takes the request's top_p beside the temperature that
-// claudeTakesTemperature left. It is true on every other model.
-func (r *ResolvedRequest) claudeTakesTopP() bool {
-	temperature, topP := r.sampling()
-	if !UsesClaudeWire(r.Provider, r.Deployment.ModelID) || topP == nil {
-		return true
-	}
-	return temperature == nil && (*topP >= claudeThinkingTopP || !r.claudeThinks())
-}
-
-// claudeThinkingTopP is the least top_p that Claude takes while it thinks.
-const claudeThinkingTopP = 0.95
-
-// claudeThinks reports whether the deployment is Claude and thinks for the request. A Messages
-// request turns thinking on by its thinking parameter alone, and its effort does not.
-func (r *ResolvedRequest) claudeThinks() bool {
-	if !UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
-		return false
-	}
-	if thinking, sent := r.messagesContext[messagesThinkingKey{}].(*anthropicprovider.AnthropicThinking); sent {
-		return thinking.Type != "disabled"
-	}
-	if effort, enabled, set := r.requestedReasoning(); set && !r.Messages {
-		return effort != "none" && enabled
-	}
-	return r.Deployment.ReasonsByDefault()
-}
-
-// sampling returns the request's temperature and top_p.
-func (r *ResolvedRequest) sampling() (temperature, topP *float64) {
-	switch {
-	case r.chat != nil:
-		return r.chat.ChatParameters.Temperature, r.chat.ChatParameters.TopP
-	case r.responses != nil:
-		return r.responses.ResponsesParameters.Temperature, r.responses.ResponsesParameters.TopP
-	}
-	return nil, nil
-}
-
-// requestedReasoning returns the effort that the request asks for and whether it leaves reasoning
-// on, and reports whether the request sets either.
-func (r *ResolvedRequest) requestedReasoning() (effort string, enabled bool, set bool) {
-	switch {
-	case r.chat != nil && r.chat.ChatParameters.Reasoning != nil:
-		reasoning := r.chat.ChatParameters.Reasoning
-		if reasoning.Effort != nil {
-			return *reasoning.Effort, true, true
-		}
-		if reasoning.Enabled != nil {
-			return "", *reasoning.Enabled, true
-		}
-		return "", true, reasoning.MaxTokens != nil
-	case r.responses != nil && r.responses.ResponsesParameters.Reasoning != nil:
-		reasoning := r.responses.ResponsesParameters.Reasoning
-		if reasoning.Effort != nil {
-			return *reasoning.Effort, true, true
-		}
-		return "", true, reasoning.MaxTokens != nil
-	}
-	return "", true, false
 }
 
 // clearParameters clears a field of the typed request, which belongs to this pair alone.
@@ -496,9 +394,6 @@ func (r *ResolvedRequest) dropExtraParam(name string) {
 func withoutChatPreferences(request *openaiprovider.OpenAIChatRequest) {
 	params := &request.ChatParameters
 	params.Seed, params.Prediction, params.TopK, params.CacheControl, params.TaskBudget = nil, nil, nil, nil, nil
-	for index := range request.Messages {
-		request.Messages[index].Name = nil
-	}
 }
 
 // withoutResponsesPreferences clears the preferences that Chat Completions has no field for, so
@@ -514,146 +409,31 @@ func withoutResponsesPreferences(request *openaiprovider.OpenAIResponsesRequest)
 	}
 }
 
-// keepCarriedContent leaves out of the messages what the deployment has no place for and no need
-// of, and writes the rest in the form that the deployment takes: message names, prompt cache marks,
-// the annotations and log probabilities of an earlier reply, an earlier refusal, and the names, IDs
-// and arguments of tool calls that the deployment does not take.
+// keepCarriedContent leaves out of the messages the marks and citations that the deployment has no place
+// for and no need of.
 func (r *ResolvedRequest) keepCarriedContent() {
-	claude := UsesClaudeWire(r.Provider, r.Deployment.ModelID)
-	calls, marks := r.callForms(claude), r.takenCacheMarks()
+	marks := r.takenCacheMarks()
 	switch {
 	case r.chat != nil:
 		for index := range r.chat.Messages {
-			r.carryChatMessage(&r.chat.Messages[index], claude, calls, marks)
+			r.carryChatMessage(&r.chat.Messages[index], marks)
 		}
 	case r.responses != nil:
 		for index := range r.responses.Input.OpenAIResponsesRequestInputArray {
-			r.carryResponsesItem(&r.responses.Input.OpenAIResponsesRequestInputArray[index], claude, calls, marks)
+			r.carryResponsesItem(&r.responses.Input.OpenAIResponsesRequestInputArray[index], marks)
 		}
 	}
-}
-
-// callForms is how the deployment takes the tool calls of a conversation. Each function returns the
-// form that it takes, and is nil where the deployment takes every form.
-type callForms struct {
-	// id is for the ID of a call.
-	id func(id string) string
-	// arguments is for the arguments of a function call or of an MCP server's.
-	arguments func(arguments string) string
-}
-
-func (r *ResolvedRequest) callForms(claude bool) callForms {
-	forms := callForms{}
-	switch {
-	case claude:
-		forms.id = claudeToolCallID
-	case r.runsMistralModel():
-		forms.id = mistralToolCallID
-	}
-	if claude || r.RunsGeminiModel() {
-		forms.arguments = objectArguments
-	}
-	return forms
-}
-
-// runsMistralModel reports a deployment of a model by Mistral AI.
-func (r *ResolvedRequest) runsMistralModel() bool {
-	return r.runsModelOf("mistral-ai")
-}
-
-// runsModelOf reports a deployment of a model by the author.
-func (r *ResolvedRequest) runsModelOf(authorID string) bool {
-	if r.Deployment.snapshot == nil {
-		return false
-	}
-	model, ok := r.Deployment.snapshot.graph.Models[r.Deployment.ModelID]
-	return ok && model.AuthorID == authorID
 }
 
 // carryChatMessage puts a message in the form that the deployment gets.
-func (r *ResolvedRequest) carryChatMessage(message *openaiprovider.OpenAIMessage, claude bool, calls callForms, marks takenCacheMarks) {
-	// A name tells OpenAI's models who speaks. Claude, Gemini and OpenAI's Responses have no place
-	// for it, as Anthropic's own OpenAI-compatible endpoint ignores it, and Azure refuses it for
-	// Mistral's models outside a tool message
-	// (testdata/provider/azure/other-model-formats-request-fields.json).
-	if claude || r.RunsGeminiModel() || r.WireRoute() != RouteChat || r.Provider == schemas.Azure &&
-		r.Deployment.Upstream.ModelFormat == "Mistral AI" && message.Role != schemas.ChatMessageRoleTool {
-		message.Name = nil
-	}
-	if message.Content != nil {
-		for index := range message.Content.ContentBlocks {
-			block := &message.Content.ContentBlocks[index]
-			block.CacheControl, block.PromptCacheBreakpoint = r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
-		}
-	}
-	if tool := message.ChatToolMessage; calls.id != nil && tool != nil && tool.ToolCallID != nil {
-		tool.ToolCallID = new(calls.id(*tool.ToolCallID))
-	}
-	assistant := message.OpenAIChatAssistantMessage
-	if assistant == nil {
+func (r *ResolvedRequest) carryChatMessage(message *openaiprovider.OpenAIMessage, marks takenCacheMarks) {
+	if message.Content == nil {
 		return
 	}
-	// Only OpenAI's models take back the citations of an earlier reply, which no model reads.
-	if !r.usesOpenAIWire() {
-		assistant.Annotations = nil
+	for index := range message.Content.ContentBlocks {
+		block := &message.Content.ContentBlocks[index]
+		block.CacheControl, block.PromptCacheBreakpoint = r.carriedCacheMarks(block.CacheControl, block.PromptCacheBreakpoint, marks)
 	}
-	// Claude and Gemini have no refusal field, so an earlier refusal is the text that the assistant
-	// wrote.
-	if refusal := assistant.Refusal; refusal != nil && r.refusalAsText(claude) {
-		if chatMessageWithoutText(message.Content) && strings.TrimSpace(*refusal) != "" {
-			message.Content = &schemas.ChatMessageContent{ContentStr: refusal}
-		}
-		assistant.Refusal = nil
-	}
-	for index := range assistant.ToolCalls {
-		call := &assistant.ToolCalls[index]
-		if calls.id != nil && call.ID != nil {
-			call.ID = new(calls.id(*call.ID))
-		}
-		if call.Custom != nil {
-			call.Custom.Name = calledName(call.Custom.Name)
-			continue
-		}
-		call.Function.Name = calledName(call.Function.Name)
-		if calls.arguments != nil {
-			call.Function.Arguments = calls.arguments(call.Function.Arguments)
-		}
-	}
-}
-
-// calledName returns the name of an earlier call in the letters, digits, underscores and hyphens that every
-// provider takes. A model can call a tool that no request declares, such as container.exec, and OpenAI's Chat
-// Completions refuses that dot, and OpenAI, Azure and Meta refuse a colon (capture openai/undeclared-calls).
-func calledName(name *string) *string {
-	if name == nil {
-		return nil
-	}
-	return new(strings.Map(func(char rune) rune {
-		if char < utf8.RuneSelf && isAlphanumeric(byte(char)) || char == '-' {
-			return char
-		}
-		return '_'
-	}, *name))
-}
-
-// refusalAsText reports whether the deployment gets an earlier refusal as the text that the
-// assistant wrote, and an earlier reply without its log probabilities: Claude and Gemini, which take
-// neither.
-func (r *ResolvedRequest) refusalAsText(claude bool) bool {
-	return claude || r.RunsGeminiModel()
-}
-
-// chatMessageWithoutText reports whether a message holds no text.
-func chatMessageWithoutText(content *schemas.ChatMessageContent) bool {
-	if content == nil {
-		return true
-	}
-	if content.ContentStr != nil && strings.TrimSpace(*content.ContentStr) != "" {
-		return false
-	}
-	return !slices.ContainsFunc(content.ContentBlocks, func(block schemas.ChatContentBlock) bool {
-		return block.Text != nil && strings.TrimSpace(*block.Text) != ""
-	})
 }
 
 // carriedCacheMarks returns the prompt cache marks of a content block as the deployment gets them. A
@@ -677,36 +457,21 @@ func (r *ResolvedRequest) carriedCacheMarks(control *schemas.CacheControl, break
 }
 
 // carryResponsesItem puts an input item in the form that the deployment gets.
-func (r *ResolvedRequest) carryResponsesItem(item *schemas.ResponsesMessage, claude bool, calls callForms, marks takenCacheMarks) {
+func (r *ResolvedRequest) carryResponsesItem(item *schemas.ResponsesMessage, marks takenCacheMarks) {
 	if item.Content != nil {
-		r.carryResponsesBlocks(item.Content.ContentBlocks, r.refusalAsText(claude), marks)
+		r.carryResponsesBlocks(item.Content.ContentBlocks, marks)
 	}
-	tool := item.ResponsesToolMessage
-	if tool == nil {
-		return
-	}
-	if calls.id != nil && tool.CallID != nil {
-		tool.CallID = new(calls.id(*tool.CallID))
-	}
-	if clientCallID(item) != "" || unaskedOutput(item) {
-		tool.Name = calledName(tool.Name)
-	}
-	if calls.arguments != nil && tool.Arguments != nil && item.Type != nil &&
-		(*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeMCPCall) {
-		tool.Arguments = new(calls.arguments(*tool.Arguments))
-	}
-	if tool.Output != nil {
-		r.carryResponsesBlocks(tool.Output.ResponsesFunctionToolCallOutputBlocks, r.refusalAsText(claude), marks)
+	if tool := item.ResponsesToolMessage; tool != nil && tool.Output != nil {
+		r.carryResponsesBlocks(tool.Output.ResponsesFunctionToolCallOutputBlocks, marks)
 	}
 }
 
 // carryResponsesBlocks puts content blocks in the form that the deployment gets: with the prompt
 // cache marks that it takes (carriedCacheMarks), with file citations only for OpenAI's own Responses
 // API, the only one that takes back a citation of a file that its account searched or keeps in a
-// container, with a file's detail except behind Chat Completions, where only Gemini's interface has
-// one, and where refusals become text (refusalAsText) without the log probabilities of an earlier
-// reply and with an earlier refusal as the text that the assistant wrote.
-func (r *ResolvedRequest) carryResponsesBlocks(blocks []schemas.ResponsesMessageContentBlock, asText bool, marks takenCacheMarks) {
+// container, and with a file's detail except behind Chat Completions, where only Gemini's interface has
+// one.
+func (r *ResolvedRequest) carryResponsesBlocks(blocks []schemas.ResponsesMessageContentBlock, marks takenCacheMarks) {
 	dropFileDetail := r.WireRoute() == RouteChat && !r.RunsGeminiModel()
 	for index := range blocks {
 		block := &blocks[index]
@@ -715,88 +480,12 @@ func (r *ResolvedRequest) carryResponsesBlocks(blocks []schemas.ResponsesMessage
 		if dropFileDetail && block.Type == schemas.ResponsesInputMessageContentBlockTypeFile {
 			block.ResponsesInputMessageContentBlockImage = nil
 		}
-		text := block.ResponsesOutputMessageContentText
-		if text != nil && !r.takesResponsesControls() {
+		if text := block.ResponsesOutputMessageContentText; text != nil && !r.takesResponsesControls() {
 			text.Annotations = slices.DeleteFunc(text.Annotations, isFileCitation)
-		}
-		if !asText {
-			continue
-		}
-		if text != nil {
-			text.LogProbs = nil
-		}
-		if refusal := block.ResponsesOutputMessageContentRefusal; refusal != nil && block.Type == schemas.ResponsesOutputMessageContentTypeRefusal {
-			block.Type, block.Text = schemas.ResponsesOutputMessageContentTypeText, &refusal.Refusal
-			block.ResponsesOutputMessageContentRefusal = nil
-			block.ResponsesOutputMessageContentText = &schemas.ResponsesOutputMessageContentText{Annotations: []schemas.ResponsesOutputMessageContentTextAnnotation{}}
 		}
 	}
 }
 
 func isFileCitation(annotation schemas.ResponsesOutputMessageContentTextAnnotation) bool {
 	return annotation.Type == "file_citation" || annotation.Type == "container_file_citation"
-}
-
-// claudeToolCallID returns the ID under which Claude takes a tool call, a hash of an ID that holds
-// characters outside Claude's alphabet of letters, digits, "_" and "-". An ID only pairs a call with
-// its result inside one request, and other providers write theirs with other characters, as Kimi's
-// "functions.name:0", so a conversation that moves to Claude keeps its calls. The same ID always gets
-// the same hash, which keeps Claude's cached prefix across turns, and two IDs never share one, as
-// they can when each foreign character becomes "_", which is how LiteLLM writes them.
-func claudeToolCallID(id string) string {
-	for index := 0; index < len(id); index++ {
-		if c := id[index]; !isAlphanumeric(c) && c != '_' && c != '-' {
-			sum := sha512.Sum512([]byte(id))
-			return "call_" + hex.EncodeToString(sum[:16])
-		}
-	}
-	return id
-}
-
-// objectArguments returns the arguments of a call for Claude and Gemini, whose formats hold them as an object
-// where OpenAI's hold a text. A model does not always write an object, or the output limit cuts it, and the client
-// keeps the call beside the error that it answered. Core would send an empty object for such a text, so it goes
-// whole under the key that Anthropic's documentation gives invalid JSON
-// (https://platform.claude.com/docs/en/agents-and-tools/tool-use/fine-grained-tool-streaming).
-func objectArguments(text string) string {
-	if trimmed := strings.TrimSpace(text); trimmed == "" || trimmed == "null" {
-		return "{}"
-	}
-	if ValidateJSONObjectText(text) {
-		return text
-	}
-	object, _ := sonic.MarshalString(map[string]string{"INVALID_JSON": text}) // A text always encodes.
-	return object
-}
-
-// mistralToolCallID returns the ID under which a model by Mistral AI takes a tool call, nine
-// letters and digits. Mistral's chat format takes no other ID, and
-// providers refuse a conversation that holds one: Azure refuses any other ID, and Bedrock refuses
-// one whose last nine characters, which it keeps, are not letters and digits (captures
-// azure/mistral-tool-call-ids and aws/chat-completions-in-region-tool-call-ids). Other IDs map to
-// nine characters of their hash, as claudeToolCallID maps them, where keeping their first or last
-// nine letters and digits, as opencode and vLLM do, gives Kimi's "functions.get_weather:0" and
-// "functions.get_weather:1" one ID.
-func mistralToolCallID(id string) string {
-	valid := len(id) == 9
-	for index := 0; valid && index < len(id); index++ {
-		valid = isAlphanumeric(id[index])
-	}
-	if valid {
-		return id
-	}
-	sum := sha512.Sum512([]byte(id))
-	value := binary.BigEndian.Uint64(sum[:8])
-	mapped := make([]byte, 9)
-	for index := range mapped {
-		mapped[index] = alphanumeric[value%uint64(len(alphanumeric))]
-		value /= uint64(len(alphanumeric))
-	}
-	return string(mapped)
-}
-
-const alphanumeric = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-
-func isAlphanumeric(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }

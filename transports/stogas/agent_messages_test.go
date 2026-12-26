@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 
@@ -57,7 +56,7 @@ func agentCheck(t *testing.T, account, body string) (*State, error) {
 	if resolution.Provider == catalog.ProviderAWS || resolution.Provider == catalog.ProviderGoogleCloud {
 		_, state.PreparedCredential = customerOpenAICredential(t)
 	}
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		return state, resolution.ClientError(err)
 	}
 	return state, state.Adapter.SanitizeRequest(state)
@@ -420,7 +419,7 @@ func TestCiphertextChoosesItsDeployment(t *testing.T) {
 			}
 			BindAccount(snapshot, resolution)
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Errorf("%s of %s: %v", kind, id, err)
 			}
 			// No other deployment reads it, so a failure ends the request.
@@ -449,7 +448,7 @@ func TestARedactionLeavesTheMessagesToAgents(t *testing.T) {
 		}
 		resolution.SetAccountTag(agentAccount)
 		state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-		if err := errors.Join(state.Adapter.ValidateRequest(state), state.Adapter.SanitizeRequest(state)); err != nil {
+		if err := errors.Join(ValidateRequest(state), state.Adapter.SanitizeRequest(state)); err != nil {
 			t.Fatal(err)
 		}
 		ctx := testCallContext(t, state)
@@ -798,50 +797,6 @@ func claudeAgentCalls(t *testing.T, client, name, input string) []*schemas.Respo
 	return calls
 }
 
-// A provider can send a value whole when it ends, but then the item must hold the same value, and a value
-// that came in deltas must be theirs.
-func TestAValueThatEndsWholeMustBeTheItems(t *testing.T) {
-	recorded, request := agentExchange(t, "openai", "a marked argument in a stream")
-	replay := func(change func(event map[string]any)) error {
-		events := slices.Clone(recorded.Response.Events)
-		for index, data := range events {
-			var event map[string]any
-			if err := json.Unmarshal(data, &event); err != nil {
-				t.Fatal(err)
-			}
-			change(event)
-			events[index] = marshalled(t, event)
-		}
-		changed := recorded
-		changed.Response.Events = events
-		return replayLocalToolStream(agentState(t, request), changed.responsesStream(t))
-	}
-	if err := replay(func(map[string]any) {}); err != nil {
-		t.Fatalf("the recorded stream: %v", err)
-	}
-	for name, change := range map[string]func(event map[string]any){
-		"another value at the end": func(event map[string]any) {
-			if event["type"] == "response.function_call_arguments.done" {
-				event["arguments"] = `{"task_name":"other","message":"Another."}`
-			}
-		},
-		"no value at the end": func(event map[string]any) {
-			if event["type"] == "response.function_call_arguments.done" {
-				delete(event, "arguments")
-			}
-		},
-		"an empty value at the end": func(event map[string]any) {
-			if event["type"] == "response.function_call_arguments.done" {
-				event["arguments"] = ""
-			}
-		},
-	} {
-		if err := replay(change); !errors.Is(err, ErrProviderResponseMalformed) {
-			t.Errorf("%s: error = %v, want malformed provider response", name, err)
-		}
-	}
-}
-
 // The gateway checks the form of an agent's message, because another model gets it as a user's message.
 func TestAgentMessageChecks(t *testing.T) {
 	const openAI, claude = "provider:openai gpt-6.1-sol", "anthropic-claude-sonnet-4-6"
@@ -854,17 +809,12 @@ func TestAgentMessageChecks(t *testing.T) {
 		{"null names", openAI, `{"type":"agent_message","author":null,"recipient":null,` + text + `}`, ""},
 		{"no names, for Claude", claude, `{"type":"agent_message",` + text + `}`, ""},
 		{"an empty text", openAI, `{"type":"agent_message","content":[{"type":"input_text","text":""}]}`, ""},
-		{"no content", openAI, `{"type":"agent_message"}`, "input[1].content must be a non-empty array of content parts"},
-		{"content in text", openAI, `{"type":"agent_message","content":"hi"}`, "input[1].content must be a non-empty array of content parts"},
-		{"empty content", openAI, `{"type":"agent_message","content":[]}`, "input[1].content must be a non-empty array of content parts"},
 		{"a part that is no object", openAI, `{"type":"agent_message","content":["hi"]}`, "input[1].content[0] has an invalid type or value"},
-		{"an image", openAI, `{"type":"agent_message","content":[{"type":"input_image","image_url":"data:image/png;base64,AA=="}]}`, "input[1].content[0].type must be input_text or encrypted_content"},
-		{"a part without text", openAI, `{"type":"agent_message","content":[{"type":"input_text"}]}`, "input[1].content[0].text must be a string"},
-		{"a part with another key", openAI, `{"type":"agent_message","content":[{"type":"input_text","text":"hi","detail":"low"}]}`, "input[1].content[0].detail is not supported"},
-		{"ciphertext with another key", openAI, `{"type":"agent_message","content":[{"type":"encrypted_content","encrypted_content":"a","text":"hi"}]}`, "input[1].content[0].text is not supported"},
+		{"an image", openAI, `{"type":"agent_message","content":[{"type":"input_image","image_url":"data:image/png;base64,AA=="}]}`, "Invalid value: 'input_image'. Supported values are: 'encrypted_content', 'input_text'."},
+		{"a part with another key", openAI, `{"type":"agent_message","content":[{"type":"input_text","text":"hi","detail":"low"}]}`, "Unknown parameter: 'input[1].content[0].detail'."},
+		{"ciphertext with another key", openAI, `{"type":"agent_message","content":[{"type":"encrypted_content","encrypted_content":"a","text":"hi"}]}`, "Unknown parameter: 'input[1].content[0].text'."},
 		{"no ciphertext", openAI, `{"type":"agent_message","content":[{"type":"encrypted_content"}]}`, "input[1].content[0].encrypted_content"},
-		{"a name that is no string", openAI, `{"type":"agent_message","author":1,` + text + `}`, "input[1].author must be a string"},
-		{"another key", openAI, `{"type":"agent_message","agent":"/root",` + text + `}`, "input[1].agent is not supported"},
+		{"another key", openAI, `{"type":"agent_message","agent":"/root",` + text + `}`, "Unknown parameter: 'input[1].agent'."},
 		{"an ID that is no string", openAI, `{"type":"agent_message","id":1,` + text + `}`, "input[1].id"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -893,7 +843,7 @@ func TestEncryptedFunctionArgsInARequest(t *testing.T) {
 		}
 	}
 	custom := `{"type":"custom_tool_call","call_id":"call_1","name":"run","input":"a","encrypted_function_args":[]},{"type":"custom_tool_call_output","call_id":"call_1","output":"1"}`
-	if _, err := agentCheck(t, agentAccount, request(custom)); err == nil || !strings.Contains(err.Error(), "input[1].encrypted_function_args is not supported") {
+	if _, err := agentCheck(t, agentAccount, request(custom)); err == nil || !strings.Contains(err.Error(), "Unknown parameter: 'input[1].encrypted_function_args'.") {
 		t.Errorf("a custom call: error = %v", err)
 	}
 }

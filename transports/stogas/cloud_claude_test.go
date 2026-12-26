@@ -818,7 +818,7 @@ func TestCloudClaudeAdapterRefusesWhatTheCloudLacks(t *testing.T) {
 		// refuses a part that the cloud cannot read before the adapter does.
 		state, err := resolveCloudRequest(t, test.path, test.deployment, test.body)
 		if err == nil {
-			err = state.Adapter.ValidateRequest(state)
+			err = ValidateRequest(state)
 		}
 		if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
 			t.Errorf("%s %s: error %v, want %q", test.deployment, test.body, err, test.want)
@@ -835,7 +835,7 @@ func TestCloudClaudeAdapterSendsGeographyOnlyToAnthropic(t *testing.T) {
 		"google-cloud-claude-fable-5-1-anthropic-hosted": "global",
 	} {
 		state := resolveCloudState(t, "/v1/responses", deployment, `"input":"hi",`)
-		if err := state.Adapter.ValidateRequest(state); err != nil {
+		if err := ValidateRequest(state); err != nil {
 			t.Fatal(err)
 		}
 		if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -876,7 +876,7 @@ func TestCloudClaudeKeepsStrictToolsOnEveryHosting(t *testing.T) {
 		} {
 			for _, streaming := range []bool{false, true} {
 				state := resolveCloudState(t, path, deployment, body)
-				if err := state.Adapter.ValidateRequest(state); err != nil {
+				if err := ValidateRequest(state); err != nil {
 					t.Fatalf("%s %s: %v", path, deployment, err)
 				}
 				if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -951,7 +951,7 @@ func TestClaudeFieldsReachEveryHosting(t *testing.T) {
 			"/v1/responses":        `"input":"hi",`,
 		} {
 			state := resolveCloudState(t, path, deployment, input+fields)
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("%s %s: %v", path, deployment, err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {

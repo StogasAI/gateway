@@ -1,8 +1,6 @@
 package stogas
 
 import (
-	"encoding/json"
-	"slices"
 	"strings"
 
 	bedrockprovider "github.com/maximhq/bifrost/core/providers/bedrock"
@@ -15,42 +13,6 @@ import (
 // holds and billing apply, and the provider runs no hosted tool but remote MCP on Azure.
 type OpenAIFormatAdapter struct {
 	OpenAIAdapter
-}
-
-// ValidateRequest refuses a request for log probabilities where Bedrock returns none, because the
-// client would read a reply without them. Its Chat Completions API answers 200 without them for the
-// models that it serves through an inference profile (capture aws/chat-completions-request-fields),
-// and returns them for the models that run in the Region of each request (capture
-// aws/chat-completions-in-region-fields). AWS documents none on its Responses API. Routing leaves out
-// an AWS deployment whose record states no logit_bias, and every AWS deployment for
-// web_search_options, because none has search prices.
-func (a OpenAIFormatAdapter) ValidateRequest(state *State) error {
-	if err := a.OpenAIAdapter.ValidateRequest(state); err != nil {
-		return err
-	}
-	resolution := state.Resolution
-	if resolution.Provider != catalog.ProviderAWS ||
-		resolution.CoreProvider() == catalog.CoreProviderAWSChatCompletions && resolution.Deployment.Upstream.Regions != nil {
-		return nil
-	}
-	if field := logProbsField(resolution.RawBody()); field != "" {
-		return invalidRequest(field + " is not supported for the selected AWS deployment")
-	}
-	return nil
-}
-
-// logProbsField names what asks for log probabilities in a request on either interface, or "".
-func logProbsField(raw map[string]json.RawMessage) string {
-	for _, name := range []string{"logprobs", "top_logprobs"} {
-		if rawJSONValueSet(raw[name]) {
-			return name
-		}
-	}
-	var include []string
-	if json.Unmarshal(raw["include"], &include) == nil && slices.Contains(include, schemas.ResponsesIncludeOutputTextLogProbs) {
-		return "include value " + schemas.ResponsesIncludeOutputTextLogProbs
-	}
-	return ""
 }
 
 // SanitizeRequest sends a reasoning switch as an effort, the one reasoning control of the format, as
@@ -98,7 +60,7 @@ func (a OpenAIFormatAdapter) IngestResponse(state *State, resp *schemas.BifrostR
 		joinTextParts(resp.ChatResponse)
 	}
 	if bedrockResponses(state) && resp != nil && resp.ResponsesResponse != nil {
-		state.bedrockReply.correct(state, resp.ResponsesResponse)
+		state.bedrockReply.nameCalls(resp.ResponsesResponse)
 	}
 	if bedrockChat(state) && resp != nil && resp.ChatResponse != nil {
 		dsml := bedrockprovider.IsDSMLLeakModel(nil, state.Resolution.Deployment.Upstream.Model)
@@ -135,7 +97,7 @@ func (a OpenAIFormatAdapter) IngestResponse(state *State, resp *schemas.BifrostR
 
 func (a OpenAIFormatAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
 	if bedrockResponses(state) && chunk != nil && chunk.BifrostResponsesStreamResponse != nil {
-		state.bedrockReply.correctEvent(state, chunk.BifrostResponsesStreamResponse)
+		state.bedrockReply.nameEventCalls(chunk.BifrostResponsesStreamResponse)
 	}
 	if bedrockChat(state) && chunk != nil && chunk.BifrostChatResponse != nil {
 		for index := range chunk.BifrostChatResponse.Choices {
@@ -197,32 +159,4 @@ func bedrockReasoning(text string) (reasoning, answer string, tagged bool) {
 func bedrockReasoningText(reasoning string) (*string, []schemas.ChatReasoningDetails) {
 	text := reasoning
 	return &reasoning, []schemas.ChatReasoningDetails{{Index: 0, Type: schemas.BifrostReasoningDetailsTypeText, Text: &text}}
-}
-
-func (OpenAIFormatAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
-	rawType := rawString(tool["type"])
-	toolType := catalog.CanonicalResponsesToolType(rawType)
-	switch toolType {
-	case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom, schemas.ResponsesToolTypeNamespace:
-		// Anthropic's client tools read as functions, which only Claude takes.
-		_, anthropicTool := catalog.AnthropicClientToolName(rawType)
-		if !anthropicTool && (toolType != schemas.ResponsesToolTypeCustom || takesCustomTools(state)) {
-			return nil
-		}
-	}
-	if typed, ok := catalog.TypedToolOf(tool); ok {
-		if takesTypedTool(state, typed) {
-			return nil
-		}
-		return invalidRequest(catalog.UnsupportedTypedTool("The tool "+string(typed), typed))
-	}
-	// The only hosted tool that the catalog offers on these routes is remote MCP, which Azure's
-	// Responses API runs as OpenAI's own does.
-	if err := hostedToolOffered(state, tool); err != nil {
-		return err
-	}
-	if rawType == "mcp" && responsesMCPSupported(state) {
-		return nil
-	}
-	return unavailableTool(state, "The tool type "+rawType)
 }

@@ -3,7 +3,6 @@ package stogas
 import (
 	"bytes"
 	"encoding/json"
-	"maps"
 	"math"
 	"math/big"
 	"net/http"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
-	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
@@ -96,81 +94,6 @@ func TestHostedToolHoldQuantity(t *testing.T) {
 				t.Errorf("anthropicSamplingIterationLimit() = %d, want %d", got, tt.passes)
 			}
 		})
-	}
-}
-
-func TestAnthropicResponsesToolAdmission(t *testing.T) {
-	adapter := AnthropicAdapter{}
-	state := &State{
-		Pair: Pair{
-			Resolution: &catalog.ResolvedRequest{
-				Deployment: catalog.Deployment{
-					ID:      "anthropic-test",
-					Pricing: testPricing(),
-					HostedTools: map[catalog.HostedTool]catalog.HostedToolOffer{
-						catalog.HostedToolWebSearch: {}, catalog.HostedToolWebFetch: {},
-					},
-				},
-			},
-		},
-	}
-	for _, raw := range []string{
-		`{"type":"web_search_20250305"}`,
-		`{"type":"web_search"}`,
-		`{"type":"web_fetch","max_content_tokens":1000}`,
-		`{"type":"web_fetch_20250910","name":"web_fetch","max_content_tokens":1000}`,
-		`{"type":"web_fetch_20250910","name":"web_fetch","filters":{"allowed_domains":["example.com"]}}`,
-		`{"type":"web_search_20260209"}`,
-		`{"type":"web_search_20260318"}`,
-		`{"type":"web_fetch_20260209"}`,
-		`{"type":"web_fetch_20260309"}`,
-		`{"type":"web_fetch_20260318"}`,
-		// Planning sends a version that this build does not know only with a customer's own
-		// credential, and the provider decides.
-		`{"type":"web_search_20270101"}`,
-		`{"type":"web_fetch_20270101"}`,
-	} {
-		if err := adapter.ValidateRawResponsesToolType(state, mustObject(t, raw)); err != nil {
-			t.Fatalf("expected Anthropic tool %s to pass, got %v", raw, err)
-		}
-	}
-	for _, raw := range []string{
-		`{"type":"code_execution_20250825","name":"code_execution"}`,
-		`{"type":"code_execution"}`,
-		`{"type":"custom","name":"freeform"}`,
-		`{"type":"web_search_latest"}`,
-		`{"type":"web_fetch_latest"}`,
-	} {
-		if err := adapter.ValidateRawResponsesToolType(state, mustObject(t, raw)); err == nil {
-			t.Fatalf("expected Anthropic tool %s to reject", raw)
-		}
-	}
-	// A search needs a price where one can run. tool_choice none lets Claude search no more, and a
-	// search that the input leaves waiting runs all the same.
-	const search = `{"type":"web_search_20250305","name":"web_search"}`
-	for _, test := range []struct {
-		name, request string
-		refused       bool
-	}{
-		{"a search", `"input":"hi"`, true},
-		{"no call", `"input":"hi","tool_choice":"none"`, false},
-		{"a waiting search", `"input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"toolu_1","name":"look","arguments":"{}"},` +
-			`{"type":"web_search_call","id":"srvtoolu_1","status":"in_progress","action":{"type":"search","query":"Paris"}},` +
-			`{"type":"function_call_output","call_id":"toolu_1","output":"18 C"}],"tool_choice":"none"`, true},
-	} {
-		unpriced := resolvedResponseValidationState(t, `{"model":"anthropic-claude-haiku-5-5",`+test.request+`,"tools":[`+search+`,{"type":"function","name":"look","parameters":{"type":"object"}}]}`)
-		unpriced.Resolution.Deployment.Pricing = maps.Clone(unpriced.Resolution.Deployment.Pricing)
-		delete(unpriced.Resolution.Deployment.Pricing, meterAnthropicWebSearchCalls)
-		if err := adapter.ValidateRawResponsesToolType(unpriced, mustObject(t, search)); (err != nil) != test.refused {
-			t.Errorf("%s on a route without a search price: %v", test.name, err)
-		}
-	}
-	// Routing keeps only deployments that run a listed tool, and the adapter refuses one that
-	// reaches it anyway.
-	delete(state.Resolution.Deployment.HostedTools, catalog.HostedToolWebFetch)
-	err := adapter.ValidateRawResponsesToolType(state, mustObject(t, `{"type":"web_fetch_20250910","name":"web_fetch"}`))
-	if err == nil || err.Error() != "web_fetch is not available on deployment anthropic-test. Remove the tool or choose another deployment." {
-		t.Fatalf("web fetch on a deployment that does not run it: %v", err)
 	}
 }
 
@@ -386,6 +309,24 @@ func TestAnthropicCacheWriteHoldMetersFollowRequestedTTL(t *testing.T) {
 			name:      "responses input five minute",
 			route:     anthropicAdapterRouteResponses,
 			body:      `{"input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral","ttl":"5m"}}]}]}`,
+			wantMeter: billing.MeterCacheWrite5mInputTokens,
+		},
+		{
+			name:      "chat tool call one hour",
+			route:     anthropicAdapterRouteChat,
+			body:      `{"messages":[{"role":"assistant","tool_calls":[{"id":"a","type":"function","function":{"name":"lookup","arguments":"{}"}},{"id":"b","type":"function","function":{"name":"lookup","arguments":"{}"},"cache_control":{"type":"ephemeral","ttl":"1h"}}]}]}`,
+			wantMeter: billing.MeterCacheWrite1hInputTokens,
+		},
+		{
+			name:      "responses tool result block one hour",
+			route:     anthropicAdapterRouteResponses,
+			body:      `{"input":[{"type":"function_call_output","call_id":"a","output":[{"type":"input_text","text":"hi"},{"type":"input_text","text":"there","cache_control":{"type":"ephemeral","ttl":"1h"}}]}]}`,
+			wantMeter: billing.MeterCacheWrite1hInputTokens,
+		},
+		{
+			name:      "a tool's own property of that name is no mark",
+			route:     anthropicAdapterRouteResponses,
+			body:      `{"cache_control":{"type":"ephemeral"},"tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"cache_control":{"type":"ephemeral","ttl":"1h"}}}}]}`,
 			wantMeter: billing.MeterCacheWrite5mInputTokens,
 		},
 		{

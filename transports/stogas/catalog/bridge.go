@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"encoding/json"
-	"errors"
 	"maps"
 	"net/http"
 	"slices"
@@ -31,23 +30,6 @@ import (
 
 // bridgeWire is the interface on which a bridged deployment takes the requests on an interface.
 var bridgeWire = map[Route]Route{RouteChat: RouteResponses, RouteResponses: RouteChat}
-
-// ChatRefusedFields are the fields that a Chat Completions request can name and that every
-// deployment refuses: Responses' names of Chat Completions controls, and controls that the gateway
-// does not offer. The Chat Completions checks refuse them, each with its own message.
-var ChatRefusedFields = []string{
-	"audio", "function_call", "functions", "container", "fallbacks", "inference_geo", "instructions",
-	"max_output_tokens", "moderation", "prompt_cache_isolation_key", "speed", "text",
-}
-
-// ResponsesRefusedFields are the fields that a Responses request can name and that every
-// deployment refuses: Chat Completions' names of Responses controls, and controls that the
-// gateway does not offer. The Responses checks refuse them, each with its own message.
-var ResponsesRefusedFields = []string{
-	"background", "container", "fallbacks", "inference_geo", "max_completion_tokens", "max_tokens",
-	"moderation", "prompt", "reasoning_effort", "reasoning_max_tokens", "response_format", "speed",
-	"stop", "verbosity", "web_search_options",
-}
 
 // chatReasoningFields are the reasoning controls of a Chat Completions body, which the reasoning
 // checks normalize for each deployment before the translation reads them.
@@ -178,8 +160,10 @@ func (r *ResolvedRequest) translateToChat() error {
 		return ErrUnsupportedRequest
 	}
 	responses := r.responses.ToBifrostResponsesRequest(nil)
-	if err := chatCompletionsGap(responses, r.Deployment.runsGemini()); err != nil {
+	if gap, err := chatCompletionsGap(responses, r.Deployment.runsGemini()); err != nil {
 		return err
+	} else if gap != "" {
+		return r.Deployment.NoPlace(gap)
 	}
 	responses, err := FlattenNamespaces(nil, responses)
 	if err != nil {
@@ -262,7 +246,7 @@ func FlattenNamespaces(ctx *schemas.BifrostContext, request *schemas.BifrostResp
 // tool can have (capture google-cloud/responses-tools). Bedrock documents only function tools for
 // the models on its Responses API, and keeps some namespaces, such as web, for itself.
 func (r *ResolvedRequest) FlattensNamespaces() bool {
-	return r != nil && (UsesClaudeWire(r.Provider, r.Deployment.ModelID) || r.RunsMetaModel() ||
+	return r != nil && (r.UsesClaudeWire() || r.RunsMetaModel() ||
 		r.CoreProvider() == CoreProviderAWSResponses)
 }
 
@@ -295,8 +279,8 @@ func (r *ResolvedRequest) translateToResponses() error {
 	}
 	r.SendReasoningSwitchAsEffort()
 	chat := r.chat.ToBifrostChatRequest(nil)
-	if err := conversionGapError(bridge.ResponsesGap(chat), "Responses"); err != nil {
-		return err
+	if gap := bridge.ResponsesGap(chat); gap != "" {
+		return r.Deployment.NoPlace(gap)
 	}
 	converted := bridge.ResponsesRequest(chat)
 	if r.RunsMetaModel() {
@@ -349,9 +333,9 @@ func (r *ResolvedRequest) includeEncryptedReasoning(include []string) []string {
 // them is the final answer, which has no phase.
 func commentaryBeforeCalls(input []schemas.ResponsesMessage) {
 	for index := 1; index < len(input); index++ {
-		message := &input[index-1]
-		if message.Role != nil && *message.Role == schemas.ResponsesInputMessageRoleAssistant && message.Phase == nil &&
-			input[index].Type != nil && *input[index].Type == schemas.ResponsesMessageTypeFunctionCall {
+		message, next := &input[index-1], input[index].Type
+		calls := next != nil && (*next == schemas.ResponsesMessageTypeFunctionCall || *next == schemas.ResponsesMessageTypeCustomToolCall)
+		if calls && message.Role != nil && *message.Role == schemas.ResponsesInputMessageRoleAssistant && message.Phase == nil {
 			message.Phase = schemas.Ptr("commentary")
 		}
 	}
@@ -379,68 +363,50 @@ func joinToolOutputs(input []schemas.ResponsesMessage) {
 	}
 }
 
-// conversionGapError refuses a request with a part that the interface that its provider takes
-// cannot carry.
-func conversionGapError(gap *bridge.Gap, wire string) error {
-	if gap == nil {
-		return nil
-	}
-	return APIError{
-		StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: gap.Param,
-		Message: gap.Param + ": " + wire + " deployments do not support " + gap.Feature,
-	}
+// NoPlace refuses what the deployment's interface cannot carry, at its path in the request.
+func (d Deployment) NoPlace(path string) error {
+	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: path,
+		Message: path + " is not supported on deployment " + d.ID + ". Remove it or choose another deployment."}
 }
 
-// ResponsesGap names the field of a Chat Completions request that Responses cannot carry, or
-// returns "" when they carry the request whole.
-func (r *ResolvedRequest) ResponsesGap() string {
-	var gap APIError
-	if errors.As(rawResponsesGap(r.RawBody()), &gap) {
-		return gap.Param
-	}
-	return ""
-}
-
-// rawConversionGap refuses a body whose requirements the other interface cannot carry whole, so
-// that routing leaves out bridged deployments for it. A preference that the other interface has
+// rawConversionGap returns the path of a requirement that the other interface cannot carry, so
+// that routing leaves out bridged deployments for the request, or "". A preference that the other interface has
 // no field for is no gap, since the deployment serves the request without it
-// (KeepCarriedPreferences). The checks of the client's interface refuse a malformed body, and the
-// fields that every deployment refuses, with their own messages.
-func rawConversionGap(raw map[string]json.RawMessage, route Route) error {
+// (KeepCarriedPreferences).
+func rawConversionGap(raw map[string]json.RawMessage, route Route) string {
 	if route == RouteChat {
 		return rawResponsesGap(raw)
 	}
-	return rawChatCompletionsGap(raw, false)
+	gap, _ := rawChatCompletionsGap(raw, false)
+	return gap
 }
 
-// chatCompletionsGap refuses a Responses request that Chat Completions cannot carry whole. gemini
-// takes out the hosted tools that Gemini runs itself, which its adapter sends.
-func chatCompletionsGap(request *schemas.BifrostResponsesRequest, gemini bool) error {
+// chatCompletionsGap returns the path of the part of a Responses request that Chat Completions cannot
+// carry, or "". gemini takes out the hosted tools that Gemini runs itself, which its adapter sends, and
+// refuses a choice that only they can meet.
+func chatCompletionsGap(request *schemas.BifrostResponsesRequest, gemini bool) (string, error) {
 	if gemini {
 		if err := withoutGeminiBuiltInTools(request.Params); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return conversionGapError(bridge.ChatGap(request), "Chat Completions")
+	return bridge.ChatGap(request), nil
 }
 
 // rawChatCompletionsGap is chatCompletionsGap for a request's body.
-func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) error {
+func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) (string, error) {
 	params := maps.Clone(raw)
 	delete(params, "input")
-	for _, name := range ResponsesRefusedFields {
-		delete(params, name)
-	}
 	body, err := sonic.Marshal(params)
 	if err != nil {
-		return nil
+		return "", nil
 	}
 	var request openaiprovider.OpenAIResponsesRequest
 	if sonic.Unmarshal(body, &request) != nil {
-		return nil
+		return "", nil
 	}
 	if input, ok := raw["input"]; ok && request.Input.UnmarshalJSON(input) != nil {
-		return nil
+		return "", nil
 	}
 	// A translated request gets no earlier call of a hosted tool, and an agent's message as a user
 	// message (KeepReadableHistory).
@@ -456,23 +422,23 @@ func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) error {
 	return chatCompletionsGap(request.ToBifrostResponsesRequest(nil), gemini)
 }
 
-// rawResponsesGap refuses a Chat Completions body that Responses cannot carry whole. The reasoning
+// rawResponsesGap returns the path of the part of a Chat Completions body that Responses cannot carry. The reasoning
 // checks normalize the reasoning controls for each deployment, so they stay out.
-func rawResponsesGap(raw map[string]json.RawMessage) error {
+func rawResponsesGap(raw map[string]json.RawMessage) string {
 	params := maps.Clone(raw)
-	for _, name := range slices.Concat(ChatRefusedFields, chatReasoningFields) {
+	for _, name := range chatReasoningFields {
 		delete(params, name)
 	}
 	body, err := sonic.Marshal(params)
 	if err != nil {
-		return nil
+		return ""
 	}
 	var request openaiprovider.OpenAIChatRequest
 	if request.UnmarshalJSON(body) != nil {
-		return nil
+		return ""
 	}
 	withoutChatPreferences(&request)
-	return conversionGapError(bridge.ResponsesGap(request.ToBifrostChatRequest(nil)), "Responses")
+	return bridge.ResponsesGap(request.ToBifrostChatRequest(nil))
 }
 
 // chatReasoning is the Chat Completions reasoning control of a Responses request: its effort, its
@@ -502,8 +468,8 @@ func chatReasoning(reasoning *schemas.ResponsesParametersReasoning) *schemas.Cha
 }
 
 // chatWireFields are the fields of a Chat Completions request in the form in which a Chat
-// Completions client sends them, so that the checks of the provider's Chat Completions read the
-// translation as they read a client's body. The Responses body raw gives the fields that both
+// Completions client sends them, because the gateway decodes and measures the translation as it does a
+// client's body. The Responses body raw gives the fields that both
 // interfaces share and that Bifrost's Responses parameters lack, with the values that the client
 // sent.
 func chatWireFields(converted *schemas.BifrostChatRequest, stream *bool, reasoning *schemas.ChatReasoning, raw map[string]json.RawMessage) (map[string]json.RawMessage, error) {
@@ -548,8 +514,7 @@ var chatSharedFields = map[string]string{
 }
 
 // responsesWireFields are the fields of a Responses request in the form in which a Responses client
-// sends them, so that the checks of the provider's Responses read the translation as they read a
-// client's body. The Chat Completions body raw gives the gateway's own fields, and the model and
+// sends them, as chatWireFields are. The Chat Completions body raw gives the gateway's own fields, and the model and
 // service tier that the client asked for, which the typed request holds for the provider.
 func responsesWireFields(converted *schemas.BifrostResponsesRequest, stream *bool, raw map[string]json.RawMessage) (map[string]json.RawMessage, error) {
 	params := *converted.Params
@@ -589,10 +554,11 @@ type chatWireMessage struct {
 }
 
 type chatWireToolCall struct {
-	ID           *string                                      `json:"id,omitempty"`
-	Type         *string                                      `json:"type,omitempty"`
-	Function     schemas.ChatAssistantMessageToolCallFunction `json:"function"`
-	CacheControl *schemas.CacheControl                        `json:"cache_control,omitempty"`
+	ID           *string                                       `json:"id,omitempty"`
+	Type         *string                                       `json:"type,omitempty"`
+	Function     *schemas.ChatAssistantMessageToolCallFunction `json:"function,omitempty"`
+	Custom       *schemas.ChatAssistantMessageToolCallCustom   `json:"custom,omitempty"`
+	CacheControl *schemas.CacheControl                         `json:"cache_control,omitempty"`
 }
 
 // newChatWireMessage writes a message without the error mark of a tool's output, which Chat
@@ -605,7 +571,11 @@ func newChatWireMessage(message *schemas.ChatMessage) chatWireMessage {
 	if assistant := message.ChatAssistantMessage; assistant != nil {
 		wire.Refusal, wire.Reasoning, wire.ReasoningDetails = assistant.Refusal, assistant.Reasoning, assistant.ReasoningDetails
 		for _, call := range assistant.ToolCalls {
-			wire.ToolCalls = append(wire.ToolCalls, chatWireToolCall{ID: call.ID, Type: call.Type, Function: call.Function, CacheControl: call.CacheControl})
+			wired := chatWireToolCall{ID: call.ID, Type: call.Type, Custom: call.Custom, CacheControl: call.CacheControl}
+			if call.Custom == nil {
+				wired.Function = &call.Function
+			}
+			wire.ToolCalls = append(wire.ToolCalls, wired)
 		}
 	}
 	return wire
@@ -654,7 +624,7 @@ const chatMostTools = 128
 // request that turns reasoning off has no reasoning to summarize, and Chat Completions serve its
 // tools as the client sent them. A request that Responses cannot carry whole keeps Chat Completions,
 // and its provider decides.
-func (s *snapshot) chatThroughResponses(raw map[string]json.RawMessage, at time.Time, attachments func() []Attachment, gap func() error) func(deployment string, chat, responses compiledRoute) bool {
+func (s *snapshot) chatThroughResponses(raw map[string]json.RawMessage, at time.Time, attachments func() []Attachment, gap func() string) func(deployment string, chat, responses compiledRoute) bool {
 	needs := sync.OnceValues(func() (whatever bool, effort string) {
 		reasoning, err := chatRawReasoning(raw)
 		if err != nil || reasoning == nil {
@@ -678,6 +648,6 @@ func (s *snapshot) chatThroughResponses(raw map[string]json.RawMessage, at time.
 			deployment, _ := s.deploymentFromCompiledAt(id, route, at)
 			return deploymentReads(attachments(), routingSelection{deployment: &deployment, provider: schemas.ModelProvider(route.ProviderID)})
 		}
-		return (whatever || takes(responses) && !takes(chat) || len(attachments()) > 0 && reads(responses) && !reads(chat)) && gap() == nil
+		return (whatever || takes(responses) && !takes(chat) || len(attachments()) > 0 && reads(responses) && !reads(chat)) && gap() == ""
 	}
 }

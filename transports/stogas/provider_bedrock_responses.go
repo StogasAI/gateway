@@ -3,7 +3,6 @@ package stogas
 import (
 	"crypto/sha512"
 	"encoding/hex"
-	"slices"
 	"strconv"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -22,70 +21,36 @@ func bedrockResponses(state *State) bool {
 	return false
 }
 
-// bedrockReply gives a reply of Bedrock's Responses API the form of every other provider's
-// (nameCall, drops). Each index is one of the provider's output.
+// bedrockReply names the calls of a reply of Bedrock's Responses API.
 type bedrockReply struct {
 	// id is the reply's own ID, which the first event of a stream brings.
 	id string
-	// itemIDs holds the ID of each call that came without one.
+	// itemIDs holds the ID of each call that came without one, by its place in the output.
 	itemIDs map[int]string
-	// call is the tool call that a client gets that asked for at most one, once the reply starts it,
-	// and dropped are the calls after it, in order.
-	call    *int
-	dropped []int
 }
 
-// correct corrects a whole reply, or the reply that an event of a stream holds.
-func (r *bedrockReply) correct(state *State, reply *schemas.BifrostResponsesResponse) {
+// nameCalls names the calls of a whole reply, or of the reply that an event of a stream holds.
+func (r *bedrockReply) nameCalls(reply *schemas.BifrostResponsesResponse) {
 	if reply.ID != nil {
 		r.id = *reply.ID
 	}
-	kept := make([]schemas.ResponsesMessage, 0, len(reply.Output))
-	endsDropped := false
 	for index := range reply.Output {
-		item := &reply.Output[index]
-		r.nameCall(index, item)
-		if endsDropped = r.drops(state, index, item); !endsDropped {
-			kept = append(kept, *item)
-		}
-	}
-	if len(kept) == len(reply.Output) {
-		return
-	}
-	reply.Output = kept
-	// The output limit then cut a call that the client does not get, or ended the reply after it, so
-	// the client has the whole reply that it asked for (toolCallFinishReason).
-	if endsDropped && reply.IncompleteDetails != nil && reply.IncompleteDetails.Reason == "max_output_tokens" {
-		reply.Status, reply.IncompleteDetails = schemas.Ptr(schemas.ResponsesResponseStatusCompleted), nil
+		r.nameCall(index, &reply.Output[index])
 	}
 }
 
-// correctEvent corrects an event of a stream. The event of a dropped call becomes a ping, which
-// reaches no client (eventWithoutResponsesForm).
-func (r *bedrockReply) correctEvent(state *State, event *schemas.BifrostResponsesStreamResponse) {
-	if reply := event.Response; reply != nil {
-		r.correct(state, reply)
-		if event.Type == schemas.ResponsesStreamResponseTypeIncomplete && reply.Status != nil && *reply.Status == schemas.ResponsesResponseStatusCompleted {
-			event.Type = schemas.ResponsesStreamResponseTypeCompleted
-		}
-		return
+// nameEventCalls names the calls of an event of a stream.
+func (r *bedrockReply) nameEventCalls(event *schemas.BifrostResponsesStreamResponse) {
+	if event.Response != nil {
+		r.nameCalls(event.Response)
 	}
 	if event.OutputIndex == nil {
 		return
 	}
-	index := *event.OutputIndex
-	r.nameCall(index, event.Item)
-	if id, ok := r.itemIDs[index]; ok && event.ItemID != nil {
+	r.nameCall(*event.OutputIndex, event.Item)
+	if id, ok := r.itemIDs[*event.OutputIndex]; ok && event.ItemID != nil {
 		event.ItemID = &id
 	}
-	if r.drops(state, index, event.Item) {
-		*event = schemas.BifrostResponsesStreamResponse{
-			Type: schemas.ResponsesStreamResponseTypePing, SequenceNumber: event.SequenceNumber, ExtraFields: event.ExtraFields,
-		}
-		return
-	}
-	before, _ := slices.BinarySearch(r.dropped, index)
-	event.OutputIndex = schemas.Ptr(index - before)
 }
 
 // numberedCalls are the calls that Bedrock numbers, with the prefix of their items' IDs. A computer
@@ -122,29 +87,4 @@ func (r *bedrockReply) nameCall(index int, item *schemas.ResponsesMessage) {
 		r.itemIDs[index] = prefix + name
 		item.ID = schemas.Ptr(prefix + name)
 	}
-}
-
-// drops reports whether the client does not get an item: a tool call after the first, when it asked
-// for at most one, as in keepFirstToolCall.
-func (r *bedrockReply) drops(state *State, index int, item *schemas.ResponsesMessage) bool {
-	if slices.Contains(r.dropped, index) {
-		return true
-	}
-	if !clientToolCall(item) || !oneToolCall(state) {
-		return false
-	}
-	if r.call == nil {
-		r.call = &index
-	}
-	if *r.call == index {
-		return false
-	}
-	r.dropped = append(r.dropped, index)
-	state.droppedToolCalls = true
-	return true
-}
-
-func clientToolCall(item *schemas.ResponsesMessage) bool {
-	return item != nil && item.Type != nil &&
-		(*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeCustomToolCall)
 }

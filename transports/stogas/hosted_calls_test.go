@@ -174,18 +174,12 @@ func TestHostedCallInputChecks(t *testing.T) {
 		return `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":"hi"},` + item + `]}`
 	}
 	for _, tc := range []struct{ name, item, want string }{
-		{"no id", `{"type":"web_search_call","status":"completed"}`, "input[1].id is required"},
-		{"unknown status", `{"type":"web_search_call","id":"ws_a1","status":"done"}`, "input[1].status is not supported"},
-		{"unknown key", `{"type":"web_search_call","id":"ws_a1","status":"completed","output":[]}`, "input[1].output is not supported"},
+		{"unknown key", `{"type":"web_search_call","id":"ws_a1","status":"completed","output":[]}`, "Unknown parameter: 'input[1].output'."},
 		{"results not an array", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":{"type":"image_result"}}`, "input[1].results has an invalid type or value"},
-		{"unknown result key", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":[{"type":"image_result","image_b64":"AA=="}]}`, "input[1].results[0].image_b64 is not supported"},
-		{"result width not an integer", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":[{"type":"image_result","image_width":"wide"}]}`, "input[1].results[0].image_width must be an integer"},
-		{"action not an object", `{"type":"web_search_call","id":"ws_a1","status":"completed","action":"search"}`, "input[1].action must be an object"},
-		{"action without type", `{"type":"web_search_call","id":"ws_a1","status":"completed","action":{"query":"q"}}`, "input[1].action.type is required"},
-		{"unknown source key", `{"type":"web_search_call","id":"ws_a1","status":"completed","action":{"type":"search","sources":[{"type":"url","url":"https://a.example","snippet":"s"}]}}`, "input[1].action.sources[0].snippet is not supported"},
-		{"caller in code execution", `{"type":"web_search_call","id":"srvtoolu_01","status":"completed","tool_caller":{"type":"code_execution_20260120"}}`, "input[1].tool_caller must be direct, or code_execution_20260120 with the tool_id of its call"},
-		{"fetch document text", `{"type":"web_fetch_call","id":"srvtoolu_01","status":"completed","web_fetch_document":{"type":"document","text":"t"}}`, "input[1].web_fetch_document.text is not supported"},
-		{"fetch result on a search", `{"type":"web_search_call","id":"ws_a1","status":"completed","web_fetch_result_type":"web_fetch_result"}`, "input[1].web_fetch_result_type is not supported"},
+		{"unknown result key", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":[{"type":"image_result","image_b64":"AA=="}]}`, "Unknown parameter: 'input[1].results[0].image_b64'."},
+		{"unknown source key", `{"type":"web_search_call","id":"ws_a1","status":"completed","action":{"type":"search","sources":[{"type":"url","url":"https://a.example","snippet":"s"}]}}`, "Unknown parameter: 'input[1].action.sources[0].snippet'."},
+		{"fetch document text", `{"type":"web_fetch_call","id":"srvtoolu_01","status":"completed","web_fetch_document":{"type":"document","text":"t"}}`, "Unknown parameter: 'input[1].web_fetch_document.text'."},
+		{"fetch result on a search", `{"type":"web_search_call","id":"ws_a1","status":"completed","web_fetch_result_type":"web_fetch_result"}`, "Unknown parameter: 'input[1].web_fetch_result_type'."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := validateResolvedResponses(t, call(tc.item)); err == nil || err.Error() != tc.want {

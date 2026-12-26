@@ -44,7 +44,7 @@ func TestPreparedProviderRequestPreservesDecodedPrompt(t *testing.T) {
 					t.Fatal(err)
 				}
 				state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-				if err := state.Adapter.ValidateRequest(state); err != nil {
+				if err := ValidateRequest(state); err != nil {
 					t.Fatal(err)
 				}
 				ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -107,7 +107,7 @@ func TestPreparedAnthropicThinkingDisplayPreservesCallerChoice(t *testing.T) {
 					t.Fatal(err)
 				}
 				state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-				if err := state.Adapter.ValidateRequest(state); err != nil {
+				if err := ValidateRequest(state); err != nil {
 					t.Fatal(err)
 				}
 				ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -164,7 +164,7 @@ func TestPreparedBudgetOnlyReasoningSendsTheEffortAsAThinkingBudget(t *testing.T
 				t.Fatal(err)
 			}
 			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -363,7 +363,7 @@ func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 				if own {
 					state.PreparedCredential = customer
 				}
-				if err := state.Adapter.ValidateRequest(state); err != nil {
+				if err := ValidateRequest(state); err != nil {
 					t.Fatalf("%s: %v", name, err)
 				}
 				ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -419,7 +419,7 @@ func TestCustomerRequestBodyEndUserIDsReachOpenAI(t *testing.T) {
 			}
 			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
 			state.PreparedCredential = customer
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -534,7 +534,7 @@ func TestPrepareProviderRequestRecordsSettingsWithoutContent(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -727,7 +727,7 @@ func TestPrepareProviderRequestSendsBasicWebToolsToAzureHostedClaude(t *testing.
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, request.RequestType)
 	state := providerRequestTestState(schemas.Azure, deploymentName, request.RequestType, 128000)
-	state.Resolution.Deployment.ModelID = "claude-opus-5"
+	state.Resolution.Deployment.ModelID, state.Resolution.Deployment.Upstream.ModelFormat = "claude-opus-5", "Anthropic"
 	state.Resolution.Deployment.Hosting = "microsoft"
 
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
@@ -825,7 +825,7 @@ func TestPrepareProviderRequestSendsOpenAIWebSearchDomainFilters(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -882,7 +882,7 @@ func TestToolSearchKeepsOpenAIAndAzure(t *testing.T) {
 					t.Fatalf("the request went to %s", resolved.Provider)
 				}
 				state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-				if err := state.Adapter.ValidateRequest(state); err != nil {
+				if err := ValidateRequest(state); err != nil {
 					t.Fatal(err)
 				}
 			})
@@ -920,7 +920,7 @@ func TestOpenAIOnlyToolsSkipOtherProviders(t *testing.T) {
 				t.Fatalf("the request went to %s", resolved.Provider)
 			}
 			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -942,7 +942,7 @@ func TestOpenAIOnlyToolsSkipOtherProviders(t *testing.T) {
 				t.Fatalf("the request went to %s", resolved.Provider)
 			}
 			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -970,8 +970,8 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 		{name: "Claude without a selection", model: "anthropic-claude-opus-4-8", programs: `{}`},
 		{name: "Claude refuses a selection", model: "anthropic-claude-opus-4-8", programs: `{"cyber":"standard"}`, err: "access_programs is supported only on OpenAI deployments"},
 		{name: "Azure OpenAI refuses a selection", model: "azure-gpt-5.6-sol", programs: `{"cyber":"standard"}`, err: "access_programs is supported only on OpenAI deployments"},
-		{name: "unknown program", model: "provider:openai gpt-5.5", programs: `{"cyber":"daybreak_green"}`, err: "access_programs.cyber must be standard, daybreak_blue or daybreak_red"},
-		{name: "unknown member", model: "provider:openai gpt-5.5", programs: `{"bio":"standard"}`, err: "access_programs.bio is not supported"},
+		{name: "unknown program", model: "provider:openai gpt-5.5", programs: `{"cyber":"daybreak_green"}`, want: `{"cyber":"daybreak_green"}`},
+		{name: "unknown member", model: "provider:openai gpt-5.5", programs: `{"bio":"standard"}`, err: "Unknown parameter: 'access_programs.bio'."},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
@@ -981,7 +981,7 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 			var state *State
 			if err == nil {
 				state = NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-				err = state.Adapter.ValidateRequest(state)
+				err = ValidateRequest(state)
 			}
 			if item.err != "" {
 				if err == nil || err.Error() != item.err || catalog.PublicError(err).StatusCode != 400 {
@@ -1042,7 +1042,7 @@ func TestResponsesFunctionToolsKeepTheClientsStrict(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -1092,7 +1092,7 @@ func TestClientMetadataNeverReachesProvider(t *testing.T) {
 		t.Fatal("client_metadata stayed in the request body")
 	}
 	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -1210,7 +1210,7 @@ func TestNamespaceToolsReachEachInterface(t *testing.T) {
 			t.Fatal(err)
 		}
 		state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-		if err := state.Adapter.ValidateRequest(state); err != nil {
+		if err := ValidateRequest(state); err != nil {
 			t.Fatal(err)
 		}
 		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -1271,7 +1271,7 @@ func TestBridgedRequestRecordsHostedTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -1327,13 +1327,14 @@ func TestRequestRecordsOfferedTools(t *testing.T) {
 		{"responses with a custom tool", "/v1/responses",
 			`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[{"type":"custom","name":"apply"},{"type":"apply_patch"}]}`,
 			[]billing.Tool{{Type: "custom", Name: "apply"}, {Type: "apply_patch"}}},
-		// A model that takes no list of allowed tools gets only the tools that the list names.
+		// A model that knows no list of allowed tools gets only the tools that the list names. The record keeps
+		// what the request declared.
 		{"allowed tools on OpenAI", "/v1/responses",
 			`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[` + allowedTools + `}`,
 			[]billing.Tool{{Type: "function", Name: "lookup"}, {Type: "function", Name: "save"}}},
 		{"allowed tools on Claude", "/v1/responses",
 			`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[` + allowedTools + `}`,
-			[]billing.Tool{{Type: "function", Name: "save"}}},
+			[]billing.Tool{{Type: "function", Name: "lookup"}, {Type: "function", Name: "save"}}},
 		{"messages", "/v1/messages",
 			`{"model":"anthropic-claude-sonnet-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"tools":[` +
 				`{"name":"lookup","input_schema":{"type":"object"}},` + anthropicEditorTool + `]}`,
@@ -1368,7 +1369,7 @@ func preparedForRecord(t *testing.T, path, body string) *State {
 		t.Fatal(err)
 	}
 	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -1401,7 +1402,7 @@ func TestClaudeWebSearchCarriesTheRegion(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {

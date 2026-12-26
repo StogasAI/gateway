@@ -9,83 +9,77 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 )
 
-// ResponsesGap returns the first part of a Chat Completions request that ResponsesRequest cannot
-// carry, checking the request's parameters and then its messages, or nil when it carries the whole
-// request.
-func ResponsesGap(request *schemas.BifrostChatRequest) *Gap {
+// ResponsesGap returns the path of the first part of a Chat Completions request that ResponsesRequest cannot
+// carry, checking the request's parameters and then its messages, or "" when it carries the whole request.
+func ResponsesGap(request *schemas.BifrostChatRequest) string {
 	if request == nil {
-		return nil
+		return ""
 	}
-	if gap := chatParamsResponsesGap(request.Params); gap != nil {
+	if gap := chatParamsResponsesGap(request.Params); gap != "" {
 		return gap
 	}
 	for i := range request.Input {
-		if gap := chatMessageResponsesGap(&request.Input[i], "messages["+strconv.Itoa(i)+"]"); gap != nil {
+		if gap := chatMessageResponsesGap(&request.Input[i], "messages["+strconv.Itoa(i)+"]"); gap != "" {
 			return gap
 		}
 	}
-	return nil
+	return ""
 }
 
-func chatParamsResponsesGap(p *schemas.ChatParameters) *Gap {
+func chatParamsResponsesGap(p *schemas.ChatParameters) string {
 	if p == nil {
-		return nil
+		return ""
 	}
 	switch {
 	case p.Audio != nil:
-		return &Gap{"audio", "audio output"}
+		return "audio"
 	case p.LogitBias != nil && len(*p.LogitBias) > 0:
-		return &Gap{"logit_bias", "logit biases"}
+		return "logit_bias"
 	case p.N != nil && *p.N > 1:
-		return &Gap{"n", "several choices"}
+		return "n"
 	case p.Prediction != nil:
-		return &Gap{"prediction", "predicted outputs"}
+		return "prediction"
 	case p.Seed != nil:
-		return &Gap{"seed", "seeds"}
+		return "seed"
 	case len(p.Stop) > 0:
-		return &Gap{"stop", "stop sequences"}
+		return "stop"
 	case p.WebSearchOptions != nil:
-		return &Gap{"web_search_options", "web search options"}
+		return "web_search_options"
 	case p.TopK != nil:
-		return &Gap{"top_k", "top_k sampling"}
+		return "top_k"
 	case p.Speed != nil:
-		return &Gap{"speed", "the speed setting"}
+		return "speed"
 	case p.InferenceGeo != nil:
-		return &Gap{"inference_geo", "the inference_geo setting"}
+		return "inference_geo"
 	case len(p.MCPServers) > 0:
-		return &Gap{"mcp_servers", "MCP servers"}
+		return "mcp_servers"
 	case p.Container != nil:
-		return &Gap{"container", "containers"}
+		return "container"
 	case p.CacheControl != nil:
-		return &Gap{"cache_control", "request cache control"}
+		return "cache_control"
 	case p.TaskBudget != nil:
-		return &Gap{"task_budget", "task budgets"}
+		return "task_budget"
 	}
 	for i, modality := range p.Modalities {
 		if modality != "text" {
-			return &Gap{"modalities[" + strconv.Itoa(i) + "]", modality + " output"}
+			return "modalities[" + strconv.Itoa(i) + "]"
 		}
-	}
-	// Responses show reasoning only as summaries, which summarized asks for. Omitted leaves them out,
-	// and so does Claude's updates, which models without progress updates answer as omitted.
-	if r := p.Reasoning; r != nil && r.Display != nil && *r.Display != "summarized" && *r.Display != "omitted" && *r.Display != "updates" {
-		return &Gap{"reasoning.display", "the " + *r.Display + " reasoning display"}
 	}
 	if p.ResponseFormat != nil && *p.ResponseFormat != nil {
 		format, ok := schemas.ParseChatResponseFormat(p.ResponseFormat)
 		switch {
 		case !ok:
-			return &Gap{"response_format", "a response format without a type"}
+			return "response_format"
 		case format.Type != "text" && format.Type != "json_object" && format.Type != "json_schema":
-			return &Gap{"response_format.type", "the " + format.Type + " response format"}
+			return "response_format.type"
 		case schemas.ResponsesTextConfigFormatFromChatResponseFormat(p.ResponseFormat) == nil:
-			return &Gap{"response_format.json_schema", "a JSON schema format without its json_schema object"}
+			return "response_format.json_schema"
 		}
 	}
 	// Only function and custom tools and their calls are converted.
 	for i := range p.Tools {
 		if tool := &p.Tools[i]; tool.Type != schemas.ChatToolTypeFunction && tool.Type != schemas.ChatToolTypeCustom {
-			return &Gap{"tools[" + strconv.Itoa(i) + "].type", ofType(string(tool.Type), "tools")}
+			return "tools[" + strconv.Itoa(i) + "].type"
 		}
 	}
 	if choice := p.ToolChoice; choice != nil && choice.ChatToolChoiceStruct != nil {
@@ -96,21 +90,18 @@ func chatParamsResponsesGap(p *schemas.ChatParameters) *Gap {
 			if c.AllowedTools != nil {
 				for i, tool := range c.AllowedTools.Tools {
 					if tool.Type != string(schemas.ChatToolTypeFunction) && tool.Type != string(schemas.ChatToolTypeCustom) {
-						return &Gap{"tool_choice.allowed_tools.tools[" + strconv.Itoa(i) + "].type", ofType(tool.Type, "tools")}
+						return "tool_choice.allowed_tools.tools[" + strconv.Itoa(i) + "].type"
 					}
 				}
 			}
 		default:
-			return &Gap{"tool_choice.type", ofType(string(c.Type), "tools")}
+			return "tool_choice.type"
 		}
 	}
-	return nil
+	return ""
 }
 
-func chatMessageResponsesGap(message *schemas.ChatMessage, path string) *Gap {
-	if message.Name != nil {
-		return &Gap{path + ".name", "message names"}
-	}
+func chatMessageResponsesGap(message *schemas.ChatMessage, path string) string {
 	switch message.Role {
 	case schemas.ChatMessageRoleSystem, schemas.ChatMessageRoleDeveloper:
 		return chatContentResponsesGap(message.Content, path+".content", systemParts)
@@ -119,35 +110,35 @@ func chatMessageResponsesGap(message *schemas.ChatMessage, path string) *Gap {
 	case schemas.ChatMessageRoleTool:
 		return chatContentResponsesGap(message.Content, path+".content", toolParts)
 	case schemas.ChatMessageRoleAssistant:
-		if gap := chatContentResponsesGap(message.Content, path+".content", assistantParts); gap != nil {
+		if gap := chatContentResponsesGap(message.Content, path+".content", assistantParts); gap != "" {
 			return gap
 		}
 		return chatAssistantResponsesGap(message, path)
 	}
-	return &Gap{path + ".role", string(message.Role) + " messages"}
+	return path + ".role"
 }
 
-func chatAssistantResponsesGap(message *schemas.ChatMessage, path string) *Gap {
+func chatAssistantResponsesGap(message *schemas.ChatMessage, path string) string {
 	assistant := message.ChatAssistantMessage
 	if assistant == nil {
-		return nil
+		return ""
 	}
 	switch {
 	case assistant.Audio != nil:
-		return &Gap{path + ".audio", "audio replies"}
+		return path + ".audio"
 	case len(assistant.Images) > 0:
-		return &Gap{path + ".images", "image replies"}
+		return path + ".images"
 	}
 	for k, detail := range assistant.ReasoningDetails {
 		switch detail.Type {
 		case schemas.BifrostReasoningDetailsTypeText, schemas.BifrostReasoningDetailsTypeSummary, schemas.BifrostReasoningDetailsTypeEncrypted:
 		default:
-			return &Gap{path + ".reasoning_details[" + strconv.Itoa(k) + "].type", string(detail.Type) + " reasoning details"}
+			return path + ".reasoning_details[" + strconv.Itoa(k) + "].type"
 		}
 	}
 	if len(assistant.Annotations) > 0 {
 		if _, misplaced := placeCitations(assistantTexts(message.Content), assistant.Annotations); misplaced >= 0 {
-			return &Gap{path + ".annotations[" + strconv.Itoa(misplaced) + "]", "citations that no single text part holds"}
+			return path + ".annotations[" + strconv.Itoa(misplaced) + "]"
 		}
 	}
 	for k, call := range assistant.ToolCalls {
@@ -159,23 +150,23 @@ func chatAssistantResponsesGap(message *schemas.ChatMessage, path string) *Gap {
 		}
 		switch {
 		case call.Type != nil && *call.Type != kind:
-			return &Gap{callPath + ".type", "tool calls whose type does not match their fields"}
+			return callPath + ".type"
 		case len(call.ExtraContent) > 0:
-			return &Gap{callPath + ".extra_content", "extra content on tool calls"}
+			return callPath + ".extra_content"
 		}
 	}
-	return nil
+	return ""
 }
 
-func chatContentResponsesGap(content *schemas.ChatMessageContent, path string, place partPlace) *Gap {
+func chatContentResponsesGap(content *schemas.ChatMessageContent, path string, place partPlace) string {
 	if content == nil {
-		return nil
+		return ""
 	}
 	for j := range content.ContentBlocks {
 		block := &content.ContentBlocks[j]
 		blockPath := path + "[" + strconv.Itoa(j) + "]"
 		if block.CachePoint != nil {
-			return &Gap{blockPath + ".cachePoint", "cache points"}
+			return blockPath + ".cachePoint"
 		}
 		switch block.Type {
 		case schemas.ChatContentBlockTypeText:
@@ -193,9 +184,9 @@ func chatContentResponsesGap(content *schemas.ChatMessageContent, path string, p
 				continue
 			}
 		}
-		return &Gap{blockPath + ".type", ofType(string(block.Type), "parts") + " in " + string(place)}
+		return blockPath + ".type"
 	}
-	return nil
+	return ""
 }
 
 // ResponsesRequest converts a Chat Completions request to Responses. It carries every part that
@@ -294,6 +285,11 @@ func responsesTool(tool *schemas.ChatTool) *schemas.ResponsesTool {
 	responses := tool.ToResponsesTool()
 	responses.CacheControl, responses.DeferLoading, responses.AllowedCallers = tool.CacheControl, tool.DeferLoading, tool.AllowedCallers
 	responses.InputExamples, responses.EagerInputStreaming = tool.InputExamples, tool.EagerInputStreaming
+	// Like a schema, a function without strict is strict on Responses and not on Chat Completions (capture
+	// openai/bare-functions).
+	if function := responses.ResponsesToolFunction; function != nil && function.Strict == nil {
+		function.Strict = schemas.Ptr(false)
+	}
 	return responses
 }
 

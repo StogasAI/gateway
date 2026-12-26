@@ -1,7 +1,6 @@
 package stogas
 
 import (
-	"bytes"
 	"cmp"
 	"crypto/sha512"
 	"encoding/base64"
@@ -19,7 +18,6 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/tidwall/gjson"
 )
 
 // PrepareProviderRequest applies the final provider-owned body policy, runs the
@@ -50,6 +48,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	if !ok || trustedRequestType != request.RequestType {
 		return catalog.ErrUnsupportedRequest
 	}
+	ctx.ClearValue(schemas.BifrostContextKeyDroppedUnsupportedTools)
 	resolution.NameModel(ctx)
 	if resolution.Messages {
 		prepareMessagesCall(ctx, resolution)
@@ -61,7 +60,6 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		settings   billing.RequestSettings
 	)
 	customerAccount := state.PreparedCredential.UsesBYOK()
-	otherFormat := otherModelFormat(resolution)
 	store := resolution.ProviderState().Store
 	switch {
 	case request.ChatRequest != nil && request.ResponsesRequest == nil:
@@ -69,43 +67,21 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		if !isChatRequestType(request.RequestType) || chat.Provider != resolution.CoreProvider() || chat.Model != resolution.Model {
 			return catalog.ErrUnsupportedRequest
 		}
-		sanitizeChatProviderFields(ctx, chat, customerAccount, otherFormat, store)
-		if callsNamedToolAlone(ctx, resolution) {
-			chat.Params.ParallelToolCalls = new(false)
-		}
-		applyRequiredChatOutputLimit(ctx, resolution, chat)
-		if !resolution.RunsOpenAIModel() {
-			chatAllowedTools(chat.Params)
-			if !resolution.RunsGeminiModel() {
-				fillChatParameters(chat.Params)
-			}
-		}
-		if otherFormat {
-			chat = systemForDeveloper(chat)
-		}
+		sanitizeChatProviderFields(resolution, chat, customerAccount, store)
+		applyRequiredChatOutputLimit(resolution, chat)
 		body, bifrostErr = prepareChatProviderBody(ctx, resolution, chat, request.RequestType == schemas.ChatCompletionStreamRequest)
-		if bifrostErr == nil && otherFormat {
-			body, bifrostErr = useModelChatFields(body)
-		}
 		settings = billing.ChatRequestSettings(chat.Params)
 	case request.ResponsesRequest != nil && request.ChatRequest == nil:
 		responses := request.ResponsesRequest
 		if !isResponsesRequestType(request.RequestType) || responses.Provider != resolution.CoreProvider() || responses.Model != resolution.Model {
 			return catalog.ErrUnsupportedRequest
 		}
-		sanitizeResponsesProviderFields(ctx, responses, customerAccount, otherFormat, store)
-		if callsNamedToolAlone(ctx, resolution) {
-			responses.Params.ParallelToolCalls = new(false)
-		}
-		applyRequiredResponsesOutputLimit(ctx, resolution, responses)
-		anthropicWire := usesAnthropicWireFormat(ctx, resolution.CoreProvider(), resolution.Model)
+		sanitizeResponsesProviderFields(resolution, responses, customerAccount, store)
+		applyRequiredResponsesOutputLimit(resolution, responses)
 		// Every interface takes the tools of the namespace functions as top-level tools.
 		responses, err := catalog.UnwrapDefaultNamespace(responses)
 		if err != nil {
 			return err
-		}
-		if !resolution.RunsOpenAIModel() {
-			responsesAllowedTools(responses.Params)
 		}
 		var offered billing.OfferedTools
 		if responses.Params != nil {
@@ -118,17 +94,11 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 				return err
 			}
 		}
-		if !resolution.RunsOpenAIModel() && responses.Params != nil {
-			fillResponsesParameters(responses.Params)
-		}
 		request.ResponsesRequest = responses
-		if anthropicWire {
+		if resolution.UsesClaudeWire() {
 			nameClaudeMCPVersion(ctx, resolution, responses)
 		}
 		body, bifrostErr = prepareResponsesProviderBody(ctx, resolution, responses, request.RequestType == schemas.ResponsesStreamRequest)
-		if bifrostErr == nil && !anthropicWire {
-			body, bifrostErr = keepDefaultStrict(body, resolution.RawTools())
-		}
 		settings = billing.ResponsesRequestSettings(resolution.SettingsInEffect(responses))
 		offered.Record(&settings)
 	default:
@@ -137,7 +107,11 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	if bifrostErr != nil || len(body) == 0 {
 		return bodyRefusal(bifrostErr)
 	}
+	if dropped, _ := ctx.Value(schemas.BifrostContextKeyDroppedUnsupportedTools).([]string); len(dropped) > 0 {
+		return droppedToolRefusal(state, dropped)
+	}
 	settings.ServiceTier = resolution.RequestedTier()
+	recordSentSampling(&settings, body)
 	if resolution.Prewarms() {
 		var err error
 		if body, err = keepPrewarm(body); err != nil {
@@ -174,6 +148,34 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	settings.ProviderState = resolution.ProviderState().Fields
 	state.RequestSettings = settings
 	return nil
+}
+
+// droppedToolRefusal refuses the first tool of the types that core left out of the body, because the wire
+// has no place for them. The model would answer without it, and nothing in the reply would say so.
+func droppedToolRefusal(state *State, dropped []string) error {
+	for index, tool := range state.Resolution.RawTools() {
+		if slices.Contains(dropped, string(catalog.CanonicalResponsesToolType(rawString(tool["type"])))) {
+			return noPlace(state, "tools["+strconv.Itoa(index)+"].type")
+		}
+	}
+	return noPlace(state, "tools")
+}
+
+// recordSentSampling leaves the sampling settings out of the record that core left out of the body, because
+// the model refuses them while it reasons or beside each other.
+func recordSentSampling(settings *billing.RequestSettings, body []byte) {
+	sent := func(name, geminiName string) bool {
+		return providerutils.GetJSONField(body, name).Exists() || providerutils.GetJSONField(body, "generationConfig."+geminiName).Exists()
+	}
+	if settings.Temperature != nil && !sent("temperature", "temperature") {
+		settings.Temperature = nil
+	}
+	if settings.TopP != nil && !sent("top_p", "topP") {
+		settings.TopP = nil
+	}
+	if settings.TopK != nil && !sent("top_k", "topK") {
+		settings.TopK = nil
+	}
 }
 
 // bodyRefusal refuses a request whose provider body could not be built, in the words of the check that
@@ -229,29 +231,14 @@ func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.Resolv
 	}
 }
 
-// nameClaudeMCPVersion names the version of Claude's MCP connector where core would name another or
-// none. Core names the older one for a body with a server, unless the call carries a version. The
-// newer one has Claude write the tools that a server lists in a Responses reply, as OpenAI does:
-// the client can then send the list back, and the connector asks the server no more. A Messages
-// request names its own version. Without a server, Claude takes the earlier calls of one only under
-// a version (capture anthropic/mcp-calls-without-server).
+// nameClaudeMCPVersion names the newer version of Claude's MCP connector where core would name the older
+// one: for a server on a deployment that runs it, unless the client names a version, as a Messages request
+// does. Under it, Claude writes the tools that a server lists in a Responses reply, as OpenAI does: the
+// client can then send the list back, and the connector asks the server no more.
 func nameClaudeMCPVersion(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostResponsesRequest) {
-	if request.Params != nil && slices.ContainsFunc(request.Params.Tools, func(tool schemas.ResponsesTool) bool { return tool.Type == schemas.ResponsesToolTypeMCP }) {
-		if !resolution.Messages && resolution.Deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing() {
-			addAnthropicBeta(ctx, catalog.ClaudeMCPToolListingVersion)
-		}
-		return
-	}
-	if !slices.ContainsFunc(request.Input, func(item schemas.ResponsesMessage) bool {
-		return item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPCall
-	}) {
-		return
-	}
-	headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
-	if !slices.ContainsFunc(headers[anthropicprovider.AnthropicBetaHeader], func(value string) bool {
-		return strings.HasPrefix(value, anthropicprovider.AnthropicMCPClientBetaHeaderPrefix)
-	}) {
-		addAnthropicBeta(ctx, anthropicprovider.AnthropicMCPClientBetaHeader)
+	if !resolution.Messages && resolution.Deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing() && request.Params != nil &&
+		slices.ContainsFunc(request.Params.Tools, func(tool schemas.ResponsesTool) bool { return tool.Type == schemas.ResponsesToolTypeMCP }) {
+		addAnthropicBeta(ctx, catalog.ClaudeMCPToolListingVersion)
 	}
 }
 
@@ -274,8 +261,8 @@ func resolvedOutputLimit(resolution *catalog.ResolvedRequest) int {
 	return resolution.Deployment.MaxOutputTokens
 }
 
-func applyRequiredChatOutputLimit(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostChatRequest) {
-	if request == nil || !usesAnthropicWireFormat(ctx, request.Provider, request.Model) {
+func applyRequiredChatOutputLimit(resolution *catalog.ResolvedRequest, request *schemas.BifrostChatRequest) {
+	if request == nil || !resolution.UsesClaudeWire() {
 		return
 	}
 	if request.Params == nil {
@@ -289,8 +276,8 @@ func applyRequiredChatOutputLimit(ctx *schemas.BifrostContext, resolution *catal
 	}
 }
 
-func applyRequiredResponsesOutputLimit(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostResponsesRequest) {
-	if request == nil || !usesAnthropicWireFormat(ctx, request.Provider, request.Model) {
+func applyRequiredResponsesOutputLimit(resolution *catalog.ResolvedRequest, request *schemas.BifrostResponsesRequest) {
+	if request == nil || !resolution.UsesClaudeWire() {
 		return
 	}
 	if request.Params == nil {
@@ -315,16 +302,16 @@ func isResponsesRequestType(requestType schemas.RequestType) bool {
 // sanitizeChatProviderFields sends the request's store value to OpenAI and to Azure OpenAI models,
 // the only models whose Chat Completions Azure can store, and metadata only with a request that
 // stores, which it labels.
-func sanitizeChatProviderFields(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest, customerAccount, otherFormat, store bool) {
+func sanitizeChatProviderFields(resolution *catalog.ResolvedRequest, request *schemas.BifrostChatRequest, customerAccount, store bool) {
 	if request.Params == nil {
 		request.Params = &schemas.ChatParameters{}
 	}
 	if !store {
 		request.Params.Metadata = nil
 	}
-	request.Params.User, request.Params.SafetyIdentifier = providerEndUserIDs(ctx, request.Provider, request.Model, customerAccount, otherFormat, request.Params.User, request.Params.SafetyIdentifier)
+	request.Params.User, request.Params.SafetyIdentifier = providerEndUserIDs(resolution, customerAccount, request.Params.User, request.Params.SafetyIdentifier)
 	request.Params.Store = nil
-	if request.Provider == schemas.OpenAI || (request.Provider == schemas.Azure && !otherFormat && !schemas.IsAnthropicModelFamily(ctx, request.Model)) {
+	if resolution.Provider == schemas.OpenAI || resolution.Provider == schemas.Azure && !resolution.UsesClaudeWire() && !otherModelFormat(resolution) {
 		request.Params.Store = schemas.Ptr(store)
 	}
 }
@@ -332,18 +319,18 @@ func sanitizeChatProviderFields(ctx *schemas.BifrostContext, request *schemas.Bi
 // sanitizeResponsesProviderFields sends the request's store value to every Responses API, which
 // stores a reply unless a request turns it off, and metadata only with a request that stores, which
 // it labels. Claude's Messages API has neither.
-func sanitizeResponsesProviderFields(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest, customerAccount, otherFormat, store bool) {
+func sanitizeResponsesProviderFields(resolution *catalog.ResolvedRequest, request *schemas.BifrostResponsesRequest, customerAccount, store bool) {
 	if request.Params == nil {
 		request.Params = &schemas.ResponsesParameters{}
 	}
 	if !store {
 		request.Params.Metadata = nil
 	}
-	request.Params.User, request.Params.SafetyIdentifier = providerEndUserIDs(ctx, request.Provider, request.Model, customerAccount, otherFormat, request.Params.User, request.Params.SafetyIdentifier)
+	request.Params.User, request.Params.SafetyIdentifier = providerEndUserIDs(resolution, customerAccount, request.Params.User, request.Params.SafetyIdentifier)
 	request.Params.Store = nil
 	// The gateway keeps state only on OpenAI and Azure, so store is false elsewhere. Google takes
 	// that for Meta's models and refuses true (capture google-cloud/responses-fields).
-	if !usesAnthropicWireFormat(ctx, request.Provider, request.Model) {
+	if !resolution.UsesClaudeWire() {
 		request.Params.Store = schemas.Ptr(store)
 	}
 }
@@ -357,18 +344,18 @@ func sanitizeResponsesProviderFields(ctx *schemas.BifrostContext, request *schem
 // serves OpenAI's Responses API for OpenAI's models, and Google AI Studio takes one as a label
 // (addGoogleLabels). Chutes documents no such field, Azure's other model formats refuse them, and
 // Bedrock documents neither on Chat Completions or Responses.
-func providerEndUserIDs(ctx *schemas.BifrostContext, provider schemas.ModelProvider, model string, customerAccount, otherFormat bool, user, safetyIdentifier *string) (*string, *string) {
-	switch {
+func providerEndUserIDs(resolution *catalog.ResolvedRequest, customerAccount bool, user, safetyIdentifier *string) (*string, *string) {
+	switch provider := resolution.CoreProvider(); {
 	case !customerAccount:
 		return nil, nil
-	case usesAnthropicWireFormat(ctx, provider, model):
+	case resolution.UsesClaudeWire():
 		if safetyIdentifier != nil {
 			return safetyIdentifier, nil
 		}
 		return user, nil
 	case provider == schemas.OpenAI || provider == catalog.CoreProviderGoogleCloudMetaResponses ||
 		provider == catalog.CoreProviderGoogleCloudOpenAIResponses || provider == catalog.ProviderGoogleAIStudio ||
-		provider == schemas.Azure && !otherFormat:
+		provider == schemas.Azure && !otherModelFormat(resolution):
 		return user, safetyIdentifier
 	default:
 		return nil, nil
@@ -405,7 +392,7 @@ func addGoogleLabels(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRe
 	case len(labels) == 0:
 	case resolution.RunsGeminiModel():
 		return providerutils.SetJSONField(body, "labels", labels)
-	case catalog.UsesClaudeWire(resolution.Provider, resolution.Deployment.ModelID):
+	case resolution.UsesClaudeWire():
 		encoded, err := json.Marshal(labels)
 		if err != nil {
 			return nil, err
@@ -466,153 +453,49 @@ func otherModelFormat(resolution *catalog.ResolvedRequest) bool {
 	return false
 }
 
-// useModelChatFields writes the output limit of a Chat Completions body as max_tokens, which every
-// other model format takes, because Mistral Large 3 refuses max_completion_tokens.
-func useModelChatFields(body []byte) ([]byte, *schemas.BifrostError) {
-	limit := providerutils.GetJSONField(body, "max_completion_tokens")
-	if !limit.Exists() {
-		return body, nil
-	}
-	body, err := providerutils.SetJSONField(body, "max_tokens", limit.Int())
-	if err == nil {
-		body, err = providerutils.DeleteJSONField(body, "max_completion_tokens")
-	}
-	if err != nil {
-		return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
-	}
-	return body, nil
-}
-
-// systemForDeveloper sends developer messages as system messages, which every other model format
-// takes, because Mistral's models refuse the developer role.
-func systemForDeveloper(request *schemas.BifrostChatRequest) *schemas.BifrostChatRequest {
-	var input []schemas.ChatMessage
-	for index := range request.Input {
-		if request.Input[index].Role != schemas.ChatMessageRoleDeveloper {
-			continue
-		}
-		if input == nil {
-			input = slices.Clone(request.Input)
-		}
-		input[index].Role = schemas.ChatMessageRoleSystem
-	}
-	if input == nil {
-		return request
-	}
-	changed := *request
-	changed.Input = input
-	return &changed
-}
-
 func prepareChatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostChatRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	if !usesAnthropicWireFormat(ctx, request.Provider, request.Model) {
-		return chatProviderBody(ctx, request, streaming, resolution.Deployment)
+	if resolution.UsesClaudeWire() {
+		claude := *request
+		claude.Params = claudeChatParameters(*request.Params, resolution.Deployment.ReasonsByDefault())
+		request = &claude
 	}
-	claude := *request
-	params := *request.Params
-	claude.Params = &params
-	display := separateChatDisplay(&params)
-	body, bifrostErr := chatProviderBody(ctx, &claude, streaming, resolution.Deployment)
-	if bifrostErr != nil {
-		return nil, bifrostErr
-	}
-	// Core gives a Responses request's user to Claude, and a Chat request's to no one.
-	if params.User != nil {
-		var err error
-		if body, err = providerutils.SetJSONField(body, "metadata.user_id", *params.User); err != nil {
-			return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
-		}
-	}
-	if body, bifrostErr = showDefaultThinking(ctx, resolution, body, display); bifrostErr != nil {
-		return nil, bifrostErr
-	}
-	return finishClaudeBody(resolution, body)
+	return chatProviderBody(ctx, resolution, request, streaming)
 }
 
-// separateChatDisplay takes a display without an effort, a budget or a switch out of the request that
-// core reads, because core would turn thinking off for it. It returns the display for the thinking
-// that a model does by default: a summary, unless the client chose another. A Chat Completions client
-// has no other way to know that Claude thinks, and OpenRouter, LiteLLM, Vercel and core itself ask
-// for the summary too. Claude writes and bills the same thinking whatever its display.
-func separateChatDisplay(params *schemas.ChatParameters) string {
-	display := "summarized"
-	if reasoning := params.Reasoning; reasoning != nil {
-		if reasoning.Display != nil {
-			display = *reasoning.Display
-		}
-		if reasoning.Effort == nil && reasoning.MaxTokens == nil && reasoning.Enabled == nil {
-			params.Reasoning = nil
-		}
-	}
-	return display
-}
-
-// separateResponsesSummary does the same for the summary of a Responses request. OpenAI writes no
-// summary that a request did not ask for, so neither does Claude, where core would ask for one.
-func separateResponsesSummary(params *schemas.ResponsesParameters) string {
-	if params.Reasoning == nil {
-		return ""
-	}
-	reasoning := *params.Reasoning
-	display := ""
-	if reasoning.Summary != nil {
-		switch *reasoning.Summary {
-		case "none", anthropicprovider.AnthropicThinkingDisplayUpdates:
-			display = *reasoning.Summary
-		default:
-			display = "summarized"
-		}
-	} else {
-		reasoning.Summary = schemas.Ptr("none")
-	}
-	params.Reasoning = &reasoning
-	if reasoning.Effort == nil && reasoning.MaxTokens == nil {
+// claudeChatParameters asks for a summary of the thinking that Claude does by itself, unless the client
+// chose another display. A Chat Completions client has no other way to know that Claude thinks, and
+// OpenRouter, LiteLLM, Vercel and core itself ask for the summary too. Claude writes and bills the same
+// thinking whatever its display. A display alone does not turn thinking on where a model does none by itself.
+func claudeChatParameters(params schemas.ChatParameters, thinks bool) *schemas.ChatParameters {
+	switch reasoning := params.Reasoning; {
+	case reasoning == nil && thinks:
+		params.Reasoning = &schemas.ChatReasoning{Display: schemas.Ptr("summarized")}
+	case reasoning != nil && reasoning.Effort == nil && reasoning.MaxTokens == nil && reasoning.Enabled == nil && !thinks:
 		params.Reasoning = nil
 	}
-	return display
+	return &params
 }
 
-// showDefaultThinking has Claude return the thinking that it does without a setting in the display.
-// Each model that thinks by default returns none of it unless a request asks, and adaptive thinking
-// is what it does without the field, for its answer and its prompt cache alike.
-func showDefaultThinking(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, body []byte, display string) ([]byte, *schemas.BifrostError) {
-	switch display {
-	case "", "none", "omitted":
-		return body, nil
+// claudeResponsesParameters does the same for a Responses request. OpenAI writes no summary that a request
+// did not ask for, so neither does Claude, where core would ask for one.
+func claudeResponsesParameters(params schemas.ResponsesParameters, thinks bool) *schemas.ResponsesParameters {
+	switch reasoning := params.Reasoning; {
+	case reasoning == nil:
+	case reasoning.Effort == nil && reasoning.MaxTokens == nil && !thinks:
+		params.Reasoning = nil
+	case reasoning.Summary == nil:
+		quiet := *reasoning
+		quiet.Summary = schemas.Ptr("none")
+		params.Reasoning = &quiet
 	}
-	if !resolution.Deployment.ReasonsByDefault() || providerutils.JSONFieldExists(body, "thinking") {
-		return body, nil
-	}
-	if display == anthropicprovider.AnthropicThinkingDisplayUpdates {
-		if !anthropicprovider.SupportsThinkingDisplayUpdates(schemas.ResolveModelCaps(schemas.Anthropic, resolution.Model)) {
-			return body, nil
-		}
-		addAnthropicBeta(ctx, anthropicprovider.AnthropicThinkingDisplayUpdatesBetaHeader)
-	}
-	body, err := providerutils.SetJSONField(body, "thinking", map[string]string{"type": "adaptive", "display": display})
-	if err != nil {
-		return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
-	}
-	return body, nil
+	return &params
 }
 
-func chatProviderBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest, streaming bool, deployment catalog.Deployment) ([]byte, *schemas.BifrostError) {
+func chatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostChatRequest, streaming bool) ([]byte, *schemas.BifrostError) {
 	switch request.Provider {
 	case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
 		setCloudClaudeBase(ctx)
-		body, bifrostErr := anthropicprovider.BuildAnthropicChatRequestBody(ctx, request, cloudClaudeBuildConfig(request.Model, deployment.Hosting, streaming))
-		if bifrostErr != nil {
-			return nil, bifrostErr
-		}
-		strict := map[string]bool{}
-		if request.Params != nil {
-			for _, tool := range request.Params.Tools {
-				if tool.Function != nil && tool.Function.Strict != nil && *tool.Function.Strict {
-					strict[tool.Function.Name] = true
-				}
-			}
-		}
-		return restoreStrictTools(body, deployment.Hosting, strict)
+		return anthropicprovider.BuildAnthropicChatRequestBody(ctx, request, cloudClaudeBuildConfig(request.Model, resolution.Deployment.Hosting, streaming))
 	case schemas.OpenAI, catalog.CoreProviderAWSChatCompletions:
 		return prepareOpenAIChatBody(ctx, request, streaming)
 	case catalog.CoreProviderGoogleCloudChatCompletions:
@@ -621,9 +504,9 @@ func chatProviderBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatR
 		ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
 		return prepareOpenAIChatBody(ctx, request, streaming)
 	case catalog.CoreProviderGoogleCloudGenerateContent, catalog.ProviderGoogleAIStudio:
-		return prepareGeminiChatBody(ctx, request, deployment)
+		return prepareGeminiChatBody(ctx, request, resolution.Deployment)
 	case schemas.Azure:
-		if schemas.IsAnthropicModelFamily(ctx, request.Model) {
+		if resolution.UsesClaudeWire() {
 			// Core gives Azure an output schema as a tool that Claude must call, which changes what
 			// Claude writes and rules out thinking. Azure takes the schema itself, as Anthropic does.
 			claude := *request
@@ -648,84 +531,43 @@ func chatProviderBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatR
 }
 
 func prepareResponsesProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	hosting := resolution.Deployment.Hosting
-	if !usesAnthropicWireFormat(ctx, request.Provider, request.Model) {
-		return responsesProviderBody(ctx, request, streaming, hosting)
-	}
-	if resolution.Messages {
-		body, bifrostErr := responsesProviderBody(ctx, request, streaming, hosting)
+	switch {
+	case !resolution.UsesClaudeWire():
+		return responsesProviderBody(ctx, resolution, request, streaming)
+	case resolution.Messages:
+		body, bifrostErr := responsesProviderBody(ctx, resolution, request, streaming)
 		if bifrostErr != nil {
 			return nil, bifrostErr
 		}
-		if body, bifrostErr = keepMessagesReasoning(ctx, resolution, body, request.Params.Reasoning); bifrostErr != nil {
-			return nil, bifrostErr
-		}
-		return finishClaudeBody(resolution, body)
+		return keepMessagesThinking(ctx, resolution, body)
 	}
 	claude := *request
-	params := *request.Params
-	claude.Params = &params
-	display := separateResponsesSummary(&params)
-	body, bifrostErr := responsesProviderBody(ctx, &claude, streaming, hosting)
-	if bifrostErr != nil {
-		return nil, bifrostErr
-	}
-	if body, bifrostErr = showDefaultThinking(ctx, resolution, body, display); bifrostErr != nil {
-		return nil, bifrostErr
-	}
-	return finishClaudeBody(resolution, body)
+	claude.Params = claudeResponsesParameters(*request.Params, resolution.Deployment.ReasonsByDefault())
+	return responsesProviderBody(ctx, resolution, &claude, streaming)
 }
 
-// finishClaudeBody gives the body that core built for Claude what core has no form for: thinking that
-// is off as the model takes it, and tool arguments that stream. Claude Sonnet 5.5 takes no effort
-// above high while its thinking is off (capture anthropic/thinking-between-tools).
-func finishClaudeBody(resolution *catalog.ResolvedRequest, body []byte) ([]byte, *schemas.BifrostError) {
-	if catalog.ClaudeFeaturesOf(resolution.Deployment.ModelID).OffBetweenTools && providerutils.GetJSONField(body, "thinking.type").String() == "disabled" {
-		var err error
-		switch providerutils.GetJSONField(body, "output_config.effort").String() {
-		case "xhigh", "max":
-			body, err = providerutils.SetJSONField(body, "output_config.effort", "high")
-		}
-		if err == nil {
-			body, err = providerutils.SetJSONField(body, "thinking.type", "between_tools")
-		}
-		if err != nil {
-			return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
-		}
-	}
-	return streamToolInput(body)
-}
-
-// keepMessagesReasoning sends the thinking that a Messages request asks for as the client wrote it:
-// adaptive thinking without an effort at the model's own, which core would turn off, and any other
-// thinking in the display that the client names, or the model's own when it names none. Core knows
-// only some displays, and shows the thinking of a model that hides it unless told otherwise. Where
-// thinking is absent or off, core sends the client's own effort, so the deployment's nearest replaces
-// it. reasoning holds the effort or budget that the deployment takes for the request.
-func keepMessagesReasoning(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, body []byte, reasoning *schemas.ResponsesParametersReasoning) ([]byte, *schemas.BifrostError) {
+// keepMessagesThinking writes the thinking of a Messages request as its client did, where core's conversion
+// through Responses loses its words: adaptive thinking alone, which a Responses request has no word for; the
+// display, of which core knows only some and shows the thinking of a model that hides it unless told otherwise;
+// and thinking that is off beside an effort above high, where core has some models think. The provider answers
+// for that effort. Where thinking is off or left out, core sends the client's own effort, so the deployment's
+// nearest replaces it.
+func keepMessagesThinking(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, body []byte) ([]byte, *schemas.BifrostError) {
 	var err error
-	if sent := providerutils.GetJSONField(body, "output_config.effort").String(); sent != "" {
-		effort := resolution.Deployment.NearestReasoningEffort(sent)
-		if reasoning != nil && reasoning.Effort != nil && *reasoning.Effort != "none" {
-			effort = *reasoning.Effort
-		}
-		if effort != sent {
-			body, err = providerutils.SetJSONField(body, "output_config.effort", effort)
+	if effort := providerutils.GetJSONField(body, "output_config.effort").String(); effort != "" {
+		if nearest := resolution.Deployment.NearestReasoningEffort(effort); nearest != effort {
+			body, err = providerutils.SetJSONField(body, "output_config.effort", nearest)
 		}
 	}
 	asked := catalog.MessagesThinking(ctx)
 	written := providerutils.GetJSONField(body, "thinking.type").String()
 	switch {
 	case err != nil || asked == nil:
-	case asked.Type == "disabled" && written == "adaptive" && resolution.Deployment.Reasoning == "optional":
-		// Some models take an effort above high only while they think, and core lets them think. The
-		// client turned thinking off, so the effort gives way.
-		if body, err = providerutils.SetJSONField(body, "thinking", asked); err == nil {
-			body, err = providerutils.SetJSONField(body, "output_config.effort", "high")
-		}
-	case asked.Type == "adaptive" && (reasoning == nil || reasoning.Effort == nil && reasoning.MaxTokens == nil):
+	case asked.Type == "adaptive" && written == "":
 		body, err = providerutils.SetJSONField(body, "thinking", asked)
 	case written != "adaptive" && written != "enabled":
+	case asked.Type == "disabled" && resolution.Deployment.Reasoning == "optional":
+		body, err = providerutils.SetJSONField(body, "thinking", asked)
 	case asked.Display == nil:
 		body, err = providerutils.DeleteJSONField(body, "thinking.display")
 	default:
@@ -737,30 +579,17 @@ func keepMessagesReasoning(ctx *schemas.BifrostContext, resolution *catalog.Reso
 	return body, nil
 }
 
-func responsesProviderBody(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest, streaming bool, hosting string) ([]byte, *schemas.BifrostError) {
+func responsesProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
 	switch request.Provider {
 	case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
 		setCloudClaudeBase(ctx)
-		body, bifrostErr := prepareAnthropicResponsesBody(ctx, request, cloudClaudeBuildConfig(request.Model, hosting, streaming))
-		if bifrostErr != nil {
-			return nil, bifrostErr
-		}
-		strict := map[string]bool{}
-		if request.Params != nil {
-			for _, tool := range request.Params.Tools {
-				if tool.Type == schemas.ResponsesToolTypeFunction && tool.Name != nil && tool.ResponsesToolFunction != nil &&
-					tool.ResponsesToolFunction.Strict != nil && *tool.ResponsesToolFunction.Strict {
-					strict[*tool.Name] = true
-				}
-			}
-		}
-		return restoreStrictTools(body, hosting, strict)
+		return prepareAnthropicResponsesBody(ctx, request, cloudClaudeBuildConfig(request.Model, resolution.Deployment.Hosting, streaming))
 	case schemas.OpenAI, catalog.CoreProviderGoogleCloudMetaResponses, catalog.CoreProviderGoogleCloudOpenAIResponses:
 		return prepareOpenAIResponsesBody(ctx, request, streaming)
 	case catalog.CoreProviderAWSResponses, catalog.CoreProviderAWSOpenAIResponses:
 		return prepareBedrockResponsesBody(ctx, request, streaming)
 	case schemas.Azure:
-		if schemas.IsAnthropicModelFamily(ctx, request.Model) {
+		if resolution.UsesClaudeWire() {
 			claude := *request
 			claude.Provider = schemas.Anthropic // for the output schema, as on Chat Completions
 			return prepareAnthropicResponsesBody(ctx, &claude, anthropicprovider.AnthropicRequestBuildConfig{
@@ -836,130 +665,6 @@ func cloudClaudeBuildConfig(model, hosting string, streaming bool) anthropicprov
 	return config
 }
 
-// restoreStrictTools keeps each tool the client made strict where AWS or Google
-// runs Claude. Core's tables mark strict tool use unsupported on both shapes it
-// borrows, but Anthropic documents it as stable on Bedrock and on Google Cloud,
-// and Bedrock accepted it live without a beta header.
-func restoreStrictTools(body []byte, hosting string, strict map[string]bool) ([]byte, *schemas.BifrostError) {
-	if hosting != hostingAmazon && hosting != hostingGoogle {
-		return body, nil
-	}
-	return setToolFlag(body, "strict", func(tool []byte) bool {
-		return claudeFunctionTool(tool) && strict[providerutils.GetJSONField(tool, "name").String()] &&
-			!providerutils.JSONFieldExists(tool, "strict")
-	})
-}
-
-// streamToolInput has Claude send the input of each function tool as it writes it
-// (`eager_input_streaming`). Claude otherwise holds each parameter of a stream back until it is
-// complete, so a long one, such as a file's content, arrives in one piece after a silence that can
-// outlast the request's output idle limit. Every Claude hosting takes the field without a beta
-// header, only on the tools that the client defines. A whole request carries it too, although
-// Claude ignores it there: Claude compares each tool, this field included, with the tools that
-// came before its earlier reasoning, so a conversation that mixes streamed and whole requests
-// would otherwise lose that reasoning or get 400. The input is then not checked before it
-// streams; a finished call that holds no JSON object fails the reply, as it does from every
-// provider.
-func streamToolInput(body []byte) ([]byte, *schemas.BifrostError) {
-	return setToolFlag(body, "eager_input_streaming", claudeFunctionTool)
-}
-
-// claudeFunctionTool reports whether a tool of a Claude request is one that the client defines,
-// which has no type or the type `custom`, rather than one of Anthropic's own tools.
-func claudeFunctionTool(tool []byte) bool {
-	toolType := providerutils.GetJSONField(tool, "type").String()
-	return toolType == "" || toolType == "custom"
-}
-
-// setToolFlag sets field to true on each tool that selects.
-func setToolFlag(body []byte, field string, selects func(tool []byte) bool) ([]byte, *schemas.BifrostError) {
-	return editBodyTools(body, func(tool gjson.Result) ([]byte, error) {
-		raw := []byte(tool.Raw)
-		if !selects(raw) {
-			return nil, nil
-		}
-		return providerutils.SetJSONField(raw, field, true)
-	})
-}
-
-// keepDefaultStrict leaves `strict` out of each function tool where the client
-// left it out of a Responses request. OpenAI then makes the tool strict when its
-// schema allows, as it does for a direct call. Core sends `"strict": false` for a
-// top-level tool and `"strict": null` for one in a namespace, which OpenAI reads
-// as false. The tools of the namespace functions are top-level tools in the body.
-func keepDefaultStrict(body []byte, rawTools []map[string]json.RawMessage) ([]byte, *schemas.BifrostError) {
-	type toolName struct{ namespace, name string }
-	omitted := map[toolName]bool{}
-	for _, entry := range catalog.ResponsesToolList(rawTools) {
-		tool := entry.Tool
-		if _, ok := tool["strict"]; !ok && strings.TrimSpace(rawString(tool["type"])) == string(schemas.ResponsesToolTypeFunction) {
-			omitted[toolName{entry.Namespace, rawString(tool["name"])}] = true
-		}
-	}
-	if len(omitted) == 0 {
-		return body, nil
-	}
-	within := func(namespace string) func(gjson.Result) ([]byte, error) {
-		return func(tool gjson.Result) ([]byte, error) {
-			if tool.Get("type").String() != string(schemas.ResponsesToolTypeFunction) ||
-				!omitted[toolName{namespace, tool.Get("name").String()}] || !tool.Get("strict").Exists() {
-				return nil, nil
-			}
-			return providerutils.DeleteJSONField([]byte(tool.Raw), "strict")
-		}
-	}
-	topLevel := within("")
-	return editBodyTools(body, func(tool gjson.Result) ([]byte, error) {
-		if tool.Get("type").String() != string(schemas.ResponsesToolTypeNamespace) {
-			return topLevel(tool)
-		}
-		members, err := editTools(tool.Get("tools"), within(tool.Get("name").String()))
-		if members == nil || err != nil {
-			return nil, err
-		}
-		return providerutils.SetRawJSONField([]byte(tool.Raw), "tools", members)
-	})
-}
-
-// editBodyTools writes a body with the tools that edit changes.
-func editBodyTools(body []byte, edit func(tool gjson.Result) ([]byte, error)) ([]byte, *schemas.BifrostError) {
-	tools, err := editTools(providerutils.GetJSONField(body, "tools"), edit)
-	if err == nil && tools != nil {
-		body, err = providerutils.SetRawJSONField(body, "tools", tools)
-	}
-	if err != nil {
-		return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
-	}
-	return body, nil
-}
-
-// editTools writes a list of tools with those that edit changes, or returns nil when it changes none.
-// edit gets each tool apart and returns nil to keep it. The list is joined once, because each change
-// through the whole body would copy all of it.
-func editTools(list gjson.Result, edit func(tool gjson.Result) ([]byte, error)) ([]byte, error) {
-	tools := list.Array()
-	parts, changed := make([][]byte, len(tools)), false
-	for index, tool := range tools {
-		edited, err := edit(tool)
-		if err != nil {
-			return nil, err
-		}
-		if parts[index] = edited; edited == nil {
-			parts[index] = []byte(tool.Raw)
-		}
-		changed = changed || edited != nil
-	}
-	if !changed {
-		return nil, nil
-	}
-	return slices.Concat([]byte{'['}, bytes.Join(parts, []byte{','}), []byte{']'}), nil
-}
-
-func usesAnthropicWireFormat(ctx *schemas.BifrostContext, provider schemas.ModelProvider, model string) bool {
-	return provider == schemas.Anthropic || provider == catalog.ProviderAWS || provider == catalog.ProviderGoogleCloud ||
-		(provider == schemas.Azure && schemas.IsAnthropicModelFamily(ctx, model))
-}
-
 // prepareOpenAIChatBody writes the body for OpenAI's Chat Completions format. Core leaves fields out
 // for a provider that it does not know, such as verbosity, unless the call says that the provider is
 // one of its user's own, and it writes Claude's cache marks as breakpoints only for one that it knows
@@ -971,7 +676,7 @@ func prepareOpenAIChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 		// Core reads a reply by the same name, which no rule for OpenAI's own replies fits.
 		defer ctx.ClearValue(schemas.BifrostContextKeyBaseProviderType)
 	}
-	body, bifrostErr := providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*openaiprovider.OpenAIChatRequest, error) {
+	return providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*openaiprovider.OpenAIChatRequest, error) {
 		wire := openaiprovider.ToOpenAIChatRequest(ctx, request)
 		if wire != nil && streaming {
 			wire.Stream = schemas.Ptr(true)
@@ -979,98 +684,24 @@ func prepareOpenAIChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 		}
 		return wire, nil
 	})
-	if bifrostErr != nil {
-		return nil, bifrostErr
-	}
-	// Core raises a limit under 16 tokens, which only Responses refuses. The model would write and
-	// bill more than the client allowed and the hold covers.
-	if limit := request.Params.MaxCompletionTokens; limit != nil && *limit < openaiprovider.MinMaxCompletionTokens {
-		var err error
-		if body, err = providerutils.SetJSONField(body, "max_completion_tokens", *limit); err != nil {
-			return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
-		}
-	}
-	return keepLongUser(body, request.Params.User)
-}
-
-// keepLongUser puts back a user of more than 64 characters, which core leaves out without a word.
-// OpenAI and Azure take it on Chat Completions, and their 400 on Responses tells the client why the
-// provider cannot know its user (capture openai/end-user-ids).
-func keepLongUser(body []byte, user *string) ([]byte, *schemas.BifrostError) {
-	if user == nil || len(*user) <= openaiprovider.MaxUserFieldLength {
-		return body, nil
-	}
-	body, err := providerutils.SetJSONField(body, "user", *user)
-	if err != nil {
-		return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
-	}
-	return body, nil
 }
 
 func prepareOpenAIResponsesBody(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	// Progress updates are Claude's own form of a summary, and OpenAI refuses the value.
-	if reasoning := request.Params.Reasoning; reasoning != nil && reasoning.Summary != nil && *reasoning.Summary == anthropicprovider.AnthropicThinkingDisplayUpdates {
-		withoutSummary := *reasoning
-		withoutSummary.Summary = nil
-		params := *request.Params
-		params.Reasoning = &withoutSummary
-		changed := *request
-		changed.Params = &params
-		request = &changed
-	}
-	body, bifrostErr := providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*openaiprovider.OpenAIResponsesRequest, error) {
+	return providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*openaiprovider.OpenAIResponsesRequest, error) {
 		wire := openaiprovider.ToOpenAIResponsesRequest(ctx, request)
 		if wire != nil && streaming {
 			wire.Stream = schemas.Ptr(true)
 		}
 		return wire, nil
 	})
-	if bifrostErr != nil {
-		return nil, bifrostErr
-	}
-	return keepLongUser(body, request.Params.User)
 }
 
-// prepareBedrockResponsesBody writes the body for Bedrock's Responses API by core's rules for it: for
-// most models Bedrock refuses a summary other than auto, which core then asks for. Grok takes each
-// summary, so it gets the one that the client named. Core writes null for an effort or a summary that a
-// request leaves out, and AWS documents only leaving it out.
+// prepareBedrockResponsesBody writes the body for Bedrock's Responses API by core's rules for it.
 func prepareBedrockResponsesBody(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
 	ctx.SetValue(schemas.BifrostContextKeyBaseProviderType, schemas.BedrockMantle)
 	// As in prepareOpenAIChatBody.
 	defer ctx.ClearValue(schemas.BifrostContextKeyBaseProviderType)
-	body, bifrostErr := prepareOpenAIResponsesBody(ctx, withReasoningIDs(request), streaming)
-	if bifrostErr != nil {
-		return nil, bifrostErr
-	}
-	var err error
-	gjson.GetBytes(body, "reasoning").ForEach(func(name, value gjson.Result) bool {
-		switch field := "reasoning." + name.String(); {
-		case value.Type == gjson.Null:
-			body, err = providerutils.DeleteJSONField(body, field)
-		case field == "reasoning.summary" && schemas.IsGrokModel(request.Model):
-			body, err = providerutils.SetJSONField(body, field, *request.Params.Reasoning.Summary)
-		}
-		return err == nil
-	})
-	if err != nil {
-		return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
-	}
-	return body, nil
-}
-
-// withReasoningIDs gives each reasoning item an ID. Bedrock refuses one without and takes any, and a
-// client can drop the ID that came with the reasoning, because OpenAI takes it back without.
-func withReasoningIDs(request *schemas.BifrostResponsesRequest) *schemas.BifrostResponsesRequest {
-	named := *request
-	named.Input = slices.Clone(request.Input)
-	for index := range named.Input {
-		item := &named.Input[index]
-		if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeReasoning && (item.ID == nil || *item.ID == "") {
-			item.ID = new("rs_" + strconv.Itoa(index))
-		}
-	}
-	return &named
+	return prepareOpenAIResponsesBody(ctx, request, streaming)
 }
 
 func requestTypeForChat(streaming bool) schemas.RequestType {

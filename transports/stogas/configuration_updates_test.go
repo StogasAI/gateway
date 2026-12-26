@@ -160,12 +160,12 @@ func TestRecordedConfigurationUpdatesStayInTheInput(t *testing.T) {
 				reply = events[len(events)-1].Response
 			} else {
 				reply, own = recorded.responsesReply(t), recorded.responsesReply(t)
-				if err := validateProviderResponsesResponse(state, reply); err != nil {
+				if err := observeResponsesReply(state, reply); err != nil {
 					t.Fatalf("recorded reply refused: %v", err)
 				}
 			}
-			if *reply.Reasoning.Effort != *own.Reasoning.Effort || reply.Text != nil {
-				t.Fatalf("the reply names %+v and %+v, and the provider's names the effort %s and no format", reply.Reasoning, reply.Text, *own.Reasoning.Effort)
+			if *reply.Reasoning.Effort != *own.Reasoning.Effort || !reflect.DeepEqual(reply.Text, own.Text) {
+				t.Fatalf("the reply names %+v and %+v, and the provider's names %+v and %+v", reply.Reasoning, reply.Text, own.Reasoning, own.Text)
 			}
 			updates := func(response *schemas.BifrostResponsesResponse) (items []string) {
 				for _, item := range response.WithDefaults().Output {
@@ -209,7 +209,7 @@ func TestRefusedConfigurationUpdatesApplyToTheRequest(t *testing.T) {
 			t.Errorf("%s: the gateway sends %s with the temperature %s, want %s", name, got, sent["temperature"], want)
 		}
 		reply := recorded.responsesReply(t)
-		if err := sanitizeProviderResponsesEcho(state, reply); err != nil || *reply.Reasoning.Effort != map[bool]string{true: "none", false: "low"}[name == "raised with a temperature"] || reply.Text != nil {
+		if err := echoRequest(state, reply); err != nil || *reply.Reasoning.Effort != map[bool]string{true: "none", false: "low"}[name == "raised with a temperature"] || reply.Text != nil {
 			t.Errorf("%s: the reply names %+v and %+v instead of the request's own settings: %v", name, reply.Reasoning, reply.Text, err)
 		}
 	}
@@ -325,7 +325,7 @@ func TestConfigurationUpdatesOnEachDeployment(t *testing.T) {
 			}
 			state.Resolution.ReleaseInput()
 			reply := &schemas.BifrostResponsesResponse{}
-			if err := sanitizeProviderResponsesEcho(state, reply); err != nil {
+			if err := echoRequest(state, reply); err != nil {
 				t.Fatal(err)
 			}
 			reasoning, text := schemas.ResponsesParametersReasoning{}, schemas.ResponsesTextConfig{}
@@ -458,34 +458,43 @@ func TestMalformedConfigurationUpdatesAreRefused(t *testing.T) {
 	for _, test := range []struct{ item, fields, want string }{
 		{item: ``, want: "input[2] must set reasoning.effort or text.format"},
 		{item: `,"reasoning":{"effort":null},"text":{}`, want: "input[2] must set reasoning.effort or text.format"},
-		{item: `,"reasoning":"high"`, want: "input[2].reasoning must be an object"},
+		{item: `,"reasoning":"high"`, want: "input[2].reasoning has an invalid type or value"},
+		{item: `,"text":"json"`, want: "input[2].text has an invalid type or value"},
 		{item: `,"reasoning":{"effort":"ultra"}`, want: "input[2].reasoning.effort" + efforts},
 		{item: `,"reasoning":{"effort":3}`, want: "input[2].reasoning.effort" + efforts},
-		{item: `,"reasoning":{"max_tokens":2000}`, want: "input[2].reasoning.max_tokens is not supported"},
-		{item: `,"reasoning":{"effort":"high","summary":"auto"}`, want: "input[2].reasoning.summary is not supported"},
-		{item: `,"text":{"format":"json"}`, want: "input[2].text.format must be an object"},
-		{item: `,"text":{"format":{"type":"xml"}}`, want: "input[2].text.format.type must be text, json_object, or json_schema"},
-		{item: `,"text":{"format":{"type":"json_schema","name":"greeting"}}`, want: "input[2].text.format.schema must be an object"},
-		{item: `,"text":{"format":{"type":"text"},"verbosity":"low"}`, want: "input[2].text.verbosity is not supported"},
-		{item: `,"reasoning":{"effort":"high"},"tools":[]`, want: "input[2].tools is not supported"},
-		{item: `,"reasoning":{"effort":"high"},"id":7`, want: "input[2].id must be a string"},
+		{item: `,"reasoning":{"max_tokens":2000}`, want: "Unknown parameter: 'input[2].reasoning.max_tokens'."},
+		{item: `,"reasoning":{"effort":"high","summary":"auto"}`, want: "Unknown parameter: 'input[2].reasoning.summary'."},
+		{item: `,"text":{"format":"json"}`, want: "input[2].text.format has an invalid type or value"},
+		{item: `,"text":{"format":{"type":"text"},"verbosity":"low"}`, want: "Unknown parameter: 'input[2].text.verbosity'."},
+		{item: `,"reasoning":{"effort":"high"},"tools":[]`, want: "Unknown parameter: 'input[2].tools'."},
 		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":{"effort":"ultra"},`, want: "reasoning.effort" + efforts},
-		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":"low",`, want: "reasoning must be an object"},
+		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":"low",`, want: "reasoning has an invalid type or value"},
 		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":{"effort":"low","max_tokens":2000},`, want: "reasoning effort conflicts with a manual reasoning token limit"},
 		{item: `,"text":{"format":{"type":"text"}}`, fields: `"text":"json",`, want: "text has an invalid type or value"},
-		{item: `,"text":{"format":{"type":"text"}}`, fields: `"text":{"format":{"type":"xml"}},`, want: "text.format.type must be text, json_object, or json_schema"},
 	} {
 		for _, model := range []string{"provider:openai gpt-6-luna", "azure-deepseek-v4-flash-0423", "anthropic-claude-opus-5-5"} {
 			err := requestCheckError(t, "/v1/responses", `{"model":"`+model+`",`+test.fields+`"input":[{"type":"additional_tools","role":"developer","tools":[{"type":"function","name":"look"}]},`+
 				`{"role":"user","content":"Say hi."},{"type":"configuration_update"`+test.item+`}]}`)
-			want := test.want
-			if model == "azure-deepseek-v4-flash-0423" && strings.Contains(test.item, "xml") {
-				// A deployment on Chat Completions reads the format in effect first.
-				want = "input[2].text.format.type: Chat Completions deployments do not support the xml text format"
+			if err == nil || catalog.PublicError(err).Message != test.want || catalog.PublicError(err).StatusCode != 400 {
+				t.Errorf("%s with %s and the item%s: error %v, want %q", model, test.fields, test.item, err, test.want)
 			}
-			if err == nil || catalog.PublicError(err).Message != want || catalog.PublicError(err).StatusCode != 400 {
-				t.Errorf("%s with %s and the item%s: error %v, want %q", model, test.fields, test.item, err, want)
-			}
+		}
+	}
+	// OpenAI answers for a format that it does not know. Other interfaces have no place for one, and the
+	// error names where the client wrote it.
+	xml := `{"format":{"type":"xml"}}`
+	for _, test := range []struct{ model, fields, item, want string }{
+		{"provider:openai gpt-6-luna", ``, xml, ""},
+		{"azure-deepseek-v4-flash-0423", ``, xml, "input[1].text.format.type is not supported on deployment azure-deepseek-v4-flash-0423. Remove it or choose another deployment."},
+		{"anthropic-claude-opus-5-5", ``, xml, "input[1].text.format.type is not supported on deployment anthropic-claude-opus-5-5. Remove it or choose another deployment."},
+		{"anthropic-claude-opus-5-5", `"text":` + xml + `,`, `{"format":{"type":"text"}}`, "text.format.type is not supported on deployment anthropic-claude-opus-5-5. Remove it or choose another deployment."},
+	} {
+		got := ""
+		if err := requestCheckError(t, "/v1/responses", `{"model":"`+test.model+`",`+test.fields+`"input":[{"role":"user","content":"Say hi."},{"type":"configuration_update","text":`+test.item+`}]}`); err != nil {
+			got = catalog.PublicError(err).Message
+		}
+		if got != test.want {
+			t.Errorf("%s with %s and the format %s: error %q, want %q", test.model, test.fields, test.item, got, test.want)
 		}
 	}
 	// Tools and settings that items change apply together.

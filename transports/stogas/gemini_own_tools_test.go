@@ -86,21 +86,18 @@ func TestGeminiRunsItsOwnTools(t *testing.T) {
 		}
 	}
 	for name, test := range map[string]struct{ tools, rest, message string }{
-		"a search option":            {`{"type":"web_search","search_context_size":"high"}`, "", "web_search.search_context_size is not supported for Gemini"},
-		"cached pages":               {`{"type":"web_search","external_web_access":false}`, "", "web_search.external_web_access must be true for Gemini, which searches only the live web"},
-		"live web of another search": {`{"type":"enterprise_web_search","external_web_access":true}`, "", "enterprise_web_search.external_web_access is not supported for Gemini"},
-		"a fetch option":             {`{"type":"web_fetch","max_uses":2}`, "", "web_fetch.max_uses is not supported for Gemini"},
+		"a search option":            {`{"type":"web_search","search_context_size":"high"}`, "", "tools[0].search_context_size is not supported on deployment google-cloud-gemini-3.1-flash-lite."},
+		"cached pages":               {`{"type":"web_search","external_web_access":false}`, "", "tools[0].external_web_access is not supported on deployment google-cloud-gemini-3.1-flash-lite."},
+		"a fetch option":             {`{"type":"web_fetch","max_uses":2}`, "", "tools[0].max_uses is not supported on deployment google-cloud-gemini-3.1-flash-lite."},
 		"a container of files":       {`{"type":"code_interpreter","container":{"type":"auto","file_ids":["file_1"]}}`, "", "tools[0].container.file_ids needs one of OpenAI's models"},
 		"remote MCP":                 {`{"type":"mcp","server_label":"docs","server_url":"https://example.com/mcp"}`, "", "No deployment for this request runs mcp"},
 		"a container by ID":          {`{"type":"code_interpreter","container":"cntr_1"}`, "", "needs one of OpenAI's models"},
 		"a container's size":         {`{"type":"code_interpreter","container":{"type":"auto","memory_limit":"1g"}}`, "", `Gemini runs code in its own sandbox; set container to {"type":"auto"}`},
-		"Claude's code tool":         {`{"type":"code_execution_20250522","name":"code_execution"}`, "", "code_execution_20250522 is not supported for Gemini, which runs code with code_interpreter"},
+		"Claude's code tool":         {`{"type":"code_execution_20250522","name":"code_execution"}`, "", "Invalid value: 'code_execution_20250522'."},
 		"a cap on tool calls":        {`{"type":"web_search"}`, `,"max_tool_calls":2`, "max_tool_calls"},
-		"a Maps option":              {`{"type":"google_maps","enable_widget":true}`, "", "google_maps.enable_widget is not supported for Gemini"},
+		"a Maps option":              {`{"type":"google_maps","enable_widget":true}`, "", "Unknown parameter: 'tools[0].enable_widget'."},
 		"both searches":              {`{"type":"web_search"},{"type":"enterprise_web_search"}`, "", "Use web_search or enterprise_web_search, not both"},
-		"a list that allows a tool it lacks": {`{"type":"web_search"}`, `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"google_maps"}]}`,
-			"tool_choice.tools[0] selects an undeclared google_maps tool"},
-		"a list that allows nothing": {`{"type":"web_search"}`, `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[]}`, "tool_choice.tools must list at least one tool"},
+		"a list that allows nothing": {`{"type":"web_search"}`, `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[]}`, "Missing required parameter: 'tool_choice.tools'."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(geminiSearchQuestion, test.tools, test.rest))
@@ -490,25 +487,19 @@ func TestGeminiGroundsWithADataStore(t *testing.T) {
 			}
 		})
 	}
-	for name, test := range map[string]struct{ tools, message string }{
-		"no source":          {`{"type":"vertex_ai_search"}`, "vertex_ai_search needs datastore or engine"},
-		"both sources":       {`{"type":"vertex_ai_search","datastore":"a","engine":"b"}`, "vertex_ai_search needs datastore or engine"},
-		"a source twice":     {harbor + "," + harbor, "tools[1] names the data store of another vertex_ai_search tool"},
-		"no results":         {`{"type":"vertex_ai_search","datastore":"a","max_results":0}`, "vertex_ai_search.max_results must be a whole number of 1 or more"},
-		"a source of a kind": {`{"type":"vertex_ai_search","datastore":7}`, "vertex_ai_search.datastore has the wrong type"},
-		"another option":     {`{"type":"vertex_ai_search","datastore":"a","ranking":"x"}`, "vertex_ai_search.ranking is not supported for Gemini"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(height, test.tools, ""))
-			if err == nil || !strings.Contains(err.Error(), test.message) {
-				t.Fatalf("error %v, want %q", err, test.message)
-			}
-		})
+	// Google answers for a source and a limit that it does not take, and gets them as the client wrote them.
+	sent := googleBody(t, geminiResponsesPath, geminiToolsRequest(height, `{"type":"vertex_ai_search","datastore":7,"engine":"b","filter":null,"max_results":0},`+harbor, ""))
+	if got := gjson.GetBytes(sent, "tools").Raw; !sameJSON(t, []byte(got), []byte(`[{"retrieval":{"vertexAiSearch":{"datastore":7,"engine":"b","filter":null,"maxResults":0}}},`+
+		`{"retrieval":{"vertexAiSearch":{"datastore":"`+collection+`/dataStores/stogas-contract-store"}}}]`)) {
+		t.Fatalf("Google gets the tools %s", got)
+	}
+	if _, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(height, `{"type":"vertex_ai_search","datastore":"a","ranking":"x"}`, "")); err == nil || err.Error() != "Unknown parameter: 'tools[0].ranking'." {
+		t.Fatalf("the gateway took an unknown option: %v", err)
 	}
 	// Chat Completions takes only function and custom tools, so no request reaches a data store
 	// through it.
 	chat := `{"model":"google-cloud-gemini-3.1-flash-lite","messages":[{"role":"user","content":"` + height + `"}],"tools":[` + harbor + `]}`
-	if _, err := resolveGoogleState(t, geminiChatPath, chat); err == nil || !strings.Contains(err.Error(), "tools[0].type must be function or custom on Chat Completions") {
+	if _, err := resolveGoogleState(t, geminiChatPath, chat); err == nil || !strings.Contains(err.Error(), "Invalid value: 'vertex_ai_search'. Supported values are: 'custom', 'function'.") {
 		t.Fatalf("Chat Completions took a data store: %v", err)
 	}
 	// A reply without usage, such as an error, charged nothing.
@@ -1606,8 +1597,8 @@ func geminiGroundedReply(stream bool, events ...[2]string) providerExchange {
 // TestGeminiPlacesOddCitations reads groundings that no recording holds: sources that a stream names
 // over several events, counted on, named again, or after the places that they ground; a segment that
 // Google places a byte too late, without its text, from the start of its part, or in the texts that a run
-// of code splits; one that is cited twice or names a source that is not there; and addresses that a client
-// must not open as a link.
+// of code splits; one that is cited twice or names a source that is not there; and addresses that are no
+// links, which the client gets as Google wrote them.
 func TestGeminiPlacesOddCitations(t *testing.T) {
 	catalogtest.UseFallback(t)
 	web := func(names ...string) string {
@@ -1690,16 +1681,16 @@ func TestGeminiPlacesOddCitations(t *testing.T) {
 		}, nil},
 		{"an address that is no link", search, false, [][2]string{
 			{`{"text":"Bern."}`, `{"groundingChunks":[{"web":{"uri":"javascript:alert(1)","title":"x"}},{"web":{"title":"y"}},{}],` + supports(support(0, 5, "Bern.", 0, 1, 2)) + "}"},
-		}, nil},
+		}, []string{"Bern. javascript:alert(1)"}},
 		{"a file of a data store", store, false, [][2]string{
 			{`{"text":"Bern."}`, "{" + document("gs://bucket/note.pdf", "projects/p/documents/1") + "," + supports(support(0, 5, "Bern.", 0)) + "}"},
 		}, []string{"Bern. gs://bucket/note.pdf"}},
 		{"a document whose address is no link", store, false, [][2]string{
 			{`{"text":"Bern."}`, "{" + document("javascript:alert(1)", "projects/p/documents/1") + "," + supports(support(0, 5, "Bern.", 0)) + "}"},
-		}, []string{"Bern. projects/p/documents/1"}},
+		}, []string{"Bern. javascript:alert(1)"}},
 		{"a document without a data store", search, false, [][2]string{
 			{`{"text":"Bern."}`, "{" + document("gs://bucket/note.pdf", "projects/p/documents/1") + "," + supports(support(0, 5, "Bern.", 0)) + "}"},
-		}, nil},
+		}, []string{"Bern. gs://bucket/note.pdf"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			took := geminiGroundedReply(test.stream, test.events...)

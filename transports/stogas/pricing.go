@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"slices"
@@ -12,6 +13,17 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
+)
+
+const (
+	// The hosted tool calls that a hold covers when the client sets no cap. The provider receives
+	// no cap either, so the model decides how many it makes and settlement charges those.
+	defaultResponsesHostedToolCalls = 10
+	// The content that a hold covers for each hosted call whose results the provider bills as
+	// input. One search read 8,549 input tokens on GPT-5.5 and 9,590 on Claude Sonnet 4.6, prompt
+	// included (live, July 28, 2026). Larger results settle above the hold.
+	hostedCallContentTokens = 8000
 )
 
 func baseHoldEstimate(state *State) (HoldEstimate, error) {
@@ -297,11 +309,11 @@ func highestInputHoldMeter(pricing catalog.Pricing, alternatives ...string) stri
 func openAICacheWriteHoldMeters(state *State) []string {
 	if state == nil ||
 		state.Resolution == nil ||
-		catalog.UsesClaudeWire(state.Resolution.Provider, state.Resolution.Deployment.ModelID) {
+		state.Resolution.UsesClaudeWire() {
 		return nil
 	}
 	raw := state.Resolution.RawBody()
-	breakpoints, err := validatePromptCacheBreakpoints(rawPromptContent(state.Resolution.Route, raw))
+	breakpoints, err := readPromptCacheBreakpoints(rawPromptContent(state.Resolution.Route, raw))
 	if err != nil || state.promptCache == policy.PromptCaching12h {
 		return []string{billing.MeterCacheWriteInputTokens, billing.MeterCacheWrite12hInputTokens}
 	}
@@ -570,4 +582,24 @@ func boolKey(value bool) string {
 		return "1"
 	}
 	return "0"
+}
+
+// responsesHostedToolChoiceAllowsCalls reports whether tool_choice lets the model call a hosted tool.
+func responsesHostedToolChoiceAllowsCalls(raw map[string]json.RawMessage) bool {
+	switch choice := raw["tool_choice"]; rawjson.Kind(choice) {
+	case '"':
+		return rawString(choice) != "none"
+	case '{':
+		object, _ := rawObject(choice)
+		if kind := rawString(object["type"]); kind != "allowed_tools" {
+			return catalog.SelectsHostedTool(raw, kind)
+		}
+		for _, item := range rawjson.Items(object["tools"]) {
+			if tool, _ := rawObject(item); catalog.SelectsHostedTool(raw, rawString(tool["type"])) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
 }

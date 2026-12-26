@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
@@ -32,43 +31,10 @@ func admitToolScaleRequest(b *testing.B, path, body string) *State {
 		b.Fatal(err)
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		b.Fatal(err)
 	}
 	return state
-}
-
-// Response checks read the callable tools once per request, so each call or stream
-// event costs the same for any tool count.
-func BenchmarkProviderToolChecks(b *testing.B) {
-	for _, count := range []int{128, 10_000} {
-		// Without reasoning, Chat tools stay on the Chat wire, whose name check this measures.
-		chatBody, responsesBody := toolScaleBodies(count, `"reasoning_effort":"none",`)
-		chat := admitToolScaleRequest(b, "/v1/chat/completions", chatBody)
-		responses := admitToolScaleRequest(b, "/v1/responses", responsesBody)
-		last := fmt.Sprintf("tool_%d", count-1)
-		b.Run(fmt.Sprintf("chat_name/%d", count), func(b *testing.B) {
-			for b.Loop() {
-				if !providerChatToolNameAllowed(chat, schemas.ResponsesToolTypeFunction, last) {
-					b.Fatal("declared tool rejected")
-				}
-			}
-		})
-		b.Run(fmt.Sprintf("responses_type/%d", count), func(b *testing.B) {
-			for b.Loop() {
-				if !providerResponsesToolTypeAllowed(responses, schemas.ResponsesToolTypeFunction) {
-					b.Fatal("declared tool type rejected")
-				}
-			}
-		})
-		b.Run(fmt.Sprintf("responses_name/%d", count), func(b *testing.B) {
-			for b.Loop() {
-				if !providerResponsesToolNameAllowed(responses, schemas.ResponsesToolTypeFunction, "", last) {
-					b.Fatal("allowed tool rejected")
-				}
-			}
-		})
-	}
 }
 
 // Tools cost about as much per byte to admit as messages, so the body and JSON-value

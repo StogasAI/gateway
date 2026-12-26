@@ -944,15 +944,6 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				if wait.timedOut() && clientConnected {
 					finishClientTimeout()
 				}
-				if chunk.BifrostError == nil && state.BifrostError == nil {
-					if err := stogas.ValidateStreamExecutionBeforeOutput(state); err != nil {
-						state.MarkProviderCompleted()
-						bifrostErr := stogas.UpstreamProtocolError(err)
-						state.BifrostError = bifrostErr
-						sendStreamError(bifrostErr)
-						return true
-					}
-				}
 			}
 			terminal := stogas.ProviderStreamTerminal(state)
 			if ingestOnly {
@@ -1176,7 +1167,7 @@ func clientStreamEvent(chunk *schemas.BifrostStreamChunk, model string, includeC
 	switch {
 	case chunk.BifrostChatResponse != nil:
 		chat := chunk.BifrostChatResponse
-		if stogas.EmptyChatChunk(chat) {
+		if chat.Usage == nil && len(chat.Choices) > 0 && stogas.EmptyChatChoices(chat) {
 			return streamEvent{}, false
 		}
 		event := streamEvent{payload: publicResponsePayload(chat, model)}

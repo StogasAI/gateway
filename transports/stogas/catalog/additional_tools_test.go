@@ -91,16 +91,18 @@ func TestRequestsWithoutAdditionalToolsStayAsSent(t *testing.T) {
 }
 
 func TestMalformedAdditionalToolsAreRefused(t *testing.T) {
+	loadTestCatalog(t)
 	for _, tc := range []struct{ name, body, message string }{
-		{"tools not an array", `{"input":[{"type":"additional_tools","role":"developer","tools":{}}]}`, "input[0].tools must be an array"},
-		{"tools missing", `{"input":[{"type":"additional_tools","role":"developer"}]}`, "input[0].tools must be an array"},
-		{"tool not an object", `{"input":[{"type":"message","role":"user","content":"hi"},{"type":"additional_tools","tools":["exec"]}]}`, "input[1].tools[0] must be an object"},
-		{"unknown key", `{"input":[{"type":"additional_tools","role":"developer","tools":[],"status":"completed"}]}`, "input[0].status is not supported"},
-		{"id not a string", `{"input":[{"type":"additional_tools","id":7,"tools":[]}]}`, "input[0].id must be a string"},
-		{"top-level tools not an array", `{"tools":{},"input":[{"type":"additional_tools","tools":[{"type":"function","name":"read"}]},{"role":"user","content":"hi"}]}`, "tools must be an array"},
+		{"tools not an array", `"input":[{"type":"additional_tools","role":"developer","tools":{}}]`, "input[0].tools has an invalid type or value"},
+		{"tools missing", `"input":[{"type":"additional_tools","role":"developer"}]`, "input[0].tools has an invalid type or value"},
+		{"tool not an object", `"input":[{"type":"message","role":"user","content":"hi"},{"type":"additional_tools","tools":["exec"]}]`, "input[1].tools[0] has an invalid type or value"},
+		{"tool without a name", `"input":[{"type":"message","role":"user","content":"hi"},{"type":"additional_tools","tools":[{"type":"function"}]}]`, "Missing required parameter: 'input[1].tools[0].name'."},
+		{"unknown key", `"input":[{"type":"additional_tools","role":"developer","tools":[],"status":"completed"}]`, "Unknown parameter: 'input[0].status'."},
+		{"nothing to answer", `"input":[{"type":"additional_tools","tools":[]}]`, "input must contain at least one item besides additional_tools and configuration_update"},
+		{"top-level tools not an array", `"tools":{},"input":[{"type":"additional_tools","tools":[{"type":"function","name":"read"}]},{"role":"user","content":"hi"}]`, "tools has an invalid type or value"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := hoisted(t, tc.body)
+			_, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"openai-gpt-5.5-2026-04-23",` + tc.body + `}`)})
 			var apiErr APIError
 			if !errors.As(err, &apiErr) || apiErr.Message != tc.message || apiErr.StatusCode != 400 {
 				t.Fatalf("err = %v, want %q", err, tc.message)

@@ -258,7 +258,7 @@ func TestRecordedReasoningStreamKeepsEachEventsEncryptedReasoning(t *testing.T) 
 		t.Fatal(err)
 	}
 	state := testPair(resolution)
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
 	// encrypted returns the event's encrypted reasoning, which ingesting the event replaces.

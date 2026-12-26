@@ -3,7 +3,6 @@ package stogas
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -80,36 +79,24 @@ func TestResponsesPolicyAcceptsRemoteMCP(t *testing.T) {
 
 func TestResponsesPolicyRefusesUnsupportedRemoteMCP(t *testing.T) {
 	for _, item := range []struct{ name, body, want string }{
-		{"missing label", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_url":"https://mcp.example.com"}]}`, "server_label must name the server"},
-		{"padded label", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":" wiki","server_url":"https://mcp.example.com"}]}`, "server_label must name the server"},
 		// A server that no policy can name would pass every rule that denies servers by name.
 		{"no server", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki"}]}`, "tools[0] must name its server"},
 		{"a path another reader resolves", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/allowed/../denied"}]}`, "tools[0] must name its server"},
 		{"an unnamed URL beside a connector", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","connector_id":"connector_gmail","server_url":"https://mcp.example.com\\@evil.example/"}]}`, "tools[0] must name its server"},
 		{"a connector ID that is no ID", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","connector_id":"connector_gmail#*"}]}`, "tools[0] must name its server"},
-		{"duplicate label", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `,` + mcpServerTool + `]}`, "duplicates another MCP server"},
-		{"unknown key", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","future":true}]}`, "tools[0].future is not supported"},
+		{"unknown key", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","future":true}]}`, "Unknown parameter: 'tools[0].future'."},
 		{"header values", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","headers":{"X":1}}]}`, "tools[0].headers.X has an invalid type or value"},
-		{"approval setting", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"sometimes"}]}`, "require_approval must be always, never"},
-		{"approval filter key", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"maybe":{}}}]}`, "require_approval.maybe is not supported"},
-		{"approval list", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"never":["search"]}}]}`, "tools[0].require_approval.never[0] has an invalid type or value"},
+		{"approval filter key", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"maybe":{}}}]}`, "Unknown parameter: 'tools[0].require_approval.maybe'."},
+		{"approval list", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"never":["search"]}}]}`, "tools[0].require_approval.never has an invalid type or value"},
 		// The forwarded filter would leave an empty tool_names out and so cover every tool.
 		{"empty allowed filter", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_tools":{"tool_names":[]}}]}`, "allowed_tools.tool_names must name at least one tool"},
 		{"empty never filter", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"never":{"tool_names":[],"read_only":true}}}]}`, "require_approval.never.tool_names must name at least one tool"},
-		{"programmatic callers", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_callers":["programmatic"]}]}`, "programmatic calls are not supported"},
-		{"deferred loading without a search", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","defer_loading":true}]}`, "tools[0].defer_loading needs a tool_search tool"},
-		{"deferred loading that is not a boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","defer_loading":"yes"},{"type":"tool_search"}]}`, "tools[0].defer_loading must be a boolean"},
-		{"undeclared server choice", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `],"tool_choice":{"type":"mcp","server_label":"docs"}}`, "selects an undeclared MCP server"},
-		{"undeclared allowed server", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"mcp","server_label":"docs"}]}}`, "selects an undeclared MCP server"},
-		{"approval without decision", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1"}]}`, "approve must be a boolean"},
-		{"approval without its request", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`, "must answer an mcp_approval_request in the same input"},
+		{"deferred loading that is not a boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","defer_loading":"yes"},{"type":"tool_search"}]}`, "tools[0].defer_loading has an invalid type or value"},
 		{"approval for an undeclared server", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"docs","name":"ask","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`, "approves a call to an MCP server that tools does not declare"},
-		{"listing without tools", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki"}]}`, "tools must list the server's tools"},
-		{"call without name", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_call","id":"mcp_1","server_label":"wiki","arguments":"{}"}]}`, "name is required"},
 		// Azure's Chat Completions route runs no remote MCP.
 		{"Azure chat model", `{"model":"azure-mistral-large-2512-v1","input":"hi","tools":[` + mcpServerTool + `]}`, "No deployment for this request runs mcp."},
 		{"replayed item without a deployment that runs MCP", `{"model":"aws-claude-haiku-5-5","input":[{"role":"user","content":"hi"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`,
-			"input items are supported only on deployments that run remote MCP tools"},
+			"input[1].type is not supported on deployment aws-claude-haiku-5-5."},
 		// The request's policies read the tools that allowed_tools names, so an approval cannot let
 		// another run.
 		{"approval of a tool that allowed_tools leaves out", `{"model":"provider:openai gpt-5.5","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_tools":["search"]}],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"delete","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`,
@@ -134,7 +121,7 @@ func heldInputTokens(t *testing.T, body string) (int64, *State) {
 		t.Fatal(err)
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
 	return heldInputTokensOf(t, state), state
@@ -237,7 +224,7 @@ func TestRemoteMCPRequestsSendOnlyTheClientsCap(t *testing.T) {
 			t.Fatal(err)
 		}
 		state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-		if err := state.Adapter.ValidateRequest(state); err != nil {
+		if err := ValidateRequest(state); err != nil {
 			t.Fatal(err)
 		}
 		if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -275,7 +262,7 @@ func TestRemoteMCPToolsReachTheProviderAsSent(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -340,12 +327,12 @@ func TestProviderResponsesAcceptRemoteMCPItemsFromDeclaredServers(t *testing.T) 
 	state := resolvedResponseValidationState(t, approvalRequest)
 	response := validUnaryResponsesProviderResponse("resp_mcp_approval")
 	response.Output = []schemas.ResponsesMessage{mcpListing("mcpl_1", "wiki"), mcpApprovalRequest("mcpr_1", "wiki")}
-	if err := validateProviderResponsesResponse(state, response); err != nil {
+	if err := observeResponsesReply(state, response); err != nil {
 		t.Fatalf("listing and approval request rejected: %v", err)
 	}
-	// The approval request satisfies a required tool_choice, but no call ran.
-	if state.responsesHostedCalls != 0 || state.responsesDeclaredCalls != 1 {
-		t.Fatalf("hosted calls %d, declared calls %d", state.responsesHostedCalls, state.responsesDeclaredCalls)
+	// No call ran.
+	if state.responsesToolCalls != 0 {
+		t.Fatalf("counted %d calls", state.responsesToolCalls)
 	}
 	// The reply's copy of the tool reads as OpenAI writes it: no credential, and the URL as sent.
 	echoed, err := json.Marshal(response.Tools)
@@ -366,157 +353,38 @@ func TestProviderResponsesAcceptRemoteMCPItemsFromDeclaredServers(t *testing.T) 
 		Type: "mcp_protocol_error", Code: json.RawMessage(`-32600`), Message: schemas.Ptr("bad request"),
 	}}
 	response.Output = []schemas.ResponsesMessage{mcpListing("mcpl_1", "wiki"), mcpCall("mcp_1", "wiki"), failed}
-	if err := validateProviderResponsesResponse(state, response); err != nil {
+	if err := observeResponsesReply(state, response); err != nil {
 		t.Fatalf("calls within the cap rejected: %v", err)
 	}
-	if state.responsesHostedCalls != 2 {
-		t.Fatalf("hosted calls = %d, want 2", state.responsesHostedCalls)
-	}
-
-	changed := func(item schemas.ResponsesMessage, change func(*schemas.ResponsesMessage)) []schemas.ResponsesMessage {
-		change(&item)
-		return []schemas.ResponsesMessage{item}
-	}
-	for name, item := range map[string]struct {
-		request string
-		output  []schemas.ResponsesMessage
-	}{
-		"undeclared server":   {unattended, []schemas.ResponsesMessage{mcpCall("mcp_1", "docs")}},
-		"server not allowed":  {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `,{"type":"mcp","server_label":"docs","server_url":"https://docs.example.com"}],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"mcp","server_label":"docs"}]}}`, []schemas.ResponsesMessage{mcpCall("mcp_1", "wiki")}},
-		"no MCP tool":         {`{"model":"provider:openai gpt-5.5","input":"hi"}`, []schemas.ResponsesMessage{mcpListing("mcpl_1", "wiki")}},
-		"hosted tool allowed": {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `,{"type":"web_search"}],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search"}]}}`, []schemas.ResponsesMessage{mcpCall("mcp_1", "wiki")}},
-		"calls above the cap": {unattended, []schemas.ResponsesMessage{mcpCall("mcp_1", "wiki"), mcpCall("mcp_2", "wiki"), mcpCall("mcp_3", "wiki")}},
-		"call still running":  {unattended, changed(mcpCall("mcp_1", "wiki"), func(call *schemas.ResponsesMessage) { call.Status = schemas.Ptr("calling") })},
-		"call without name":   {unattended, changed(mcpCall("mcp_1", "wiki"), func(call *schemas.ResponsesMessage) { call.ResponsesToolMessage.Name = nil })},
-		"call without input":  {unattended, changed(mcpCall("mcp_1", "wiki"), func(call *schemas.ResponsesMessage) { call.ResponsesToolMessage.Arguments = nil })},
-		"approval with output": {approvalRequest, changed(mcpApprovalRequest("mcpr_1", "wiki"), func(request *schemas.ResponsesMessage) {
-			request.ResponsesToolMessage.Output = &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: schemas.Ptr("x")}
-		})},
-		"listing with a call id": {unattended, changed(mcpListing("mcpl_1", "wiki"), func(listing *schemas.ResponsesMessage) { listing.ResponsesToolMessage.CallID = schemas.Ptr("call_1") })},
-	} {
-		t.Run(name, func(t *testing.T) {
-			response := validUnaryResponsesProviderResponse("resp_mcp_bad")
-			response.Output = item.output
-			if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, item.request), response); !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v, want malformed provider response", err)
-			}
-		})
+	if hostedCallsOf(state) != 2 {
+		t.Fatalf("hosted calls = %d, want 2", hostedCallsOf(state))
 	}
 }
 
-func TestProviderResponsesStreamFollowsRemoteMCPLifecycles(t *testing.T) {
-	request := `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"never"}]}`
-	run := func(argumentFragments []string, doneArguments, finalArguments string, skipCallEvents bool) error {
-		state := resolvedResponseValidationState(t, request)
-		sequence := 0
-		send := func(event *schemas.BifrostResponsesStreamResponse) error {
-			event.SequenceNumber = sequence
-			sequence++
-			if err := validateProviderResponsesStream(state, event); err != nil {
-				return fmt.Errorf("%s: %w", event.Type, err)
-			}
-			return nil
-		}
-		if err := send(validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCreated, 0, "resp_mcp_stream")); err != nil {
-			return err
-		}
-		listIndex, callIndex := 0, 1
-		listing := mcpListing("mcpl_1", "wiki")
-		addedListing := listing
-		addedListing.ResponsesToolMessage = &schemas.ResponsesToolMessage{ServerLabel: schemas.Ptr("wiki"), ResponsesMCPListTools: &schemas.ResponsesMCPListTools{Tools: []schemas.ResponsesMCPTool{}}}
-		for _, event := range []*schemas.BifrostResponsesStreamResponse{
-			{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: &listIndex, Item: &addedListing},
-			{Type: schemas.ResponsesStreamResponseTypeMCPListToolsInProgress, OutputIndex: &listIndex, ItemID: itemIDPtr("mcpl_1")},
-			{Type: schemas.ResponsesStreamResponseTypeMCPListToolsCompleted, OutputIndex: &listIndex, ItemID: itemIDPtr("mcpl_1")},
-			{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: &listIndex, Item: &listing},
-		} {
-			if err := send(event); err != nil {
-				return err
-			}
-		}
-		call := mcpCall("mcp_1", "wiki")
-		call.ResponsesToolMessage.Arguments = schemas.Ptr(finalArguments)
-		added := mcpOutputItem(schemas.ResponsesMessageTypeMCPCall, "mcp_1", "wiki", schemas.ResponsesToolMessage{Name: schemas.Ptr("ask"), Arguments: schemas.Ptr("")})
-		added.Status = schemas.Ptr("in_progress")
-		if err := send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: &callIndex, Item: &added}); err != nil {
-			return err
-		}
-		if !skipCallEvents {
-			if err := send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeMCPCallInProgress, OutputIndex: &callIndex, ItemID: itemIDPtr("mcp_1")}); err != nil {
-				return err
-			}
-			for _, fragment := range argumentFragments {
-				if err := send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeMCPCallArgumentsDelta, OutputIndex: &callIndex, ItemID: itemIDPtr("mcp_1"), Delta: schemas.Ptr(fragment), Obfuscation: schemas.Ptr("pad")}); err != nil {
-					return err
-				}
-			}
-			if err := send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeMCPCallArgumentsDone, OutputIndex: &callIndex, ItemID: itemIDPtr("mcp_1"), Arguments: schemas.Ptr(doneArguments)}); err != nil {
-				return err
-			}
-			if err := send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeMCPCallCompleted, OutputIndex: &callIndex, ItemID: itemIDPtr("mcp_1")}); err != nil {
-				return err
-			}
-		}
-		if err := send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: &callIndex, Item: &call}); err != nil {
-			return err
-		}
-		terminal := validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCompleted, sequence, "resp_mcp_stream")
-		terminal.Response.Output = []schemas.ResponsesMessage{listing, call}
-		if err := send(terminal); err != nil {
-			return err
-		}
-		if state.responsesHostedCalls != 1 {
-			return errors.New("the call was not counted once")
-		}
-		return nil
-	}
-	if err := run([]string{`{"q":`, `"x"}`}, `{"q":"x"}`, `{"q":"x"}`, false); err != nil {
-		t.Fatalf("valid MCP stream rejected: %v", err)
-	}
-	// The model writes the arguments, which do not always hold the JSON object that they should.
-	if err := run([]string{`{"q":`}, `{"q":`, `{"q":`, false); err != nil {
-		t.Fatalf("a call with invalid arguments rejected: %v", err)
-	}
-	// A call that ran after an approval can come without lifecycle or argument events.
-	if err := run(nil, "", `{"q":"x"}`, true); err != nil {
-		t.Fatalf("approved call without events rejected: %v", err)
-	}
-	for name, item := range map[string]struct {
-		fragments   []string
-		done, final string
-	}{
-		"done differs from the deltas":  {[]string{`{"q":"x"}`}, `{"q":"y"}`, `{"q":"x"}`},
-		"final differs from the deltas": {[]string{`{"q":"x"}`}, `{"q":"x"}`, `{"q":"y"}`},
+// TestAStreamedMCPCallCountsOnce counts a call once from its first event to the response that repeats it, also one
+// that ran after an approval, which can come without events of its own.
+func TestAStreamedMCPCallCountsOnce(t *testing.T) {
+	state := resolvedResponseValidationState(t, `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"never"}]}`)
+	listing, call := mcpListing("mcpl_1", "wiki"), mcpCall("mcp_1", "wiki")
+	end := validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCompleted, 0, "resp_mcp_stream")
+	end.Response.Output = []schemas.ResponsesMessage{listing, call, mcpCall("mcp_2", "wiki")}
+	for sequence, event := range []*schemas.BifrostResponsesStreamResponse{
+		validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCreated, 0, "resp_mcp_stream"),
+		{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: schemas.Ptr(0), Item: &listing},
+		{Type: schemas.ResponsesStreamResponseTypeMCPListToolsCompleted, OutputIndex: schemas.Ptr(0), ItemID: schemas.Ptr("mcpl_1")},
+		{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: schemas.Ptr(0), Item: &listing},
+		{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: schemas.Ptr(1), Item: &call},
+		{Type: schemas.ResponsesStreamResponseTypeMCPCallArgumentsDelta, OutputIndex: schemas.Ptr(1), ItemID: schemas.Ptr("mcp_1"), Delta: schemas.Ptr("{}")},
+		{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: schemas.Ptr(1), Item: &call},
+		end,
 	} {
-		t.Run(name, func(t *testing.T) {
-			if err := run(item.fragments, item.done, item.final, false); !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v, want malformed provider response", err)
-			}
-		})
-	}
-
-	// Lifecycle events cannot repeat, and an MCP event needs an MCP item.
-	state := resolvedResponseValidationState(t, request)
-	index := 0
-	listing := mcpListing("mcpl_1", "wiki")
-	for position, event := range []*schemas.BifrostResponsesStreamResponse{
-		validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCreated, 0, "resp_mcp_repeat"),
-		{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: &index, Item: &listing},
-		{Type: schemas.ResponsesStreamResponseTypeMCPListToolsInProgress, OutputIndex: &index, ItemID: itemIDPtr("mcpl_1")},
-	} {
-		event.SequenceNumber = position
-		if err := validateProviderResponsesStream(state, event); err != nil {
-			t.Fatalf("event %d rejected: %v", position, err)
+		event.SequenceNumber = sequence
+		if err := observeResponsesEvent(state, event); err != nil {
+			t.Fatalf("%s: %v", event.Type, err)
 		}
 	}
-	for _, event := range []*schemas.BifrostResponsesStreamResponse{
-		{Type: schemas.ResponsesStreamResponseTypeMCPListToolsInProgress, OutputIndex: &index, ItemID: itemIDPtr("mcpl_1"), SequenceNumber: 3},
-		{Type: schemas.ResponsesStreamResponseTypeMCPCallInProgress, OutputIndex: &index, ItemID: itemIDPtr("mcpl_1"), SequenceNumber: 3},
-		{Type: schemas.ResponsesStreamResponseTypeMCPCallArgumentsDelta, OutputIndex: &index, ItemID: itemIDPtr("mcpl_1"), Delta: schemas.Ptr("{"), SequenceNumber: 3},
-	} {
-		if err := validateProviderResponsesStream(state, event); !errors.Is(err, ErrProviderResponseMalformed) {
-			t.Fatalf("%s error = %v, want malformed provider response", event.Type, err)
-		}
+	if hostedCallsOf(state) != 2 || len(state.loggedToolCalls()) != 3 {
+		t.Fatalf("hosted calls = %d, logged %+v", hostedCallsOf(state), state.loggedToolCalls())
 	}
 }
 
@@ -547,11 +415,11 @@ func TestRecordedRemoteMCPRepliesPass(t *testing.T) {
 		t.Run(item.capture+"/"+item.name, func(t *testing.T) {
 			recorded := exchange(t, providerCapture(t, item.capture), item.name)
 			state := resolvedResponseValidationState(t, cutToolCallRequest(t, recorded))
-			if err := validateProviderResponsesResponse(state, recorded.responsesReply(t)); err != nil {
+			if err := observeResponsesReply(state, recorded.responsesReply(t)); err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
 			}
-			if state.responsesHostedCalls != item.hostedCalls {
-				t.Fatalf("hosted calls = %d, want %d", state.responsesHostedCalls, item.hostedCalls)
+			if hostedCallsOf(state) != item.hostedCalls {
+				t.Fatalf("hosted calls = %d, want %d", hostedCallsOf(state), item.hostedCalls)
 			}
 		})
 	}
@@ -627,7 +495,7 @@ func TestRemoteMCPCallsGoBackAsReturned(t *testing.T) {
 			mcpItemsAsTheProviderTook(t, body["input"], tookBody["input"])
 			// A call holds no decision, so the gateway refuses one before the provider does.
 			decided := cutToolCallRequest(t, exchange(t, capture, "call with a decision"))
-			if err := validateResolvedResponses(t, decided); err == nil || !strings.Contains(err.Error(), ".approve is not supported") {
+			if err := validateResolvedResponses(t, decided); err == nil || !strings.HasSuffix(err.Error(), ".approve'.") {
 				t.Fatalf("error = %v", err)
 			}
 		})
@@ -638,7 +506,7 @@ func TestRemoteMCPCallsGoBackAsReturned(t *testing.T) {
 // tool search loads it, as a namespace of functions named mcp_ and the server's label (captures
 // openai/mcp-deferred and azure/mcp-deferred, December 14, 2026). The gateway sends each recorded
 // request with its tools and items as the provider took them, and each recorded reply passes: the
-// listing and the search count nothing, and the call counts as one hosted call.
+// search and the call count as hosted calls, and the listing counts nothing.
 func TestDeferredRemoteMCPServersLoadThroughToolSearch(t *testing.T) {
 	for _, provider := range []string{"openai", "azure"} {
 		capture := providerCapture(t, provider+"/mcp-deferred")
@@ -646,10 +514,10 @@ func TestDeferredRemoteMCPServersLoadThroughToolSearch(t *testing.T) {
 			name        string
 			hostedCalls int
 		}{
-			{"deferred server stream", 1},
+			{"deferred server stream", 2},
 			{"deferred server replay", 1},
-			// An approval request ran no call.
-			{"deferred server approval", 0},
+			// The search ran, and an approval request runs no call.
+			{"deferred server approval", 1},
 		} {
 			t.Run(provider+"/"+item.name, func(t *testing.T) {
 				recorded := exchange(t, capture, item.name)
@@ -675,28 +543,16 @@ func TestDeferredRemoteMCPServersLoadThroughToolSearch(t *testing.T) {
 				if len(recorded.Response.Events) > 0 {
 					err = replayLocalToolStream(state, recorded.responsesStream(t))
 				} else {
-					err = validateProviderResponsesResponse(state, recorded.responsesReply(t))
+					err = observeResponsesReply(state, recorded.responsesReply(t))
 				}
 				if err != nil {
 					t.Fatalf("recorded reply refused: %v", err)
 				}
-				if state.responsesHostedCalls != item.hostedCalls {
-					t.Fatalf("hosted calls = %d, want %d", state.responsesHostedCalls, item.hostedCalls)
+				if hostedCallsOf(state) != item.hostedCalls {
+					t.Fatalf("hosted calls = %d, want %d", hostedCallsOf(state), item.hostedCalls)
 				}
 			})
 		}
-		// The provider refuses a deferred server without a tool search, and the gateway refuses
-		// it before any provider is charged.
-		t.Run(provider+"/without a tool search", func(t *testing.T) {
-			recorded := exchange(t, capture, "deferred server without tool_search")
-			if recorded.Response.Status != 400 {
-				t.Fatalf("recorded status = %d", recorded.Response.Status)
-			}
-			err := validateResolvedResponses(t, cutToolCallRequest(t, recorded))
-			if err == nil || !strings.Contains(err.Error(), "tools[0].defer_loading needs a tool_search tool") {
-				t.Fatalf("error = %v", err)
-			}
-		})
 	}
 }
 
@@ -734,8 +590,8 @@ func claudeMCPAsTheGatewaySendsIt(t *testing.T, body json.RawMessage) map[string
 }
 
 // claudeMCPDifferences lists where the servers, tools and messages of a request that a hosting got
-// differ from the recorded ones. Claude streams the input of each client tool, as the gateway asks
-// for every Claude request (streamToolInput).
+// differ from the recorded ones. Claude streams the input of each client tool, as core asks for every
+// streamed Claude request.
 func claudeMCPDifferences(sent, hosting map[string]any) []string {
 	for _, tool := range hosting["tools"].([]any) {
 		if tool := tool.(map[string]any); tool["type"] == nil {
@@ -933,9 +789,8 @@ func TestClaudeGetsNoToolListOfAnUndeclaredServer(t *testing.T) {
 
 // Claude takes the earlier calls of an MCP server without the server only under a version of its
 // connector (capture anthropic/mcp-calls-without-server). A request on either interface names one
-// where its client names none that the hosting runs, also when a list of allowed tools leaves the
-// server out, and with the server the newest that the hosting runs, whose replies list its tools as OpenAI's
-// do. Arguments that the output limit cut reach Claude in an object, as those of a function do.
+// where its client names none that the hosting runs, and with a declared server the newest that the hosting
+// runs, whose replies list its tools as OpenAI's do. Arguments that the output limit cut reach Claude in an object, as those of a function do.
 func TestClaudeReadsEarlierMCPCallsWithoutTheirServer(t *testing.T) {
 	capture := providerCapture(t, "anthropic/mcp-calls-without-server")
 	const older, newer = anthropicprovider.AnthropicMCPClientBetaHeader, catalog.ClaudeMCPToolListingVersion
@@ -971,7 +826,11 @@ func TestClaudeReadsEarlierMCPCallsWithoutTheirServer(t *testing.T) {
 		} {
 			fields, ctx, _ := providerBody(t, "/v1/responses", `{"model":"`+deploymentID+`",`+tools+`,`+history+`}`)
 			arguments := gjson.GetBytes(fields["messages"], `1.content.#(type=="mcp_tool_use").input.INVALID_JSON`).Str
-			if betas := claudeMCPBetas(ctx); !slices.Equal(betas, []string{older}) || fields["mcp_servers"] != nil || arguments != `{"page":` {
+			want := older
+			if lists && name != "no tools" {
+				want = newer
+			}
+			if betas := claudeMCPBetas(ctx); !slices.Equal(betas, []string{want}) || fields["mcp_servers"] != nil || arguments != `{"page":` {
 				t.Errorf("%s, %s: Claude gets %s under %v", deploymentID, name, fields["messages"], betas)
 			}
 		}
@@ -1058,9 +917,8 @@ func claudeReply(t *testing.T, ctx *schemas.BifrostContext, state *State, record
 }
 
 // Claude's recorded replies pass the gateway's checks, whole and streamed, and each MCP call that
-// Claude made counts once as a hosted call: a deferred call in the reply that made it, and not
-// again where its result opens the next reply. The request log names the tool of each call, and
-// none for a deferred call's result, which names no tool.
+// Claude made counts once as a hosted call and is logged once with its tool: a deferred call in the
+// reply that made it, and not again where its result opens the next reply.
 func TestRecordedClaudeMCPRepliesPass(t *testing.T) {
 	capture := providerCapture(t, "anthropic/mcp-connector")
 	for _, item := range []struct {
@@ -1072,8 +930,8 @@ func TestRecordedClaudeMCPRepliesPass(t *testing.T) {
 		{"call streamed", 1, 0, []string{"mcp_call wiki/read_wiki_structure"}},
 		{"reply sent back", 0, 0, nil},
 		{"call beside a client tool", 1, 1, []string{"function_call /get_weather", "mcp_call wiki/read_wiki_structure"}},
-		// A deferred call's result names only the call, as Claude writes it.
-		{"deferred call run", 0, 0, []string{"mcp_call /"}},
+		// The reply that made a deferred call logged it.
+		{"deferred call run", 0, 0, nil},
 		{"deferred result sent back", 0, 0, nil},
 		{"server refuses the credential", 2, 0, []string{"mcp_call wiki/read_wiki_structure", "mcp_call wiki/read_wiki_structure"}},
 	} {
@@ -1083,8 +941,8 @@ func TestRecordedClaudeMCPRepliesPass(t *testing.T) {
 			if _, err := claudeMCPReply(t, ctx, state, recorded); err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
 			}
-			if state.responsesHostedCalls != item.hostedCalls || state.responsesClientCalls != item.clientCalls {
-				t.Fatalf("hosted calls %d, client calls %d, want %d and %d", state.responsesHostedCalls, state.responsesClientCalls, item.hostedCalls, item.clientCalls)
+			if hostedCallsOf(state) != item.hostedCalls || state.responsesClientCalls != item.clientCalls {
+				t.Fatalf("hosted calls %d, client calls %d, want %d and %d", hostedCallsOf(state), state.responsesClientCalls, item.hostedCalls, item.clientCalls)
 			}
 			var logged []string
 			for _, call := range state.loggedToolCalls() {
@@ -1092,49 +950,6 @@ func TestRecordedClaudeMCPRepliesPass(t *testing.T) {
 			}
 			if !slices.Equal(logged, item.logged) {
 				t.Fatalf("logged calls %q, want %q", logged, item.logged)
-			}
-		})
-	}
-}
-
-// A reply fails when its MCP items do not follow from the request: a call of a server or a tool
-// that the request does not let Claude call, a result of a call that the request does not run, and
-// a deferred call without the call of a client tool that defers it.
-func TestClaudeMCPRepliesThatTheRequestDoesNotExplainFail(t *testing.T) {
-	capture := providerCapture(t, "anthropic/mcp-connector")
-	changed := func(name string, change func(body map[string]any)) providerExchange {
-		recorded := exchange(t, capture, name)
-		var body map[string]any
-		if err := json.Unmarshal(recorded.Response.Body, &body); err != nil {
-			t.Fatal(err)
-		}
-		change(body)
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		recorded.Response.Body = encoded
-		return recorded
-	}
-	block := func(body map[string]any, index int) map[string]any {
-		return body["content"].([]any)[index].(map[string]any)
-	}
-	for _, item := range []struct {
-		name, request string
-		reply         providerExchange
-	}{
-		{"a call of an undeclared server", "call", changed("call", func(body map[string]any) { block(body, 0)["server_name"] = "docs" })},
-		{"a call of a tool that the toolset turns off", "call", changed("call", func(body map[string]any) { block(body, 0)["name"] = "ask_question" })},
-		{"the result of a call that the request does not run", "call", exchange(t, capture, "deferred call run")},
-		{"a deferred call without a client call", "call beside a client tool", changed("call beside a client tool", func(body map[string]any) {
-			body["content"] = body["content"].([]any)[1:]
-		})},
-	} {
-		t.Run(item.name, func(t *testing.T) {
-			recorded := exchange(t, capture, item.request)
-			_, _, ctx, state := claudeMessagesProviderCall(t, claudeCodeRequest{Name: item.name, Body: recorded.Request.Body}, "anthropic-claude-haiku-5-5")
-			if _, err := claudeMCPReply(t, ctx, state, item.reply); !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v, want malformed provider response", err)
 			}
 		})
 	}
@@ -1435,24 +1250,16 @@ func TestClaudeResponsesMCPRequests(t *testing.T) {
 	for _, item := range []struct{ name, body, want string }{
 		{"approval asked", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"always"}]}`, "require_approval must be never"},
 		{"approval left to OpenAI's default", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp"}]}`, "require_approval must be never"},
-		{"approval by tool", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":{"never":{"tool_names":["search"]}}}]}`, "require_approval must be never"},
+		{"approval by tool", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":{"never":{"tool_names":["search"]}}}]}`, "tools[0].require_approval.never is not supported on deployment"},
 		{"headers", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never","headers":{"X-Key":"k"}}]}`, "tools[0].headers is not supported"},
 		{"OpenAI connector", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"mail","connector_id":"connector_gmail","require_approval":"never"}]}`, "tools[0].connector_id is not supported"},
-		{"tool filter", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never","allowed_tools":{"tool_names":["search"],"read_only":true}}]}`, "allowed_tools must list the names of the tools that Claude may call"},
+		{"tool filter", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never","allowed_tools":{"tool_names":["search"],"read_only":true}}]}`, "tools[0].allowed_tools is not supported on deployment"},
 		// Claude's tool_choice names no MCP server.
-		{"a forced server", `{` + model + `,"input":"hi","tools":[` + wiki + `],"tool_choice":{"type":"mcp","server_label":"wiki"}}`, "tool_choice can select only function, web_search and web_fetch tools on Claude"},
-		{"an allowed server", `{` + model + `,"input":"hi","tools":[` + wiki + `],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"mcp","server_label":"wiki"}]}}`, "tool_choice can select only function, web_search and web_fetch tools on Claude"},
+		{"a forced server", `{` + model + `,"input":"hi","tools":[` + wiki + `],"tool_choice":{"type":"mcp","server_label":"wiki"}}`, "tool_choice.type is not supported on deployment anthropic-claude-haiku-5-5."},
 		{"a cap on calls", `{` + model + `,"input":"hi","max_tool_calls":2,"tools":[` + wiki + `]}`, "max_tool_calls is not supported beside remote MCP tools on Claude"},
-		{"a replayed approval", request(wiki, `{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"search","arguments":"{}"}`, `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`), "mcp_approval_request input items are not supported for Claude"},
-		{"a result without its call", request(wiki, result), "holds the result of an MCP call that the input does not hold before it"},
-		{"a second result", request(wiki+`,`+weather, clientCall, result, result), "holds the result of an MCP call that the input does not hold before it"},
+		{"a replayed approval", request(wiki, `{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"search","arguments":"{}"}`, `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`), "input[1].type is not supported on deployment anthropic-claude-haiku-5-5."},
 		{"a deferred call of an undeclared server", request(wiki+`,`+weather, strings.Replace(clientCall, `"server_label":"wiki"`, `"server_label":"docs"`, 1)), "runs a call to an MCP server that tools does not declare"},
 		{"a deferred call of a tool that allowed_tools leaves out", request(wiki+`,`+weather, strings.Replace(clientCall, `"name":"search"`, `"name":"delete"`, 1)), "runs a call to a tool that allowed_tools leaves out"},
-		{"a repeated call ID", request(wiki+`,`+weather, clientCall, deferred), "id repeats the ID of an MCP call before it"},
-		{"a result and an error", request(wiki, `{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"search","arguments":"{}","output":"a","error":{"type":"mcp_tool_execution_error","content":[]}}`), "must hold either output or error"},
-		{"a status that the result contradicts", request(wiki, `{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"search","arguments":"{}","output":"a","status":"failed"}`), "status must be in_progress or incomplete for a call without a result, completed for one with output, or failed for one with error"},
-		{"an image in the result", request(wiki, `{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"search","arguments":"{}","output":[{"type":"input_image","image_url":"https://example.com/a.png"}]}`), "must be a text part"},
-		{"an error that OpenAI writes", request(wiki, `{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"search","arguments":"{}","error":{"type":"http_error","code":500,"message":"down"}}`), "error must be an mcp_tool_execution_error"},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			err := validateResolvedResponses(t, item.body)

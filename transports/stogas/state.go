@@ -108,41 +108,33 @@ type State struct {
 	ActualTier             string
 	// ReservedCapacity is set when the reply says that the account's reserved capacity ran the
 	// call (catalog.ReservedCapacity).
-	ReservedCapacity        bool
-	ActualModel             string
-	providerStreamBytes     int
-	chatStreamObserved      bool
-	chatStreamID            string
-	chatStreamCreated       int
-	chatStreamRoleSent      bool
-	chatStreamFinished      bool
-	chatStreamUsageEnded    bool
-	responsesStreamSeen     bool
-	responsesStreamEnded    bool
-	responsesInProgressSeen bool
-	responsesOutputStarted  bool
-	responsesNextSequence   int
-	responsesUnlisted       int // events that the client gets no Responses event for
-	gemini                  geminiReply
-	chatToolCalls           map[uint16]providerChatToolCall
-	chatToolCallIDs         map[string]uint16
-	streamedCalls           streamedCallIndexes
-	// streamToolCall is the index of the one tool call that a stream delivers, once the stream
-	// starts it, to a client that asked for at most one (keepFirstStreamedToolCall).
-	streamToolCall *uint16
-	// droppedToolCalls is set once the gateway leaves out a later tool call of a reply to such a client.
-	droppedToolCalls       bool
-	providerToolSet        *providerToolSet
-	responsesToolCallIDs   map[string]string
-	responsesToolCalls     int
-	responsesDeclaredCalls int
-	responsesHostedCalls   int
-	responsesClientCalls   int
-	responsesItems         map[int]providerResponsesItem
-	textMaterial           textMaterial
-	textMaterialObserved   bool
-	reply                  replyClassification
-	responsesTextMaterial  map[int]textMaterial
+	ReservedCapacity     bool
+	ActualModel          string
+	chatStreamObserved   bool
+	chatStreamID         string
+	chatStreamCreated    int
+	chatStreamRoleSent   bool
+	chatStreamFinished   bool
+	chatStreamUsageEnded bool
+	responsesStreamSeen  bool
+	responsesStreamEnded bool
+	responsesUnlisted    int // events that the client gets no Responses event for
+	gemini               geminiReply
+	chatToolCalls        []providerChatToolCall // in the order in which they start
+	streamedCalls        streamedCallIndexes
+	// responsesItems names the output items of a Responses reply that the gateway has read (itemKey),
+	// responsesToolCalls counts the calls among them, and responsesClientCalls those that the client runs.
+	responsesItems       map[string]struct{}
+	responsesToolCalls   int
+	responsesClientCalls int
+	// responsesCalls names the function that the call at a place in the output calls, and encryptedTools
+	// the parameters that a function asks to have encrypted.
+	responsesCalls        map[int]toolName
+	encryptedTools        map[toolName][]string
+	textMaterial          textMaterial
+	textMaterialObserved  bool
+	reply                 replyClassification
+	responsesTextMaterial map[int]textMaterial
 	// clientStopText is the text material when the first text after a client stopped arrived,
 	// which is what the client had received; clientStopTextTaken is set once it is kept.
 	clientStopText         textMaterial
@@ -154,7 +146,7 @@ type State struct {
 	ResponseReadyAt time.Time
 
 	// toolCalls are the response's first tool calls in output order, for the request log, and
-	// toolCallPositions find a Responses item's call among them. answeredCallIDs are the IDs
+	// toolCallPositions find a call among them by its key. answeredCallIDs are the IDs
 	// that the input's results name after the latest model turn.
 	toolCalls         []observedToolCall
 	toolCallPositions map[string]int
@@ -163,13 +155,10 @@ type State struct {
 	// (catalog.OpenAICompaction).
 	asksCompaction bool
 
-	// responsesHostedShellCalls holds the call IDs of the reply's hosted shell calls, whose
-	// output OpenAI writes.
-	responsesHostedShellCalls map[string]bool
 	// hostedCalls holds each hosted tool that the reply's items call.
 	hostedCalls map[catalog.HostedTool]bool
 
-	// chatFinishReason and chatRefusal describe the validated Chat choice, and
+	// chatFinishReason and chatRefusal describe the Chat choice, and
 	// chatOutput keeps streamed content for the structured output check up to
 	// its size bound; chatOutputLong records content past that bound.
 	chatFinishReason string
@@ -198,61 +187,6 @@ func (s *State) ResponseError() *schemas.BifrostError {
 		return s.BifrostError
 	}
 	return s.ProcessingError
-}
-
-type providerChatToolCall struct {
-	id   string
-	name string
-	// custom marks a call of a custom tool, whose arguments are the free text of its input.
-	custom    bool
-	arguments *bytes.Buffer
-	// A streamed call starts with its first delta and ends with its last.
-	startedAt time.Time
-	doneAt    time.Time
-}
-
-type providerResponsesItem struct {
-	id        string
-	callID    string
-	itemType  schemas.ResponsesMessageType
-	name      string
-	namespace string
-	// mcpTool is the tool that an MCP call or approval request names, and mcpServer the label of
-	// the server of an MCP item, which the request log keeps.
-	mcpTool           string
-	mcpServer         string
-	compactionPayload string
-	toolCallerPayload string
-	toolActionPayload string
-	// execution is where a tool search runs: server or client.
-	execution      string
-	parts          map[int]*providerResponsesPart
-	reasoningParts map[int]*providerResponsesPart
-	value          *bytes.Buffer
-	valueDone      bool
-	// commands holds the streamed commands of a shell call.
-	commands         []*providerResponsesCommand
-	completedPayload string
-	stage            int
-	done             bool
-}
-
-type providerResponsesCommand struct {
-	value bytes.Buffer
-	done  bool
-}
-
-type providerResponsesPart struct {
-	blockType   schemas.ResponsesMessageContentBlockType
-	value       bytes.Buffer
-	annotations map[int]providerResponsesAnnotation
-	valueDone   bool
-	done        bool
-}
-
-type providerResponsesAnnotation struct {
-	value string
-	done  bool
 }
 
 type providerAttemptObservation struct {

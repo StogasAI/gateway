@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"reflect"
 	"strconv"
 	"strings"
@@ -119,86 +118,6 @@ func TestOpenAIComputerStreamsAsRecorded(t *testing.T) {
 	}
 }
 
-func TestOpenAIComputerStreamChecks(t *testing.T) {
-	done := func(item map[string]any) bool {
-		return item["type"] == "computer_call" && item["status"] == "completed"
-	}
-	for _, test := range []struct {
-		name    string
-		request func(map[string]any)
-		item    func(map[string]any)
-	}{
-		{name: "a call that the request does not declare",
-			request: func(body map[string]any) {
-				body["tools"] = []any{map[string]any{"type": "function", "name": "look"}}
-			}},
-		{name: "tools turned off",
-			request: func(body map[string]any) { body["tool_choice"] = "none" }},
-		{name: "a call while the request forces a function",
-			request: func(body map[string]any) {
-				body["tools"] = append(body["tools"].([]any), map[string]any{"type": "function", "name": "look"})
-				body["tool_choice"] = map[string]any{"type": "function", "name": "look"}
-			}},
-		{name: "a call without call ID",
-			item: func(item map[string]any) {
-				if item["type"] == "computer_call" {
-					delete(item, "call_id")
-				}
-			}},
-		{name: "a call that stays in progress",
-			item: func(item map[string]any) {
-				if item["type"] == "computer_call" {
-					item["status"] = "in_progress"
-				}
-			}},
-		{name: "a call with a name",
-			item: func(item map[string]any) {
-				if done(item) {
-					item["name"] = "computer"
-				}
-			}},
-		{name: "an action without type",
-			item: func(item map[string]any) {
-				if done(item) {
-					item["actions"] = []any{map[string]any{"x": 1, "y": 2}}
-				}
-			}},
-		{name: "typed text with a NUL",
-			item: func(item map[string]any) {
-				if done(item) {
-					item["actions"] = []any{map[string]any{"type": "type", "text": "a\x00b"}}
-				}
-			}},
-		{name: "a key that is empty",
-			item: func(item map[string]any) {
-				if done(item) {
-					item["actions"] = []any{map[string]any{"type": "keypress", "keys": []any{""}}}
-				}
-			}},
-		{name: "a safety check without ID",
-			item: func(item map[string]any) {
-				if done(item) {
-					item["pending_safety_checks"] = []any{map[string]any{"code": "malicious_instructions", "message": "Check."}}
-				}
-			}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			recorded, request := computerExchange(t, "a streamed call")
-			if test.request != nil {
-				request = changedRequest(t, request, test.request)
-			}
-			events := recorded.responsesStream(t)
-			if test.item != nil {
-				events = changedStream(t, recorded, test.item)
-			}
-			err := replayLocalToolStream(resolvedResponseValidationState(t, request), events)
-			if !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v, want malformed provider response", err)
-			}
-		})
-	}
-}
-
 // Every action and safety check that OpenAI can send reaches the client as OpenAI sent it.
 func TestOpenAIComputerCallsReachTheClientUnchanged(t *testing.T) {
 	var items []json.RawMessage
@@ -291,18 +210,13 @@ func TestComputerRequestChecks(t *testing.T) {
 	model := func(body, model string) string { return strings.Replace(body, "provider:openai gpt-5.5", model, 1) }
 	for _, test := range []struct{ name, body, want string }{
 		{"the computer tool", request(`{"type":"computer"}`, ""), ""},
-		{"a computer tool with a display size", request(`{"type":"computer","display_width":1024}`, ""), "tools[0].display_width is not supported"},
+		{"a computer tool with a display size", request(`{"type":"computer","display_width":1024}`, ""), "Unknown parameter: 'tools[0].display_width'."},
 		{"the retired preview tool", request(`{"type":"computer_use_preview","display_width":1024,"display_height":768,"environment":"browser"}`, ""),
-			"computer_use_preview is not supported because OpenAI retired the model that runs it; use the computer tool"},
+			"Invalid value: 'computer_use_preview'."},
 		{"Anthropic's computer tool", request(`{"type":"computer_20251124","name":"computer","display_width_px":1024,"display_height_px":768}`, ""),
-			"computer_20251124 tools are not supported. Use function, custom, namespace, shell, apply_patch, computer, tool_search, file_search, code_interpreter, image_generation, mcp or web_search tools."},
-		{"the computer tool on Azure", model(request(`{"type":"computer"}`, ""), "azure-gpt-5.5-2026-04-23"),
-			"The tool computer is supported only for OpenAI's models on OpenAI and AWS"},
-		{"the computer tool on Claude", model(request(`{"type":"computer"}`, ""), "anthropic-claude-sonnet-4-6"), "computer tools are not supported"},
+			"Invalid value: 'computer_20251124'."},
+		{"the computer tool on Claude", model(request(`{"type":"computer"}`, ""), "anthropic-claude-sonnet-4-6"), "The tool computer is supported only for OpenAI's models on OpenAI and AWS"},
 		{"a forced computer tool", withChoice(`{"type":"computer"}`), ""},
-		{"a forced computer tool that the request does not declare", strings.Replace(withChoice(`{"type":"computer"}`), `{"type":"computer"}]`, `{"type":"function","name":"look"}]`, 1),
-			"tool_choice selects an undeclared computer tool"},
-		{"a forced computer tool with a name", withChoice(`{"type":"computer","name":"computer"}`), "tool_choice.name is not supported"},
 		{"the computer tool among allowed tools", withChoice(`{"type":"allowed_tools","mode":"required","tools":[{"type":"computer"}]}`), ""},
 		{"a screenshot", answered(screenshot), ""},
 		{"a screenshot at original detail", answered(`{"type":"computer_screenshot","image_url":` + png + `,"detail":"original"}`), ""},
@@ -316,54 +230,27 @@ func TestComputerRequestChecks(t *testing.T) {
 			"input[2].output requires exactly one inline payload, URL or provider file ID"},
 		{"a screenshot with two sources", answered(`{"type":"computer_screenshot","image_url":"https://example.com/a.png","file_id":"file-1"}`),
 			"exactly one"},
-		{"a screenshot with another field", answered(`{"type":"computer_screenshot","image_url":` + png + `,"size":1}`), "input[2].output.size is not supported"},
+		{"a screenshot with another field", answered(`{"type":"computer_screenshot","image_url":` + png + `,"size":1}`), "Unknown parameter: 'input[2].output.size'."},
 		{"a screenshot with invalid base64", answered(`{"type":"computer_screenshot","image_url":"data:image/png;base64,@@@@"}`), "base64"},
-		{"an image instead of a screenshot", answered(`{"type":"input_image","image_url":` + png + `}`), "input[2].output must be a computer_screenshot"},
-		{"text instead of a screenshot", answered(`"done"`), "input[2].output must be a computer_screenshot"},
-		{"an unanswered call", request(`{"type":"computer"}`, `,`+call), "computer tool calls require one matching output in the same stateless input"},
 		{"a message before the answer", request(`{"type":"computer"}`, `,`+call+`,{"role":"user","content":"again"},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`), ""},
-		{"an answer without its call", request(`{"type":"computer"}`, `,{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`),
-			"input[1].call_id must match a client tool call in the input"},
-		{"a function output for a computer call", request(`{"type":"computer"}`, `,`+call+`,{"type":"function_call_output","call_id":"call_1","output":"x"}`),
-			"input[2].call_id selects a different client tool type"},
-		{"a screenshot for a function call", request(`{"type":"function","name":"look"}`, `,{"type":"function_call","call_id":"call_1","name":"look","arguments":"{}"},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`),
-			"input[2].call_id selects a different client tool type"},
-		{"an answer twice", request(`{"type":"computer"}`, `,`+call+`,{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`),
-			"input[3].call_id duplicates a client tool output"},
-		{"two calls with one call ID", request(`{"type":"computer"}`, `,`+call+`,`+call), "input[2].call_id duplicates another client tool call"},
 		{"a call of the preview's single action", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","action":{"type":"click","button":"left","x":1,"y":2}},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`), ""},
 		{"actions that are not a list", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","actions":{"type":"wait"}}`),
 			"input[1].actions has an invalid type or value"},
 		{"an action that is null", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","actions":[null]}`),
-			"input[1].actions[0] must be an object"},
-		{"a single action that is text", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","action":"click"}`),
-			"input[1].action must be an object"},
+			"input[1].actions[0] has an invalid type or value"},
 		{"null instead of optional fields", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","action":null,"actions":[{"type":"wait"}],"pending_safety_checks":null},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`), ""},
-		{"an action without type", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","actions":[{"x":1}]}`),
-			"input[1].actions[0].type is required"},
 		{"a call with a name", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","name":"computer","actions":[]}`),
-			"input[1].name is not supported"},
-		{"a call ID over 64 bytes", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"`+strings.Repeat("c", 65)+`","actions":[]}`),
-			"input[1].call_id must contain at most 64 bytes"},
-		{"a failed call", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","status":"failed","actions":[]}`),
-			"input[1].status is not supported"},
-		{"a call without call ID", request(`{"type":"computer"}`, `,{"type":"computer_call","actions":[]}`), "input[1].call_id is required"},
+			"Unknown parameter: 'input[1].name'."},
 		{"acknowledged safety checks", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","actions":[{"type":"wait"}],"pending_safety_checks":[{"id":"cu_sc_1","code":"malicious_instructions","message":"Check."}]},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`,"acknowledged_safety_checks":[{"id":"cu_sc_1","code":"malicious_instructions","message":null}]}`), ""},
 		{"no safety checks as null", answered(screenshot + `,"acknowledged_safety_checks":null`), ""},
-		{"a safety check without ID", answered(screenshot + `,"acknowledged_safety_checks":[{"code":"malicious_instructions"}]`),
-			"input[2].acknowledged_safety_checks[0].id is required"},
 		{"a safety check with another field", answered(screenshot + `,"acknowledged_safety_checks":[{"id":"cu_sc_1","level":"high"}]`),
-			"input[2].acknowledged_safety_checks[0].level is not supported"},
+			"Unknown parameter: 'input[2].acknowledged_safety_checks[0].level'."},
 		{"safety checks that are not a list", answered(screenshot + `,"acknowledged_safety_checks":{"id":"cu_sc_1"}`), "input[2].acknowledged_safety_checks has an invalid type or value"},
 		{"a safety check that is null", answered(screenshot + `,"acknowledged_safety_checks":[null]`),
-			"input[2].acknowledged_safety_checks[0] must be an object"},
+			"input[2].acknowledged_safety_checks[0] has an invalid type or value"},
 		{"a safety check code that is not text", answered(screenshot + `,"acknowledged_safety_checks":[{"id":"cu_sc_1","code":7}]`), "input[2].acknowledged_safety_checks[0].code has an invalid type or value"},
-		{"pending safety checks without ID", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","actions":[],"pending_safety_checks":[{}]}`),
-			"input[1].pending_safety_checks[0].id is required"},
 		{"computer items on Claude", model(request(`{"type":"function","name":"look"}`, `,`+call), "anthropic-claude-sonnet-4-6"),
-			"The input item type computer_call is supported only for OpenAI's models on OpenAI and AWS"},
-		{"computer items on Azure", model(request(`{"type":"function","name":"look"}`, `,`+call), "azure-gpt-5.5-2026-04-23"),
-			"The input item type computer_call is supported only for OpenAI's models on OpenAI and AWS"},
+			"The tool computer is supported only for OpenAI's models on OpenAI and AWS"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := validateResolvedResponses(t, test.body)
@@ -388,7 +275,7 @@ func TestComputerScreenshotByFileIDOnCustomerKey(t *testing.T) {
 	resolved.Deployment.Pricing = billing.Pricing{billing.MeterInputTokens: {billing.RatePerMillionTokens: "1000000"}, billing.MeterOutputTokens: {billing.RatePerMillionTokens: "1000000"}}
 	state := NewState(resolved, "sk-test", snapshot.Claims, AdapterFor(resolved.Provider))
 	state.PreparedCredential = prepared
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.Adapter.EstimateHold(state); err != nil {

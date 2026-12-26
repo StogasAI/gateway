@@ -33,69 +33,65 @@ func TestResponsesGapNamesWhatResponsesCannotCarry(t *testing.T) {
 	tests := []struct {
 		name    string
 		request schemas.BifrostChatRequest
-		param   string
-		feature string
+		want    string
 	}{
-		{"audio output", params(schemas.ChatParameters{Audio: &schemas.ChatAudioParameters{}}), "audio", "audio output"},
-		{"logit bias", params(schemas.ChatParameters{LogitBias: &map[string]float64{"50256": -100}}), "logit_bias", "logit biases"},
-		{"several choices", params(schemas.ChatParameters{N: schemas.Ptr(2)}), "n", "several choices"},
-		{"predicted output", params(schemas.ChatParameters{Prediction: &schemas.ChatPrediction{Type: "content", Content: "x"}}), "prediction", "predicted outputs"},
-		{"seed", params(schemas.ChatParameters{Seed: schemas.Ptr(7)}), "seed", "seeds"},
-		{"stop sequence", params(schemas.ChatParameters{Stop: []string{"END"}}), "stop", "stop sequences"},
-		{"web search options", params(schemas.ChatParameters{WebSearchOptions: &schemas.ChatWebSearchOptions{}}), "web_search_options", "web search options"},
-		{"top_k", params(schemas.ChatParameters{TopK: schemas.Ptr(5)}), "top_k", "top_k sampling"},
-		{"request cache control", params(schemas.ChatParameters{CacheControl: &schemas.CacheControl{Type: schemas.CacheControlTypeEphemeral}}), "cache_control", "request cache control"},
-		{"audio modality", params(schemas.ChatParameters{Modalities: []string{"text", "audio"}}), "modalities[1]", "audio output"},
-		{"reasoning display", params(schemas.ChatParameters{Reasoning: &schemas.ChatReasoning{Display: schemas.Ptr("brief")}}), "reasoning.display", "the brief reasoning display"},
+		{"audio output", params(schemas.ChatParameters{Audio: &schemas.ChatAudioParameters{}}), "audio"},
+		{"logit bias", params(schemas.ChatParameters{LogitBias: &map[string]float64{"50256": -100}}), "logit_bias"},
+		{"several choices", params(schemas.ChatParameters{N: schemas.Ptr(2)}), "n"},
+		{"predicted output", params(schemas.ChatParameters{Prediction: &schemas.ChatPrediction{Type: "content", Content: "x"}}), "prediction"},
+		{"seed", params(schemas.ChatParameters{Seed: schemas.Ptr(7)}), "seed"},
+		{"stop sequence", params(schemas.ChatParameters{Stop: []string{"END"}}), "stop"},
+		{"web search options", params(schemas.ChatParameters{WebSearchOptions: &schemas.ChatWebSearchOptions{}}), "web_search_options"},
+		{"top_k", params(schemas.ChatParameters{TopK: schemas.Ptr(5)}), "top_k"},
+		{"request cache control", params(schemas.ChatParameters{CacheControl: &schemas.CacheControl{Type: schemas.CacheControlTypeEphemeral}}), "cache_control"},
+		{"audio modality", params(schemas.ChatParameters{Modalities: []string{"text", "audio"}}), "modalities[1]"},
 		{"untyped response format", params(schemas.ChatParameters{ResponseFormat: format(map[string]any{"json_schema": map[string]any{}})}),
-			"response_format", "a response format without a type"},
+			"response_format"},
 		{"unknown response format", params(schemas.ChatParameters{ResponseFormat: format(map[string]any{"type": "grammar"})}),
-			"response_format.type", "the grammar response format"},
+			"response_format.type"},
 		{"schema format without its schema", params(schemas.ChatParameters{ResponseFormat: format(map[string]any{"type": "json_schema"})}),
-			"response_format.json_schema", "a JSON schema format without its json_schema object"},
+			"response_format.json_schema"},
 		{"Anthropic server tool", params(schemas.ChatParameters{Tools: []schemas.ChatTool{{Type: "web_search_20250305", Name: "web_search"}}}),
-			"tools[0].type", "web_search_20250305 tools"},
+			"tools[0].type"},
 		{"allowed hosted tool", params(schemas.ChatParameters{Tools: []schemas.ChatTool{function}, ToolChoice: &schemas.ChatToolChoice{ChatToolChoiceStruct: &schemas.ChatToolChoiceStruct{
 			Type: schemas.ChatToolChoiceTypeAllowedTools, AllowedTools: &schemas.ChatToolChoiceAllowedTools{Mode: "auto", Tools: []schemas.ChatToolChoiceAllowedToolsTool{
 				{Type: "function", Function: schemas.ChatToolChoiceFunction{Name: "lookup"}}, {Type: "web_search"},
 			}},
-		}}}), "tool_choice.allowed_tools.tools[1].type", "web_search tools"},
-		{"message name", messages(schemas.ChatMessage{Role: schemas.ChatMessageRoleUser, Name: schemas.Ptr("ann"), Content: user.Content}), "messages[0].name", "message names"},
-		{"unknown role", messages(user, schemas.ChatMessage{Role: "critic", Content: user.Content}), "messages[1].role", "critic messages"},
+		}}}), "tool_choice.allowed_tools.tools[1].type"},
+		{"unknown role", messages(user, schemas.ChatMessage{Role: "critic", Content: user.Content}), "messages[1].role"},
 		{"refusal in a user message", messages(schemas.ChatMessage{Role: schemas.ChatMessageRoleUser, Content: blocks(text("x"), refusal)}),
-			"messages[0].content[1].type", "refusal parts in user messages"},
+			"messages[0].content[1].type"},
 		{"refusal in a system message", messages(schemas.ChatMessage{Role: schemas.ChatMessageRoleSystem, Content: blocks(refusal)}, user),
-			"messages[0].content[0].type", "refusal parts in system messages"},
+			"messages[0].content[0].type"},
 		{"audio in a developer message", messages(schemas.ChatMessage{Role: schemas.ChatMessageRoleDeveloper, Content: blocks(schemas.ChatContentBlock{Type: schemas.ChatContentBlockTypeInputAudio})}, user),
-			"messages[0].content[0].type", "input_audio parts in system messages"},
+			"messages[0].content[0].type"},
 		{"image in an assistant message", messages(user, assistant(blocks(schemas.ChatContentBlock{Type: schemas.ChatContentBlockTypeImage,
 			ImageURLStruct: &schemas.ChatInputImage{URL: "https://example.com/a.png"}}), schemas.ChatAssistantMessage{})),
-			"messages[1].content[0].type", "image_url parts in assistant messages"},
+			"messages[1].content[0].type"},
 		{"refusal in a tool output", messages(schemas.ChatMessage{Role: schemas.ChatMessageRoleTool, Content: blocks(refusal), ChatToolMessage: &schemas.ChatToolMessage{ToolCallID: schemas.Ptr("c1")}}),
-			"messages[0].content[0].type", "refusal parts in tool outputs"},
+			"messages[0].content[0].type"},
 		{"cache point", messages(schemas.ChatMessage{Role: schemas.ChatMessageRoleUser, Content: blocks(text("x"), schemas.ChatContentBlock{CachePoint: &schemas.CachePoint{Type: "default"}})}),
-			"messages[0].content[1].cachePoint", "cache points"},
-		{"audio reply", messages(assistant(nil, schemas.ChatAssistantMessage{Audio: &schemas.ChatAudioMessageAudio{}})), "messages[0].audio", "audio replies"},
-		{"image reply", messages(assistant(nil, schemas.ChatAssistantMessage{Images: []schemas.ChatAssistantMessageImage{{}}})), "messages[0].images", "image replies"},
+			"messages[0].content[1].cachePoint"},
+		{"audio reply", messages(assistant(nil, schemas.ChatAssistantMessage{Audio: &schemas.ChatAudioMessageAudio{}})), "messages[0].audio"},
+		{"image reply", messages(assistant(nil, schemas.ChatAssistantMessage{Images: []schemas.ChatAssistantMessageImage{{}}})), "messages[0].images"},
 		{"unknown reasoning detail", messages(assistant(nil, schemas.ChatAssistantMessage{ReasoningDetails: []schemas.ChatReasoningDetails{
 			{Type: schemas.BifrostReasoningDetailsTypeText, Text: schemas.Ptr("t")}, {Index: 1, Type: "reasoning.redacted"},
-		}})), "messages[0].reasoning_details[1].type", "reasoning.redacted reasoning details"},
+		}})), "messages[0].reasoning_details[1].type"},
 		{"citation across text parts", messages(assistant(blocks(text("Hello "), text("world")), schemas.ChatAssistantMessage{Annotations: []schemas.ChatAssistantMessageAnnotation{
 			{Type: "url_citation", URLCitation: schemas.ChatAssistantMessageAnnotationCitation{StartIndex: 0, EndIndex: 5, URL: schemas.Ptr("https://example.com/1")}},
 			{Type: "url_citation", URLCitation: schemas.ChatAssistantMessageAnnotationCitation{StartIndex: 4, EndIndex: 8, URL: schemas.Ptr("https://example.com/2")}},
-		}})), "messages[0].annotations[1]", "citations that no single text part holds"},
+		}})), "messages[0].annotations[1]"},
 		{"custom tool call without its input", messages(call(schemas.ChatAssistantMessageToolCall{Type: schemas.Ptr("custom")})),
-			"messages[0].tool_calls[0].type", "tool calls whose type does not match their fields"},
+			"messages[0].tool_calls[0].type"},
 		{"function call with a custom input", messages(call(schemas.ChatAssistantMessageToolCall{Type: schemas.Ptr("function"), Custom: &schemas.ChatAssistantMessageToolCallCustom{Input: "x"}})),
-			"messages[0].tool_calls[0].type", "tool calls whose type does not match their fields"},
+			"messages[0].tool_calls[0].type"},
 		{"tool call extra content", messages(call(schemas.ChatAssistantMessageToolCall{ExtraContent: json.RawMessage(`{"google":{"thought_signature":"x"}}`)})),
-			"messages[0].tool_calls[0].extra_content", "extra content on tool calls"},
+			"messages[0].tool_calls[0].extra_content"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			gap := ResponsesGap(&test.request)
-			if gap == nil || gap.Param != test.param || gap.Feature != test.feature {
-				t.Fatalf("gap = %+v, want %s: %s", gap, test.param, test.feature)
+			if gap := ResponsesGap(&test.request); gap != test.want {
+				t.Fatalf("gap = %q, want %q", gap, test.want)
 			}
 		})
 	}
@@ -122,11 +118,11 @@ func TestResponsesGapAcceptsWhatResponsesCarries(t *testing.T) {
 		},
 		Input: responsesBridgeConversation(),
 	}
-	if gap := ResponsesGap(&request); gap != nil {
+	if gap := ResponsesGap(&request); gap != "" {
 		t.Fatalf("gap = %+v, want none", gap)
 	}
 	var none *schemas.BifrostChatRequest
-	if gap := ResponsesGap(none); gap != nil {
+	if gap := ResponsesGap(none); gap != "" {
 		t.Fatalf("nil request gap = %+v", gap)
 	}
 }

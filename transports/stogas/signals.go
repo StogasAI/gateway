@@ -17,27 +17,7 @@ var (
 	ErrProviderExecutionMismatch error = outcome.New(outcome.InvalidResponse).Saying("upstream_execution_invalid", "The provider reported that it ran the request differently from its deployment.")
 	ErrProviderResponseMalformed error = outcome.ErrInvalidAnswer
 	ErrProviderResponseTooLarge  error = outcome.ErrLargeAnswer
-
-	errNoToolCalled = invalidReply("The model called no tool, although the request's tool_choice requires a call.")
-	// Agent Platform's servers of gpt-oss and GLM-5.2 end a whole reply so when the model calls a function
-	// that the request does not declare. The call is in the text, in the model's own syntax (capture
-	// openai/undeclared-calls).
-	errCallMissing = invalidReply("The provider's response announces a tool call, but holds none.")
 )
-
-// errToolNotAllowed is the failure of a reply that calls a tool which the request does not let the
-// model call. The message names it when the name is short and plain text.
-func errToolNotAllowed(name string) error {
-	if len(name) > 128 || strings.ContainsFunc(name, func(char rune) bool { return char <= ' ' || char > '~' }) {
-		name = "a tool"
-	}
-	return invalidReply("The model called " + name + ", which the request's tools and tool_choice do not allow.")
-}
-
-// invalidReply is ErrProviderResponseMalformed with a message that says what is wrong with the reply.
-func invalidReply(message string) error {
-	return outcome.New(outcome.InvalidResponse).Because(outcome.ErrInvalidAnswer).Saying(outcome.ErrInvalidAnswer.Answer.Code, message)
-}
 
 type Signals interface {
 	PromptTokens() int
@@ -245,20 +225,15 @@ func reportedInferenceLocation(reported string) string {
 	return location.Unknown
 }
 
-// ValidateCompletedExecution checks stream topology. Missing optional provider
-// metadata keeps the catalog-selected deployment; explicit contradictions are
-// rejected as each response or chunk is ingested.
+// ValidateCompletedExecution fails a stream that broke off before the event that ends its reply, whose
+// client would otherwise take a cut reply for a whole one.
 func ValidateCompletedExecution(state *State) error {
 	if state == nil {
 		return nil
 	}
-	return validateProviderStreamCompleted(state)
-}
-
-// ValidateStreamExecutionBeforeOutput remains an explicit transport boundary.
-// Ingestion already rejects reported model, tier, speed, and geography
-// conflicts before a chunk reaches the client; omitted metadata is compatible.
-func ValidateStreamExecutionBeforeOutput(state *State) error {
+	if state.chatStreamObserved && !state.chatStreamFinished || state.responsesStreamSeen && !state.responsesStreamEnded {
+		return ErrProviderResponseMalformed
+	}
 	return nil
 }
 

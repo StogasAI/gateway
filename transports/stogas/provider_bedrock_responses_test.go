@@ -175,7 +175,7 @@ func runBedrockTurn(t *testing.T, account, client, reply string) bedrockTurn {
 	resolution.SetAccountTag(account)
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
 	_, state.PreparedCredential = customerOpenAICredential(t)
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -436,9 +436,9 @@ func TestBedrockResponsesSendsWhatAWSDocuments(t *testing.T) {
 	}
 }
 
-// TestBedrockResponsesRefusesWhatBedrockLacks refuses, before it holds funds, what AWS documents for
-// neither model or refuses: log probabilities under the name that the client used, tools other than
-// functions, stored replies and background work, files by ID, and for Gemma output held to a schema.
+// TestBedrockResponsesRefusesWhatBedrockLacks refuses, before it holds funds, what the catalog or the
+// format has for neither model: custom tools and tools that the provider would run, stored replies and
+// background work, files by ID, and for Gemma output held to a schema.
 func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
@@ -446,16 +446,9 @@ func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 		chatAsk = `"messages":[{"role":"user","content":"hi"}],`
 	)
 	for _, test := range []struct{ name, fields, want string }{
-		{"log probabilities", ask + `"top_logprobs":2`, "top_logprobs is not supported"},
-		{"log probabilities to include", ask + `"include":["message.output_text.logprobs"]`, "include value message.output_text.logprobs is not supported"},
-		{"log probabilities on Chat Completions", chatAsk + `"logprobs":true`, "logprobs is not supported"},
-		{"likeliest tokens on Chat Completions", chatAsk + `"logprobs":true,"top_logprobs":2`, "logprobs is not supported"},
 		{"a custom tool", ask + `"tools":[{"type":"custom","name":"run"}]`, "does not take custom tools"},
 		{"web search", ask + `"tools":[{"type":"web_search"}]`, "web_search"},
 		{"a remote MCP server", ask + `"tools":[{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com"}]`, "mcp"},
-		{"tool search", ask + `"tools":[{"type":"tool_search"}]`, "The tool tool_search with execution server is supported only for OpenAI's models on OpenAI and Azure"},
-		{"a shell", ask + `"tools":[{"type":"shell"}]`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
-		{"the computer tool", ask + `"tools":[{"type":"computer"}]`, "The tool computer is supported only for OpenAI's models on OpenAI and AWS"},
 		{"a compaction", `"input":[{"role":"user","content":"hi"},{"type":"compaction_trigger"}]`, "OpenAI's compaction is supported only for OpenAI's models on OpenAI, Azure, AWS and Google Cloud"},
 		{"no tool call although tools are listed", ask + `"tool_choice":"none","tools":[` + bedrockWeatherTool + `]`, "can call a tool even when `tool_choice` is `none`"},
 		{"a stored reply", ask + `"store":true`, "store needs one of OpenAI's models"},
@@ -463,8 +456,8 @@ func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 		{"a conversation", ask + `"conversation":"conv_1"`, "conversation needs one of OpenAI's models"},
 		{"background work", ask + `"background":true`, "background is not supported"},
 		{"an image by its ID", `"input":[{"role":"user","content":[{"type":"input_image","file_id":"file_1"}]}]`, "file IDs are not supported"},
-		{"stop sequences", chatAsk + `"stop":["END"]`, "do not support stop sequences"},
-		{"several choices", chatAsk + `"n":2`, "do not support several choices"},
+		{"stop sequences", chatAsk + `"stop":["END"]`, "stop is not supported on deployment "},
+		{"several choices", chatAsk + `"n":2`, "n must be 1; send one request for each reply"},
 	} {
 		path := "/v1/responses"
 		if strings.HasPrefix(test.fields, `"messages"`) {
@@ -543,12 +536,11 @@ func TestBedrockToolCallsKeepIDsOfTheirOwn(t *testing.T) {
 	}
 }
 
-// TestBedrockDeliversOneToolCall gives a reply with two calls, reasoning before them and text after them
-// to clients that asked for one call at most, or that named the function to call. They get the first call
-// and everything else, and the events of a stream number the items and themselves as if the second call
-// had never been there. Where the output limit cut the second call, the client has the whole reply that
-// it asked for, and where it cut the text, the reply stays cut short. Every other client gets both calls.
-func TestBedrockDeliversOneToolCall(t *testing.T) {
+// TestBedrockDeliversEveryToolCall gives a reply with two calls, reasoning before them and text after them
+// to each client, also to one that asked for one call at most or named the function to call: the client
+// gets what the model wrote. The events of a stream number the items and themselves in order, and a reply
+// that the output limit cut stays cut short.
+func TestBedrockDeliversEveryToolCall(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const upstream = "global.xai.grok-4.7"
 	whole := bedrockReplyBody("resp_1", upstream, bedrockGrokThoughts("rs_1", "opaque"),
@@ -566,14 +558,12 @@ func TestBedrockDeliversOneToolCall(t *testing.T) {
 			text, end           string
 		}{
 			{"any number", ``, whole, []string{"Paris", "Rome"}, "Looking.", "completed"},
-			{"one", `,"parallel_tool_calls":false`, whole, []string{"Paris"}, "Looking.", "completed"},
-			{"a named function", named, whole, []string{"Paris"}, "Looking.", "completed"},
-			{"any number, cut in the second call", ``, bedrockCutShort(t, bedrockReplyBody("resp_1", upstream, bedrockCall(0, "fc_1", "Paris"), bedrockCall(1, "fc_2", "Rome"))), []string{"Paris", "Rome"}, "", "cut"},
-			{"one, cut in the second call", `,"parallel_tool_calls":false`, bedrockCutShort(t, bedrockReplyBody("resp_1", upstream, bedrockCall(0, "fc_1", "Paris"), bedrockCall(1, "fc_2", "Rome"))), []string{"Paris"}, "", "completed"},
-			{"one, cut in the text after it", `,"parallel_tool_calls":false`, bedrockCutShort(t, whole), []string{"Paris"}, "Looking.", "cut"},
-			{"one, of three", `,"parallel_tool_calls":false`, bedrockReplyBody("resp_1", upstream, bedrockCall(0, "fc_1", "Paris"), bedrockCall(1, "fc_2", "Rome"), bedrockText("msg_1", "Looking."), bedrockCall(2, "fc_3", "Oslo")), []string{"Paris"}, "Looking.", "completed"},
-			{"one, and the reply has one", `,"parallel_tool_calls":false`, bedrockReplyBody("resp_1", upstream, bedrockText("msg_1", "Looking."), bedrockCall(0, "fc_1", "Paris")), []string{"Paris"}, "Looking.", "completed"},
-			{"one, and the reply has none", `,"parallel_tool_calls":false`, bedrockCutShort(t, bedrockReplyBody("resp_1", upstream, bedrockText("msg_1", "Looking."))), nil, "Looking.", "cut"},
+			{"one asked", `,"parallel_tool_calls":false`, whole, []string{"Paris", "Rome"}, "Looking.", "completed"},
+			{"a named function", named, whole, []string{"Paris", "Rome"}, "Looking.", "completed"},
+			{"cut in the second call", ``, bedrockCutShort(t, bedrockReplyBody("resp_1", upstream, bedrockCall(0, "fc_1", "Paris"), bedrockCall(1, "fc_2", "Rome"))), []string{"Paris", "Rome"}, "", "cut"},
+			{"cut in the text after the calls", ``, bedrockCutShort(t, whole), []string{"Paris", "Rome"}, "Looking.", "cut"},
+			{"a call after the text", ``, bedrockReplyBody("resp_1", upstream, bedrockCall(0, "fc_1", "Paris"), bedrockCall(1, "fc_2", "Rome"), bedrockText("msg_1", "Looking."), bedrockCall(2, "fc_3", "Oslo")), []string{"Paris", "Rome", "Oslo"}, "Looking.", "completed"},
+			{"no call, cut", ``, bedrockCutShort(t, bedrockReplyBody("resp_1", upstream, bedrockText("msg_1", "Looking."))), nil, "Looking.", "cut"},
 		} {
 			t.Run(client.name+" "+test.name, func(t *testing.T) {
 				turn := runBedrockTurn(t, "acct-1", bedrockRequest(bedrockGrok, client.chat, client.stream, nil, test.fields), test.reply)

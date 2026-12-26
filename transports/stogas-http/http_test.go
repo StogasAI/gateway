@@ -768,7 +768,7 @@ func TestWriteInferenceJSONAddsContentReceipt(t *testing.T) {
 	service, publicKey, boot := testProofService(t)
 	server := &Server{proofs: service}
 	ctx := newTestRequest(t)
-	testRequestBody(ctx, `{"model":"provider:openai gpt-5.5"}`)
+	testRequestBody(ctx, `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
 	bifrostCtx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	bifrostCtx.SetValue(stogasMetadataKey, true)
 	state := &stogas.State{Pair: stogas.Pair{Resolution: mustResolvedRequest(t, "/v1/chat/completions", string(ctx.body))}, RequestID: "req_1", FinalEvent: servedEvent("req_1")}

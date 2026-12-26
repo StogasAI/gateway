@@ -719,7 +719,7 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 		return false
 	}
 	switch {
-	case UsesClaudeWire(r.Provider, r.Deployment.ModelID):
+	case r.UsesClaudeWire():
 		if item.ID == nil || r.claudeLost(*item.ID) {
 			return false
 		}

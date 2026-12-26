@@ -190,12 +190,6 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 		// version since February 2026 it lets code call the tool unless it says otherwise.
 		{name: "version that this build does not know", deployment: "anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20270101"`,
 			tools: []string{"code_interpreter", "web_fetch"}},
-		{name: "unknown caller", deployment: "anthropic-claude-haiku-5-5",
-			fields: `,"type":"web_fetch_20260318","allowed_callers":["code_execution_20250825"]`, refusal: "allowed_callers"},
-		{name: "cache setting before its version", deployment: "anthropic-claude-haiku-5-5",
-			fields: `,"type":"web_fetch_20260209","use_cache":false`, refusal: "use_cache"},
-		{name: "inclusion setting before its version", deployment: "anthropic-claude-haiku-5-5",
-			fields: `,"type":"web_fetch_20260309","response_inclusion":"excluded"`, refusal: "response_inclusion"},
 		{name: "model whose code calls no tools", deployment: "anthropic-claude-haiku-4-5", fields: `,"type":"web_fetch_20260318"`,
 			refusal: "No deployment for this request runs all of web_fetch_20260318, code_interpreter."},
 		{name: "model whose code calls no tools, called directly", deployment: "anthropic-claude-haiku-4-5",
@@ -217,7 +211,7 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: []byte(body)})
 			if err == nil {
 				state := testPair(resolution)
-				err = state.Adapter.ValidateRequest(state)
+				err = ValidateRequest(state)
 			}
 			if item.refusal != "" {
 				if err == nil || !strings.Contains(err.Error(), item.refusal) {
@@ -269,10 +263,8 @@ func TestResponsesRouteTakesClaudeWebToolVersions(t *testing.T) {
 		request(`{"type":"web_search_20260318","response_inclusion":"excluded"}`, ""):        "",
 		request(`{"type":"web_fetch_20260309","use_cache":false}`, ""):                       "",
 		request(`{"type":"web_fetch","allowed_callers":["code_execution_20260120"]}`, ""):    "web_fetch_20260209",
-		request(`{"type":"web_search_20260209","response_inclusion":"excluded"}`, ""):        "response_inclusion",
-		request(`{"type":"web_fetch_20260318","response_inclusion":"some"}`, ""):             "response_inclusion",
 		request(`{"type":"web_fetch_20260318"}`, `,"container":"container_012MKBtgTSbSEgs"`): "container",
-		request(`{"type":"code_execution_20260120","name":"code_execution"}`, ""):            "code execution",
+		request(`{"type":"code_execution_20260120","name":"code_execution"}`, ""):            "Invalid value: 'code_execution_20260120'.",
 	} {
 		err := requestCheckError(t, "/v1/responses", body)
 		if refusal == "" && err != nil || refusal != "" && (err == nil || !strings.Contains(err.Error(), refusal)) {
@@ -292,7 +284,7 @@ func TestClaudeCodeExecutionHoldCoversItsToolTokens(t *testing.T) {
 			t.Fatal(err)
 		}
 		state := testPair(resolution)
-		if err := state.Adapter.ValidateRequest(state); err != nil {
+		if err := ValidateRequest(state); err != nil {
 			t.Fatal(err)
 		}
 		input, _, err := anthropicTokenHoldQuantities(anthropicAdapterContextForState(state))

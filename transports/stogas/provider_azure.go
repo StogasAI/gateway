@@ -1,8 +1,6 @@
 package stogas
 
 import (
-	"encoding/json"
-
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -15,10 +13,6 @@ func (a AzureAdapter) format(state *State) Adapter {
 		return AnthropicAdapter{a.DefaultAdapter}
 	}
 	return OpenAIFormatAdapter{OpenAIAdapter{a.DefaultAdapter}}
-}
-
-func (a AzureAdapter) ValidateRequest(state *State) error {
-	return a.format(state).ValidateRequest(state)
 }
 
 // SanitizeRequest sends Claude neither speed nor inference_geo, which Anthropic's adapter sets for
@@ -49,8 +43,4 @@ func (a AzureAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse
 
 func (a AzureAdapter) CalculateUpstreamCost(state *State) error {
 	return a.format(state).CalculateUpstreamCost(state)
-}
-
-func (a AzureAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
-	return a.format(state).ValidateRawResponsesToolType(state, tool)
 }

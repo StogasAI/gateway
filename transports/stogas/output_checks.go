@@ -165,8 +165,8 @@ func (s *State) checkChatOutputs(checker *outputChecker, checks *outputChecks) {
 	switch s.chatFinishReason {
 	case string(schemas.BifrostFinishReasonToolCalls):
 		// A custom call's input is free text, which the provider keeps to the tool's grammar.
-		for index := range len(s.chatToolCalls) {
-			if call, ok := s.chatToolCalls[uint16(index)]; ok && !call.custom && call.arguments != nil {
+		for index := range s.chatToolCalls {
+			if call := &s.chatToolCalls[index]; !call.custom {
 				checks.addToolCall(checker.toolCall("", call.name, call.arguments.Bytes()))
 			}
 		}
@@ -287,7 +287,7 @@ func (s *State) checkResponsesOutputs(checker *outputChecker, checks *outputChec
 		case schemas.ResponsesMessageTypeFunctionCall:
 			toolCalls = true
 			if tool := item.ResponsesToolMessage; tool != nil && tool.Name != nil && tool.Arguments != nil {
-				checks.addToolCall(checker.toolCall(providerCallNamespace(tool), *tool.Name, []byte(*tool.Arguments)))
+				checks.addToolCall(checker.toolCall(callNamespace(tool), *tool.Name, []byte(*tool.Arguments)))
 			}
 		case schemas.ResponsesMessageTypeCustomToolCall, schemas.ResponsesMessageTypeShellCall, schemas.ResponsesMessageTypeApplyPatchCall,
 			schemas.ResponsesMessageTypeComputerCall:

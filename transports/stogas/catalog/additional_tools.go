@@ -3,9 +3,7 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"slices"
 	"strconv"
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
@@ -30,7 +28,7 @@ func addDeclaredTools(rawData map[string]json.RawMessage, declared []declaredToo
 	if rawTools, ok := rawData["tools"]; ok && !rawJSONNull(rawTools) {
 		var err error
 		if top, err = rawjson.Array(rawTools); err != nil {
-			return nil, invalidInputItem("tools", "tools must be an array")
+			return nil, invalidField("tools")
 		}
 	}
 	merged, sources, err := mergeToolDeclarations(top, declared)
@@ -68,40 +66,6 @@ func (p toolPlace) path() string {
 type toolSource struct {
 	toolPlace
 	members []toolPlace
-}
-
-// additionalToolsOf checks an additional_tools item and returns its tools. Its role, which
-// OpenAI requires to be developer, selects nothing once the tools are top-level ones.
-func additionalToolsOf(item map[string]json.RawMessage, path string) ([]json.RawMessage, error) {
-	if err := checkInputItem(item, path, []string{"type", "id", "role"}, "tools"); err != nil {
-		return nil, err
-	}
-	tools, err := rawjson.Array(item["tools"])
-	if err != nil {
-		return nil, invalidInputItem(path+".tools", path+".tools must be an array")
-	}
-	for index, tool := range tools {
-		if _, err := rawjson.Object(tool); err != nil {
-			field := fmt.Sprintf("%s.tools[%d]", path, index)
-			return nil, invalidInputItem(field, field+" must be an object")
-		}
-	}
-	return tools, nil
-}
-
-// checkInputItem refuses an input item with members other than its strings and its others. Null is
-// no value.
-func checkInputItem(item map[string]json.RawMessage, path string, strings []string, others ...string) error {
-	for name, value := range item {
-		switch {
-		case rawJSONNull(value) || slices.Contains(others, name):
-		case !slices.Contains(strings, name):
-			return invalidInputItem(path+"."+name, path+"."+name+" is not supported")
-		case !bytes.HasPrefix(bytes.TrimSpace(value), []byte(`"`)):
-			return invalidInputItem(path+"."+name, path+"."+name+" must be a string")
-		}
-	}
-	return nil
 }
 
 func invalidInputItem(param, message string) error {

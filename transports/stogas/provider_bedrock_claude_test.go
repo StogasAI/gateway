@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -150,7 +151,7 @@ func TestClaudeOnBedrockTakesWhatItTookFromOthers(t *testing.T) {
 }
 
 // TestClaudeOnMantleKeepsToolsAndAnswersToTheirSchemas sends AWS's example of a strict tool at bedrock-mantle,
-// with a schema for the answer. AWS takes both there since October 19, 2026, and core still leaves them out:
+// with a schema for the answer. AWS takes both there since October 19, 2026:
 // https://aws.amazon.com/blogs/machine-learning/structured-outputs-for-anthropic-claude-models-on-amazon-bedrock/
 func TestClaudeOnMantleKeepsToolsAndAnswersToTheirSchemas(t *testing.T) {
 	catalogtest.UseFallback(t)
@@ -168,7 +169,9 @@ func TestClaudeOnMantleKeepsToolsAndAnswersToTheirSchemas(t *testing.T) {
 	}
 	var differences []string
 	jsonDifferences("", want, sent, &differences)
-	if len(differences) > 0 || len(notes) > 0 {
+	// The version that lets Claude stream a tool's input as it writes it.
+	streams := []string{"anthropic-beta fine-grained-tool-streaming-2025-05-14"}
+	if len(differences) > 0 || !slices.Equal(notes, streams) {
 		t.Errorf("Bedrock gets another request, with %q: %s", notes, strings.Join(differences, "; "))
 	}
 }

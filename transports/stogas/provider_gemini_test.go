@@ -51,7 +51,7 @@ func resolveGoogleState(t *testing.T, path, body string) (*State, error) {
 	state := testPair(resolution)
 	// Every request to Google uses the customer's own credential.
 	_, state.PreparedCredential = customerOpenAICredential(t)
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		return nil, err
 	}
 	return state, state.Adapter.SanitizeRequest(state)
@@ -213,8 +213,8 @@ func runGemini(t *testing.T, path, body string, answer http.HandlerFunc) (gemini
 	return runCall(t, state, answer)
 }
 
-// prepareCall takes a client's request to Google or Azure from its hold to its call, for a server that
-// answers for the provider and gives the requests that it got.
+// prepareCall takes a client's request from its hold to its call, for a server that answers for the provider and
+// gives the requests that it got.
 func prepareCall(t *testing.T, state *State, answer http.HandlerFunc) (providers, *schemas.BifrostContext, *schemas.BifrostRequest, <-chan geminiCall) {
 	t.Helper()
 	if err := state.Adapter.EstimateHold(state); err != nil {
@@ -234,7 +234,8 @@ func prepareCall(t *testing.T, state *State, answer http.HandlerFunc) (providers
 	}
 	ctx := testCallContext(t, state)
 	account := providerAccount{key: schemas.Key{Value: literalSecret("customer-key"), AzureKeyConfig: &schemas.AzureKeyConfig{Endpoint: literalSecret(server.URL)}}}
-	if state.Resolution.Provider == catalog.ProviderGoogleCloud {
+	// Azure's credential names its server, and the gateway's settings name Google AI Studio's.
+	if provider := state.Resolution.Provider; provider != schemas.Azure && provider != catalog.ProviderGoogleAIStudio {
 		account.key.Value, account.url = literalSecret(signedByGateway), server.URL
 		account.signIn = func(context.Context) (signer, error) {
 			return func([]byte) (map[string]string, error) {
@@ -254,13 +255,11 @@ func prepareCall(t *testing.T, state *State, answer http.HandlerFunc) (providers
 	return gateway, ctx, request, calls
 }
 
-// runCall runs a client's request to Google or Azure from its hold to its last check, against a server
-// that answers for the provider.
+// runCall runs a client's request from its hold to its last check, against a server that answers for the provider.
 func runCall(t *testing.T, state *State, answer http.HandlerFunc) (geminiCall, error) {
 	t.Helper()
 	gateway, ctx, request, calls := prepareCall(t, state, answer)
-	// Gemini runs every request as Chat Completions.
-	if request.RequestType != schemas.ChatCompletionStreamRequest {
+	if request.RequestType != schemas.ChatCompletionStreamRequest && request.RequestType != schemas.ResponsesStreamRequest {
 		reply, failure := gateway.Call(ctx, request)
 		call := <-calls
 		if call.failure = failure; failure != nil {
@@ -557,31 +556,19 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 	}
 }
 
-// TestGeminiRefusesWhatGoogleRefuses checks each request that Agent Platform refused or cannot
-// carry out: log probabilities, one tool call per turn, which Gemini has no control for while it
-// made two calls in one turn in the recording, a Word document, tool_choice none with tools, which
-// each recorded Gemini model broke after an earlier call (TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt),
-// and penalties, temperature and thinking levels that a model refuses or ignores. The gateway
-// refuses the first four before it holds funds, and leaves out the fields that only tune sampling.
-func TestGeminiRefusesWhatGoogleRefuses(t *testing.T) {
+// TestGeminiGetsNothingThatItHasNoPlaceFor refuses, before it holds funds, what a request asks for and Gemini's
+// interface or its catalog entry has no place for: a Word document, which Agent Platform refused in the recording,
+// tool_choice none with tools, which each recorded Gemini model broke after an earlier call
+// (TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt), and other providers' tools and tiers. It goes
+// without a preference that the model has no control for, and takes an effort as its nearest thinking level.
+func TestGeminiGetsNothingThatItHasNoPlaceFor(t *testing.T) {
 	catalogtest.UseFallback(t)
 	fields := providerCapture(t, "google-cloud/generate-content-request-fields")
-	tools := providerCapture(t, "google-cloud/generate-content-tools")
 	files := providerCapture(t, "google-cloud/generate-content-files")
-	for _, recorded := range []providerExchange{
-		exchange(t, fields, "gemini-3.8-flash: responseLogprobs"),
-		exchange(t, files, "docx"),
-	} {
-		if recorded.Response.Status != http.StatusBadRequest {
-			t.Fatalf("%s: Agent Platform answered %d in the recording", recorded.Name, recorded.Response.Status)
-		}
-	}
-	if calls := geminiChatReply(t, exchange(t, tools, "tools at mode AUTO")).Choices[0].Message.ToolCalls; len(calls) != 2 {
-		t.Fatalf("the recording holds %d calls in one turn, want 2", len(calls))
+	if recorded := exchange(t, files, "docx"); recorded.Response.Status != http.StatusBadRequest {
+		t.Fatalf("Agent Platform answered the Word document with %d", recorded.Response.Status)
 	}
 	for name, client := range map[string]string{
-		"logprobs":         `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"logprobs":true,"top_logprobs":2}`,
-		"top_logprobs":     `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"top_logprobs":2}`,
 		"tool_choice none": geminiAsk + `,"tool_choice":"none"}`,
 		"a Word document": `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":[` +
 			geminiRecordedPart(t, exchange(t, files, "docx")) + `,{"type":"text","text":"Summarize."}]}]}`,
@@ -606,8 +593,6 @@ func TestGeminiRefusesWhatGoogleRefuses(t *testing.T) {
 	if body := googleBody(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"service_tier":"default"}`); strings.Contains(string(body), "serviceTier") {
 		t.Fatalf("sent %s", body)
 	}
-	// The gateway leaves out what a model refuses or ignores, and sends an effort as the nearest
-	// thinking level that the model takes.
 	for _, test := range []struct{ refused, client string }{
 		{"gemini-3.8-flash: frequencyPenalty and presencePenalty 0.5", `"frequency_penalty":0.5,"presence_penalty":0.5,"reasoning_effort":"low"`},
 		{"gemini-3.8-flash: thinkingLevel MINIMAL", `"reasoning_effort":"minimal"`},

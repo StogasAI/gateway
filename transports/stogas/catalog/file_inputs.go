@@ -59,6 +59,9 @@ type Attachment struct {
 	// ToolResult says that the part is in a tool result, which only some deployments read images,
 	// files and audio from (Capabilities.ToolResultImages and ToolResultDocuments).
 	ToolResult bool
+	// Instructions says that the part is in a system or a developer message, which hold only text for
+	// Claude and Gemini.
+	Instructions bool
 	// URL, Data and ID are the part's sources: a URL, data URLs included, an inline payload and
 	// a provider file ID. The checks read no more of a source than a data URL's header.
 	URL, Data, ID string
@@ -110,8 +113,11 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 			}
 		}
 	}
-	claude := UsesClaudeWire(provider, deployment.ModelID)
+	claude := deployment.UsesClaudeWire(provider)
 	gemini := deployment.runsGemini()
+	if attachment.Instructions && (claude || gemini) {
+		return attachmentRefusal(attachment.Path, " attachments in system messages are not supported by "+subject)
+	}
 	// Google reads a file that it holds itself, whatever is in it, as it reads one at a URL. The
 	// translation to Chat Completions carries such an image or file, and no such audio.
 	inGoogle := gemini && attachment.Kind != "input_audio" && geminiFile(provider, attachment.ID) && cloudFetchesURLs(deployment)
@@ -259,7 +265,7 @@ func textFileDeclaration(provider schemas.ModelProvider, deployment Deployment, 
 		return "", false
 	}
 	mediaType, _, _ := inputfiles.ParseInline(attachment.Data, attachment.FileType)
-	return textDeclaration(UsesClaudeWire(provider, deployment.ModelID), deployment.DocumentFormats, mediaType,
+	return textDeclaration(deployment.UsesClaudeWire(provider), deployment.DocumentFormats, mediaType,
 		strings.ToLower(filepath.Ext(attachment.Filename)), strings.HasPrefix(attachment.Data, "data:"))
 }
 
@@ -561,9 +567,9 @@ func unreadAttachment(attachment Attachment, reasons []attachmentReason) error {
 	return refusal
 }
 
-// requestAttachments lists the attachments of the request's user messages and tool results, and
-// the masks of its image generation tools, so that routing can skip the candidates that cannot
-// read them. A part that fails its checks on any deployment, such as one with two sources, is left
+// requestAttachments lists the attachments of the request's messages and tool results, and the
+// masks of its image generation tools, so that routing can skip the candidates that cannot read
+// them. A part that fails its checks on any deployment, such as one with two sources, is left
 // to those checks.
 func requestAttachments(raw map[string]json.RawMessage, route Route) []Attachment {
 	field, responses := "messages", route == RouteResponses
@@ -599,7 +605,7 @@ func requestAttachments(raw map[string]json.RawMessage, route Route) []Attachmen
 				continue
 			}
 			if attachment, ok := readAttachment(block, paths[j], responses); ok {
-				attachment.ToolResult = parts.ToolResult
+				attachment.ToolResult, attachment.Instructions = parts.ToolResult, parts.Instructions
 				attachments = append(attachments, attachment)
 			}
 		}

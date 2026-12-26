@@ -1,8 +1,8 @@
 // Package bridge converts between Chat Completions and Responses for the deployments that take only
 // one of them. A conversion carries every part of a request or a reply that the other interface can
-// represent. ChatGap and ResponsesGap name the first part of a request that the other interface
-// cannot represent, so that the gateway refuses the request, or serves it elsewhere, instead of
-// losing that part, as Bifrost's own conversions do.
+// represent. ChatGap and ResponsesGap return the path of the first part of a request, such as
+// "tools[2].type", that the other interface cannot represent, so that the gateway refuses the request, or
+// serves it elsewhere, instead of losing that part, as Bifrost's own conversions do.
 package bridge
 
 import (
@@ -17,63 +17,47 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// Gap names a part of a request that the other interface cannot carry.
-type Gap struct {
-	// Param is the part's path in the request body, such as "tools[2].type".
-	Param string
-	// Feature names what the part asks for, such as "web_search tools".
-	Feature string
-}
-
-// ofType is the feature of a part whose type the client gave, or left out.
-func ofType(kind, things string) string {
-	if kind == "" {
-		return things + " without a type"
-	}
-	return kind + " " + things
-}
-
-// ChatGap returns the first part of a Responses request that ChatRequest cannot carry, in the
-// order of the request's fields and then of its input, or nil when it carries the whole request.
+// ChatGap returns the path of the first part of a Responses request that ChatRequest cannot carry, in the
+// order of the request's fields and then of its input, or "" when it carries the whole request.
 // Chat Completions has no namespaces, so the caller flattens namespace tools into function tools
 // before the conversion (catalog.FlattenNamespaces), which renames each input call in a namespace. A
 // namespace tool therefore counts by its tools.
-func ChatGap(request *schemas.BifrostResponsesRequest) *Gap {
+func ChatGap(request *schemas.BifrostResponsesRequest) string {
 	if request == nil {
-		return nil
+		return ""
 	}
-	if gap := responsesParamsChatGap(request.Params); gap != nil {
+	if gap := responsesParamsChatGap(request.Params); gap != "" {
 		return gap
 	}
 	for i := range request.Input {
-		if gap := responsesItemChatGap(&request.Input[i], "input["+strconv.Itoa(i)+"]"); gap != nil {
+		if gap := responsesItemChatGap(&request.Input[i], "input["+strconv.Itoa(i)+"]"); gap != "" {
 			return gap
 		}
 	}
-	return nil
+	return ""
 }
 
-func responsesParamsChatGap(p *schemas.ResponsesParameters) *Gap {
+func responsesParamsChatGap(p *schemas.ResponsesParameters) string {
 	if p == nil {
-		return nil
+		return ""
 	}
 	switch {
 	case p.Background != nil && *p.Background:
-		return &Gap{"background", "background mode"}
+		return "background"
 	case p.Conversation != nil:
-		return &Gap{"conversation", "stored conversations"}
+		return "conversation"
 	case p.PreviousResponseID != nil:
-		return &Gap{"previous_response_id", "stored responses"}
+		return "previous_response_id"
 	case p.MaxToolCalls != nil:
-		return &Gap{"max_tool_calls", "a limit on tool calls"}
+		return "max_tool_calls"
 	case p.Truncation != nil && *p.Truncation != "disabled":
-		return &Gap{"truncation", "automatic truncation"}
+		return "truncation"
 	}
 	// Chat Completions returns the model's reasoning text, never a summary of it, so the reply
 	// carries that text whatever summary the request asks for.
 	if r := p.Reasoning; r != nil {
 		if r.Context != nil && *r.Context != "auto" {
-			return &Gap{"reasoning.context", "the reasoning context setting"}
+			return "reasoning.context"
 		}
 	}
 	for i := range p.Tools {
@@ -81,13 +65,13 @@ func responsesParamsChatGap(p *schemas.ResponsesParameters) *Gap {
 		tool := &p.Tools[i]
 		if tool.Type == schemas.ResponsesToolTypeNamespace && tool.ResponsesToolNamespace != nil {
 			for j := range tool.ResponsesToolNamespace.Tools {
-				if gap := responsesToolChatGap(&tool.ResponsesToolNamespace.Tools[j], path+".tools["+strconv.Itoa(j)+"]"); gap != nil {
+				if gap := responsesToolChatGap(&tool.ResponsesToolNamespace.Tools[j], path+".tools["+strconv.Itoa(j)+"]"); gap != "" {
 					return gap
 				}
 			}
 			continue
 		}
-		if gap := responsesToolChatGap(tool, path); gap != nil {
+		if gap := responsesToolChatGap(tool, path); gap != "" {
 			return gap
 		}
 	}
@@ -98,37 +82,37 @@ func responsesParamsChatGap(p *schemas.ResponsesParameters) *Gap {
 		case schemas.ResponsesToolChoiceTypeAllowedTools:
 			for i, tool := range c.Tools {
 				if tool.Type != string(schemas.ResponsesToolTypeFunction) {
-					return &Gap{"tool_choice.tools[" + strconv.Itoa(i) + "].type", ofType(tool.Type, "tools")}
+					return "tool_choice.tools[" + strconv.Itoa(i) + "].type"
 				}
 			}
 		default:
-			return &Gap{"tool_choice.type", ofType(string(c.Type), "tools")}
+			return "tool_choice.type"
 		}
 	}
 	if format := p.Text.GetFormat(); format != nil {
 		switch format.Type {
 		case "text", "json_object", "json_schema":
 		default:
-			return &Gap{"text.format.type", "the " + format.Type + " text format"}
+			return "text.format.type"
 		}
 	}
-	return nil
+	return ""
 }
 
-// responsesToolChatGap returns the part of a tool that a Chat Completions function cannot carry.
-func responsesToolChatGap(tool *schemas.ResponsesTool, path string) *Gap {
+// responsesToolChatGap returns the path of the part of a tool that a Chat Completions function cannot carry.
+func responsesToolChatGap(tool *schemas.ResponsesTool, path string) string {
 	switch {
 	case tool.Type != schemas.ResponsesToolTypeFunction:
-		return &Gap{path + ".type", ofType(string(tool.Type), "tools")}
+		return path + ".type"
 	case tool.Async != nil && *tool.Async:
-		return &Gap{path + ".async", "async tools"}
+		return path + ".async"
 	case tool.ResponsesToolFunction != nil && tool.ResponsesToolFunction.OutputSchema != nil:
-		return &Gap{path + ".output_schema", "function output schemas"}
+		return path + ".output_schema"
 	}
-	return nil
+	return ""
 }
 
-func responsesItemChatGap(item *schemas.ResponsesMessage, path string) *Gap {
+func responsesItemChatGap(item *schemas.ResponsesMessage, path string) string {
 	switch kind := responsesItemType(item); kind {
 	case schemas.ResponsesMessageTypeMessage, schemas.ResponsesMessageTypeRefusal:
 		place, role := userParts, schemas.ResponsesInputMessageRoleUser
@@ -144,32 +128,32 @@ func responsesItemChatGap(item *schemas.ResponsesMessage, path string) *Gap {
 		return responsesContentChatGap(item.Content, path+".content", place)
 	case schemas.ResponsesMessageTypeReasoning:
 		if item.Content == nil {
-			return nil
+			return ""
 		}
 		for j, block := range item.Content.ContentBlocks {
 			if block.Type != schemas.ResponsesOutputMessageContentTypeReasoning {
-				return &Gap{path + ".content[" + strconv.Itoa(j) + "].type", ofType(string(block.Type), "parts") + " in reasoning"}
+				return path + ".content[" + strconv.Itoa(j) + "].type"
 			}
 		}
-	case schemas.ResponsesMessageTypeFunctionCall:
+	case schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall:
 		if call := item.ResponsesToolMessage; call != nil && call.Async != nil && *call.Async {
-			return &Gap{path + ".async", "async tools"}
+			return path + ".async"
 		}
-	case schemas.ResponsesMessageTypeFunctionCallOutput:
-		if gap := responsesContentChatGap(item.Content, path+".content", toolParts); gap != nil {
+	case schemas.ResponsesMessageTypeFunctionCallOutput, schemas.ResponsesMessageTypeCustomToolCallOutput:
+		if gap := responsesContentChatGap(item.Content, path+".content", toolParts); gap != "" {
 			return gap
 		}
 		if call := item.ResponsesToolMessage; call != nil && call.Output != nil {
 			for j := range call.Output.ResponsesFunctionToolCallOutputBlocks {
-				if gap := responsesBlockChatGap(&call.Output.ResponsesFunctionToolCallOutputBlocks[j], path+".output["+strconv.Itoa(j)+"]", toolParts); gap != nil {
+				if gap := responsesBlockChatGap(&call.Output.ResponsesFunctionToolCallOutputBlocks[j], path+".output["+strconv.Itoa(j)+"]", toolParts); gap != "" {
 					return gap
 				}
 			}
 		}
 	default:
-		return &Gap{path + ".type", ofType(string(kind), "items")}
+		return path + ".type"
 	}
-	return nil
+	return ""
 }
 
 // partPlace is where a content part sits, which decides the parts that the other interface takes.
@@ -182,32 +166,32 @@ const (
 	toolParts      partPlace = "tool outputs"
 )
 
-func responsesContentChatGap(content *schemas.ResponsesMessageContent, path string, place partPlace) *Gap {
+func responsesContentChatGap(content *schemas.ResponsesMessageContent, path string, place partPlace) string {
 	if content == nil {
-		return nil
+		return ""
 	}
 	for j := range content.ContentBlocks {
-		if gap := responsesBlockChatGap(&content.ContentBlocks[j], path+"["+strconv.Itoa(j)+"]", place); gap != nil {
+		if gap := responsesBlockChatGap(&content.ContentBlocks[j], path+"["+strconv.Itoa(j)+"]", place); gap != "" {
 			return gap
 		}
 	}
-	return nil
+	return ""
 }
 
-func responsesBlockChatGap(block *schemas.ResponsesMessageContentBlock, path string, place partPlace) *Gap {
+func responsesBlockChatGap(block *schemas.ResponsesMessageContentBlock, path string, place partPlace) string {
 	if block.MediaResolution != nil {
-		return &Gap{path + ".media_resolution", "media resolution settings"}
+		return path + ".media_resolution"
 	}
 	switch block.Type {
 	case schemas.ResponsesInputMessageContentBlockTypeText:
-		return nil
-	case schemas.ResponsesOutputMessageContentTypeText, schemas.ResponsesOutputMessageContentTypeRefusal:
+		return ""
+	case schemas.ResponsesOutputMessageContentTypeText, schemas.ResponsesOutputMessageContentTypeRefusal, schemas.ResponsesOutputMessageContentTypeCompaction:
 		if place == assistantParts {
-			return nil
+			return ""
 		}
 	case schemas.ResponsesInputMessageContentBlockTypeImage, schemas.ResponsesInputMessageContentBlockTypeFile:
 		if place != assistantParts {
-			return nil
+			return ""
 		}
 	case schemas.ResponsesInputMessageContentBlockTypeAudio:
 		if place != userParts && place != toolParts {
@@ -216,11 +200,11 @@ func responsesBlockChatGap(block *schemas.ResponsesMessageContentBlock, path str
 		// Chat Completions takes only the bytes of an audio file: no file ID, and no raw samples,
 		// whose rate it cannot say.
 		if _, _, inline := block.InlineAudio(); !inline {
-			return &Gap{path, "audio that is not an audio file in a data URL"}
+			return path
 		}
-		return nil
+		return ""
 	}
-	return &Gap{path + ".type", ofType(string(block.Type), "parts") + " in " + string(place)}
+	return path + ".type"
 }
 
 func responsesItemType(item *schemas.ResponsesMessage) schemas.ResponsesMessageType {
@@ -406,11 +390,11 @@ func chatMessages(items []schemas.ResponsesMessage) []schemas.ChatMessage {
 			join().addContent(item.Content, true)
 		case schemas.ResponsesMessageTypeReasoning:
 			join().addReasoning(item)
-		case schemas.ResponsesMessageTypeFunctionCall:
+		case schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall:
 			if item.ResponsesToolMessage != nil {
 				join().addCall(item)
 			}
-		case schemas.ResponsesMessageTypeFunctionCallOutput:
+		case schemas.ResponsesMessageTypeFunctionCallOutput, schemas.ResponsesMessageTypeCustomToolCallOutput:
 			end()
 			messages = append(messages, chatToolMessage(item))
 		}
@@ -459,6 +443,11 @@ func (t *chatTurn) addContent(content *schemas.ResponsesMessageContent, refusal 
 				t.refusal.WriteString(block.ResponsesOutputMessageContentRefusal.Refusal)
 				t.refused = true
 			}
+		case schemas.ResponsesOutputMessageContentTypeCompaction:
+			// Claude's summary stands for all that came before it. Core's Responses converters write it as text too.
+			if compacted := block.ResponsesOutputMessageContentCompaction; compacted != nil && compacted.Summary != "" {
+				t.texts = append(t.texts, schemas.ChatContentBlock{Type: schemas.ChatContentBlockTypeText, Text: &compacted.Summary})
+			}
 		}
 	}
 }
@@ -505,17 +494,21 @@ func appendChatReasoning(text *strings.Builder, details []schemas.ChatReasoningD
 
 func (t *chatTurn) addCall(item *schemas.ResponsesMessage) {
 	call := item.ResponsesToolMessage
-	arguments := ""
-	if call.Arguments != nil {
-		arguments = *call.Arguments
+	converted := schemas.ChatAssistantMessageToolCall{Index: uint16(len(t.calls)), ID: call.CallID, CacheControl: item.CacheControl}
+	if responsesItemType(item) == schemas.ResponsesMessageTypeCustomToolCall {
+		converted.Type = schemas.Ptr(string(schemas.ChatToolTypeCustom))
+		converted.Custom = &schemas.ChatAssistantMessageToolCallCustom{Name: call.Name}
+		if call.ResponsesCustomToolCall != nil {
+			converted.Custom.Input = call.ResponsesCustomToolCall.Input
+		}
+	} else {
+		converted.Type = schemas.Ptr(string(schemas.ChatToolTypeFunction))
+		converted.Function.Name = call.Name
+		if call.Arguments != nil {
+			converted.Function.Arguments = *call.Arguments
+		}
 	}
-	t.calls = append(t.calls, schemas.ChatAssistantMessageToolCall{
-		Index:        uint16(len(t.calls)),
-		Type:         schemas.Ptr(string(schemas.ChatToolTypeFunction)),
-		ID:           call.CallID,
-		Function:     schemas.ChatAssistantMessageToolCallFunction{Name: call.Name, Arguments: arguments},
-		CacheControl: item.CacheControl,
-	})
+	t.calls = append(t.calls, converted)
 }
 
 // message is the turn's assistant message. A text without a prompt cache mark, which only content

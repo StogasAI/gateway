@@ -69,7 +69,7 @@ func (c geminiCall) view(refused error) string {
 		}
 	}
 	response := func(reply *schemas.BifrostResponsesResponse) {
-		end = *reply.Status
+		end = stringValue(reply.Status)
 		if reply.IncompleteDetails != nil {
 			end += ": " + reply.IncompleteDetails.Reason
 		}
@@ -87,7 +87,7 @@ func (c geminiCall) view(refused error) string {
 				call(one.Function.Name, one.Function.Arguments)
 			}
 		}
-		end = *choice.FinishReason
+		end = stringValue(choice.FinishReason)
 		count(c.reply.ChatResponse.Usage)
 	}
 	if c.reply != nil && c.reply.ResponsesResponse != nil {
@@ -517,10 +517,8 @@ func TestGeminiRepliesEndAsGoogleSays(t *testing.T) {
 				if len(test.events) != 1 {
 					continue
 				}
-				if at := strings.Index(want, lost); at >= 0 {
-					// A whole reply cannot break off, so one that does not say why it ended is no reply.
-					want = strings.Replace(want[at:], lost, "upstream_response_invalid", 1)
-				}
+				// A whole reply cannot break off. One that does not say why it ended reaches the client as it came.
+				want := strings.Join(slices.DeleteFunc(strings.Split(want, " | "), func(part string) bool { return part == lost }), " | ")
 				t.Run(test.name+"/"+provider+path+"/whole", func(t *testing.T) {
 					call, err := runGemini(t, path, geminiRequestWithTool(provider+"-gemini-3.8-flash", path, false), geminiEvents(test.events...))
 					if got := call.view(err); got != want {
@@ -947,7 +945,8 @@ func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 		{"a title and a license", []string{event("STOP", zurich, at(0, 6, a+`,"title":"A guide","license":"mit"`))},
 			[]geminiCited{{"Zürich", "https://example.com/a", "A guide (mit)"}}},
 		{"a source without an address", []string{event("STOP", zurich, at(0, 6, "")+","+at(0, 6, b))}, []geminiCited{named("Zürich", "b")}},
-		{"an address that is no link", []string{event("STOP", zurich, at(0, 6, `,"uri":"javascript:alert(1)"`)+","+at(0, 6, `,"uri":"gs://bucket/a"`))}, nil},
+		{"an address that is no link", []string{event("STOP", zurich, at(0, 6, `,"uri":"javascript:alert(1)"`)+","+at(0, 6, `,"uri":"gs://bucket/a"`))},
+			[]geminiCited{{"Zürich", "javascript:alert(1)", "javascript:alert(1)"}, {"Zürich", "gs://bucket/a", "gs://bucket/a"}}},
 		{"a passage that ends behind the text", []string{event("STOP", zurich, at(10, 900, a))}, []geminiCited{named("ist groß.", "a")}},
 		{"a passage of withheld text", []string{event("RECITATION", `{"text":""}`, at(3, 90, a))}, nil},
 		{"the same passage twice", []string{event("STOP", zurich, at(0, 6, a)+","+at(0, 6, a))}, []geminiCited{named("Zürich", "a")}},

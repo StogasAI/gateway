@@ -50,368 +50,6 @@ type anthropicAdapterContext struct {
 	PromptCache string
 }
 
-func (a AnthropicAdapter) ValidateRequest(state *State) error {
-	if err := a.DefaultAdapter.ValidateRequest(state); err != nil {
-		return err
-	}
-	if err := validateAnthropicOutputTokenLimit(state); err != nil {
-		return err
-	}
-	if err := validateAnthropicContextManagement(state); err != nil {
-		return err
-	}
-	if err := validateAnthropicChatCompletionPolicy(state); err != nil {
-		return err
-	}
-	return validateAnthropicResponsesPolicy(state)
-}
-
-// validateTaskBudget checks the form of Claude's task budget. It is advisory and never changes the
-// hold, so the provider owns which models accept it and its minimum.
-func validateTaskBudget(raw json.RawMessage) error {
-	if !rawJSONValueSet(raw) {
-		return nil
-	}
-	taskBudget, ok := rawObject(raw)
-	if !ok {
-		return invalidRequest("task_budget must be an object")
-	}
-	if !onlyRawKeysOptional(taskBudget, "type", "total", "remaining") {
-		return invalidRequest("task_budget supports only type, total, and remaining")
-	}
-	if rawString(taskBudget["type"]) != "tokens" {
-		return invalidRequest("task_budget.type must be tokens")
-	}
-	if _, exists, err := rawInteger(taskBudget["total"], "task_budget.total"); err != nil {
-		return err
-	} else if !exists {
-		return invalidRequest("task_budget.total is required")
-	}
-	_, _, err := rawInteger(taskBudget["remaining"], "task_budget.remaining")
-	return err
-}
-
-func validateAnthropicContextManagement(state *State) error {
-	if state == nil || state.Resolution == nil {
-		return catalog.ErrUnsupportedRequest
-	}
-	raw := state.Resolution.RawBody()["context_management"]
-	if !rawJSONValueSet(raw) {
-		return nil
-	}
-	contextManagement, ok := rawObject(raw)
-	if !ok || contextManagement == nil {
-		return invalidRequest("context_management must be an object")
-	}
-	if !onlyRawKeysOptional(contextManagement, "edits") {
-		return invalidRequest("context_management supports only edits")
-	}
-	var rawEdits []json.RawMessage
-	if err := sonic.Unmarshal(contextManagement["edits"], &rawEdits); err != nil || len(rawEdits) == 0 {
-		return invalidRequest("context_management.edits must be a non-empty array")
-	}
-	seen := make(map[string]struct{}, len(rawEdits))
-	for _, rawEdit := range rawEdits {
-		edit, ok := rawObject(rawEdit)
-		if !ok || edit == nil {
-			return invalidRequest("context_management.edits[] must be an object")
-		}
-		editType := rawString(edit["type"])
-		if editType == "" {
-			return invalidRequest("context_management.edits[].type is required")
-		}
-		if _, duplicate := seen[editType]; duplicate {
-			return invalidRequest("context_management edit types must be unique")
-		}
-		seen[editType] = struct{}{}
-		switch editType {
-		case string(anthropicprovider.ContextManagementEditTypeClearThinking):
-			if err := validateAnthropicClearThinkingEdit(edit); err != nil {
-				return err
-			}
-		case string(anthropicprovider.ContextManagementEditTypeClearToolUses):
-			if err := validateAnthropicClearToolUsesEdit(edit); err != nil {
-				return err
-			}
-		case string(anthropicprovider.ContextManagementEditTypeCompact):
-			// A Chat Completions reply has no field for the summary, so its client would pay for a
-			// new one with every request.
-			if state.Resolution.Route == catalog.RouteChat {
-				return invalidRequest("context_management.edits[].type compact_20260112 requires the Responses or Messages API, because a Chat Completions reply cannot return the summary to send back")
-			}
-			if err := validateAnthropicCompactEdit(edit); err != nil {
-				return err
-			}
-		default:
-			return invalidRequest("context_management.edits[].type is not supported")
-		}
-	}
-	return nil
-}
-
-func validateAnthropicClearThinkingEdit(edit map[string]json.RawMessage) error {
-	if !onlyRawKeysOptional(edit, "type", "keep") {
-		return invalidRequest("clear_thinking_20251015 supports only type and keep")
-	}
-	keep, exists := edit["keep"]
-	if !exists {
-		return nil
-	}
-	if rawString(keep) == "all" {
-		return nil
-	}
-	object, ok := rawObject(keep)
-	if !ok || object == nil {
-		return invalidRequest("clear_thinking_20251015.keep must be all or an object")
-	}
-	switch rawString(object["type"]) {
-	case "all":
-		if !onlyRawKeysOptional(object, "type") {
-			return invalidRequest("clear_thinking_20251015.keep type all supports no other fields")
-		}
-		return nil
-	case "thinking_turns":
-		if !onlyRawKeysOptional(object, "type", "value") {
-			return invalidRequest("clear_thinking_20251015.keep supports only type and value")
-		}
-		value, exists, err := rawInteger(object["value"], "clear_thinking_20251015.keep.value")
-		if err != nil {
-			return err
-		}
-		if !exists || value < 1 {
-			return invalidRequest("clear_thinking_20251015.keep.value must be a positive integer")
-		}
-		return nil
-	default:
-		return invalidRequest("clear_thinking_20251015.keep.type must be all or thinking_turns")
-	}
-}
-
-func validateAnthropicClearToolUsesEdit(edit map[string]json.RawMessage) error {
-	if err := rejectUnknownRawKeys(edit, "clear_tool_uses_20250919", "type", "clear_at_least", "clear_tool_inputs", "exclude_tools", "keep", "trigger"); err != nil {
-		return err
-	}
-	if raw, exists := edit["clear_at_least"]; exists && !rawJSONIsNull(raw) {
-		if err := validateAnthropicTypeCount(raw, "clear_tool_uses_20250919.clear_at_least", "input_tokens"); err != nil {
-			return err
-		}
-	}
-	if raw, exists := edit["clear_tool_inputs"]; exists && !rawJSONIsNull(raw) {
-		var boolean bool
-		if err := sonic.Unmarshal(raw, &boolean); err != nil {
-			if err := validateAnthropicToolNameArray(raw, "clear_tool_uses_20250919.clear_tool_inputs"); err != nil {
-				return invalidRequest("clear_tool_uses_20250919.clear_tool_inputs must be a boolean or an array of tool names")
-			}
-		}
-	}
-	if raw, exists := edit["exclude_tools"]; exists && !rawJSONIsNull(raw) {
-		if err := validateAnthropicToolNameArray(raw, "clear_tool_uses_20250919.exclude_tools"); err != nil {
-			return err
-		}
-	}
-	if raw, exists := edit["keep"]; exists {
-		if err := validateAnthropicTypeCount(raw, "clear_tool_uses_20250919.keep", "tool_uses"); err != nil {
-			return err
-		}
-	}
-	if raw, exists := edit["trigger"]; exists {
-		if err := validateAnthropicTypeCount(raw, "clear_tool_uses_20250919.trigger", "input_tokens", "tool_uses"); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func validateAnthropicCompactEdit(edit map[string]json.RawMessage) error {
-	if err := rejectUnknownRawKeys(edit, "compact_20260112", "type", "instructions", "pause_after_compaction", "trigger"); err != nil {
-		return err
-	}
-	if raw, exists := edit["instructions"]; exists && !rawJSONIsNull(raw) {
-		var value string
-		if err := sonic.Unmarshal(raw, &value); err != nil {
-			return invalidRequest("compact_20260112.instructions must be a string or null")
-		}
-	}
-	if raw, exists := edit["pause_after_compaction"]; exists {
-		if err := validateRawJSONBool(raw, "compact_20260112.pause_after_compaction"); err != nil {
-			return err
-		}
-	}
-	if raw, exists := edit["trigger"]; exists && !rawJSONIsNull(raw) {
-		if err := validateAnthropicTypeCount(raw, "compact_20260112.trigger", "input_tokens"); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func validateAnthropicTypeCount(raw json.RawMessage, name string, allowedTypes ...string) error {
-	object, ok := rawObject(raw)
-	if !ok || object == nil {
-		return invalidRequest(name + " must be an object")
-	}
-	if !onlyRawKeysOptional(object, "type", "value") {
-		return invalidRequest(name + " supports only type and value")
-	}
-	typeValue := rawString(object["type"])
-	allowed := false
-	for _, candidate := range allowedTypes {
-		allowed = allowed || typeValue == candidate
-	}
-	if !allowed {
-		return invalidRequest(name + ".type is not supported")
-	}
-	value, exists, err := rawInteger(object["value"], name+".value")
-	if err != nil {
-		return err
-	}
-	if !exists || value < 0 {
-		return invalidRequest(name + ".value must be a non-negative integer")
-	}
-	return nil
-}
-
-func validateAnthropicToolNameArray(raw json.RawMessage, name string) error {
-	var names []string
-	if err := sonic.Unmarshal(raw, &names); err != nil || names == nil {
-		return invalidRequest(name + " must be an array of tool names")
-	}
-	seen := make(map[string]struct{}, len(names))
-	for _, value := range names {
-		nameValue := strings.TrimSpace(value)
-		if nameValue == "" || strings.ContainsAny(nameValue, "\x00\r\n") {
-			return invalidRequest(name + " must contain non-empty tool names")
-		}
-		if _, duplicate := seen[nameValue]; duplicate {
-			return invalidRequest(name + " must not contain duplicate tool names")
-		}
-		seen[nameValue] = struct{}{}
-	}
-	return nil
-}
-
-func validateAnthropicOutputTokenLimit(state *State) error {
-	if state == nil || state.Resolution == nil || state.Resolution.OutputTokenLimit() != 0 {
-		return nil
-	}
-	// A request without output only fills the cache, so it needs marks of its own or the gateway's.
-	if len(cacheControls(state.Resolution.Route, state.Resolution.RawBody())) > 0 || state.promptCache != "" {
-		return nil
-	}
-	return state.Resolution.OutputLimitTooSmall(1)
-}
-
-func validateAnthropicChatCompletionPolicy(state *State) error {
-	if state == nil || state.Resolution == nil || state.Resolution.Route != catalog.RouteChat {
-		return nil
-	}
-	raw := state.Resolution.RawBody()
-	if format, ok := rawObject(raw["response_format"]); ok && rawJSONValueSet(raw["response_format"]) && rawString(format["type"]) != "json_schema" {
-		return invalidRequest("response_format.type must be json_schema for Anthropic-format deployments")
-	}
-	// Each of these asks for something in the reply that Claude cannot give. The settings that
-	// only tune the reply never reach these checks (catalog.ResolvedRequest.KeepCarriedPreferences),
-	// and routing leaves Claude out for logit_bias, as Claude's sampling.logitBias says.
-	if err := rejectAnthropicUnsupportedParameters(raw, "logprobs", "top_logprobs", "web_search_options"); err != nil {
-		return err
-	}
-	for _, rawTool := range state.Resolution.RawTools() {
-		if rawString(rawTool["type"]) == "mcp_toolset" {
-			return invalidRequest("Anthropic MCP connectors are not supported")
-		}
-	}
-	tools, err := validateChatTools(raw["tools"])
-	if err != nil {
-		return err
-	}
-	if err := validateChatToolChoice(raw["tool_choice"], tools); err != nil {
-		return err
-	}
-	return nil
-}
-
-func validateAnthropicResponsesPolicy(state *State) error {
-	if state == nil || state.Resolution == nil || state.Resolution.Route != catalog.RouteResponses {
-		return nil
-	}
-	raw := state.Resolution.RawBody()
-	if reasoning, ok := rawObject(raw["reasoning"]); ok {
-		// OpenAI's summaries become Claude's summarized thinking, none omits it, and updates asks
-		// for Claude's progress updates without reasoning summaries.
-		switch value, _ := rawStringValue(reasoning["summary"]); value {
-		case "", "auto", "concise", "detailed", "none", anthropicprovider.AnthropicThinkingDisplayUpdates:
-		default:
-			return invalidRequest("reasoning.summary must be auto, concise, detailed, none or updates for Anthropic-format deployments")
-		}
-	}
-	if err := rejectAnthropicUnsupportedParameters(raw, "top_logprobs"); err != nil {
-		return err
-	}
-	return validateResponsesToolPolicy(state, raw, func(tools []schemas.ResponsesTool) error {
-		if responsesHasHostedTool(tools) {
-			return validateAnthropicResponsesHostedToolCaps(state, raw, tools)
-		}
-		if _, ok := raw["max_tool_calls"]; ok {
-			return invalidRequest("max_tool_calls is only supported for Anthropic hosted tools")
-		}
-		return nil
-	})
-}
-
-func rejectAnthropicUnsupportedParameters(raw map[string]json.RawMessage, names ...string) error {
-	for _, name := range names {
-		if rawJSONValueSet(raw[name]) {
-			return invalidRequest(name + " is not supported for Anthropic-format deployments")
-		}
-	}
-	return nil
-}
-
-func validateAnthropicResponsesHostedToolCaps(state *State, raw map[string]json.RawMessage, tools []schemas.ResponsesTool) error {
-	if state == nil || state.Resolution == nil {
-		return nil
-	}
-	// Anthropic's MCP connector takes no cap on its calls, which max_tool_calls would set.
-	if rawJSONValueSet(raw["max_tool_calls"]) && responsesToolTypeExists(tools, schemas.ResponsesToolTypeMCP) {
-		return invalidRequest("max_tool_calls is not supported beside remote MCP tools on Claude, which takes no cap on their calls")
-	}
-	if !responsesToolTypeExists(tools, schemas.ResponsesToolTypeWebSearch) && !responsesToolTypeExists(tools, schemas.ResponsesToolTypeWebFetch) {
-		return nil
-	}
-	topLevelCap, hasTopLevelCap, err := rawInteger(raw["max_tool_calls"], "max_tool_calls")
-	if err != nil {
-		return err
-	}
-	effectiveTypes := catalog.EffectiveToolTypes(raw, state.Resolution.ToolTypes())
-	hostedToolCount := 0
-	for _, rawTool := range state.Resolution.RawTools() {
-		rawType := rawString(rawTool["type"])
-		if !anthropicResponsesWebSearchToolType(rawType) && !anthropicResponsesWebFetchToolType(rawType) {
-			continue
-		}
-		if anthropicResponsesWebSearchToolType(rawType) && usesToolType(effectiveTypes, "web_search") ||
-			anthropicResponsesWebFetchToolType(rawType) && usesToolType(effectiveTypes, "web_fetch") {
-			hostedToolCount++
-		}
-		toolCap, hasToolCap, err := rawInteger(rawTool["max_uses"], "tools[].max_uses")
-		if err != nil {
-			return err
-		}
-		if hasToolCap && (toolCap < 1 || toolCap > maxResponsesToolCalls) {
-			return invalidRequest("tools[].max_uses is outside the supported range")
-		}
-		if hasTopLevelCap && hasToolCap && topLevelCap != toolCap {
-			return invalidRequest("max_tool_calls conflicts with tools[].max_uses")
-		}
-	}
-	// Claude caps each web tool's calls by itself (capture anthropic/web-search-and-fetch), so a cap
-	// on both together has nothing to become: the same cap on each would let twice the calls run.
-	if hostedToolCount > 1 && hasTopLevelCap {
-		return invalidRequest("max_tool_calls is not supported beside both web_search and web_fetch on Claude, which caps each tool's calls separately. Set max_uses on each tool")
-	}
-	return nil
-}
-
 func (a AnthropicAdapter) SanitizeRequest(state *State) error {
 	if err := a.DefaultAdapter.SanitizeRequest(state); err != nil {
 		return err
@@ -570,52 +208,8 @@ func anthropicResponsesResult(response *schemas.BifrostResponse) *schemas.Bifros
 	return response.ResponsesResponse
 }
 
-func (AnthropicAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
-	rawType := rawString(tool["type"])
-	if rawType == "mcp" {
-		return hostedToolOffered(state, tool)
-	}
-	if anthropicResponsesToolTypeSupported(rawType) {
-		if err := hostedToolOffered(state, tool); err != nil {
-			return err
-		}
-		if anthropicResponsesWebSearchToolType(rawType) {
-			if state != nil && state.Resolution != nil && !usesToolType(state.Resolution.CallableToolTypes(), string(schemas.ResponsesToolTypeWebSearch)) {
-				return nil
-			}
-			if state == nil || state.Resolution == nil {
-				return invalidRequest("Hosted tools are not supported for this deployment")
-			}
-			if _, ok := effectivePricingForState(state)[meterAnthropicWebSearchCalls]; !ok {
-				return invalidRequest("Hosted tools are not supported for this deployment")
-			}
-		}
-		return nil
-	}
-	if strings.HasPrefix(rawType, "web_search_") || strings.HasPrefix(rawType, "web_fetch_") {
-		return invalidRequest(rawType + " names no version. Name web_search, web_fetch or a dated version such as " +
-			catalog.ClaudeWebToolVersions[catalog.HostedToolWebSearch][0])
-	}
-	// Anthropic adds code execution by itself where a web tool lets code call it, and its own
-	// tool has container hours to bill, which no reply measures.
-	if strings.HasPrefix(rawType, "code_execution") || rawType == string(schemas.ResponsesToolTypeCodeInterpreter) {
-		return invalidRequest("Claude runs code execution only for a web_search or web_fetch tool that lets code call it; remove the code execution tool")
-	}
-	if strings.HasPrefix(rawType, "bash_") || strings.HasPrefix(rawType, "text_editor_") {
-		return invalidRequest("Claude takes " + catalog.AnthropicBashToolType + " and " + catalog.AnthropicTextEditorToolType + "; name one of them")
-	}
-	if strings.HasPrefix(rawType, "computer") {
-		return invalidRequest("computer tools are not supported")
-	}
-	if strings.HasPrefix(rawType, "memory") {
-		return invalidRequest("memory tools are not supported")
-	}
-	return invalidRequest(rawType + " tools are not supported for Claude. Use function, namespace, " + catalog.AnthropicBashToolType + ", " +
-		catalog.AnthropicTextEditorToolType + ", web_fetch or web_search tools.")
-}
-
 // Messages has no cap across tools, so a max_tool_calls that the client set becomes each hosted
-// tool's max_uses. A request without one sends none.
+// tool's max_uses, unless the tool's own is lower. A request without one sends none.
 func applyAnthropicResponsesToolCap(state *State) {
 	if state == nil || state.Resolution == nil || state.Resolution.Route != catalog.RouteResponses {
 		return
@@ -626,10 +220,10 @@ func applyAnthropicResponsesToolCap(state *State) {
 	}
 	toolTypes := state.Resolution.CallableToolTypes()
 	if usesToolType(toolTypes, string(schemas.ResponsesToolTypeWebSearch)) {
-		state.Resolution.SetResponsesToolMaxUses(cap, schemas.ResponsesToolTypeWebSearch)
+		state.Resolution.CapHostedToolUses(cap, schemas.ResponsesToolTypeWebSearch)
 	}
 	if usesToolType(toolTypes, string(schemas.ResponsesToolTypeWebFetch)) {
-		state.Resolution.SetResponsesToolMaxUses(cap, schemas.ResponsesToolTypeWebFetch)
+		state.Resolution.CapHostedToolUses(cap, schemas.ResponsesToolTypeWebFetch)
 	}
 }
 
@@ -878,7 +472,7 @@ func anthropicCacheWriteHoldMeter(req anthropicAdapterContext) string {
 	if len(marks) == 0 {
 		// Claude gets OpenAI's breakpoints as marks of its default lifetime in a request without its own
 		// (catalog.ResolvedRequest.KeepCarriedPreferences).
-		if breakpoints, err := validatePromptCacheBreakpoints(rawPromptContent(route, req.RawBody)); err != nil || breakpoints.total > 0 {
+		if breakpoints, err := readPromptCacheBreakpoints(rawPromptContent(route, req.RawBody)); err != nil || breakpoints.total > 0 {
 			return billing.MeterCacheWrite5mInputTokens
 		}
 		return ""
@@ -894,16 +488,6 @@ func anthropicFinalMeters(req anthropicAdapterContext) []billing.MeterEstimate {
 		return nil
 	}
 	return billing.AppendCallMeterCost(nil, req.Deployment.Pricing, meterAnthropicWebSearchCalls, req.ActualWebSearchCalls, false)
-}
-
-func anthropicResponsesToolTypeSupported(rawType string) bool {
-	rawType = strings.TrimSpace(rawType)
-	switch rawType {
-	case "function", "namespace", catalog.AnthropicBashToolType, catalog.AnthropicTextEditorToolType:
-		return true
-	default:
-		return anthropicResponsesWebSearchToolType(rawType) || anthropicResponsesWebFetchToolType(rawType)
-	}
 }
 
 // Claude runs web search and web fetch at the version that the type names, and the unversioned
@@ -944,7 +528,8 @@ func anthropicHostedToolHoldQuantity(req anthropicAdapterContext) int {
 
 // anthropicHostedCallsHeld is the number of calls that the hold covers for the
 // hosted tools that match and that the request lets Claude call: the sum of their
-// caps, with ten for one without, because Claude caps each tool by itself.
+// caps, because Claude caps each tool by itself, with at most ten for each, as for one
+// without a cap.
 func anthropicHostedCallsHeld(req anthropicAdapterContext, hosted func(rawType string) bool) int {
 	topLevelQuantity := anthropicResponsesTopLevelMaxToolCallsOrDefaultRaw(req.RawBody)
 	quantity := 0
@@ -957,7 +542,7 @@ func anthropicHostedCallsHeld(req anthropicAdapterContext, hosted func(rawType s
 		if !ok || value < 1 {
 			value = topLevelQuantity
 		}
-		quantity += value
+		quantity += min(value, defaultResponsesHostedToolCalls)
 	}
 	if quantity < 1 {
 		return topLevelQuantity
@@ -977,7 +562,7 @@ func anthropicResponsesTopLevelMaxToolCallsOrDefaultRaw(raw map[string]json.RawM
 	if !ok || quantity < 1 {
 		return defaultResponsesHostedToolCalls
 	}
-	return quantity
+	return min(quantity, defaultResponsesHostedToolCalls)
 }
 
 func usesToolType(toolTypes []string, toolType string) bool {

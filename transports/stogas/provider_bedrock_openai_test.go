@@ -112,9 +112,7 @@ func TestBedrockRefusesWhatItLacksForOpenAIModels(t *testing.T) {
 		chatAsk = `"messages":[{"role":"user","content":"hi"}],`
 	)
 	for _, test := range []struct{ name, fields, want string }{
-		{"apply_patch by its type", ask + `"tools":[{"type":"apply_patch"}]`, "The tool apply_patch is supported only for OpenAI's models on OpenAI"},
-		{"a shell by its type", ask + `"tools":[{"type":"shell"}]`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
-		{"a tool search that Bedrock would run", ask + `"tools":[{"type":"tool_search"}]`, "The tool tool_search with execution server is supported only for OpenAI's models on OpenAI and Azure"},
+		{"a hosted shell", ask + `"tools":[{"type":"shell","environment":{"type":"container_auto"}}]`, "No deployment for this request runs shell. Remove the tool or choose another model."},
 		{"web search", ask + `"tools":[{"type":"web_search"}]`, "No deployment for this request runs web_search. Remove the tool or choose another model."},
 		{"file search", ask + `"tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]`, "No deployment for this request runs file_search. Remove the tool or choose another model."},
 		{"code interpreter", ask + `"tools":[{"type":"code_interpreter","container":{"type":"auto"}}]`, "No deployment for this request runs code_interpreter. Remove the tool or choose another model."},
@@ -126,11 +124,10 @@ func TestBedrockRefusesWhatItLacksForOpenAIModels(t *testing.T) {
 		{"background work", ask + `"background":true`, "background is not supported"},
 		{"a stored reply", ask + `"store":true`, "store needs one of OpenAI's models on OpenAI or Azure"},
 		{"an earlier reply", ask + `"previous_response_id":"resp_1"`, "previous_response_id needs one of OpenAI's models on OpenAI or Azure"},
-		{"log probabilities", ask + `"top_logprobs":2`, "top_logprobs is not supported"},
 		{"an image by URL", `"input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.com/a.png"}]}]`, "URLs are not supported by any deployment that this request can use; send the content inline"},
 		{"a file by its ID", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_1"}]}]`, "file IDs are not supported by any deployment that this request can use"},
-		{"stop sequences", chatAsk + `"stop":["END"]`, "do not support stop sequences"},
-		{"several choices", chatAsk + `"n":2`, "do not support several choices"},
+		{"stop sequences", chatAsk + `"stop":["END"]`, "stop is not supported on deployment "},
+		{"several choices", chatAsk + `"n":2`, "n must be 1; send one request for each reply"},
 	} {
 		path := "/v1/responses"
 		if strings.HasPrefix(test.fields, `"messages"`) {
@@ -207,7 +204,7 @@ func TestBedrockRunsAnOpenAIModelsTurn(t *testing.T) {
 // TestBedrockNamesTheCallsOfEveryKind runs two replies of a model that numbers its calls from call_0, as
 // GPT-5.5 does at bedrock-mantle: calls of functions, of custom tools and of a tool search that the client
 // runs. Each gets an ID of its own, the same in a whole reply and a stream, and goes back under it with its
-// output. The client that asked for one call at most gets the first, whatever its kind.
+// output.
 func TestBedrockNamesTheCallsOfEveryKind(t *testing.T) {
 	const (
 		tools = `"tools":[` + bedrockWeatherTool + `,` + bedrockCustomTool + `,{"type":"tool_search","execution":"client","description":"Finds tools.","parameters":{"type":"object","properties":{"goal":{"type":"string"}}}}]`
@@ -215,12 +212,12 @@ func TestBedrockNamesTheCallsOfEveryKind(t *testing.T) {
 		custom = `{"call_id":"call_1","id":"ctc_1","input":"ls","name":"run","status":"completed","type":"custom_tool_call"}`
 		search = `{"arguments":{"goal":"crm"},"call_id":"call_2","execution":"client","id":"tsc_1","status":"completed","type":"tool_search_call"}`
 	)
-	request := func(stream bool, history []json.RawMessage, fields string) string {
+	request := func(stream bool, history []json.RawMessage) string {
 		items := `{"role":"user","content":"Look around."}`
 		for _, item := range history {
 			items += `,` + string(item)
 		}
-		return fmt.Sprintf(`{"model":%q,"stream":%t,"input":[%s],%s%s}`, bedrockGPT55, stream, items, tools, fields)
+		return fmt.Sprintf(`{"model":%q,"stream":%t,"input":[%s],%s}`, bedrockGPT55, stream, items, tools)
 	}
 	kinds := []struct{ kind, output string }{
 		{"function_call", `"type":"function_call_output","output":"Sunny"`},
@@ -234,7 +231,7 @@ func TestBedrockNamesTheCallsOfEveryKind(t *testing.T) {
 		var ids []string
 		for number := range 2 {
 			reply := bedrockReplyBody(fmt.Sprintf("resp_%d", number), "openai.gpt-5.5", bedrockCall(0, "fc_1", "Paris"), custom, setJSON(t, search, "id", `null`))
-			turn := runBedrockTurn(t, "acct-1", request(stream, history, ""), reply)
+			turn := runBedrockTurn(t, "acct-1", request(stream, history), reply)
 			for _, kind := range kinds[:min(len(history), len(kinds))] {
 				if calls := gjson.Get(turn.sent, `input.#(type=="`+kind.kind+`")#.call_id`).Array(); len(calls) != number || !seen[calls[0].String()] {
 					t.Fatalf("stream %t: Bedrock gets %d calls of the kind %s back in %s", stream, len(calls), kind.kind, turn.sent)
@@ -264,11 +261,6 @@ func TestBedrockNamesTheCallsOfEveryKind(t *testing.T) {
 		}
 		if fmt.Sprint(ids) != fmt.Sprint(named) {
 			t.Errorf("a whole reply names its calls %q and a stream %q", named, ids)
-		}
-
-		one := runBedrockTurn(t, "acct-1", request(stream, nil, `,"parallel_tool_calls":false`), bedrockReplyBody("resp_1", "openai.gpt-5.5", setJSON(t, custom, "call_id", `"call_0"`), bedrockCall(1, "fc_1", "Paris")))
-		if len(one.history) != 1 || gjson.GetBytes(one.history[0], "type").String() != "custom_tool_call" || gjson.GetBytes(one.history[0], "input").String() != "ls" {
-			t.Errorf("stream %t: a client that takes one call gets %s", stream, marshalled(t, one.history))
 		}
 	}
 }
@@ -349,7 +341,7 @@ func TestBedrockCompactsWithATrigger(t *testing.T) {
 			resolution.SetAccountTag(other.account)
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
 			_, state.PreparedCredential = customerOpenAICredential(t)
-			err = state.Adapter.ValidateRequest(state)
+			err = ValidateRequest(state)
 			if err == nil {
 				err = state.Adapter.SanitizeRequest(state)
 			}

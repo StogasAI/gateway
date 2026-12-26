@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// TestVideoPartsBecomeFiles reads the video parts of a user's message and of a tool's result as files that
-// hold the same video, and leaves everything beside them as it was.
+// TestVideoPartsBecomeFiles reads the video parts of a message of any role and of a tool's result as files
+// that hold the same video, and leaves everything beside them as it was.
 func TestVideoPartsBecomeFiles(t *testing.T) {
 	for name, tc := range map[string]struct{ url, file string }{
 		"a data URL":                 {"data:video/webm;base64,GkXfow==", `"file_data":"data:video/webm;base64,GkXfow=="`},
@@ -25,23 +25,21 @@ func TestVideoPartsBecomeFiles(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			const marks = `,"cache_control":{"type":"ephemeral"},"prompt_cache_breakpoint":{}`
 			for _, form := range []struct {
-				field, part, file, others, rest string
-				responses                       bool
+				field, part, file, items string
+				responses                bool
 			}{
 				{
 					field: "messages", part: `{"type":"video_url","video_url":{"url":"` + tc.url + `"}`, file: `{"type":"file","file":{` + tc.file + `}`,
-					others: `{"role":"user","content":[{"type":"text","text":"video_url"},PART]},{"role":"assistant","content":"video_url"},{"role":"tool","tool_call_id":"a","content":[PART]}`,
-					rest:   `{"role":"system","content":[{"type":"video_url","video_url":{"url":"https://example.com/a.mp4"}}]}`,
+					items: `{"role":"system","content":[PART]},{"role":"user","content":[{"type":"text","text":"video_url"},PART]},{"role":"assistant","content":"video_url"},{"role":"tool","tool_call_id":"a","content":[PART]}`,
 				},
 				{
 					field: "input", part: `{"type":"input_video","video_url":"` + tc.url + `"`, file: `{"type":"input_file",` + tc.file, responses: true,
-					others: `{"role":"user","content":[PART,{"type":"input_text","text":"input_video"}]},{"type":"function_call_output","call_id":"a","output":[PART]},{"type":"custom_tool_call_output","call_id":"b","output":[PART]}`,
-					rest:   `{"role":"assistant","content":[{"type":"input_video","video_url":"https://example.com/a.mp4"}]}`,
+					items: `{"role":"user","content":[PART,{"type":"input_text","text":"input_video"}]},{"role":"assistant","content":[PART]},{"type":"function_call_output","call_id":"a","output":[PART]},{"type":"custom_tool_call_output","call_id":"b","output":[PART]}`,
 				},
 			} {
 				for _, ending := range []string{`}`, marks + `}`} {
 					body := func(part string) string {
-						return `[` + strings.ReplaceAll(form.others, "PART", part+ending) + `,` + form.rest + `]`
+						return `[` + strings.ReplaceAll(form.items, "PART", part+ending) + `]`
 					}
 					fields := map[string]json.RawMessage{form.field: json.RawMessage(body(form.part))}
 					if err := FoldVideos(fields, form.responses); err != nil {
@@ -72,8 +70,7 @@ func TestRequestsWithoutVideosStayAsSent(t *testing.T) {
 	}
 }
 
-// TestVideoPartsNameWhatTheyLack refuses a video part that says something that the gateway does not carry,
-// such as OpenRouter's processing and LiteLLM's video_metadata, or that names no video.
+// TestVideoPartsNameWhatTheyLack refuses a video part that names no video.
 func TestVideoPartsNameWhatTheyLack(t *testing.T) {
 	const url = `"url":"https://example.com/a.mp4"`
 	for _, tc := range []struct {
@@ -86,14 +83,9 @@ func TestVideoPartsNameWhatTheyLack(t *testing.T) {
 		{`{"type":"video_url","video_url":{}}`, ".video_url.url", "must be a non-empty string", false},
 		{`{"type":"video_url","video_url":{"url":" "}}`, ".video_url.url", "must be a non-empty string", false},
 		{`{"type":"video_url","video_url":{"url":["https://example.com/a.mp4"]}}`, ".video_url.url", "must be a non-empty string", false},
-		{`{"type":"video_url","video_url":{` + url + `,"processing":"agentic"}}`, ".video_url.processing", "is not supported", false},
-		{`{"type":"video_url","video_url":{` + url + `,"video_metadata":{"fps":2},"detail":"low"}}`, ".video_url.detail", "is not supported", false},
-		{`{"type":"video_url","video_url":{` + url + `},"file":{"file_id":"file-1"}}`, ".file", "is not supported", false},
 		{`{"type":"input_video"}`, ".video_url", "must be a non-empty string", true},
 		{`{"type":"input_video","video_url":""}`, ".video_url", "must be a non-empty string", true},
 		{`{"type":"input_video","video_url":{` + url + `}}`, ".video_url", "must be a non-empty string", true},
-		{`{"type":"input_video","video_url":"https://example.com/a.mp4","processing":"agentic"}`, ".processing", "is not supported", true},
-		{`{"type":"input_video","video_url":"https://example.com/a.mp4","file_id":"file-1"}`, ".file_id", "is not supported", true},
 	} {
 		field, body := "messages", `[{"role":"user","content":"hi"},{"role":"tool","tool_call_id":"a","content":[{"type":"text","text":"hi"},`+tc.part+`]}]`
 		path := "messages[1].content[1]"
@@ -104,9 +96,5 @@ func TestVideoPartsNameWhatTheyLack(t *testing.T) {
 		if err := FoldVideos(map[string]json.RawMessage{field: json.RawMessage(body)}, tc.responses); !errors.As(err, &refused) || refused.Path != path+tc.path || refused.Reason != tc.reason {
 			t.Errorf("%s: %v", tc.part, err)
 		}
-	}
-	unset := map[string]json.RawMessage{"messages": json.RawMessage(`[{"role":"user","content":[{"type":"video_url","detail":null,"video_url":{` + url + `,"processing":null}}]}]`)}
-	if err := FoldVideos(unset, false); err != nil {
-		t.Errorf("members that are not set: %v", err)
 	}
 }

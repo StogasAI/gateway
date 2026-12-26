@@ -2,13 +2,11 @@ package stogas
 
 import (
 	"encoding/json"
-	"errors"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/bytedance/sonic"
-	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -57,7 +55,7 @@ func TestChatCustomToolCallsPassTheReplyChecks(t *testing.T) {
 			recorded := exchange(t, capture, provider+" chat")
 			state := resolvedChatValidationState(t, customToolsChatRequest(t, recorded))
 			reply := recordedChatReply(t, recorded)
-			if err := validateProviderChatResponse(state, reply, false); err != nil {
+			if err := observeChatReply(state, reply, false); err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
 			}
 			requireDialCall(t, state)
@@ -80,7 +78,7 @@ func TestChatCustomToolCallsPassTheReplyChecks(t *testing.T) {
 				if len(chunk.Choices) == 0 && chunk.Usage == nil {
 					continue
 				}
-				if err := validateProviderChatResponse(state, chunk, true); err != nil {
+				if err := observeChatReply(state, chunk, true); err != nil {
 					t.Fatalf("recorded chunk %s refused: %v", data, err)
 				}
 			}
@@ -99,64 +97,18 @@ func TestChatCustomToolCallsPassTheReplyChecks(t *testing.T) {
 // names as a custom tool's call.
 func requireDialCall(t *testing.T, state *State) {
 	t.Helper()
-	call, ok := state.chatToolCalls[0]
-	if state.chatFinishReason != "tool_calls" || len(state.chatToolCalls) != 1 || !ok || !call.custom ||
-		call.name != "dial" || call.id == "" || !dialInput.MatchString(call.arguments.String()) {
+	if state.chatFinishReason != "tool_calls" || len(state.chatToolCalls) != 1 {
 		t.Fatalf("finish %q, calls %+v", state.chatFinishReason, state.chatToolCalls)
+	}
+	call := &state.chatToolCalls[0]
+	if !call.custom || call.name != "dial" || call.id == "" || !dialInput.MatchString(call.arguments.String()) {
+		t.Fatalf("call %+v", call)
 	}
 	logged := state.loggedToolCalls()
 	if len(logged) != 1 || logged[0].Type != string(schemas.ResponsesMessageTypeCustomToolCall) ||
 		logged[0].Name != "dial" || logged[0].CallID != call.id {
 		t.Fatalf("logged calls %+v", logged)
 	}
-}
-
-// A custom call names a custom tool that the request declares, holds its input under custom, and
-// keeps its kind through a stream.
-func TestChatCustomToolCallsThatTheChecksRefuse(t *testing.T) {
-	capture := providerCapture(t, "openai/custom-tools")
-	whole := exchange(t, capture, "openai chat")
-	for _, test := range []struct{ name, call string }{
-		{"an undeclared custom tool", `{"id":"call_1","type":"custom","custom":{"name":"redial","input":"555-1234"}}`},
-		{"a function of the custom tool's name", `{"id":"call_1","type":"function","function":{"name":"dial","arguments":"{}"}}`},
-		{"the custom type with a function", `{"id":"call_1","type":"custom","function":{"name":"dial","arguments":"{}"}}`},
-		{"the function type with a custom input", `{"id":"call_1","type":"function","custom":{"name":"dial","input":"555-1234"}}`},
-		{"a custom call that names a function too", `{"id":"call_1","type":"custom","function":{"name":"dial","arguments":""},"custom":{"name":"dial","input":"555-1234"}}`},
-		{"a custom call without a name", `{"id":"call_1","type":"custom","custom":{"input":"555-1234"}}`},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			state := resolvedChatValidationState(t, customToolsChatRequest(t, whole))
-			reply := recordedChatReply(t, whole)
-			var call schemas.ChatAssistantMessageToolCall
-			if err := sonic.Unmarshal([]byte(test.call), &call); err != nil {
-				t.Fatal(err)
-			}
-			reply.Choices[0].Message.ChatAssistantMessage.ToolCalls = []schemas.ChatAssistantMessageToolCall{call}
-			if err := validateProviderChatResponse(state, reply, false); !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v", err)
-			}
-		})
-	}
-
-	t.Run("a stream that turns the custom call into a function call", func(t *testing.T) {
-		streamed := exchange(t, capture, "openai chat stream")
-		state := resolvedChatValidationState(t, customToolsChatRequest(t, streamed))
-		first := &schemas.BifrostChatResponse{}
-		if err := sonic.Unmarshal(streamed.Response.Events[0], first); err != nil {
-			t.Fatal(err)
-		}
-		if err := validateProviderChatResponse(state, first, true); err != nil {
-			t.Fatal(err)
-		}
-		next := &schemas.BifrostChatResponse{}
-		if err := sonic.Unmarshal(streamed.Response.Events[1], next); err != nil {
-			t.Fatal(err)
-		}
-		next.Choices[0].Delta.ToolCalls = []schemas.ChatAssistantMessageToolCall{{Function: schemas.ChatAssistantMessageToolCallFunction{Arguments: "555"}}}
-		if err := validateProviderChatResponse(state, next, true); !errors.Is(err, ErrProviderResponseMalformed) {
-			t.Fatalf("error = %v", err)
-		}
-	})
 }
 
 // A Chat Completions request that keeps Chat Completions reaches the provider with its custom
@@ -198,26 +150,6 @@ func TestChatCustomToolsReachTheChatWireUnchanged(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// Core sends a model's custom tools as function tools unless its record says that the model takes
-// them, and the gateway's record says so for every model: the catalog decides, and routing sends
-// custom tools to no other deployment. Neither model of the capture is on core's own list.
-func TestCoreSendsCustomToolsAsTheyAre(t *testing.T) {
-	ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
-	custom := schemas.ChatTool{Type: schemas.ChatToolTypeCustom, Custom: &schemas.ChatToolCustom{
-		Name: "dial", Format: &schemas.ChatToolCustomFormat{Type: "grammar", Grammar: &schemas.ChatToolCustomGrammarFormat{Definition: dialInput.String(), Syntax: "regex"}},
-	}}
-	for provider, model := range map[schemas.ModelProvider]string{schemas.OpenAI: "gpt-6-luna", schemas.Azure: "gpt-5.6-sol"} {
-		chat := &schemas.BifrostChatRequest{Provider: provider, Model: model, Params: &schemas.ChatParameters{Tools: []schemas.ChatTool{custom}}}
-		if providerutils.RewriteChatCustomTools(ctx, provider, chat) != chat {
-			t.Errorf("%s %s: core rewrote a Chat Completions custom tool", provider, model)
-		}
-		responses := chat.ToResponsesRequest()
-		if providerutils.RewriteResponsesCustomTools(ctx, provider, responses) != responses {
-			t.Errorf("%s %s: core rewrote a Responses custom tool", provider, model)
-		}
 	}
 }
 
@@ -301,5 +233,5 @@ func TestChatCustomToolStreamGoesThroughResponses(t *testing.T) {
 	if got := s.deltas(); got != want {
 		t.Fatalf("chunks =\n%s\nwant\n%s", got, want)
 	}
-	requireDialCall(t, s.stream.checks)
+	requireDialCall(t, s.stream.converted)
 }

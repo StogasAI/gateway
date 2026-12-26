@@ -86,13 +86,18 @@ func TestEveryModelGetsResultsWhereItReadsThem(t *testing.T) {
 			}
 		})
 	}
+	// The provider says that a call lacks its output.
 	t.Run("a call without its output", func(t *testing.T) {
-		const want = "function tool calls require one matching output in the same stateless input"
 		_, client := recordedInput(t, "openai: a call without its output", http.StatusBadRequest)
-		for _, model := range []string{"provider:openai gpt-5.5", "anthropic-claude-haiku-5-5", "chutes-glm-5.2", "google-cloud-gemini-3.8-flash"} {
-			if err := requestCheckError(t, "/v1/responses", client(model)); err == nil || err.Error() != want {
-				t.Errorf("%s: %v, want %q", model, err, want)
+		for _, model := range []string{"provider:openai gpt-5.5", "anthropic-claude-haiku-5-5", "chutes-glm-5.2"} {
+			body, _, _ := providerBody(t, "/v1/responses", client(model))
+			if calls, results := sentCalls(t, []byte(encodeJSON(t, body))); len(calls) <= len(results) {
+				t.Errorf("%s got the calls %v with the results %v", model, calls, results)
 			}
+		}
+		gemini, _, _ := providerBody(t, "/v1/responses", client("google-cloud-gemini-3.8-flash"))
+		if got := conversationOutline(t, gemini); strings.Count(got, "model: ") != 1 || strings.Contains(got, "| user: <") {
+			t.Errorf("Gemini got %s", got)
 		}
 	})
 }
@@ -226,28 +231,27 @@ func TestEveryModelReadsAnOutputThatNoCallAskedFor(t *testing.T) {
 		}
 	}
 
-	for form, want := range map[string]string{
-		"an output without a name":              "input[1] needs the call_id of the call that it answers, or the name of its function when no call asked for it",
-		"a named output with the ID of no call": "input[1].call_id must match a client tool call in the input",
-		"a custom tool's output without a call": "input[1].call_id is required",
-	} {
+	// OpenAI refuses an output that says neither its call nor its function, or the ID of no call. Every model gets
+	// such an output too, so that its provider can say so.
+	for _, form := range []string{"an output without a name", "a named output with the ID of no call"} {
 		models := []string{openAIModels["openai"], openAIModels["azure"]}
-		if form != "a custom tool's output without a call" { // Others take no custom tool at all.
-			models = append(models, conversationModels["claude"], conversationModels["muse on Agent Platform"], conversationModels["gemini on Agent Platform"])
+		for _, model := range conversationModels {
+			models = append(models, model)
 		}
 		for _, model := range models {
-			if err := requestCheckError(t, "/v1/responses", client(t, model, "openai: "+form, http.StatusBadRequest)); err == nil || err.Error() != want {
-				t.Errorf("%s: %s: %v, want %q", model, form, err, want)
+			request := client(t, model, "openai: "+form, http.StatusBadRequest)
+			body, _, _ := providerBody(t, "/v1/responses", request)
+			if output := gjson.Get(request, `input.#(type=="function_call_output").output`).Str; output == "" || !strings.Contains(encodeJSON(t, body), output) {
+				t.Errorf("%s: %s: %s got no output %q", form, model, encodeJSON(t, body), output)
 			}
 		}
 	}
-	for name, want := range map[string]string{
-		`""`: "input[0] needs the call_id of the call that it answers, or the name of its function when no call asked for it",
-		`7`:  "input[0].name has an invalid type or value",
+	for request, want := range map[string]string{
+		client(t, openAIModels["openai"], "openai: a custom tool's output without a call", http.StatusBadRequest): "Missing required parameter: 'input[1].call_id'.",
+		`{"model":"openai-gpt-5.6-luna","input":[` + strings.Replace(mail, `"check_inbox"`, `7`, 1) + `]}`:        "input[0].name has an invalid type or value",
 	} {
-		unnamed := strings.Replace(mail, `"check_inbox"`, name, 1)
-		if err := requestCheckError(t, "/v1/responses", `{"model":"openai-gpt-5.6-luna","input":[`+unnamed+`]}`); err == nil || err.Error() != want {
-			t.Errorf("the output of the function %s: %v, want %q", name, err, want)
+		if err := requestCheckError(t, "/v1/responses", request); err == nil || err.Error() != want {
+			t.Errorf("%s: %v, want %q", request, err, want)
 		}
 	}
 }

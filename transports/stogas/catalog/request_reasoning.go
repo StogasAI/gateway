@@ -3,13 +3,14 @@ package catalog
 import (
 	"cmp"
 	"encoding/json"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/bytedance/sonic"
 	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/bridge"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -88,7 +89,8 @@ func reasoningBudget(effort string, capability ReasoningMaxTokens, outputTokenLi
 
 // normalizeReasoningMaxTokens maps a reasoning token budget onto the deployment's controls: inside
 // the deployment's bounds where it takes a budget, and otherwise as the effort whose share of the
-// output token limit is nearest, in the ratios that core gives efforts.
+// output token limit is nearest, in the ratios that core gives efforts. A budget that the client
+// itself set as high as its output limit goes to the provider, which refuses it or not.
 func normalizeReasoningMaxTokens(maxTokens int, deployment Deployment, outputTokenLimit int) (normalizedReasoning, error) {
 	if deployment.Reasoning == "unsupported" {
 		return normalizedReasoning{}, nil
@@ -99,7 +101,7 @@ func normalizeReasoningMaxTokens(maxTokens int, deployment Deployment, outputTok
 		return normalizeReasoningEffort(effort, deployment, outputTokenLimit)
 	}
 	budget := min(max(maxTokens, capability.Minimum), capability.Maximum)
-	if budget >= outputTokenLimit {
+	if budget >= outputTokenLimit && maxTokens < outputTokenLimit {
 		return reasoningOutsideOutputLimit(deployment, outputTokenLimit)
 	}
 	return normalizedReasoning{MaxTokens: &budget}, nil
@@ -204,13 +206,8 @@ func deploymentReasoning(reasoning *schemas.ResponsesParametersReasoning, deploy
 
 // normalizeMessagesReasoning checks the reasoning of a Messages request. Claude takes an effort
 // beside a thinking budget, which Claude Code sends Claude Opus 4.5, so a deployment with both
-// controls keeps both, and a deployment with one keeps the one that it has. Reasoning without
-// either is adaptive thinking at the model's own effort. A model from before adaptive thinking gets
-// the budget of the effort high, which Anthropic names as the default of an effort that is not set.
+// controls keeps both, and a deployment with one keeps the one that it has.
 func normalizeMessagesReasoning(reasoning *schemas.ResponsesParametersReasoning, deployment Deployment, outputTokenLimit int) error {
-	if reasoning != nil && reasoning.Effort == nil && reasoning.MaxTokens == nil && !ClaudeFeaturesOf(deployment.ModelID).AdaptiveThinking {
-		reasoning.Effort = schemas.Ptr("high")
-	}
 	if reasoning == nil || reasoning.Effort == nil || reasoning.MaxTokens == nil {
 		return normalizeResponsesReasoning(reasoning, deployment, outputTokenLimit)
 	}
@@ -316,11 +313,14 @@ func reasoningEffortIndex(value string) int {
 	return -1
 }
 
-// validateReasoningMaxTokens refuses a reasoning token budget beside a setting that contradicts
-// it, which no deployment could serve.
+// validateReasoningMaxTokens refuses a reasoning token budget that is none, which a deployment's own bounds
+// would turn into one, and a budget beside a setting that contradicts it, which no deployment could serve.
 func validateReasoningMaxTokens(effort *string, enabled *bool, maxTokens *int) error {
 	if maxTokens == nil {
 		return nil
+	}
+	if *maxTokens < 1 {
+		return invalidInputItem("reasoning.max_tokens", "reasoning.max_tokens must be at least 1; turn reasoning off with the effort none")
 	}
 	if effort != nil {
 		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning effort conflicts with a manual reasoning token limit"}
@@ -331,39 +331,31 @@ func validateReasoningMaxTokens(effort *string, enabled *bool, maxTokens *int) e
 	return nil
 }
 
-var (
-	chatRawReasoningFields = map[string]bool{
-		"display":    true,
-		"enabled":    true,
-		"effort":     true,
-		"max_tokens": true,
-		"mode":       true,
-	}
-	responsesRawReasoningFields = map[string]bool{
-		"context":    true,
-		"effort":     true,
-		"max_tokens": true,
-		"mode":       true,
-		"summary":    true,
-	}
-)
-
-// foldGenerateSummary moves reasoning.generate_summary, OpenAI's former name of reasoning.summary,
-// into reasoning.summary, so that every check and provider reads one field.
-func foldGenerateSummary(rawData map[string]json.RawMessage) error {
-	reasoning, ok, err := rawReasoningObject(rawData["reasoning"])
-	if err != nil || !ok {
-		// validateRawReasoningParameters names a reasoning value that is not an object.
+// foldReasoningNames moves reasoning.generate_summary, OpenAI's former name of reasoning.summary, into
+// reasoning.summary, so that every check and provider reads one field, and refuses a control that a request sets
+// under two of its names, of which one would be lost.
+func foldReasoningNames(rawData map[string]json.RawMessage, route Route) error {
+	reasoning, ok := rawObjectValue(rawData["reasoning"])
+	if !ok {
 		return nil
+	}
+	names := map[string]string{"reasoning_effort": "effort", "reasoning_max_tokens": "max_tokens", "reasoning_display": "display"}
+	if route == RouteResponses {
+		names = map[string]string{"reasoning.effort": "effort"}
+	}
+	for _, name := range slices.Sorted(maps.Keys(names)) {
+		if member := names[name]; rawJSONValueSet(rawData[name]) && rawJSONValueSet(reasoning[member]) {
+			return invalidInputItem(name, name+" conflicts with "+member+" in reasoning")
+		}
 	}
 	former, found := reasoning["generate_summary"]
 	if !found {
 		return nil
 	}
 	delete(reasoning, "generate_summary")
-	if !rawJSONNull(former) {
-		if summary, set := reasoning["summary"]; set && !rawJSONNull(summary) {
-			return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning.generate_summary conflicts with reasoning.summary"}
+	if rawJSONValueSet(former) {
+		if rawJSONValueSet(reasoning["summary"]) {
+			return invalidInputItem("reasoning.generate_summary", "reasoning.generate_summary conflicts with reasoning.summary")
 		}
 		reasoning["summary"] = former
 	}
@@ -410,33 +402,17 @@ func chatRawReasoning(raw map[string]json.RawMessage) (*schemas.ChatReasoning, e
 	return parameters.Reasoning, nil
 }
 
-// requestReasoningValidation checks the reasoning controls against each candidate deployment.
-// requested is the output token limit that the client set. A reasoning budget at or above it
-// leaves no room for an answer on any deployment, so the request is refused before routing.
-// messages marks the Responses form of a Messages request.
-func requestReasoningValidation(raw map[string]json.RawMessage, route Route, requested *int, messages bool) (func(Deployment, int) error, error) {
-	fitsOutputLimit := func(budget *int) error {
-		if budget != nil && requested != nil && *budget >= *requested {
-			return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning.max_tokens must be less than the output token limit"}
-		}
-		return nil
-	}
+// requestReasoningValidation checks the reasoning controls against each candidate deployment and
+// its output token limit. messages marks the Responses form of a Messages request.
+func requestReasoningValidation(raw map[string]json.RawMessage, route Route, messages bool) (func(Deployment, int) error, error) {
 	if route == RouteChat {
 		parsed, err := chatRawReasoning(raw)
 		if parsed == nil || err != nil {
 			return nil, err
 		}
-		if err := fitsOutputLimit(parsed.MaxTokens); err != nil {
-			return nil, err
-		}
 		return func(deployment Deployment, outputLimit int) error {
 			reasoning := *parsed
-			if err := normalizeChatReasoning(&reasoning, deployment, outputLimit); err != nil || !deployment.bridges(RouteChat) {
-				return err
-			}
-			// Translate gives the deployment the controls as Responses take them.
-			request := schemas.BifrostChatRequest{Params: &schemas.ChatParameters{Reasoning: &reasoning}}
-			return conversionGapError(bridge.ResponsesGap(&request), "Responses")
+			return normalizeChatReasoning(&reasoning, deployment, outputLimit)
 		}, nil
 	}
 	data, fields, err := rawReasoningFields(raw)
@@ -460,11 +436,6 @@ func requestReasoningValidation(raw map[string]json.RawMessage, route Route, req
 		}
 		parameters.Reasoning.Effort = &effort
 	}
-	if parameters.Reasoning != nil {
-		if err := fitsOutputLimit(parameters.Reasoning.MaxTokens); err != nil {
-			return nil, err
-		}
-	}
 	return func(deployment Deployment, outputLimit int) error {
 		switch {
 		case parameters.Reasoning == nil:
@@ -479,142 +450,4 @@ func requestReasoningValidation(raw map[string]json.RawMessage, route Route, req
 		}
 		return normalizeResponsesReasoning(&reasoning, deployment, outputLimit)
 	}, nil
-}
-
-func validateRawReasoningParameters(rawData map[string]json.RawMessage, allowedFields map[string]bool, allowAliases bool, allowDottedEffort bool) error {
-	reasoning, hasReasoning, err := rawReasoningObject(rawData["reasoning"])
-	if err != nil {
-		return err
-	}
-	if hasReasoning {
-		for name := range reasoning {
-			if !allowedFields[name] {
-				return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning." + name + " is not supported"}
-			}
-		}
-	}
-	if allowAliases {
-		for _, item := range []struct {
-			alias string
-			field string
-		}{
-			{"reasoning_effort", "effort"},
-			{"reasoning_max_tokens", "max_tokens"},
-			{"reasoning_display", "display"},
-		} {
-			if _, ok := rawData[item.alias]; ok && hasReasoning {
-				if _, exists := reasoning[item.field]; exists {
-					return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: item.alias + " conflicts with reasoning." + item.field}
-				}
-			}
-		}
-		if err := validateRawReasoningEffort(rawData["reasoning_effort"], "reasoning_effort"); err != nil {
-			return err
-		}
-		if err := validateRawReasoningDisplay(rawData["reasoning_display"], "reasoning_display"); err != nil {
-			return err
-		}
-		if err := validateRawReasoningPositiveInteger(rawData["reasoning_max_tokens"], "reasoning_max_tokens"); err != nil {
-			return err
-		}
-	}
-	if allowDottedEffort {
-		if err := validateRawReasoningEffort(rawData["reasoning.effort"], "reasoning.effort"); err != nil {
-			return err
-		}
-		if _, ok := rawData["reasoning.effort"]; ok && hasReasoning {
-			if _, exists := reasoning["effort"]; exists {
-				return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning.effort conflicts with reasoning.effort"}
-			}
-		}
-	}
-	if hasReasoning {
-		if err := validateRawReasoningBool(reasoning["enabled"], "reasoning.enabled"); err != nil {
-			return err
-		}
-		if err := validateRawReasoningEffort(reasoning["effort"], "reasoning.effort"); err != nil {
-			return err
-		}
-		if err := validateRawReasoningDisplay(reasoning["display"], "reasoning.display"); err != nil {
-			return err
-		}
-		if err := validateRawReasoningPositiveInteger(reasoning["max_tokens"], "reasoning.max_tokens"); err != nil {
-			return err
-		}
-		if err := validateRawReasoningSummary(reasoning["summary"], "reasoning.summary"); err != nil {
-			return err
-		}
-		if _, _, err := rawReasoningString(reasoning["context"], "reasoning.context"); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func rawReasoningObject(raw json.RawMessage) (map[string]json.RawMessage, bool, error) {
-	if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
-		return nil, false, nil
-	}
-	var object map[string]json.RawMessage
-	if err := sonic.Unmarshal(raw, &object); err != nil {
-		return nil, false, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning must be an object"}
-	}
-	return object, true, nil
-}
-
-func validateRawReasoningEffort(raw json.RawMessage, name string) error {
-	value, ok, err := rawReasoningString(raw, name)
-	if err != nil || !ok {
-		return err
-	}
-	if strings.TrimSpace(value) == "" {
-		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: name + " must be a string"}
-	}
-	return nil
-}
-
-func validateRawReasoningBool(raw json.RawMessage, name string) error {
-	if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
-		return nil
-	}
-	var value bool
-	if err := sonic.Unmarshal(raw, &value); err != nil {
-		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: name + " must be a boolean"}
-	}
-	return nil
-}
-
-func validateRawReasoningDisplay(raw json.RawMessage, name string) error {
-	_, _, err := rawReasoningString(raw, name)
-	return err
-}
-
-func validateRawReasoningSummary(raw json.RawMessage, name string) error {
-	_, _, err := rawReasoningString(raw, name)
-	return err
-}
-
-func rawReasoningString(raw json.RawMessage, name string) (string, bool, error) {
-	if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
-		return "", false, nil
-	}
-	var value string
-	if err := sonic.Unmarshal(raw, &value); err != nil || strings.TrimSpace(value) == "" {
-		return "", true, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: name + " must be a string"}
-	}
-	return value, true, nil
-}
-
-func validateRawReasoningPositiveInteger(raw json.RawMessage, name string) error {
-	if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
-		return nil
-	}
-	var value int
-	if err := sonic.Unmarshal(raw, &value); err != nil {
-		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: name + " must be an integer"}
-	}
-	if value < 1 {
-		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: name + " is outside the supported range"}
-	}
-	return nil
 }

@@ -30,8 +30,8 @@ func TestPromptCachePrewarmReachesOnlyOpenAIResponses(t *testing.T) {
 		{name: "Azure keeps the other options", model: "azure-gpt-5.6-luna", options: `{"mode":"explicit","prewarm":false}`, want: `{"mode":"explicit"}`},
 		{name: "OpenAI without an off prewarm", model: "provider:openai gpt-5.6-luna", options: `{"prewarm":false}`},
 		{name: "not a boolean", model: "provider:openai gpt-5.6-luna", options: `{"prewarm":"yes"}`, err: "prompt_cache_options.prewarm has an invalid type or value"},
-		{name: "another member", model: "provider:openai gpt-5.6-luna", options: `{"comparison_response_id":"resp_1"}`, err: "prompt_cache_options supports only mode, ttl and prewarm"},
-		{name: "Chat Completions", path: "/v1/chat/completions", model: "provider:openai gpt-5.6-luna", options: `{"prewarm":true}`, err: "prompt_cache_options supports only mode and ttl"},
+		{name: "another member", model: "provider:openai gpt-5.6-luna", options: `{"comparison_response_id":"resp_1"}`, err: "Unknown parameter: 'prompt_cache_options.comparison_response_id'."},
+		{name: "Chat Completions", path: "/v1/chat/completions", model: "provider:openai gpt-5.6-luna", options: `{"prewarm":true}`, err: "Unknown parameter: 'prompt_cache_options.prewarm'."},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			path, input := "/v1/responses", `"input":"hi","max_output_tokens":16`
@@ -45,7 +45,7 @@ func TestPromptCachePrewarmReachesOnlyOpenAIResponses(t *testing.T) {
 			var state *State
 			if err == nil {
 				state = NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-				err = state.Adapter.ValidateRequest(state)
+				err = ValidateRequest(state)
 			}
 			if item.err != "" {
 				if err == nil || err.Error() != item.err || catalog.PublicError(err).StatusCode != 400 {

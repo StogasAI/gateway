@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/location"
@@ -69,18 +70,31 @@ func CatalogProvider(core schemas.ModelProvider) schemas.ModelProvider {
 	return core
 }
 
-// UsesClaudeWire reports whether a provider serves the model over Anthropic's Messages API, which
-// bills cache writes by duration and takes a manual thinking budget. Azure, AWS and Google Cloud
+// UsesClaudeWire reports whether the provider serves the deployment over Anthropic's Messages API,
+// which bills cache writes by duration and takes a manual thinking budget. Azure, AWS and Google Cloud
 // serve Claude over it. Azure and AWS serve other models in OpenAI's format, and Google Cloud
 // serves Gemini in its own and the other models in OpenAI's.
-func UsesClaudeWire(provider schemas.ModelProvider, modelID string) bool {
+func (d Deployment) UsesClaudeWire(provider schemas.ModelProvider) bool {
 	switch provider {
 	case schemas.Anthropic:
 		return true
-	case schemas.Azure, ProviderAWS, ProviderGoogleCloud:
-		return schemas.IsAnthropicModel(modelID)
+	case schemas.Azure:
+		return d.Upstream.ModelFormat == "Anthropic"
+	case ProviderAWS, ProviderGoogleCloud:
+		// Every other format has a core provider of its own there.
+		return coreProvider(provider, d.RouteID) == provider
 	}
 	return false
+}
+
+// takesMessageEffort reports whether a Claude deployment takes the effort that a system message sets for
+// the turns after it. Where Amazon runs Claude, fewer models take one.
+func (d Deployment) takesMessageEffort() bool {
+	host := schemas.Anthropic
+	if d.Hosting == CompanyAmazon {
+		host = schemas.Bedrock
+	}
+	return anthropicprovider.DefaultSupportsMidConversationOutputConfig(host, d.ModelID)
 }
 
 // Interface is the catalog interface that a route serves, such as chat_completions.

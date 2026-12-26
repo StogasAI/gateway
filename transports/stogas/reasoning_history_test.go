@@ -66,8 +66,14 @@ func providerBodyOf(t *testing.T, input catalog.RequestInput) (map[string]json.R
 // attemptBody is providerBody for one attempt of a request.
 func attemptBody(t *testing.T, resolution *catalog.ResolvedRequest) (map[string]json.RawMessage, *schemas.BifrostContext, *State) {
 	t.Helper()
-	state := testPair(resolution)
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	return stateBody(t, testPair(resolution))
+}
+
+// stateBody is attemptBody for an attempt with its credential.
+func stateBody(t *testing.T, state *State) (map[string]json.RawMessage, *schemas.BifrostContext, *State) {
+	t.Helper()
+	resolution := state.Resolution
+	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -97,7 +103,7 @@ func requestCheckError(t *testing.T, path, body string) error {
 		return err
 	}
 	state := testPair(resolution)
-	return resolution.ClientError(state.Adapter.ValidateRequest(state))
+	return resolution.ClientError(ValidateRequest(state))
 }
 
 // claudeThinkingContent is the encrypted content of the reasoning item in which a Claude reply
@@ -355,15 +361,13 @@ func TestChatDeploymentsGetOnlyReasoningTheyTakeBack(t *testing.T) {
 }
 
 // Reasoning history passes the same checks on every deployment, so whether a request is valid
-// never depends on the deployment that routing picks.
+// never depends on the deployment that routing picks. What a provider signed is for the provider to check.
 func TestReasoningHistoryChecksAreTheSameOnEveryDeployment(t *testing.T) {
 	for _, test := range []struct{ name, path, fields, want string }{
 		{"altered Claude block", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"claude:e30"},` +
 			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "input[1].encrypted_content must be sent back unchanged"},
 		{"unknown detail", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.",` +
-			`"reasoning_details":[{"index":0,"type":"reasoning.plan","text":"Plan."}]},{"role":"user","content":"again"}]`, "reasoning_details[0].type must be reasoning.text, reasoning.summary or reasoning.encrypted"},
-		{"empty signature", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.",` +
-			`"reasoning_details":[{"index":0,"type":"reasoning.text","text":"Plan.","signature":""}]},{"role":"user","content":"again"}]`, "signature"},
+			`"reasoning_details":[{"index":0,"type":"reasoning.plan","text":"Plan."}]},{"role":"user","content":"again"}]`, "Invalid value: 'reasoning.plan'. Supported values are: 'reasoning.encrypted', 'reasoning.summary', 'reasoning.text'."},
 		{"altered account item", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"openai:acct-test"},` +
 			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "input[1].encrypted_content must be sent back unchanged"},
 		{"altered account detail", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.",` +
@@ -372,13 +376,6 @@ func TestReasoningHistoryChecksAreTheSameOnEveryDeployment(t *testing.T) {
 			`"reasoning_details":[{"index":0,"type":"reasoning.encrypted","data":"gemini::AQID"}]},{"role":"user","content":"again"}]`, "reasoning_details[0].data must be sent back unchanged"},
 		{"altered Gemini item", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"gemini:acct-test"},` +
 			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "input[1].encrypted_content must be sent back unchanged"},
-		{"signed item with two blocks", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"signature":"sig",` +
-			`"content":[{"type":"reasoning_text","text":"One."},{"type":"reasoning_text","text":"Two."}]},{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`,
-			"input[1].content must hold at most one block when signature is set"},
-		{"empty item signature", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"signature":"",` +
-			`"content":[{"type":"reasoning_text","text":"One."}]},{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "input[1].signature must be non-empty"},
-		{"item format that is not a string", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"format":1,` +
-			`"content":[{"type":"reasoning_text","text":"One."}]},{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "input[1].format must be a string"},
 	} {
 		for _, model := range historyDeployments {
 			t.Run(test.name+"/"+model, func(t *testing.T) {
@@ -451,9 +448,6 @@ func TestEmptyReplyArraysInChatHistoryAreAccepted(t *testing.T) {
 			t.Fatalf("%s history = %s", model, history)
 		}
 	}
-	if err := requestCheckError(t, "/v1/chat/completions", `{"model":"chutes-glm-5.2","messages":[{"role":"user","content":"hi"},{"role":"assistant","reasoning_details":[]},{"role":"user","content":"again"}]}`); err == nil {
-		t.Fatal("an assistant message with nothing in it was accepted")
-	}
 }
 
 // TestChatReplyWithReasoningTextGoesBackUnchanged sends a reply's message back as a client that
@@ -492,8 +486,7 @@ func TestChatReplyWithReasoningTextGoesBackUnchanged(t *testing.T) {
 			}
 		}
 		for name, assistant := range map[string]string{
-			"names that disagree": `{"role":"assistant","content":"4","reasoning":"two and two","reasoning_content":"five"}`,
-			"not a string":        `{"role":"assistant","content":"4","reasoning_content":["two and two"]}`,
+			"not a string": `{"role":"assistant","content":"4","reasoning_content":["two and two"]}`,
 		} {
 			if err := requestCheckError(t, "/v1/chat/completions", `{"model":"`+model+`",`+conversation(assistant)+`}`); err == nil {
 				t.Errorf("%s, %s: accepted", model, name)
@@ -821,7 +814,7 @@ func TestRecordedEncryptedReasoningGoesBackAsTheProviderTookIt(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := testPair(resolution)
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
 			reply := mint.responsesReply(t)

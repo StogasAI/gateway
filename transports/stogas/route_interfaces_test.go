@@ -63,7 +63,7 @@ func TestEveryRouteServesEachInterfaceItAccepts(t *testing.T) {
 						t.Fatalf("%s resolved route %s", deploymentID, resolution.Deployment.RouteID)
 					}
 					state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-					if err := state.Adapter.ValidateRequest(state); err != nil {
+					if err := ValidateRequest(state); err != nil {
 						t.Fatalf("%s: %v", deploymentID, err)
 					}
 					if err := state.Adapter.SanitizeRequest(state); err != nil {

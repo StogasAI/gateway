@@ -58,9 +58,7 @@ func TestOpenAIImageGenerationRepliesPass(t *testing.T) {
 }
 
 // A stream passes with the events that OpenAI sent, and without image generation's lifecycle
-// events, which a call that max_tool_calls stops never finishes, but not out of order, with a
-// partial image after the image, with another event's payload, or on a request whose model cannot
-// make images.
+// events, which a call that max_tool_calls stops never finishes.
 func TestOpenAIImageGenerationStreamsAsRecorded(t *testing.T) {
 	recorded, request := hostedToolExchange(t, "image-generation", "a streamed image")
 	state := customerFileSearchState(t, request)
@@ -80,9 +78,6 @@ func TestOpenAIImageGenerationStreamsAsRecorded(t *testing.T) {
 	}
 
 	type stream = []*schemas.BifrostResponsesStreamResponse
-	at := func(events stream, eventType schemas.ResponsesStreamResponseType) int {
-		return slices.IndexFunc(events, func(event *schemas.BifrostResponsesStreamResponse) bool { return event.Type == eventType })
-	}
 	withoutLifecycle := func(events stream) stream {
 		return slices.DeleteFunc(events, func(event *schemas.BifrostResponsesStreamResponse) bool {
 			switch event.Type {
@@ -96,98 +91,11 @@ func TestOpenAIImageGenerationStreamsAsRecorded(t *testing.T) {
 	if err := replayLocalToolStream(customerFileSearchState(t, request), withoutLifecycle(recorded.responsesStream(t))); err != nil {
 		t.Fatalf("a stream without the lifecycle events got %v", err)
 	}
-	none := changedRequest(t, request, func(body map[string]any) { body["tool_choice"] = "none" })
-	for _, test := range []struct {
-		name, request string
-		change        func(stream) stream
-	}{
-		{"generating before in progress", request, func(events stream) stream {
-			progress, generating := at(events, schemas.ResponsesStreamResponseTypeImageGenerationCallInProgress), at(events, schemas.ResponsesStreamResponseTypeImageGenerationCallGenerating)
-			events[progress], events[generating] = events[generating], events[progress]
-			return events
-		}},
-		{"a partial image after the image", request, func(events stream) stream {
-			partial, completed := at(events, schemas.ResponsesStreamResponseTypeImageGenerationCallPartialImage), at(events, schemas.ResponsesStreamResponseTypeImageGenerationCallCompleted)
-			events[partial], events[completed] = events[completed], events[partial]
-			return events
-		}},
-		{"a partial image without its index", request, func(events stream) stream {
-			events[at(events, schemas.ResponsesStreamResponseTypeImageGenerationCallPartialImage)].PartialImageIndex = nil
-			return events
-		}},
-		{"a partial image with code", request, func(events stream) stream {
-			events[at(events, schemas.ResponsesStreamResponseTypeImageGenerationCallPartialImage)].Code = schemas.Ptr("print(1)")
-			return events
-		}},
-		{"a lifecycle event with an image", request, func(events stream) stream {
-			events[at(events, schemas.ResponsesStreamResponseTypeImageGenerationCallCompleted)].PartialImageB64 = schemas.Ptr("iVBORw0KGgo=")
-			return events
-		}},
-		{"a lifecycle event of no image", request, func(events stream) stream {
-			events[at(events, schemas.ResponsesStreamResponseTypeImageGenerationCallGenerating)].OutputIndex = schemas.Ptr(1)
-			return events
-		}},
-		{"an image on a request whose model cannot make one", none, func(events stream) stream { return events }},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			if err := replayLocalToolStream(customerFileSearchState(t, test.request), test.change(recorded.responsesStream(t))); err == nil {
-				t.Fatal("the stream passed")
-			}
-		})
-	}
-}
-
-// A reply's image calls must be OpenAI's own: without a call ID or another tool's action, and only
-// where the request lets the model make images. A failed call holds its error, and only an image
-// call may still be generating.
-func TestOpenAIImageGenerationReplyChecks(t *testing.T) {
-	recorded, request := hostedToolExchange(t, "image-generation", "an image")
-	none := changedRequest(t, request, func(body map[string]any) { body["tool_choice"] = "none" })
-	for _, test := range []struct {
-		name, request string
-		change        func(reply *schemas.BifrostResponsesResponse)
-	}{
-		{"a call ID", request, func(reply *schemas.BifrostResponsesResponse) {
-			reply.Output[0].ResponsesToolMessage.CallID = schemas.Ptr("call_1")
-		}},
-		{"another tool's action", request, func(reply *schemas.BifrostResponsesResponse) {
-			reply.Output[0].ResponsesToolMessage.Action = &schemas.ResponsesToolMessageActionStruct{
-				ResponsesComputerToolCallAction: &schemas.ResponsesComputerToolCallAction{Type: "wait"},
-			}
-		}},
-		{"a code run's result", request, func(reply *schemas.BifrostResponsesResponse) {
-			reply.Output[0].ResponsesToolMessage.ResponsesCodeInterpreterToolCall = &schemas.ResponsesCodeInterpreterToolCall{}
-		}},
-		{"a message that is generating", request, func(reply *schemas.BifrostResponsesResponse) {
-			reply.Output[1].Status = schemas.Ptr("generating")
-		}},
-		{"an image on a request whose model cannot make one", none, func(*schemas.BifrostResponsesResponse) {}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			reply := recorded.responsesReply(t)
-			test.change(reply)
-			if err := ingestHostedToolReply(customerFileSearchState(t, test.request), reply); err == nil {
-				t.Fatal("the reply passed")
-			}
-		})
-	}
-
-	reply := recorded.responsesReply(t)
-	reply.Output[0].Status = schemas.Ptr("failed")
-	reply.Output[0].ResponsesToolMessage.ResponsesImageGenerationCall = &schemas.ResponsesImageGenerationCall{}
-	reply.Output[0].ResponsesToolMessage.Error = &schemas.ResponsesToolMessageError{ResponsesToolMessageErrorStruct: &schemas.ResponsesToolMessageErrorStruct{
-		Type: "image_generation_user_error", Code: json.RawMessage(`"moderation_blocked"`), Message: schemas.Ptr("Your request was rejected by the safety system."),
-		ModerationDetails: json.RawMessage(`{"categories":["violence"]}`),
-	}}
-	if err := ingestHostedToolReply(customerFileSearchState(t, request), reply); err != nil {
-		t.Fatalf("a failed call got %v", err)
-	}
 }
 
 // A call sent back reaches OpenAI as its type and ID alone. OpenAI reads the image by its ID from
-// the stored reply, whatever else the item holds, and refuses a call without one (capture
-// openai/image-generation-replay), as the gateway does. No other deployment can read the stored
-// reply.
+// the stored reply, whatever else the item holds (capture openai/image-generation-replay). No other
+// deployment can read the stored reply.
 func TestOpenAIImageGenerationCallsSentBack(t *testing.T) {
 	for _, test := range []struct{ capture, name string }{
 		{"image-generation-replay", "the image sent back by its ID"},
@@ -225,11 +133,7 @@ func TestOpenAIImageGenerationCallsSentBack(t *testing.T) {
 		})
 	}
 
-	_, request := hostedToolExchange(t, "image-generation-replay", "the image sent back without its ID")
-	if err := customerRequestError(t, []byte(request)); err == nil || !strings.Contains(err.Error(), "input[1].id is required") {
-		t.Fatalf("a call without its ID got %v", err)
-	}
-	_, request = hostedToolExchange(t, "image-generation-replay", "the image sent back by its ID")
+	_, request := hostedToolExchange(t, "image-generation-replay", "the image sent back by its ID")
 	claude := changedRequest(t, request, func(body map[string]any) { body["model"] = "anthropic-claude-sonnet-4-6" })
 	if err := customerRequestError(t, []byte(claude)); err == nil || !strings.Contains(err.Error(), "input[1] needs one of OpenAI's models") {
 		t.Fatalf("Claude with a call sent back got %v", err)
@@ -293,8 +197,8 @@ func TestOpenAIImageGenerationHold(t *testing.T) {
 }
 
 // Each setting reaches OpenAI as the client sent it, and OpenAI checks its value. A key that the
-// gateway does not know is refused, since core would drop it, and so is a second tool. Only
-// OpenAI's own Responses API makes images, and policy can refuse the tool by name.
+// gateway does not know is refused, since core would drop it. Only OpenAI's own Responses API makes
+// images, and policy can refuse the tool by name.
 func TestOpenAIImageGenerationToolShapes(t *testing.T) {
 	for _, tools := range []string{
 		`[{"type":"image_generation","action":"edit","background":"transparent","input_fidelity":"high","input_image_mask":{"file_id":"file-1"},` +
@@ -317,12 +221,11 @@ func TestOpenAIImageGenerationToolShapes(t *testing.T) {
 		}
 	}
 	for _, test := range []struct{ name, tools, want string }{
-		{"a key that the gateway does not know", `[{"type":"image_generation","n":2}]`, "tools[0].n is not supported"},
+		{"a key that the gateway does not know", `[{"type":"image_generation","n":2}]`, "Unknown parameter: 'tools[0].n'."},
 		// Core reads each setting as its type, and the body does not parse.
 		{"partial images as text", `[{"type":"image_generation","partial_images":"2"}]`, "tools[0].partial_images has an invalid type or value"},
-		{"a mask of another shape", `[{"type":"image_generation","input_image_mask":{"file_id":"file-1","detail":"high"}}]`, "tools[0].input_image_mask.detail is not supported"},
-		{"an SVG option that the gateway does not know", `[{"type":"image_generation","svg":{"reasoning":{"summary":"auto"}}}]`, "tools[0].svg.reasoning.summary is not supported"},
-		{"a second tool", `[{"type":"image_generation"},{"type":"image_generation","quality":"low"}]`, "tools[1].type duplicates another image_generation tool"},
+		{"a mask of another shape", `[{"type":"image_generation","input_image_mask":{"file_id":"file-1","detail":"high"}}]`, "Unknown parameter: 'tools[0].input_image_mask.detail'."},
+		{"an SVG option that the gateway does not know", `[{"type":"image_generation","svg":{"reasoning":{"summary":"auto"}}}]`, "Unknown parameter: 'tools[0].svg.reasoning.summary'."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := customerRequestError(t, []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":`+test.tools+`}`))

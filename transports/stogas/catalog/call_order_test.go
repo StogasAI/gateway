@@ -40,7 +40,7 @@ func callOrderItems(t *testing.T, short string) []schemas.ResponsesMessage {
 }
 
 // TestResultsGoBehindTheirCalls puts the results of each turn's calls right behind the turn, in the order of the
-// input, and what stood between behind them.
+// input, and what stood between behind them. No item is lost.
 func TestResultsGoBehindTheirCalls(t *testing.T) {
 	for _, test := range []struct{ name, input, want string }{
 		{"no call", "user 1, assistant 1, user 2", "user 1, assistant 1, user 2"},
@@ -65,6 +65,15 @@ func TestResultsGoBehindTheirCalls(t *testing.T) {
 		{"custom tools", "custom a, call b, user 1, output a, result b", "custom a, call b, output a, result b, user 1"},
 		{"a change of the effort", "call a, effort, result a, effort, user 1", "call a, effort, result a, effort, user 1"},
 		{"a change of the effort behind a message", "call a, user 1, effort, result a", "call a, result a, user 1, effort"},
+		{"a change of the effort between two results", "call a, call b, result a, effort, result b", "call a, call b, result a, effort, result b"},
+		{"the model's words between two results", "call a, call b, result a, assistant 1, result b", "call a, call b, result a, result b, assistant 1"},
+		{"a turn behind a message before its results", "call a, user 1, call b, result a, result b", "call a, result a, user 1, call b, result b"},
+		// The provider says what is wrong with these, and gets every item.
+		{"a result of no call", "user 1, result a, user 2, call b, result b", "user 1, result a, user 2, call b, result b"},
+		{"a call without its result", "call a, user 1, assistant 1", "call a, user 1, assistant 1"},
+		{"a call without its result beside another", "call a, call b, user 1, result b, user 2", "call a, call b, result b, user 1, user 2"},
+		{"a result too many", "call a, user 1, result a, result a, user 2", "call a, result a, user 1, result a, user 2"},
+		{"two calls with one ID", "call a, call a, user 1, result a, result a", "call a, call a, result a, result a, user 1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got := resultsBehindCalls(callOrderItems(t, test.input))

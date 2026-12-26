@@ -201,9 +201,11 @@ func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate
 		path := func() string { return "input[" + strconv.Itoa(index) + "]" }
 		switch kind {
 		case additionalToolsItem:
-			tools, err := additionalToolsOf(item, path())
+			// The item's role, which OpenAI requires to be developer, selects nothing once the tools are
+			// top-level ones.
+			tools, err := rawjson.Array(item["tools"])
 			if err != nil {
-				return nil, settingItems{}, err
+				return nil, settingItems{}, invalidField(path() + ".tools")
 			}
 			for position, tool := range tools {
 				declared = append(declared, declaredTool{raw: tool, place: toolPlace{item: index, index: position, member: -1}})
@@ -238,48 +240,30 @@ func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate
 // nothing.
 func configurationUpdateOf(item map[string]json.RawMessage, path string) (configurationUpdate, error) {
 	update := configurationUpdate{path: path}
-	if err := checkInputItem(item, path, []string{"type", "id"}, "reasoning", "text"); err != nil {
-		return update, err
+	reasoning, ok := rawObjectValue(item["reasoning"])
+	if !ok && rawJSONValueSet(item["reasoning"]) {
+		return update, invalidField(path + ".reasoning")
 	}
-	effort, err := configurationSetting(item["reasoning"], path+".reasoning", "effort")
-	if err != nil {
-		return update, err
-	}
-	if effort != nil {
+	if effort := reasoning["effort"]; rawJSONValueSet(effort) {
 		update.effort = rawStringValue(effort)
 		if err := checkReasoningEffort(update.effort, path+".reasoning.effort"); err != nil {
 			return update, err
 		}
 	}
-	if update.format, err = configurationSetting(item["text"], path+".text", "format"); err != nil {
-		return update, err
+	text, ok := rawObjectValue(item["text"])
+	if !ok && rawJSONValueSet(item["text"]) {
+		return update, invalidField(path + ".text")
 	}
-	if _, ok := rawObjectValue(update.format); !ok && update.format != nil {
-		return update, invalidInputItem(path+".text.format", path+".text.format must be an object")
+	if format := text["format"]; rawJSONValueSet(format) {
+		if _, ok := rawObjectValue(format); !ok {
+			return update, invalidField(path + ".text.format")
+		}
+		update.format = format
 	}
-	update.format = keepNullStrict(update.format, "strict")
 	if update.effort == "" && update.format == nil {
 		return update, invalidInputItem(path, path+" must set reasoning.effort or text.format")
 	}
 	return update, nil
-}
-
-// configurationSetting returns the one setting that an update takes in an object, or nil without it.
-func configurationSetting(raw json.RawMessage, path, name string) (json.RawMessage, error) {
-	if !rawJSONValueSet(raw) {
-		return nil, nil
-	}
-	object, err := rawjson.Object(raw)
-	if err != nil {
-		return nil, invalidInputItem(path, path+" must be an object")
-	}
-	if err := checkInputItem(object, path, nil, name); err != nil {
-		return nil, err
-	}
-	if !rawJSONValueSet(object[name]) {
-		return nil, nil
-	}
-	return object[name], nil
 }
 
 // applyConfigurationUpdates gives the request the settings that its updates leave in effect. The
@@ -323,9 +307,9 @@ func applyConfigurationUpdates(rawData map[string]json.RawMessage, items []confi
 }
 
 func (u *configurationUpdates) applyEffort(rawData map[string]json.RawMessage, effort string) error {
-	reasoning, _, err := rawReasoningObject(rawData["reasoning"])
-	if err != nil {
-		return err
+	reasoning, ok := rawObjectValue(rawData["reasoning"])
+	if !ok && len(rawData["reasoning"]) > 0 {
+		return invalidField("reasoning")
 	}
 	u.changed.effort = true
 	for _, raw := range []json.RawMessage{reasoning["effort"], rawData["reasoning.effort"]} {
@@ -394,7 +378,7 @@ func (u *configurationUpdates) stay(selection routingSelection, raw map[string]j
 				kind := rawStringValue(object["type"])
 				return kind != "text" && kind != "json_schema"
 			})
-	case UsesClaudeWire(selection.provider, deployment.ModelID) && deployment.takesMessageEffort():
+	case deployment.UsesClaudeWire(selection.provider) && deployment.takesMessageEffort():
 		if u.ownEffort != nil && *u.ownEffort == "none" && deployment.Reasoning == "optional" {
 			return updatedSettings{}
 		}
@@ -511,7 +495,7 @@ func (u *configurationUpdates) place(r *ResolvedRequest, request *openaiprovider
 		taken = update.before
 	}
 	request.Input.OpenAIResponsesRequestInputArray = append(placed, input[taken:]...)
-	if UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
+	if r.UsesClaudeWire() {
 		// The reply thinks, whatever the update asks for (configurationItem).
 		request.Reasoning.Effort = new(r.Deployment.NearestReasoningEffort(*request.Reasoning.Effort))
 	}
@@ -525,7 +509,7 @@ func (u *configurationUpdates) place(r *ResolvedRequest, request *openaiprovider
 // OpenAI's item, or for Claude a system message without content. A message cannot turn Claude's
 // thinking off, so none is the lowest effort there.
 func (r *ResolvedRequest) configurationItem(update configurationUpdate) (item schemas.ResponsesMessage, err error) {
-	if UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
+	if r.UsesClaudeWire() {
 		item.Type, item.Role = new(schemas.ResponsesMessageTypeMessage), new(schemas.ResponsesInputMessageRoleSystem)
 		item.OutputConfig = &schemas.ResponsesMessageOutputConfig{Effort: new(r.Deployment.NearestReasoningEffort(update.effort))}
 		return item, nil
@@ -614,7 +598,7 @@ func (r *ResolvedRequest) OwnSettings(reasoning *schemas.ResponsesParametersReas
 // message of Claude's.
 func (r *ResolvedRequest) SettingsInEffect(request *schemas.BifrostResponsesRequest) *schemas.ResponsesParameters {
 	effort := schemas.PerMessageEffortInEffect(request.Input)
-	placed := r.ownSettings != nil && r.responses != nil && !UsesClaudeWire(r.Provider, r.Deployment.ModelID)
+	placed := r.ownSettings != nil && r.responses != nil && !r.UsesClaudeWire()
 	if effort == "" && !placed || request.Params == nil {
 		return request.Params
 	}

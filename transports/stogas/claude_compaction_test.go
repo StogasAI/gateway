@@ -18,45 +18,32 @@ const (
 
 // Claude reads the summary of a compaction in place of every message before it, so each block that a
 // client sends back reaches Claude as Claude wrote it, with its cache mark, on both APIs that return
-// one. A block without a summary holds nothing for Claude, which ignores it, and what Claude refuses
-// is refused in its own words. Claude on Azure does the same.
+// one. A block without a summary holds nothing for Claude, and goes without. A request that Claude
+// refuses, as one without the edit that compacts, reaches Claude too, which says why. Claude on Azure
+// does the same.
 func TestCompactionBlocksReachClaude(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for capture, deployment := range recordedClaudeHaiku("compaction-block") {
 		for name, recorded := range providerCapture(t, capture) {
 			t.Run(deployment+"/"+name, func(t *testing.T) {
-				if recorded.Response.Status != 200 {
-					var refusal struct {
-						Error struct {
-							Message string `json:"message"`
-						} `json:"error"`
-					}
-					if err := json.Unmarshal(recorded.Response.Body, &refusal); err != nil {
-						t.Fatal(err)
-					}
-					// Without its beta value Claude does not know the block at all.
-					want := strings.Split(refusal.Error.Message, "Input tag 'compaction'")[0]
-					request := changedRequest(t, string(recorded.Request.Body), func(body map[string]any) { body["model"] = deployment })
-					if err := requestCheckError(t, "/v1/messages", request); err == nil || !strings.HasPrefix(err.Error(), want) {
-						t.Fatalf("the gateway answers %v, and Claude %s", err, refusal.Error.Message)
-					}
-					return
-				}
-				hosting, notes, _, _ := claudeMessagesProviderCall(t, claudeCodeRequest{Name: name, Body: recorded.Request.Body}, deployment)
+				beta := recorded.Request.Headers["anthropic-beta"]
+				hosting, notes, _, _ := claudeMessagesProviderCall(t, claudeCodeRequest{Name: name, AnthropicBeta: beta, Body: recorded.Request.Body}, deployment)
 				want := claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body)
-				for _, message := range want["messages"].([]any) {
-					message := message.(map[string]any)
-					message["content"] = slices.DeleteFunc(message["content"].([]any), func(block any) bool {
+				want["messages"] = slices.DeleteFunc(want["messages"].([]any), func(message any) bool {
+					fields := message.(map[string]any)
+					blocks := slices.DeleteFunc(fields["content"].([]any), func(block any) bool {
 						content, ok := block.(map[string]any)["content"]
-						return ok && content == nil
+						return ok && (content == nil || content == "")
 					})
-				}
+					fields["content"] = blocks
+					return len(blocks) == 0
+				})
 				var differences []string
 				jsonDifferences("messages", want["messages"], hosting["messages"], &differences)
 				if len(differences) > 0 {
 					t.Errorf("Claude gets another conversation:\n%s", strings.Join(differences, "\n"))
 				}
-				if !strings.Contains(strings.Join(notes, " "), "compact-2026-01-12") {
+				if !strings.Contains(strings.Join(notes, " "), beta) {
 					t.Errorf("Claude gets the block with %q", notes)
 				}
 			})
@@ -188,21 +175,10 @@ func TestMalformedCompactionBlocksAreRefused(t *testing.T) {
 	}
 	const chat = `"messages":[{"role":"user","content":"hi"}]`
 	for _, test := range []struct{ name, path, model, fields, want string }{
-		{"without the edit", "/v1/responses", "anthropic-claude-haiku-5-5", block(`"summary":"S"`),
-			"input[0].content[0].type compaction requires context_management with the edit compact_20260112"},
-		{"without the edit on OpenAI", "/v1/responses", "provider:openai gpt-5.6-luna", block(`"summary":"S"`),
-			"input[0].content[0].type compaction requires context_management with the edit compact_20260112"},
 		{"on OpenAI", "/v1/responses", "provider:openai gpt-5.6-luna", claudeCompacts + "," + block(`"summary":"S"`),
-			"context_management.edits is supported only for Claude"},
-		{"without a summary", "/v1/responses", "anthropic-claude-haiku-5-5", claudeCompacts + "," + block(`"encrypted_content":"E"`),
-			"input[0].content[0].summary must be a non-empty string"},
-		{"with an empty summary", "/v1/responses", "anthropic-claude-haiku-5-5", claudeCompacts + "," + block(`"summary":""`),
-			"input[0].content[0].summary must be a non-empty string"},
+			"context_management is not supported on deployment openai-gpt-5.6-luna. Remove it or choose another deployment."},
 		{"with another member", "/v1/responses", "anthropic-claude-haiku-5-5", claudeCompacts + "," + block(`"summary":"S","text":"T"`),
-			"input[0].content[0].text is not supported"},
-		{"in a system message", "/v1/responses", "anthropic-claude-haiku-5-5",
-			claudeCompacts + `,"input":[{"role":"system","content":[{"type":"compaction","summary":"S"}]},{"role":"user","content":"hi"}]`,
-			"input[0].content[0].type compaction requires an assistant or user message"},
+			"Unknown parameter: 'input[0].content[0].text'."},
 		{"on Chat Completions", "/v1/chat/completions", "anthropic-claude-haiku-5-5", claudeCompacts + "," + chat,
 			"context_management.edits[].type compact_20260112 requires the Responses or Messages API, because a Chat Completions reply cannot return the summary to send back"},
 		{"another edit on Chat Completions", "/v1/chat/completions", "anthropic-claude-haiku-5-5",

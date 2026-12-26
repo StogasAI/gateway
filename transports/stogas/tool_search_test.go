@@ -2,7 +2,6 @@ package stogas
 
 import (
 	"encoding/json"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -141,83 +140,6 @@ func TestOpenAIToolSearchStreamsAsRecorded(t *testing.T) {
 	}
 }
 
-func TestOpenAIToolSearchStreamChecks(t *testing.T) {
-	isType := func(item map[string]any, itemType string) bool { return item["type"] == itemType }
-	for _, test := range []struct {
-		name, exchange string
-		request        func(map[string]any)
-		item           func(map[string]any)
-	}{
-		{name: "a server search that the request runs on the client", exchange: "hosted search stream",
-			request: func(body map[string]any) {
-				body["tools"].([]any)[1].(map[string]any)["execution"] = "client"
-			}},
-		{name: "a client search that the request leaves to OpenAI", exchange: "client search stream",
-			request: func(body map[string]any) {
-				body["tools"] = []any{map[string]any{"type": "tool_search"}}
-			}},
-		{name: "a search that the request does not declare", exchange: "client search stream",
-			request: func(body map[string]any) {
-				body["tools"] = []any{map[string]any{"type": "function", "name": "find_customer"}}
-			}},
-		{name: "tools turned off", exchange: "client search stream",
-			request: func(body map[string]any) { body["tool_choice"] = "none" }},
-		{name: "a client search without call ID", exchange: "client search stream",
-			item: func(item map[string]any) {
-				if isType(item, "tool_search_call") {
-					delete(item, "call_id")
-				}
-			}},
-		{name: "a server search with a call ID", exchange: "hosted search stream",
-			item: func(item map[string]any) {
-				if isType(item, "tool_search_call") {
-					item["call_id"] = "call_1"
-				}
-			}},
-		{name: "arguments that are not an object", exchange: "hosted search stream",
-			item: func(item map[string]any) {
-				if isType(item, "tool_search_call") && item["status"] == "completed" {
-					item["arguments"] = []any{"crm"}
-				}
-			}},
-		{name: "an output of the client's search", exchange: "hosted search stream",
-			item: func(item map[string]any) {
-				if isType(item, "tool_search_output") {
-					item["execution"] = "client"
-				}
-			}},
-		// A search that loads a hosted tool would let the model run a tool that the request never
-		// declared, and that can cost money.
-		{name: "a loaded hosted tool", exchange: "hosted search stream",
-			item: func(item map[string]any) {
-				if isType(item, "tool_search_output") {
-					item["tools"] = []any{map[string]any{"type": "web_search"}}
-				}
-			}},
-		{name: "a search that stays in progress", exchange: "hosted search stream",
-			item: func(item map[string]any) {
-				if isType(item, "tool_search_call") {
-					item["status"] = "in_progress"
-				}
-			}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			recorded, request := toolSearchExchange(t, test.exchange)
-			if test.request != nil {
-				request = changedRequest(t, request, test.request)
-			}
-			events := recorded.responsesStream(t)
-			if test.item != nil {
-				events = changedStream(t, recorded, test.item)
-			}
-			err := replayLocalToolStream(resolvedResponseValidationState(t, request), events)
-			if !errors.Is(err, ErrProviderResponseMalformed) {
-				t.Fatalf("error = %v, want malformed provider response", err)
-			}
-		})
-	}
-}
-
 // What the gateway passes on from a search is what OpenAI took back in the next request, and the
 // gateway sends the search items of that request on unchanged.
 func TestOpenAIToolSearchRepliesGoBack(t *testing.T) {
@@ -266,22 +188,16 @@ func TestOpenAIToolSearchRepliesGoBack(t *testing.T) {
 	}
 }
 
-// A tool that the client's search loads is callable like a declared one, and the reply that calls
-// it passes the gateway's checks. A request whose search loaded nothing offers no function to call.
+// A tool that the client's search loads is callable like a declared one.
 func TestOpenAIToolSearchLoadsCallableTools(t *testing.T) {
 	recorded, request := toolSearchExchange(t, "client search replay")
-	if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, request), recorded.responsesReply(t)); err != nil {
+	if err := observeResponsesReply(resolvedResponseValidationState(t, request), recorded.responsesReply(t)); err != nil {
 		t.Fatalf("recorded reply refused: %v", err)
-	}
-	_, withoutSearch := toolSearchExchange(t, "client search stream")
-	if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, withoutSearch), recorded.responsesReply(t)); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("error = %v, want malformed provider response", err)
 	}
 }
 
 // Azure's Responses API runs tool search as OpenAI's does (capture azure/tool-search): each
-// recorded stream and reply passes the gateway's checks with the same counts of calls, and the
-// gateway refuses the deferred tools that Azure refused.
+// recorded stream and reply reaches the client with the same counts of calls.
 func TestAzureToolSearchPassesAsRecorded(t *testing.T) {
 	for _, test := range []struct {
 		name           string
@@ -299,7 +215,7 @@ func TestAzureToolSearchPassesAsRecorded(t *testing.T) {
 			if len(recorded.Response.Events) > 0 {
 				err = replayLocalToolStream(state, recorded.responsesStream(t))
 			} else {
-				err = validateProviderResponsesResponse(state, recorded.responsesReply(t))
+				err = observeResponsesReply(state, recorded.responsesReply(t))
 			}
 			if err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
@@ -312,13 +228,6 @@ func TestAzureToolSearchPassesAsRecorded(t *testing.T) {
 				t.Fatalf("hosted tool calls = %s, want %s", got, test.hosted)
 			}
 		})
-	}
-	recorded, request := toolSearchExchangeOf(t, "azure", "deferred tools without tool_search")
-	if recorded.Response.Status != 400 {
-		t.Fatalf("recorded status = %d", recorded.Response.Status)
-	}
-	if err := validateResolvedResponses(t, request); err == nil || !strings.Contains(err.Error(), "defer_loading needs a tool_search tool") {
-		t.Fatalf("error = %v", err)
 	}
 }
 
@@ -336,59 +245,34 @@ func TestToolSearchRequestChecks(t *testing.T) {
 		return `,` + clientCall + `,{"type":"tool_search_output","call_id":"call_1","execution":"client","status":"completed","tools":` + tools + `}`
 	}
 	for _, test := range []struct{ name, body, want string }{
-		{"deferred tools without a search", request(deferred, ""), "tools[0].tools[0].defer_loading needs a tool_search tool"},
 		{"a deferred function", request(`{"type":"function","name":"find","defer_loading":true},{"type":"tool_search"}`, ""), ""},
 		{"a deferred custom tool", request(`{"type":"custom","name":"note","defer_loading":true},{"type":"tool_search"}`, ""), ""},
 		{"defer_loading that is not a boolean", request(`{"type":"function","name":"find","defer_loading":"yes"},{"type":"tool_search"}`, ""),
-			"tools[0].defer_loading must be a boolean"},
-		{"deferred tools on Claude", strings.Replace(request(deferred, ""), "provider:openai gpt-5.5", "anthropic-claude-sonnet-4-6", 1),
-			"tools[0].tools[0].defer_loading is not supported for model claude-sonnet-4-6"},
+			"tools[0].defer_loading has an invalid type or value"},
 		{"a search on Azure", strings.Replace(request(`{"type":"tool_search"}`, ""), "provider:openai gpt-5.5", "azure-gpt-5.5-2026-04-23", 1), ""},
-		{"two searches", request(`{"type":"tool_search"},`+clientSearch, ""), "tools[1].type duplicates another tool_search tool"},
-		{"a search on an unknown side", request(`{"type":"tool_search","execution":"browser"}`, ""), "tools[0].execution must be server or client"},
-		{"a search with an unknown field", request(`{"type":"tool_search","limit":3}`, ""), "tools[0].limit is not supported"},
+		{"a search with an unknown field", request(`{"type":"tool_search","limit":3}`, ""), "Unknown parameter: 'tools[0].limit'."},
 		{"a client search and its output", request(clientSearch, output(loaded)), ""},
-		{"a loaded function whose parameters are no object", request(clientSearch, output(`[{"type":"function","name":"find","parameters":[]}]`)),
-			"input[2].tools[0].parameters must be an object"},
-		{"an unanswered client search", request(clientSearch, `,`+clientCall), "tool_search tool calls require one matching output in the same stateless input"},
 		{"a message before the output", request(clientSearch, `,`+clientCall+`,{"role":"user","content":"again"},{"type":"tool_search_output","call_id":"call_1","execution":"client","tools":`+loaded+`}`), ""},
-		{"a function output for a search", request(clientSearch, `,`+clientCall+`,{"type":"function_call_output","call_id":"call_1","output":"x"}`), "input[2].call_id selects a different client tool type"},
-		{"a search output for a function call", request(clientSearch+`,{"type":"function","name":"find"}`, `,{"type":"function_call","call_id":"call_1","name":"find","arguments":"{}"},{"type":"tool_search_output","call_id":"call_1","execution":"client","tools":[]}`), "input[2].call_id selects a different client tool type"},
-		{"an output without its call", request(clientSearch, `,{"type":"tool_search_output","call_id":"call_1","execution":"client","tools":`+loaded+`}`),
-			"input[1].call_id must match a client tool call in the input"},
-		{"an output twice", request(clientSearch, output(loaded)+`,{"type":"tool_search_output","call_id":"call_1","execution":"client","tools":`+loaded+`}`),
-			"input[3].call_id duplicates a client tool output"},
-		{"a client search without call ID", request(clientSearch, `,{"type":"tool_search_call","execution":"client","arguments":{}}`),
-			"input[1].call_id is required"},
-		{"a server search with a call ID", request(`{"type":"tool_search"}`, `,{"type":"tool_search_call","call_id":"call_1","execution":"server","arguments":{}}`),
-			"input[1].call_id must be null when the provider runs the search"},
-		{"arguments that are not an object", request(clientSearch, `,{"type":"tool_search_call","call_id":"call_1","execution":"client","arguments":"crm"}`),
-			"input[1].arguments must be an object"},
-		{"a loaded hosted tool", request(clientSearch, output(`[{"type":"web_search"}]`)), "input[2].tools[0].type must be function, custom or namespace"},
+		{"a loaded hosted tool", request(clientSearch, output(`[{"type":"web_search"}]`)), "Invalid value: 'web_search'. Supported values are: 'custom', 'function', 'namespace'."},
 		{"a loaded MCP server", request(clientSearch, output(`[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com"}]`)),
-			"input[2].tools[0].type must be function, custom or namespace"},
+			"Invalid value: 'mcp'. Supported values are: 'custom', 'function', 'namespace'."},
 		{"a loaded tool with cache_control", request(clientSearch, output(`[{"type":"function","name":"find","cache_control":{"type":"ephemeral"}}]`)),
-			"input[2].tools[0].cache_control is not supported"},
-		{"a loaded output schema that is not an object", request(clientSearch, output(`[{"type":"function","name":"find","output_schema":"text"}]`)),
-			"input[2].tools[0].output_schema must be an object"},
+			"Unknown parameter: 'input[2].tools[0].cache_control'."},
 		{"search items on Claude", strings.Replace(request(`{"type":"function","name":"find"}`, `,`+clientCall), "provider:openai gpt-5.5", "anthropic-claude-sonnet-4-6", 1),
-			"The input item type tool_search_call is supported only for OpenAI's models on OpenAI, Azure, AWS and Google Cloud"},
+			"The tool tool_search with execution client is supported only for OpenAI's models on OpenAI, Azure, AWS and Google Cloud"},
 		{"image search", request(`{"type":"web_search","search_content_types":["text","image"]}`, ""), ""},
-		{"an unknown content type", request(`{"type":"web_search","search_content_types":["video"]}`, ""),
-			"tools[0].search_content_types must be an array of text and image"},
 		{"content types on the preview search", request(`{"type":"web_search_preview","search_content_types":["image"]}`, ""),
-			"tools[0].search_content_types is not supported"},
+			"Unknown parameter: 'tools[0].search_content_types'."},
 		{"image settings", request(`{"type":"web_search","search_content_types":["image"],"image_settings":{"max_results":3,"caption":true}}`, ""), ""},
 		{"empty image settings", request(`{"type":"web_search","image_settings":{}}`, ""), ""},
-		{"no images", request(`{"type":"web_search","image_settings":{"max_results":0}}`, ""), "tools[0].image_settings.max_results must be a positive integer"},
 		{"a fraction of an image", request(`{"type":"web_search","image_settings":{"max_results":1.5}}`, ""), "tools[0].image_settings.max_results has an invalid type or value"},
 		{"a caption that is not a boolean", request(`{"type":"web_search","image_settings":{"caption":"short"}}`, ""), "tools[0].image_settings.caption has an invalid type or value"},
-		{"an unknown image setting", request(`{"type":"web_search","image_settings":{"size":"large"}}`, ""), "tools[0].image_settings.size is not supported"},
+		{"an unknown image setting", request(`{"type":"web_search","image_settings":{"size":"large"}}`, ""), "Unknown parameter: 'tools[0].image_settings.size'."},
 		{"image settings that are not an object", request(`{"type":"web_search","image_settings":3}`, ""), "tools[0].image_settings has an invalid type or value"},
 		{"image settings on the preview search", request(`{"type":"web_search_preview","image_settings":{"max_results":3}}`, ""),
-			"tools[0].image_settings is not supported"},
+			"Unknown parameter: 'tools[0].image_settings'."},
 		{"image settings on Claude", strings.Replace(request(`{"type":"web_search","image_settings":{"max_results":3}}`, ""), "provider:openai gpt-5.5", "anthropic-claude-sonnet-4-6", 1),
-			"tools[0].image_settings is not supported"},
+			"tools[0].image_settings is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := validateResolvedResponses(t, test.body)
@@ -424,7 +308,7 @@ func TestImageSearchReachesOpenAIAndKeepsItsResults(t *testing.T) {
 	if err := sonic.Unmarshal([]byte(reply), &response); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, request), &response); err != nil {
+	if err := observeResponsesReply(resolvedResponseValidationState(t, request), &response); err != nil {
 		t.Fatalf("reply refused: %v", err)
 	}
 	returned, err := sonic.Marshal(response.Output[0])
@@ -434,17 +318,6 @@ func TestImageSearchReachesOpenAIAndKeepsItsResults(t *testing.T) {
 	var got, took any
 	if json.Unmarshal(returned, &got) != nil || json.Unmarshal([]byte(call), &took) != nil || !reflect.DeepEqual(got, took) {
 		t.Fatalf("the gateway returns the search as %s", returned)
-	}
-
-	// A result's page passes the search's domain filters, as a source does.
-	for domain, want := range map[string]error{"example.com": nil, "example.org": ErrProviderResponseMalformed} {
-		filtered := strings.Replace(request, `"image_settings"`, `"filters":{"allowed_domains":["`+domain+`"]},"image_settings"`, 1)
-		if err := sonic.Unmarshal([]byte(reply), &response); err != nil {
-			t.Fatal(err)
-		}
-		if err := validateProviderResponsesResponse(resolvedResponseValidationState(t, filtered), &response); !errors.Is(err, want) {
-			t.Fatalf("results of example.com with only %s allowed: error = %v, want %v", domain, err, want)
-		}
 	}
 }
 

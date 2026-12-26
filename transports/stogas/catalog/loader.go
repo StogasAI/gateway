@@ -1363,12 +1363,12 @@ func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry,
 		if err := validateReachingOptions(owner, deployment.RequiredAccountOptions, routeID, route, graph.Providers[providerID], deployment.Hosting); err != nil {
 			return err
 		}
-		if err := validateDeploymentPricing(owner, providerID, deployment.ModelID, route, checks); err != nil {
+		if err := validateDeploymentPricing(owner, providerID, claudeRoute(routeID), route, checks); err != nil {
 			return err
 		}
 		wire := toolWireOpenAI
 		switch {
-		case UsesClaudeWire(schemas.ModelProvider(providerID), deployment.ModelID):
+		case claudeRoute(routeID):
 			wire = toolWireClaude
 		case compiledRouteContracts[routeID].api == "generate_content":
 			wire = toolWireGemini
@@ -1381,7 +1381,7 @@ func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry,
 		}
 	}
 	// The provider's selector rules build on the route facts checked above.
-	if err := validateDeploymentUpstreamSelector(deploymentID, providerID, graph.Providers[providerID].CompanyID, deployment); err != nil {
+	if err := validateDeploymentUpstreamSelector(deploymentID, providerID, graph.Providers[providerID].CompanyID, model, deployment); err != nil {
 		return err
 	}
 	if err := validateReasoningConfiguration(deploymentID, providerID, model.AuthorID, deployment, graph); err != nil {
@@ -1433,7 +1433,7 @@ func sortedRouteIDs(deployment *compiledDeployment) []string {
 
 // validateDeploymentUpstreamSelector checks what selects a deployment at its provider. company is
 // the provider's own, which runs a model that names no other hosting.
-func validateDeploymentUpstreamSelector(deploymentID, providerID, company string, deployment *compiledDeployment) error {
+func validateDeploymentUpstreamSelector(deploymentID, providerID, company string, model compiledModel, deployment *compiledDeployment) error {
 	selector, hosting := deployment.Upstream, deployment.Hosting
 	if hosting == "" {
 		return fmt.Errorf("deployment %s has no hosting", deploymentID)
@@ -1473,7 +1473,7 @@ func validateDeploymentUpstreamSelector(deploymentID, providerID, company string
 	case "azure":
 		return validateAzureUpstreamSelector(deploymentID, deployment)
 	case "aws", "google-cloud":
-		return validateCloudSelector(deploymentID, providerID, company, deployment)
+		return validateCloudSelector(deploymentID, providerID, company, model.AuthorID == "anthropic", deployment)
 	default:
 		return fmt.Errorf("deployment %s uses unsupported provider %s", deploymentID, providerID)
 	}
@@ -1506,6 +1506,9 @@ func validateChutesUpstreamSelector(deploymentID, company string, deployment *co
 	return nil
 }
 
+// claudeRoute reports whether a route takes Claude, over Anthropic's Messages API.
+func claudeRoute(routeID string) bool { return compiledRouteContracts[routeID].api == "messages" }
+
 func validateAzureUpstreamSelector(deploymentID string, deployment *compiledDeployment) error {
 	selector := deployment.Upstream
 	if selector.ChuteID != "" || selector.GPUCount != nil || selector.InferenceGeo != "" || selector.Regions != nil ||
@@ -1513,11 +1516,8 @@ func validateAzureUpstreamSelector(deploymentID string, deployment *compiledDepl
 		selector.DeploymentType == "" {
 		return fmt.Errorf("deployment %s has an invalid Azure upstream selector", deploymentID)
 	}
-	// Core sends the Anthropic wire format when the catalog model ID names Claude, so only the
-	// Anthropic Messages route can serve those models.
-	anthropicWire := schemas.IsAnthropicModel(deployment.ModelID)
 	for routeID := range deployment.Routes {
-		if (routeID == "azure-anthropic-messages") != anthropicWire {
+		if claudeRoute(routeID) != (selector.ModelFormat == "Anthropic") {
 			return fmt.Errorf("deployment %s has an invalid Azure protocol route", deploymentID)
 		}
 	}
@@ -1580,13 +1580,12 @@ func GoogleRegion(location string) bool {
 // that keeps each request in its Region names no profile and lists those Regions, each a source
 // Region of its geography, or the one Region that it names in place of a geography. bedrock-mantle
 // has no profiles, so each deployment there lists its Regions.
-func validateCloudSelector(deploymentID, providerID, company string, deployment *compiledDeployment) error {
+func validateCloudSelector(deploymentID, providerID, company string, claude bool, deployment *compiledDeployment) error {
 	selector, hosting := deployment.Upstream, deployment.Hosting
 	if hosting != company && hosting != CompanyAnthropic {
 		return fmt.Errorf("deployment %s has a hosting that %s does not sell", deploymentID, providerID)
 	}
 	bedrock := providerID == string(ProviderAWS) && hosting == company
-	claude := schemas.IsAnthropicModel(deployment.ModelID)
 	sources := BedrockSourceRegions[selector.InferenceGeo]
 	if selector.Regions != nil && awsname.Region(selector.InferenceGeo) {
 		sources = map[string]bool{selector.InferenceGeo: true}
@@ -1782,7 +1781,7 @@ func uniqueNonEmpty(values []string) bool {
 	return len(seen) > 0
 }
 
-func validateDeploymentPricing(owner, providerID, modelID string, route compiledDeploymentRoute, checks *valueChecks) error {
+func validateDeploymentPricing(owner, providerID string, claude bool, route compiledDeploymentRoute, checks *valueChecks) error {
 	pricing := route.Pricing
 	for _, required := range []string{
 		billing.MeterInputTokens,
@@ -1822,7 +1821,7 @@ func validateDeploymentPricing(owner, providerID, modelID string, route compiled
 	// Claude reports every cache write by its lifetime, and billing an unpriced write as ordinary
 	// input would undercharge it. OpenAI's format reports its 12-hour writes apart from the default
 	// ones, which a deployment that prices the longer lifetime prices too.
-	if UsesClaudeWire(schemas.ModelProvider(providerID), modelID) {
+	if claude {
 		if len(pricing[billing.MeterCacheWriteInputTokens]) > 0 || len(pricing[billing.MeterCacheWrite12hInputTokens]) > 0 {
 			return fmt.Errorf("%s uses OpenAI cache-write pricing", owner)
 		}
@@ -1941,7 +1940,7 @@ func validateReasoningConfiguration(deploymentID, providerID, modelAuthorID stri
 		}
 	}
 	if budget := deployment.ReasoningMaxTokens; budget != nil {
-		if !UsesClaudeWire(schemas.ModelProvider(providerID), deployment.ModelID) || budget.Minimum < 1 || budget.Maximum < budget.Minimum || budget.Maximum >= deployment.MaxOutputTokens {
+		if modelAuthorID != "anthropic" || budget.Minimum < 1 || budget.Maximum < budget.Minimum || budget.Maximum >= deployment.MaxOutputTokens {
 			return fmt.Errorf("deployment %s has an invalid manual reasoning token limit", deploymentID)
 		}
 	}

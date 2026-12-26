@@ -155,7 +155,7 @@ func claudeMessagesProviderCall(t *testing.T, record claudeCodeRequest, deployme
 	// Every Claude hosting takes only the customer's own credential, which also receives the
 	// client's metadata.user_id. Preparation reads only that the credential is the customer's.
 	_, state.PreparedCredential = customerOpenAICredential(t)
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("%s on %s: %v", record.Name, deploymentID, err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {

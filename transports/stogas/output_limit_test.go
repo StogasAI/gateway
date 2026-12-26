@@ -83,17 +83,17 @@ func sentOutputLimits(value any, limits *[]float64) {
 	}
 }
 
-// TestEveryDeploymentTakesEveryOutputLimitFromItsLeast sends every deployment of the catalog that
-// the gateway embeds, through every interface that its routes accept, output limits from the least
-// that its provider takes upward: that least, its maximum, one above it, and ones above anything a
-// provider takes: 2^31, which overflows an int32, and 2^53 + 1, which a float64 cannot hold. An
-// output limit is the most that the client allows, so each is served, holds at most the
-// deployment's maximum and reaches the provider as no limit or as at most the maximum, which a
-// provider that refuses a limit above its maximum takes. Every other value is refused before funds
-// are held, in the client's name for the field: one below the least, which is 16 where the provider
-// takes Responses and 1 elsewhere, a negative one, one that does not fit in an int64, and one that
+// TestEveryDeploymentTakesEveryOutputLimit sends every deployment of the catalog that the gateway
+// embeds, through every interface that its routes accept, output limits of every size: 0, 1, 15,
+// its maximum, one above it, and ones above anything a provider takes: 2^31, which overflows an
+// int32, and 2^53 + 1, which a float64 cannot hold. An output limit is the most that the client
+// allows, so each is served and holds at most the deployment's maximum. A small one reaches the
+// provider as given, which refuses one under its own least, and none goes out above the maximum,
+// which a provider may refuse. Claude alone answers a limit of 0 with nothing, so only its request
+// holds nothing for one. A value that no hold can count with is refused before funds are held, in
+// the client's name for the field: a negative one, one that does not fit in an int64, and one that
 // is not an integer.
-func TestEveryDeploymentTakesEveryOutputLimitFromItsLeast(t *testing.T) {
+func TestEveryDeploymentTakesEveryOutputLimit(t *testing.T) {
 	catalogtest.UseFallback(t)
 	deployments := embeddedDeployments(t)
 	paths := map[string]struct{ path, body, field string }{
@@ -130,11 +130,8 @@ func TestEveryDeploymentTakesEveryOutputLimitFromItsLeast(t *testing.T) {
 			if atMaximum.Deployment.ID != id {
 				t.Fatalf("%s %s resolved to %s", id, name, atMaximum.Deployment.ID)
 			}
-			least := 1
-			if deployment.Routes[atMaximum.Deployment.RouteID].Interface == "responses" {
-				least = 16
-			}
-			limits := []string{fmt.Sprint(least), fmt.Sprint(maximum), fmt.Sprint(maximum + 1), fmt.Sprint(int64(math.MaxInt32) + 1), "9007199254740993"}
+			small := []string{"0", "1", "15"}
+			limits := append(slices.Clone(small), fmt.Sprint(maximum), fmt.Sprint(maximum+1), fmt.Sprint(int64(math.MaxInt32)+1), "9007199254740993")
 			// A null limit is no limit, which Anthropic's Messages API refuses.
 			if name != "messages" {
 				limits = append(limits, "null")
@@ -146,7 +143,8 @@ func TestEveryDeploymentTakesEveryOutputLimitFromItsLeast(t *testing.T) {
 						continue
 					}
 					sent, _, state := providerBody(t, request.path, body(limit))
-					if held := state.Resolution.HeldOutputTokens(); held > maximum || held <= 0 {
+					nothing := limit == "0" && state.Resolution.UsesClaudeWire()
+					if held := state.Resolution.HeldOutputTokens(); held > maximum || held < 0 || nothing != (held == 0) {
 						t.Errorf("limit %s holds %d output tokens, want at most the maximum %d", limit, held, maximum)
 					}
 					fields := map[string]any{}
@@ -160,17 +158,15 @@ func TestEveryDeploymentTakesEveryOutputLimitFromItsLeast(t *testing.T) {
 					var limits []float64
 					sentOutputLimits(fields, &limits)
 					for _, value := range limits {
-						if value > float64(maximum) || value <= 0 {
+						if value > float64(maximum) {
 							t.Errorf("limit %s went out as %v, want at most the maximum %d", limit, value, maximum)
 						}
 					}
-					if limit == fmt.Sprint(least) && (len(limits) == 0 || slices.ContainsFunc(limits, func(value float64) bool { return value != float64(least) })) {
+					if slices.Contains(small, limit) && (len(limits) == 0 || slices.ContainsFunc(limits, func(value float64) bool { return fmt.Sprint(value) != limit })) {
 						t.Errorf("limit %s went out as %v, want it as given", limit, limits)
 					}
 				}
 				refusals := map[string]string{
-					fmt.Sprint(least - 1):    fmt.Sprintf("%s must be at least %d", request.field, least),
-					"0":                      fmt.Sprintf("%s must be at least %d", request.field, least),
 					"-1":                     request.field + " cannot be negative",
 					"9223372036854775808":    request.field + " must be at most 9223372036854775807",
 					"100000000000000000000":  request.field + " must be at most 9223372036854775807",

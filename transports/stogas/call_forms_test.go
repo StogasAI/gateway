@@ -132,7 +132,7 @@ func TestAModelGetsTheArgumentsOfAnEarlierCall(t *testing.T) {
 		"a string":               `{"INVALID_JSON":"\"Paris\""}`,
 		"an object that was cut": `{"INVALID_JSON":"{\"city\":\"Par"}`,
 		"plain words":            `{"INVALID_JSON":"city:Paris"}`, // toolLoop leaves out the space.
-		"one key twice":          `{"INVALID_JSON":"{\"city\":\"Paris\",\"city\":\"Rome\"}"}`,
+		"one key twice":          `{"city":"Paris","city":"Rome"}`,
 		holding:                  `{"INVALID_JSON":"{\"city\":\"Par"}`,
 	}
 	gets := func(t *testing.T, api, model string) {
@@ -246,8 +246,7 @@ func TestGeminiGetsTheJSONOfAToolAsText(t *testing.T) {
 
 // TestEveryModelGetsACallIDAgain sends conversations in which a later call has the ID of one that has its
 // result, as servers that number the calls of each turn write them. Every model but Meta's took them, and
-// Meta refuses them itself. Two calls of one step cannot share an ID on any model, because nothing says which
-// result belongs to which.
+// Meta refuses them itself. Two calls of one step that share an ID reach every model with both of their results.
 func TestEveryModelGetsACallIDAgain(t *testing.T) {
 	recorded := providerCapture(t, "openai/repeated-call-ids")
 	forms := []string{"two user turns", "two steps of one turn", "calls of two functions"}
@@ -289,16 +288,13 @@ func TestEveryModelGetsACallIDAgain(t *testing.T) {
 	t.Run("openai", func(t *testing.T) { openAITakesAsSent(t, recorded, forms) })
 
 	t.Run("two calls of one step", func(t *testing.T) {
-		for path, test := range map[string]struct {
-			status int
-			want   string
-		}{
-			"/v1/chat/completions": {http.StatusBadRequest, "messages[1].tool_calls[1].id duplicates another tool call of the message"},
-			"/v1/responses":        {http.StatusOK, "input[2].call_id duplicates another client tool call that has no output behind it"},
-		} {
+		const form = "two calls of one step"
+		want := toolLoop(t, answered(t, recorded, "openai responses: "+form, http.StatusOK).Request.Body)
+		for path, status := range map[string]int{"/v1/chat/completions": http.StatusBadRequest, "/v1/responses": http.StatusOK} {
 			for _, model := range []string{openAIModels["openai"], openAIModels["azure"], conversationModels["claude"], conversationModels[muse], conversationModels["gemini on Agent Platform"]} {
-				if err := requestCheckError(t, path, earlierCalls(t, recorded, path, model, "two calls of one step", test.status)); err == nil || err.Error() != test.want {
-					t.Errorf("%s on %s: %v, want %q", model, path, err, test.want)
+				request, _, _ := providerBody(t, path, earlierCalls(t, recorded, path, model, form, status))
+				if got := toolLoop(t, []byte(encodeJSON(t, request))); got != want {
+					t.Errorf("%s on %s: sent %s, want %s", model, path, got, want)
 				}
 			}
 		}

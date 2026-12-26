@@ -3,7 +3,6 @@ package stogas
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -28,7 +27,7 @@ func customerRequestState(t *testing.T, route string, body []byte) (*State, erro
 	}
 	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
 	state.PreparedCredential = customer
-	return state, state.Adapter.ValidateRequest(state)
+	return state, ValidateRequest(state)
 }
 
 // A customer's own OpenAI account gets the store value that the request asks for, and the
@@ -96,84 +95,59 @@ func TestCustomerRequestBodyKeepsProviderState(t *testing.T) {
 	}
 }
 
-// A request that continues what the provider holds answers calls that only the provider has, and
-// the provider matches them. Calls in the input still need their own outputs.
+// A request that continues what the provider holds answers calls that only the provider has. The
+// provider matches calls and outputs, also in a request that continues nothing.
 func TestContinuedResponsesAnswerCallsThatTheProviderHolds(t *testing.T) {
 	const (
 		output   = `{"type":"function_call_output","call_id":"call_1","output":"42"}`
 		approval = `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`
 	)
-	for _, tc := range []struct{ name, fields, want string }{
-		{"a tool result", `"previous_response_id":"resp_1","tools":[{"type":"function","name":"lookup"}],"input":[` + output + `]`, ""},
-		{"a tool result in a conversation", `"conversation":"conv_1","tools":[{"type":"function","name":"lookup"}],"input":[` + output + `]`, ""},
-		{"an approval", `"previous_response_id":"resp_1","tools":[` + mcpServerTool + `],"input":[` + approval + `]`, ""},
+	for _, tc := range []struct{ name, fields string }{
+		{"a tool result", `"previous_response_id":"resp_1","tools":[{"type":"function","name":"lookup"}],"input":[` + output + `]`},
+		{"a tool result in a conversation", `"conversation":"conv_1","tools":[{"type":"function","name":"lookup"}],"input":[` + output + `]`},
+		{"an approval", `"previous_response_id":"resp_1","tools":[` + mcpServerTool + `],"input":[` + approval + `]`},
 		{"a screenshot", `"previous_response_id":"resp_1","tools":[{"type":"computer"}],"input":[{"type":"computer_call_output","call_id":"call_1",` +
-			`"output":{"type":"computer_screenshot","image_url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="}}]`, ""},
-		{"a screenshot for a function call", `"previous_response_id":"resp_1","tools":[{"type":"function","name":"lookup"},{"type":"computer"}],"input":[` +
-			`{"type":"function_call","call_id":"call_1","name":"lookup","arguments":"{}"},{"type":"computer_call_output","call_id":"call_1",` +
-			`"output":{"type":"computer_screenshot","image_url":"https://example.com/screen.png"}}]`, "selects a different client tool type"},
-		{"a stateless tool result", `"tools":[{"type":"function","name":"lookup"}],"input":[` + output + `]`, "must match a client tool call in the input"},
-		{"a stateless approval", `"tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},` + approval + `]`, "must answer an mcp_approval_request in the same input"},
-		{"a result of another kind", `"previous_response_id":"resp_1","tools":[{"type":"function","name":"lookup"},{"type":"custom","name":"edit"}],"input":[` +
-			`{"type":"custom_tool_call","call_id":"call_1","name":"edit","input":"x"},` + output + `]`, "selects a different client tool type"},
-		{"a call without its result", `"previous_response_id":"resp_1","tools":[{"type":"function","name":"lookup"}],"input":[` +
-			`{"type":"function_call","call_id":"call_2","name":"lookup","arguments":"{}"},` + output + `]`, "require one matching output"},
+			`"output":{"type":"computer_screenshot","image_url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="}}]`},
+		{"an approval that nothing asked for", `"tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},` + approval + `]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := customerState(t, "responses", tc.fields)
-			if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
-				t.Fatalf("error %v, want %q", err, tc.want)
+			if _, err := customerState(t, "responses", tc.fields); err != nil {
+				t.Fatal(err)
 			}
 		})
 	}
 }
 
-// A reply keeps only the provider state that its request asked for, which the gateway echoes from
-// the request.
+// A reply tells the client what its request asked for of the state that the provider holds, whatever the
+// provider writes there, and whether the provider stored the reply, in the provider's own word.
 func TestProviderResponsesEchoOnlyTheRequestedProviderState(t *testing.T) {
-	stored := func(response *schemas.BifrostResponsesResponse) { response.Store = schemas.Ptr(true) }
-	continued := func(response *schemas.BifrostResponsesResponse) { response.PreviousResponseID = schemas.Ptr("resp_1") }
-	conversation := func(response *schemas.BifrostResponsesResponse) {
-		response.Conversation = &schemas.ResponsesResponseConversation{
-			ResponsesResponseConversationStruct: &schemas.ResponsesResponseConversationStruct{ID: "conv_1"},
-		}
-	}
-	for _, tc := range []struct {
-		name, fields string
-		reply        func(*schemas.BifrostResponsesResponse)
-		valid        bool
-	}{
-		{"a stored reply", `"store":true`, stored, true},
-		{"a continued reply", `"previous_response_id":"resp_1"`, continued, true},
-		{"a conversation", `"conversation":"conv_1"`, conversation, true},
-		{"a reply stored unasked", ``, stored, false},
-		{"a continuation unasked", `"store":true`, continued, false},
-		{"a conversation unasked", `"previous_response_id":"resp_1"`, conversation, false},
+	const reported = `"store":true,"previous_response_id":"resp_9","conversation":{"id":"conv_9"}`
+	for name, test := range map[string]struct{ fields, want string }{
+		"nothing":           {``, `{"store":true}`},
+		"a stored reply":    {`,"store":true`, `{"store":true}`},
+		"a continued reply": {`,"previous_response_id":"resp_1"`, `{"store":true,"previous_response_id":"resp_1"}`},
+		"a conversation":    {`,"conversation":"conv_1"`, `{"store":true,"conversation":{"id":"conv_1"}}`},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			state, err := customerState(t, "responses", strings.TrimSuffix(`"input":"hi",`+tc.fields, ","))
+		t.Run(name, func(t *testing.T) {
+			state, err := customerState(t, "responses", `"input":"hi"`+test.fields)
 			if err != nil {
 				t.Fatal(err)
 			}
-			response := validUnaryResponsesProviderResponse("resp_2")
-			tc.reply(response)
-			err = validateProviderResponsesResponse(state, response)
-			if !tc.valid {
-				if !errors.Is(err, ErrProviderResponseMalformed) {
-					t.Fatalf("error = %v, want malformed provider response", err)
+			var response schemas.BifrostResponsesResponse
+			if err := json.Unmarshal([]byte(`{"id":"resp_2","object":"response","status":"completed","output":[],`+reported+`}`), &response); err != nil {
+				t.Fatal(err)
+			}
+			if err := observeResponsesReply(state, &response); err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]json.RawMessage{}
+			for member, value := range parsedJSON(t, encodeJSON(t, &response)).(map[string]any) {
+				if value != nil && (member == "store" || member == "previous_response_id" || member == "conversation") {
+					got[member] = json.RawMessage(encodeJSON(t, value))
 				}
-				return
 			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			asked := state.Resolution.ProviderState()
-			if response.Store == nil || *response.Store != asked.Store {
-				t.Fatalf("store = %v, want %t", response.Store, asked.Store)
-			}
-			echo, _ := json.Marshal(response)
-			if !strings.Contains(string(echo), strings.ReplaceAll(tc.fields, `"conversation":"conv_1"`, `"conversation":{"id":"conv_1"}`)) {
-				t.Fatalf("reply does not echo %s: %s", tc.fields, echo)
+			if !sameJSON(t, []byte(encodeJSON(t, got)), []byte(test.want)) {
+				t.Fatalf("the client gets %s, want %s", encodeJSON(t, got), test.want)
 			}
 		})
 	}
@@ -203,7 +177,7 @@ func TestRecordedStoredResponsesPassTheReplyChecks(t *testing.T) {
 			}
 			reply := recorded.responsesReply(t)
 			provided := *reply
-			if err := validateProviderResponsesResponse(state, reply); err != nil {
+			if err := observeResponsesReply(state, reply); err != nil {
 				t.Fatal(err)
 			}
 			if reply.Store == nil || !*reply.Store || !state.Resolution.ProviderState().Store {

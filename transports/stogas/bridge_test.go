@@ -26,7 +26,7 @@ func bridgedState(t *testing.T, body string) *State {
 		t.Fatalf("deployment %s takes Responses itself", resolution.Deployment.ID)
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -42,7 +42,7 @@ func bridgedValidationError(t *testing.T, body string) error {
 		return err
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-	return state.Adapter.ValidateRequest(state)
+	return ValidateRequest(state)
 }
 
 // wireMessages are the Chat Completions messages of a bridged request.
@@ -177,12 +177,9 @@ func TestResponsesReachOpenAISearchModelsThroughChatCompletions(t *testing.T) {
 
 func TestBridgedRequestsRefuseWhatChatCompletionsLacks(t *testing.T) {
 	for _, test := range []struct{ name, body, want string }{
-		// Chat Completions carry log probabilities and verbosity, which Chutes does not take.
-		{"log probabilities", `"include":["message.output_text.logprobs"]`, "logprobs is not supported for Chutes deployments"},
 		{"hosted tool", `"tools":[{"type":"web_search"}]`, "web_search"},
 		{"file URL", `"input":[{"role":"user","content":[{"type":"input_file","file_url":"https://example.com/a.pdf"}]}]`, "file URLs are not supported"},
-		{"custom tool in a namespace", `"tools":[{"type":"namespace","name":"crm","description":"CRM tools.","tools":[{"type":"custom","name":"note"}]}]`, "custom tools"},
-		{"empty namespace", `"tools":[{"type":"namespace","name":"crm","description":"CRM tools.","tools":[]}]`, "tools[0].tools must be a non-empty array"},
+		{"custom tool in a namespace", `"tools":[{"type":"namespace","name":"crm","description":"CRM tools.","tools":[{"type":"custom","name":"note"}]}]`, "tools[0].tools[0].type is not supported on deployment chutes-glm-5.2."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			body := `{"model":"chutes-glm-5.2","input":"hi",` + test.body + `}`
@@ -277,26 +274,6 @@ func TestBridgedRequestsTakeTheEncryptedReasoningInclude(t *testing.T) {
 	messages := wireMessages(t, state)
 	if len(messages) != 4 || string(messages[2]["reasoning"]) != `"Look it up."` {
 		t.Fatalf("messages = %s", messagesText(messages))
-	}
-}
-
-// A tool choice that the declared tools cannot meet is refused before any provider call, as a
-// deployment that takes Responses refuses it, rather than after the provider replied.
-func TestBridgedRequestsRefuseToolChoicesThatTheToolsCannotMeet(t *testing.T) {
-	for _, test := range []struct{ name, body, want string }{
-		{"required without tools", `"tool_choice":"required"`, "tool_choice requires supported tools"},
-		{"an undeclared function", bridgedTestTools + `,"tool_choice":{"type":"function","name":"missing"}`, "tool_choice selects an unknown function tool"},
-		{"an undeclared allowed function", bridgedTestTools + `,"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"function","name":"missing"}]}`, "tool_choice.tools[0] selects an unknown function tool"},
-		{"an allowed function beside an undeclared one", bridgedTestTools + `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"lookup"},{"type":"function","name":"missing"}]}`, "tool_choice.tools[1] selects an unknown function tool"},
-	} {
-		for _, model := range []string{"chutes-glm-5.2", "azure-gpt-oss-120b-v1"} {
-			t.Run(test.name+" on "+model, func(t *testing.T) {
-				err := bridgedValidationError(t, `{"model":"`+model+`","input":"hi",`+test.body+`}`)
-				if err == nil || !strings.Contains(err.Error(), test.want) {
-					t.Fatalf("error = %v, want %q", err, test.want)
-				}
-			})
-		}
 	}
 }
 
@@ -401,18 +378,26 @@ func TestBridgedReplyRefusal(t *testing.T) {
 	}
 }
 
-func TestBridgedRequestRefusesResponsesReplies(t *testing.T) {
-	state := bridgedState(t, `{"model":"chutes-glm-5.2","input":"hi"}`)
-	if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{
-		ResponsesResponse: validUnaryResponsesProviderResponse("resp_1"),
-	}, nil); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("unary Responses reply error = %v", err)
-	}
-	stream := bridgedState(t, `{"model":"chutes-glm-5.2","input":"hi","stream":true}`)
-	if err := stream.Adapter.IngestChunk(stream, &schemas.BifrostStreamChunk{
-		BifrostResponsesStreamResponse: validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCreated, 0, "resp_1"),
-	}); !errors.Is(err, ErrProviderResponseMalformed) {
-		t.Fatalf("streamed Responses reply error = %v", err)
+// A bridged request's provider answers on the other interface, so a reply on the client's own is none of its.
+func TestBridgesTakeOnlyRepliesOfTheProvidersInterface(t *testing.T) {
+	chat := &schemas.BifrostResponse{ChatResponse: validUnaryChatProviderResponse()}
+	responses := &schemas.BifrostResponse{ResponsesResponse: validUnaryResponsesProviderResponse("resp_1")}
+	chatChunk := &schemas.BifrostStreamChunk{BifrostChatResponse: validChatProviderChunk("chatcmpl_1", false)}
+	event := &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCreated, 0, "resp_1")}
+	for name, test := range map[string]struct {
+		state *State
+		reply *schemas.BifrostResponse
+		chunk *schemas.BifrostStreamChunk
+	}{
+		"Responses through Chat Completions": {bridgedState(t, `{"model":"chutes-glm-5.2","input":"hi"}`), responses, event},
+		"Chat Completions through Responses": {chatBridgeState(t, `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"}]}`), chat, chatChunk},
+	} {
+		if _, err := BridgedResponse(test.state, test.reply); !errors.Is(err, ErrProviderResponseMalformed) {
+			t.Errorf("%s: a whole reply: %v", name, err)
+		}
+		if _, err := NewBridgedStream(test.state).Convert(test.chunk); !errors.Is(err, ErrProviderResponseMalformed) {
+			t.Errorf("%s: a stream: %v", name, err)
+		}
 	}
 }
 

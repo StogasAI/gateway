@@ -1,7 +1,6 @@
 package stogas
 
 import (
-	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -10,10 +9,8 @@ import (
 )
 
 type Adapter interface {
-	ValidateRequest(*State) error
 	SanitizeRequest(*State) error
 	EstimateHold(*State) error
-	ValidateRawResponsesToolType(*State, map[string]json.RawMessage) error
 	IngestChunk(*State, *schemas.BifrostStreamChunk) error
 	IngestResponse(*State, *schemas.BifrostResponse, *schemas.BifrostError) error
 	CalculateUpstreamCost(*State) error
@@ -54,87 +51,6 @@ func AdapterFor(provider schemas.ModelProvider) Adapter {
 	default:
 		return DefaultAdapter{}
 	}
-}
-
-func (DefaultAdapter) ValidateRequest(state *State) error {
-	if state == nil || state.Resolution == nil {
-		return catalog.ErrUnsupportedRequest
-	}
-	if err := validateCommonChatCompletionPolicy(state); err != nil {
-		return err
-	}
-	if err := validateCommonResponsesPolicy(state); err != nil {
-		return err
-	}
-	if err := validatePreferences(state.Resolution.Route, state.Resolution.RawBody()); err != nil {
-		return err
-	}
-	// The client's own words about caching count also where the deployment goes without them.
-	state.promptCache = gatewayPromptCache(state.Resolution)
-	state.Resolution.KeepReadableHistory()
-	if state.Resolution.InputLeftOut() {
-		return invalidRequest("The request holds only earlier output that the selected model does not read. Add a message.")
-	}
-	state.Resolution.KeepCarriedPreferences()
-	return translate(state)
-}
-
-// validatePreferences checks the form of the settings that only tune a reply, on every deployment
-// and before the deployments without a control for one go without it
-// (catalog.ResolvedRequest.KeepCarriedPreferences), so that a request is valid or invalid whatever
-// deployment serves it. The provider decides the values of a setting that reaches it. The lifetimes
-// of cache writes stay closed, because each has its own price.
-func validatePreferences(route catalog.Route, raw map[string]json.RawMessage) error {
-	if err := validateInteger(raw, "top_k"); err != nil {
-		return err
-	}
-	if err := validateNumber(raw, "repetition_penalty"); err != nil {
-		return err
-	}
-	if err := validateTaskBudget(raw["task_budget"]); err != nil {
-		return err
-	}
-	if err := validateOpenAIPromptCaching(route, raw); err != nil {
-		return err
-	}
-	if err := validateImageOptions(raw["image"]); err != nil {
-		return err
-	}
-	if route == catalog.RouteChat {
-		if err := validateChatPrediction(raw["prediction"]); err != nil {
-			return err
-		}
-	}
-	return validateCacheControls(route, raw)
-}
-
-// translate gives a bridged request the body of the interface that its provider takes. The
-// translation must pass the checks of a request on that interface too, so that a provider never
-// gets what a request on its interface could not send it.
-func translate(state *State) error {
-	if !state.Resolution.Bridged() {
-		return nil
-	}
-	if err := state.Resolution.Translate(); err != nil {
-		return err
-	}
-	wire := wireState(state)
-	if err := validateCommonChatCompletionPolicy(wire); err != nil {
-		return err
-	}
-	return validateCommonResponsesPolicy(wire)
-}
-
-// wireState is the state of the request that its provider gets. For a bridged request, it is a
-// state of its own that holds the translation, so that the checks of the provider's interface read
-// a request on it and change nothing of the client's state.
-func wireState(state *State) *State {
-	if state == nil || !state.Resolution.Bridged() {
-		return state
-	}
-	pair := state.Pair
-	pair.Resolution = state.Resolution.WireView()
-	return &State{Pair: pair}
 }
 
 func (DefaultAdapter) SanitizeRequest(state *State) error {
@@ -188,13 +104,12 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 	case chunk.BifrostChatResponse != nil:
 		response := chunk.BifrostChatResponse
 		arrived := streamOutput(chunk)
-		state.keepFirstStreamedToolCall(response)
 		if usage := response.Usage; usage != nil {
 			if err := ingestReportedUsage(state, usage); err != nil {
 				return err
 			}
 		}
-		if err := validateProviderChatResponse(state, response, true); err != nil {
+		if err := observeChatReply(state, response, true); err != nil {
 			return err
 		}
 		if err := validateActualExecutionReport(state, response.ServiceTier, response.Speed, response.InferenceGeo); err != nil {
@@ -214,14 +129,13 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 		state.Response = &schemas.BifrostResponse{ChatResponse: response}
 	case chunk.BifrostResponsesStreamResponse != nil:
 		streamResp := chunk.BifrostResponsesStreamResponse
-		numberAnthropicResponsesContentPart(state, streamResp)
 		if streamResp.Response != nil && streamResp.Response.Usage != nil {
 			usage := streamResp.Response.Usage.ToBifrostLLMUsage()
 			if err := ingestReportedUsage(state, usage); err != nil {
 				return err
 			}
 		}
-		if err := validateProviderResponsesStream(state, streamResp); err != nil {
+		if err := observeResponsesEvent(state, streamResp); err != nil {
 			return err
 		}
 		if responseHasFallbackModel(streamResp.ExtraFields.RoutingInfo.ServerSideFallbackModel) {
@@ -243,9 +157,8 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 		state.observeProviderOutput(streamOutput(chunk))
 		state.observeResponsesStreamTextMaterial(streamResp)
 		state.classifyResponsesStream(streamResp)
-		if streamResp.Type == schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone && streamResp.Arguments != nil {
-			call := state.responsesItems[*streamResp.OutputIndex]
-			arguments, _ := state.Resolution.BindArguments(*streamResp.Arguments, state.encryptedParameters(call.namespace, call.name))
+		if streamResp.Type == schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone && streamResp.Arguments != nil && streamResp.OutputIndex != nil {
+			arguments, _ := state.Resolution.BindArguments(*streamResp.Arguments, state.encryptedParameters(state.responsesCalls[*streamResp.OutputIndex]))
 			streamResp.Arguments = &arguments
 		}
 		streamResp.Item = bindCiphertext(state, streamResp.Item)
@@ -269,10 +182,7 @@ func (DefaultAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse
 		}
 	}
 	if bifrostErr == nil {
-		if resp != nil {
-			keepFirstToolCall(state, resp.ChatResponse)
-		}
-		if err := validateBifrostResponseShape(state, resp); err != nil {
+		if err := observeReply(state, resp); err != nil {
 			return err
 		}
 	}
@@ -340,7 +250,7 @@ func bindEncryptedArguments(state *State, item *schemas.ResponsesMessage) *schem
 		return item
 	}
 	call := *item.ResponsesToolMessage
-	parameters := state.encryptedParameters(providerCallNamespace(&call), *call.Name)
+	parameters := state.encryptedParameters(toolName{callNamespace(&call), *call.Name})
 	// A call that only starts in a stream has no arguments yet.
 	if parameters == nil || *call.Arguments == "" {
 		return item
@@ -410,7 +320,8 @@ func unambiguousResponseUsage(resp *schemas.BifrostResponse) *schemas.BifrostLLM
 	return nil
 }
 
-func validateBifrostResponseShape(state *State, resp *schemas.BifrostResponse) error {
+// observeReply reads a whole reply, which holds one of the forms that the gateway serves.
+func observeReply(state *State, resp *schemas.BifrostResponse) error {
 	if resp == nil {
 		return ErrProviderResponseMalformed
 	}
@@ -429,11 +340,11 @@ func validateBifrostResponseShape(state *State, resp *schemas.BifrostResponse) e
 	}
 	switch {
 	case resp.ChatResponse != nil:
-		return validateProviderChatResponse(state, resp.ChatResponse, false)
+		return observeChatReply(state, resp.ChatResponse, false)
 	case resp.ResponsesResponse != nil:
-		return validateProviderResponsesResponse(state, resp.ResponsesResponse)
+		return observeResponsesReply(state, resp.ResponsesResponse)
 	case resp.ResponsesStreamResponse != nil:
-		return validateProviderResponsesStream(state, resp.ResponsesStreamResponse)
+		return observeResponsesEvent(state, resp.ResponsesStreamResponse)
 	default:
 		return ErrProviderResponseMalformed
 	}
@@ -649,8 +560,4 @@ func responsesExplicitMaxToolCalls(state *State) (int, bool) {
 		return 0, false
 	}
 	return rawIntegerValue(state.Resolution.RawBody()["max_tool_calls"])
-}
-
-func (DefaultAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
-	return invalidRequest(rawString(tool["type"]) + " tools are not supported. Use function or custom tools.")
 }

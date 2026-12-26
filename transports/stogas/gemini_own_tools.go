@@ -45,9 +45,9 @@ type geminiHostedCalls struct {
 
 // geminiHostedCall is a call, whose result has the same id from Google.
 type geminiHostedCall struct {
-	id     string
-	logged providerResponsesItem
-	item   *schemas.ResponsesMessage // nil for a tool that has no item in OpenAI's format
+	id   string
+	key  string                    // of its line in the request log
+	item *schemas.ResponsesMessage // nil for a tool that has no item in OpenAI's format
 }
 
 func (c *geminiHostedCall) runsCode() bool {
@@ -150,7 +150,7 @@ func (c *geminiHostedCalls) answer(state *State, result *geminiprovider.ToolResp
 	})
 	unread := geminiUnreadPages(result, len(ended))
 	for _, call := range ended {
-		state.finishResponsesToolCall(call.logged, time.Now())
+		state.finishToolCall(call.key, time.Now())
 		if call.item == nil {
 			continue
 		}
@@ -180,7 +180,7 @@ func (c *geminiHostedCalls) endCode(state *State, id string, result *geminiprovi
 		c.ran = c.waiting[at]
 		c.waiting = slices.Delete(c.waiting, at, at+1)
 	}
-	state.finishResponsesToolCall(c.ran.logged, time.Now())
+	state.finishToolCall(c.ran.key, time.Now())
 	output := result.Output
 	if c.outcome = schemas.ResponsesResponseStatusCompleted; result.Outcome != geminiprovider.OutcomeOK {
 		c.outcome, output = "failed", cmp.Or(output, string(result.Outcome))
@@ -235,8 +235,8 @@ func (c *geminiHostedCalls) start(state *State, tool catalog.HostedTool, message
 	state.responsesToolCalls++
 	state.recordHostedCall(tool)
 	state.observeProviderOutput(answerOutput)
-	call := &geminiHostedCall{logged: providerResponsesItem{id: strconv.Itoa(state.responsesToolCalls), itemType: kind}}
-	state.observeResponsesToolCall(call.logged, c.at)
+	call := &geminiHostedCall{key: strconv.Itoa(state.responsesToolCalls)}
+	state.logToolCall(call.key, observedToolCall{itemType: string(kind), startedAt: c.at})
 	if message != nil {
 		call.item = &schemas.ResponsesMessage{Type: &kind, Status: schemas.Ptr(schemas.ResponsesResponseStatusInProgress), ResponsesToolMessage: message}
 		c.started = append(c.started, bridge.HostedCall{At: c.place, Item: call.item})
@@ -312,7 +312,7 @@ func (q *geminiQueries) add(queries []string) {
 }
 
 // geminiWebSearchTool is the tool that a request's web searches run, of which it takes one
-// (GeminiAdapter.ValidateRequest), or "" for a request without one.
+// (checkPlaces), or "" for a request without one.
 func geminiWebSearchTool(state *State) catalog.HostedTool {
 	for _, hosted := range state.Resolution.ReachedHostedTools() {
 		if hosted == catalog.HostedToolWebSearch || hosted == catalog.HostedToolEnterpriseWebSearch {
@@ -343,14 +343,4 @@ func geminiOwnToolParts(data string) ([]*geminiprovider.Part, error) {
 		return nil, invalidRequest("Encrypted reasoning must be sent back unchanged")
 	}
 	return parts, nil
-}
-
-// geminiMayCite reports whether Gemini can have named the source of a citation: a page that it quotes or
-// that one of its own tools found, or a document of a data store, whose address can also be a file in Cloud
-// Storage or a resource name.
-func geminiMayCite(state *State, source string) bool {
-	if strings.HasPrefix(source, "gs://") || strings.HasPrefix(source, "projects/") {
-		return slices.Contains(geminiBuiltInTools(state), catalog.GeminiRetrievalTool) && validProviderText(source, 16*1024, false) && !strings.ContainsAny(source, "\r\n")
-	}
-	return stateRunsGemini(state) && validProviderHTTPURL(source)
 }

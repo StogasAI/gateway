@@ -12,8 +12,9 @@ import (
 )
 
 // TestEveryModelKnowsThatABareFunctionTakesNothing sends functions that leave out their description or their
-// parameters. OpenAI's models and Gemini get them as the client wrote them, since they took each. Every other
-// model gets the parameters of a function without any, with which it took one, and the rest as it was written.
+// parameters. OpenAI's models, gpt-oss too, and Gemini get them as the client wrote them, since they took each.
+// Every other model gets the parameters of a function without any, with which it took one, and the rest as it
+// was written.
 func TestEveryModelKnowsThatABareFunctionTakesNothing(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "openai/bare-functions")
@@ -58,6 +59,11 @@ func TestEveryModelKnowsThatABareFunctionTakesNothing(t *testing.T) {
 		})
 	}
 
+	const gptOSS = "openai/gpt-oss-120b-maas on Agent Platform"
+	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
+		gets(t, path, "google-cloud-gpt-oss-120b", forms["a description without parameters"], took(t, gptOSS+": a description without parameters", http.StatusOK))
+	}
+
 	for api, deployment := range map[string]struct {
 		model string
 		bare  int // What the provider answered to a function without parameters.
@@ -65,7 +71,6 @@ func TestEveryModelKnowsThatABareFunctionTakesNothing(t *testing.T) {
 		"claude":                 {"anthropic-claude-haiku-5-5", 400},
 		"muse on Agent Platform": {"google-cloud-muse-ember-1.1", 400},
 		"grok on Agent Platform": {"google-cloud-grok-4.7", 500},
-		"openai/gpt-oss-120b-maas on Agent Platform":                  {"google-cloud-gpt-oss-120b", 200},
 		"google/gemma-4-26b-a4b-it-maas on Agent Platform":            {"google-cloud-gemma-4-26b-a4b", 200},
 		"deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform": {"google-cloud-deepseek-v4.1-flash-1017", 200},
 		"zai-org/glm-5.2-maas on Agent Platform":                      {"google-cloud-glm-5.2", 200},

@@ -144,7 +144,7 @@ func TestGoogleCloudTakesOpenAIsClientToolsAndCompaction(t *testing.T) {
 }
 
 // Google serves no hosted tool, stored state, background work, audio or 12-hour cache write for OpenAI's
-// models. It has no computer tool, and OpenAI's guide leaves apply_patch out.
+// models.
 func TestGoogleCloudRefusesWhatItDoesNotServeForOpenAIModels(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const model = `"model":"google-cloud-gpt-6.3-astra",`
@@ -157,9 +157,6 @@ func TestGoogleCloudRefusesWhatItDoesNotServeForOpenAIModels(t *testing.T) {
 		"code":            {`"input":"hi","tools":[{"type":"code_interpreter","container":{"type":"auto"}}]`, "runs code_interpreter"},
 		"remote MCP":      {`"input":"hi","tools":[{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com"}]`, "runs mcp"},
 		"a hosted shell":  {`"input":"hi","tools":[{"type":"shell","environment":{"type":"container_auto"}}]`, "runs shell"},
-		"a hosted search": {`"input":"hi","tools":[{"type":"tool_search"}]`, "The tool tool_search with execution server is supported only for OpenAI's models on OpenAI and Azure"},
-		"a computer":      {`"input":"hi","tools":[{"type":"computer"}]`, "The tool computer is supported only for OpenAI's models on OpenAI and AWS"},
-		"apply_patch":     {`"input":"hi","tools":[{"type":"apply_patch"}]`, "The tool apply_patch is supported only for OpenAI's models on OpenAI"},
 		"stored response": {`"input":"hi","previous_response_id":"resp_1"`, "previous_response_id needs"},
 		"store":           {`"input":"hi","store":true`, "store needs"},
 		"background":      {`"input":"hi","background":true`, "background is not supported"},

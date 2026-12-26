@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/bytedance/sonic"
@@ -14,10 +15,9 @@ import (
 // marks the provider's call as one that had output. Once the client has it, the first reasoning or
 // answer ends the time to first token, and the first answer the time to first answer token.
 //
-// These functions read what an event holds and, beyond the type that tells reasoning from an
-// answer, not its type, because the checks of a provider's reply run first and let each event hold
-// its own fields alone. What those checks refuse is left out here (output_test.go names every
-// field and item).
+// These functions read what an event holds. They look at its type only to tell reasoning from an answer
+// and a call from its result, so an event or item that the gateway does not know counts too
+// (output_test.go names every field and item).
 type outputKind uint8
 
 const (
@@ -317,18 +317,15 @@ func responsesItemOutput(item *schemas.ResponsesMessage) outputKind {
 			kind = asReasoning(kind)
 		}
 		return kind
-	case schemas.ResponsesMessageTypeMCPListTools, schemas.ResponsesMessageTypeShellCallOutput,
-		schemas.ResponsesMessageTypeToolSearchOutput, schemas.ResponsesMessageTypeCompaction:
-		// OpenAI's compaction is encrypted, so no client can read what the model wrote there.
-		return otherOutput
 	case schemas.ResponsesMessageTypeConfigurationUpdate:
 		return noOutput
-	default:
-		// The checks let no other item through than a tool call and the result alone of a call that
-		// waited in Claude's last reply.
-		if call, result := anthropicprovider.ServerCallBlocks(item); result && !call {
-			return otherOutput
-		}
-		return answerOutput
 	}
+	calls := *item.Type == schemas.ResponsesMessageTypeMCPApprovalRequest || strings.HasSuffix(string(*item.Type), "_call")
+	// Claude's reply can hold the result alone of a call that waited in its last one.
+	if call, result := anthropicprovider.ServerCallBlocks(item); !calls || result && !call {
+		// What a tool returned or a server lists, and OpenAI's compaction, which is encrypted, so that no client can
+		// read what the model wrote there.
+		return otherOutput
+	}
+	return answerOutput
 }

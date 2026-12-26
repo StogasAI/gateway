@@ -68,8 +68,12 @@ func TestJSONSchemaFormatsMeanTheSameOnBothInterfaces(t *testing.T) {
 
 	t.Run("an update of the format", func(t *testing.T) {
 		for form, want := range map[string]string{open: open, null: guides, guides: guides} {
-			// Azure's models take no format inside a conversation, so the request gets it.
+			// OpenAI reads the update itself. Azure's models take no format inside a conversation, so the request gets it.
 			for model, field := range map[string]string{openAIModels["openai"]: `input.#(type=="configuration_update").text.format`, openAIModels["azure"]: "text.format"} {
+				want := want
+				if model == openAIModels["openai"] {
+					want = form
+				}
 				body, _, _ := providerBody(t, "/v1/responses", `{"model":"`+model+`","input":[{"role":"user","content":"Say hi."},{"role":"assistant","content":"Hi."},`+
 					`{"type":"configuration_update","text":{"format":`+textFormat(form)+`}},{"role":"user","content":"Name the capital of France."}]}`)
 				if got := gjson.Get(encodeJSON(t, body), field).Raw; got == "" || !sameJSON(t, []byte(got), []byte(textFormat(want))) {
@@ -79,18 +83,35 @@ func TestJSONSchemaFormatsMeanTheSameOnBothInterfaces(t *testing.T) {
 		}
 	})
 
+	// The provider says that a format lacks its schema. A Responses request holds a null as if it were missing.
 	t.Run("no schema", func(t *testing.T) {
 		for _, form := range []string{"no schema", "a null schema"} {
-			for _, provider := range []string{"openai chat: ", "openai responses: ", "azure chat: ", "azure responses: ", muse + ": "} {
-				answered(t, recorded, provider+form, http.StatusBadRequest)
+			for provider, model := range openAIModels {
+				gets(t, "/v1/chat/completions", chat(model+" route:"+provider+"-chat-completions", form), provider+" chat: "+form, http.StatusBadRequest)
+				gets(t, "/v1/responses", responses(model, form), provider+" responses: no schema", http.StatusBadRequest)
 			}
-			for _, model := range []string{openAIModels["openai"], openAIModels["azure"], conversationModels[muse], conversationModels["claude"], conversationModels["gemini on Agent Platform"]} {
-				if err := requestCheckError(t, "/v1/chat/completions", chat(model, form)); err == nil || err.Error() != "response_format.json_schema.schema must be an object" {
-					t.Errorf("%s: %s on Chat Completions: %v", model, form, err)
+			gets(t, "/v1/responses", responses(conversationModels[muse], form), muse+": no schema", http.StatusBadRequest)
+			for path, request := range map[string]func(model, form string) string{"/v1/chat/completions": chat, "/v1/responses": responses} {
+				claude, _, _ := providerBody(t, path, request(conversationModels["claude"], form))
+				if format := gjson.GetBytes(claude["output_config"], "format"); format.Get("type").Str != "json_schema" || format.Get("schema").Type != gjson.Null {
+					t.Errorf("%s on %s: Claude gets the format %s", form, path, format.Raw)
 				}
-				if err := requestCheckError(t, "/v1/responses", responses(model, form)); err == nil || err.Error() != "text.format.schema must be an object" {
-					t.Errorf("%s: %s on Responses: %v", model, form, err)
+				// Gemini has a mode for JSON without a schema.
+				gemini, _, _ := providerBody(t, path, request(conversationModels["gemini on Agent Platform"], form))
+				if config := gjson.ParseBytes(gemini["generationConfig"]); config.Get("responseMimeType").Str != "application/json" || config.Get("responseJsonSchema").Type != gjson.Null {
+					t.Errorf("%s on %s: Gemini gets %s", form, path, config.Raw)
 				}
+			}
+		}
+	})
+	// An empty schema takes any JSON, also where a Responses request goes through Chat Completions.
+	t.Run("an empty schema", func(t *testing.T) {
+		const format = `{"type":"json_schema","name":"answer","schema":{}}`
+		for model, member := range map[string]string{openAIModels["openai"]: "text.format.schema", "aws-kimi-k3": "response_format.json_schema.schema",
+			conversationModels["claude"]: "output_config.format.schema", conversationModels["gemini on Agent Platform"]: "generationConfig.responseJsonSchema"} {
+			body, _, _ := providerBody(t, "/v1/responses", `{"model":"`+model+`","input":"hi","text":{"format":`+format+`}}`)
+			if got := gjson.Get(encodeJSON(t, body), member).Raw; got != "{}" {
+				t.Errorf("%s gets the schema %q", model, got)
 			}
 		}
 	})

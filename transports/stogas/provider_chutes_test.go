@@ -41,7 +41,7 @@ func TestChutesChatWireUsesVerifiedOpenAICompatibleFields(t *testing.T) {
 		"parallel_tool_calls":false
 	}`)
 
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -91,9 +91,12 @@ func TestChutesChatWireUsesVerifiedOpenAICompatibleFields(t *testing.T) {
 	if err := sonic.Unmarshal(body["stop"], &stops); err != nil || len(stops) != 1 || stops[0] != "DONE" {
 		t.Fatalf("stop = %s, want [DONE]", body["stop"])
 	}
+	if string(body["parallel_tool_calls"]) != "false" {
+		t.Fatalf("parallel_tool_calls = %s, want the client's false", body["parallel_tool_calls"])
+	}
 	// max_tokens leaves reasoning unbounded on some Standard chutes, so only max_completion_tokens
-	// limits output. The gateway itself keeps a reply to one tool call.
-	for _, name := range []string{"max_tokens", "metadata", "provider", "store", "extra_params", "parallel_tool_calls"} {
+	// limits output.
+	for _, name := range []string{"max_tokens", "metadata", "provider", "store", "extra_params"} {
 		if _, exists := body[name]; exists {
 			t.Fatalf("Chutes wire contains field %q that it must not send: %s", name, encoded)
 		}
@@ -107,7 +110,7 @@ func TestChutesChatWireUsesVerifiedOpenAICompatibleFields(t *testing.T) {
 
 func TestChutesChatWireStreamingForcesUsage(t *testing.T) {
 	state := resolveChutesState(t, `{"model":"qwen3.6-27b","messages":[{"role":"user","content":"hi"}],"stream":true}`)
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -170,7 +173,7 @@ func TestChutesOutputLimitAboveTheDeploymentMaximumSendsNone(t *testing.T) {
 // holds the deployment's whole output limit.
 func assertChutesSendsNoOutputLimit(t *testing.T, state *State) {
 	t.Helper()
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -219,7 +222,7 @@ func TestChutesOutputLimitGoesOutAsMaxCompletionTokens(t *testing.T) {
 	for _, field := range []string{`"max_completion_tokens":40`, `"max_tokens":40`} {
 		t.Run(field, func(t *testing.T) {
 			state := resolveChutesState(t, chutesBody(field))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -271,19 +274,19 @@ func TestChutesSamplingRangesAreProviderOwned(t *testing.T) {
 		`"presence_penalty":2`,
 		`"presence_penalty":-2.001`,
 		`"presence_penalty":2.001`,
+		`"max_completion_tokens":0`,
+		`"max_tokens":0`,
 	}
 	for _, field := range providerOwned {
 		t.Run("accept "+field, func(t *testing.T) {
 			state := resolveChutesState(t, chutesBody(field))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("provider-owned Chutes parameter rejected: %v", err)
 			}
 		})
 	}
 
 	invalid := []string{
-		`"max_completion_tokens":0`,
-		`"max_tokens":0`,
 		`"top_k":1.5`,
 		`"seed":1.5`,
 		`"seed":9223372036854775808`,
@@ -299,7 +302,7 @@ func TestChutesSamplingRangesAreProviderOwned(t *testing.T) {
 				return
 			}
 			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.ValidateRequest(state); err == nil {
+			if err := ValidateRequest(state); err == nil {
 				t.Fatal("invalid Chutes bound was accepted")
 			}
 		})
@@ -308,10 +311,8 @@ func TestChutesSamplingRangesAreProviderOwned(t *testing.T) {
 
 func TestChutesRejectsUnaccountedAndNonTextFeatures(t *testing.T) {
 	cases := []string{
-		`"logprobs":true`,
 		`"modalities":["text","audio"]`,
 		`"n":2`,
-		`"top_logprobs":1`,
 		`"web_search_options":{}`,
 	}
 	// The request passes without the field, so each refusal is the field's.
@@ -412,7 +413,7 @@ func assertChutesReasoningWire(t *testing.T, tests []chutesReasoningWireCase) {
 	for _, test := range tests {
 		t.Run(test.model+"/"+test.requested, func(t *testing.T) {
 			state := resolveChutesState(t, fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"hi"}],"reasoning":{"effort":%q}}`, test.model, test.requested))
-			if err := state.Adapter.ValidateRequest(state); err != nil {
+			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
 			if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -472,7 +473,7 @@ func TestChutesReasoningControlsMapToTheNearestSetting(t *testing.T) {
 func TestChutesBinaryReasoningEnabledControl(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		state := resolveChutesState(t, chutesBodyForModel("qwen3.6-27b", fmt.Sprintf(`"reasoning":{"enabled":%t}`, enabled)))
-		if err := state.Adapter.ValidateRequest(state); err != nil {
+		if err := ValidateRequest(state); err != nil {
 			t.Fatalf("ValidateRequest enabled=%t: %v", enabled, err)
 		}
 		if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -500,7 +501,7 @@ func TestChutesBinaryReasoningEnabledControl(t *testing.T) {
 
 func TestQwen38TakesAnEffortAndASwitch(t *testing.T) {
 	state := resolveChutesState(t, chutesBodyForModel("qwen3.8-27b", `"reasoning":{"enabled":true,"effort":"low"}`))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error for explicit effort: %v", err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
@@ -508,74 +509,11 @@ func TestQwen38TakesAnEffortAndASwitch(t *testing.T) {
 	}
 
 	state = resolveChutesState(t, chutesBodyForModel("qwen3.8-27b", `"reasoning":{"enabled":false}`))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
 	if err := state.Adapter.SanitizeRequest(state); err != nil {
 		t.Fatalf("explicit reasoning disablement returned error: %v", err)
-	}
-}
-
-func TestChutesFieldPolicyIsClosedOverTheSharedChatSurface(t *testing.T) {
-	unsupportedValues := map[string]string{
-		"audio":                      `{"format":"wav","voice":"alloy"}`,
-		"container":                  `"container_123"`,
-		"context_management":         `{"edits":[{"type":"compact_20260112"}]}`,
-		"fallbacks":                  `["provider:openai gpt-5-nano"]`,
-		"function_call":              `"auto"`,
-		"functions":                  `[{"name":"lookup","parameters":{"type":"object"}}]`,
-		"inference_geo":              `"us"`,
-		"logit_bias":                 `{"42":1}`,
-		"logprobs":                   `true`,
-		"instructions":               `"be brief"`,
-		"max_output_tokens":          `16`,
-		"modalities":                 `["text","audio"]`,
-		"moderation":                 `{"model":"omni-moderation-latest"}`,
-		"n":                          `2`,
-		"prompt_cache_isolation_key": `"tenant-a"`,
-		"prompt_cache_key":           `"tenant-a"`,
-		"prompt_cache_options":       `{"type":"ephemeral"}`,
-		"reasoning_display":          `"summarized"`,
-		"speed":                      `"fast"`,
-		"text":                       `{"verbosity":"low"}`,
-		"top_logprobs":               `1`,
-		"web_search_options":         `{}`,
-	}
-	// The request passes without the field, so each refusal is the field's.
-	if err := validateResolvedChat(t, chutesBody("")); err != nil {
-		t.Fatalf("the Chutes request without a field was refused: %v", err)
-	}
-	// Chutes has no control for these settings, which only tune a reply, so a request with one
-	// reaches Chutes without it. Stop sequences reach it as stop.
-	leftOut := map[string]string{
-		"cache_control":          `{"type":"ephemeral"}`,
-		"prediction":             `{"type":"content","content":"hello"}`,
-		"prompt_cache_retention": `"24h"`,
-		"stop_sequences":         `["DONE"]`,
-		"task_budget":            `{"type":"tokens","total":20000}`,
-		"verbosity":              `"high"`,
-	}
-	for field := range catalog.KnownFields(catalog.RouteChat) {
-		// Gateway-only metadata is consumed before provider validation.
-		if chutesAllowedChatFields[field] || field == "policy" || field == "encryption_keys" || field == "plugins" {
-			continue
-		}
-		if value, tunes := leftOut[field]; tunes {
-			body, _, _ := providerBody(t, "/v1/chat/completions", chutesBody(fmt.Sprintf("%q:%s", field, value)))
-			if _, sent := body[field]; sent || field == "stop_sequences" && string(body["stop"]) != value {
-				t.Fatalf("shared field %q reached Chutes: %v", field, body)
-			}
-			continue
-		}
-		value, covered := unsupportedValues[field]
-		if !covered {
-			t.Fatalf("shared field %q has no Chutes policy fixture", field)
-		}
-		t.Run(field, func(t *testing.T) {
-			if validateResolvedChat(t, chutesBody(fmt.Sprintf("%q:%s", field, value))) == nil {
-				t.Fatalf("shared field %q bypassed the closed Chutes policy", field)
-			}
-		})
 	}
 }
 
@@ -630,19 +568,8 @@ func TestChutesRequestMetadataIsConsumedBeforeProviderValidation(t *testing.T) {
 			t.Fatalf("request %s reached the provider body", field)
 		}
 	}
-	if err := state.Adapter.ValidateRequest(state); err != nil {
+	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("valid request policy blocked Chutes: %v", err)
-	}
-}
-
-func TestChutesModelCapabilitiesGateStructuredOutput(t *testing.T) {
-	state := resolveChutesState(t, chutesBody(`"response_format":{"type":"json_object"}`))
-	if err := state.Adapter.ValidateRequest(state); err != nil {
-		t.Fatalf("Chutes structured output was rejected: %v", err)
-	}
-	state.Resolution.Deployment.Capabilities.StructuredOutputs = false
-	if err := state.Adapter.ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "not supported") {
-		t.Fatalf("deployment without structured output was accepted: %v", err)
 	}
 }
 
@@ -661,7 +588,7 @@ func TestEveryChutesDeploymentHoldCoversMaximumReportedUsage(t *testing.T) {
 				if state.Resolution.Deployment.ID != deployment.ID {
 					t.Fatalf("resolved deployment = %q, want %q", state.Resolution.Deployment.ID, deployment.ID)
 				}
-				if err := state.Adapter.ValidateRequest(state); err != nil {
+				if err := ValidateRequest(state); err != nil {
 					t.Fatalf("ValidateRequest returned error: %v", err)
 				}
 				if err := state.Adapter.SanitizeRequest(state); err != nil {

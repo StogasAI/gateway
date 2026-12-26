@@ -1,8 +1,6 @@
 package stogas
 
 import (
-	"encoding/json"
-
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
@@ -24,23 +22,12 @@ func (a CloudAdapter) format(state *State) Adapter {
 	return OpenAIFormatAdapter{OpenAIAdapter{a.DefaultAdapter}}
 }
 
-func (a CloudAdapter) ValidateRequest(state *State) error {
-	if state == nil || state.Resolution == nil {
-		return catalog.ErrUnsupportedRequest
-	}
-	return a.format(state).ValidateRequest(state)
-}
-
 func (a CloudAdapter) SanitizeRequest(state *State) error {
 	return a.format(state).SanitizeRequest(state)
 }
 
 func (a CloudAdapter) EstimateHold(state *State) error {
 	return a.format(state).EstimateHold(state)
-}
-
-func (a CloudAdapter) ValidateRawResponsesToolType(state *State, tool map[string]json.RawMessage) error {
-	return a.format(state).ValidateRawResponsesToolType(state, tool)
 }
 
 func (a CloudAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
@@ -56,10 +43,7 @@ func (a CloudAdapter) CalculateUpstreamCost(state *State) error {
 }
 
 // CloudClaudeAdapter serves Claude on AWS and Google Cloud. Every hosting takes
-// the Messages API, so Anthropic's validation, holds and refusal billing apply;
-// what Bedrock and Agent Platform (Vertex AI) lack is refused here instead of
-// upstream. The catalog lists hosted tools only for the hosting that runs them,
-// so Anthropic's tool checks refuse them where the cloud runs Claude.
+// the Messages API, so Anthropic's holds and refusal billing apply.
 type CloudClaudeAdapter struct {
 	AnthropicAdapter
 }
@@ -67,8 +51,7 @@ type CloudClaudeAdapter struct {
 // stateUsesClaudeWire reports whether the selected deployment takes Anthropic's
 // Messages API.
 func stateUsesClaudeWire(state *State) bool {
-	return state != nil && state.Resolution != nil &&
-		catalog.UsesClaudeWire(state.Resolution.Provider, state.Resolution.Deployment.ModelID)
+	return state != nil && state.Resolution.UsesClaudeWire()
 }
 
 // cloudRunsClaude reports whether AWS or Google runs the model itself rather

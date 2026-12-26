@@ -89,10 +89,10 @@ func TestNamesReachEveryProviderWhole(t *testing.T) {
 				reply = func() (*schemas.BifrostResponse, error) {
 					if !chat {
 						response := recorded.responsesReply(t)
-						return &schemas.BifrostResponse{ResponsesResponse: response}, validateProviderResponsesResponse(state, response)
+						return &schemas.BifrostResponse{ResponsesResponse: response}, observeResponsesReply(state, response)
 					}
 					response := googleChatReply(t, recorded)
-					return &schemas.BifrostResponse{ChatResponse: response}, validateProviderChatResponse(state, response, false)
+					return &schemas.BifrostResponse{ChatResponse: response}, observeChatReply(state, response, false)
 				}
 			}
 			want := recordedName.Find(recorded.Request.Body)

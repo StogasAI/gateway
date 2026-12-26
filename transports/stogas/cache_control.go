@@ -24,8 +24,8 @@ func cacheControls(route catalog.Route, raw map[string]json.RawMessage) []cacheC
 	return append(marks, contentCacheControls(route, raw)...)
 }
 
-// contentCacheControls lists those on a request's conversation, on an item or on a block of its
-// content.
+// contentCacheControls lists those on a request's conversation: on an item, a block of its content or
+// of a tool's result, and a message's tool call.
 func contentCacheControls(route catalog.Route, raw map[string]json.RawMessage) []cacheControl {
 	name := "input[]"
 	if route == catalog.RouteChat {
@@ -34,8 +34,10 @@ func contentCacheControls(route catalog.Route, raw map[string]json.RawMessage) [
 	var marks []cacheControl
 	for _, item := range cacheControlHolders(rawPromptContent(route, raw)) {
 		marks = appendCacheControl(marks, name+".cache_control", item)
-		for _, block := range cacheControlHolders(item["content"]) {
-			marks = appendCacheControl(marks, name+".content[].cache_control", block)
+		for _, list := range []string{"content", "output", "tool_calls"} {
+			for _, part := range cacheControlHolders(item[list]) {
+				marks = appendCacheControl(marks, name+"."+list+"[].cache_control", part)
+			}
 		}
 	}
 	return marks
@@ -67,27 +69,6 @@ func appendCacheControl(marks []cacheControl, path string, object map[string]jso
 		return append(marks, cacheControl{path, value})
 	}
 	return marks
-}
-
-// validateCacheControls keeps the lifetimes of a request's marks to the ones that the catalog
-// prices. Input validation owns which blocks may carry one.
-func validateCacheControls(route catalog.Route, raw map[string]json.RawMessage) error {
-	for _, mark := range cacheControls(route, raw) {
-		fields, ok := rawObject(mark.value)
-		if !ok {
-			return invalidRequest(mark.path + " must be an object")
-		}
-		if !onlyRawKeysOptional(fields, "type", "ttl") {
-			return invalidRequest(mark.path + " supports only type and ttl")
-		}
-		if rawString(fields["type"]) != "ephemeral" {
-			return invalidRequest(mark.path + ".type must be ephemeral")
-		}
-		if ttl, ok := fields["ttl"]; ok && !stringInSet(rawString(ttl), "5m", "1h") {
-			return invalidRequest(mark.path + ".ttl must be 5m or 1h")
-		}
-	}
-	return nil
 }
 
 // lastsAnHour reports whether the mark asks for an entry of an hour instead of five minutes.

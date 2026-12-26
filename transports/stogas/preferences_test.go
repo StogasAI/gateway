@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
-	"github.com/tidwall/gjson"
 )
 
 // A setting that only tunes a reply never keeps a request from a deployment. The deployment that
@@ -109,27 +108,29 @@ func TestDeploymentsServeRequestsWithoutThePreferencesTheyLack(t *testing.T) {
 				if strings.Contains(string(encoded), unwanted) {
 					t.Errorf("provider body holds %s: %s", unwanted, encoded)
 				}
-				// The hold and the request log read this body, so it shows what was sent.
-				if _, kept := state.Resolution.RawBody()[unwanted]; kept {
-					t.Errorf("request body keeps %s", unwanted)
+				// The request log shows what was sent.
+				if settings := encodeJSON(t, state.RequestSettings); strings.Contains(settings, `"`+unwanted+`"`) {
+					t.Errorf("the request log holds %s: %s", unwanted, settings)
 				}
 			}
 		})
 	}
 }
 
-// The checks of a setting's form run for every deployment, so a request is valid or invalid
+// The gateway's own checks of a setting run for every deployment, so a request is valid or invalid
 // whatever deployment serves it, and a cache write keeps the lifetimes that the catalog prices.
 func TestEveryDeploymentChecksTheFormOfAPreference(t *testing.T) {
 	for _, test := range []struct{ name, path, body, want string }{
-		{"a task budget for an OpenAI model", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","task_budget":{"type":"seconds","total":5}}`, "task_budget.type must be tokens"},
+		{"a task budget for an OpenAI model", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","task_budget":{"type":"tokens","total":"5"}}`, "task_budget.total has an invalid type or value"},
 		{"a cache mark for an OpenAI model", "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"2h"}}`, "cache_control.ttl must be 5m or 1h"},
 		{"a cache mark in a message for Chutes", "/v1/chat/completions", `{"model":"chutes-glm-5.2","messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"forever"}}]}]}`, "cache_control.type must be ephemeral"},
-		{"a predicted output for Claude", "/v1/chat/completions", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"prediction":{"type":"audio","content":"x"}}`, "prediction.type must be content"},
+		{"a cache mark on a tool call", "/v1/chat/completions", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"a","type":"function","function":{"name":"look","arguments":"{}"},"cache_control":{"type":"ephemeral","ttl":"24h"}}]},{"role":"tool","tool_call_id":"a","content":"x"}]}`, "messages[].tool_calls[].cache_control.ttl must be 5m or 1h"},
+		{"a cache mark in a tool's result", "/v1/responses", `{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"a","name":"look","arguments":"{}"},{"type":"function_call_output","call_id":"a","output":[{"type":"input_text","text":"x","cache_control":{"type":"ephemeral","ttl":"24h"}}]}]}`, "input[].output[].cache_control.ttl must be 5m or 1h"},
+		{"a predicted output for Claude", "/v1/chat/completions", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"prediction":{"type":"content","future":7}}`, "Unknown parameter: 'prediction.future'."},
 		{"cache options for Claude", "/v1/responses", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","prompt_cache_options":{"ttl":"1h"}}`, "prompt_cache_options.ttl must be 30m or 12h"},
-		{"top_k for an OpenAI model", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","top_k":"many"}`, "top_k must be an integer"},
+		{"top_k for an OpenAI model", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","top_k":"many"}`, "top_k has an invalid type or value"},
 		{"both names of stop sequences", "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stop":["A"],"stop_sequences":["B"]}`, "stop conflicts with stop_sequences"},
-		{"a reasoning budget above the output limit", "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":1000,"reasoning":{"max_tokens":2000}}`, "reasoning.max_tokens must be less than the output token limit"},
+		{"a reasoning budget beside an effort", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning":{"effort":"low","max_tokens":2000}}`, "reasoning effort conflicts with a manual reasoning token limit"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if err := requestCheckError(t, test.path, test.body); err == nil || !strings.Contains(err.Error(), test.want) {
@@ -141,7 +142,7 @@ func TestEveryDeploymentChecksTheFormOfAPreference(t *testing.T) {
 
 // A conversation moves between providers with what an earlier reply left in it. Claude has no
 // field for a refusal, a speaker's name or a tool call ID with other characters, so it gets the
-// refusal as the assistant's text, no name, and each foreign ID under one hash.
+// refusal as the assistant's text, no name, and one ID of its own form for each foreign one.
 func TestClaudeTakesAConversationThatAnotherProviderStarted(t *testing.T) {
 	check := func(t *testing.T, path, body string) string {
 		t.Helper()
@@ -206,12 +207,12 @@ func claudeCallID(t *testing.T, id string) string {
 	}
 	for _, message := range messages {
 		for _, block := range message.Content {
-			if strings.HasPrefix(block.ID, "call_") {
+			if block.ID != "" {
 				return block.ID
 			}
 		}
 	}
-	t.Fatalf("Claude got no hashed call ID: %s", body["messages"])
+	t.Fatalf("Claude got no call ID: %s", body["messages"])
 	return ""
 }
 
@@ -260,60 +261,40 @@ func TestGPTModelsGetSamplingSettingsOnlyWhileReasoningIsOff(t *testing.T) {
 	}
 }
 
-// Claude refuses some sampling settings beside each other and while it thinks (capture
-// anthropic/sampling). A request with them reaches it with the ones that it takes together: a
-// temperature before top_p, unless the temperature is Claude's own default.
-func TestClaudeGetsTheSamplingThatItTakesTogether(t *testing.T) {
-	recorded := map[string]int{}
+// Claude gets each sampling setting as the client wrote it, also one that it refuses while it thinks, so that its own
+// error names it. Only top_p goes without beside a temperature: Claude refuses the two together (capture
+// anthropic/sampling), and core keeps the temperature. The request log shows what was sent.
+func TestClaudeGetsTheClientsSampling(t *testing.T) {
 	for name, exchange := range providerCapture(t, "anthropic/sampling") {
-		var sent map[string]any
-		if err := json.Unmarshal(exchange.Request.Body, &sent); err != nil {
-			t.Fatal(err)
+		if strings.Contains(name, "temperature and top_p") && exchange.Response.Status != http.StatusBadRequest {
+			t.Fatalf("%s: recorded status %d", name, exchange.Response.Status)
 		}
-		if status := exchange.Response.Status; status != http.StatusOK && status != http.StatusBadRequest {
-			t.Fatalf("%s: recorded status %d", name, status)
-		}
-		recorded[samplingOf(sent, sent["thinking"] != nil)] = exchange.Response.Status
 	}
-	for _, test := range []struct {
-		sampling string
-		thinks   bool
-		want     string
-	}{
-		{`"temperature":0.5`, false, `{"temperature":0.5}`},
-		{`"temperature":0.5,"top_k":40`, false, `{"temperature":0.5,"top_k":40}`},
-		{`"temperature":0.5,"top_p":0.9`, false, `{"temperature":0.5}`},
-		{`"temperature":1,"top_p":0.99`, false, `{"top_p":0.99}`},
-		{`"top_p":0.9,"top_k":40`, false, `{"top_k":40,"top_p":0.9}`},
-		{`"temperature":0.5`, true, `{}`},
-		{`"temperature":1`, true, `{"temperature":1}`},
-		{`"top_p":0.97`, true, `{"top_p":0.97}`},
-		{`"top_p":0.9`, true, `{}`},
-		{`"top_k":40`, true, `{}`},
-		{`"temperature":0.5,"top_p":0.97,"top_k":40`, true, `{"top_p":0.97}`},
-		{`"temperature":1,"top_p":0.9`, true, `{"temperature":1}`},
-		{`"temperature":1,"top_p":0.97`, true, `{"top_p":0.97}`},
+	for sampling, want := range map[string]string{
+		`"temperature":0.5,"top_k":40`:             `{"temperature":0.5,"top_k":40}`,
+		`"top_p":0.9,"top_k":40`:                   `{"top_p":0.9,"top_k":40}`,
+		`"temperature":1,"top_p":0.97`:             `{"temperature":1}`,
+		`"temperature":0.5,"top_p":0.9,"top_k":40`: `{"temperature":0.5,"top_k":40}`,
 	} {
 		for _, model := range []string{"anthropic-claude-haiku-4-5", "anthropic-claude-sonnet-4-6"} {
-			chat, responses, messages := ``, ``, ``
-			if test.thinks {
-				chat, responses, messages = `,"reasoning_effort":"low"`, `,"reasoning":{"effort":"low"}`, `,"thinking":{"type":"enabled","budget_tokens":1024}`
-			}
-			for path, request := range map[string]string{
-				"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}]` + chat,
-				"/v1/responses":        `"input":"hi"` + responses,
-				"/v1/messages":         `"max_tokens":8000,"messages":[{"role":"user","content":"hi"}]` + messages,
-			} {
-				fields, _, state := providerBody(t, path, `{"model":"`+model+`",`+test.sampling+`,`+request+`}`)
-				got := samplingOf(decodedJSON(t, fields), test.thinks)
-				if want := samplingOf(decodedJSON(t, json.RawMessage(test.want)), test.thinks); got != want {
-					t.Errorf("%s on %s, %s with thinking %t: sent %s, want %s", path, model, test.sampling, test.thinks, got, want)
+			for _, thinks := range []bool{false, true} {
+				chat, responses, messages := ``, ``, ``
+				if thinks {
+					chat, responses, messages = `,"reasoning_effort":"low"`, `,"reasoning":{"effort":"low"}`, `,"thinking":{"type":"enabled","budget_tokens":1024}`
 				}
-				if status, known := recorded[got]; known && status != http.StatusOK {
-					t.Errorf("%s on %s, %s: Claude refuses %s", path, model, test.sampling, got)
-				}
-				if logged := samplingOf(decodedJSON(t, state.RequestSettings), test.thinks); logged != got {
-					t.Errorf("%s on %s, %s: the log shows %s, sent %s", path, model, test.sampling, logged, got)
+				for path, request := range map[string]string{
+					"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}]` + chat,
+					"/v1/responses":        `"input":"hi"` + responses,
+					"/v1/messages":         `"max_tokens":8000,"messages":[{"role":"user","content":"hi"}]` + messages,
+				} {
+					fields, _, state := providerBody(t, path, `{"model":"`+model+`",`+sampling+`,`+request+`}`)
+					got := samplingOf(decodedJSON(t, fields), fields["thinking"] != nil)
+					if want := samplingOf(decodedJSON(t, json.RawMessage(want)), thinks); got != want {
+						t.Errorf("%s on %s, %s: sent %s, want %s", path, model, sampling, got, want)
+					}
+					if logged := samplingOf(decodedJSON(t, state.RequestSettings), thinks); logged != got {
+						t.Errorf("%s on %s, %s: the log shows %s, sent %s", path, model, sampling, logged, got)
+					}
 				}
 			}
 		}
@@ -323,24 +304,4 @@ func TestClaudeGetsTheSamplingThatItTakesTogether(t *testing.T) {
 // samplingOf is a request's sampling settings with whether it thinks.
 func samplingOf(request map[string]any, thinks bool) string {
 	return fmt.Sprintf("temperature %v, top_p %v, top_k %v, thinking %t", request["temperature"], request["top_p"], request["top_k"], thinks)
-}
-
-// TestCacheRetentionIsCheckedAsOpenAIChecksIt takes each recorded value that a model of OpenAI's takes, and
-// leaves it to OpenAI that its newer models refuse in_memory.
-func TestCacheRetentionIsCheckedAsOpenAIChecksIt(t *testing.T) {
-	taken := map[string]bool{}
-	for _, recorded := range providerCapture(t, "openai/prompt-cache-retention") {
-		retention := gjson.GetBytes(recorded.Request.Body, "prompt_cache_retention").String()
-		taken[retention] = taken[retention] || recorded.Response.Status == http.StatusOK
-	}
-	if len(taken) != 4 {
-		t.Fatalf("the capture holds the values %v", taken)
-	}
-	for retention, takes := range taken {
-		for path, input := range map[string]string{"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}]`, "/v1/responses": `"input":"hi"`} {
-			if err := requestCheckError(t, path, `{"model":"provider:openai gpt-5.6-luna",`+input+`,"prompt_cache_retention":"`+retention+`"}`); (err == nil) != takes {
-				t.Errorf("%s: %s: %v, but OpenAI takes it: %v", path, retention, err, takes)
-			}
-		}
-	}
 }

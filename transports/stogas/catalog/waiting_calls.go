@@ -130,7 +130,7 @@ func codeCallerID(item *schemas.ResponsesMessage) string {
 // runs before it writes its reply, by the call's ID. Claude runs only a call of a tool that the
 // request declares.
 func (r *ResolvedRequest) WaitingCalls() map[string]HostedTool {
-	if r == nil || r.tools.waiting == nil || !UsesClaudeWire(r.Provider, r.Deployment.ModelID) {
+	if r == nil || r.tools.waiting == nil || !r.UsesClaudeWire() {
 		return nil
 	}
 	calls := map[string]HostedTool{}

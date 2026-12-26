@@ -72,7 +72,6 @@ func TestRequestLogFindsTheResultsOfTheLatestTurn(t *testing.T) {
 		"a message between results":                              {`[` + user + "," + call("c1") + "," + call("c2") + "," + output("c1") + "," + user + "," + output("c2") + `]`, []string{"c1", "c2"}},
 		"a reply before a result":                                {`[` + user + "," + call("c1") + `,{"role":"assistant","content":"checking"},` + output("c1") + `]`, []string{"c1"}},
 		"a result before its call":                               {`[` + user + "," + output("c1") + "," + call("c1") + "," + user + `]`, []string{"c1"}},
-		"a message and then the call":                            {`[` + output("c1") + "," + user + "," + call("c1") + `]`, []string{"c1"}},
 		"results and a turn of its own":                          {`[` + call("c1") + "," + user + "," + output("c1") + `,{"role":"assistant","content":"checking"},` + output("c2") + "," + call("c2") + `]`, []string{"c2"}},
 		"an approval":                                            {`[` + user + "," + listing + "," + approvalRequest + "," + approval + `]`, []string{"mcpr_1"}},
 		"a call and an approval":                                 {`[` + user + "," + call("c1") + "," + approvalRequest + "," + output("c1") + "," + approval + `]`, []string{"c1", "mcpr_1"}},
@@ -103,7 +102,7 @@ func TestRequestLogTimesStreamedToolCalls(t *testing.T) {
 		t.Helper()
 		event.SequenceNumber = sequence
 		sequence++
-		if err := validateProviderResponsesStream(state, event); err != nil {
+		if err := observeResponsesEvent(state, event); err != nil {
 			t.Fatalf("%s: %v", event.Type, err)
 		}
 	}
@@ -152,11 +151,11 @@ func TestRequestLogKeepsWholeResponsesUntimed(t *testing.T) {
 	state := resolvedResponseValidationState(t, `{"model":"provider:openai gpt-5.5","input":"hi","tool_choice":"required","tools":[`+mcpServerTool+`]}`)
 	response := validUnaryResponsesProviderResponse("resp_mcp_approval")
 	response.Output = []schemas.ResponsesMessage{mcpListing("mcpl_1", "wiki"), mcpApprovalRequest("mcpr_1", "wiki")}
-	if err := validateProviderResponsesResponse(state, response); err != nil {
+	if err := observeResponsesReply(state, response); err != nil {
 		t.Fatal(err)
 	}
 	// Validating the same response again records nothing twice.
-	if err := validateProviderResponsesResponse(state, response); err != nil {
+	if err := observeResponsesReply(state, response); err != nil {
 		t.Fatal(err)
 	}
 	calls := state.loggedToolCalls()
@@ -182,7 +181,7 @@ func TestRequestLogTimesChatToolCallsFromTheirDeltas(t *testing.T) {
 			chunk.Choices[0].ChatStreamResponseChoice.Delta.Role = &role
 		}
 		chunk.Choices[0].ChatStreamResponseChoice.Delta.ToolCalls = []schemas.ChatAssistantMessageToolCall{call}
-		if err := validateProviderChatResponse(state, chunk, true); err != nil {
+		if err := observeChatReply(state, chunk, true); err != nil {
 			t.Fatal(err)
 		}
 		if index == 0 && !state.chatToolCalls[0].doneAt.Equal(state.chatToolCalls[0].startedAt) {
@@ -201,18 +200,18 @@ func TestRequestLogTimesChatToolCallsFromTheirDeltas(t *testing.T) {
 // nothing.
 func TestRequestLogKeepsTheFirstToolCallsOfAResponse(t *testing.T) {
 	const made = billing.MaxLoggedToolCalls + 8
-	responses := &State{}
+	responses := responsesValidationState()
 	at := time.Unix(1, 0)
 	for index := range made {
-		item := providerResponsesItem{id: fmt.Sprintf("fc_%d", index), callID: fmt.Sprintf("call_%d", index), itemType: schemas.ResponsesMessageTypeFunctionCall, name: "lookup"}
-		responses.observeResponsesToolCall(item, at)
+		item := providerFunctionOutputItem(fmt.Sprintf("fc_%d", index), fmt.Sprintf("call_%d", index), "lookup")
+		responses.observeResponsesItem(index, &item, at)
 		// A stream names each item again when it ends.
-		responses.observeResponsesToolCall(item, at)
-		responses.finishResponsesToolCall(item, at.Add(time.Second))
+		responses.observeResponsesItem(index, &item, at)
+		responses.finishToolCall(itemKey(index, &item), at.Add(time.Second))
 	}
-	chat := &State{chatToolCalls: map[uint16]providerChatToolCall{}}
+	chat := &State{}
 	for index := range made {
-		chat.chatToolCalls[uint16(index)] = providerChatToolCall{id: fmt.Sprintf("call_%d", index), name: "lookup", startedAt: at, doneAt: at}
+		chat.chatToolCalls = append(chat.chatToolCalls, providerChatToolCall{index: uint16(index), id: fmt.Sprintf("call_%d", index), name: "lookup", startedAt: at, doneAt: at})
 	}
 	for name, state := range map[string]*State{"responses": responses, "chat": chat} {
 		calls := state.loggedToolCalls()
@@ -221,9 +220,11 @@ func TestRequestLogKeepsTheFirstToolCallsOfAResponse(t *testing.T) {
 		}
 	}
 	for _, searches := range []int{3, made} {
-		gemini := &State{chatToolCalls: chat.chatToolCalls}
+		gemini := responsesValidationState()
+		gemini.chatToolCalls = chat.chatToolCalls
 		for index := range searches {
-			gemini.observeResponsesToolCall(providerResponsesItem{id: strconv.Itoa(index), itemType: schemas.ResponsesMessageTypeWebSearchCall}, at)
+			search := providerWebSearchOutputItem("ws_"+strconv.Itoa(index), "https://example.com/")
+			gemini.observeResponsesItem(index, &search, at)
 		}
 		kept, inOrder := min(searches, billing.MaxLoggedToolCalls), 0
 		calls := gemini.loggedToolCalls()

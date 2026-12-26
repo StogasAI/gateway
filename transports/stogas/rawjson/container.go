@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"iter"
 	"strconv"
 	"strings"
 
@@ -58,6 +59,49 @@ func Object(source []byte) (map[string]json.RawMessage, error) {
 		return nil, err
 	}
 	return values, nil
+}
+
+// Fields and Items give the members of an object and the elements of an array in their order, under the same
+// rule and without a container for them. Of a value of another kind they give none.
+func Fields(source []byte) iter.Seq2[string, json.RawMessage] {
+	return func(yield func(string, json.RawMessage) bool) {
+		_ = split(source, '{', '}', func(at int) (int, error) {
+			quoted, end, err := next(source, at)
+			if err != nil {
+				return 0, err
+			}
+			name, _ := String(quoted)
+			value, end, err := next(source, skipSpace(source, end)+1)
+			if err == nil && !yield(name, value) {
+				err = errStopped
+			}
+			return end, err
+		})
+	}
+}
+
+func Items(source []byte) iter.Seq2[int, json.RawMessage] {
+	return func(yield func(int, json.RawMessage) bool) {
+		index := 0
+		_ = split(source, '[', ']', func(at int) (int, error) {
+			value, end, err := next(source, at)
+			if err == nil && !yield(index, value) {
+				err = errStopped
+			}
+			index++
+			return end, err
+		})
+	}
+}
+
+var errStopped = errors.New("the reader stopped")
+
+// Kind is the first character of a value, which tells its kind, or 0 where there is none.
+func Kind(source []byte) byte {
+	if at := skipSpace(source, 0); at < len(source) {
+		return source[at]
+	}
+	return 0
 }
 
 // String returns the text of a JSON string under the same rule, and false for any other value.

@@ -473,23 +473,21 @@ func TestComputerScreenshotsAreImages(t *testing.T) {
 	}
 }
 
-func TestProcessLeavesFilesOutsideUserMessagesToTheRequestChecks(t *testing.T) {
-	for _, tc := range []struct {
-		field     string
-		responses bool
-		item      string
-	}{
-		{"messages", false, `{"role":"assistant","content":[{"type":"file","file":{"file_data":"data:text/plain;base64,aGk="}}]}`},
-		{"input", true, `{"role":"assistant","content":[{"type":"input_file","file_data":"data:text/plain;base64,aGk="}]}`},
-		{"input", true, `{"type":"message","role":"developer","content":[{"type":"input_file","file_data":"data:text/plain;base64,aGk="}]}`},
-	} {
-		fields := map[string]json.RawMessage{tc.field: json.RawMessage("[" + tc.item + "]")}
-		stats, err := Process(fields, tc.responses, Options{Extract: families(filetype.Text), Check: func(string, MediaType) error {
-			t.Fatal("checked a file outside a user message")
-			return nil
-		}})
-		if err != nil || stats != (Stats{}) || string(fields[tc.field]) != "["+tc.item+"]" {
-			t.Fatalf("%s: stats %+v, error %v, body %s", tc.item, stats, err, fields[tc.field])
+// The same limits, checks and extraction hold for a file of any role: a model reads the one that an
+// assistant's or a system message holds as it reads a user's.
+func TestProcessReadsFilesOfEveryRole(t *testing.T) {
+	const chatFile, responsesFile = `{"type":"file","file":{"file_data":"data:text/plain;base64,aGk="}}`, `{"type":"input_file","file_data":"data:text/plain;base64,aGk="}`
+	for _, role := range []string{"user", "assistant", "system", "developer"} {
+		for field, file := range map[string]string{"messages": chatFile, "input": responsesFile} {
+			var checked []string
+			fields := map[string]json.RawMessage{field: json.RawMessage(`[{"role":"` + role + `","content":[` + file + `]}]`)}
+			stats, err := Process(fields, field == "input", Options{Extract: families(filetype.Text), Check: func(path string, _ MediaType) error {
+				checked = append(checked, path)
+				return nil
+			}})
+			if err != nil || stats.Count != 1 || stats.Extracted != 1 || !slices.Equal(checked, []string{field + "[0].content[0]"}) || strings.Contains(string(fields[field]), "base64") {
+				t.Errorf("a file of %s in %s: stats %+v, checked %v, error %v, body %s", role, field, stats, checked, err, fields[field])
+			}
 		}
 	}
 }
