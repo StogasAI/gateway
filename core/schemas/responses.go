@@ -3865,6 +3865,8 @@ type ResponsesMCPTool struct {
 	InputSchema map[string]any  `json:"input_schema"`
 	Description *string         `json:"description,omitempty"`
 	Annotations *map[string]any `json:"annotations,omitempty"`
+
+	Listed json.RawMessage `json:"-"` // The tool as its server listed it (openaifields.go)
 }
 
 // ResponsesMCPApprovalRequestAction represents the different types of MCP approval request actions

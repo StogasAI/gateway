@@ -12,6 +12,7 @@ func TestOpenAIFieldsSurvive(t *testing.T) {
 	tool := func(written string) string { return encodedJSON(t, decodedAs[ResponsesTool](t, written)) }
 	text := func(written string) string { return encodedJSON(t, decodedAs[ResponsesTextConfig](t, written)) }
 	choice := func(written string) string { return encodedJSON(t, decodedAs[ChatToolChoice](t, written)) }
+	const listedTool = `{"name":"look_up","title":"Look up","input_schema":{"type":"object","required":["name"],"properties":{"name":{"type":"string"},"account":{"type":"integer","maximum":9223372036854775807}}},"annotations":{"readOnlyHint":true,"destructiveHint":false}}`
 	for _, test := range []struct {
 		name   string
 		encode func(string) string
@@ -26,6 +27,12 @@ func TestOpenAIFieldsSurvive(t *testing.T) {
 			map[string]string{"action.type": `"summarize"`, "action.pages": `3`}},
 		{"the store of a file search result", item, `{"type":"file_search_call","id":"fs_1","queries":["a"],"results":[{"file_id":"f","vector_store_id":"vs_1","score":0}]}`,
 			map[string]string{"results.0.vector_store_id": `"vs_1"`, "results.0.score": `0`}},
+		{"a large number among the attributes of a file search result", item, `{"type":"file_search_call","id":"fs_1","queries":["a"],"results":[{"file_id":"f","attributes":{"account":9007199254740993,"year":2026.5}}]}`,
+			map[string]string{"results.0.attributes.account": `9007199254740993`, "results.0.attributes.year": `2026.5`}},
+		{"large numbers in the filters of a file search", tool, `{"type":"file_search","vector_store_ids":["vs_1"],"filters":{"type":"or","filters":[{"type":"eq","key":"account","value":9007199254740993},{"type":"in","key":"account","value":["a",9007199254740993]}]}}`,
+			map[string]string{"filters.filters.0.value": `9007199254740993`, "filters.filters.1.value": `["a",9007199254740993]`}},
+		{"the tools of an MCP server", item, `{"type":"mcp_list_tools","id":"mcpl_1","server_label":"a","tools":[` + listedTool + `]}`, map[string]string{"tools.0": listedTool}},
+		{"the pinned tools of an MCP server", tool, `{"type":"mcp","server_label":"a","pinned_tools":[` + listedTool + `]}`, map[string]string{"pinned_tools.0": listedTool}},
 		{"an effort update", item, `{"type":"configuration_update","reasoning":{"effort":"none"}}`, map[string]string{"reasoning.effort": `"none"`}},
 		{"a pinned search version", tool, `{"type":"web_search_2025_08_26"}`, map[string]string{"type": `"web_search_2025_08_26"`}},
 		{"a pinned preview version", tool, `{"type":"web_search_preview_2025_03_11"}`, map[string]string{"type": `"web_search_preview_2025_03_11"`}},

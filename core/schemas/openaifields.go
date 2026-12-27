@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"bytes"
+	"encoding/json"
 	"regexp"
 	"slices"
 
@@ -90,6 +91,45 @@ func (a ResponsesComputerToolCallAction) MarshalJSON() ([]byte, error) {
 	}
 	type action ResponsesComputerToolCallAction
 	return MarshalSorted(action(a))
+}
+
+// UnmarshalJSON keeps a tool of a remote MCP server as the server listed it. A model reads its schema, and a map
+// holds neither the order of the names nor each digit of a large number.
+func (t *ResponsesMCPTool) UnmarshalJSON(data []byte) error {
+	type tool ResponsesMCPTool
+	if err := Unmarshal(data, (*tool)(t)); err != nil {
+		return err
+	}
+	t.Listed = bytes.Clone(data)
+	return nil
+}
+
+// MarshalJSON writes a tool that UnmarshalJSON kept as it came.
+func (t ResponsesMCPTool) MarshalJSON() ([]byte, error) {
+	if t.Listed != nil {
+		return t.Listed, nil
+	}
+	type tool ResponsesMCPTool
+	return MarshalSorted(tool(t))
+}
+
+// UnmarshalJSON keeps the numbers among a found file's attributes as they came.
+func (r *ResponsesFileSearchToolCallResult) UnmarshalJSON(data []byte) error {
+	type result ResponsesFileSearchToolCallResult
+	return unmarshalNumbers(data, (*result)(r))
+}
+
+// UnmarshalJSON keeps the numbers that a filter compares with as the client wrote them.
+func (f *ResponsesToolFileSearchComparisonFilter) UnmarshalJSON(data []byte) error {
+	type filter ResponsesToolFileSearchComparisonFilter
+	return unmarshalNumbers(data, (*filter)(f))
+}
+
+// unmarshalNumbers decodes a value of any type without rounding: a float64 holds no whole number above 2^53.
+func unmarshalNumbers(data []byte, value any) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	return decoder.Decode(value)
 }
 
 // UpdatedEffort is the effort that a configuration_update item sets, from its place in the input on.
