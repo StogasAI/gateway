@@ -1636,8 +1636,7 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 			}
 
 			if chunk.ContentBlock.Type == AnthropicContentBlockTypeToolUse &&
-				chunk.ContentBlock.Name != nil &&
-				*chunk.ContentBlock.Name == string(AnthropicToolNameComputer) &&
+				isComputerCall(ctx, chunk.ContentBlock.Name) &&
 				chunk.ContentBlock.ID != nil {
 
 				state.SeenRealToolCall = true
@@ -5140,6 +5139,9 @@ func (req *AnthropicMessageRequest) ToBifrostResponsesRequest(ctx *schemas.Bifro
 	}
 
 	bifrostReq.Params = params
+	noteComputerTool(ctx, slices.ContainsFunc(req.Tools, func(tool AnthropicTool) bool {
+		return tool.Type != nil && computerUseBaseTool(string(*tool.Type)) == "computer"
+	}))
 
 	// Convert messages directly to ChatMessage format
 	var bifrostMessages []schemas.ResponsesMessage
@@ -5244,6 +5246,9 @@ func toAnthropicResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schema
 	if bifrostReq.Params != nil {
 		requestTools = bifrostReq.Params.Tools
 	}
+	noteComputerTool(ctx, slices.ContainsFunc(requestTools, func(tool schemas.ResponsesTool) bool {
+		return tool.Type == schemas.ResponsesToolTypeComputerUsePreview || tool.Type == schemas.ResponsesToolTypeComputer
+	}))
 	input, err := prepareInlineToolDefinitions(bifrostReq.Input, requestTools, caps, bifrostReq.Provider)
 	if err != nil {
 		return nil, err
@@ -8534,7 +8539,7 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 					}
 
 					// here need to check for computer tool use
-					if block.Name != nil && *block.Name == string(AnthropicToolNameComputer) {
+					if isComputerCall(ctx, block.Name) {
 						bifrostMsg.Type = schemas.Ptr(schemas.ResponsesMessageTypeComputerCall)
 						bifrostMsg.ResponsesToolMessage.Name = nil
 						if isOutputMessage {

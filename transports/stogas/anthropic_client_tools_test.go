@@ -8,6 +8,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/tidwall/gjson"
 )
 
 const (
@@ -196,6 +197,62 @@ func TestAnthropicClientToolCallsAreFunctionCalls(t *testing.T) {
 				t.Fatalf("logged calls = %+v, want the function call", calls)
 			}
 		})
+	}
+}
+
+// A client's function may have the name of Anthropic's own computer tool. A call of it keeps its arguments in the
+// conversation that Claude gets, and in Claude's reply.
+func TestAFunctionNamedComputerKeepsItsArguments(t *testing.T) {
+	const (
+		arguments = `{"actions":[{"type":"screenshot"}]}`
+		tool      = `"name":"computer","description":"Runs actions.",`
+		start     = `{"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5","usage":{"input_tokens":12,"output_tokens":9},`
+	)
+	reply := providerAnswer(start + `"content":[{"type":"tool_use","id":"toolu_2","name":"computer","input":` + arguments + `}],"stop_reason":"tool_use"}`)
+	stream := providerAnswer("",
+		`{"type":"message_start","message":`+start+`"content":[],"stop_reason":null}}`,
+		`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_2","name":"computer","input":{}}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":`+encodeJSON(t, arguments)+`}}`,
+		`{"type":"content_block_stop","index":0}`,
+		`{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":9}}`,
+		`{"type":"message_stop"}`)
+	for path, request := range map[string]string{
+		"/v1/responses": `"tools":[{"type":"function",` + tool + `"parameters":{"type":"object"}}],"input":[{"role":"user","content":"hi"},
+			{"type":"function_call","call_id":"toolu_1","name":"computer","arguments":` + encodeJSON(t, arguments) + `},
+			{"type":"function_call_output","call_id":"toolu_1","output":"Done."}]`,
+		"/v1/messages": `"max_tokens":64,"tools":[{` + tool + `"input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"hi"},
+			{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"computer","input":` + arguments + `}]},
+			{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"Done."}]}]`,
+	} {
+		for form, answer := range map[string]providerExchange{`"stream":false,`: reply, `"stream":true,`: stream} {
+			t.Run(path+" "+form, func(t *testing.T) {
+				var fields map[string]json.RawMessage
+				if err := json.Unmarshal([]byte(`{"model":"deployment:anthropic-claude-haiku-5-5",`+form+request+`}`), &fields); err != nil {
+					t.Fatal(err)
+				}
+				state, err := recordedState(t, path, fields)
+				if err != nil {
+					t.Fatal(err)
+				}
+				call, err := runCall(t, state, answerWithEventNames(answer))
+				if err != nil || call.failure != nil {
+					t.Fatalf("reply refused: %v, %+v", err, call.failure)
+				}
+				if sent := gjson.GetBytes(call.sent, "messages.1.content.0.input").Raw; sent != arguments {
+					t.Errorf("Claude got %s", sent)
+				}
+				if calls := state.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "function_call" || calls[0].Name != "computer" {
+					t.Errorf("logged calls = %+v", calls)
+				}
+				if path != "/v1/responses" {
+					return
+				}
+				item := call.responses(t).Output[0]
+				if *item.Type != schemas.ResponsesMessageTypeFunctionCall || *item.Name != "computer" || *item.Arguments != arguments {
+					t.Errorf("the client got %s", encodeJSON(t, item))
+				}
+			})
+		}
 	}
 }
 
