@@ -87,6 +87,11 @@ type simulationError struct {
 	Origin *simulationOrigin `json:"origin,omitempty"`
 }
 
+// newSimulationError returns the code and the message of the error that a request gets.
+func newSimulationError(code string, status int, message string) *simulationError {
+	return &simulationError{Code: billing.NormalizeStogasErrorCode(code, status), Message: message}
+}
+
 // policySimulation answers what a request with these settings, encryption keys
 // and arrival would try, and what removed every other candidate.
 type policySimulation struct {
@@ -196,7 +201,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	// Requests get the same error, so it is the simulation's result.
 	if err != nil {
 		public := stogas.PublicBillingErrorFor(err)
-		result.Error = &simulationError{Code: public.Code, Message: public.Message}
+		result.Error = newSimulationError(public.Code, public.StatusCode, public.Message)
 		s.writeJSON(ctx, http.StatusOK, result)
 		return
 	}
@@ -218,7 +223,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		for label := range seen {
 			if _, registered := config.EncryptionKeys[label]; !registered {
 				public := stogas.PublicBillingErrorFor(customerkey.ErrKey)
-				result.Error = &simulationError{Code: public.Code, Message: public.Message}
+				result.Error = newSimulationError(public.Code, public.StatusCode, public.Message)
 				s.writeJSON(ctx, http.StatusOK, result)
 				return
 			}
@@ -237,7 +242,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	now := time.Now().UTC()
 	if config.Config.DeniedAt(now) {
 		public := catalog.PublicError(catalog.ErrScheduleDenied)
-		result.Error = &simulationError{Code: public.Code, Message: public.Message}
+		result.Error = newSimulationError(public.Code, public.StatusCode, public.Message)
 		if origin, ok := config.Config.DenyOrigin(now); ok {
 			result.Error.Origin, _ = originFor(&origin, config.Versions, input.Policy)
 		}
@@ -309,7 +314,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	}
 	if simulation.Err != nil {
 		public := catalog.PublicError(simulation.Err)
-		result.Error = &simulationError{Code: public.Code, Message: public.Message}
+		result.Error = newSimulationError(public.Code, public.StatusCode, public.Message)
 		if limit := (*catalog.WorkLimitError)(nil); errors.As(simulation.Err, &limit) {
 			versions := config.Versions
 			if limit.Pair != nil {
