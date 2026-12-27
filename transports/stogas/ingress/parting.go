@@ -55,8 +55,11 @@ func (w *wire) Close() error {
 }
 
 // part waits until the client has closed the connection, and then ends it. It does not wait for one
-// that can receive nothing more, because the last write was cut off or none was made.
+// that can receive nothing more, because a write was cut off or none was made.
 func (w *wire) part() {
+	// TLS does not tell the client that the session has ended if the gateway closed it during a
+	// write, whether or not that went through.
+	_ = w.above.CloseWrite()
 	patience := alertTime
 	if w.above.greeted.Load() {
 		patience = partingTime
@@ -72,7 +75,7 @@ func (w *wire) part() {
 			wait = firstLook
 		}
 		left := time.Until(until)
-		if !open || left <= 0 || !w.sent.Load() {
+		if !open || left <= 0 || !w.sent.Load() || w.cut.Load() {
 			break
 		}
 		time.Sleep(min(wait, left))

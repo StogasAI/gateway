@@ -283,8 +283,9 @@ type wire struct {
 	// leave frees the place that the handshake has. Whoever closes the connection writes an alert
 	// from another goroutine, perhaps in the moment in which the handshake ends.
 	leave atomic.Pointer[func()]
-	// sent is whether the last write went through, and over whether the connection has ended.
-	sent, over atomic.Bool
+	// sent is whether a write went through, cut whether one was cut off, after which the client could
+	// make nothing of another, and over whether the connection has ended.
+	sent, cut, over atomic.Bool
 }
 
 type handshakeKey struct{}
@@ -351,8 +352,15 @@ func (w *wire) Write(data []byte) (int, error) {
 		w.above.asked.Store(time.Now().UnixNano())
 		defer w.above.asked.Store(0)
 	}
+	if w.cut.Load() {
+		return 0, net.ErrClosed
+	}
 	n, err := w.Conn.Write(data)
-	w.sent.Store(err == nil)
+	if err != nil {
+		w.cut.Store(true)
+	} else {
+		w.sent.Store(true)
+	}
 	return n, err
 }
 

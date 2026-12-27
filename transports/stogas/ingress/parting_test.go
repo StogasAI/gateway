@@ -189,6 +189,41 @@ func TestTheRestOfAnAnswerReachesAClientThatReads(t *testing.T) {
 	}
 }
 
+// slowSocket ends each write only once the gateway has closed the connection, although all of it
+// went through.
+type slowSocket struct {
+	*net.TCPConn
+	written chan struct{}
+	closed  <-chan struct{}
+}
+
+func (s slowSocket) Write(data []byte) (int, error) {
+	n, err := s.TCPConn.Write(data)
+	s.written <- struct{}{}
+	<-s.closed
+	return n, err
+}
+
+// Something else than the writer closes a connection when the gateway stops.
+func TestAClientLearnsOfAnEndDuringAWrite(t *testing.T) {
+	gateway, client, ended := partingConn(t)
+	impatient(gateway)
+	w := gateway.NetConn().(*wire)
+	socket := slowSocket{w.Conn.(*net.TCPConn), make(chan struct{}, 2), gateway.open.Done()}
+	w.Conn = socket
+	go gateway.Write([]byte("the end"))
+	<-socket.written
+	if err := gateway.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(client); err != nil || string(got) != "the end" {
+		t.Fatalf("the client got %q and %v", got, err)
+	}
+	closed := time.Now()
+	_ = client.Close()
+	within(t, ended, closed, 0, 500*time.Millisecond)
+}
+
 // A client gets no more time for what it still sends, and none at all if the gateway closes the
 // connection in the middle of a write.
 func TestTheGatewayDoesNotWaitInVain(t *testing.T) {
