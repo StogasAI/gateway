@@ -1,11 +1,15 @@
 package stogashttp
 
 import (
+	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
 // A request to use a sealed secret holds only the fields of its use, as one JSON object. Control
@@ -53,5 +57,152 @@ func TestStoredByokRequestsTakeOnlyTheirFields(t *testing.T) {
 				t.Fatalf("status %d: %s", response.Code, response.Body.String())
 			}
 		})
+	}
+}
+
+// reachOf asks which deployments a credential with the stated facts reaches, and gives the answer by
+// deployment, or the status of a refusal.
+func reachOf(t *testing.T, provider, body string) (map[string]storedByokReachDeployment, int) {
+	t.Helper()
+	ctx := newTestRequest(t)
+	ctx.request.Method = http.MethodPost
+	testRequestURI(ctx, storedByokReachPath)
+	testRequestBody(ctx, body)
+	ctx.credential = &apiCredential{Stored: &billing.StoredByokGrant{Provider: provider, Scope: billing.StoredByokReach}}
+	(&Server{}).reachStoredByok(ctx)
+	response := testResponse(ctx)
+	if response.Code != http.StatusOK {
+		return nil, response.Code
+	}
+	var answer struct {
+		Deployments []storedByokReachDeployment `json:"deployments"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &answer); err != nil {
+		t.Fatal(err)
+	}
+	reached := make(map[string]storedByokReachDeployment, len(answer.Deployments))
+	for i, deployment := range answer.Deployments {
+		if i > 0 && deployment.ID <= answer.Deployments[i-1].ID {
+			t.Fatalf("%s comes after %s", deployment.ID, answer.Deployments[i-1].ID)
+		}
+		reached[deployment.ID] = deployment
+	}
+	return reached, http.StatusOK
+}
+
+// withReason lists the deployments that the credential does not reach for a reason, or with none
+// those that it reaches.
+func withReason(reach map[string]storedByokReachDeployment, reason string) []string {
+	var ids []string
+	for id, deployment := range reach {
+		if deployment.Reason == reason {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// Each part of what an owner states takes deployments away for its own reason, and what is left is
+// what a key with that credential alone serves. The catalog changes, so the test names no
+// deployment: it follows the answer's own.
+func TestReachSaysWhatKeepsACredentialFromADeployment(t *testing.T) {
+	const bedrock = `"target":{"hosting":["amazon"],"region":"eu-west-1"}`
+	europe, _ := reachOf(t, "aws", `{`+bedrock+`}`)
+	if reached, hosting, region := withReason(europe, ""), withReason(europe, reachHosting), withReason(europe, reachRegion); len(reached) == 0 || len(hosting) == 0 || len(region) == 0 {
+		t.Fatalf("Bedrock in Ireland reaches %d deployments and misses %d for who runs them and %d for the Region", len(reached), len(hosting), len(region))
+	}
+	for id, deployment := range europe {
+		if (deployment.Reason == reachHosting) != (deployment.Hosting != "") || (deployment.Reason == catalog.RemovedAccountOption) != (len(deployment.AccountOptions) > 0) {
+			t.Fatalf("%s: %+v", id, deployment)
+		}
+	}
+
+	// The gateway says of a key with the same credential that it serves what the credential reaches.
+	snapshot := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{"aws": {{
+		Mode: catalog.CredentialStored, Credential: &billing.CachedCredential{Target: &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "eu-west-1"}},
+	}}}}
+	now := time.Now()
+	input := keyRoutingInput(snapshot, now, nil)
+	input.CredentialClass = nil // which only a snapshot from the database numbers
+	if served, ok := catalog.ServedDeployments(&input, now); !ok || !slices.Equal(served, withReason(europe, "")) {
+		t.Fatalf("the key serves %v, and the credential reaches %v", served, withReason(europe, ""))
+	}
+
+	// A workspace adds what Anthropic runs, and another Region has other deployments.
+	workspace, _ := reachOf(t, "aws", `{"target":{"hosting":["amazon","anthropic"],"region":"eu-west-1"}}`)
+	if len(withReason(workspace, reachHosting)) > 0 || !slices.Equal(withReason(workspace, reachRegion), withReason(europe, reachRegion)) {
+		t.Fatal("a workspace leaves deployments that another company runs")
+	}
+	virginia, _ := reachOf(t, "aws", `{"target":{"hosting":["amazon"],"region":"us-east-1"}}`)
+	if len(virginia) != len(europe) || slices.Equal(withReason(virginia, reachRegion), withReason(europe, reachRegion)) {
+		t.Fatal("two Regions of AWS serve the same deployments")
+	}
+
+	// An option that a deployment requires opens it, and any one of several is enough.
+	bare, _ := reachOf(t, "anthropic", `{}`)
+	closed := withReason(bare, catalog.RemovedAccountOption)
+	if len(closed) == 0 {
+		t.Fatal("no deployment of Anthropic requires an account option")
+	}
+	for _, id := range closed {
+		for _, option := range bare[id].AccountOptions {
+			if held, _ := reachOf(t, "anthropic", `{"accountOptions":["`+option+`"]}`); held[id].Reason != "" {
+				t.Errorf("%s stays closed with %s: %+v", id, option, held[id])
+			}
+		}
+	}
+
+	// Model access takes away what it leaves out, and a name that no record has matches nothing.
+	open := withReason(bare, "")[0]
+	only, _ := reachOf(t, "anthropic", `{"modelAccess":{"allow":["deployment:`+open+`"]}}`)
+	if !slices.Equal(withReason(only, ""), []string{open}) {
+		t.Fatalf("an allow list of %s leaves %v", open, withReason(only, ""))
+	}
+	without, _ := reachOf(t, "anthropic", `{"modelAccess":{"deny":["deployment:`+open+`","deployment:none"]}}`)
+	if !slices.Equal(withReason(without, catalog.RemovedModelAccess), []string{open}) {
+		t.Fatalf("a deny list of %s removes %v", open, withReason(without, catalog.RemovedModelAccess))
+	}
+}
+
+// Control sends the facts that a credential of the provider can have. Anything else is a mistake of
+// ours, and an Azure credential serves what its resource holds instead.
+func TestReachTakesOnlyTheFactsOfItsProvider(t *testing.T) {
+	const aws = `"target":{"hosting":["amazon"],"region":"us-east-1"}`
+	entry := func(length int) string {
+		return `{"modelAccess":{"deny":["` + strings.Repeat("a", length) + `"]}}`
+	}
+	for _, test := range []struct {
+		name, provider, body string
+		status               int
+	}{
+		{"nothing stated", "openai", `{}`, http.StatusOK},
+		{"every fact", "aws", `{` + aws + `,"accountOptions":["hipaa"],"modelAccess":{"allow":["group:claude"]}}`, http.StatusOK},
+		{"an option that the catalog does not list", "openai", `{"accountOptions":["none"]}`, http.StatusOK},
+		{"a list of 150,000 characters", "openai", entry(150_000), http.StatusOK},
+		{"over 256 KiB", "openai", entry(storedByokReachMaxBody), http.StatusBadRequest},
+		{"no target for AWS", "aws", `{}`, http.StatusBadRequest},
+		{"no Region for AWS", "aws", `{"target":{"hosting":["amazon"]}}`, http.StatusBadRequest},
+		{"a Region for Google Cloud", "google-cloud", `{"target":{"hosting":["google"],"region":"us-east5"}}`, http.StatusBadRequest},
+		{"a target for OpenAI", "openai", `{` + aws + `}`, http.StatusBadRequest},
+		{"Azure", "azure", `{"target":{"endpoint":"https://stogas-east.openai.azure.com","storageLocation":"US"}}`, http.StatusBadRequest},
+		{"model access without a list", "openai", `{"modelAccess":{}}`, http.StatusBadRequest},
+		{"an unknown field", "openai", `{"secret":"v1.a.b"}`, http.StatusBadRequest},
+		{"no body", "openai", ``, http.StatusBadRequest},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if _, status := reachOf(t, test.provider, test.body); status != test.status {
+				t.Fatalf("status %d, want %d", status, test.status)
+			}
+		})
+	}
+	ctx := newTestRequest(t)
+	ctx.request.Method = http.MethodPost
+	testRequestURI(ctx, storedByokReachPath)
+	testRequestBody(ctx, `{}`)
+	ctx.credential = &apiCredential{Stored: &billing.StoredByokGrant{Provider: "openai", Scope: billing.StoredByokCheck}}
+	(&Server{}).reachStoredByok(ctx)
+	if response := testResponse(ctx); response.Code != http.StatusUnauthorized {
+		t.Fatalf("a grant for a check answers %d", response.Code)
 	}
 }

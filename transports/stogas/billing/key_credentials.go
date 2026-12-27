@@ -53,6 +53,20 @@ type CloudTarget struct {
 	InstantProject  string `json:"instantProject,omitempty"`
 }
 
+// Fits reports whether a target is what a credential of the provider states: who runs the models
+// for an AWS or Google Cloud credential, and for AWS its Region, an Azure credential's endpoint, and
+// nothing for another provider.
+func (t *CloudTarget) Fits(provider string) bool {
+	switch {
+	case provider == "azure":
+		return t != nil && t.Endpoint != "" && len(t.Hosting) == 0 && t.Region == ""
+	case credentialProviders[provider]:
+		return t != nil && len(t.Hosting) > 0 && len(t.Hosting) <= 2 && (provider == "aws") == (t.Region != "") &&
+			t.Endpoint == "" && t.StorageLocation == "" && t.InstantProject == ""
+	}
+	return t == nil
+}
+
 // AzureCredentialBinding is decoded once with the immutable credential
 // snapshot. Routing reads it without reparsing every target on each request.
 type AzureCredentialBinding struct {
@@ -586,8 +600,7 @@ func validateCredentials(claims *APIKeyClaims, credentials map[string][]Credenti
 		return errors.New("invalid credential snapshot")
 	}
 	for provider, selections := range credentials {
-		cloud, known := credentialProviders[provider]
-		if !known {
+		if _, known := credentialProviders[provider]; !known {
 			return errors.New("invalid credential provider")
 		}
 		if len(selections) > maxCredentialSelections {
@@ -629,17 +642,7 @@ func validateCredentials(claims *APIKeyClaims, credentials map[string][]Credenti
 				if !credential.ModelAccess.Valid() {
 					return errors.New("invalid credential model access")
 				}
-				// Routing reads an AWS or Google Cloud credential's target instead of its secret, and
-				// an Azure credential's names the endpoint of its resource.
-				target := credential.Target
-				switch {
-				case provider == "azure":
-					if target == nil || target.Endpoint == "" || len(target.Hosting) != 0 || target.Region != "" {
-						return errors.New("invalid credential target")
-					}
-				case cloud != (target != nil),
-					cloud && (len(target.Hosting) == 0 || len(target.Hosting) > 2 || (provider == "aws") != (target.Region != "") ||
-						target.Endpoint != "" || target.StorageLocation != "" || target.InstantProject != ""):
+				if !credential.Target.Fits(provider) {
 					return errors.New("invalid credential target")
 				}
 			default:
@@ -789,5 +792,6 @@ func credentialContent(value *CachedCredential, source *sharedCredentialPolicy) 
 	hash.Write(source.digest[:])
 	var digest [64]byte
 	hash.Sum(digest[:0])
-	return digest, int64(len(encoded))*3 + 512, err
+	// Model access takes up to 3.5 times its JSON once the gateway has read its names.
+	return digest, int64(len(encoded))*3 + int64(len(metadata.ModelAccess.Key())) + 512, err
 }

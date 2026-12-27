@@ -1,6 +1,7 @@
 package billing
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -11,8 +12,9 @@ import (
 // sends the secret sealed as it would store it, and nothing is recorded. Control also asks a gateway to check a
 // stored credential, which the gateway reads from the database and records the check on. All run
 // here, so they reach the provider from the fleet's addresses, which a provider account's IP
-// allowlist can admit, as requests do. Control's grant names the organization, credential and
-// provider, and the one use that it allows.
+// allowlist can admit, as requests do. Which deployments a credential reaches is asked here too,
+// because routing decides it. Control's grant names the organization, credential and provider, and
+// the one use that it allows.
 const (
 	storedByokGrantPrefix   = "stogas_stored_byok_v1."
 	storedByokGrantAudience = "stogas-stored-byok"
@@ -21,16 +23,18 @@ const (
 	// A sealed secret of the largest secret that a credential holds.
 	storedByokMaxEnvelope = 8 << 10
 
-	// The uses that a grant allows: probing a secret, checking a stored credential, and listing the
-	// deployments of a stored Azure credential's resource.
+	// The uses that a grant allows: probing a secret, checking a stored credential, listing the
+	// deployments of a stored Azure credential's resource, and listing which deployments a
+	// credential reaches by what its owner states, before or after it is saved.
 	StoredByokProbe       = "probe"
 	StoredByokCheck       = "check"
 	StoredByokDeployments = "deployments"
+	StoredByokReach       = "reach"
 )
 
 var (
 	ErrStoredByokGrant   = &RequestError{"invalid_grant", "The grant is invalid or expired.", 401}
-	ErrStoredByokRequest = &RequestError{"invalid_request", "Send the sealed secret with what its provider's check needs.", 400}
+	ErrStoredByokRequest = &RequestError{"invalid_request", "Send only what this use of the credential needs.", 400}
 	// Control sealed the secret with a key that this gateway does not hold, or for another credential.
 	ErrStoredByokSecret = &RequestError{"secret_unreadable", "The gateway cannot open this credential's secret.", 500}
 	// The secret cannot serve the target that Control stores beside it, which Control derives from
@@ -78,7 +82,7 @@ func parseStoredByokGrant(raw string, publicKey *inferenceTokenKey, turn Turn, n
 	byok, byokErr := uuid.Parse(claims.Byok)
 	jwtID, jwtIDErr := uuid.Parse(claims.JWTID)
 	_, knownProvider := credentialProviders[claims.Provider]
-	allowed := claims.Scope == StoredByokProbe || claims.Scope == StoredByokCheck || claims.Scope == StoredByokDeployments
+	allowed := slices.Contains([]string{StoredByokProbe, StoredByokCheck, StoredByokDeployments, StoredByokReach}, claims.Scope)
 	issuedAt := time.Unix(claims.IssuedAt, 0).UTC()
 	expiresAt := time.Unix(claims.ExpiresAt, 0).UTC()
 	now = now.UTC()

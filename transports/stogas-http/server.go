@@ -228,6 +228,8 @@ func (s *Server) routes() error {
 			s.checkStoredByok(ctx)
 		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == storedByokAzureDeploymentsPath:
 			s.listStoredAzureDeployments(ctx)
+		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == storedByokReachPath:
+			s.reachStoredByok(ctx)
 		case ctx.request.Method == http.MethodPost && isInferencePath(ctx.request.URL.Path):
 			s.inference(ctx)
 		default:
