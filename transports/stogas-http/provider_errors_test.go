@@ -52,7 +52,8 @@ func failedState(customer bool) *stogas.State {
 // TestWhatAClientGetsForAFailure has each kind of failure as the provider or the gateway states it,
 // and the whole error that the client gets. A refusal of the request keeps the provider's status,
 // names and words. A provider account that fails it is a 424, and its words go only to the customer
-// whose account it is. A failed provider keeps its status and none of its words.
+// whose account it is. A failed provider keeps its status and its words, unless they can name the
+// internals of an account of ours.
 func TestWhatAClientGetsForAFailure(t *testing.T) {
 	type answer = map[string]any
 	const (
@@ -117,7 +118,11 @@ func TestWhatAClientGetsForAFailure(t *testing.T) {
 			404, answer{"type": "invalid_request_error", "code": "model_not_found", "message": "The model gpt-9 does not exist."}},
 		{"a model that the provider retired",
 			providerAnswered(410, nil, `{"error":{"message":"The model associated with the deployment is deprecated and no longer available."}}`), false,
-			400, answer{"type": "invalid_request_error", "code": "model_retired", "message": "The provider retired the requested model. Choose another model."}},
+			400, answer{"type": "invalid_request_error", "code": "model_retired", "message": "The model associated with the deployment is deprecated and no longer available."}},
+		// Claude Code drops its earlier thinking on these words and sends the request again.
+		{"reasoning whose conversation changed",
+			providerAnswered(400, nil, `{"type":"error","error":{"type":"invalid_request_error","message":"messages.1.content.0: Invalid `+"`signature` in `thinking`"+` block. The block is bound to a different conversation."}}`), true,
+			400, answer{"type": "invalid_request_error", "code": "invalid_request", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation."}},
 
 		// The provider refused the account.
 		{"a rejected credential", providerAnswered(401, nil, keyRefused), false,
@@ -146,22 +151,25 @@ func TestWhatAClientGetsForAFailure(t *testing.T) {
 		{"a server error", providerAnswered(500, nil, stackTrace), false,
 			500, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request (api_error)."}},
 		{"a server error with the customer's credential", providerAnswered(500, nil, stackTrace), true,
-			500, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request (api_error)."}},
+			500, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "stack trace at internal host 10.0.0.7"}},
+		{"a server error without words", providerAnswered(500, nil, `{"error":{"message":"","type":"server_error"}}`), true,
+			500, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request (server_error)."}},
 		{"a web page of a proxy", providerAnswered(502, nil, "<html>Bad gateway</html>"), true,
 			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request."}},
 		{"a call that Gemini could not write", brokenGeminiCall(), true,
-			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request (malformed_function_call)."}},
+			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "gemini returned MALFORMED_FUNCTION_CALL with no usable output: Malformed function call: look("}},
 		{"no capacity", providerAnswered(503, nil, `{"error":{"code":503,"message":"The model is overloaded.","status":"UNAVAILABLE"}}`), false,
-			503, answer{"type": "upstream_error", "code": "upstream_capacity_unavailable", "message": "The provider is temporarily unavailable."}},
+			503, answer{"type": "upstream_error", "code": "upstream_capacity_unavailable", "message": "The model is overloaded."}},
 		{"an overload", providerAnswered(529, nil, `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`), false,
-			529, answer{"type": "overloaded_error", "code": "upstream_capacity_unavailable", "message": "The provider is overloaded."}},
+			529, answer{"type": "overloaded_error", "code": "upstream_capacity_unavailable", "message": "Overloaded"}},
 		{"an overload inside a stream", providerAnswered(200, nil, `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`), false,
-			503, answer{"type": "upstream_error", "code": "upstream_capacity_unavailable", "message": "The provider is overloaded."}},
+			503, answer{"type": "upstream_error", "code": "upstream_capacity_unavailable", "message": "Overloaded"}},
 		{"the provider's own timeout", providerAnswered(504, nil, `{"error":{"message":"upstream timed out"}}`), false,
-			504, answer{"type": "request_timed_out", "code": "upstream_timeout", "message": "The provider took too long to answer."}},
+			504, answer{"type": "request_timed_out", "code": "upstream_timeout", "message": "upstream timed out"}},
 		{"a server failure that Chutes sends as a refusal",
 			providerAnswered(400, nil, `{"error":{"message":"An error occurred in model serving, error message is: [grammar validation or compilation failed: sandbox grammar compile timed out]","type":"invalid_request_error","code":"invalid_parameter_error"}}`), false,
-			503, answer{"type": "upstream_error", "code": "upstream_capacity_unavailable", "message": "The provider is temporarily unavailable."}},
+			503, answer{"type": "upstream_error", "code": "upstream_capacity_unavailable",
+				"message": "An error occurred in model serving, error message is: [grammar validation or compilation failed: sandbox grammar compile timed out]"}},
 		// A provider cannot pose as the gateway.
 		{"one of the gateway's own codes",
 			providerAnswered(502, nil, `{"error":{"message":"internal host 10.0.0.7 failed","code":"upstream_response_invalid"}}`), false,
@@ -242,31 +250,6 @@ func TestClientReadsTheProvidersNameLimit(t *testing.T) {
 	}
 }
 
-// Claude's refusal of changed reasoning history names its own message positions and a setting
-// that neither API has, so the client reads what it can do, with either kind of credential.
-func TestAClientReadsHowToRecoverRefusedReasoningHistory(t *testing.T) {
-	refusal := testBifrostError(http.StatusBadRequest, "messages.5.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. "+
-		"Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\". That setting requires the `thinking-binding-controls-2026-08-01` value in the `anthropic-beta` header.",
-		"invalid_request_error", "")
-	for _, use := range []providerMessageUse{filterProviderMessage, passProviderMessage, withholdProviderMessage} {
-		if answer, _ := failureAnswer(refusal, use, false); answer.Status != http.StatusBadRequest || answer.Type != "invalid_request_error" || answer.Message != reasoningHistoryRefused {
-			t.Fatalf("use %d: %+v", use, answer)
-		}
-	}
-	// A Messages client gets Claude's own words, on which Claude Code drops its earlier thinking and
-	// sends the request again.
-	for _, use := range []providerMessageUse{filterProviderMessage, passProviderMessage} {
-		if answer, _ := failureAnswer(refusal, use, true); answer.Message != refusal.Error.Message {
-			t.Fatalf("use %d: %+v", use, answer)
-		}
-	}
-	// A signature that Claude cannot read is another failure and keeps Anthropic's words.
-	tampered := testBifrostError(http.StatusBadRequest, "messages.1.content.0: Invalid `signature` in `thinking` block.", "invalid_request_error", "")
-	if answer, _ := failureAnswer(tampered, filterProviderMessage, false); answer.Message != tampered.Error.Message {
-		t.Fatalf("%+v", answer)
-	}
-}
-
 // The wait that a provider asks for reaches the client only where a retry can pass, spread over the
 // clients that the provider refused together.
 func TestProviderFailuresTellClientsWhenToRetry(t *testing.T) {
@@ -320,21 +303,24 @@ func TestProviderFailuresTellClientsWhenToRetry(t *testing.T) {
 // provider named. No client may repeat it by itself.
 func TestOutcomeUnknownNamesTheProviderFailure(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		err          *schemas.BifrostError
-		status       int
-		kind, failed string
+		name                string
+		err                 *schemas.BifrostError
+		status              int
+		kind, failed, words string
 	}{
-		{"overloaded", providerAnswered(529, nil, `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`), 502, "upstream_error", "failed with HTTP 529 (overloaded_error)"},
-		{"a reply that Gemini could not finish", brokenGeminiCall(), 502, "upstream_error", "failed (malformed_function_call)"},
-		{"lost connection", outcome.Raise(outcome.New(outcome.ConnectionError)), 502, "upstream_error", "failed"},
-		{"timeout", outcome.Raise(outcome.New(outcome.Timeout)), 504, "request_timed_out", "timed out"},
+		{"overloaded", providerAnswered(529, nil, `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`), 502, "upstream_error", "failed with HTTP 529 (overloaded_error)", "Overloaded"},
+		{"a reply that Gemini could not finish", brokenGeminiCall(), 502, "upstream_error", "failed (malformed_function_call)", ""},
+		{"lost connection", outcome.Raise(outcome.New(outcome.ConnectionError)), 502, "upstream_error", "failed", ""},
+		{"timeout", outcome.Raise(outcome.New(outcome.Timeout)), 504, "request_timed_out", "timed out", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			response := outcomeUnknownResponse(tc.err, 2, "anthropic-claude", "anthropic")
+			response := outcomeUnknownResponse(tc.err, tc.words, 2, "anthropic-claude", "anthropic")
 			errorObject := publicErrorObject(t, response.payload)
 			want := "Provider attempt 2 (deployment anthropic-claude) " + tc.failed + " after the gateway sent the request, " +
 				"so the provider may have run it. Send the request again only if a second run is acceptable."
+			if tc.words != "" {
+				want += " The provider said: " + tc.words
+			}
 			if response.status != tc.status || !response.final || errorObject["code"] != "upstream_outcome_unknown" ||
 				errorObject["type"] != tc.kind || errorObject["provider"] != "anthropic" || errorObject["message"] != want {
 				t.Fatalf("status = %d, error = %#v", response.status, errorObject)

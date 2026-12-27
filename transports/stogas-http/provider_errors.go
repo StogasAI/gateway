@@ -27,7 +27,7 @@ import (
 // over a minute tells them not to retry, as the gateway's own refusals do (billingErrorResponse).
 func failureResponse(state *stogas.State, failure *schemas.BifrostError) errorResponse {
 	failure = withoutToolCredentials(state, failure)
-	answer, param := failureAnswer(failure, providerMessageUseFor(state, failure), usesMessages(state))
+	answer, param := failureAnswer(failure, providerMessageUseFor(state, failure))
 	response := answerResponse(answer)
 	detail := response.payload["error"].(map[string]any)
 	if param != "" {
@@ -49,14 +49,12 @@ func answerResponse(answer outcome.Answer) errorResponse {
 }
 
 // failureAnswer is what a client gets for a failure, with the parameter that a refusal of the request
-// names. use says how much of the provider's message the client may read, and messages that it called
-// the Messages interface.
+// names. use says how much of the provider's message the client may read.
 //
-// A refusal of the request keeps the provider's status, names and words, which say what to change.
-// A provider account that fails the request answers 424, which no client retries by itself. The
-// words of a failed provider never pass, because they can name its internals, such as a stack trace,
-// but its code does, which a client can look up.
-func failureAnswer(failure *schemas.BifrostError, use providerMessageUse, messages bool) (outcome.Answer, string) {
+// The provider's own words say what went wrong, so they stand wherever the client may read them, and
+// a refusal of the request keeps the provider's status and names too. A provider account that fails
+// the request answers 424, which no client retries by itself.
+func failureAnswer(failure *schemas.BifrostError, use providerMessageUse) (outcome.Answer, string) {
 	if own := outcome.Raised(failure); own != nil {
 		return own.Answer, ""
 	}
@@ -71,10 +69,10 @@ func failureAnswer(failure *schemas.BifrostError, use providerMessageUse, messag
 	}
 	switch ended {
 	case outcome.InvalidRequest, outcome.ContextLengthExceeded, outcome.RequestTooLarge, outcome.InvalidImage, outcome.ContentFilter:
-		return refusalAnswer(answer, ended, status, failure.Error, use, messages)
+		return refusalAnswer(answer, ended, status, failure.Error, use)
 	case outcome.ModelUnavailable:
 		if status == http.StatusNotFound {
-			return refusalAnswer(answer, ended, status, failure.Error, use, messages)
+			return refusalAnswer(answer, ended, status, failure.Error, use)
 		}
 		// A provider that does not serve the account's region refuses the account.
 		return accountAnswer(outcome.PermissionError.Answer(), failure.Error.Message, use), ""
@@ -87,16 +85,18 @@ func failureAnswer(failure *schemas.BifrostError, use providerMessageUse, messag
 		if status == 529 {
 			answer.Type = "overloaded_error"
 		}
-		if code := outcome.Code(failure); ended == outcome.ProviderError && code != "" {
-			answer.Message = strings.TrimSuffix(answer.Message, ".") + " (" + code + ")."
-		}
+	}
+	if words := use.words(failure.Error.Message); words != "" {
+		answer.Message = words
+	} else if code := outcome.Code(failure); ended == outcome.ProviderError && code != "" {
+		answer.Message = strings.TrimSuffix(answer.Message, ".") + " (" + code + ")."
 	}
 	return answer, ""
 }
 
 // refusalAnswer is the answer to a request that the provider refused, in the provider's own terms as
 // far as the client may read them.
-func refusalAnswer(answer outcome.Answer, ended outcome.Outcome, status int, stated *schemas.ErrorField, use providerMessageUse, messages bool) (outcome.Answer, string) {
+func refusalAnswer(answer outcome.Answer, ended outcome.Outcome, status int, stated *schemas.ErrorField, use providerMessageUse) (outcome.Answer, string) {
 	switch status {
 	case http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden:
 		// They would tell the client that the gateway refused its API key.
@@ -127,14 +127,7 @@ func refusalAnswer(answer outcome.Answer, ended outcome.Outcome, status int, sta
 	if ended != outcome.ContextLengthExceeded {
 		answer.Code = cmp.Or(code, answer.Code)
 	}
-	switch message := strings.TrimSpace(stated.Message); {
-	case !messages && strings.Contains(message, claudeHistoryRefusal):
-		answer.Message = reasoningHistoryRefused
-	case use == passProviderMessage:
-		answer.Message = cmp.Or(boundedProviderMessage(message), answer.Message)
-	case use == filterProviderMessage && safeProviderClientMessage(message):
-		answer.Message = message
-	}
+	answer.Message = cmp.Or(use.words(stated.Message), answer.Message)
 	param, _ := stated.Param.(string)
 	if !safeParameter(param) {
 		param = ""
@@ -146,23 +139,12 @@ func refusalAnswer(answer outcome.Answer, ended outcome.Outcome, status int, sta
 // customer's own.
 func accountAnswer(answer outcome.Answer, message string, use providerMessageUse) outcome.Answer {
 	if use == passProviderMessage {
-		if message = boundedProviderMessage(strings.TrimSpace(message)); message != "" {
-			answer.Message = strings.TrimSuffix(answer.Message, ".") + ": " + message
+		if words := use.words(message); words != "" {
+			answer.Message = strings.TrimSuffix(answer.Message, ".") + ": " + words
 		}
 	}
 	return answer
 }
-
-// Claude refuses reasoning history whose system prompt, tools or earlier messages changed after
-// Claude produced it (https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks).
-// Its 400 names a position in its own message list and a setting that Chat Completions and
-// Responses do not have, so their client reads what it can do instead. A Messages client gets
-// Claude's words, on which Claude Code drops its earlier thinking and sends the request again.
-const (
-	claudeHistoryRefusal    = "bound to a different conversation"
-	reasoningHistoryRefused = "Claude refused the reasoning in this conversation's history, because the system prompt, the tools or an earlier message changed after Claude produced it. " +
-		"Send each assistant message back unchanged, or send the request again without its reasoning."
-)
 
 // namesProvider reports an error that a provider call caused: the provider's own, or a failure of
 // the call that an upstream_ code names. A client then tells a provider's failure from the
@@ -170,6 +152,14 @@ const (
 // timeout policy or a price that it cannot calculate, name none.
 func namesProvider(answer outcome.Answer, failure *schemas.BifrostError) bool {
 	return strings.HasPrefix(answer.Code, "upstream_") || failure != nil && !failure.IsBifrostError
+}
+
+// providerWords is what the state's client may read of what the provider said about a failure.
+func providerWords(state *stogas.State, failure *schemas.BifrostError) string {
+	if failure = withoutToolCredentials(state, failure); failure == nil || failure.IsBifrostError {
+		return ""
+	}
+	return providerMessageUseFor(state, failure).words(failure.Error.Message)
 }
 
 // callProvider is the catalog provider of the state's bound pair, or empty
@@ -195,8 +185,9 @@ func unsentResponse(call int, deployment, provider string) errorResponse {
 
 // outcomeUnknownResponse answers a request whose provider call failed after the
 // gateway sent the request, without showing whether the provider ran it. It
-// tells clients not to retry by themselves, since a second run can bill twice.
-func outcomeUnknownResponse(failure *schemas.BifrostError, call int, deployment, provider string) errorResponse {
+// tells clients not to retry by themselves, since a second run can bill twice,
+// and ends with what the client may read of the provider's own words.
+func outcomeUnknownResponse(failure *schemas.BifrostError, words string, call int, deployment, provider string) errorResponse {
 	answer, failed := outcome.ConnectionError.Answer(), "failed"
 	if outcome.Of(failure) == outcome.Timeout {
 		answer, failed = outcome.Timeout.Answer(), "timed out"
@@ -209,6 +200,9 @@ func outcomeUnknownResponse(failure *schemas.BifrostError, call int, deployment,
 	answer.Code = "upstream_outcome_unknown"
 	answer.Message = "Provider attempt " + strconv.Itoa(call) + " (deployment " + deployment + ") " + failed +
 		" after the gateway sent the request, so the provider may have run it. Send the request again only if a second run is acceptable."
+	if words != "" {
+		answer.Message += " The provider said: " + words
+	}
 	response := callResponse(answer, provider)
 	response.final = true
 	return response
@@ -272,6 +266,17 @@ const (
 	// credential.
 	withholdProviderMessage
 )
+
+// words returns what the client may read of a provider's message, or "".
+func (use providerMessageUse) words(message string) string {
+	switch message = strings.TrimSpace(message); {
+	case use == passProviderMessage:
+		return boundedProviderMessage(message)
+	case use == filterProviderMessage && safeProviderClientMessage(message):
+		return message
+	}
+	return ""
+}
 
 // providerMessageUseFor decides what the client reads of a failed call's
 // message. A call with the customer's own provider credential fails with the

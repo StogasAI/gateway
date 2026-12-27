@@ -234,7 +234,7 @@ func TestMessagesStreamEndsWithAnthropicErrorEvent(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimSuffix(last, "\n\n")), &payload); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"type": "overloaded_error", "message": "The provider is overloaded.", "code": "upstream_capacity_unavailable", "provider": "anthropic"}
+	want := map[string]any{"type": "overloaded_error", "message": "Overloaded", "code": "upstream_capacity_unavailable", "provider": "anthropic"}
 	if payload.Type != "error" || !maps.Equal(payload.Error, want) || payload.RequestID != messagesRequestID {
 		t.Fatalf("error event = %+v", payload)
 	}
