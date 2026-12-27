@@ -6314,6 +6314,7 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 	// api-docs.deepseek.com/guides/kv_cache), so hoisting collapses it the same way. The
 	// <system-reminder> envelope is plain text those models read fine.
 	inlineMidConvSystem := isRequestMessage
+	_, native := anthropicNativeRequestSurfaceFrom(ctx)
 	trimInlineJoin := caps.StripsUserTurnTrailingWhitespace(DefaultStripsUserTurnTrailingWhitespace(caps.Model()))
 
 	var anthropicMessages []AnthropicMessage
@@ -6414,14 +6415,14 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 		}
 		var textBlocks []AnthropicContentBlock
 		for i := range blocks {
-			text := toolResultBlockToText(&blocks[i])
-			if text == "" {
-				continue
+			if text := toolResultBlockToText(&blocks[i]); text != "" {
+				textBlocks = append(textBlocks, AnthropicContentBlock{
+					Type: AnthropicContentBlockTypeText,
+					Text: schemas.Ptr(text),
+				})
 			}
-			textBlocks = append(textBlocks, AnthropicContentBlock{
-				Type: AnthropicContentBlockTypeText,
-				Text: schemas.Ptr(text),
-			})
+			// Stogas: its images and files stay beside its text.
+			textBlocks = append(textBlocks, toolResultAttachments(&blocks[i])...)
 		}
 		if len(textBlocks) > 0 {
 			anthropicMessages = append(anthropicMessages, AnthropicMessage{
@@ -6450,8 +6451,9 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 		var matched []AnthropicContentBlock
 		var orphaned []AnthropicContentBlock
 		for _, block := range pendingToolResultBlocks {
-			if block.ToolUseID != nil && knownToolUseIDs[*block.ToolUseID] {
-				if block.ToolsetName == nil {
+			// Stogas: a Messages client's result goes as it came, so that Claude's own refusal reaches the client.
+			if native || block.ToolUseID != nil && knownToolUseIDs[*block.ToolUseID] {
+				if block.ToolsetName == nil && block.ToolUseID != nil {
 					if name, ok := toolsetNameByToolUseID[*block.ToolUseID]; ok {
 						block.ToolsetName = &name
 					}
@@ -7139,7 +7141,15 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 	// Flush any remaining pending tool calls (with tracking)
 	flushPendingToolCallsWithTracking()
 
-	if _, native := anthropicNativeRequestSurfaceFrom(ctx); native {
+	if native {
+		// Stogas: a final turn that holds only thinking goes to Claude too.
+		if len(pendingReasoningContentBlocks) > 0 {
+			anthropicMessages = append(anthropicMessages, AnthropicMessage{
+				Role:    AnthropicMessageRoleAssistant,
+				Content: AnthropicContent{ContentBlocks: pendingReasoningContentBlocks},
+			})
+			markClientTurn()
+		}
 		anthropicMessages = joinConsecutiveTurns(anthropicMessages, clientTurns)
 	}
 	if midConvSystemSupported {
@@ -9213,6 +9223,20 @@ func toolResultBlockToText(block *AnthropicContentBlock) string {
 		return ""
 	}
 	return "Tool result: " + sb.String()
+}
+
+// toolResultAttachments are the images and files that a tool_result block holds.
+func toolResultAttachments(block *AnthropicContentBlock) []AnthropicContentBlock {
+	if block.Content == nil {
+		return nil
+	}
+	var attachments []AnthropicContentBlock
+	for _, held := range block.Content.ContentBlocks {
+		if held.Type == AnthropicContentBlockTypeImage || held.Type == AnthropicContentBlockTypeDocument {
+			attachments = append(attachments, held)
+		}
+	}
+	return attachments
 }
 
 // convertBifrostComputerCallOutputToAnthropicToolResultBlock converts a Bifrost computer call output to a single tool result block

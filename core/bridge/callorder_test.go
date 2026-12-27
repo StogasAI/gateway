@@ -110,9 +110,11 @@ func TestAnUnaskedOutputGetsACall(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := CallsForOutputs(input); !reflect.DeepEqual(got, want) {
-				sent, _ := json.Marshal(got)
-				t.Errorf("sent %s, want [%s]", sent, test.want)
+			for range 2 { // The next deployment that a request tries gets the same.
+				if got := CallsForOutputs(input); !reflect.DeepEqual(got, want) {
+					sent, _ := json.Marshal(got)
+					t.Errorf("sent %s, want [%s]", sent, test.want)
+				}
 			}
 		})
 	}

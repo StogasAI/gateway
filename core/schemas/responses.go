@@ -3299,7 +3299,7 @@ func (output *ResponsesToolMessageOutputStruct) UnmarshalJSON(data []byte) error
 	// object as a screenshot used to put {"type":""} on the wire.
 	objectType := gjson.GetBytes(data, "type")
 	isScreenshot := objectType.String() == "computer_screenshot" ||
-		(!objectType.Exists() && (gjson.GetBytes(data, "image_url").Exists() || gjson.GetBytes(data, "file_id").Exists()))
+		(!objectType.Exists() && (gjson.GetBytes(data, "image_url").Exists() || gjson.GetBytes(data, "file_id").Exists()) && onlyScreenshotMembers(data))
 	if isScreenshot {
 		var computerToolCallOutput ResponsesComputerToolCallOutputData
 		if err := Unmarshal(data, &computerToolCallOutput); err == nil {
@@ -3315,6 +3315,17 @@ func (output *ResponsesToolMessageOutputStruct) UnmarshalJSON(data []byte) error
 		return nil
 	}
 	return fmt.Errorf("responses tool message output struct is neither a string nor an array of responses message content blocks nor a computer tool call output data nor an image generation call output")
+}
+
+// onlyScreenshotMembers reports whether an object holds nothing but a screenshot. A tool's own result can hold
+// an image_url beside other members, which a screenshot would lose.
+func onlyScreenshotMembers(object []byte) bool {
+	only := true
+	gjson.ParseBytes(object).ForEach(func(name, _ gjson.Result) bool {
+		only = name.String() == "image_url" || name.String() == "file_id" || name.String() == "detail"
+		return only
+	})
+	return only
 }
 
 // ResponsesToolMessageError is a tool item's error: a plain string (mcp_list_tools,

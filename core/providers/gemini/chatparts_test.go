@@ -170,3 +170,22 @@ func TestEmptyTextsAndRefusals(t *testing.T) {
 	assert.JSONEq(t, `[{"parts":[{"text":"Hi."}],"role":"user"},{"parts":[{"text":"I can't help with that."}],"role":"model"},
 		{"parts":[{"text":"Why?"}],"role":"user"}]`, gjson.Get(body, "contents").Raw)
 }
+
+// A forced call goes to Google also where the request declares no function, because Google refuses it and a
+// reply without the call would not say so. A choice that forces nothing stays out.
+func TestForcedCallWithoutFunctionsReachesGoogle(t *testing.T) {
+	for choice, want := range map[string]string{
+		`"required"`: `{"mode":"ANY"}`,
+		`{"type":"function","function":{"name":"plot"}}`: `{"mode":"ANY","allowedFunctionNames":["plot"]}`,
+		`"auto"`: ``,
+		`"none"`: ``,
+	} {
+		body, err := chatBody(t, "gemini-3.8-flash", `[{"role":"user","content":"Plot it."}]`, `{"tool_choice":`+choice+`}`)
+		require.NoError(t, err)
+		if sent := gjson.Get(body, "toolConfig.functionCallingConfig").Raw; want == "" {
+			assert.Empty(t, sent, choice)
+		} else {
+			assert.JSONEq(t, want, sent, choice)
+		}
+	}
+}

@@ -306,10 +306,11 @@ func chatTool(tool *schemas.ResponsesTool) *schemas.ChatTool {
 	return chat
 }
 
-// chatToolChoice converts a tool choice for the tools in params. A choice of a tool that params lack
-// is left out.
+// chatToolChoice converts a tool choice for the tools in params. Chat Completions refuses any choice
+// without tools, so one that forces nothing stays out there. One that forces a call of a tool that params
+// lack goes on, because the provider's refusal says so and a reply without the call would not.
 func chatToolChoice(choice *schemas.ResponsesToolChoice, params *schemas.ChatParameters) *schemas.ChatToolChoice {
-	if choice == nil || len(params.Tools) == 0 {
+	if choice == nil || len(params.Tools) == 0 && !choice.IsForced() {
 		return nil
 	}
 	if choice.ResponsesToolChoiceStr != nil {
@@ -319,16 +320,13 @@ func chatToolChoice(choice *schemas.ResponsesToolChoice, params *schemas.ChatPar
 	if c == nil {
 		return nil
 	}
-	carried := func(name *string) bool {
-		return name != nil && slices.ContainsFunc(params.Tools, func(tool schemas.ChatTool) bool { return tool.Function.Name == *name })
-	}
 	switch c.Type {
 	case schemas.ResponsesToolChoiceTypeNone, schemas.ResponsesToolChoiceTypeAuto, schemas.ResponsesToolChoiceTypeRequired:
 		return &schemas.ChatToolChoice{ChatToolChoiceStr: schemas.Ptr(string(c.Type))}
 	case schemas.ResponsesToolChoiceTypeAny:
 		return &schemas.ChatToolChoice{ChatToolChoiceStr: schemas.Ptr(string(schemas.ResponsesToolChoiceTypeRequired))}
 	case schemas.ResponsesToolChoiceTypeFunction:
-		if !carried(c.Name) {
+		if c.Name == nil {
 			return nil
 		}
 		return &schemas.ChatToolChoice{ChatToolChoiceStruct: &schemas.ChatToolChoiceStruct{

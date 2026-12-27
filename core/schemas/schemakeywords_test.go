@@ -107,14 +107,26 @@ func TestSchemasKeepInexactValuesAtTheirRoot(t *testing.T) {
 	}
 }
 
-// A tool can answer with an object, which goes on as the text that the client wrote.
+// A tool can answer with an object, which goes on as the text that the client wrote, also where it holds the
+// address of an image. An object that holds nothing else is a screenshot.
 func TestAnObjectAsAToolsOutputStaysAsWritten(t *testing.T) {
-	var output ResponsesToolMessageOutputStruct
-	if err := Unmarshal([]byte(`{"open": true, "id": 1234567890123456789, "at": 1.10}`), &output); err != nil {
-		t.Fatal(err)
-	}
-	if text := output.ResponsesToolCallOutputStr; text == nil || *text != `{"open":true,"id":1234567890123456789,"at":1.10}` {
-		t.Fatalf("output = %v", text)
+	for written, want := range map[string]string{
+		`{"open": true, "id": 1234567890123456789, "at": 1.10}`:              `{"open":true,"id":1234567890123456789,"at":1.10}`,
+		`{"image_url": "https://a.example/plot.png", "caption": "Two bars"}`: `{"image_url":"https://a.example/plot.png","caption":"Two bars"}`,
+		`{"file_id": "file-1", "ok": true}`:                                  `{"file_id":"file-1","ok":true}`,
+		`{"image_url": "https://a.example/screen.png", "detail": "high"}`:    ``,
+	} {
+		var output ResponsesToolMessageOutputStruct
+		if err := Unmarshal([]byte(written), &output); err != nil {
+			t.Fatal(err)
+		}
+		if text := output.ResponsesToolCallOutputStr; want == "" {
+			if output.ResponsesComputerToolCallOutput == nil {
+				t.Errorf("%s is no screenshot", written)
+			}
+		} else if text == nil || *text != want {
+			t.Errorf("%s = %v", written, text)
+		}
 	}
 }
 

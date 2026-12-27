@@ -69,6 +69,9 @@ func ToGeminiChatCompletionRequestWithImageURLSchemes(ctx *schemas.BifrostContex
 					geminiReq.ToolConfig = convertToolChoiceToToolConfig(bifrostReq.Params.ToolChoice)
 				}
 			}
+		} else if bifrostReq.Params.ToolChoice.IsForced() {
+			// Google refuses a forced call without functions. A reply would hide that no function was there.
+			geminiReq.ToolConfig = convertToolChoiceToToolConfig(bifrostReq.Params.ToolChoice)
 		}
 
 		// Map OpenAI web_search_options to Google Search grounding

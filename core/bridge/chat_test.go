@@ -937,3 +937,25 @@ func responseFormatAsMap(t *testing.T, responseFormat *interface{}) map[string]i
 	}
 	return om.ToMap()
 }
+
+// A choice that forces a call goes on also where the request does not declare the tool, so that the provider
+// refuses it. One that forces nothing stays out without tools, where Chat Completions refuses any choice.
+func TestForcedChoiceOfAnUndeclaredTool(t *testing.T) {
+	const declared = `[{"type":"function","name":"look"}]`
+	for _, test := range []struct{ tools, choice, want string }{
+		{declared, `{"type":"function","name":"save"}`, `{"type":"function","function":{"name":"save"}}`},
+		{`[]`, `{"type":"function","name":"save"}`, `{"type":"function","function":{"name":"save"}}`},
+		{`[]`, `"required"`, `"required"`},
+		{`[]`, `"auto"`, `null`},
+		{`[]`, `"none"`, `null`},
+		{declared, `"none"`, `"none"`},
+	} {
+		var request schemas.BifrostResponsesRequest
+		if err := json.Unmarshal([]byte(`{"input":[],"params":{"tools":`+test.tools+`,"tool_choice":`+test.choice+`}}`), &request); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := json.Marshal(ChatRequest(&request).Params.ToolChoice); err != nil || string(got) != test.want {
+			t.Errorf("%s with %s = %s, %v, want %s", test.choice, test.tools, got, err, test.want)
+		}
+	}
+}

@@ -66,7 +66,7 @@ func ResultsBehindCalls(input []schemas.ResponsesMessage) []schemas.ResponsesMes
 // CallsForOutputs puts a call without arguments before each function output that answers none, such as a
 // message that Codex passes on from another of its threads, and moves the function's name and namespace from
 // the output to the call. The text so stays the result of a tool, which models trust less than a message of
-// the user.
+// the user. The caller's items stay as they were, for the next deployment that it tries.
 func CallsForOutputs(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
 	var written []schemas.ResponsesMessage
 	var taken map[string]bool
@@ -91,9 +91,10 @@ func CallsForOutputs(input []schemas.ResponsesMessage) []schemas.ResponsesMessag
 			made++
 		}
 		id := "output_" + strconv.Itoa(made)
-		output := item.ResponsesToolMessage
+		output := *item.ResponsesToolMessage
 		call := schemas.ResponsesToolMessage{CallID: &id, Name: output.Name, Namespace: output.Namespace, Arguments: new("{}")}
 		output.CallID, output.Name, output.Namespace = &id, nil, nil
+		item.ResponsesToolMessage = &output
 		written = append(written, schemas.ResponsesMessage{
 			Type: new(schemas.ResponsesMessageTypeFunctionCall), ResponsesToolMessage: &call,
 		}, item)
