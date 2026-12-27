@@ -11,24 +11,24 @@ require (
 	github.com/StogasAI/stogas/go v0.0.0-20261227024227-57ec1e24ea3b
 	github.com/StogasAI/stogas/go/reference v0.0.0-20261227024227-57ec1e24ea3b
 	github.com/andybalholm/brotli v1.3.0
-	github.com/aws/aws-sdk-go-v2 v1.51.1
-	github.com/aws/smithy-go v1.32.0
+	github.com/aws/aws-sdk-go-v2 v1.51.2
+	github.com/aws/smithy-go v1.32.1
 	github.com/bytedance/sonic v1.16.0
 	github.com/cloudflare/circl v1.6.5
 	github.com/cyberphone/json-canonicalization v0.0.0-20261011152517-32a48195b9b2
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/go-tdx-guest v0.3.2-0.20261221231250-5e6d11c8f058
 	github.com/google/uuid v1.6.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.0
 	github.com/klauspost/compress v1.21.0
 	github.com/maximhq/bifrost/core v1.5.21
 	github.com/pires/go-proxyproto v0.16.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	github.com/tidwall/gjson v1.22.0
+	github.com/tidwall/gjson v1.22.2
 	github.com/tidwall/sjson v1.2.12
 	github.com/valyala/fasthttp v1.84.0
 	golang.org/x/crypto v0.62.0
-	golang.org/x/crypto/x509roots/fallback v0.0.0-20261113174652-9ccaac6145fb
+	golang.org/x/crypto/x509roots/fallback v0.0.0-20261222204925-9fdfd382df7f
 	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.51.0
@@ -74,7 +74,7 @@ require (
 	github.com/google/logger v1.1.1 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect
 	github.com/mark3labs/mcp-go v1.5.0 // indirect
@@ -82,8 +82,8 @@ require (
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect
 	github.com/savsgio/gotils v0.0.0-20250408102913-196191ec6287 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
-	github.com/tidwall/match v1.2.0 // indirect
-	github.com/tidwall/pretty v1.3.1 // indirect
+	github.com/tidwall/match v1.2.3 // indirect
+	github.com/tidwall/pretty v1.3.2 // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/veraison/go-cose v1.1.0 // indirect
