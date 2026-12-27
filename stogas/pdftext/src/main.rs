@@ -10,6 +10,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::io::{Read, Write};
 
+use pdf_oxide::page_read_options::{PageReadOptions, RunningArtifacts};
 use pdf_oxide::PdfDocument;
 
 const UNREADABLE: i32 = 1;
@@ -67,6 +68,12 @@ fn main() {
     {
         exit(NOT_CONFINED);
     }
+    // A crash ends the process at once. The runtime's handlers for one would call what the filter
+    // refuses, return to the crash, and repeat that until the limit of processor time.
+    unsafe {
+        libc::signal(libc::SIGSEGV, libc::SIG_DFL);
+        libc::signal(libc::SIGBUS, libc::SIG_DFL);
+    }
     if !confine() {
         exit(NOT_CONFINED);
     }
@@ -86,7 +93,11 @@ fn limit(resource: libc::__rlimit_resource_t, soft: u64, hard: u64) -> bool {
 }
 
 fn read(file: Vec<u8>, max_pages: usize, max_text: usize) -> Result<(), i32> {
-    let document = PdfDocument::from_bytes(file).map_err(|_| UNREADABLE)?;
+    // Each page is read alone and keeps its running head and foot, which can hold what no other
+    // line says. Finding them takes a pass over the whole document, on threads in a long one, and
+    // the filter refuses threads.
+    let options = PageReadOptions::default().with_running_artifacts(RunningArtifacts::Off);
+    let document = PdfDocument::from_bytes(file).map_err(|_| UNREADABLE)?.with_page_read_options(options);
     if !document.is_authenticated() {
         return Err(NEEDS_PASSWORD);
     }

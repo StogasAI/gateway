@@ -2,6 +2,7 @@
 
 use std::io::Write;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// A PDF with one page for each text.
 fn pdf(pages: &[&str]) -> Vec<u8> {
@@ -65,15 +66,57 @@ fn read(arguments: &[&str], file: &[u8]) -> (i32, Vec<String>) {
 }
 
 const LIMITS: [&str; 4] = ["2000", "8388608", "1073741824", "20"];
-/// Linux's number for the signal that ends a process at its processor time limit. These tests use
-/// the standard library alone, so the release build compiles them without Cargo.
+/// Linux's numbers for the signals that end a process that crashed and one at its processor time
+/// limit. These tests use the standard library alone, so the release build compiles them without
+/// Cargo.
+const SIGSEGV: i32 = 11;
 const SIGXCPU: i32 = 24;
+
+extern "C" {
+    fn kill(process: i32, signal: i32) -> i32;
+}
 
 #[test]
 fn writes_each_page_under_the_filter() {
     let (status, pages) = read(&LIMITS, &pdf(&["Invoice 4471", "", "Total: 12"]));
     assert_eq!(status, 0);
     assert_eq!(pages.iter().map(|page| page.trim()).collect::<Vec<_>>(), ["Invoice 4471", "", "Total: 12"]);
+}
+
+#[test]
+fn reads_every_page_of_a_long_file_whole() {
+    let texts: Vec<_> = (1..=600).map(|page| format!("Contract 4471, page {page} of 600")).collect();
+    let (status, pages) = read(&LIMITS, &pdf(&texts.iter().map(String::as_str).collect::<Vec<_>>()));
+    assert_eq!(status, 0);
+    assert_eq!(pages.iter().map(|page| page.trim()).collect::<Vec<_>>(), texts);
+}
+
+#[test]
+fn a_crash_ends_the_reader_at_once() {
+    use std::os::unix::process::ExitStatusExt;
+    let mut reader = Command::new(env!("CARGO_BIN_EXE_stogas-pdftext"))
+        .args(LIMITS)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    // A pipe holds less than this, so the program reads, and is confined, once all is written.
+    let mut input = reader.stdin.take().unwrap();
+    input.write_all(&vec![b' '; 1 << 20]).unwrap();
+    assert_eq!(unsafe { kill(reader.id() as i32, SIGSEGV) }, 0);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        match reader.try_wait().unwrap() {
+            Some(status) => break status,
+            None if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+            None => {
+                reader.kill().unwrap();
+                panic!("the reader outlives a crash");
+            }
+        }
+    };
+    assert_eq!(status.signal(), Some(SIGSEGV));
 }
 
 #[test]

@@ -9,7 +9,7 @@ publish = false
 libc = "0.2"
 # Without the default features the library reads no color profile. legacy-crypto opens the
 # files that RC4 and MD5 protect, which most encrypted files are.
-pdf_oxide = { version = "=0.3.78", default-features = false, features = ["legacy-crypto"] }
+pdf_oxide = { version = "=0.3.82", default-features = false, features = ["legacy-crypto"] }
 
 # Thin link-time optimization on Cargo's default 16 code generation units reads a 1,500-page file
 # as fast as full optimization on one unit did, starts 0.3 ms later, and builds in half the time,
