@@ -1,28 +1,35 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { chmodSync, copyFileSync, lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// Capture tracked edits and non-ignored new files once. Both language builds
-// consume this directory, never the changing checkout or its build caches.
+// Capture the source once: the files of the checked-out commit, whatever the checkout holds
+// besides, or with `allowDirty` its tracked edits and non-ignored new files too. Both language
+// builds consume this directory, never the changing checkout or its build caches.
 export function snapshotSource(repository, destination, allowDirty = false) {
 	const root = realpathSync(repository);
+	const target = resolve(realpathSync(dirname(resolve(destination))), basename(destination));
+	// A commit is read through an index of its own, so what the checkout has staged stays out.
+	const index = `${target}.index`;
+	const env = allowDirty ? process.env : { ...process.env, GIT_INDEX_FILE: index };
 	const git = (...args) =>
-		execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 16 << 20 });
+		execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', env, maxBuffer: 16 << 20 });
 	if (realpathSync(git('rev-parse', '--show-toplevel').trim()) !== root) {
 		throw new Error('Source must be a repository root.');
 	}
-	if (!allowDirty && git('status', '--porcelain=v1', '--untracked-files=normal').trim()) {
-		throw new Error(
-			'Source snapshot requires a clean worktree or explicit dirty-build permission.'
-		);
-	}
-	const target = resolve(realpathSync(dirname(resolve(destination))), basename(destination));
 	const child = relative(root, target);
 	if (child === '' || (!isAbsolute(child) && child !== '..' && !child.startsWith(`..${sep}`))) {
 		throw new Error('Source snapshot must be outside its repository.');
 	}
 	mkdirSync(target);
+	if (!allowDirty) {
+		git('read-tree', 'HEAD');
+		if (!/^(100(644|755) [^\0]*\0)*$/.test(git('ls-files', '--stage', '-z')))
+			throw new Error('Source snapshot contains a link, submodule, or special file.');
+		git('checkout-index', '--all', `--prefix=${target}${sep}`);
+		rmSync(index);
+		return;
+	}
 	const files = new Set(
 		git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter(Boolean)
 	);

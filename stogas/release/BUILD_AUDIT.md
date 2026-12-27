@@ -23,7 +23,7 @@ Everything that can change the image is in the tagged commit. Besides the files,
 
 `build-release.sh`:
 
-1. Copies the tracked files and any new files that Git does not ignore to a temporary directory, and builds only from that copy. It refuses uncommitted changes unless `STOGAS_RELEASE_ALLOW_DIRTY=1` is set for a local test build.
+1. Copies the files of the checked-out commit to a temporary directory, and builds only from that copy, so uncommitted work never enters a release. With `STOGAS_RELEASE_ALLOW_DIRTY=1`, for a local test build, it copies the tracked files as they are and any new files that Git does not ignore.
 2. Runs `scripts/verify-pins.mjs`, which checks the pins that Guix cannot check, or checks only at its last step: a full Guix commit, the Go toolchain line in `transports/go.mod`, the commit of the Go verifier bindings, full-commit GitHub Action pins, and the versions of the crates whose license comes from their repository.
 3. Downloads and vendors the Go modules with the pinned Go in a pure Guix environment. `go mod verify` checks every module against `go.sum`, and the build stops if vendoring changes `go.mod` or `go.sum`.
 4. Computes the source digest of the copy, which the manifest names.
