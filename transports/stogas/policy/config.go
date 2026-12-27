@@ -399,8 +399,8 @@ type Plugins struct {
 	// Classification keeps an empty list, which replaces the defaults' classifiers.
 	Classification []string             `json:"classification,omitzero"`
 	Export         *exportconfig.Config `json:"export,omitempty"`
-	// Padding keeps a value that pads nothing, which replaces the defaults' padding.
-	Padding        *Padding                `json:"padding,omitempty"`
+	// Pacing keeps a value without an interval, which replaces the defaults' pacing.
+	Pacing         *Pacing                 `json:"pacing,omitempty"`
 	PromptCaching  string                  `json:"promptCaching,omitempty"`
 	Redaction      *Redaction              `json:"redaction,omitempty"`
 	Screening      *screeningconfig.Config `json:"screening,omitempty"`
@@ -599,7 +599,7 @@ func (r *Redaction) Changes(parts redaction.Parts) bool {
 
 // pluginUnits are the plugins that combine on their own: a required plugin
 // setting replaces only the defaults of the same plugin.
-const pluginUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPadding | permissionScreening
+const pluginUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening
 
 func (p *Plugins) units() Permission {
 	var units Permission
@@ -618,8 +618,8 @@ func (p *Plugins) units() Permission {
 	if p != nil && p.Classification != nil {
 		units |= permissionClassification
 	}
-	if p != nil && p.Padding != nil {
-		units |= permissionPadding
+	if p != nil && p.Pacing != nil {
+		units |= permissionPacing
 	}
 	if p != nil && p.Screening != nil {
 		units |= permissionScreening
@@ -658,8 +658,8 @@ func (p *Plugins) only(units Permission) *Plugins {
 	if units&permissionClassification != 0 {
 		part.Classification = p.Classification
 	}
-	if units&permissionPadding != 0 {
-		part.Padding = p.Padding
+	if units&permissionPacing != 0 {
+		part.Pacing = p.Pacing
 	}
 	if units&permissionScreening != 0 {
 		part.Screening = p.Screening
@@ -895,7 +895,7 @@ func (p *Plugins) validate() error {
 		if err := validateClassification(p.Classification); err != nil {
 			return err
 		}
-		if err := p.Padding.validate(); err != nil {
+		if err := p.Pacing.validate(); err != nil {
 			return err
 		}
 	}

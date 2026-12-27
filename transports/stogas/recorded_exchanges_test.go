@@ -92,6 +92,7 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"", `\w+ request adds \.(service_tier|inference_geo): (default|auto|global)`, "the tier and the region that the client pays for are stated"},
 	{"", `responses request( adds)? \.include: .*`, "reasoning always comes back encrypted, so that the client can send it back"},
 	{"", `chat request adds \.stream_options\.include_usage: true`, "every stream states the usage that is billed"},
+	{"", `responses request \.stream_options\.include_obfuscation: <nil>, not false`, "no request turns off the padding of a provider's events on their way to the gateway"},
 	{"", `chat request adds \.chat_template_kwargs\.(enable_thinking|thinking): true`, "open models read there whether they reason"},
 	{"", `messages request adds \.tools\[\]\.eager_input_streaming: true`, "core streams a call's arguments while the model writes them"},
 

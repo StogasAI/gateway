@@ -273,7 +273,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"access.workloadIssuers":        {"candidate", "restriction", "allowed issuers intersect and denied issuers join"},
 		"input.asciiOnly":               {"candidate", "restriction", "any true requires ASCII"},
 		"input.mediaTypes":              {"candidate", "restriction", "allowed types intersect and denied types join"},
-		"plugins.padding":               {"request", "step", "each part that any policy turns on, and the longest interval"},
+		"plugins.pacing":                {"request", "step", "the longest interval"},
 		"limits":                        {"saved", "restriction", "every limit applies"},
 		"plugins.redaction":             {"candidate", "step", "union of presets and expressions"},
 		"plugins.encrypted":             {"candidate", "step", "hides an export, redaction or screening, which then combines as readable"},

@@ -57,6 +57,43 @@ func TestRequestAndUnaryResponseCryptoInteroperability(t *testing.T) {
 	}
 }
 
+// The size of a ciphertext follows the size of the body alone, so the body's padding holds, and a
+// prompt that repeats itself looks like any other.
+func TestEncryptedRequestsHaveTheSizeOfTheirBody(t *testing.T) {
+	instanceKey, err := mlkem.GenerateKey768()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed := func(content string, size int) int {
+		t.Helper()
+		body := []byte(`{"model":"example","messages":[{"role":"user","content":"` + content + `"}]}`)
+		request, err := readPlainRequest(append(body, bytes.Repeat([]byte{' '}, size-len(body))...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		encrypted, err := encryptRequest(base64.StdEncoding.EncodeToString(instanceKey.EncapsulationKey().Bytes()), request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := decryptRequestForTest(t, instanceKey, encrypted.Body); !strings.Contains(string(got["messages"]), content) {
+			t.Fatalf("the instance reads %s", got["messages"])
+		}
+		return len(encrypted.Body)
+	}
+	mixed := make([]byte, 60_000)
+	if _, err := rand.Read(mixed); err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []int{4_096, 131_072} {
+		want := sealed("", size)
+		for name, content := range map[string]string{"repeats": strings.Repeat("a", size/2), "mixed": base64.StdEncoding.EncodeToString(mixed)[:size/2]} {
+			if got := sealed(content, size); got != want || got < size {
+				t.Errorf("a prompt that %s takes %d bytes of a body of %d, an empty one %d", name, got, size, want)
+			}
+		}
+	}
+}
+
 func TestRequestCryptoRejectsReservedFieldAndNonObject(t *testing.T) {
 	for _, body := range []string{
 		`[]`,

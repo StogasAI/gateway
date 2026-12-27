@@ -2686,30 +2686,19 @@ func TestOpenAIAllowedToolsChoiceReachesProviderWireExactly(t *testing.T) {
 	}
 }
 
-func TestResponsesPolicyPreservesStreamObfuscationOption(t *testing.T) {
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"provider:openai gpt-5.5","input":"hi","stream":true,"stream_options":{"include_obfuscation":false}}`),
-	})
-	if err != nil {
-		t.Fatalf("ResolveRequest returned error: %v", err)
-	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-	if err := ValidateRequest(state); err != nil {
-		t.Fatalf("ValidateRequest returned error: %v", err)
-	}
-	if err := state.Adapter.SanitizeRequest(state); err != nil {
-		t.Fatalf("SanitizeRequest returned error: %v", err)
-	}
-	bifrostReq, err := resolution.ToBifrost(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline))
-	if err != nil {
-		t.Fatalf("ToBifrost returned error: %v", err)
-	}
-	if bifrostReq.ResponsesRequest.Params.StreamOptions == nil ||
-		bifrostReq.ResponsesRequest.Params.StreamOptions.IncludeObfuscation == nil ||
-		*bifrostReq.ResponsesRequest.Params.StreamOptions.IncludeObfuscation {
-		t.Fatalf("expected Responses include_obfuscation=false to survive conversion, got %#v", bifrostReq.ResponsesRequest.Params.StreamOptions)
+// OpenAI pads the events of its streams to the gateway unless a request asks it not to, and the
+// gateway pads them on their way to the client. So the option changes nothing for either value.
+func TestNoRequestTurnsOffOpenAIsStreamObfuscation(t *testing.T) {
+	for path, body := range map[string]string{
+		"/v1/chat/completions": `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true`,
+		"/v1/responses":        `{"model":"provider:openai gpt-5.5","input":"hi","stream":true`,
+	} {
+		plain, _, _ := providerBody(t, path, body+`}`)
+		for _, value := range []string{"true", "false"} {
+			if got, _, _ := providerBody(t, path, body+`,"stream_options":{"include_obfuscation":`+value+`}}`); !reflect.DeepEqual(got, plain) {
+				t.Errorf("%s with %s reaches OpenAI as %s, without as %s", path, value, got, plain)
+			}
+		}
 	}
 }
 

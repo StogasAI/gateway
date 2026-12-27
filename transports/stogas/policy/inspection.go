@@ -517,7 +517,7 @@ func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 	if len(parts) == 0 {
 		return nil, nil
 	}
-	plugins := &Plugins{TextExtraction: combineTextExtraction(parts), PromptCaching: combinePromptCaching(parts), Classification: combineClassification(parts), Padding: combinePadding(parts)}
+	plugins := &Plugins{TextExtraction: combineTextExtraction(parts), PromptCaching: combinePromptCaching(parts), Classification: combineClassification(parts), Pacing: combinePacing(parts)}
 	var err error
 	if plugins.Export, err = combineExports(parts); err != nil {
 		return nil, err
@@ -614,7 +614,7 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	for _, plugin := range []struct {
 		setting string
 		unit    Permission
-	}{{"plugins.classification", permissionClassification}, {"plugins.export", permissionExport}, {"plugins.padding", permissionPadding}, {"plugins.redaction", permissionRedaction}, {"plugins.screening", permissionScreening}} {
+	}{{"plugins.classification", permissionClassification}, {"plugins.export", permissionExport}, {"plugins.pacing", permissionPacing}, {"plugins.redaction", permissionRedaction}, {"plugins.screening", permissionScreening}} {
 		for _, part := range compiled.PluginSources {
 			if part.units()&plugin.unit != 0 {
 				add(plugin.setting, plugin.unit, true, always)

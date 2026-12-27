@@ -650,15 +650,15 @@ func TestMuseBillsTheCacheAsGoogleReports(t *testing.T) {
 // TestMuseSendsOnlyTheFieldsThatGoogleTakes replays the recorded fields of Muse Ember on Agent
 // Platform (capture google-cloud/responses-fields). The gateway sends the instructions, a JSON
 // schema and a JSON object format, a reasoning summary, temperature, top_p, end-user IDs, a cache
-// retention, a stream's options, log probabilities and parallel_tool_calls false as Google took
-// them. Google's refusals of log probabilities with reasoning and of a cache retention that it does
-// not know reach the client. It leaves out top_k, which the model does not apply, and automatic
-// truncation, without which input that exceeds the context window fails as it does by default. It
-// refuses before it holds funds the state that Google cannot keep and background responses.
+// retention, log probabilities and parallel_tool_calls false as Google took them. Google's refusals
+// of log probabilities with reasoning and of a cache retention that it does not know reach the
+// client. It leaves out top_k, which the model does not apply, and automatic truncation, without
+// which input that exceeds the context window fails as it does by default. It refuses before it
+// holds funds the state that Google cannot keep and background responses.
 func TestMuseSendsOnlyTheFieldsThatGoogleTakes(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "google-cloud/responses-fields")
-	for _, name := range []string{"instructions", "json schema", "json object", "reasoning summary", "temperature 2", "top_p 0.01 at temperature 2", "safety_identifier and user", "prompt_cache_retention 24h", "prompt_cache_retention of another value", "stream_options", "logprobs"} {
+	for _, name := range []string{"instructions", "json schema", "json object", "reasoning summary", "temperature 2", "top_p 0.01 at temperature 2", "safety_identifier and user", "prompt_cache_retention 24h", "prompt_cache_retention of another value", "logprobs"} {
 		t.Run(name, func(t *testing.T) {
 			museSendsAsTaken(t, exchange(t, recorded, "muse-ember-1.1 "+name))
 		})

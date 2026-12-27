@@ -160,9 +160,7 @@ func (s *State) pluginMetrics() plugins.Metrics {
 	if metrics.Screening = s.screening.Metrics(); metrics.Screening != nil {
 		metrics.Screening.DurationUS = plugins.Microseconds(clock.Took(plugins.Screening))
 	}
-	if s.Resolution.Padding() != (policy.Padding{}) {
-		metrics.Padding = &plugins.PaddingMetrics{ProviderRequestBytes: s.providerPaddingBytes, FirstTokenDelayUS: s.firstTokenDelay}
-	}
+	metrics.Pacing = s.pacing
 	classifiers := s.Resolution.Classifiers()
 	if len(classifiers) == 0 {
 		return metrics

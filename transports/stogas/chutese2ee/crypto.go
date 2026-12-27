@@ -58,7 +58,7 @@ type encryptedRequest struct {
 	ResponseKey *mlkem.DecapsulationKey768
 }
 
-// encryptRequest encrypts request for the instance with a public key. The body is compressed and
+// encryptRequest encrypts request for the instance with a public key. The body is written and
 // encrypted in one buffer, so that a large one is not copied again.
 func encryptRequest(publicKeyBase64 string, request plainRequest) (*encryptedRequest, error) {
 	publicKeyBytes, err := base64.StdEncoding.Strict().DecodeString(publicKeyBase64)
@@ -91,6 +91,8 @@ func encryptRequest(publicKeyBase64 string, request plainRequest) (*encryptedReq
 	}
 
 	var buffer bytes.Buffer
+	// The response key, the format and the tag add a little to the body.
+	buffer.Grow(len(kemCiphertext) + len(request.body) + len(request.body)/1024 + 4<<10)
 	buffer.Write(kemCiphertext)
 	buffer.Write(nonce)
 	header := buffer.Len()
@@ -101,11 +103,11 @@ func encryptRequest(publicKeyBase64 string, request plainRequest) (*encryptedReq
 	return &encryptedRequest{Body: aead.Seal(body[:header], nonce, body[header:], nil), ResponseKey: responseKey}, nil
 }
 
-// compressRequest writes the request's object with the key for the reply as its first field. The
-// stateless level compresses a small request in a tenth of the time of any other level and without
-// their megabyte of tables, and a large one in half the default's time for a fifth more bytes.
+// compressRequest writes the request's object with the key for the reply as its first field. Chutes
+// takes the gzip format, whose stored blocks leave each byte as it is. Compressed, the padding of the
+// body would vanish, and the size of the ciphertext would show how well the prompt compresses.
 func compressRequest(writer io.Writer, request plainRequest, responseKey []byte) error {
-	compressor, err := gzip.NewWriterLevel(writer, gzip.StatelessCompression)
+	compressor, err := gzip.NewWriterLevel(writer, gzip.NoCompression)
 	if err != nil {
 		return err
 	}

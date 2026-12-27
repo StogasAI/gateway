@@ -575,11 +575,11 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		defer streamProof.Close()
 		defer heldMemory.release()
 		defer func() { s.finalizeState(call, state, memory) }()
-		// The record states how long an interval held the first token, which is known when the last
+		// The record states how long pacing held the first token, which is known when the last
 		// write ends. That write has the deadline of every write, so a client cannot hold the
 		// record back.
 		defer func() {
-			if ctx.padding.IntervalMilliseconds > 0 {
+			if ctx.pacing.IntervalMilliseconds > 0 {
 				<-reader.sent
 				state.SetFirstTokenWrite(reader.firstTokenWrittenAt)
 			}

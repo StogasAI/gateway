@@ -8,8 +8,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 )
 
-// providerRequestBlock is the size that a padded provider request is a whole multiple of, as the
-// requests of an encrypted session are, so that short prompts have one size.
+// providerRequestBlock is the size that a provider request is a whole multiple of, as the requests
+// of an encrypted session are, so that short prompts have one size.
 const providerRequestBlock = 4096
 
 // PaddedSize is the size that padding gives to content of this size: a whole number of blocks, or
@@ -27,27 +27,25 @@ func PaddedSize(size, block int) int {
 }
 
 // padProviderBody completes a provider request's JSON body with spaces after the document, which
-// every JSON reader skips and no tokenizer sees.
-func padProviderBody(state *State, body []byte) []byte {
-	state.providerPaddingBytes = 0
-	if !state.Resolution.Padding().ProviderRequest {
-		return body
+// every JSON reader skips and no tokenizer sees. Without them, its size on the way to the provider
+// would show what the padding of the client's own request hides.
+func padProviderBody(body []byte) []byte {
+	size := PaddedSize(len(body), providerRequestBlock)
+	if cap(body) < size {
+		// Growing the slice would reserve a quarter more, which the request holds until it ends.
+		body = append(make([]byte, 0, size), body...)
 	}
-	missing := PaddedSize(len(body), providerRequestBlock) - len(body)
-	state.providerPaddingBytes = uint32(missing)
-	return append(body, bytes.Repeat([]byte{' '}, missing)...)
+	return append(body, bytes.Repeat([]byte{' '}, size-len(body))...)
 }
 
-// SetFirstTokenWrite records when the write that held a stream's first token for a padding
-// interval ended. A stream without an interval writes each event as it comes and passes the
-// zero time.
+// SetFirstTokenWrite records when the write that sent a paced stream's first token ended. Any
+// other stream writes each event as it comes and passes the zero time.
 func (s *State) SetFirstTokenWrite(at time.Time) {
 	if at.IsZero() || s.ttftAt.IsZero() {
 		return
 	}
-	delay := plugins.Microseconds(at.Sub(s.ttftAt))
-	s.firstTokenDelay = &delay
-	if event := s.FinalEvent; event != nil && event.Plugins.Padding != nil {
-		event.Plugins.Padding.FirstTokenDelayUS = s.firstTokenDelay
+	s.pacing = &plugins.PacingMetrics{FirstTokenDelayUS: plugins.Microseconds(at.Sub(s.ttftAt))}
+	if s.FinalEvent != nil {
+		s.FinalEvent.Plugins.Pacing = s.pacing
 	}
 }

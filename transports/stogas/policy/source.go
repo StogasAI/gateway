@@ -693,10 +693,9 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 	var doc struct {
 		Classification []string             `json:"classification"`
 		Export         *exportconfig.Config `json:"export"`
-		Padding        *struct {
-			ProviderRequest      *bool `json:"providerRequest"`
-			IntervalMilliseconds *int  `json:"intervalMilliseconds"`
-		} `json:"padding"`
+		Pacing         *struct {
+			IntervalMilliseconds *int `json:"intervalMilliseconds"`
+		} `json:"pacing"`
 		PromptCaching  *string                 `json:"promptCaching"`
 		Redaction      *sourceRedaction        `json:"redaction"`
 		Screening      *screeningconfig.Config `json:"screening"`
@@ -708,20 +707,17 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 	if err := validateSourceMembers(raw, "plugins", reflect.TypeOf(doc)); err != nil {
 		return nil, err
 	}
-	if doc.Redaction == nil && doc.TextExtraction == nil && doc.Export == nil && doc.PromptCaching == nil && doc.Classification == nil && doc.Padding == nil && doc.Screening == nil {
+	if doc.Redaction == nil && doc.TextExtraction == nil && doc.Export == nil && doc.PromptCaching == nil && doc.Classification == nil && doc.Pacing == nil && doc.Screening == nil {
 		return nil, configError("plugins require explicit configuration")
 	}
-	var padding *Padding
-	// An empty padding pads nothing, as an empty redaction redacts nothing, and replaces defaults.
-	if set := doc.Padding; set != nil {
-		padding = &Padding{}
-		if set.ProviderRequest != nil {
-			padding.ProviderRequest = *set.ProviderRequest
-		}
+	var pacing *Pacing
+	// An empty pacing paces nothing, as an empty redaction redacts nothing, and replaces defaults.
+	if set := doc.Pacing; set != nil {
+		pacing = &Pacing{}
 		if set.IntervalMilliseconds != nil {
 			// Zero is outside the range, so a policy leaves the interval out to send without one.
-			if padding.IntervalMilliseconds = *set.IntervalMilliseconds; padding.IntervalMilliseconds == 0 {
-				return nil, configError("plugins.padding.intervalMilliseconds must be from %d to %d", minPaddingIntervalMilliseconds, maxPaddingIntervalMilliseconds)
+			if pacing.IntervalMilliseconds = *set.IntervalMilliseconds; pacing.IntervalMilliseconds == 0 {
+				return nil, errPacingInterval
 			}
 		}
 	}
@@ -729,7 +725,7 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := &Plugins{Classification: doc.Classification, Redaction: selected, TextExtraction: doc.TextExtraction, Export: doc.Export, Padding: padding, Screening: doc.Screening}
+	result := &Plugins{Classification: doc.Classification, Redaction: selected, TextExtraction: doc.TextExtraction, Export: doc.Export, Pacing: pacing, Screening: doc.Screening}
 	if doc.PromptCaching != nil {
 		if err := validatePromptCaching(*doc.PromptCaching); err != nil {
 			return nil, err
@@ -1428,7 +1424,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			return nil, err
 		}
 		if scope == CredentialScope && source.requestWide() {
-			return nil, configError("credential policies cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.padding")
+			return nil, configError("credential policies cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.pacing")
 		}
 		if source.setsFallbackOrder() && !lineScopes[scope] {
 			return nil, configError("%s policies cannot set routing.fallbackOrder", scope)

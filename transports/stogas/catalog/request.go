@@ -488,7 +488,7 @@ type ResolvedRequest struct {
 	activeLimits   []policy.LimitMatch
 	retries        int
 	policyTimeouts *policy.Timeouts
-	padding        policy.Padding
+	pacing         policy.Pacing
 	promptCaching  string
 	plan           *requestPlan
 	// reportOnlyRefusals are the report-only rules of the candidate's policies that would have removed
@@ -636,7 +636,7 @@ func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
 	if config != nil {
 		r.activeLimits = append([]policy.LimitMatch(nil), config.ActiveLimits...)
 		r.policyTimeouts = config.Timeouts
-		r.padding = config.Padding()
+		r.pacing = config.Pacing()
 		r.retries = config.Routing.Retries
 		r.promptCaching = config.PromptCaching()
 		r.classifiers = config.Classification()
@@ -943,12 +943,12 @@ func (r *ResolvedRequest) ReleasePlan() {
 	r.plan = nil
 }
 
-// Padding returns what the request's policies pad (plugins.padding).
-func (r *ResolvedRequest) Padding() policy.Padding {
+// Pacing returns how the request's policies pace its stream (plugins.pacing).
+func (r *ResolvedRequest) Pacing() policy.Pacing {
 	if r == nil {
-		return policy.Padding{}
+		return policy.Pacing{}
 	}
-	return r.padding
+	return r.pacing
 }
 
 func (r *ResolvedRequest) RequestTimeouts() *policy.Timeouts {
@@ -2551,18 +2551,19 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 		})
 		dropRawFieldIf(rawData, "parallel_tool_calls", rawJSONFalse)
 	}
+	// Every stream is padded whatever a client asks for: by the gateway on its way to the client, and
+	// by OpenAI on its way to the gateway, as long as no request turns that off.
+	if options := struct {
+		IncludeObfuscation *bool `json:"include_obfuscation"`
+	}{}; json.Unmarshal(rawData["stream_options"], &options) == nil && options.IncludeObfuscation != nil {
+		dropRawMember(rawData, "stream_options", "include_obfuscation")
+	}
 
 	switch route {
 	case RouteChat:
 		dropRawFieldIf(rawData, "response_format", rawJSONTextFormat)
 		// false asks for no log probabilities, which every deployment returns without it.
 		dropRawFieldIf(rawData, "logprobs", rawJSONFalse)
-		// The gateway pads every stream that it sends, whether or not a client asks for it.
-		if options := struct {
-			IncludeObfuscation *bool `json:"include_obfuscation"`
-		}{}; json.Unmarshal(rawData["stream_options"], &options) == nil && options.IncludeObfuscation != nil {
-			dropRawMember(rawData, "stream_options", "include_obfuscation")
-		}
 	case RouteResponses:
 		dropRawFieldIf(rawData, "previous_response_id", rawJSONNullOrEmptyString)
 		dropRawFieldIf(rawData, "conversation", rawJSONNullOrEmptyString)

@@ -40,8 +40,6 @@ type Pair struct {
 	PluginMetrics      plugins.Metrics
 	// promptCache is what the gateway asks this pair's provider to cache (gatewayPromptCache).
 	promptCache string
-	// providerPaddingBytes is what padding added to the body of this pair's newest call.
-	providerPaddingBytes uint32
 	// bedrockReplies reads the replies of a pair that one of Bedrock's OpenAI APIs serves.
 	bedrockReplies *bedrockprovider.OpenAIReplies
 	// geminiReplies reads the replies of a pair that runs Gemini.
@@ -50,11 +48,11 @@ type Pair struct {
 
 type State struct {
 	Pair
-	// firstTokenDelay is how long a padding interval held the stream's first token, which ttftAt
-	// marks when the gateway passed it on.
-	firstTokenDelay *uint32
-	ttftAt          time.Time
-	observedUsage   *StandardSignals
+	// pacing is how long pacing held the stream's first token, which ttftAt marks when the gateway
+	// passed it on.
+	pacing        *plugins.PacingMetrics
+	ttftAt        time.Time
+	observedUsage *StandardSignals
 	// screening keeps what the screening services of every pair answered.
 	screening        *screening.Run
 	Signals          Signals

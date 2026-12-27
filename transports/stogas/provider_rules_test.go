@@ -37,7 +37,6 @@ func TestProvidersAnswerForTheirOwnRules(t *testing.T) {
 		"a schema with an odd name":                {chat, message + `"response_format":{"type":"json_schema","json_schema":{"name":"bad name","schema":{"type":"object"}}}`},
 		"a schema without a name":                  {chat, message + `"response_format":{"type":"json_schema","json_schema":{"schema":{"type":"object"}}}`},
 		"stream options without a stream on Chat":  {chat, message + `"stream_options":{"include_usage":false}`},
-		"stream options without a stream":          {responses, input + `"stream_options":{"include_obfuscation":true}`},
 		"parts of the other side":                  {responses, `"input":[{"type":"message","role":"assistant","content":[{"type":"input_text","text":"answer"}]},{"role":"user","content":[{"type":"output_text","text":"hi"},{"type":"refusal","refusal":"no"}]}]`},
 		"odd phases":                               {responses, `"input":[{"type":"message","role":"assistant","phase":"draft","content":[{"type":"output_text","text":"answer"}]},{"role":"user","phase":"final_answer","content":"hi"}]`},
 		"an odd citation and an odd byte":          {responses, `"input":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[{"type":"url_citation","start_index":6,"end_index":0,"title":"source","url":"https://example.com"}],"logprobs":[{"token":"a","logprob":-0.1,"bytes":[256],"top_logprobs":[]}]}]},{"role":"user","content":"continue"}]`},

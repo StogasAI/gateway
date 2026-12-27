@@ -33,7 +33,7 @@ type sseStreamReader struct {
 	readMu         sync.Mutex
 	consumerDone   bool
 	producerDone   bool
-	// sent closes when no write of the stream is left. With an interval, firstTokenWrittenAt then
+	// sent closes when no write of the stream is left. For a paced one, firstTokenWrittenAt then
 	// holds when the write that sent the first token ended, which firstTokenTaken marks as due.
 	sent                chan struct{}
 	sentOnce            sync.Once
@@ -55,13 +55,13 @@ func (r *sseStreamReader) delivered() {
 	r.sentOnce.Do(func() { close(r.sent) })
 }
 
-// collect appends to batch the events that arrive before the next tick and returns them at
-// that tick, or at once when batch is full or holds the stream's last event. A tick without an
-// event passes. ended reports that no event follows.
-func (r *sseStreamReader) collect(batch []byte, tick <-chan time.Time) (events []byte, last, ended bool) {
+// collect appends to batch the events that arrive before the next tick and returns them at that tick,
+// or at once when they fill limit bytes. last reports that they hold the stream's last event, which
+// waits for its tick too, and ended that no event follows.
+func (r *sseStreamReader) collect(batch []byte, limit int, tick <-chan time.Time) (events []byte, last, ended bool) {
 	r.readMu.Lock()
 	defer r.readMu.Unlock()
-	for len(batch) < streamBatchBytes {
+	for len(batch) < limit {
 		select {
 		case <-r.closeCh:
 			r.finishConsumer()
@@ -78,15 +78,17 @@ func (r *sseStreamReader) collect(batch []byte, tick <-chan time.Time) (events [
 			r.firstTokenTaken = r.firstTokenTaken || event.firstToken
 			r.releaseEvent(event)
 			if event.last {
+				select {
+				case <-tick:
+				case <-r.closeCh:
+				}
 				return batch, true, false
 			}
 		case <-r.closeCh:
 			r.finishConsumer()
 			return batch, false, true
 		case <-tick:
-			if len(batch) != 0 {
-				return batch, false, false
-			}
+			return batch, false, false
 		}
 	}
 	return batch, false, false

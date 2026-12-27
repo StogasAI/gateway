@@ -25,8 +25,10 @@ type responseWriter struct {
 	// it up, so a caller that reads slowly or not at all never holds one.
 	share *shareTicket
 	// padding completes the size of each Write, which holds a whole JSON document or whole
-	// events. joint is the buffer where padding and data meet, and sent counts what went out.
+	// events, to blocks of block bytes. joint is the buffer where padding and data meet, and sent
+	// counts what went out.
 	padding responsePadding
+	block   int
 	joint   []byte
 	sent    int
 }
@@ -34,15 +36,15 @@ type responseWriter struct {
 // Write sends data with its padding and flushes it.
 func (w *responseWriter) Write(data []byte) (int, error) {
 	w.share.leave()
-	return w.sendPadded(data, w.padding.missing(len(data)))
+	return w.sendPadded(data, w.padding.missing(len(data), w.block))
 }
 
 // finish sends the last events of a stream. Their padding also completes the size of everything
 // that was sent, so the end of a stream does not show how many events it had. A stream that ended
 // without a last event passes nil.
 func (w *responseWriter) finish(last []byte) error {
-	missing := w.padding.missing(len(last))
-	missing += w.padding.missing(w.sent + missing + len(last))
+	missing := w.padding.missing(len(last), w.block)
+	missing += w.padding.missing(w.sent+missing+len(last), w.block)
 	_, err := w.sendPadded(last, missing)
 	return err
 }
@@ -108,7 +110,7 @@ func boundedResponse(ctx *requestContext, padding responsePadding) *responseWrit
 	if ctx.encrypted != nil {
 		padding = noPadding
 	}
-	return &responseWriter{writer: ctx.writer, control: http.NewResponseController(ctx.writer), deadline: ctx.deliveryDeadline, idle: downstreamWriteIdleTimeout, share: ctx.share, padding: padding}
+	return &responseWriter{writer: ctx.writer, control: http.NewResponseController(ctx.writer), deadline: ctx.deliveryDeadline, idle: downstreamWriteIdleTimeout, share: ctx.share, padding: padding, block: responseBlockBytes}
 }
 
 // writeResponse sends a whole JSON document.
@@ -118,12 +120,12 @@ func (s *Server) writeResponse(ctx *requestContext, status int, data []byte) {
 	_, _ = boundedResponse(ctx, padJSON).Write(data)
 }
 
-// streamBatchBytes is how much an interval holds before it is sent early.
+// streamBatchBytes is how much a paced stream holds before it is sent early.
 const streamBatchBytes = 32 << 10
 
-// writeStream sends an event stream, whose source gives whole events. With an interval it sends
-// what arrived in each one together, so the time of a write does not show when a token arrived,
-// and an interval without an event sends nothing.
+// writeStream sends an event stream, whose source gives whole events. A paced one sends once in
+// every interval: what arrived in it, completed to one size, or padding of that size when nothing
+// did. An observer then sees when the stream starts and ends, and nothing of its tokens.
 func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 	stop := context.AfterFunc(ctx.request.Context(), func() { _ = source.Close() })
 	defer stop()
@@ -132,33 +134,37 @@ func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 	// The stream's own goroutine prepares a fallback while this one writes keepalives.
 	writer.share = nil
 	defer source.delivered()
-	interval := time.Duration(ctx.padding.IntervalMilliseconds) * time.Millisecond
+	interval := time.Duration(ctx.pacing.IntervalMilliseconds) * time.Millisecond
 	if interval == 0 {
 		if source.writeTo(writer) == nil {
 			_ = writer.finish(nil)
 		}
 		return
 	}
+	// The records of an encrypted session have blocks of their own, which are smaller.
+	writer.padding, writer.block = padEvents, pacedBlock(interval)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	batch := make([]byte, 0, streamBatchBytes)
+	ticks := ticker.C
+	batch := make([]byte, 0, writer.block)
 	for {
-		events, last, ended := source.collect(batch[:0], ticker.C)
+		events, last, ended := source.collect(batch[:0], max(streamBatchBytes, writer.block), ticks)
 		var err error
-		if last {
-			err = writer.finish(events)
-		} else if len(events) != 0 {
+		switch {
+		case last, ended && ticks != nil:
+			// Nothing follows the end of a stream, so no further tick sends padding.
+			err, ticks = writer.finish(events), nil
+		case ended:
+		case len(events) == 0:
+			_, err = writer.sendPadded(nil, writer.block)
+		default:
 			_, err = writer.Write(events)
 		}
 		clear(events)
-		if err != nil {
-			return
-		}
-		if source.firstTokenTaken && source.firstTokenWrittenAt.IsZero() {
+		if err == nil && source.firstTokenTaken && source.firstTokenWrittenAt.IsZero() {
 			source.firstTokenWrittenAt = time.Now()
 		}
-		if ended {
-			_ = writer.finish(nil)
+		if err != nil || ended {
 			return
 		}
 		batch = events

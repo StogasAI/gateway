@@ -39,7 +39,7 @@ const (
 	permissionPromptCaching
 	permissionClassification
 	permissionKeyExchanges
-	permissionPadding
+	permissionPacing
 	permissionAuthentication
 	permissionWorkloadIssuers
 	permissionAffinity
@@ -70,9 +70,9 @@ var permissionSections = map[string]Permission{
 	"timeouts":                      permissionTotalTimeout | permissionOutputIdleTimeout,
 	"timeouts.totalSeconds":         permissionTotalTimeout,
 	"timeouts.outputIdleSeconds":    permissionOutputIdleTimeout,
-	"plugins":                       permissionRedaction | permissionEncryptedPlugins | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPadding | permissionScreening,
+	"plugins":                       permissionRedaction | permissionEncryptedPlugins | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening,
 	"plugins.classification":        permissionClassification,
-	"plugins.padding":               permissionPadding,
+	"plugins.pacing":                permissionPacing,
 	"plugins.export":                permissionExport,
 	"plugins.promptCaching":         permissionPromptCaching,
 	"plugins.textExtraction":        textExtractionUnits,

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,44 +51,50 @@ func TestPaddedSizeGrowsInBlocksAndThenInSteps(t *testing.T) {
 	}
 }
 
-// A padded provider body is the same JSON document, short ones all have one size, and the record
-// states what padding added.
-func TestProviderBodyPaddingKeepsTheDocument(t *testing.T) {
-	padded := resolvedWithPolicy(t, `{"plugins":{"padding":{"providerRequest":true}}}`)
+// A padded provider body is the same JSON document, short ones all have one size, and none reserves
+// more than it holds.
+func TestEveryProviderBodyIsPaddedAndKeepsItsDocument(t *testing.T) {
 	for _, length := range []int{0, 1, 4_071, 4_072, 4_073, 4_074, 4_075, 100_000} {
 		document := []byte(`{"model":"m","input":"` + string(bytes.Repeat([]byte{'a'}, length)) + `"}`)
-		state := &State{Pair: Pair{Resolution: padded}}
-		body := padProviderBody(state, bytes.Clone(document))
-		var got, want map[string]string
-		if len(body) != PaddedSize(len(document), 4_096) || int(state.providerPaddingBytes) != len(body)-len(document) ||
-			json.Unmarshal(body, &got) != nil || json.Unmarshal(document, &want) != nil || got["input"] != want["input"] {
-			t.Fatalf("a body of %d bytes became %d with %d recorded", len(document), len(body), state.providerPaddingBytes)
+		size := PaddedSize(len(document), 4_096)
+		for name, given := range map[string][]byte{"without room": slices.Clip(bytes.Clone(document)), "with room": append(make([]byte, 0, size+9), document...)} {
+			body := padProviderBody(given)
+			var got, want map[string]string
+			if len(body) != size || cap(body) > size+9 && name == "with room" || cap(body) > size && name == "without room" ||
+				json.Unmarshal(body, &got) != nil || json.Unmarshal(document, &want) != nil || got["input"] != want["input"] {
+				t.Fatalf("%s, a body of %d bytes became %d of %d", name, len(document), len(body), cap(body))
+			}
 		}
 	}
-	state := &State{Pair: Pair{Resolution: padded}}
-	padProviderBody(state, []byte(`{"model":"m"}`))
-	state.FinalEvent = &billing.RequestEvent{Plugins: state.pluginMetrics()}
-	if got, want := state.FinalEvent.Plugins.Padding, (plugins.PaddingMetrics{ProviderRequestBytes: 4_096 - 13}); got == nil || *got != want {
-		t.Fatalf("record states %+v, want %+v", got, want)
+	// What a provider gets is padded on each interface, without any policy.
+	for path, body := range map[string]string{
+		"/v1/chat/completions": `{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`,
+		"/v1/responses":        `{"model":"deployment:openai-gpt-5.6-sol","input":"hello"}`,
+		"/v1/messages":         `{"model":"deployment:anthropic-claude-sonnet-4-6","max_tokens":16,"messages":[{"role":"user","content":"hello"}]}`,
+	} {
+		_, ctx, _ := providerBody(t, path, body)
+		if sent := preparedProviderBody(t, ctx); len(sent) != 4_096 || !json.Valid(sent) || sent[len(sent)-1] != ' ' {
+			t.Errorf("%s reaches the provider with %d bytes: %s", path, len(sent), sent)
+		}
 	}
-	// A stream without an interval writes its first token at once and records no delay. With
-	// one, the record states how long the interval held the token after the gateway passed it on.
+}
+
+// The record of a paced stream states how long pacing held the first token after the gateway
+// passed it on.
+func TestTheRecordStatesHowLongPacingHeldTheFirstToken(t *testing.T) {
+	state := &State{Pair: Pair{Resolution: resolvedWithPolicy(t, `{"plugins":{"pacing":{"intervalMilliseconds":200}}}`)}}
+	state.FinalEvent = &billing.RequestEvent{Plugins: state.pluginMetrics()}
+	// A reply that is no stream, and one without a token, pass the zero time.
 	state.SetFirstTokenWrite(time.Time{})
-	if delay := state.FinalEvent.Plugins.Padding.FirstTokenDelayUS; delay != nil {
-		t.Fatalf("a stream without an interval recorded a delay of %d µs", *delay)
+	if got := state.FinalEvent.Plugins.Pacing; got != nil {
+		t.Fatalf("without a token the record states %+v", got)
 	}
 	state.ttftAt = time.Now()
 	state.SetFirstTokenWrite(state.ttftAt.Add(120 * time.Millisecond))
-	if delay := state.FinalEvent.Plugins.Padding.FirstTokenDelayUS; delay == nil || *delay != 120_000 {
-		t.Fatalf("the first token's delay is %v, want 120000 µs", delay)
-	}
-	if delay := state.pluginMetrics().Padding.FirstTokenDelayUS; delay == nil || *delay != 120_000 {
-		t.Fatalf("a record built later states a delay of %v", delay)
-	}
-	// Without the plugin a body is sent as it is and the record names no padding.
-	plain := &State{Pair: Pair{Resolution: resolvedWithPolicy(t, `{}`)}}
-	if body := padProviderBody(plain, []byte(`{"model":"m"}`)); string(body) != `{"model":"m"}` || plain.pluginMetrics().Padding != nil {
-		t.Fatalf("an unpadded request sent %q and recorded %+v", body, plain.pluginMetrics().Padding)
+	for name, metrics := range map[string]plugins.Metrics{"the record": state.FinalEvent.Plugins, "a record built later": state.pluginMetrics()} {
+		if got := metrics.Pacing; got == nil || got.FirstTokenDelayUS != 120_000 {
+			t.Fatalf("%s states %+v, want a delay of 120000 µs", name, got)
+		}
 	}
 }
 

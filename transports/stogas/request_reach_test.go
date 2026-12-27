@@ -325,7 +325,7 @@ var changedFields = map[string][]changedField{
 			"safety_identifier is the newer name"},
 		{everyone, "store",
 			"without it, nothing is stored"},
-		{everyone, "stream_options.include_obfuscation",
+		{"every provider", "stream_options.include_obfuscation",
 			"the gateway hides the sizes of what it sends"},
 		{"every provider", "stream_options.include_usage",
 			"the gateway asks for the usage of every stream"},

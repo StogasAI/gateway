@@ -1,6 +1,7 @@
 package stogashttp
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 
@@ -142,7 +143,9 @@ func (s *Server) dryRunCall(run *providerRun, resolution *catalog.ResolvedReques
 	if _, err := run.prepareBody(pair, resolution); err != nil {
 		return call, err
 	}
-	call.Body, _ = providerutils.PreparedRequestBody(pair.ctx)
+	body, _ := providerutils.PreparedRequestBody(pair.ctx)
+	// The spaces that pad it are no part of what the provider reads.
+	call.Body = bytes.TrimRight(body, " ")
 	if headers, ok := pair.ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok && len(headers) > 0 {
 		call.Headers = headers
 	}

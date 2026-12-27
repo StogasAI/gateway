@@ -119,7 +119,7 @@ func compileRules(documents map[string]ruleDocument, plugins map[[64]byte]*Plugi
 		// One fallback count, one total wait and one reply apply to every candidate, so only a
 		// condition on the request may set them.
 		if rule.When != nil && rule.When.reads&^readsRequest != 0 && rule.Value.settings&requestWidePermissions != 0 {
-			return nil, configError("rule %q cannot set routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.padding because its condition reads author, model, deployment, route, provider or credential fields or request.store", name)
+			return nil, configError("rule %q cannot set routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.pacing because its condition reads author, model, deployment, route, provider or credential fields or request.store", name)
 		}
 		if document.source.Encrypted() {
 			// Its condition and readable settings can be evaluated without the
@@ -274,9 +274,9 @@ const reportSettings = accessUnits | permissionDeployments | permissionFilter
 // among them.
 const pluginPermissions = pluginUnits | permissionEncryptedPlugins
 
-// One order, fallback count and order, total wait and padding of the reply apply to every
+// One order, fallback count and order, total wait and pacing of the reply apply to every
 // candidate of a request. Each call's output idle wait and retries come from its own pair.
-const requestWidePermissions = permissionSort | permissionAffinity | permissionFallbacks | permissionFallbackOrder | permissionTotalTimeout | permissionPadding
+const requestWidePermissions = permissionSort | permissionAffinity | permissionFallbacks | permissionFallbackOrder | permissionTotalTimeout | permissionPacing
 
 // settingsMask turns sections into the kinds of setting that combine. Each
 // plugin is its own kind, encrypted or not.
