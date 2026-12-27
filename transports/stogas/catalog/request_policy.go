@@ -1266,19 +1266,20 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	// stay, for the token hold.
 	var beside inputHoldStats
 	if check == "" {
+		attached := make(map[string]Attachment, len(v.files))
+		for _, attachment := range v.files {
+			attached[attachment.Path] = attachment
+		}
 		options.File = func(path string) (string, bool) {
-			for _, attachment := range v.files {
-				switch {
-				case attachment.Path != path:
-				case extraction.Mode(attachment.extractable) == policy.TextExtractionAlways:
-					return "", false
-				case attachment.extractable.Family == filetype.Text:
-					return textFileDeclaration(selection.provider, *selection.deployment, attachment)
-				default:
-					return "", attachmentError(selection.provider, *selection.deployment, attachment, routingSubject) == nil
-				}
+			attachment, found := attached[path]
+			switch {
+			case !found, extraction.Mode(attachment.extractable) == policy.TextExtractionAlways:
+				return "", false
+			case attachment.extractable.Family == filetype.Text:
+				return textFileDeclaration(selection.provider, *selection.deployment, attachment)
+			default:
+				return "", attachmentError(selection.provider, *selection.deployment, attachment, routingSubject) == nil
 			}
-			return "", false
 		}
 		options.Text = func(text string) { beside.TextFields = append(beside.TextFields, text) }
 	}
@@ -1388,7 +1389,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	}
 	if err != nil {
 		// The body is valid JSON, so a value has a type that the request does not take.
-		return nil, invalidTypedField(fields, size, func(part map[string]json.RawMessage) bool {
+		return nil, invalidTypedField(fields, func(part map[string]json.RawMessage) bool {
 			if v.route == RouteChat {
 				_, err := typedChat(part)
 				return err == nil

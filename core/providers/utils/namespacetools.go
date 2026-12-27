@@ -267,31 +267,22 @@ func withBareNameFallbacks(aliases map[string]schemas.NamespaceToolAlias, byFunc
 	for alias, target := range aliases {
 		out[alias] = target
 	}
+	named := make(map[string]bool, len(tools))
+	for _, tool := range tools {
+		if tool.Name != nil {
+			named[*tool.Name] = true
+		}
+	}
 	for bare, candidates := range byFunction {
 		if len(candidates) != 1 {
 			continue
 		}
-		if _, taken := out[bare]; taken {
-			continue
-		}
-		if isTopLevelToolName(bare, tools, aliases) {
+		if _, taken := out[bare]; taken || named[bare] {
 			continue
 		}
 		out[bare] = aliases[candidates[0]]
 	}
 	return out
-}
-
-func isTopLevelToolName(name string, tools []schemas.ResponsesTool, aliases map[string]schemas.NamespaceToolAlias) bool {
-	for _, tool := range tools {
-		if tool.Name == nil || *tool.Name != name {
-			continue
-		}
-		if _, isAlias := aliases[*tool.Name]; !isAlias {
-			return true
-		}
-	}
-	return false
 }
 
 // restoreResponsesNamespaceToolCalls rewrites function_call items whose name is a

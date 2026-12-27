@@ -2,7 +2,10 @@ package schemas
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
+
+	"github.com/maximhq/bifrost/core/internal/memtest"
 )
 
 // A schema keeps every keyword that the client wrote, in the client's order, including those
@@ -105,6 +108,21 @@ func TestSchemasKeepInexactValuesAtTheirRoot(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Each spelling of a keyword is a member of its own, and a client can write a million of them.
+func TestManySpellingsOfAKeywordAreLinear(t *testing.T) {
+	memtest.AssertAllocScalingWith(t, memtest.Config{Base: 1000}, func(n int) []byte {
+		schema := []byte(`{"type":"object"`)
+		for i := 1; i <= n; i++ {
+			name := []byte("additionalProperties")
+			for letter := range name {
+				name[letter] ^= byte(i>>letter&1) << 5
+			}
+			schema = fmt.Appendf(schema, `,%q:1.10`, name)
+		}
+		return append(schema, '}')
+	}, func(schema []byte) { takeInexact(schema) })
 }
 
 // A tool can answer with an object, which goes on as the text that the client wrote, also where it holds the

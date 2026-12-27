@@ -2989,35 +2989,40 @@ var clientToolSearchNames = []string{"tool_search", "ToolSearch"}
 // deferred. A non-deferred function named tool_search or ToolSearch qualifies, as
 // does a function whose earlier result in input carried tool_reference blocks.
 func ClientToolSearchFunctionName(tools []ResponsesTool, input []ResponsesMessage) string {
-	if !slices.ContainsFunc(tools, func(t ResponsesTool) bool { return t.DeferLoading != nil && *t.DeferLoading }) {
+	deferred, eager := false, make(map[string]bool, len(tools))
+	for i := range tools {
+		if tool := &tools[i]; tool.DeferLoading != nil && *tool.DeferLoading {
+			deferred = true
+		} else if tool.Type == ResponsesToolTypeFunction && tool.Name != nil {
+			eager[*tool.Name] = true
+		}
+	}
+	if !deferred {
 		return ""
 	}
-	isEagerFunction := func(name string) bool {
-		return slices.ContainsFunc(tools, func(t ResponsesTool) bool {
-			return t.Type == ResponsesToolTypeFunction && t.Name != nil && *t.Name == name &&
-				(t.DeferLoading == nil || !*t.DeferLoading)
-		})
-	}
 	for _, name := range clientToolSearchNames {
-		if isEagerFunction(name) {
+		if eager[name] {
 			return name
 		}
 	}
+	// called names the eager function that a call so far ran, by the call's ID.
+	called := map[string]string{}
 	for i := range input {
-		output := &input[i]
-		if output.Type == nil || *output.Type != ResponsesMessageTypeFunctionCallOutput ||
-			output.ResponsesToolMessage == nil || output.CallID == nil || output.Output == nil ||
-			!slices.ContainsFunc(output.Output.ResponsesFunctionToolCallOutputBlocks, func(b ResponsesMessageContentBlock) bool {
-				return b.Type == ResponsesInputMessageContentBlockTypeToolReference
-			}) {
+		item := &input[i]
+		if item.Type == nil || item.ResponsesToolMessage == nil || item.CallID == nil {
 			continue
 		}
-		for j := range input[:i] {
-			call := &input[j]
-			if call.Type != nil && *call.Type == ResponsesMessageTypeFunctionCall &&
-				call.ResponsesToolMessage != nil && call.CallID != nil && *call.CallID == *output.CallID &&
-				call.Name != nil && isEagerFunction(*call.Name) {
-				return *call.Name
+		name, known := called[*item.CallID]
+		switch *item.Type {
+		case ResponsesMessageTypeFunctionCall:
+			if !known && item.Name != nil && eager[*item.Name] {
+				called[*item.CallID] = *item.Name
+			}
+		case ResponsesMessageTypeFunctionCallOutput:
+			if known && item.Output != nil && slices.ContainsFunc(item.Output.ResponsesFunctionToolCallOutputBlocks, func(b ResponsesMessageContentBlock) bool {
+				return b.Type == ResponsesInputMessageContentBlockTypeToolReference
+			}) {
+				return name
 			}
 		}
 	}

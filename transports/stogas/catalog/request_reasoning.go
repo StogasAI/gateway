@@ -395,7 +395,7 @@ func chatRawReasoning(raw map[string]json.RawMessage) (*schemas.ChatReasoning, e
 	}
 	var parameters schemas.ChatParameters
 	if err := sonic.Unmarshal(data, &parameters); err != nil {
-		return nil, invalidTypedField(fields, len(data), func(part map[string]json.RawMessage) bool {
+		return nil, invalidTypedField(fields, func(part map[string]json.RawMessage) bool {
 			encoded, err := sonic.Marshal(part)
 			return err == nil && sonic.Unmarshal(encoded, new(schemas.ChatParameters)) == nil
 		})
@@ -459,7 +459,7 @@ func requestReasoning(raw map[string]json.RawMessage, route Route, messages bool
 	var parameters schemas.ResponsesParameters
 	if data != nil {
 		if err := sonic.Unmarshal(data, &parameters); err != nil {
-			return nil, invalidTypedField(fields, len(data), func(part map[string]json.RawMessage) bool {
+			return nil, invalidTypedField(fields, func(part map[string]json.RawMessage) bool {
 				encoded, err := sonic.Marshal(part)
 				return err == nil && sonic.Unmarshal(encoded, new(schemas.ResponsesParameters)) == nil
 			})

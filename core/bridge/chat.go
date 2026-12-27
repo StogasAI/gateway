@@ -1159,8 +1159,10 @@ type streamItem struct {
 	kind   schemas.ResponsesMessageType
 	status string
 	done   bool
-	// texts are a message's parts; every part but the last is done.
-	texts []replyText
+	// texts are a message's parts; every part but the last is done. written is what the open part, or the
+	// open summary of a reasoning item, holds so far, and moves there when it ends.
+	texts   []replyText
+	written strings.Builder
 	// reasoning is a reasoning item's content. textPart and summaryPart mark the parts that the
 	// item opened for its text and its summary.
 	reasoning   replyReasoning
@@ -1400,7 +1402,7 @@ func (s *ResponsesStream) writeReasoningRun(text *string, details []schemas.Chat
 			event.Part = &schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesOutputMessageContentTypeSummaryText, Text: schemas.Ptr("")}
 			emit(event)
 		}
-		item.reasoning.summaries[0].Text += summary.Text
+		item.written.WriteString(summary.Text)
 		event := item.event(schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta)
 		event.SummaryIndex, event.Delta = schemas.Ptr(0), schemas.Ptr(summary.Text)
 		emit(event)
@@ -1437,7 +1439,7 @@ func (s *ResponsesStream) textPart(refusal bool, emit func(*schemas.BifrostRespo
 // writeText adds text or a refusal to the message.
 func (s *ResponsesStream) writeText(refusal bool, text string, logProbs []schemas.ResponsesOutputMessageContentTextLogProb, emit func(*schemas.BifrostResponsesStreamResponse)) {
 	item, index := s.textPart(refusal, emit)
-	item.texts[index].text += text
+	item.written.WriteString(text)
 	event := item.event(schemas.ResponsesStreamResponseTypeOutputTextDelta)
 	event.ContentIndex, event.Delta = schemas.Ptr(index), schemas.Ptr(text)
 	if refusal {
@@ -1540,6 +1542,8 @@ func (s *ResponsesStream) endHosted(emit func(*schemas.BifrostResponsesStreamRes
 
 // closePart sends a message part's text, then the part.
 func (s *ResponsesStream) closePart(item *streamItem, index int, emit func(*schemas.BifrostResponsesStreamResponse)) {
+	item.texts[index].text = item.written.String()
+	item.written.Reset()
 	text := item.texts[index]
 	part := text.block()
 	var done *schemas.BifrostResponsesStreamResponse
@@ -1575,7 +1579,8 @@ func (s *ResponsesStream) end(item *streamItem, status string, emit func(*schema
 			emit(partDone)
 		}
 		if item.summaryPart {
-			text := item.reasoning.summaries[0].Text
+			text := item.written.String()
+			item.reasoning.summaries[0].Text = text
 			done := item.event(schemas.ResponsesStreamResponseTypeReasoningSummaryTextDone)
 			done.SummaryIndex, done.Text = schemas.Ptr(0), schemas.Ptr(text)
 			emit(done)

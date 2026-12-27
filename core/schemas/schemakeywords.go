@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
 )
 
 // schemaKeywords are the keywords of a JSON Schema object that the fields of the struct holding
@@ -98,25 +97,43 @@ func mapSchemaKeywords(schema map[string]interface{}, keys []string, fields map[
 // takeInexact takes the values out of the JSON Schema object data that their fields would change: a choice that holds
 // more than texts, and a number that a float would change.
 func takeInexact(data []byte) ([]byte, schemaKeywords) {
-	var taken schemaKeywords
-	rest := data
-	gjson.ParseBytes(data).ForEach(func(key, value gjson.Result) bool {
-		name, inexact := key.String(), value.Type == gjson.Number && !floatKeeps(value.Raw)
+	schema := gjson.ParseBytes(data)
+	inexact := func(name string, value gjson.Result) bool {
+		changes := value.Type == gjson.Number && !floatKeeps(value.Raw)
 		if name == "enum" {
 			value.ForEach(func(_, member gjson.Result) bool {
-				inexact = member.Type != gjson.String
-				return !inexact
+				changes = member.Type != gjson.String
+				return !changes
 			})
 		}
-		if _, named := responsesJSONSchemaFields[strings.ToLower(name)]; !inexact || !named {
-			return true
+		if !changes {
+			return false
 		}
-		if without, err := sjson.DeleteBytes(rest, name); err == nil {
-			rest, taken = without, append(taken, schemaKeyword{name: name, key: key.Raw, value: json.RawMessage(value.Raw)})
+		_, named := responsesJSONSchemaFields[strings.ToLower(name)]
+		return named
+	}
+	var taken schemaKeywords
+	schema.ForEach(func(key, value gjson.Result) bool {
+		if name := key.String(); inexact(name, value) {
+			taken = append(taken, schemaKeyword{name: name, key: key.Raw, value: json.RawMessage(value.Raw)})
 		}
 		return true
 	})
-	return rest, taken
+	if len(taken) == 0 {
+		return data, nil
+	}
+	rest := append(make([]byte, 0, len(data)), '{')
+	schema.ForEach(func(key, value gjson.Result) bool {
+		if inexact(key.String(), value) {
+			return true
+		}
+		if len(rest) > 1 {
+			rest = append(rest, ',')
+		}
+		rest = append(append(append(rest, key.Raw...), ':'), value.Raw...)
+		return true
+	})
+	return append(rest, '}'), taken
 }
 
 // floatKeeps reports whether a number of a JSON text is written again as it was after a float held it.

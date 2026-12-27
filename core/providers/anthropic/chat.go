@@ -954,6 +954,7 @@ func toAnthropicChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bif
 	inlineMidConvSystem := true
 	trimInlineJoin := caps.StripsUserTurnTrailingWhitespace(DefaultStripsUserTurnTrailingWhitespace(caps.Model()))
 
+	systemPlacements := chatSystemPlacements(messages)
 	i := 0
 	for i < len(messages) {
 		msg := messages[i]
@@ -967,7 +968,7 @@ func toAnthropicChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bif
 			// the trailing clause lets [.., assistant, system, assistant] through to a 400, so
 			// both are checked here; the assistant-ending-in-server-tool-use exception is not
 			// recognized, which only costs a cache-preserving fallback, never a rejection.
-			midConvPlacementOK := chatMidConvPlacementOK(messages, i)
+			midConvPlacementOK := systemPlacements[i]
 			if seenConversation && midConvSystemSupported && midConvPlacementOK {
 				// Mid-conversation system message — emit directly as role:"system".
 				var content AnthropicContent

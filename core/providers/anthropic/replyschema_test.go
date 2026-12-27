@@ -2,8 +2,11 @@ package anthropic
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/maximhq/bifrost/core/internal/memtest"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/stretchr/testify/require"
 )
@@ -34,4 +37,44 @@ func TestReplySchemasReachClaudeWhole(t *testing.T) {
 		text = *convertAnthropicOutputFormatToResponsesTextConfig(json.RawMessage(`{"type":"json_schema","schema":` + test.schema + `}`))
 		require.JSONEq(t, want, string(convertResponsesTextConfigToAnthropicOutputFormat(&text)), name)
 	}
+}
+
+// Claude takes no enum beside a list of types, so a list becomes a choice, wherever it stands in the schema. The rest
+// stays as the client wrote it, such as names that a JSON path would read as something else.
+func TestListsOfTypesBecomeAChoiceForClaude(t *testing.T) {
+	for name, test := range map[string]struct{ schema, sent string }{
+		"one type":           {`{"type":["string"]}`, `{"type":"string"}`},
+		"null alone":         {`{"type":["null"]}`, `{"type":"null"}`},
+		"an optional text":   {`{"title":"T","type":["string","null"]}`, `{"title":"T","anyOf":[{"type":"string"},{"type":"null"}]}`},
+		"an optional choice": {`{"type":["string","null"],"enum":["a","b",null]}`, `{"anyOf":[{"type":"string","enum":["a","b"]},{"type":"null"}]}`},
+		"values by type":     {`{"type":["integer","string"],"enum":["a",1,9007199254740993]}`, `{"anyOf":[{"type":"integer","enum":[1,9007199254740993]},{"type":"string","enum":["a"]}]}`},
+		"in every place": {
+			`{"$defs":{"a":{"type":["string","null"]},"b":true},"items":{"type":["string","null"]},"oneOf":[{"type":["string","null"]}]}`,
+			`{"$defs":{"a":{"anyOf":[{"type":"string"},{"type":"null"}]},"b":true},"items":{"anyOf":[{"type":"string"},{"type":"null"}]},"oneOf":[{"anyOf":[{"type":"string"},{"type":"null"}]}]}`,
+		},
+		"names of properties": {
+			`{"type":"object","properties":{":action":{"type":"string"},"a.b*":{"type":["string"]},"type":{"enum":["x"]},"enum":true}}`,
+			`{"type":"object","properties":{":action":{"type":"string"},"a.b*":{"type":"string"},"type":{"enum":["x"]},"enum":true}}`,
+		},
+		"a choice of the client's own": {`{"type":["string","null"],"anyOf":[{"minLength":1}]}`, `{"type":["string","null"],"anyOf":[{"minLength":1}]}`},
+		"one type beside a choice":     {`{"type":["object"],"anyOf":[{"required":["a"]}]}`, `{"type":"object","anyOf":[{"required":["a"]}]}`},
+		"no object":                    {`true`, `true`},
+	} {
+		require.JSONEq(t, test.sent, string(NormalizeSchemaForAnthropicRaw(json.RawMessage(test.schema))), name)
+	}
+}
+
+// A client of a shared gateway writes the schema, so its cost must grow with its size and no faster.
+func TestLongReplySchemasForClaudeAreLinear(t *testing.T) {
+	memtest.AssertAllocScalingWith(t, memtest.Config{Base: 1000}, func(n int) []byte {
+		var properties, definitions, branches, values []string
+		for i := range n {
+			properties = append(properties, fmt.Sprintf(`"property_%d":{"type":["string","null"]}`, i))
+			definitions = append(definitions, fmt.Sprintf(`"definition_%d":{"type":"string"}`, i))
+			branches = append(branches, fmt.Sprintf(`{"const":"value_%d"}`, i))
+			values = append(values, fmt.Sprintf(`"value_%d"`, i))
+		}
+		return []byte(`{"type":["string","null"],"enum":[` + strings.Join(values, ",") + `],"oneOf":[` + strings.Join(branches, ",") +
+			`],"properties":{` + strings.Join(properties, ",") + `},"$defs":{` + strings.Join(definitions, ",") + `}}`)
+	}, func(schema []byte) { NormalizeSchemaForAnthropicRaw(schema) })
 }

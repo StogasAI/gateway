@@ -7,26 +7,29 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// chatMidConvPlacementOK reports whether the system message at index i sits where Anthropic
+// chatSystemPlacements reports for each message whether it is a system message that stands where Anthropic
 // accepts role:"system". Tool messages become the user message that carries their results,
 // and consecutive system messages form one section that the rule judges as a whole, so both
 // clauses look past the system messages beside it.
-func chatMidConvPlacementOK(messages []schemas.ChatMessage, i int) bool {
+func chatSystemPlacements(messages []schemas.ChatMessage) []bool {
 	isSystem := func(role schemas.ChatMessageRole) bool {
 		return role == schemas.ChatMessageRoleSystem || role == schemas.ChatMessageRoleDeveloper
 	}
-	prev := i - 1
-	for prev >= 0 && isSystem(messages[prev].Role) {
-		prev--
+	accepted := make([]bool, len(messages))
+	for start := 0; start < len(messages); {
+		end := start
+		for end < len(messages) && isSystem(messages[end].Role) {
+			end++
+		}
+		if start > 0 && (messages[start-1].Role == schemas.ChatMessageRoleUser || messages[start-1].Role == schemas.ChatMessageRoleTool) &&
+			(end == len(messages) || messages[end].Role == schemas.ChatMessageRoleAssistant) {
+			for i := start; i < end; i++ {
+				accepted[i] = true
+			}
+		}
+		start = end + 1
 	}
-	if prev < 0 || (messages[prev].Role != schemas.ChatMessageRoleUser && messages[prev].Role != schemas.ChatMessageRoleTool) {
-		return false
-	}
-	next := i + 1
-	for next < len(messages) && isSystem(messages[next].Role) {
-		next++
-	}
-	return next == len(messages) || messages[next].Role == schemas.ChatMessageRoleAssistant
+	return accepted
 }
 
 // clearAtNextUserMessage is the clear_at of a system message for one turn. Claude reads it until a

@@ -1,7 +1,9 @@
 package catalog
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -37,18 +39,47 @@ func TestRequestNamesTheFieldOfTheWrongType(t *testing.T) {
 		}
 	}
 
-	// The search for the field decodes the body again, so a large body gets no name.
-	large := `{"model":"provider:openai gpt-5.6-sol","input":"` + strings.Repeat("a", maxLocatedRequestBytes) + `","temperature":"hot"}`
-	_, err := ResolveRequest(RequestInput{Method: "POST", Path: responses, Body: []byte(large), Policy: policyConfig(3)})
-	var refusal APIError
-	if !errors.As(err, &refusal) || refusal.StatusCode != 400 || refusal.Param != "" || refusal.Message != "A request field has an invalid type or value" {
-		t.Errorf("large body: error = %#v", err)
-	}
-
 	if _, err := ResolveRequest(RequestInput{Method: "POST", Path: responses, Body: []byte(`{"model":3,"input":"hi"}`), Policy: policyConfig(3)}); !errors.Is(err, invalidField("model")) {
 		t.Errorf("model that is a number: error = %v", err)
 	}
 	if _, err := ResolveRequest(RequestInput{Method: "POST", Path: responses, Body: []byte(`{"model":"gpt-5.6-sol","input":"hi"`), Policy: policyConfig(3)}); !errors.Is(err, ErrInvalidJSON) {
 		t.Errorf("truncated body: error = %v, want invalid JSON", err)
+	}
+}
+
+// The search for an invalid value decodes an object once for each of its members, so without a bound a request of
+// 1 MB with a wide object would keep a processor busy for minutes.
+func TestTheSearchForAnInvalidValueIsBounded(t *testing.T) {
+	object := func(members int) json.RawMessage {
+		var text strings.Builder
+		text.WriteString(`{"last":3`)
+		for i := range members {
+			fmt.Fprintf(&text, `,"label_%d":"value"`, i)
+		}
+		return json.RawMessage(text.String() + "}")
+	}
+	for _, test := range []struct {
+		name, param string
+		value       json.RawMessage
+	}{
+		{"a small object", "labels.last", object(100)},
+		{"a wide object", "labels", object(100_000)},
+		{"a long list", "labels[50000]", json.RawMessage("[" + strings.Repeat("{},", 50_000) + "3]")},
+		{"a field past the bound", "", json.RawMessage(`{"last":3,"text":"` + strings.Repeat("a", maxLocatedBytes) + `"}`)},
+	} {
+		decoded := 0
+		refusal := invalidTypedField(map[string]json.RawMessage{"labels": test.value}, func(part map[string]json.RawMessage) bool {
+			decoded += len(part["labels"])
+			if test.value[0] == '[' {
+				return json.Unmarshal(part["labels"], new([]map[string]string)) == nil
+			}
+			return json.Unmarshal(part["labels"], new(map[string]string)) == nil
+		})
+		if refusal.Param != test.param || refusal.StatusCode != 400 {
+			t.Errorf("%s: the error names %q, want %q", test.name, refusal.Param, test.param)
+		}
+		if limit := maxLocatedBytes + len(test.value); decoded > limit {
+			t.Errorf("%s: the search decoded %d bytes, more than %d", test.name, decoded, limit)
+		}
 	}
 }

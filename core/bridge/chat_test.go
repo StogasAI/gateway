@@ -3,6 +3,7 @@ package bridge
 import (
 	"encoding/json"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -536,6 +537,41 @@ func TestStreamEndsAsTheUnaryReply(t *testing.T) {
 				t.Fatalf("deltas: reasoning %q, text %q", reasoning.String(), text.String())
 			}
 		})
+	}
+}
+
+// A reply comes in pieces of a few characters, and what each piece costs does not grow with the text before it.
+func TestLongStreamsAreLinear(t *testing.T) {
+	const piece = "calm "
+	for name, delta := range map[string]schemas.ChatStreamResponseChoiceDelta{
+		"text":      {Content: schemas.Ptr(piece)},
+		"refusal":   {Refusal: schemas.Ptr(piece)},
+		"reasoning": {Reasoning: schemas.Ptr(piece)},
+		"summary":   {ReasoningDetails: []schemas.ChatReasoningDetails{{Type: schemas.BifrostReasoningDetailsTypeSummary, Summary: schemas.Ptr(piece)}}},
+		"arguments": {ToolCalls: []schemas.ChatAssistantMessageToolCall{{ID: schemas.Ptr("call_1"), Function: schemas.ChatAssistantMessageToolCallFunction{Name: schemas.Ptr("look"), Arguments: piece}}}},
+	} {
+		allocated := func(pieces int) uint64 {
+			var stream ResponsesStream
+			chunk := func(delta schemas.ChatStreamResponseChoiceDelta, finish *string) []*schemas.BifrostResponsesStreamResponse {
+				return stream.Events(&schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{{
+					FinishReason: finish, ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &delta},
+				}}})
+			}
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			for range pieces {
+				chunk(delta, nil)
+			}
+			events := chunk(schemas.ChatStreamResponseChoiceDelta{}, schemas.Ptr("stop"))
+			runtime.ReadMemStats(&after)
+			if reply, err := json.Marshal(events[len(events)-1].Response); err != nil || !strings.Contains(string(reply), strings.Repeat(piece, pieces)) {
+				t.Fatalf("%s: the reply lacks what came in %d pieces: %v", name, pieces, err)
+			}
+			return after.TotalAlloc - before.TotalAlloc
+		}
+		if short, long := allocated(2_000), allocated(16_000); long > 16*short {
+			t.Errorf("%s: a stream of 2,000 pieces allocates %d bytes, and one of 16,000 %d", name, short, long)
+		}
 	}
 }
 

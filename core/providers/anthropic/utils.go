@@ -4820,112 +4820,140 @@ func filterEnumValuesByTypeRaw(values []gjson.Result, schemaType string) []gjson
 }
 
 // NormalizeSchemaForAnthropicRaw is the json.RawMessage equivalent of
-// NormalizeSchemaForAnthropic. Operates on raw JSON bytes throughout via
-// sjson/gjson; produces functionally identical output to the map-based
-// version. Use this when the caller already has the schema as raw bytes
-// and wants to avoid a map round-trip.
+// NormalizeSchemaForAnthropic. Use this when the caller already has the schema as
+// raw bytes and wants to avoid a map round-trip.
+//
+// Stogas: it writes the schema in one pass. Upstream copies an object once for each of its
+// properties and choices, so a schema of 1 MB kept a processor busy for half a minute, and it
+// takes the colon from a property's name such as ":action".
 func NormalizeSchemaForAnthropicRaw(schema json.RawMessage) json.RawMessage {
-	if len(schema) == 0 {
+	object := gjson.ParseBytes(schema)
+	if !object.IsObject() {
 		return schema
 	}
-	if !gjson.ParseBytes(schema).IsObject() {
-		return schema
-	}
+	return appendSchemaForAnthropic(make([]byte, 0, len(schema)+len(schema)/8), object)
+}
 
-	body := append([]byte(nil), schema...)
-
-	if typeVal := gjson.GetBytes(body, "type"); typeVal.IsArray() {
-		var types []string
-		for _, t := range typeVal.Array() {
-			types = append(types, t.String())
+// appendSchemaForAnthropic writes a schema with each list of types as Claude reads it: one type by itself, and
+// several as an anyOf of them, each with the values of the enum that have its type. A list beside an anyOf of the
+// client's own stays as it is written, since the one would replace the other.
+func appendSchemaForAnthropic(out []byte, schema gjson.Result) []byte {
+	var types, enum gjson.Result
+	choice := false
+	schema.ForEach(func(key, value gjson.Result) bool {
+		switch key.String() {
+		case "type":
+			types = value
+		case "enum":
+			enum = value
+		case "anyOf":
+			choice = true
 		}
-		nonNullTypes := make([]string, 0, len(types))
-		for _, t := range types {
-			if t != "null" {
-				nonNullTypes = append(nonNullTypes, t)
-			}
-		}
-
-		switch {
-		case len(nonNullTypes) == 0:
-			body, _ = sjson.SetBytes(body, "type", "null")
-		case len(nonNullTypes) == 1 && len(types) == 1:
-			body, _ = sjson.SetBytes(body, "type", nonNullTypes[0])
-		default:
-			body, _ = sjson.DeleteBytes(body, "type")
-
-			enumVal := gjson.GetBytes(body, "enum")
-			hasEnum := enumVal.Exists() && enumVal.IsArray()
-			var enumArr []gjson.Result
-			if hasEnum {
-				enumArr = enumVal.Array()
-			}
-
-			anyOf := []byte("[]")
-			i := 0
-			for _, t := range nonNullTypes {
-				branch := []byte(`{}`)
-				branch, _ = sjson.SetBytes(branch, "type", t)
-				if hasEnum {
-					filtered := filterEnumValuesByTypeRaw(enumArr, t)
-					if len(filtered) > 0 {
-						enumOut := []byte("[]")
-						for j, v := range filtered {
-							enumOut, _ = sjson.SetRawBytes(enumOut, fmt.Sprintf("%d", j), []byte(v.Raw))
-						}
-						branch, _ = sjson.SetRawBytes(branch, "enum", enumOut)
-					}
-				}
-				anyOf, _ = sjson.SetRawBytes(anyOf, fmt.Sprintf("%d", i), branch)
-				i++
-			}
-			if len(nonNullTypes) < len(types) {
-				nullBranch, _ := sjson.SetBytes([]byte(`{}`), "type", "null")
-				anyOf, _ = sjson.SetRawBytes(anyOf, fmt.Sprintf("%d", i), nullBranch)
-			}
-			body, _ = sjson.SetRawBytes(body, "anyOf", anyOf)
-			body, _ = sjson.DeleteBytes(body, "enum")
+		return true
+	})
+	kind, split := []byte(types.Raw), false
+	if types.IsArray() {
+		if kind, split = typesForAnthropic(types.Array(), enum); split && choice {
+			kind, split = []byte(types.Raw), false
 		}
 	}
-
-	for _, key := range []string{"properties", "definitions", "$defs"} {
-		val := gjson.GetBytes(body, key)
-		if !val.IsObject() {
-			continue
-		}
-		newObj := []byte("{}")
-		val.ForEach(func(k, v gjson.Result) bool {
-			child := []byte(v.Raw)
-			if v.IsObject() {
-				child = NormalizeSchemaForAnthropicRaw(child)
-			}
-			newObj, _ = sjson.SetRawBytes(newObj, sjsonEscapeKey(k.String()), child)
+	out = append(out, '{')
+	schema.ForEach(func(key, value gjson.Result) bool {
+		name := key.String()
+		if split && name == "enum" {
 			return true
-		})
-		body, _ = sjson.SetRawBytes(body, sjsonEscapeKey(key), newObj)
-	}
-
-	if items := gjson.GetBytes(body, "items"); items.IsObject() {
-		body, _ = sjson.SetRawBytes(body, "items", NormalizeSchemaForAnthropicRaw([]byte(items.Raw)))
-	}
-
-	for _, key := range []string{"anyOf", "oneOf", "allOf"} {
-		arr := gjson.GetBytes(body, key)
-		if !arr.IsArray() {
-			continue
 		}
-		newArr := []byte("[]")
-		for i, item := range arr.Array() {
-			child := []byte(item.Raw)
-			if item.IsObject() {
-				child = NormalizeSchemaForAnthropicRaw(child)
+		if out[len(out)-1] != '{' {
+			out = append(out, ',')
+		}
+		if split && name == "type" {
+			out = append(append(out, `"anyOf":`...), kind...)
+			return true
+		}
+		out = append(append(out, key.Raw...), ':')
+		switch {
+		case name == "type":
+			out = append(out, kind...)
+		case value.IsObject() && (name == "properties" || name == "definitions" || name == "$defs"):
+			out = append(out, '{')
+			value.ForEach(func(key, value gjson.Result) bool {
+				if out[len(out)-1] != '{' {
+					out = append(out, ',')
+				}
+				out = append(append(out, key.Raw...), ':')
+				out = appendSubschemaForAnthropic(out, value)
+				return true
+			})
+			out = append(out, '}')
+		case value.IsArray() && (name == "anyOf" || name == "oneOf" || name == "allOf"):
+			out = append(out, '[')
+			value.ForEach(func(_, value gjson.Result) bool {
+				if out[len(out)-1] != '[' {
+					out = append(out, ',')
+				}
+				out = appendSubschemaForAnthropic(out, value)
+				return true
+			})
+			out = append(out, ']')
+		case name == "items":
+			out = appendSubschemaForAnthropic(out, value)
+		default:
+			out = append(out, value.Raw...)
+		}
+		return true
+	})
+	return append(out, '}')
+}
+
+// appendSubschemaForAnthropic writes a value that holds a schema, unless it is a boolean or a list.
+func appendSubschemaForAnthropic(out []byte, schema gjson.Result) []byte {
+	if !schema.IsObject() {
+		return append(out, schema.Raw...)
+	}
+	return appendSchemaForAnthropic(out, schema)
+}
+
+// typesForAnthropic returns the one type of a list, or the branches of a choice and true.
+func typesForAnthropic(types []gjson.Result, enum gjson.Result) (kind []byte, split bool) {
+	null := false
+	var others []gjson.Result
+	for _, t := range types {
+		if t.String() == "null" {
+			null = true
+		} else {
+			others = append(others, t)
+		}
+	}
+	switch {
+	case len(others) == 0:
+		return []byte(`"null"`), false
+	case len(others) == 1 && !null:
+		return []byte(others[0].Raw), false
+	}
+	branches := []byte{'['}
+	for _, t := range others {
+		if len(branches) > 1 {
+			branches = append(branches, ',')
+		}
+		branches = append(append(branches, `{"type":`...), t.Raw...)
+		if enum.IsArray() {
+			if values := filterEnumValuesByTypeRaw(enum.Array(), t.String()); len(values) > 0 {
+				branches = append(branches, `,"enum":[`...)
+				for i, value := range values {
+					if i > 0 {
+						branches = append(branches, ',')
+					}
+					branches = append(branches, value.Raw...)
+				}
+				branches = append(branches, ']')
 			}
-			newArr, _ = sjson.SetRawBytes(newArr, fmt.Sprintf("%d", i), child)
 		}
-		body, _ = sjson.SetRawBytes(body, key, newArr)
+		branches = append(branches, '}')
 	}
-
-	return body
+	if null {
+		branches = append(branches, `,{"type":"null"}`...)
+	}
+	return append(branches, ']'), true
 }
 
 // normalizeSchemaForAnthropic recursively normalizes a JSON schema to be compatible with Anthropic's API.
