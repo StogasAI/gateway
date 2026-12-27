@@ -51,7 +51,7 @@ func TakeBody(ctx context.Context, request *fasthttp.Request) []byte {
 	if prepared, ok := utils.PreparedRequestBody(ctx); ok && bytes.Equal(prepared, body) {
 		body = prepared
 	}
-	request.SwapBody(nil)
+	request.ReleaseBody(0)
 	request.SetBodyRaw(body)
 	return body
 }

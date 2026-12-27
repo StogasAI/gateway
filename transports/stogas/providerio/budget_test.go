@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -46,7 +47,9 @@ func TestACallTakesThePreparedBodyItself(t *testing.T) {
 			t.Fatalf("call %d sends a copy", call)
 		}
 	}
-	if left := request.SwapBody(nil); len(left) != 0 {
+	// Without the raw body, a request gives what its own buffer holds.
+	request.ReleaseBody(math.MaxInt)
+	if left := request.Body(); len(left) != 0 {
 		t.Fatalf("fasthttp kept %q", left)
 	}
 	// Core can still change a body on the way.
