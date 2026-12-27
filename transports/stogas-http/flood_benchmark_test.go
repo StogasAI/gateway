@@ -3,7 +3,6 @@ package stogashttp
 import (
 	"bufio"
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -718,19 +717,9 @@ func (c *floodClients) measure(attacked time.Time, duration time.Duration) map[s
 			return reconnect(ctx, c.owner, floodAddress(floodCustomers, 1), floodAttestedTLS(), request(ctx))
 		},
 		"session": func(ctx context.Context) error { return session(ctx)(c.encrypted) },
-		// Ten machines of a large customer at once, behind the one address of its office.
+		// The machines of a large customer, behind the one address of its office, many at once.
 		"office": func(ctx context.Context) error {
-			failures := make(chan error, 10)
-			for range cap(failures) {
-				go func() {
-					failures <- reconnect(ctx, c.owner, floodAddress(floodCustomers, floodOffice), floodTLS(), requestOf(ctx, "office"))
-				}()
-			}
-			var failure error
-			for range cap(failures) {
-				failure = cmp.Or(failure, <-failures)
-			}
-			return failure
+			return reconnect(ctx, c.owner, floodAddress(floodCustomers, floodOffice), floodTLS(), requestOf(ctx, "office"))
 		},
 		// Clients that the gateway does not know.
 		"new connection": func(ctx context.Context) error {
@@ -755,7 +744,7 @@ func (c *floodClients) measure(attacked time.Time, duration time.Duration) map[s
 			return reconnect(ctx, c.other, floodAddress(floodCustomers, 1), floodTLS(), request(ctx))
 		},
 	}
-	const perSecond = 20
+	const perSecond, machines = 20, 10
 	outcomes := make(map[string]floodOutcome, len(kinds))
 	var mu sync.Mutex
 	var measuring sync.WaitGroup
@@ -772,6 +761,9 @@ func (c *floodClients) measure(attacked time.Time, duration time.Duration) map[s
 			// Requests start on time however slow the ones before are, as those of many clients do.
 			count := int(duration.Seconds() * perSecond)
 			for index := range count {
+				if name == "office" {
+					index -= index % machines
+				}
 				time.Sleep(time.Until(began.Add(time.Duration(index) * time.Second / perSecond)))
 				running.Go(func() {
 					ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

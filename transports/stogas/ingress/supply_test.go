@@ -327,10 +327,15 @@ func TestTheTimeForReadingHoldsUnderContention(t *testing.T) {
 	const duration = 500 * time.Millisecond
 	started := time.Now()
 	var got atomic.Int64
-	var left atomic.Int64
 	var clients sync.WaitGroup
 	for worker := range 64 {
 		clients.Go(func() {
+			// Whoever asks for more than there is leaves, however fast the machine is.
+			ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+			if turns.read(ctx, stranger(100+worker), message, time.Hour) == nil {
+				t.Error("a client got an hour")
+			}
+			cancel()
 			random := rand.New(rand.NewPCG(1, uint64(worker)))
 			for time.Since(started) < duration {
 				client := stranger(random.IntN(40))
@@ -341,8 +346,6 @@ func TestTheTimeForReadingHoldsUnderContention(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), time.Duration(random.IntN(int(5*time.Millisecond))))
 				if turns.read(ctx, client, message, work) == nil {
 					got.Add(int64(work))
-				} else {
-					left.Add(1)
 				}
 				cancel()
 			}
@@ -352,8 +355,8 @@ func TestTheTimeForReadingHoldsUnderContention(t *testing.T) {
 	elapsed := time.Since(started)
 	idle(t, turns)
 	// Customers and strangers have saved up a burst each.
-	if most := elapsed + 2*saved + 2*slice; time.Duration(got.Load()) > most || got.Load() < int64(elapsed)/4 || left.Load() == 0 {
-		t.Fatalf("clients got %v in %v, and %d left", time.Duration(got.Load()), elapsed, left.Load())
+	if most := elapsed + 2*saved + 2*slice; time.Duration(got.Load()) > most || got.Load() < int64(elapsed)/4 {
+		t.Fatalf("clients got %v in %v", time.Duration(got.Load()), elapsed)
 	}
 }
 
