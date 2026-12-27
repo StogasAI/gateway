@@ -101,9 +101,6 @@ func TestRequestFactsListToolsServersAndSystemMessages(t *testing.T) {
 		// The request's checks refuse a malformed list, and the policies before them read every tool.
 		{name: "allowed Chat tools without a list", route: RouteChat,
 			body: `{"tools":` + chatCustomTools + `,"tool_choice":{"type":"allowed_tools"}}`, client: []string{"lookup", "run_sql"}},
-		{name: "legacy Chat functions", route: RouteChat, body: `{"functions":[{"name":"old"}],"messages":[{"role":"user","content":"x"}]}`,
-			client: []string{"old"}},
-		{name: "legacy Chat functions turned off", route: RouteChat, body: `{"functions":[{"name":"old"}],"function_call":"none"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var raw map[string]json.RawMessage

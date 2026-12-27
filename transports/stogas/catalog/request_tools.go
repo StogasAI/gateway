@@ -211,13 +211,6 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				facts.clientTools = append(facts.clientTools, rawStringValue(definition["name"]))
 			}
 		}
-		if functions, err := rawjson.Array(raw["functions"]); err == nil && rawStringValue(raw["function_call"]) != "none" {
-			for _, rawFunction := range functions {
-				if function, ok := rawObjectValue(rawFunction); ok {
-					facts.clientTools = append(facts.clientTools, rawStringValue(function["name"]))
-				}
-			}
-		}
 	}
 	facts.clientTools = sortedNames(facts.clientTools)
 	facts.mcpServers = sortedNames(facts.mcpServers)

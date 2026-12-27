@@ -181,7 +181,6 @@ func requestInputHoldStats(rawData map[string]json.RawMessage, route Route) inpu
 	collectResponsesInput(rawData["input"], &stats)
 	appendToolDefinitions(rawData["tools"], &stats)
 	appendCompactJSONText(rawData["response_format"], &stats)
-	appendCompactJSONText(rawData["functions"], &stats)
 	appendCompactJSONText(rawData["context_management"], &stats)
 	appendCompactJSONText(rawData["task_budget"], &stats)
 	appendCompactJSONText(rawData["stop_sequences"], &stats)

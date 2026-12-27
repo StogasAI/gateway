@@ -34,7 +34,7 @@ const (
 // names the old ones, and the provider's cache starts with these fields. A prediction is new in every
 // request.
 var (
-	chatTextFields      = [...]string{"tools", "functions", "response_format", "web_search_options", "context_management", "stop", "stop_sequences", "messages", "prediction"}
+	chatTextFields      = [...]string{"tools", "response_format", "web_search_options", "context_management", "stop", "stop_sequences", "messages", "prediction"}
 	responsesTextFields = [...]string{"instructions", "tools", "text", "context_management", "stop", "stop_sequences", "input", "safeguards"}
 )
 

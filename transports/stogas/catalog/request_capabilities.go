@@ -52,31 +52,17 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 			}
 		}
 	}
-	if value, ok := raw["functions"]; ok && route == RouteChat && !shared.FunctionCalling {
-		var functions []struct{}
-		if err := json.Unmarshal(value, &functions); err != nil {
-			return required, invalidField("functions")
-		}
-		required.FunctionCalling = required.FunctionCalling || len(functions) != 0
-	}
 	// auto works wherever function calling does. Many providers parse no call under none but leave
 	// the model free to write one, and many models do after an earlier call, so none with tools
 	// prefers a deployment that holds its model to it.
-	listed := func(name string) bool {
-		value := bytes.TrimSpace(raw[name])
-		return len(value) > 0 && !rawJSONNullOrEmptyArray(value)
-	}
-	for _, name := range []string{"tool_choice", "function_call"} {
-		value := bytes.TrimSpace(raw[name])
-		if len(value) == 0 || bytes.Equal(value, []byte("null")) {
-			continue
-		}
-		switch choice := rawStringValue(value); {
-		case value[0] == '"' && choice == "auto":
-		case value[0] == '"' && choice == "none":
-			required.ToolChoiceNone = !shared.ToolChoiceNone && (listed("tools") || listed("functions"))
+	if choice := bytes.TrimSpace(raw["tool_choice"]); len(choice) > 0 && !bytes.Equal(choice, []byte("null")) {
+		switch rawStringValue(choice) {
+		case "auto":
+		case "none":
+			tools := bytes.TrimSpace(raw["tools"])
+			required.ToolChoiceNone = !shared.ToolChoiceNone && len(tools) > 0 && !rawJSONNullOrEmptyArray(tools)
 		default:
-			required.ToolChoice = !shared.ToolChoice && ForcesToolCall(value)
+			required.ToolChoice = !shared.ToolChoice && ForcesToolCall(choice)
 		}
 	}
 	var format struct{ Type string }
@@ -140,15 +126,15 @@ func capabilityRefusal(raw map[string]json.RawMessage, messages bool, required C
 	case required.Streaming && !supported.Streaming:
 		return lacks("does not stream", "Leave out `stream`", "stream")
 	case required.FunctionCalling && !supported.FunctionCalling:
-		return lacks("does not take tools", "Leave out the tools", "tools", "functions")
+		return lacks("does not take tools", "Leave out the tools", "tools")
 	case required.CustomTools && !supported.CustomTools:
 		return lacks("does not take custom tools", "Declare each one as a function", "tools")
 	case required.ToolChoice && !supported.ToolChoice && messages:
 		return refusal(`tool_choice: type "tool" and "any" are not supported for this model.`, "tool_choice")
 	case required.ToolChoice && !supported.ToolChoice:
-		return lacks("cannot be forced to call a tool", "Set `tool_choice` to `auto` and ask for the tool in the prompt", "tool_choice", "function_call")
+		return lacks("cannot be forced to call a tool", "Set `tool_choice` to `auto` and ask for the tool in the prompt", "tool_choice")
 	case required.ToolChoiceNone && !supported.ToolChoiceNone:
-		return lacks("can call a tool even when `tool_choice` is `none`", "Leave out the tools", "tool_choice", "function_call")
+		return lacks("can call a tool even when `tool_choice` is `none`", "Leave out the tools", "tool_choice")
 	case required.StructuredOutputs && !supported.StructuredOutputs:
 		return lacks("does not hold its output to a JSON schema", "Describe the format in the prompt", "response_format", "text")
 	case required.SystemMessages && !supported.SystemMessages:

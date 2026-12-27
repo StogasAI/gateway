@@ -169,7 +169,7 @@ func TestNeutralControlsDoNotRequireCatalogCapabilities(t *testing.T) {
 		name, body string
 		route      Route
 	}{
-		{"chat text", `{"stream":false,"parallel_tool_calls":false,"tool_choice":"none","functions":[],"tools":[],"response_format":{"type":"text"},"messages":[{"role":"user","content":"hello"}]}`, RouteChat},
+		{"chat text", `{"stream":false,"parallel_tool_calls":false,"tool_choice":"none","tools":[],"response_format":{"type":"text"},"messages":[{"role":"user","content":"hello"}]}`, RouteChat},
 		{"chat JSON mode", `{"response_format":{"type":"json_object"},"tool_choice":"auto","messages":[{"role":"assistant","content":"hello"}]}`, RouteChat},
 		{"responses JSON mode", `{"text":{"format":{"type":"json_object"}},"input":"hello","instructions":"","tools":[],"tool_choice":"auto"}`, RouteResponses},
 		{"responses text blocks", `{"text":{"format":{"type":"text"}},"input":[{"role":"user","content":[{"type":"input_text","text":"hello"}]}]}`, RouteResponses},
