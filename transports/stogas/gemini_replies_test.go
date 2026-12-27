@@ -802,6 +802,7 @@ func TestGoogleAIStudioStopsWithItsClient(t *testing.T) {
 			left := make(chan struct{})
 			gateway, ctx, request, _ := prepareCall(t, state, func(w http.ResponseWriter, call *http.Request) {
 				answerAsGoogle(written)(w, call)
+				_, _ = io.WriteString(w, `data: {"candidates":[{"content":`) // The client leaves in the middle of an event.
 				w.(http.Flusher).Flush()
 				<-call.Context().Done()
 				close(left)

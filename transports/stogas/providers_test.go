@@ -241,7 +241,7 @@ func TestAStreamedCallRecordsItsProviderIDs(t *testing.T) {
 func TestAStreamThatFailsBeforeItsOutputGoesOutOnce(t *testing.T) {
 	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Anthropic, schemas.Azure} {
 		for _, responses := range []bool{false, true} {
-			for _, broken := range []string{"non-SSE success", "closed after headers"} {
+			for _, broken := range []string{"non-SSE success", "closed after headers", "closed in an event"} {
 				t.Run(fmt.Sprintf("%s/responses=%t/%s", provider, responses, broken), func(t *testing.T) {
 					var calls atomic.Int32
 					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -253,6 +253,9 @@ func TestAStreamThatFailsBeforeItsOutputGoesOutOnce(t *testing.T) {
 						}
 						w.Header().Set("Content-Type", "text/event-stream")
 						w.WriteHeader(http.StatusOK)
+						if broken == "closed in an event" {
+							_, _ = fmt.Fprint(w, "event: message_start\ndata: {\"type\":\"mess")
+						}
 						w.(http.Flusher).Flush()
 						panic(http.ErrAbortHandler)
 					}))
@@ -268,6 +271,10 @@ func TestAStreamThatFailsBeforeItsOutputGoesOutOnce(t *testing.T) {
 					}
 					if failure.Error == nil || providerutils.RequestNotSent(failure.Error.Error) || calls.Load() != 1 {
 						t.Fatalf("%d calls, failure %+v", calls.Load(), failure.Error)
+					}
+					// A lost connection can pass to the next deployment, and an unreadable reply cannot.
+					if ended := outcome.Of(failure); broken != "non-SSE success" && ended != outcome.ConnectionError {
+						t.Fatalf("the stream ended as %s", ended)
 					}
 					if attempts := state.providerAttemptInputs(); len(attempts) != 1 || attempts[0].Error != failure {
 						t.Fatalf("attempts = %#v", attempts)

@@ -2,6 +2,8 @@ package stogas
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -103,6 +105,61 @@ func TestAReplyThatDoesNotDecodeDoesNotEndAsAWholeOne(t *testing.T) {
 				if strings.Contains(reply, `"`+text) {
 					t.Errorf("the client got %s after the hole: %s", text, reply)
 				}
+			}
+		})
+	}
+}
+
+// A connection that breaks in the middle of an event is a lost one. The provider wrote nothing wrong, and the client
+// keeps what came before and never gets half an event.
+func TestAnEventThatALostConnectionCutsOffIsNotUnreadable(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const chat, responses, messages = "/v1/chat/completions", "/v1/responses", "/v1/messages"
+	const claudeStart = `event: message_start
+data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"stop_reason":null,"usage":{"input_tokens":5,"output_tokens":1}}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+`
+	const claude = "event: content_block_delta\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"`
+	for _, test := range []struct{ name, api, deployment, start, event, end string }{
+		{"a chat stream", chat, "google-cloud-glm-5.2", "",
+			`data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"zai-org/glm-5.2-maas","choices":[{"index":0,"delta":{"role":"assistant","content":"`, `"}}]}`},
+		{"a Gemini stream", chat, "google-cloud-gemini-3.8-flash", "", `data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"`, `"}]}}]}`},
+		{"a Claude stream on Chat Completions", chat, "anthropic-claude-sonnet-4-6", claudeStart, claude, `"}}`},
+		{"a Claude stream on Responses", responses, "anthropic-claude-sonnet-4-6", claudeStart, claude, `"}}`},
+		{"a Claude stream on Messages", messages, "anthropic-claude-sonnet-4-6", claudeStart, claude, `"}}`},
+		{"a Responses stream", responses, "openai-gpt-6-luna", "",
+			`data: {"type":"response.output_text.delta","sequence_number":1,"output_index":0,"item_id":"msg_1","content_index":0,"delta":"`, `"}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var request map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(`{"model":"deployment:`+test.deployment+`","stream":true,`+map[string]string{
+				chat:      `"messages":[{"role":"user","content":"hi"}]}`,
+				responses: `"input":"hi"}`,
+				messages:  `"max_tokens":1024,"messages":[{"role":"user","content":"hi"}]}`,
+			}[test.api]), &request); err != nil {
+				t.Fatal(err)
+			}
+			state, err := recordedState(t, test.api, request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			call, err := runCall(t, state, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = io.WriteString(w, test.start+test.event+"whole"+test.end+"\n\n"+test.event+"half")
+				w.(http.Flusher).Flush()
+				panic(http.ErrAbortHandler)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := outcome.Of(call.failure); got != outcome.ConnectionError {
+				t.Errorf("the reply ends as %q, want %q", got, outcome.ConnectionError)
+			}
+			if reply := encodeJSON(t, call.chunks); !strings.Contains(reply, "whole") || strings.Contains(reply, "half") {
+				t.Errorf("the client got: %s", reply)
 			}
 		})
 	}

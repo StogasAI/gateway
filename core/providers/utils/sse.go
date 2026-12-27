@@ -150,9 +150,19 @@ func (r *defaultSSEDataReader) EndOnCommentAfterFinish() { r.endOnComment = true
 func (r *defaultSSEDataReader) EndedOnComment() bool { return r.sawComment }
 
 func newDefaultSSEDataReader(ctx *schemas.BifrostContext, reader io.Reader) *defaultSSEDataReader {
+	return &defaultSSEDataReader{scanner: newSSEScanner(reader), ctx: ctx}
+}
+
+// newSSEScanner returns a scanner of a body's lines. A body that fails, because its connection broke
+// or was closed, can end in the middle of a line. bufio.ScanLines returns that rest as a line, which
+// is right only for a body that ended by itself.
+func newSSEScanner(reader io.Reader) *bufio.Scanner {
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 0, sseInitialBufSize), sseMaxBufSize)
-	return &defaultSSEDataReader{scanner: scanner, ctx: ctx}
+	scanner.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		return bufio.ScanLines(data, atEOF && scanner.Err() == nil)
+	})
+	return scanner
 }
 
 func (r *defaultSSEDataReader) ReadDataLine() ([]byte, error) {
@@ -226,7 +236,10 @@ func (r *defaultSSEDataReader) ReadDataLine() ([]byte, error) {
 		// reassemble those so chunk parsers see one complete payload.
 		trimmed := bytes.TrimLeft(line, " \t\r")
 		if len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[') && !sonic.Valid(trimmed) {
-			return r.readMultilineJSON(line), nil
+			if data := r.readMultilineJSON(line); data != nil {
+				return data, nil
+			}
+			break
 		}
 		return append([]byte(nil), line...), nil
 	}
@@ -256,7 +269,8 @@ func (r *defaultSSEDataReader) nextLine() ([]byte, bool) {
 // "data:" line aborts accumulation (carried over to the next ReadDataLine)
 // so a live stream can never be swallowed. The validity check only runs once
 // the buffer can close a JSON value (last byte '}' or ']'); a partial buffer
-// at stream end is returned as-is for the caller to surface.
+// at stream end is returned as-is for the caller to surface, and nil when the
+// body failed.
 func (r *defaultSSEDataReader) readMultilineJSON(open []byte) []byte {
 	buf := append([]byte(nil), open...)
 	for r.scanner.Scan() {
@@ -276,6 +290,9 @@ func (r *defaultSSEDataReader) readMultilineJSON(open []byte) []byte {
 			return buf
 		}
 	}
+	if r.scanner.Err() != nil {
+		return nil
+	}
 	return buf
 }
 
@@ -289,9 +306,7 @@ type defaultSSEEventReader struct {
 }
 
 func newDefaultSSEEventReader(reader io.Reader) *defaultSSEEventReader {
-	scanner := bufio.NewScanner(reader)
-	scanner.Buffer(make([]byte, 0, sseInitialBufSize), sseMaxBufSize)
-	return &defaultSSEEventReader{scanner: scanner}
+	return &defaultSSEEventReader{scanner: newSSEScanner(reader)}
 }
 
 func (r *defaultSSEEventReader) ReadEvent() (string, []byte, error) {
@@ -336,6 +351,9 @@ func (r *defaultSSEEventReader) ReadEvent() (string, []byte, error) {
 		// id:, retry:, and other fields are silently skipped
 	}
 
+	if err := r.scanner.Err(); err != nil {
+		return "", nil, err
+	}
 	// Scanner done — return any accumulated event before EOF
 	if r.eventType != "" || len(r.eventData) > 0 {
 		eventType := r.eventType
@@ -344,10 +362,6 @@ func (r *defaultSSEEventReader) ReadEvent() (string, []byte, error) {
 		r.eventType = ""
 		r.eventData = r.eventData[:0]
 		return eventType, eventData, nil
-	}
-
-	if err := r.scanner.Err(); err != nil {
-		return "", nil, err
 	}
 	return "", nil, io.EOF
 }

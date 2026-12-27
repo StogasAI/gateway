@@ -1,9 +1,12 @@
 package utils
 
 import (
+	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // drainSSEDataReader reads payloads until EOF, failing the test on any other error.
@@ -287,5 +290,54 @@ func TestSSEDataReader_PartialObjectAtEOF(t *testing.T) {
 	payloads := drainSSEDataReader(t, newDefaultSSEDataReader(nil, strings.NewReader(stream)))
 	if len(payloads) != 1 || payloads[0] != "{\n  \"error\": {" {
 		t.Errorf("unexpected payloads: %#v", payloads)
+	}
+}
+
+// A body that fails can end in the middle of a line. That rest is no event, so a reader returns the
+// failure and not half an event, which would read as one that the provider wrote wrong. A body that
+// ends by itself needs no last line break.
+func TestSSEReaders_DropWhatAFailureCutOff(t *testing.T) {
+	broken := errors.New("connection reset")
+	readData := func(body io.Reader) func() (string, error) {
+		reader := newDefaultSSEDataReader(nil, body)
+		return func() (string, error) {
+			data, err := reader.ReadDataLine()
+			return string(data), err
+		}
+	}
+	readEvents := func(body io.Reader) func() (string, error) {
+		reader := newDefaultSSEEventReader(body)
+		return func() (string, error) {
+			kind, data, err := reader.ReadEvent()
+			return kind + " " + string(data), err
+		}
+	}
+	for _, test := range []struct {
+		name, body string
+		read       func(io.Reader) func() (string, error)
+		end        error
+		want       []string
+	}{
+		{"half a line", "data: {\"a\":1}\n\ndata: {\"b\":", readData, broken, []string{`{"a":1}`}},
+		{"whole lines", "data: {\"a\":1}\n\ndata: {\"b\":2}\n", readData, broken, []string{`{"a":1}`, `{"b":2}`}},
+		{"no last line break", "data: {\"a\":1}\n\ndata: {\"b\":2}", readData, io.EOF, []string{`{"a":1}`, `{"b":2}`}},
+		{"half an error in lines", "{\n  \"error\": {\n    \"code\": 429,\n", readData, broken, nil},
+		{"an error in lines", "{\n  \"error\": {}\n}\n", readData, broken, []string{"{\n  \"error\": {}\n}"}},
+		{"half a line of an event", "event: a\ndata: 1\n\nevent: b\ndata: {\"c\":", readEvents, broken, []string{"a 1"}},
+		{"an event before its empty line", "event: a\ndata: 1\n\nevent: b\ndata: 2\n", readEvents, broken, []string{"a 1"}},
+		{"no last empty line", "event: a\ndata: 1\n\nevent: b\ndata: 2", readEvents, io.EOF, []string{"a 1", "b 2"}},
+	} {
+		// The end comes in a read of its own, or with the last bytes.
+		for _, arrives := range []func(io.Reader) io.Reader{func(body io.Reader) io.Reader { return body }, iotest.DataErrReader} {
+			read := test.read(arrives(io.MultiReader(strings.NewReader(test.body), iotest.ErrReader(test.end))))
+			var got []string
+			event, err := read()
+			for ; err == nil; event, err = read() {
+				got = append(got, event)
+			}
+			if !slices.Equal(got, test.want) || err != test.end {
+				t.Errorf("%s: read %q and %v, want %q and %v", test.name, got, err, test.want, test.end)
+			}
+		}
 	}
 }
