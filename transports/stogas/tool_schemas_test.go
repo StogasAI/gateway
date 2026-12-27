@@ -2,6 +2,8 @@ package stogas
 
 import (
 	"cmp"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,6 +40,50 @@ func TestEveryModelGetsAFunctionsSchemaAsWritten(t *testing.T) {
 				}
 				if !sameJSON(t, []byte(got), []byte(schema)) {
 					t.Errorf("%s on %s, %s: gets %s, the client wrote %s", model, path, form, got, schema)
+				}
+			}
+		}
+	}
+}
+
+// TestEveryModelGetsASchemasNamesInOrder pins that a model reads the parts of a schema as the client ordered them,
+// because it writes a call or an answer in that order: a client that puts the reasons before the verdict wants them
+// written first.
+func TestEveryModelGetsASchemasNamesInOrder(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const schema = `{"type":"object","properties":{"verdict_reasons":{"type":"array","items":{"type":"object","properties":{"weight":{"type":"integer"},"claim":{"type":"string"}},"required":["weight","claim"],"additionalProperties":false}},"approved":{"type":"boolean"}},"required":["verdict_reasons","approved"],"additionalProperties":false}`
+	const function = `"name":"judge","parameters":` + schema
+	names := func(schema gjson.Result) (found []string) {
+		for _, place := range []string{"properties.@keys", "required", "properties.verdict_reasons.items.properties.@keys"} {
+			found = append(found, schema.Get(place).Raw)
+		}
+		return found
+	}
+	want := names(gjson.Parse(schema))
+	models := map[string]string{"another author's model on AWS": "deployment:aws-kimi-k3", "OpenAI's model on AWS": "deployment:aws-gpt-6-luna"}
+	maps.Copy(models, conversationModels)
+	maps.Copy(models, openAIModels)
+	// Google Cloud holds gpt-oss to no schema of an answer.
+	delete(models, "openai/gpt-oss-120b-maas on Agent Platform")
+	for name, model := range models {
+		for path, request := range map[string]string{
+			"/v1/chat/completions": `"messages":[{"role":"user","content":"Judge."}],"tools":[{"type":"function","function":{` + function + `}}],"response_format":{"type":"json_schema","json_schema":{"name":"answer","schema":` + schema + `}}`,
+			"/v1/responses":        `"input":"Judge.","tools":[{"type":"function",` + function + `}],"text":{"format":{"type":"json_schema","name":"answer","schema":` + schema + `}}`,
+		} {
+			body, _, _ := providerBody(t, path, `{"model":"`+model+`",`+request+`}`)
+			sent := gjson.Parse(encodeJSON(t, body))
+			for _, places := range [][]string{
+				{"tools.0.function.parameters", "tools.0.parameters", "tools.0.input_schema", "tools.0.functionDeclarations.0.parametersJsonSchema"},
+				{"response_format.json_schema.schema", "text.format.schema", "output_config.format.schema", "generationConfig.responseJsonSchema"},
+			} {
+				var got gjson.Result
+				for _, place := range places {
+					if found := sent.Get(place); found.Exists() {
+						got = found
+					}
+				}
+				if !slices.Equal(names(got), want) {
+					t.Errorf("%s on %s gets the names %v at %s, the client wrote %v", name, path, names(got), places[0], want)
 				}
 			}
 		}
