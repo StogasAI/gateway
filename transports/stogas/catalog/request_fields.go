@@ -11,10 +11,10 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
-// chatBody and responsesBody list every name that a Chat Completions and a Responses request may hold, at
-// every depth: the fields of OpenAI's API and of the other APIs that the gateway carries, and the gateway's
-// own. They are the same for every deployment, and a request is checked once, as the client sent it, before
-// routing. A name belongs here only if core's request types keep it, since core would drop another without a
+// chatBody and responsesBody list every name that the gateway knows in a Chat Completions and a Responses
+// request, at every depth: the fields of OpenAI's API and of the other APIs that the gateway carries, and the
+// gateway's own. They are the same for every deployment, and a request is checked once, as the client sent it,
+// before routing. A name belongs here only if core's request types keep it, since core would drop another without a
 // word. A value has a kind here where core's decoder or a conversion would drop one of another kind without a
 // word. The typed decoding names every other one. TestEveryRequestFieldHasARequest and
 // TestEveryRequestFieldReachesEachProvider check both.
@@ -23,10 +23,31 @@ import (
 var refusedEverywhere = fields{
 	"container":     refusedShape{message: "container is not supported"},
 	"fallbacks":     refusedShape{message: "Fallbacks are not supported"},
+	"functions":     refusedShape{message: "functions is not supported; use tools"},
 	"inference_geo": refusedShape{message: "inference_geo is not supported; use a regional deployment ID or a routing filter"},
+	"models":        refusedShape{message: "models is not supported; name one model in model, and let a routing policy choose others"},
 	"moderation":    refusedShape{message: "moderation is not supported; no request or response is moderated"},
 	"speed":         refusedShape{message: `speed is not supported; use service_tier "fast"`},
 }
+
+// fieldsOf refuses fields of another interface that say what a request holds or needs: its prompt, tools and
+// format, and its limits. Without them, the model would answer another request. A setting of another interface is a
+// name like any that the gateway does not know (unknownFields).
+func fieldsOf(api string, names ...string) fields {
+	refused := fields{}
+	for _, name := range names {
+		refused[name] = refusedShape{message: name + " is a " + api + " field"}
+	}
+	return refused
+}
+
+var (
+	refusedOnChat = fieldsOf("Messages", "mcp_servers", "output_config", "system").and(
+		fieldsOf("Responses", "conversation", "input", "max_tool_calls", "previous_response_id", "prompt"))
+	refusedOnResponses = fieldsOf("Messages", "mcp_servers", "output_config", "system").and(fieldsOf("Chat Completions", "messages"))
+	refusedOnMessages  = fieldsOf("Chat Completions", "max_completion_tokens", "response_format", "web_search_options").and(
+		fieldsOf("Responses", "conversation", "input", "instructions", "max_output_tokens", "max_tool_calls", "previous_response_id", "prompt", "text"))
+)
 
 // contextEdits are Claude's, an object. Another kind of edit could cost what no hold covers, as a compaction does.
 // On Responses, context_management can also be OpenAI's compaction, a list.
@@ -93,10 +114,9 @@ var (
 		"parallel_tool_calls", "reasoning_effort", "reasoning_max_tokens", "verbosity",
 		"prompt_cache_key", "prompt_cache_retention",
 		"policy", "encryption_keys", "provider", "labels", "session_id",
-	).and(refusedEverywhere, cacheControlFields, fields{
+	).and(refusedEverywhere, refusedOnChat, cacheControlFields, fields{
 		"audio":                      refusedShape{message: "audio is not supported; a reply holds text"},
 		"function_call":              refusedShape{message: "function_call is not supported; use tool_choice"},
-		"functions":                  refusedShape{message: "functions is not supported; use tools"},
 		"instructions":               refusedShape{message: "instructions is a Responses field; use a system or developer message"},
 		"max_output_tokens":          refusedShape{message: "max_output_tokens is a Responses field; use max_completion_tokens"},
 		"modalities":                 refusedShape{message: "modalities is not supported; a reply holds text", harmless: `["text"]`},
@@ -132,14 +152,15 @@ var (
 		})}},
 		"response_format": exact{taggedShape{tag: "type", needs: map[string][]string{"json_schema": {"json_schema"}}, open: fields{"type": stringValue,
 			"json_schema": fields{"name": stringValue, "description": stringValue, "schema": objectValue, "strict": boolValue}}}},
-		"prediction":           fields{"type": anyValue, "content": listShape{leaves("type", "text")}},
-		"stream_options":       leaves("include_usage", "include_obfuscation"),
-		"web_search_options":   leaves("search_context_size").and(fields{"user_location": fields{"type": anyValue, "approximate": approximateLocation}}),
-		"prompt_cache_options": leaves("mode", "ttl"),
+		"prediction":         fields{"type": anyValue, "content": listShape{leaves("type", "text")}},
+		"stream_options":     leaves("include_usage", "include_obfuscation"),
+		"web_search_options": permission{leaves("search_context_size").and(fields{"user_location": fields{"type": anyValue, "approximate": approximateLocation}})},
+		// Without prewarm, which only Responses has, the request would generate a reply and be charged for it.
+		"prompt_cache_options": leaves("mode", "ttl").and(fields{"prewarm": refusedShape{}}),
 		"reasoning":            leaves("effort", "max_tokens", "enabled", "mode").and(fields{"display": reasoningDisplay}),
 		"reasoning_display":    reasoningDisplay,
 		"task_budget":          leaves("type", "total", "remaining"),
-		"plugins":              listShape{each(stringValue, "id").and(each(boolValue, "enabled"))},
+		"plugins":              permission{listShape{each(stringValue, "id").and(each(boolValue, "enabled"))}},
 	})
 )
 
@@ -152,6 +173,7 @@ var (
 	}
 	responsesInputText = map[string]fields{"input_text": leaves("type", "text").and(markFields)}
 	tokenLogprob       = leaves("token", "logprob", "bytes")
+	documentCitation   = leaves("type", "text", "index", "filename", "file_id")
 	responsesContent   = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: joinShapes(responsesAttachments, responsesInputText, map[string]fields{
 		"output_text": leaves("type", "text").and(markFields, fields{
 			"logprobs": listShape{tokenLogprob.and(fields{"top_logprobs": listShape{tokenLogprob}})},
@@ -160,6 +182,10 @@ var (
 				"url_citation":            urlCitation.and(leaves("text", "encrypted_index")),
 				"file_citation":           leaves("type", "file_id", "filename", "index"),
 				"container_file_citation": leaves("type", "container_id", "file_id", "filename", "start_index", "end_index"),
+				// Claude's citations of a page that it fetched.
+				"char_location":          documentCitation.and(leaves("start_char_index", "end_char_index")),
+				"page_location":          documentCitation.and(leaves("start_page_number", "end_page_number")),
+				"content_block_location": documentCitation.and(leaves("start_block_index", "end_block_index")),
 			}}},
 		}),
 		"refusal": leaves("type", "refusal"),
@@ -296,8 +322,9 @@ var (
 		string(ResponsesToolTypeGoogleMaps):          leaves("type"),
 		string(ResponsesToolTypeVertexAISearch):      leaves("type", "datastore", "engine", "filter", "max_results"),
 	}
-	responsesTools = listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesToolShapes,
-		dated: map[string]fields{"web_search_": claudeSearch, "web_fetch_": webFetchFields}}}
+	responsesTools = permission{listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesToolShapes,
+		clientRuns: []string{"function", "custom", "namespace", "tool_search", "apply_patch", "computer", AnthropicBashToolType, AnthropicTextEditorToolType},
+		dated:      map[string]fields{"web_search_": claudeSearch, "web_fetch_": webFetchFields}}}}
 	// A selector names a function, a custom tool or a namespace by its name, an MCP server by its label and any
 	// other tool by its type.
 	responsesSelectors = func() map[string]fields {
@@ -320,7 +347,7 @@ var (
 		"stop_sequences", "parallel_tool_calls", "truncation", "reasoning.effort",
 		"prompt_cache_key", "prompt_cache_retention", "client_metadata", "request_country",
 		"policy", "encryption_keys", "provider", "labels", "session_id",
-	).and(refusedEverywhere, cacheControlFields, fields{
+	).and(refusedEverywhere, refusedOnResponses, cacheControlFields, fields{
 		"background":            refusedShape{message: "background is not supported; keep the connection open until the reply ends"},
 		"max_completion_tokens": refusedShape{message: "max_completion_tokens is a Chat Completions field; use max_output_tokens"},
 		"max_tokens":            refusedShape{message: "max_tokens is a Chat Completions field; use max_output_tokens"},
@@ -348,7 +375,7 @@ var (
 		"stream_options":       leaves("include_obfuscation"),
 		"include":              listShape{included},
 		"task_budget":          leaves("type", "total", "remaining"),
-		"plugins":              listShape{each(stringValue, "id").and(each(boolValue, "enabled"))},
+		"plugins":              permission{listShape{each(stringValue, "id").and(each(boolValue, "enabled"))}},
 	})
 )
 
@@ -366,14 +393,14 @@ func namespaceTool(function fields) fields {
 // fileFilter is a filter of file search: a comparison, or and or or of more filters.
 type fileFilter struct{}
 
-func (fileFilter) misfit(raw json.RawMessage, kinds bool) *misfit {
+func (fileFilter) misfit(raw json.RawMessage, pass pass) *misfit {
 	filter := leaves("type", "key", "value")
 	for name := range rawjson.Fields(raw) {
 		if name == "filters" {
 			filter = fields{"type": anyValue, "filters": listShape{fileFilter{}}}
 		}
 	}
-	return filter.misfit(raw, kinds)
+	return filter.misfit(raw, pass)
 }
 
 // joinShapes returns the shapes of each map in one map.
@@ -401,20 +428,26 @@ func namesOf(object fields) map[string]bool {
 	return names
 }
 
-// checkRequestFields refuses a request without a prompt, and the first name that its interface does not take, in
-// OpenAI's words. A Messages request has passed messagesBody in Anthropic's.
-func checkRequestFields(rawData map[string]json.RawMessage, route Route) error {
+// checkRequestFields refuses a request without a prompt, and the first place that its interface does not take, in
+// OpenAI's words. It leaves out the names that the interface does not know and returns their paths
+// (unknownFields). A Messages request has passed messagesBody in Anthropic's.
+func checkRequestFields(rawData map[string]json.RawMessage, route Route) ([]string, error) {
 	prompt := map[Route]string{RouteChat: "messages", RouteResponses: "input"}[route]
 	switch raw := rawData[prompt]; {
 	case !rawJSONValueSet(raw):
-		return invalidInputItem(prompt, "Missing required parameter: '"+prompt+"'.")
+		return nil, invalidInputItem(prompt, "Missing required parameter: '"+prompt+"'.")
 	case rawJSONNullOrEmptyArray(raw):
-		return invalidInputItem(prompt, "Invalid '"+prompt+"': empty array. Expected an array with minimum length 1, but got an empty array instead.")
+		return nil, invalidInputItem(prompt, "Invalid '"+prompt+"': empty array. Expected an array with minimum length 1, but got an empty array instead.")
 	}
-	found := requestBodies[route].decoded(rawData, false)
+	unknown, found := requestBodies[route].take(rawData, false)
 	if found == nil {
-		return nil
+		return unknown, nil
 	}
+	return nil, requestFieldError(found)
+}
+
+// requestFieldError writes a misfit in the words of OpenAI's API.
+func requestFieldError(found *misfit) error {
 	var path strings.Builder
 	for _, step := range slices.Backward(found.path) {
 		switch {

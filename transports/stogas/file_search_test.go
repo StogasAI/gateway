@@ -255,17 +255,10 @@ func TestFileCitationsReachOnlyOpenAI(t *testing.T) {
 	if !strings.Contains(body, `"file_id":"file-LL2wh1jbYJUxuAWkK8z1tJ"`) || !strings.Contains(body, `"filename":"zorbia.txt"`) {
 		t.Fatalf("OpenAI got %s", body)
 	}
-	for name, annotation := range map[string]string{
-		"another field":      `{"type":"file_citation","file_id":"file-1","filename":"zorbia.txt","index":34,"url":"https://example.com"}`,
-		"another annotation": `{"type":"file_path","file_id":"file-1","index":34}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			request := `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[` +
-				annotation + `]}]},{"role":"user","content":"continue"}]}`
-			if err := customerRequestError(t, []byte(request)); err == nil {
-				t.Fatalf("%s passed", annotation)
-			}
-		})
+	request := `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[` +
+		`{"type":"file_path","file_id":"file-1","index":34}]}]},{"role":"user","content":"continue"}]}`
+	if err := customerRequestError(t, []byte(request)); err == nil {
+		t.Fatal("an annotation that nobody knows passed")
 	}
 	// A reply may cite a file whose name is empty, and the citation comes back as it was.
 	unnamed := `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[` +

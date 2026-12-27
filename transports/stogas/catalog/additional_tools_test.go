@@ -97,7 +97,6 @@ func TestMalformedAdditionalToolsAreRefused(t *testing.T) {
 		{"tools missing", `"input":[{"type":"additional_tools","role":"developer"}]`, "input[0].tools has an invalid type or value"},
 		{"tool not an object", `"input":[{"type":"message","role":"user","content":"hi"},{"type":"additional_tools","tools":["exec"]}]`, "input[1].tools[0] has an invalid type or value"},
 		{"tool without a name", `"input":[{"type":"message","role":"user","content":"hi"},{"type":"additional_tools","tools":[{"type":"function"}]}]`, "Missing required parameter: 'input[1].tools[0].name'."},
-		{"unknown key", `"input":[{"type":"additional_tools","role":"developer","tools":[],"status":"completed"}]`, "Unknown parameter: 'input[0].status'."},
 		{"nothing to answer", `"input":[{"type":"additional_tools","tools":[]}]`, "input must contain at least one item besides additional_tools and configuration_update"},
 		{"top-level tools not an array", `"tools":{},"input":[{"type":"additional_tools","tools":[{"type":"function","name":"read"}]},{"role":"user","content":"hi"}]`, "tools has an invalid type or value"},
 	} {

@@ -38,6 +38,7 @@ type Pair struct {
 	Authorization      *billing.Authorization
 	RequestSettings    billing.RequestSettings
 	PluginMetrics      plugins.Metrics
+	Execution
 	// promptCache is what the gateway asks this pair's provider to cache (gatewayPromptCache).
 	promptCache string
 	// bedrockReplies reads the replies of a pair that one of Bedrock's OpenAI APIs serves.
@@ -108,21 +109,16 @@ type State struct {
 	runningUsage           atomic.Bool
 	GatewayVersion         string
 	NodeID                 string
-	ActualTier             string
-	// ReservedCapacity is set when the reply says that the account's reserved capacity ran the
-	// call (catalog.ReservedCapacity).
-	ReservedCapacity     bool
-	ActualModel          string
-	chatStreamObserved   bool
-	chatStreamID         string
-	chatStreamCreated    int
-	chatStreamRoleSent   bool
-	chatStreamFinished   bool
-	chatStreamUsageEnded bool
-	responsesStreamSeen  bool
-	responsesStreamEnded bool
-	responsesUnlisted    int                    // events that the client gets no Responses event for
-	chatToolCalls        []providerChatToolCall // in the order in which they start
+	chatStreamObserved     bool
+	chatStreamID           string
+	chatStreamCreated      int
+	chatStreamRoleSent     bool
+	chatStreamFinished     bool
+	chatStreamUsageEnded   bool
+	responsesStreamSeen    bool
+	responsesStreamEnded   bool
+	responsesUnlisted      int                    // events that the client gets no Responses event for
+	chatToolCalls          []providerChatToolCall // in the order in which they start
 	// responsesItems names the output items of a Responses reply that the gateway has read (itemKey),
 	// responsesToolCalls counts the calls among them, and responsesClientCalls those that the client runs.
 	responsesItems       map[string]struct{}
@@ -188,6 +184,7 @@ type providerAttemptObservation struct {
 	Byok             string
 	AccountOptions   []string
 	DroppedSettings  []string
+	DroppedHistory   []string
 	// DataHandling is the data handling of the request on the attempt's deployment and credential.
 	DataHandling *catalog.DataHandling
 	StartedAt    time.Time
@@ -353,7 +350,8 @@ func (s *State) beginProviderAttempt(startedAt time.Time) int {
 	if s.Resolution != nil {
 		attempt.Provider = string(s.Resolution.Provider)
 		attempt.Deployment, attempt.CatalogChainHash = s.Resolution.Deployment.ID, s.Resolution.Deployment.ChainHash
-		attempt.AccountOptions, attempt.DroppedSettings = s.Resolution.AccountOptions(), s.Resolution.DroppedSettings()
+		attempt.AccountOptions = s.Resolution.AccountOptions()
+		attempt.DroppedSettings, attempt.DroppedHistory = s.Resolution.DroppedSettings(), s.Resolution.DroppedHistory()
 		handling := s.Resolution.EffectiveDataHandling()
 		attempt.DataHandling = &handling
 	}
@@ -459,6 +457,7 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 			Byok:                     attempt.Byok,
 			AccountOptions:           attempt.AccountOptions,
 			DroppedSettings:          attempt.DroppedSettings,
+			DroppedHistory:           attempt.DroppedHistory,
 			DataHandling:             loggedDataHandling(attempt.DataHandling),
 			Deployment:               attempt.Deployment,
 			CatalogChainHash:         attempt.CatalogChainHash,
@@ -489,11 +488,20 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 	}
 	finalAttempt.Refusal = s.responseRefusal()
 	finalAttempt.ReservedCapacity = s.ReservedCapacity
+	finalAttempt.Location = s.ActualLocation
 	// A streamed call ends without the hook that reads its reply, so its model comes from the
 	// final response. Azure names other models only in the header read as the stream started.
 	if finalAttempt.Upstream.Model == "" && s.Resolution != nil && replyNamesModel(s.Resolution) {
 		finalAttempt.Upstream.Model = replyModel(finalAttempt.Response)
 	}
+	if s.OtherModel == "" && finalAttempt.Upstream.Model != "" && s.Resolution != nil && !s.runsModel(finalAttempt.Upstream.Model) {
+		// Nobody read the reply, such as one whose client left.
+		s.OtherModel = finalAttempt.Upstream.Model
+	}
+	if s.OtherModel != "" {
+		finalAttempt.Upstream.Model = s.OtherModel
+	}
+	finalAttempt.Mismatch = s.Mismatch()
 	if s.BifrostError != nil {
 		finalAttempt.Error = s.BifrostError
 	}

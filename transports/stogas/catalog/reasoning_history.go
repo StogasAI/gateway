@@ -80,7 +80,7 @@ func (r *ResolvedRequest) ReadsReasoning(format ReasoningFormat) bool {
 // runsBedrockGrok reports whether the request runs one of SpaceXSI's models on Bedrock's Responses API, which
 // returns their reasoning encrypted.
 func (r *ResolvedRequest) runsBedrockGrok() bool {
-	return r.CoreProvider() == CoreProviderAWSResponses && r.runsModelOf("spacex")
+	return r.CoreProvider() == CoreProviderAWSResponses && r.Deployment.AuthorID == "spacex"
 }
 
 // encryptedReasoningPrefix starts OpenAI's encrypted reasoning as the gateway returns it: the
@@ -566,8 +566,10 @@ func chatEncryptedReasoningHistory(raw json.RawMessage) bool {
 
 // KeepReadableHistory leaves out the history that the deployment does not take back: reasoning
 // (ReadsReasoning), the calls of hosted tools that it does not read (readsHostedCall), and an assistant
-// message that says nothing, which only OpenAI's models get back, on Responses (emptyAssistantMessage). The
-// request's checks have refused history that no deployment takes back. It also puts each output behind a call
+// message that says nothing, which only OpenAI's models get back, on Responses (emptyAssistantMessage). A run
+// of code or a call of an MCP server that it does not read goes as text (bridge.CallAsText). DroppedHistory names what
+// the model misses. The request's checks have refused history that no deployment takes back, and an approval that
+// lets a call run where no server can (checkMCPCalls). It also puts each output behind a call
 // where the deployment wants one (bridge.CallsForOutputs), and right behind it where the interface wants that order
 // (bridge.ResultsBehindCalls). Translate reads what remains.
 func (r *ResolvedRequest) KeepReadableHistory() {
@@ -587,6 +589,26 @@ func (r *ResolvedRequest) KeepReadableHistory() {
 	}
 }
 
+// reasoningHistory names left out reasoning in DroppedHistory, beside the hosted tools.
+const reasoningHistory = "reasoning"
+
+// DroppedHistory lists the kinds of the conversation's items that the deployment got the request without, in
+// order: reasoning, and the hosted tools whose calls or results it does not take back. Another provider, model
+// or account wrote them, or the client kept too little of them. It leaves out what no model misses: a list of
+// tools, a summary of reasoning, and the text of reasoning whose signature the model gets.
+func (r *ResolvedRequest) DroppedHistory() []string {
+	if r == nil {
+		return nil
+	}
+	return sortedNames(slices.Clone(r.droppedHistory))
+}
+
+func (r *ResolvedRequest) dropHistory(kind string) {
+	if !slices.Contains(r.droppedHistory, kind) {
+		r.droppedHistory = append(r.droppedHistory, kind)
+	}
+}
+
 // takesUnaskedOutputs reports whether the deployment takes the output of a function that no call asked for
 // (capture openai/outputs-without-calls).
 func (r *ResolvedRequest) takesUnaskedOutputs() bool {
@@ -601,26 +623,28 @@ func (r *ResolvedRequest) WithoutInput() bool {
 
 // readableResponsesInput is the input with only the reasoning and hosted tool items that the
 // deployment takes back. Claude binds each thinking block to everything before it in its reply,
-// and core sends only the thinking that starts a turn (leaveOutLaterThinking), so for Claude a
-// reasoning item that follows a left-out item of its turn goes too: a search that Codex sends back
-// without its results would otherwise leave the thinking after it at the start of the turn, where
-// Claude refuses it (capture anthropic/search-left-out). A left-out tool list is the exception:
-// Claude does not bind the thinking after it to the list (capture anthropic/mcp-tool-listing).
+// so it gets only the thinking that starts a turn, as core sends it (leaveOutLaterThinking). A reasoning
+// item that follows a left-out item goes too: a search that Codex sends back without its results
+// would otherwise leave the thinking after it at the start of the turn, where Claude refuses it
+// (capture anthropic/search-left-out). A Messages request keeps the thinking after everything that
+// goes back as it was. A left-out tool list is the exception: Claude does not bind the thinking
+// after it to the list (capture anthropic/mcp-tool-listing).
 func (r *ResolvedRequest) readableResponsesInput(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
 	var kept []schemas.ResponsesMessage
 	shells := hostedShellCalls(input)
 	claude := r.UsesClaudeWire()
-	leftOut := false
+	bound := false // Whether the turn's thinking is bound to an item that does not go back as it was.
 	for index := range input {
 		item, keep, changed := r.readableResponsesItem(input[index], shells)
 		reasoning := item.Type != nil && *item.Type == schemas.ResponsesMessageTypeReasoning
 		switch {
 		case bridge.ClientTurnItem(&input[index]):
-			leftOut = false
-		case reasoning && leftOut && claude:
+			bound = false
+		case reasoning && bound && claude:
 			keep, changed = false, true
-		case !keep && !reasoning && !mcpToolList(&input[index]):
-			leftOut = true
+			r.dropHistory(reasoningHistory)
+		case !reasoning && !mcpToolList(&input[index]) && (changed || !r.Messages):
+			bound = true
 		}
 		if kept == nil {
 			if !changed {
@@ -642,9 +666,18 @@ func mcpToolList(item *schemas.ResponsesMessage) bool {
 	return item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPListTools
 }
 
-// declaresMCPServer reports whether the tools that Claude gets name the server of a tool list.
-func (r *ResolvedRequest) declaresMCPServer(item *schemas.ResponsesMessage) bool {
-	if r.responses == nil || item.ResponsesToolMessage == nil || item.ResponsesToolMessage.ServerLabel == nil || !r.claudeGets(HostedToolMCP) {
+// readsMCPToolList reports whether the deployment takes back the tool list of an MCP server. Claude's connector
+// does from the listing version on, and without the list asks the server again. It refuses the list of a server that
+// the request does not declare (capture anthropic/mcp-tool-listing), which a Responses client sends when it drops the
+// tool or keeps a list from another conversation. A Messages request keeps its own blocks.
+func (r *ResolvedRequest) readsMCPToolList(item *schemas.ResponsesMessage) bool {
+	offer, runs := r.Deployment.HostedTools[HostedToolMCP]
+	switch {
+	case !runs || r.UsesClaudeWire() && !offer.RunsMCPToolListing():
+		return false
+	case !r.UsesClaudeWire() || r.Messages:
+		return true
+	case r.responses == nil || item.ResponsesToolMessage == nil || item.ResponsesToolMessage.ServerLabel == nil || !r.claudeGets(HostedToolMCP):
 		return false
 	}
 	return slices.ContainsFunc(r.responses.Tools, func(tool schemas.ResponsesTool) bool {
@@ -662,24 +695,17 @@ func (r *ResolvedRequest) declaresMCPServer(item *schemas.ResponsesMessage) bool
 // provider.
 func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, shells map[string]bool) (schemas.ResponsesMessage, bool, bool) {
 	if tool, hosted := hostedCallTool(&item, shells); hosted {
-		if tool == HostedToolCodeInterpreter && r.Deployment.runsGemini() {
-			run, ran := codeRunText(&item)
-			return run, ran, true
+		if r.readsHostedCall(&item, tool) {
+			return item, true, false
 		}
-		keep := r.readsHostedCall(&item, tool)
-		return item, keep, !keep
-	}
-	if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeMCPCall && item.ID != nil &&
-		r.UsesClaudeWire() && r.claudeLost(*item.ID) {
+		if text, ran := bridge.CallAsText(&item); ran {
+			return text, true, true
+		}
+		r.dropHistory(string(tool))
 		return item, false, true
 	}
-	// A server's tool list is only a record of what the provider fetched. Claude's connector
-	// takes it back from the listing version on, and without it asks the server again. It refuses
-	// the list of a server that the request does not declare (capture anthropic/mcp-tool-listing),
-	// which a Responses client sends when it drops the tool or keeps a list from another
-	// conversation. A Messages request keeps its own blocks.
-	if mcpToolList(&item) && r.UsesClaudeWire() &&
-		(!r.Deployment.HostedTools[HostedToolMCP].RunsMCPToolListing() || !r.Messages && !r.declaresMCPServer(&item)) {
+	// A server's tool list is only a record of what the provider fetched, which no model misses.
+	if mcpToolList(&item) && !r.readsMCPToolList(&item) {
 		return item, false, true
 	}
 	if emptyAssistantMessage(&item) && (!r.RunsOpenAIModel() || r.WireRoute() != RouteResponses) {
@@ -717,6 +743,9 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 	switch {
 	case bound:
 	case !r.ReadsReasoning(format):
+		if format != 0 {
+			r.dropHistory(reasoningHistory)
+		}
 		return item, false, true
 	case item.ResponsesReasoning == nil || len(item.ResponsesReasoning.Summary) == 0:
 		return item, true, false
@@ -726,45 +755,13 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 	if bound {
 		content, ok := r.ownBoundReasoning(reasoning.EncryptedContent, format)
 		if !ok {
+			r.dropHistory(reasoningHistory)
 			return item, false, true
 		}
 		reasoning.EncryptedContent = &content
 	}
 	item.ResponsesReasoning = &reasoning
 	return item, true, true
-}
-
-// codeRunText is an earlier run of code as a message of the model, with the code and its output as blocks of
-// Markdown, or false for a run of which the client kept neither. Gemini reads a run from text with the tool
-// and without it (capture google-cloud/generate-content-code-sent-back), and another model's run like its own.
-func codeRunText(item *schemas.ResponsesMessage) (schemas.ResponsesMessage, bool) {
-	var blocks []string
-	block := func(language, text string) {
-		if strings.TrimSpace(text) == "" {
-			return
-		}
-		fence := "```"
-		for strings.Contains(text, fence) {
-			fence += "`"
-		}
-		blocks = append(blocks, fence+language+"\n"+strings.TrimSuffix(text, "\n")+"\n"+fence)
-	}
-	if call := item.ResponsesToolMessage; call != nil && call.ResponsesCodeInterpreterToolCall != nil {
-		run := call.ResponsesCodeInterpreterToolCall
-		if run.Code != nil {
-			block("python", *run.Code)
-		}
-		for _, output := range run.Outputs {
-			if output.ResponsesCodeInterpreterOutputLogs != nil {
-				block("output", output.Logs)
-			}
-		}
-	}
-	return schemas.ResponsesMessage{
-		Type:    schemas.Ptr(schemas.ResponsesMessageTypeMessage),
-		Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant),
-		Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr(strings.Join(blocks, "\n\n"))},
-	}, len(blocks) > 0
 }
 
 // emptyAssistantMessage reports whether an item is an assistant message without a compaction whose
@@ -844,12 +841,23 @@ func (r *ResolvedRequest) readableAssistantReasoning(message *openaiprovider.Ope
 	if !unbound && every && (textKept || message.Reasoning == nil && message.ReasoningAlias == nil) {
 		return message, false
 	}
+	if len(details) == 0 && holdsReasoning(message) {
+		r.dropHistory(reasoningHistory)
+	}
 	readable := *message
 	readable.ReasoningDetails = details
 	if !textKept {
 		readable.Reasoning, readable.ReasoningAlias = nil, nil
 	}
 	return &readable, true
+}
+
+// holdsReasoning reports whether an assistant message holds reasoning that some model reads, unlike a summary.
+func holdsReasoning(message *openaiprovider.OpenAIChatAssistantMessage) bool {
+	return message.Reasoning != nil && *message.Reasoning != "" || message.ReasoningAlias != nil && *message.ReasoningAlias != "" ||
+		slices.ContainsFunc(message.ReasoningDetails, func(detail schemas.ChatReasoningDetails) bool {
+			return detail.Type != schemas.BifrostReasoningDetailsTypeSummary
+		})
 }
 
 // chatAssistantMessageEmpty reports whether an assistant message holds nothing that a provider

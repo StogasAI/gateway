@@ -449,9 +449,7 @@ func TestAzureOtherFormatsHoldWhatTheyGenerate(t *testing.T) {
 			if held == nil || held.Quantity != strconv.Itoa(want) || want < generated {
 				t.Fatalf("output hold = %#v, want %d tokens, at least the %d generated", held, want, generated)
 			}
-			if err := ingestReportedUsage(state, usage); err != nil {
-				t.Fatal(err)
-			}
+			ingestReportedUsage(state, usage)
 			if got := state.Signals.CompletionTokens(); got != generated {
 				t.Fatalf("completion tokens = %d billed, want the %d generated", got, generated)
 			}

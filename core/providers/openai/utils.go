@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/maximhq/bifrost/core/providers/utils"
@@ -113,11 +114,7 @@ func defaultSupportsToolSearch(provider schemas.ModelProvider, model string) boo
 	default:
 		return false
 	}
-	m := bareModelLower(model)
-	return strings.Contains(m, "gpt-5.4") ||
-		strings.Contains(m, "gpt-5.5") ||
-		strings.Contains(m, "gpt-5.6") ||
-		strings.Contains(m, "gpt-6")
+	return schemas.GPTSince(model, 5, 4)
 }
 
 // defaultSupportsAsyncTools: async tool calling is GPT-6 Astra and later.
@@ -243,11 +240,13 @@ func defaultReasoningContexts(model string) []string {
 // -pro), gpt-5.1..5.3 and the o-series answer 400 "Supported values are:
 // 'auto' and 'current_turn'". Same substring matching as acceptsXHighEffort.
 func acceptsAllTurnsContext(model string) bool {
-	m := bareModelLower(model)
-	return strings.Contains(m, "gpt-5.4") ||
-		strings.Contains(m, "gpt-5.5") ||
-		strings.Contains(m, "gpt-5.6") ||
-		strings.Contains(m, "gpt-6")
+	return schemas.GPTSince(model, 5, 4)
+}
+
+// SupportsReasoningContext reports whether the model takes a value of reasoning.context, the gate that
+// ToOpenAIResponsesRequest applies.
+func SupportsReasoningContext(caps schemas.ModelCaps, value string) bool {
+	return slices.Contains(caps.SupportedReasoningContexts(defaultReasoningContexts(caps.Model())), value)
 }
 
 // acceptsMinimalEffort reports models that natively accept "minimal" effort:

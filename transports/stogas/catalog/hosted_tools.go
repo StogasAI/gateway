@@ -661,9 +661,9 @@ func WebToolLetsCodeCall(tool map[string]json.RawMessage) bool {
 	return ClaudeWebToolDate(rawType) >= claudeCodeCallerDate
 }
 
-// hostedCallTool reads an input item as a step of a hosted tool, if it is one: a call of a search,
-// a web fetch or code interpreter, or a call of a hosted shell or its output. shells holds the
-// call IDs of the input's hosted shell calls (hostedShellCalls).
+// hostedCallTool reads an input item as a step of a hosted tool, if it is one: a call, the output of
+// a hosted shell, or the approval of a call and the request for it. shells holds the call IDs of the
+// input's hosted shell calls (hostedShellCalls).
 func hostedCallTool(item *schemas.ResponsesMessage, shells map[string]bool) (HostedTool, bool) {
 	if item.Type == nil {
 		return "", false
@@ -677,6 +677,10 @@ func hostedCallTool(item *schemas.ResponsesMessage, shells map[string]bool) (Hos
 		return HostedToolFileSearch, true
 	case schemas.ResponsesMessageTypeCodeInterpreterCall:
 		return HostedToolCodeInterpreter, true
+	case schemas.ResponsesMessageTypeImageGenerationCall:
+		return HostedToolImageGeneration, true
+	case schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeMCPApprovalRequest, schemas.ResponsesMessageTypeMCPApprovalResponses:
+		return HostedToolMCP, true
 	case schemas.ResponsesMessageTypeShellCall, schemas.ResponsesMessageTypeShellCallOutput:
 		if call := item.ResponsesToolMessage; call != nil && call.CallID != nil && shells[*call.CallID] {
 			return HostedToolShell, true
@@ -707,15 +711,19 @@ func hostedShellCalls(input []schemas.ResponsesMessage) map[string]bool {
 
 // readsHostedCall reports whether the deployment takes back an earlier step of a hosted tool. Only
 // a route that runs the tool takes its steps, and only in the form that its provider reads: OpenAI
-// takes web searches with their IDs (openAIWebSearchCallID), file searches with their results, and
-// every call of its own code interpreter and of a hosted shell, with the shell's outputs; Claude
-// takes the calls of its own tools with their results (claudeReadsResult), and each call that it
-// left unrun, where its result comes later in the input or the request runs it (waitingCalls). A
-// file search without its results names a stored reply's search, whose results OpenAI would read where
-// no input check can, and which it refuses when the reply was not stored (capture
-// openai/file-search). The steps that the deployment does not read go, as reasoning that it does
-// not read goes.
+// takes web searches with their IDs (openAIWebSearchCallID), file searches with their results, every
+// call of its own code interpreter and of a hosted shell, with the shell's outputs, and every step of
+// an MCP server, Claude's too (capture openai/mcp-history-without-server); Claude takes the calls of
+// its own tools with their results (claudeReadsResult), and each call that it left unrun, where its
+// result comes later in the input or the request runs it (waitingCalls). A file search without its
+// results names a stored reply's search, whose results OpenAI would read where no input check can,
+// and which it refuses when the reply was not stored (capture openai/file-search). An image is read
+// by its ID, where the provider's account keeps it. The steps that the deployment does not read go,
+// as reasoning that it does not read goes.
 func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool HostedTool) bool {
+	if tool == HostedToolImageGeneration {
+		return r.Deployment.keepsProviderState(r.Provider, r.Route)
+	}
 	call := item.ResponsesToolMessage
 	if _, runs := r.Deployment.HostedTools[tool]; !runs || call == nil {
 		return false
@@ -732,8 +740,9 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 				return false
 			}
 		}
-		_, result := anthropicprovider.ServerCallBlocks(item)
-		return !result || claudeReadsResult(call, tool)
+		// Claude runs each MCP call without asking, so it has no approvals.
+		asked, answered := anthropicprovider.ServerCallBlocks(item)
+		return (asked || answered) && (!answered || claudeReadsResult(call, tool))
 	case r.RunsOpenAIModel() && r.WireRoute() == RouteResponses:
 		switch tool {
 		case HostedToolFileSearch:
@@ -745,7 +754,7 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 			// runs have none. Claude's code execution names its own tool.
 			return call.ResponsesCodeInterpreterToolCall != nil && call.ResponsesCodeInterpreterToolCall.ContainerID != "" &&
 				(call.ResponsesCodeExecutionCall == nil || call.ResponsesCodeExecutionCall.ToolName == "")
-		case HostedToolShell:
+		case HostedToolShell, HostedToolMCP:
 			return true
 		}
 	}

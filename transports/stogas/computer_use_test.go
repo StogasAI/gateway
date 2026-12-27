@@ -210,7 +210,6 @@ func TestComputerRequestChecks(t *testing.T) {
 	model := func(body, model string) string { return strings.Replace(body, "provider:openai gpt-5.5", model, 1) }
 	for _, test := range []struct{ name, body, want string }{
 		{"the computer tool", request(`{"type":"computer"}`, ""), ""},
-		{"a computer tool with a display size", request(`{"type":"computer","display_width":1024}`, ""), "Unknown parameter: 'tools[0].display_width'."},
 		{"the retired preview tool", request(`{"type":"computer_use_preview","display_width":1024,"display_height":768,"environment":"browser"}`, ""),
 			"Invalid value: 'computer_use_preview'."},
 		{"Anthropic's computer tool", request(`{"type":"computer_20251124","name":"computer","display_width_px":1024,"display_height_px":768}`, ""),
@@ -230,7 +229,6 @@ func TestComputerRequestChecks(t *testing.T) {
 			"input[2].output requires exactly one inline payload, URL or provider file ID"},
 		{"a screenshot with two sources", answered(`{"type":"computer_screenshot","image_url":"https://example.com/a.png","file_id":"file-1"}`),
 			"exactly one"},
-		{"a screenshot with another field", answered(`{"type":"computer_screenshot","image_url":` + png + `,"size":1}`), "Unknown parameter: 'input[2].output.size'."},
 		{"a screenshot with invalid base64", answered(`{"type":"computer_screenshot","image_url":"data:image/png;base64,@@@@"}`), "base64"},
 		{"a message before the answer", request(`{"type":"computer"}`, `,`+call+`,{"role":"user","content":"again"},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`), ""},
 		{"a call of the preview's single action", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","action":{"type":"click","button":"left","x":1,"y":2}},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`), ""},
@@ -239,12 +237,8 @@ func TestComputerRequestChecks(t *testing.T) {
 		{"an action that is null", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","actions":[null]}`),
 			"input[1].actions[0] has an invalid type or value"},
 		{"null instead of optional fields", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","action":null,"actions":[{"type":"wait"}],"pending_safety_checks":null},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`), ""},
-		{"a call with a name", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","name":"computer","actions":[]}`),
-			"Unknown parameter: 'input[1].name'."},
 		{"acknowledged safety checks", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","actions":[{"type":"wait"}],"pending_safety_checks":[{"id":"cu_sc_1","code":"malicious_instructions","message":"Check."}]},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`,"acknowledged_safety_checks":[{"id":"cu_sc_1","code":"malicious_instructions","message":null}]}`), ""},
 		{"no safety checks as null", answered(screenshot + `,"acknowledged_safety_checks":null`), ""},
-		{"a safety check with another field", answered(screenshot + `,"acknowledged_safety_checks":[{"id":"cu_sc_1","level":"high"}]`),
-			"Unknown parameter: 'input[2].acknowledged_safety_checks[0].level'."},
 		{"safety checks that are not a list", answered(screenshot + `,"acknowledged_safety_checks":{"id":"cu_sc_1"}`), "input[2].acknowledged_safety_checks has an invalid type or value"},
 		{"a safety check that is null", answered(screenshot + `,"acknowledged_safety_checks":[null]`),
 			"input[2].acknowledged_safety_checks[0] has an invalid type or value"},

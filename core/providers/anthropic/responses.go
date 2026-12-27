@@ -5150,6 +5150,10 @@ func (req *AnthropicMessageRequest) ToBifrostResponsesRequest(ctx *schemas.Bifro
 	// A bare Claude id converts before governance picks a provider, so it may still be routed
 	// to Bedrock; keep signed thinking blocks where the client sent them for every Claude id.
 	convertedMessages := convertAnthropicMessagesToBifrostMessages(ctx, req.Messages, req.System, false, provider == schemas.Bedrock, schemas.IsAnthropicModel(model))
+	markHostedCalls(convertedMessages, req.Messages)
+	if usesOpenAIReasoning(ctx) {
+		convertedMessages = openAIReasoningItems(convertedMessages, false)
+	}
 	bifrostMessages = append(bifrostMessages, convertedMessages...)
 
 	// Convert tools if present
@@ -6022,7 +6026,7 @@ func (response *AnthropicMessageResponse) ToBifrostResponsesResponse(ctx *schema
 		}
 		var outputMessages []schemas.ResponsesMessage
 		if usesOpenAIReasoning(ctx) {
-			outputMessages = openAIReasoningItems(convertAnthropicMessagesToBifrostMessages(ctx, []AnthropicMessage{tempMsg}, nil, true, false, true))
+			outputMessages = openAIReasoningItems(convertAnthropicMessagesToBifrostMessages(ctx, []AnthropicMessage{tempMsg}, nil, true, false, true), true)
 		} else {
 			outputMessages = ConvertAnthropicMessagesToBifrostMessages(ctx, []AnthropicMessage{tempMsg}, nil, true, false)
 		}

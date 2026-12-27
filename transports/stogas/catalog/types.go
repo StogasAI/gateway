@@ -147,7 +147,9 @@ type Deployment struct {
 	ID        string
 	ChainHash string
 	ModelID   string
-	RouteID   string
+	// AuthorID names the author of the model.
+	AuthorID string
+	RouteID  string
 	// Hosting is the company that runs the model: the provider's own, another whose service the
 	// provider resells, or HostingUnknown.
 	Hosting  string

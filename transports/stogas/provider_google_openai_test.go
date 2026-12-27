@@ -181,32 +181,32 @@ func TestGoogleCloudRefusesWhatItDoesNotServeForOpenAIModels(t *testing.T) {
 }
 
 // No reply of OpenAI's models on Agent Platform has been recorded, and Google reports Meta's models
-// under their publisher, so a reply may name the model with or without openai/. Any other model
-// is a mismatch, and OpenAI's own API never reports a publisher.
+// under their publisher, so a reply may name the model with or without openai/. Any other name
+// is another model's, and OpenAI's own API never reports a publisher.
 func TestGoogleCloudReplyNamesTheOpenAIModel(t *testing.T) {
 	catalogtest.UseFallback(t)
 	state, err := resolveGoogleState(t, "/v1/responses", `{"model":"deployment:google-cloud-gpt-6.3-astra","input":"hi"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for reported, want := range map[string]error{
-		"gpt-6.3-astra":                   nil,
-		"gpt-6.3-astra-2026-12-11":        nil,
-		"openai/gpt-6.3-astra":            nil,
-		"openai/gpt-6.3-astra-2026-12-11": nil,
-		"openai/gpt-6.2-astra":            ErrProviderExecutionMismatch,
-		"meta/gpt-6.3-astra":              ErrProviderExecutionMismatch,
-		"gpt-6.2-sol":                     ErrProviderExecutionMismatch,
+	for reported, own := range map[string]bool{
+		"gpt-6.3-astra":                   true,
+		"gpt-6.3-astra-2026-12-11":        true,
+		"openai/gpt-6.3-astra":            true,
+		"openai/gpt-6.3-astra-2026-12-11": true,
+		"openai/gpt-6.2-astra":            false,
+		"meta/gpt-6.3-astra":              false,
+		"gpt-6.2-sol":                     false,
 	} {
-		if got := validateActualResponseModel(state, reported); got != want {
-			t.Errorf("%s: %v, want %v", reported, got, want)
+		if got := state.runsModel(reported); got != own {
+			t.Errorf("%s is the deployment's own model: %v, want %v", reported, got, own)
 		}
 	}
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-6.3-astra","input":"hi"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := validateActualResponseModel(testPair(resolution), "openai/gpt-6.3-astra"); got != ErrProviderExecutionMismatch {
-		t.Errorf("OpenAI's own API with a publisher: %v", got)
+	if testPair(resolution).runsModel("openai/gpt-6.3-astra") {
+		t.Error("OpenAI's own API names a publisher")
 	}
 }

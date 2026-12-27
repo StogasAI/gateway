@@ -15,8 +15,8 @@ import (
 // again, so the record allows every field that core would otherwise judge by name. A provider's
 // other rules stay with the provider, whose answer reaches the client.
 //
-// Where core chooses between two forms of the same thing, such as Claude's adaptive thinking and its
-// token budget, the record is silent, because core knows which form each model takes.
+// Where core chooses between two forms of the same thing, such as where Claude takes a system message
+// in the middle of a conversation, the record is silent, because core knows which form each model takes.
 var modelCapabilities = schemas.ModelCapabilities{
 	// A Fast deployment is one of its own, and the adapters send speed for no other. Core would run
 	// a newer model's at Standard.
@@ -56,7 +56,10 @@ var modelCapabilities = schemas.ModelCapabilities{
 		schemas.ReasoningEffortHigh, schemas.ReasoningEffortXHigh, schemas.ReasoningEffortMax,
 	},
 	// Log probabilities are something that the reply holds, so a model that has none while it reasons says so.
-	UnsupportedFields: map[string]bool{schemas.FieldLogprobs: false, schemas.FieldTopLogprobs: false},
+	// A temperature and top_p that a model refuses while it reasons are gone, and the record names them.
+	UnsupportedFields: map[string]bool{
+		schemas.FieldLogprobs: false, schemas.FieldTopLogprobs: false, schemas.FieldTemperature: false, schemas.FieldTopP: false,
+	},
 	// The gateway sets the output limit of every request that needs one, from the deployment.
 	MaxOutputTokens: schemas.Ptr(1 << 30),
 	// A request names the version of its text editor tool, which core would replace by the one that
@@ -75,8 +78,22 @@ var bedrockOpenAICapabilities = func() schemas.ModelCapabilities {
 	return capabilities
 }()
 
-func resolveModelCapabilities(provider schemas.ModelProvider, _ string) *schemas.ModelCapabilities {
-	if provider == schemas.BedrockMantle {
+// adaptiveClaudeCapabilities is the record of the Claude models that take an effort and no token budget.
+// Core would give one whose family it does not know the budget of the oldest models, which the model refuses.
+var adaptiveClaudeCapabilities = func() schemas.ModelCapabilities {
+	capabilities := modelCapabilities
+	capabilities.SupportsAdaptiveThinking = schemas.Ptr(true)
+	capabilities.SupportsNativeEffort = schemas.Ptr(true)
+	// Core reads from this that the model has no budget. The catalog says the same of its sampling.
+	capabilities.SupportsSamplingParams = schemas.Ptr(false)
+	return capabilities
+}()
+
+func resolveModelCapabilities(provider schemas.ModelProvider, modelID string) *schemas.ModelCapabilities {
+	switch {
+	case catalog.IsAdaptiveClaude(modelID):
+		return &adaptiveClaudeCapabilities
+	case provider == schemas.BedrockMantle:
 		return &bedrockOpenAICapabilities
 	}
 	return &modelCapabilities

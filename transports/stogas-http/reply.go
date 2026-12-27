@@ -41,7 +41,7 @@ func unaryReplyPayload(state *stogas.State, memory *requestMemoryLease, reply *s
 	reply = stogas.HealReply(state, reply, replyGrowth(memory))
 	var payload any
 	if usesMessages(state) {
-		claude, err := messagesReply(reply.ResponsesResponse, servedModel(state))
+		claude, err := messagesReply(reply.ResponsesResponse, state.ServedModel())
 		if err != nil {
 			failure := responseEncodingFailure()
 			retainResponseFailure(state, failure)
@@ -49,7 +49,7 @@ func unaryReplyPayload(state *stogas.State, memory *requestMemoryLease, reply *s
 		}
 		payload = claude
 	} else {
-		payload = unaryResponsePayload(reply, servedModel(state))
+		payload = unaryResponsePayload(reply, state.ServedModel())
 	}
 	redaction := stogas.NewReplyRedaction(state, replyGrowth(memory))
 	if redaction == nil {

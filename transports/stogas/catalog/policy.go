@@ -289,21 +289,13 @@ func (s *snapshot) policyContext(now time.Time, budget *policy.CELBudget, record
 // path returns the records that the deployment lies under through its route.
 func (d *Deployment) path() policy.Path {
 	path := policy.Path{Selection: policy.Selection{
-		policy.AuthorKind: d.authorID(), policy.ProviderKind: d.providerID(), policy.RouteKind: d.RouteID,
+		policy.AuthorKind: d.AuthorID, policy.ProviderKind: d.providerID(), policy.RouteKind: d.RouteID,
 		policy.ModelKind: d.ModelID, policy.DeploymentKind: d.ID,
 	}}
 	if d.snapshot != nil {
 		path.Groups = d.snapshot.graph.Models[d.ModelID].GroupIDs
 	}
 	return path
-}
-
-// authorID returns the ID of the author of the deployment's model.
-func (d *Deployment) authorID() string {
-	if d.snapshot == nil {
-		return ""
-	}
-	return d.snapshot.graph.Models[d.ModelID].AuthorID
 }
 
 // providerID returns the ID of the provider of the deployment's route.

@@ -154,6 +154,39 @@ func markCall(blocks []AnthropicContentBlock, mark *schemas.CacheControl) []Anth
 	return blocks
 }
 
+// markHostedCalls gives each hosted tool's item of a converted request the cache mark of its blocks, as
+// markCall puts it back. The call and its result are one item with one mark: the result's where both have
+// one, because it covers the call too. A call and a result in messages of their own are two items with the
+// same ID.
+func markHostedCalls(items []schemas.ResponsesMessage, messages []AnthropicMessage) {
+	calls, results := map[string]*schemas.CacheControl{}, map[string]*schemas.CacheControl{}
+	for _, message := range messages {
+		for _, block := range message.Content.ContentBlocks {
+			switch {
+			case block.CacheControl == nil:
+			case block.Type == AnthropicContentBlockTypeServerToolUse, block.Type == AnthropicContentBlockTypeMCPToolUse:
+				if block.ID != nil {
+					calls[*block.ID] = block.CacheControl
+				}
+			case block.ToolUseID != nil && block.Type != AnthropicContentBlockTypeToolResult:
+				results[*block.ToolUseID] = block.CacheControl
+			}
+		}
+	}
+	mark := func(item *schemas.ResponsesMessage, marks map[string]*schemas.CacheControl) {
+		if item.ID != nil && item.CacheControl == nil {
+			item.CacheControl = marks[*item.ID]
+			delete(marks, *item.ID)
+		}
+	}
+	for index := len(items) - 1; index >= 0 && len(results) > 0; index-- {
+		mark(&items[index], results)
+	}
+	for index := 0; index < len(items) && len(calls) > 0; index++ {
+		mark(&items[index], calls)
+	}
+}
+
 // isCalledBy reports whether an item is a web tool's call that the code of the call with toolUseID made.
 func isCalledBy(item *schemas.ResponsesMessage, toolUseID string) bool {
 	return item.ResponsesToolMessage != nil && item.ResponsesToolMessage.Caller != nil &&

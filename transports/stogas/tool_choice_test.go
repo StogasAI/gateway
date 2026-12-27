@@ -386,7 +386,6 @@ func TestMalformedAllowedToolsAreRefused(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const look = `{"type":"function","function":{"name":"look"}}`
 	missing := func(path string) string { return "Missing required parameter: 'tool_choice." + path + "'." }
-	unknown := func(path string) string { return "Unknown parameter: 'tool_choice." + path + "'." }
 	mode := func(word string) string {
 		return "Invalid value: '" + word + "'. Supported values are: 'auto', 'required'."
 	}
@@ -395,9 +394,8 @@ func TestMalformedAllowedToolsAreRefused(t *testing.T) {
 		{`{"type":"allowed_tools","allowed_tools":null}`, missing("allowed_tools")},
 		{`{"type":"allowed_tools","allowed_tools":["look"]}`, "tool_choice.allowed_tools has an invalid type or value"},
 		// The form of the Responses API.
-		{`{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"look"}]}`, unknown("mode")},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","name":"look"}]}}`, unknown("allowed_tools.tools[0].name")},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","strict":true,"tools":[` + look + `]}}`, unknown("allowed_tools.strict")},
+		{`{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"look"}]}`, missing("allowed_tools")},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","name":"look"}]}}`, missing("allowed_tools.tools[0].function")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"none","tools":[` + look + `]}}`, mode("none")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"validated","tools":[` + look + `]}}`, mode("validated")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto"}}`, missing("allowed_tools.tools")},
@@ -410,7 +408,7 @@ func TestMalformedAllowedToolsAreRefused(t *testing.T) {
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function"}]}}`, missing("allowed_tools.tools[0].function")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{}}]}}`, missing("allowed_tools.tools[0].function.name")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{"name":5}}]}}`, "tool_choice.allowed_tools.tools[0].function.name has an invalid type or value"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"custom","function":{"name":"look"}}]}}`, unknown("allowed_tools.tools[0].function")},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"custom","function":{"name":"look"}}]}}`, missing("allowed_tools.tools[0].custom")},
 	} {
 		for _, model := range []string{"provider:openai gpt-5.5", "deployment:anthropic-claude-haiku-5-5", "deployment:google-ai-studio-gemini-3.8-flash", "deployment:google-cloud-deepseek-v4.1-flash-1017"} {
 			err := requestCheckError(t, "/v1/chat/completions", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}],"tools":[`+look+`],"tool_choice":`+test.choice+`}`)

@@ -682,13 +682,18 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A request can send every setting that a deployment can lack.
+	// A request can send every setting that a deployment can lack, and 16 names of 80 bytes that the gateway does not know.
 	var droppedSettings []string
 	for _, setting := range slices.Sorted(maps.Keys(policy.RequestSettings)) {
 		if policy.RequestSettings[setting] {
 			droppedSettings = append(droppedSettings, setting)
 		}
 	}
+	// The most fields that a request may hold which the gateway does not know.
+	for i := range 16 {
+		event.RequestSettings.UnknownFields = append(event.RequestSettings.UnknownFields, fmt.Sprintf("%080d", i))
+	}
+	droppedHistory := []string{"code_interpreter", "file_search", "mcp", "reasoning", "shell", "web_fetch", "web_search"}
 	for range 12 {
 		status := 599
 		event.ProviderAttempts = append(event.ProviderAttempts, ProviderAttempt{
@@ -699,6 +704,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 			StartMS: count, LatencyMS: count,
 			OutputObserved: true, ProviderRequestID: NullableString(quotes(maxProviderRequestIDBytes)), ProviderResponseID: NullableString(quotes(maxProviderResponseIDBytes)),
 			ProviderModel: NullableString(quotes(maxProviderModelBytes)), FinishReason: NullableString(quotes(maxProviderReasonBytes)),
+			ProviderLocation: NullableString(quotes(maxProviderLocationBytes)), ProviderMismatch: []string{"model", "location"}, DroppedHistory: droppedHistory,
 			ProviderAttestation: map[string]string{
 				strings.Repeat("a", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes), strings.Repeat("b", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes),
 				strings.Repeat("c", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes),

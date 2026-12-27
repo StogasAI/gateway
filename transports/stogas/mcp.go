@@ -119,14 +119,17 @@ func mcpApprovedCalls(rawInput json.RawMessage) []mcpApprovedCall {
 // checkMCPCalls keeps the calls that a request's input makes run to the tools that the request declares, which
 // is what its policies read: on OpenAI a call that the input approves, and on Claude one that waits for its
 // result (catalog.ResolvedRequest.WaitingCalls). An approval without its request in the input answers one that
-// only the provider holds.
+// only the provider holds. A model that runs no approved call would answer as if the call had run, so it does not get
+// the request. Every earlier step of a server that ran is history, which goes as each model reads it
+// (catalog.ResolvedRequest.KeepReadableHistory).
 func checkMCPCalls(state *State, declared map[string]map[string]json.RawMessage) error {
 	resolution := state.Resolution
 	input := resolution.RawBody()["input"]
-	if place := mcpItemWithoutPlace(resolution); place != "" {
-		return noPlace(state, place)
-	}
+	_, runs := resolution.Deployment.HostedTools[catalog.HostedToolMCP]
 	for _, call := range mcpApprovedCalls(input) {
+		if !runs || resolution.UsesClaudeWire() {
+			return noPlace(state, "input["+strconv.Itoa(call.index)+"].type")
+		}
 		if call.server == "" {
 			continue
 		}
@@ -146,30 +149,6 @@ func checkMCPCalls(state *State, declared map[string]map[string]json.RawMessage)
 		}
 	}
 	return nil
-}
-
-// mcpItemWithoutPlace finds the first MCP item of a Responses input that the deployment does not run. Claude runs
-// each call without asking, so it has no approvals: core would send it the request for one as a call to run, also
-// where the user refused it.
-func mcpItemWithoutPlace(resolution *catalog.ResolvedRequest) string {
-	if resolution.Messages {
-		return ""
-	}
-	_, runs := resolution.Deployment.HostedTools[catalog.HostedToolMCP]
-	for index, raw := range rawjson.Items(resolution.RawBody()["input"]) {
-		item, _ := rawObject(raw)
-		switch schemas.ResponsesMessageType(rawString(item["type"])) {
-		case schemas.ResponsesMessageTypeMCPApprovalRequest, schemas.ResponsesMessageTypeMCPApprovalResponses:
-			if !runs || resolution.UsesClaudeWire() {
-				return "input[" + strconv.Itoa(index) + "].type"
-			}
-		case schemas.ResponsesMessageTypeMCPListTools, schemas.ResponsesMessageTypeMCPCall:
-			if !runs {
-				return "input[" + strconv.Itoa(index) + "].type"
-			}
-		}
-	}
-	return ""
 }
 
 // checkMCPCallDeclared refuses a call unless a declared MCP tool names its server and lets the model

@@ -19,6 +19,9 @@ import (
 type requestSettings struct {
 	// names are the settings that the request sends, in order (policy.RequestSettings).
 	names []string
+	// unknown are the fields that the gateway does not know, which every deployment serves the request
+	// without (unknownFields).
+	unknown []string
 	// fields are the request's top-level fields as routing read them.
 	fields map[string]json.RawMessage
 	// outputLimit is the output limit that the client set, or nil.
@@ -64,7 +67,7 @@ func saysNothing(field string, value json.RawMessage) bool {
 // readRequestSettings reads a request's settings from its fields, whose reasoning controls have one name
 // each. own names those of ownFields that the request sent.
 func readRequestSettings(raw map[string]json.RawMessage, route Route, input RequestInput, own []string, updates *configurationUpdates) (*requestSettings, error) {
-	settings := &requestSettings{fields: raw, updates: updates, marksPrompt: sync.OnceValue(func() bool { return promptMarked(raw) })}
+	settings := &requestSettings{unknown: input.UnknownFields, fields: raw, updates: updates, marksPrompt: sync.OnceValue(func() bool { return promptMarked(raw) })}
 	limits := []string{"max_output_tokens"}
 	if route == RouteChat {
 		limits = []string{"max_completion_tokens", "max_tokens"}
@@ -229,6 +232,15 @@ func (r *ResolvedRequest) droppedSettings() []string {
 		}
 	}
 	return dropped
+}
+
+// UnknownFields lists, in order, the fields of the request that the gateway does not know, which no deployment
+// gets (unknownFields).
+func (r *ResolvedRequest) UnknownFields() []string {
+	if r == nil || r.settings == nil {
+		return nil
+	}
+	return r.settings.unknown
 }
 
 // DroppedSettings lists the settings that the deployment serves the request without, by their names in policies

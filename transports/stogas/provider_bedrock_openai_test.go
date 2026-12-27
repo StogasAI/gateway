@@ -380,7 +380,7 @@ func TestBedrockRepliesAtAnotherTierReachTheClient(t *testing.T) {
 // TestBedrockRepliesNameOpenAIsModel checks the model that a reply reports: with the geography of its
 // inference profile, as Bedrock answered for GPT-6 Astra, or without it, as at bedrock-mantle.
 func TestBedrockRepliesNameOpenAIsModel(t *testing.T) {
-	for deployment, reported := range map[string]struct{ takes, refuses []string }{
+	for deployment, reported := range map[string]struct{ own, others []string }{
 		bedrockSol: {
 			[]string{"global.openai.gpt-6.1-sol", "openai.gpt-6.1-sol", "gpt-6.1-sol", "openai.gpt-6.1-sol-2026-09-29"},
 			[]string{"us.openai.gpt-6.1-sol", "openai.gpt-6-sol", "global.openai.gpt-6.1-luna", "xai.gpt-6.1-sol"},
@@ -398,14 +398,14 @@ func TestBedrockRepliesNameOpenAIsModel(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range reported.takes {
-			if err := validateActualResponseModel(state, name); err != nil {
-				t.Errorf("%s refused a reply of %s: %v", deployment, name, err)
+		for _, name := range reported.own {
+			if !state.runsModel(name) {
+				t.Errorf("%s calls %s another model", deployment, name)
 			}
 		}
-		for _, name := range reported.refuses {
-			if err := validateActualResponseModel(state, name); err != ErrProviderExecutionMismatch {
-				t.Errorf("%s took a reply of %s: %v", deployment, name, err)
+		for _, name := range reported.others {
+			if state.runsModel(name) {
+				t.Errorf("%s calls %s its own model", deployment, name)
 			}
 		}
 	}

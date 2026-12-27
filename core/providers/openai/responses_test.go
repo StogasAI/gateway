@@ -5844,7 +5844,7 @@ func TestToOpenAIResponsesRequest_MidConversationSystemFromDatasheet(t *testing.
 		out := ToOpenAIResponsesRequest(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), req)
 		require.Len(t, out.Input.OpenAIResponsesRequestInputArray, 5)
 		items := out.Input.OpenAIResponsesRequestInputArray
-		require.Equal(t, schemas.ResponsesInputMessageRoleSystem, *items[0].Role)
+		require.Equal(t, schemas.ResponsesInputMessageRoleDeveloper, *items[0].Role)
 		require.Equal(t, schemas.ResponsesInputMessageRoleUser, *items[2].Role)
 		require.Equal(t, "<system-reminder>\nanswer in french\n</system-reminder>\n", *items[2].Content.ContentBlocks[0].Text)
 		require.Equal(t, schemas.ResponsesInputMessageRoleUser, *items[3].Role)
@@ -5857,7 +5857,7 @@ func TestToOpenAIResponsesRequest_MidConversationSystemFromDatasheet(t *testing.
 	t.Run("datasheet_silent_keeps_mid_conversation_system", func(t *testing.T) {
 		installCapabilityRecord(t, model, nil)
 		out := ToOpenAIResponsesRequest(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), newReq())
-		require.Equal(t, schemas.ResponsesInputMessageRoleSystem, *out.Input.OpenAIResponsesRequestInputArray[2].Role)
+		require.Equal(t, schemas.ResponsesInputMessageRoleDeveloper, *out.Input.OpenAIResponsesRequestInputArray[2].Role)
 	})
 
 	t.Run("custom_provider_falls_back_to_base_row", func(t *testing.T) {

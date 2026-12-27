@@ -876,6 +876,9 @@ func (req *OpenAIChatRequest) IsStreamingRequested() bool {
 type OpenAIResponsesRequestInput struct {
 	OpenAIResponsesRequestInputStr   *string
 	OpenAIResponsesRequestInputArray []schemas.ResponsesMessage
+
+	// Stogas: leaves a tool output in text parts as it is, for a provider that reads the parts itself.
+	keepsOutputParts bool
 }
 
 // UnmarshalJSON unmarshals the responses request input
@@ -904,7 +907,7 @@ func (r *OpenAIResponsesRequestInput) MarshalJSON() ([]byte, error) {
 		// First pass: check if we need to modify anything
 		needsCopy := false
 		for _, msg := range r.OpenAIResponsesRequestInputArray {
-			if hasFieldsToStripInResponsesMessage(msg) {
+			if hasFieldsToStripInResponsesMessage(msg, r.keepsOutputParts) {
 				needsCopy = true
 				break
 			}
@@ -922,7 +925,7 @@ func (r *OpenAIResponsesRequestInput) MarshalJSON() ([]byte, error) {
 		// Only copy messages that have CacheControl
 		messagesCopy := make([]schemas.ResponsesMessage, len(r.OpenAIResponsesRequestInputArray))
 		for i, msg := range r.OpenAIResponsesRequestInputArray {
-			if !hasFieldsToStripInResponsesMessage(msg) {
+			if !hasFieldsToStripInResponsesMessage(msg, r.keepsOutputParts) {
 				// No modification needed, use original
 				messagesCopy[i] = msg
 				continue
@@ -1051,7 +1054,7 @@ func (r *OpenAIResponsesRequestInput) MarshalJSON() ([]byte, error) {
 					outputCopy.ResponsesFunctionToolCallOutputBlocks = nil
 					toolMsgCopy.Output = &outputCopy
 					toolMsgModified = true
-				} else if outputBlocks != nil && isFunctionCallOutputBlocksFlattenable(outputBlocks) {
+				} else if !r.keepsOutputParts && isFunctionCallOutputBlocksFlattenable(outputBlocks) {
 					flattened := flattenFunctionCallOutputBlocks(outputBlocks)
 					outputCopy := *msg.ResponsesToolMessage.Output
 					outputCopy.ResponsesToolCallOutputStr = &flattened
@@ -1310,7 +1313,7 @@ func hasFieldsToStripInChatMessage(msg OpenAIMessage, keepCacheControl, keepThou
 }
 
 // Helper function to check if a responses message has any CacheControl fields or FileType in file blocks
-func hasFieldsToStripInResponsesMessage(msg schemas.ResponsesMessage) bool {
+func hasFieldsToStripInResponsesMessage(msg schemas.ResponsesMessage, keepsOutputParts bool) bool {
 	// Check message-level CacheControl (used by Anthropic for function_call/function_call_output messages)
 	if msg.CacheControl != nil {
 		return true
@@ -1357,7 +1360,7 @@ func hasFieldsToStripInResponsesMessage(msg schemas.ResponsesMessage) bool {
 			// Text-only block arrays must be flattened to a string — OpenAI's
 			// Responses API defines function_call_output.output as a string
 			// and strict upstreams reject the array form.
-			if isFunctionCallOutputBlocksFlattenable(msg.ResponsesToolMessage.Output.ResponsesFunctionToolCallOutputBlocks) {
+			if !keepsOutputParts && isFunctionCallOutputBlocksFlattenable(msg.ResponsesToolMessage.Output.ResponsesFunctionToolCallOutputBlocks) {
 				return true
 			}
 			for _, block := range msg.ResponsesToolMessage.Output.ResponsesFunctionToolCallOutputBlocks {

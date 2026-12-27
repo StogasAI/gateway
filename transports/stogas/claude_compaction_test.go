@@ -177,8 +177,6 @@ func TestMalformedCompactionBlocksAreRefused(t *testing.T) {
 	for _, test := range []struct{ name, path, model, fields, want string }{
 		{"on OpenAI", "/v1/responses", "provider:openai gpt-5.6-luna", claudeCompacts + "," + block(`"summary":"S"`),
 			"context_management is not supported on deployment openai-gpt-5.6-luna. Remove it or choose another deployment."},
-		{"with another member", "/v1/responses", "deployment:anthropic-claude-haiku-5-5", claudeCompacts + "," + block(`"summary":"S","text":"T"`),
-			"Unknown parameter: 'input[0].content[0].text'."},
 		{"on Chat Completions", "/v1/chat/completions", "deployment:anthropic-claude-haiku-5-5", claudeCompacts + "," + chat,
 			"context_management.edits[].type compact_20260112 requires the Responses or Messages API, because a Chat Completions reply cannot return the summary to send back"},
 		{"another edit on Chat Completions", "/v1/chat/completions", "deployment:anthropic-claude-haiku-5-5",

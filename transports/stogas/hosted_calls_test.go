@@ -77,9 +77,11 @@ func TestHostedCallsGoOnlyToTheProviderThatReadsThem(t *testing.T) {
 }
 
 // TestEveryModelGoesOnFromEarlierHostedCalls sends a conversation with the searches, fetches, runs of code,
-// file searches and shell commands of several providers to each kind of model, with the tools and without
-// them. Each model gets the calls that it reads and none of the others, also where the gateway translates the
-// request to Chat Completions, which has no place for them. Gemini gets the runs of code as text.
+// file searches, shell commands and calls of MCP servers of several providers to each kind of model, with the tools
+// and without them. Each model gets the calls that it reads and none of the others, also where the gateway translates the
+// request to Chat Completions, which has no place for them. A run of code or a call of an MCP server that the model does
+// not read goes as text, unless the client kept nothing of it. The record names the kinds that a model got none of or not
+// all.
 func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 	catalogtest.UseFallback(t)
 	call := func(kind, id, fields string) string {
@@ -99,30 +101,43 @@ func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 		"files":        call("file_search_call", "fs_68f0c2a1b3d4e5f8", `"queries":["files"],"results":[{"file_id":"file-1","filename":"a.txt","score":0.9,"text":"found"}]`),
 		"shell": call("shell_call", "sh_68f0c2a1b3d4e5f9", `"call_id":"call_sh","action":{"commands":["echo shell"]},"environment":{"type":"container_reference","container_id":"cntr_1"}`) +
 			`,{"type":"shell_call_output","id":"sho_1","call_id":"call_sh","status":"completed","output":[{"stdout":"shell","stderr":"","outcome":{"type":"exit","exit_code":0}}]}`,
+		"mcp-ran": `{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki","tools":[{"name":"mcp-listed","input_schema":{"type":"object"}}]},` +
+			`{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"ask","arguments":"{\"q\":\"mcp-ran\"}"},` +
+			`{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true},` +
+			`{"type":"mcp_call","id":"mcp_1","server_label":"wiki","name":"ask","arguments":"{\"q\":\"mcp-ran\"}","output":"mcp-output","approval_request_id":"mcpr_1"}`,
+		"mcp-refused": `{"type":"mcp_approval_request","id":"mcpr_2","server_label":"wiki","name":"ask","arguments":"{\"q\":\"mcp-refused\"}"},` +
+			`{"type":"mcp_approval_response","approval_request_id":"mcpr_2","approve":false}`,
 	}
 	names := slices.Sorted(maps.Keys(calls))
 	var input []string
 	for _, name := range names {
 		input = append(input, calls[name])
 	}
-	runs, search := []string{"gemini-run", "openai-run"}, `{"type":"web_search"},{"type":"web_fetch"}`
+	const search, everyCall = `{"type":"web_search"},{"type":"web_fetch"}`, "code_interpreter file_search mcp shell web_fetch web_search"
+	runs := []string{"gemini-run", "mcp-ran", "openai-run"}
 	for deployment, test := range map[string]struct {
 		// tools are those of the request, which change nothing about the calls that the model gets.
-		tools string
-		want  []string
+		tools   string
+		want    []string
+		dropped string
 	}{
-		"deployment:openai-gpt-6-luna":                      {`{"type":"web_search"}`, []string{"files", "gemini-search", "openai-run", "openai-search", "shell"}},
-		"deployment:azure-gpt-5.6-sol":                      {geminiResponsesFunction, nil},
-		"deployment:anthropic-claude-sonnet-5-5":            {search, []string{"claude-fetch", "claude-search"}},
-		"deployment:google-cloud-gemini-3.1-flash-lite":     {search + "," + geminiCodeInterpreter, runs},
-		"deployment:google-ai-studio-gemini-3.1-flash-lite": {search + "," + geminiCodeInterpreter, runs},
-		"deployment:google-cloud-muse-ember-1.1":            {geminiResponsesFunction, nil},
-		"deployment:aws-kimi-k3":                            {geminiResponsesFunction, nil},
+		"deployment:openai-gpt-6-luna": {`{"type":"web_search"}`, []string{"files", "gemini-run", "gemini-search", "mcp-ran", "mcp-refused", "openai-run", "openai-search", "shell"},
+			"code_interpreter web_fetch web_search"},
+		"deployment:azure-gpt-5.6-sol": {geminiResponsesFunction, []string{"gemini-run", "mcp-ran", "mcp-refused", "openai-run"},
+			"code_interpreter file_search shell web_fetch web_search"},
+		"deployment:anthropic-claude-sonnet-5-5":            {search, []string{"claude-fetch", "claude-search", "gemini-run", "mcp-ran", "openai-run"}, everyCall},
+		"deployment:google-cloud-gemini-3.1-flash-lite":     {search + "," + geminiCodeInterpreter, runs, everyCall},
+		"deployment:google-ai-studio-gemini-3.1-flash-lite": {search + "," + geminiCodeInterpreter, runs, everyCall},
+		"deployment:google-cloud-muse-ember-1.1":            {geminiResponsesFunction, runs, everyCall},
+		"deployment:aws-kimi-k3":                            {geminiResponsesFunction, runs, everyCall},
 	} {
 		t.Run(deployment, func(t *testing.T) {
 			conversation := hostedCallConversation(deployment, input...)
 			for _, request := range []string{conversation, strings.TrimSuffix(conversation, "}") + `,"tools":[` + test.tools + `]}`} {
-				body, _, _ := providerBody(t, "/v1/responses", request)
+				body, _, state := providerBody(t, "/v1/responses", request)
+				if dropped := strings.Join(state.Resolution.DroppedHistory(), " "); dropped != test.dropped {
+					t.Errorf("the record names %q, want %q", dropped, test.dropped)
+				}
 				delete(body, "tools")
 				sent := encodeJSON(t, body)
 				var got []string
@@ -134,8 +149,12 @@ func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 				if !slices.Equal(got, test.want) || !strings.Contains(sent, "It routes requests.") || !strings.Contains(sent, "Tell me more.") {
 					t.Errorf("the model gets %v, want %v and the rest of the conversation: %s", got, test.want, sent)
 				}
-				if strings.Contains(sent, "openai-output") != slices.Contains(got, "openai-run") || strings.Contains(sent, "gemini-output") != slices.Contains(got, "gemini-run") || strings.Contains(sent, "iVBOR") {
+				if strings.Contains(sent, "openai-output") != slices.Contains(got, "openai-run") || strings.Contains(sent, "gemini-output") != slices.Contains(got, "gemini-run") ||
+					strings.Contains(sent, "mcp-output") != slices.Contains(got, "mcp-ran") || strings.Contains(sent, "iVBOR") {
 					t.Errorf("the model gets other outputs of the runs: %s", sent)
+				}
+				if strings.Contains(sent, "mcp-listed") != slices.Contains(got, "mcp-refused") {
+					t.Errorf("a model that takes no approvals gets the server's tool list: %s", sent)
 				}
 			}
 		})
@@ -174,12 +193,7 @@ func TestHostedCallInputChecks(t *testing.T) {
 		return `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":"hi"},` + item + `]}`
 	}
 	for _, tc := range []struct{ name, item, want string }{
-		{"unknown key", `{"type":"web_search_call","id":"ws_a1","status":"completed","output":[]}`, "Unknown parameter: 'input[1].output'."},
 		{"results not an array", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":{"type":"image_result"}}`, "input[1].results has an invalid type or value"},
-		{"unknown result key", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":[{"type":"image_result","image_b64":"AA=="}]}`, "Unknown parameter: 'input[1].results[0].image_b64'."},
-		{"unknown source key", `{"type":"web_search_call","id":"ws_a1","status":"completed","action":{"type":"search","sources":[{"type":"url","url":"https://a.example","snippet":"s"}]}}`, "Unknown parameter: 'input[1].action.sources[0].snippet'."},
-		{"fetch document text", `{"type":"web_fetch_call","id":"srvtoolu_01","status":"completed","web_fetch_document":{"type":"document","text":"t"}}`, "Unknown parameter: 'input[1].web_fetch_document.text'."},
-		{"fetch result on a search", `{"type":"web_search_call","id":"ws_a1","status":"completed","web_fetch_result_type":"web_fetch_result"}`, "Unknown parameter: 'input[1].web_fetch_result_type'."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := validateResolvedResponses(t, call(tc.item)); err == nil || err.Error() != tc.want {

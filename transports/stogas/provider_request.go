@@ -143,7 +143,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	for _, tool := range resolution.HostedTools() {
 		settings.HostedTools = append(settings.HostedTools, string(tool))
 	}
-	settings.ProviderState = resolution.ProviderState().Fields
+	settings.ProviderState, settings.UnknownFields = resolution.ProviderState().Fields, resolution.UnknownFields()
 	state.RequestSettings = settings
 	return nil
 }

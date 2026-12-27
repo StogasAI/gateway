@@ -59,9 +59,6 @@ func readWaitingCalls(input json.RawMessage) waitingCalls {
 			item.Role = &role
 		}
 		tool, hosted := hostedCallTool(&item, nil)
-		if kind == schemas.ResponsesMessageTypeMCPCall {
-			tool, hosted = HostedToolMCP, true
-		}
 		if hosted && sonic.Unmarshal(raw, &item) != nil {
 			continue
 		}

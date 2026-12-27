@@ -245,7 +245,6 @@ func TestProviderRan(t *testing.T) {
 		{"a refusal after billed usage", billed(providerAnswered(429, nil, `{}`)), true},
 		{"billed usage before a call that never reached the provider", billed(unsentFailure(outcome.ConnectionError)), true},
 		{"an answer that the gateway cannot read", outcome.Raise(outcome.ErrInvalidAnswer), true},
-		{"a reply that ran differently", stogas.UpstreamProtocolError(stogas.ErrProviderExecutionMismatch), true},
 		{"a failure before the call", unsentFailure(outcome.Unknown), false},
 	} {
 		if got := providerRan(test.failure); got != test.want {

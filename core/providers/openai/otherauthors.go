@@ -17,7 +17,7 @@ import (
 // holds. What a client can write differently itself stays, for the provider to refuse.
 
 // fitChatToOtherAuthors puts a Chat Completions request in the form that a model by another author takes.
-func (req *OpenAIChatRequest) fitChatToOtherAuthors(model string) {
+func (req *OpenAIChatRequest) fitChatToOtherAuthors(ctx *schemas.BifrostContext, model string) {
 	schemas.NarrowChatAllowedTools(&req.ChatParameters)
 	for index := range req.Messages {
 		// The citations of an earlier reply, which no model reads and Mistral's servers refuse.
@@ -25,7 +25,7 @@ func (req *OpenAIChatRequest) fitChatToOtherAuthors(model string) {
 			assistant.Annotations = nil
 		}
 	}
-	if schemas.IsMistralModel(model) {
+	if schemas.IsMistralModelFamily(ctx, model) {
 		req.fitChatToMistral()
 	}
 }
@@ -50,13 +50,6 @@ func (req *OpenAIChatRequest) switchTemplateReasoning() {
 	maps.Copy(extraParams, req.ExtraParams)
 	extraParams[field] = map[string]interface{}{"enable_thinking": on, "thinking": on}
 	req.ExtraParams = extraParams
-}
-
-// takesDeveloperRole reports whether a model reads the role developer, as OpenAI's own and Meta's Muse
-// do. The others get such a message as a system message: Mistral's servers refuse the role, and the chat
-// templates of open models have none.
-func takesDeveloperRole(provider schemas.ModelProvider, model string) bool {
-	return provider == schemas.OpenAI || schemas.IsOpenAIModel(model) || strings.Contains(model, "muse-")
 }
 
 // fitChatToMistral renames the output limit, whose newer name Mistral Large 3 on Azure refuses, maps the ID of

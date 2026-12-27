@@ -205,7 +205,6 @@ func TestChatBridgeRefusesWhatResponsesLackOrTheFormatRefuses(t *testing.T) {
 		{"logit bias", `"logit_bias":{"50256":-100}`, "logit_bias is not supported on deployment openai-gpt-5.6-sol-pro. Remove it or choose another deployment."},
 		{"reasoning display", `"reasoning":{"display":"brief"}`, "Invalid value: 'brief'. Supported values are: 'omitted', 'summarized', 'updates'."},
 		{"prompt cache breakpoint member", `"messages":[{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"1h"}}]}]`, "prompt_cache_breakpoint.ttl must be 30m or 12h"},
-		{"prompt cache option", `"prompt_cache_options":{"mode":"implicit","scope":"org"}`, "Unknown parameter: 'prompt_cache_options.scope'."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			body := `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"}],` + test.fields + `}`
@@ -530,7 +529,7 @@ func TestChatBridgeReplyBecomesChatCompletions(t *testing.T) {
 	next := chatBridgeState(t, `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Find a1."},`+string(message)+`,`+
 		`{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"a1 is "},{"type":"text","text":"42"}]}],`+chatBridgeTools+`}`)
 	input := string(chatBridgeProviderBody(t, next)["input"])
-	if !strings.Contains(input, `{"summary":[],"id":"rs_1","type":"reasoning","encrypted_content":"opaque"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Looking it up.","annotations":[],"logprobs":[]}]},{"arguments":"{\"id\":\"a1\"}","type":"function_call","call_id":"call_1","name":"lookup"},{"type":"function_call_output","call_id":"call_1","output":"a1 is 42"}`) {
+	if !strings.Contains(input, `{"summary":[],"id":"rs_1","type":"reasoning","encrypted_content":"opaque"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Looking it up.","annotations":[],"logprobs":[]}]},{"arguments":"{\"id\":\"a1\"}","type":"function_call","call_id":"call_1","name":"lookup"},{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_text","text":"a1 is "},{"type":"input_text","text":"42"}]}`) {
 		t.Fatalf("input = %s", input)
 	}
 }

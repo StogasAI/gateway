@@ -47,6 +47,31 @@ func azureServedOther(name, version, served string) bool {
 	return azureVersionedModel.MatchString(served)
 }
 
+// azureModel is the model that a reply of Azure's names: that of its header, which states the version, or of a
+// Claude reply, whose model field is Anthropic's own (replyNamesModel).
+func (s *State) azureModel(reply string) string {
+	s.providerAttemptsMu.Lock()
+	defer s.providerAttemptsMu.Unlock()
+	if count := len(s.providerAttempts); count > 0 && s.providerAttempts[count-1].Upstream.Model != "" {
+		return s.providerAttempts[count-1].Upstream.Model
+	}
+	if !replyNamesModel(s.Resolution) {
+		return ""
+	}
+	return reply
+}
+
+// azureRunsOther reports whether served is another model than the request's target declares. An Instant project
+// names no deployment: Azure chooses what runs each of its models, so its owner declared nothing that a reply
+// can contradict.
+func (s *State) azureRunsOther(served string) bool {
+	if s.Resolution.Provider != schemas.Azure || s.Authorization == nil || s.Authorization.AzureBinding == nil {
+		return false
+	}
+	binding := s.Authorization.AzureBinding
+	return binding.DeploymentType != "instant" && azureServedOther(binding.ModelName, binding.ModelVersion, served)
+}
+
 // azureStops holds the targets that this gateway stopped, so that the requests in flight on a
 // target write its stop once.
 type azureStops struct {
@@ -84,16 +109,11 @@ var stoppedAzureTargets azureStops
 // than the target declares. The write runs beside the request's settlement and outlives the
 // request. A write that fails is tried again by the next such reply.
 func stopMismatchedAzureTarget(billing billingAuthorizer, state *State, served string) {
-	if state.Resolution == nil || state.Resolution.Provider != schemas.Azure || state.Authorization.AzureBinding == nil {
+	if state.Resolution == nil || !state.azureRunsOther(served) {
 		return
 	}
 	binding := state.Authorization.AzureBinding
-	// An Instant project names no deployment: Azure chooses what runs each of its models, so its
-	// owner declared nothing that a reply can contradict.
-	if binding.DeploymentType == "instant" {
-		return
-	}
-	if !azureServedOther(binding.ModelName, binding.ModelVersion, served) || !stoppedAzureTargets.claim(binding.ID) {
+	if !stoppedAzureTargets.claim(binding.ID) {
 		return
 	}
 	organizationID, requestID := state.Authorization.OrganizationID, state.Authorization.RequestID

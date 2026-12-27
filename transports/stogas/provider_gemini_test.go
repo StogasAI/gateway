@@ -1109,9 +1109,7 @@ func TestGeminiBillsWhatGoogleReports(t *testing.T) {
 			if usage == nil {
 				t.Fatal("core reported no usage")
 			}
-			if err := ingestReportedUsage(state, usage); err != nil {
-				t.Fatal(err)
-			}
+			ingestReportedUsage(state, usage)
 			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
 				t.Fatal(err)
 			}

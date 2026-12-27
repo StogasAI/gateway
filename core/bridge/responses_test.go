@@ -3,6 +3,7 @@ package bridge
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -238,6 +239,36 @@ func TestResponsesItemsAnswerTheLastCallOfAnID(t *testing.T) {
 		{"type": "custom_tool_call", "call_id": "call_1", "name": "note", "input": "b"},
 		{"type": "custom_tool_call_output", "call_id": "call_1", "output": "three"}
 	]`)
+}
+
+// Text beside calls gets the commentary phase, and no other text gets one.
+func TestCommentaryBeforeCalls(t *testing.T) {
+	var messages []schemas.ChatMessage
+	if err := json.Unmarshal([]byte(`[
+		{"role": "user", "content": "Look."},
+		{"role": "assistant", "content": "I look it up.", "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "look", "arguments": "{}"}}]},
+		{"role": "tool", "tool_call_id": "call_1", "content": "rain"},
+		{"role": "assistant", "content": "I note it.", "tool_calls": [{"id": "call_2", "type": "custom", "custom": {"name": "note", "input": "a"}}]},
+		{"role": "tool", "tool_call_id": "call_2", "content": "ok"},
+		{"role": "assistant", "content": "It rains."}
+	]`), &messages); err != nil {
+		t.Fatal(err)
+	}
+	input := ResponsesRequest(&schemas.BifrostChatRequest{Input: messages}).Input
+	CommentaryBeforeCalls(input)
+	var phases []string
+	for _, item := range input {
+		if item.Role != nil {
+			phase := "none"
+			if item.Phase != nil {
+				phase = *item.Phase
+			}
+			phases = append(phases, string(*item.Role)+" "+phase)
+		}
+	}
+	if want := []string{"user none", "assistant commentary", "assistant commentary", "assistant none"}; !slices.Equal(phases, want) {
+		t.Errorf("the phases are %v, want %v", phases, want)
+	}
 }
 
 // Reasoning details give one item for each run that one item holds, as OpenAI pairs encrypted

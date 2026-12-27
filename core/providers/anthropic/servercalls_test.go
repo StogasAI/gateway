@@ -218,6 +218,37 @@ func TestServerCallsKeepTheirPlaceInARequest(t *testing.T) {
 	}
 }
 
+// A request keeps the cache mark of a hosted tool's blocks on the last of them: a result's, or the call's
+// where only that has one.
+func TestARequestKeepsTheCacheMarkOfAHostedCall(t *testing.T) {
+	marked := func(block string) string {
+		return strings.TrimSuffix(block, "}") + `,"cache_control":{"type":"ephemeral"}}`
+	}
+	for name, test := range map[string]struct {
+		blocks []string
+		marked int
+	}{
+		"the result":           {[]string{searchCall, marked(searchResult), finalText}, 1},
+		"the call alone":       {[]string{marked(fetchCall), fetchResult, finalText}, 1},
+		"both":                 {[]string{marked(codeCall), marked(codeResult), finalText}, 1},
+		"an MCP result":        {[]string{mcpCall, marked(mcpResult), finalText}, 1},
+		"a result by itself":   {[]string{marked(searchResult), finalText}, 0},
+		"the second of a pair": {[]string{searchCall, searchResult, fetchCall, marked(fetchResult), finalText}, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, blocks := webSearchRequestRoundTrip(t, webSearchTurnBody("claude-haiku-5-5", "["+strings.Join(test.blocks, ",")+"]", `{"role":"user","content":"thanks"}`))
+			if len(blocks) != len(test.blocks) {
+				t.Fatalf("Claude gets %v, want %d blocks", webSearchBlockTypes(blocks), len(test.blocks))
+			}
+			for index, block := range blocks {
+				if (block.CacheControl != nil) != (index == test.marked) {
+					t.Errorf("block %d, %s, has the mark %v", index, block.Type, block.CacheControl)
+				}
+			}
+		})
+	}
+}
+
 // A tool_choice that selects a web tool by its type names that tool for Claude, whatever the version
 // of the type.
 func TestWebToolSelectorNamesClaudesTool(t *testing.T) {

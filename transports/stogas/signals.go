@@ -6,15 +6,12 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
-	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/location"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
 // What the gateway finds in a provider's reply that it cannot use. Read them with errors.Is, and give
 // the call's failure with UpstreamProtocolError.
 var (
-	ErrProviderExecutionMismatch error = outcome.New(outcome.InvalidResponse).Saying("upstream_execution_invalid", "The provider reported that it ran the request differently from its deployment.")
 	ErrProviderResponseMalformed error = outcome.ErrInvalidAnswer
 	ErrProviderResponseTooLarge  error = outcome.ErrLargeAnswer
 )
@@ -104,22 +101,6 @@ func StoppedCallChunk(call *schemas.BifrostContext) *schemas.BifrostStreamChunk 
 	return &schemas.BifrostStreamChunk{BifrostError: failure}
 }
 
-func validateReportedUsageMetadata(state *State, usage *schemas.BifrostLLMUsage) error {
-	if usage == nil {
-		return nil
-	}
-	if err := validateReportedLocation(state, usage.InferenceGeo); err != nil {
-		return err
-	}
-	if usage.ServerSideFallbackModel != nil && strings.TrimSpace(*usage.ServerSideFallbackModel) != "" {
-		// Every client and provider fallback surface is closed. A fallback model
-		// can have different prices and proof identity, so it cannot be settled as
-		// the deployment that the gateway authorized.
-		return ErrProviderExecutionMismatch
-	}
-	return nil
-}
-
 func isOutputTokenMeter(meterKey string) bool {
 	return meterKey == billing.MeterOutputTokens || meterKey == billing.MeterReasoningTokens
 }
@@ -184,35 +165,6 @@ func UpstreamProtocolError(err error) *schemas.BifrostError {
 	reason := outcome.ErrInvalidAnswer
 	errors.As(err, &reason)
 	return outcome.Raise(reason)
-}
-
-// validateReportedLocation fails a reply that ran outside the processing location that the catalog promises on the
-// route. A value that the gateway cannot place satisfies only a promise that names no narrower location. A reply that
-// ran at another tier or speed than its deployment's reaches the client, because the provider bills it, and costs
-// what ExecutionDeployment says.
-func validateReportedLocation(state *State, inferenceGeo *string) error {
-	if state == nil || state.Resolution == nil || inferenceGeo == nil {
-		return nil
-	}
-	if reported := strings.ToLower(strings.TrimSpace(*inferenceGeo)); reported != "" &&
-		!state.Resolution.Deployment.Locations.Within(reportedInferenceLocation(reported), state.Resolution.Deployment.DataHandling.ProcessingLocation) {
-		return ErrProviderExecutionMismatch
-	}
-	return nil
-}
-
-// reportedInferenceLocation maps a reported usage.inference_geo to a catalog location: global,
-// the EU, or the country of a geography that the catalog's upstreams name.
-func reportedInferenceLocation(reported string) string {
-	switch reported {
-	case "global":
-		return location.World
-	case "eu":
-		return "eu"
-	case "us", "jp", "au", "in", "ca":
-		return strings.ToUpper(reported)
-	}
-	return location.Unknown
 }
 
 // ValidateCompletedExecution fails a stream that broke off before the event that ends its reply, whose
@@ -552,98 +504,6 @@ func mergeUsageSignals(current, next *StandardSignals) {
 		current.WebSearch = next.WebSearch
 	}
 	normalizeUsagePartitions(current)
-}
-
-func observeActualExecution(state *State, serviceTier *schemas.BifrostServiceTier, speed *string) {
-	if state == nil || state.Resolution == nil {
-		return
-	}
-	if reported := catalog.ReportedTier(state.Resolution.Provider, state.Resolution.Deployment, serviceTier, speed); reported != "" {
-		state.ActualTier = reported
-	}
-	if catalog.ReservedCapacity(state.Resolution.Provider, state.Resolution.Deployment, serviceTier) {
-		state.ReservedCapacity = true
-	}
-}
-
-func validateActualResponseModel(state *State, model string) error {
-	if state == nil || state.Resolution == nil {
-		return nil
-	}
-	model = strings.TrimSpace(model)
-	if model == "" {
-		return nil
-	}
-	resolution := state.Resolution
-	// An operator that the catalog does not know names the model in its own terms. A customer's
-	// Azure deployment answers for whatever its account serves now: one that Azure upgraded or its
-	// owner changed since the last check of the account still answers, and the account's next
-	// check updates its target. Both replies are checked only for changing model within one reply.
-	if resolution.Deployment.Hosting == catalog.HostingUnknown || resolution.Provider == schemas.Azure {
-		if state.ActualModel != "" && state.ActualModel != model {
-			return ErrProviderExecutionMismatch
-		}
-		return nil
-	}
-	expected := resolution.BareModel(strings.TrimSpace(resolution.ReportedModel()))
-	if expected == "" {
-		return nil
-	}
-	if !providerModelMatchesSelected(expected, resolution.BareModel(model)) || (state.ActualModel != "" && state.ActualModel != model) {
-		return ErrProviderExecutionMismatch
-	}
-	return nil
-}
-
-// providerModelMatchesSelected accepts the selected model alone or with a revision date.
-func providerModelMatchesSelected(expected, actual string) bool {
-	if actual == expected {
-		return true
-	}
-	prefix := expected + "-"
-	return strings.HasPrefix(actual, prefix) && revisionDate(strings.TrimPrefix(actual, prefix))
-}
-
-// revisionDate reports whether value is a date as providers suffix it: YYYYMMDD or YYYY-MM-DD.
-func revisionDate(value string) bool {
-	if len(value) == 8 {
-		return asciiDigits(value)
-	}
-	return len(value) == 10 && value[4] == '-' && value[7] == '-' &&
-		asciiDigits(value[:4]) && asciiDigits(value[5:7]) && asciiDigits(value[8:])
-}
-
-func asciiDigits(value string) bool {
-	if value == "" {
-		return false
-	}
-	for index := range len(value) {
-		if value[index] < '0' || value[index] > '9' {
-			return false
-		}
-	}
-	return true
-}
-
-func observeActualResponseModel(state *State, model string) {
-	if state == nil {
-		return
-	}
-	model = strings.TrimSpace(model)
-	if model != "" {
-		state.ActualModel = model
-	}
-}
-
-func responseHasFallbackModel(model *string) bool {
-	return model != nil && strings.TrimSpace(*model) != ""
-}
-
-func observeUsageExecution(state *State, usage *schemas.BifrostLLMUsage) {
-	if state == nil || usage == nil {
-		return
-	}
-	observeActualExecution(state, nil, usage.Speed)
 }
 
 func setWebSearchSignals(state *State, count int) {

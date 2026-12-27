@@ -18,6 +18,28 @@ func ClaudeSince(model, family string, major, minor int) bool {
 	return hasMajor > major || hasMajor == major && hasMinor >= minor
 }
 
+// GPTSince is ClaudeSince for OpenAI's GPT models. The version is the first part of the name after gpt- that
+// starts with a digit, as in gpt-6.2-sol and gpt-daybreak-blue-6-sol. The open models state a size there, and
+// Azure calls GPT-3.5 gpt-35.
+func GPTSince(model string, major, minor int) bool {
+	_, name, named := strings.Cut(strings.ToLower(model), "gpt-")
+	for named && (name == "" || name[0] < '0' || name[0] > '9') {
+		_, name, named = strings.Cut(name, "-")
+	}
+	if !named {
+		return false
+	}
+	hasMajor, rest := versionNumber(name)
+	hasMinor := 0
+	if strings.HasPrefix(rest, ".") {
+		hasMinor, rest = versionNumber(rest[1:])
+	}
+	if hasMajor == 35 || rest != "" && strings.IndexByte("-@:", rest[0]) < 0 {
+		return false
+	}
+	return hasMajor > major || hasMajor == major && hasMinor >= minor
+}
+
 // versionNumber reads the one or two digits of a version's part. More digits are a date.
 func versionNumber(text string) (int, string) {
 	number, length := 0, 0

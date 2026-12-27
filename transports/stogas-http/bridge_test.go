@@ -265,7 +265,7 @@ func TestUnaryBridgedReplyReachesTheClientAsResponses(t *testing.T) {
 	if outcome != nil || failure != nil || reply == nil || reply.ResponsesResponse == nil || state.Response != response {
 		t.Fatalf("reply = %#v, outcome = %v, failure = %v", reply, outcome, failure)
 	}
-	encoded, err := marshalPayload(unaryResponsePayload(reply, servedModel(state)))
+	encoded, err := marshalPayload(unaryResponsePayload(reply, state.ServedModel()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +420,7 @@ func TestUnaryBridgedReplyReachesTheClientAsChatCompletions(t *testing.T) {
 	if outcome != nil || failure != nil || reply == nil || reply.ChatResponse == nil || state.Response != response {
 		t.Fatalf("reply = %#v, outcome = %v, failure = %v", reply, outcome, failure)
 	}
-	encoded, err := marshalPayload(unaryResponsePayload(reply, servedModel(state)))
+	encoded, err := marshalPayload(unaryResponsePayload(reply, state.ServedModel()))
 	if err != nil {
 		t.Fatal(err)
 	}

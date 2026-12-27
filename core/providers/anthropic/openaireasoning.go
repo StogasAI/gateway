@@ -96,11 +96,11 @@ type openAIReasoningKeyType struct{}
 
 var openAIReasoningKey = openAIReasoningKeyType{}
 
-// SetOpenAIReasoning makes the Responses reply to this request carry each thinking and
-// redacted_thinking block as its own reasoning item: the thinking text as the summary
-// and the block in encrypted_content. Without it, the reply keeps core's shape, with
-// thinking text and signatures in reasoning_text blocks, which the conversion back to
-// Anthropic's format reads.
+// SetOpenAIReasoning makes the Responses form of a Messages request and of Claude's reply
+// carry each thinking and redacted_thinking block as its own reasoning item: the block in
+// encrypted_content, and in a reply the thinking text as the summary. Without it, both keep
+// core's shape, with thinking text and signatures in reasoning_text blocks, which the
+// conversion back to Anthropic's format reads.
 func SetOpenAIReasoning(ctx *schemas.BifrostContext) {
 	if ctx != nil {
 		ctx.SetValue(openAIReasoningKey, true)
@@ -134,18 +134,21 @@ func openAIReasoningOf(block AnthropicContentBlock) *schemas.ResponsesReasoning 
 	return reasoning
 }
 
-// openAIReasoningItems gives each thinking and redacted_thinking block of a reply its
-// own reasoning item. It reads the conversion that keeps thinking where the reply has it: a run of
+// openAIReasoningItems gives each thinking and redacted_thinking block of a request or a reply its
+// own reasoning item. It reads the conversion that keeps thinking where the message has it: a run of
 // thinking blocks becomes one item with a reasoning_text block for each, and a
-// redacted_thinking block an item with its data as encrypted content.
-func openAIReasoningItems(converted []schemas.ResponsesMessage) []schemas.ResponsesMessage {
+// redacted_thinking block an item with its data as encrypted content. A reply's item has an ID and
+// the thinking text to read, and a request's holds the block alone.
+func openAIReasoningItems(converted []schemas.ResponsesMessage, reply bool) []schemas.ResponsesMessage {
 	items := make([]schemas.ResponsesMessage, 0, len(converted))
 	add := func(block AnthropicContentBlock) {
-		items = append(items, schemas.ResponsesMessage{
-			ID:                 schemas.Ptr("rs_" + schemas.GetRandomString(50)),
-			Type:               schemas.Ptr(schemas.ResponsesMessageTypeReasoning),
-			ResponsesReasoning: openAIReasoningOf(block),
-		})
+		item := schemas.ResponsesMessage{Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: openAIReasoningOf(block)}
+		if reply {
+			item.ID = schemas.Ptr("rs_" + schemas.GetRandomString(50))
+		} else {
+			item.Summary = []schemas.ResponsesReasoningSummary{}
+		}
+		items = append(items, item)
 	}
 	for _, item := range converted {
 		if item.Type == nil || *item.Type != schemas.ResponsesMessageTypeReasoning {

@@ -408,17 +408,6 @@ func TestContainerFileCitationsReachOnlyOpenAI(t *testing.T) {
 	if !strings.Contains(body, `"container_id":"cntr_1"`) || !strings.Contains(body, `"file_id":"cfile_1"`) {
 		t.Fatalf("OpenAI got %s", body)
 	}
-	for name, annotation := range map[string]string{
-		"another field": `{"type":"container_file_citation","container_id":"cntr_1","file_id":"cfile_1","filename":"chart.png","start_index":0,"end_index":0,"url":"https://example.com"}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			request := `{"model":"provider:openai gpt-5.5","input":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer","annotations":[` +
-				annotation + `]}]},{"role":"user","content":"continue"}]}`
-			if err := customerRequestError(t, []byte(request)); err == nil {
-				t.Fatalf("%s passed", annotation)
-			}
-		})
-	}
 }
 
 // The containers that code interpreter and hosted shells run in hold the request's content, so

@@ -1146,7 +1146,7 @@ func clientStreamChunks(bridge *stogas.BridgedStream, chunk *schemas.BifrostStre
 
 // clientStreamEvents returns the events of the client's chunks.
 func clientStreamEvents(state *stogas.State, chunks []*schemas.BifrostStreamChunk, includeChatUsage bool) []streamEvent {
-	model, messages := servedModel(state), usesMessages(state)
+	model, messages := state.ServedModel(), usesMessages(state)
 	events := make([]streamEvent, 0, len(chunks))
 	for _, chunk := range chunks {
 		var event streamEvent

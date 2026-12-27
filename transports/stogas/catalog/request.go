@@ -225,8 +225,10 @@ type RequestInput struct {
 	// responseHealing marks a request that turns on the response-healing plugin.
 	responseHealing bool
 	// AnthropicBeta holds the anthropic-beta values that a Messages request carries to the hostings
-	// that take them (MessagesBetas).
+	// that take them, and UnknownFields what the request's headers and body name that the gateway does
+	// not know, which the request goes on without (Betas, unknownFields).
 	AnthropicBeta []string
+	UnknownFields []string
 	Body          []byte
 	// Fields, when supplied, must come from DecodeRequestBody for this Body. The Messages route
 	// replaces both with the request's Responses form.
@@ -449,6 +451,9 @@ type ResolvedRequest struct {
 	// that the deployment serves it without.
 	settings *requestSettings
 	dropped  []string
+	// droppedHistory are the kinds of the conversation's items that the deployment gets the request without
+	// (DroppedHistory).
+	droppedHistory []string
 
 	chat               *openaiprovider.OpenAIChatRequest
 	inputTokenLimit    int
@@ -738,6 +743,10 @@ func (input RequestInput) inResponsesForm() (RequestInput, error) {
 	if err != nil {
 		return input, err
 	}
+	unknown, _ := values[unknownFieldsKey{}].([]string)
+	if refused := input.goWithout(unknown); refused != "" {
+		return input, messagesError(refused, unknownInput)
+	}
 	input.standardOnly = rawStringValue(input.Fields["service_tier"]) == "standard_only"
 	// Nothing reads the client's form again, so the plan keeps one copy of the request.
 	input.Body, input.Fields = nil, responses
@@ -756,13 +765,23 @@ func (r *ResolvedRequest) Interface() string {
 	return r.Route.Interface()
 }
 
-// NameModel tells core which model the calls of ctx run. Core judges what a model takes by its name,
-// and a body can name a deployment instead, as Azure's does with the name that its owner chose.
+// modelFamilies are core's words for the authors whose models get a form of their own, by the author's ID.
+// Core tells the family of any other model by its name.
+var modelFamilies = map[string]schemas.ModelFamily{
+	"anthropic":  schemas.ModelFamilyAnthropic,
+	"mistral-ai": schemas.ModelFamilyMistral,
+	"openai":     schemas.ModelFamilyOpenAI,
+}
+
+// NameModel tells core which model the calls of ctx run, and whose it is. Core judges by both what a model
+// takes, and a body can name a deployment instead, as Azure's does with the name that its owner chose.
 func (r *ResolvedRequest) NameModel(ctx *schemas.BifrostContext) {
 	name := r.Deployment.ModelID
-	ctx.SetValue(schemas.BifrostContextKeyResolvedAlias, &schemas.ResolvedAlias{
-		Key: r.Model, Config: &schemas.AliasConfig{ModelID: r.Model, ModelName: &name},
-	})
+	config := schemas.AliasConfig{ModelID: r.Model, ModelName: &name}
+	if family, known := modelFamilies[r.Deployment.AuthorID]; known {
+		config.ModelFamily = &family
+	}
+	ctx.SetValue(schemas.BifrostContextKeyResolvedAlias, &schemas.ResolvedAlias{Key: r.Model, Config: &config})
 }
 
 func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.BifrostRequest, error) {
@@ -802,9 +821,6 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 		body.Fallbacks = nil
 		body.Params = new(*body.Params) // As for Chat Completions.
 		body.Params.Reasoning, body.Params.Text = r.ownSettings.replace(body.Params.Reasoning, body.Params.Text)
-		if r.WireRoute() == RouteResponses && !r.UsesClaudeWire() && !r.RunsMetaModel() {
-			joinToolOutputs(body.Input)
-		}
 		if tier := body.Params.ServiceTier; r.StandardOnly && tier != nil && *tier == schemas.BifrostServiceTierAuto {
 			body.Params.ServiceTier = new(schemas.BifrostServiceTierDefault)
 		}
@@ -960,39 +976,6 @@ func (r *ResolvedRequest) RequestTimeouts() *policy.Timeouts {
 	return r.policyTimeouts
 }
 
-func (r *ResolvedRequest) CatalogNodeIDsForDeployment(deployment Deployment) []string {
-	if r == nil {
-		return nil
-	}
-	ids := []string{}
-	snap := deployment.snapshot
-	if snap == nil {
-		snap = r.Deployment.snapshot
-	}
-	if snap != nil {
-		if model, ok := snap.graph.Models[deployment.ModelID]; ok && model.AuthorID != "" {
-			ids = append(ids, "author:"+model.AuthorID)
-		}
-	}
-	if deployment.ModelID != "" {
-		ids = append(ids, "model:"+deployment.ModelID)
-	}
-	if deployment.ID != "" {
-		ids = append(ids, "deployment:"+deployment.ID)
-	}
-	if routeID := deployment.RouteID; routeID != "" {
-		ids = append(ids, "route:"+routeID)
-		if snap != nil {
-			if route, ok := snap.graph.Routes[routeID]; ok && route.ProviderID != "" {
-				ids = append(ids, "provider:"+route.ProviderID)
-			}
-		} else if r.Provider != "" {
-			ids = append(ids, "provider:"+string(r.Provider))
-		}
-	}
-	return ids
-}
-
 func (r *ResolvedRequest) CatalogIdentity() Identity {
 	if r == nil || r.Deployment.snapshot == nil {
 		return Identity{}
@@ -1050,7 +1033,7 @@ func (r *ResolvedRequest) HeldOutputTokens() int {
 	if r == nil {
 		return 0
 	}
-	if r.Deployment.Reasoning != "unsupported" && r.runsModelOf("spacex") {
+	if r.Deployment.Reasoning != "unsupported" && r.Deployment.AuthorID == "spacex" {
 		return r.Deployment.MaxOutputTokens
 	}
 	// OpenAI generates nothing for a prewarm (capture openai/prompt-cache-prewarm).
@@ -1063,15 +1046,6 @@ func (r *ResolvedRequest) HeldOutputTokens() int {
 		return r.Deployment.MaxOutputTokens
 	}
 	return r.outputTokenLimit
-}
-
-// runsModelOf reports a deployment of a model whose author in the catalog is authorID.
-func (r *ResolvedRequest) runsModelOf(authorID string) bool {
-	if r.Deployment.snapshot == nil {
-		return false
-	}
-	model, ok := r.Deployment.snapshot.graph.Models[r.Deployment.ModelID]
-	return ok && model.AuthorID == authorID
 }
 
 // Prewarms reports whether the request only writes the prompt cache and generates nothing:
@@ -1609,8 +1583,12 @@ func planInputRoutes(input RequestInput, route Route) (*requestPlan, error) {
 		}
 	}
 	if !input.messages {
-		if err := checkRequestFields(rawData, route); err != nil {
+		unknown, err := checkRequestFields(rawData, route)
+		if err != nil {
 			return nil, err
+		}
+		if refused := input.goWithout(unknown); refused != "" {
+			return nil, unknownParameter(refused)
 		}
 	}
 	return planRoutes(input, route, rawData)
@@ -1820,7 +1798,7 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 		resolution.clientCalls = slices.ContainsFunc(request.Messages, func(message openaiprovider.OpenAIMessage) bool {
 			return message.OpenAIChatAssistantMessage != nil && len(message.ToolCalls) > 0
 		})
-		resolution.providerState = variants.providerState.on(resolution.Deployment)
+		resolution.providerState = variants.providerState.on(resolution.Provider, resolution.Deployment, resolution.Route)
 		resolution.requestedTier = variants.tier
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
@@ -1921,7 +1899,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		resolution.clientCalls = slices.ContainsFunc(request.Input.OpenAIResponsesRequestInputArray, func(item schemas.ResponsesMessage) bool {
 			return item.Type != nil && (*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeCustomToolCall)
 		})
-		resolution.providerState = variants.providerState.on(resolution.Deployment)
+		resolution.providerState = variants.providerState.on(resolution.Provider, resolution.Deployment, resolution.Route)
 		resolution.requestedTier = variants.tier
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil

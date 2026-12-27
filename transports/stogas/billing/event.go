@@ -25,6 +25,7 @@ const (
 	maxProviderRequestIDBytes  = 128
 	maxProviderResponseIDBytes = 256
 	maxProviderModelBytes      = 128
+	maxProviderLocationBytes   = 32
 	// A provider's transport names at most this many attestation facts for a call, each with a
 	// name and a value of at most these bytes that JSON writes as they are, so the largest record
 	// keeps a known size.
@@ -92,6 +93,11 @@ type ProviderAttemptInput struct {
 	Byok                     string
 	AccountOptions           []string
 	DroppedSettings          []string
+	DroppedHistory           []string
+	// Location is the place that the reply names, and Mismatch what the reply says of its execution
+	// that differs from the deployment.
+	Location string
+	Mismatch []string
 	// DataHandling is the JSON of the attempt's data handling in the catalog's form, or nil.
 	DataHandling   json.RawMessage
 	StartedAt      time.Time
@@ -346,9 +352,12 @@ func requestProviderAttempts(input EventInput, startedAt time.Time, totalTimeMS 
 			ProviderRequestID:        NullableString(boundedTelemetryValue(observed.Upstream.RequestID, maxProviderRequestIDBytes)),
 			ProviderResponseID:       NullableString(providerResponseID(observed.Response)),
 			ProviderModel:            NullableString(boundedTelemetryValue(observed.Upstream.Model, maxProviderModelBytes)),
+			ProviderLocation:         NullableString(boundedTelemetryValue(observed.Location, maxProviderLocationBytes)),
+			ProviderMismatch:         append([]string{}, observed.Mismatch...),
 			ProviderAttestation:      providerAttestation(observed.Upstream.Attestation),
 			FinishReason:             NullableString(finishReason(observed.Response)),
 			DroppedSettings:          append([]string{}, observed.DroppedSettings...),
+			DroppedHistory:           append([]string{}, observed.DroppedHistory...),
 			ReservedCapacity:         observed.ReservedCapacity,
 			Byok:                     loggedCredentialID(observed.Byok),
 			AccountOptions:           append([]string{}, observed.AccountOptions...),

@@ -2,7 +2,6 @@ package stogashttp
 
 import (
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/tidwall/sjson"
 )
 
@@ -12,7 +11,8 @@ import (
 // model is the catalog model that served, which the reply names in place of the
 // provider's own name for it: a dated snapshot, a cloud's model ID, or the name
 // of a customer's Azure deployment. Clients then read the ID that they can send,
-// whichever provider served. Empty keeps the provider's name.
+// whichever provider served (stogas.State.ServedModel). Empty keeps the
+// provider's name.
 func publicResponsePayload(value any, model string) any {
 	switch typed := value.(type) {
 	case *schemas.BifrostChatResponse:
@@ -52,14 +52,6 @@ func withStated(shown, response *schemas.BifrostResponsesResponse) *schemas.Bifr
 		shown.ProviderExtraFields, shown.InputTransformations = response.ProviderExtraFields, response.InputTransformations
 	}
 	return shown
-}
-
-// servedModel is the catalog model of the pair that is serving the request.
-func servedModel(state *stogas.State) string {
-	if state == nil || state.Resolution == nil {
-		return ""
-	}
-	return state.Resolution.Deployment.ModelID
 }
 
 type publicChatResponse struct {

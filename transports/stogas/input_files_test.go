@@ -122,30 +122,26 @@ func TestMalformedAttachmentsAreRefused(t *testing.T) {
 	const (
 		one = " requires exactly one inline payload, URL or provider file ID"
 		url = " requires an HTTP(S) URL or base64 data URL"
-		// A member that the interface does not have is named after the place.
-		unknown = "Unknown parameter: '"
 	)
 	for path, tests := range map[string]map[string]string{
 		"/v1/chat/completions": {
 			`{"type":"image_url"}`: " image_url must be an object",
-			`{"type":"image_url","image_url":"https://example.com/a.png"}`:                        " image_url must be an object",
-			`{"type":"image_url","image_url":{"detail":"high"}}`:                                  one,
-			`{"type":"image_url","image_url":{"url":""}}`:                                         one,
-			`{"type":"image_url","image_url":{"file_id":"file-1"}}`:                               unknown + ".image_url.file_id'.",
-			`{"type":"image_url","image_url":{"url":"https://example.com/a.png","format":"png"}}`: unknown + ".image_url.format'.",
-			`{"type":"image_url","image_url":{"url":"iVBORw0KGgo="}}`:                             url,
-			`{"type":"image_url","image_url":{"url":"file:///tmp/a.png"}}`:                        url,
-			`{"type":"file","file":"a.pdf"}`:                                                      " file must be an object",
-			`{"type":"file","file":{"filename":"a.pdf"}}`:                                         one,
-			`{"type":"input_audio","input_audio":"AAAA"}`:                                         " input_audio must be an object",
+			`{"type":"image_url","image_url":"https://example.com/a.png"}`: " image_url must be an object",
+			`{"type":"image_url","image_url":{"detail":"high"}}`:           one,
+			`{"type":"image_url","image_url":{"url":""}}`:                  one,
+			`{"type":"image_url","image_url":{"file_id":"file-1"}}`:        one,
+			`{"type":"image_url","image_url":{"url":"iVBORw0KGgo="}}`:      url,
+			`{"type":"image_url","image_url":{"url":"file:///tmp/a.png"}}`: url,
+			`{"type":"file","file":"a.pdf"}`:                               " file must be an object",
+			`{"type":"file","file":{"filename":"a.pdf"}}`:                  one,
+			`{"type":"input_audio","input_audio":"AAAA"}`:                  " input_audio must be an object",
 		},
 		"/v1/responses": {
 			`{"type":"input_image"}`: one,
-			`{"type":"input_image","image_url":{"url":"https://example.com/a.png"}}`:    one,
-			`{"type":"input_image","image_url":"ftp://example.com/a.png"}`:              url,
-			`{"type":"input_image","image_url":"https://example.com/a.png","width":10}`: unknown + ".width'.",
-			`{"type":"input_file","filename":"a.pdf"}`:                                  one,
-			`{"type":"input_file","file":{"file_data":"JVBERi0xLjQK"}}`:                 unknown + ".file'.",
+			`{"type":"input_image","image_url":{"url":"https://example.com/a.png"}}`: one,
+			`{"type":"input_image","image_url":"ftp://example.com/a.png"}`:           url,
+			`{"type":"input_file","filename":"a.pdf"}`:                               one,
+			`{"type":"input_file","file":{"file_data":"JVBERi0xLjQK"}}`:              one,
 		},
 	} {
 		for part, want := range tests {
@@ -155,12 +151,8 @@ func TestMalformedAttachmentsAreRefused(t *testing.T) {
 			}
 			for _, model := range []string{"openai-gpt-6-luna", "anthropic-claude-haiku-5-5", "google-cloud-gemini-3.8-flash"} {
 				err := requestCheckError(t, path, `{"model":"deployment:`+model+`",`+body)
-				words := place + want
-				if member, ok := strings.CutPrefix(want, unknown); ok {
-					words = unknown + place + member
-				}
-				if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Message != words {
-					t.Errorf("%s, %s: %v, want %q", model, part, err, words)
+				if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Message != place+want {
+					t.Errorf("%s, %s: %v, want %q", model, part, err, place+want)
 				}
 			}
 		}
@@ -760,7 +752,7 @@ func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 		t.Errorf("audio on the Chat Completions route: %v", err)
 	}
 	for name, refusal := range map[string]struct{ model, words string }{
-		"Chat Completions' audio object": {"deployment:openai-gpt-6.3-astra", "Unknown parameter: 'input[0].content[0].input_audio'."},
+		"Chat Completions' audio object": {"deployment:openai-gpt-6.3-astra", "input[0].content[0] requires exactly one inline payload, URL or provider file ID"},
 		"another model":                  {"deployment:openai-gpt-6-luna", "audio input is not supported"},
 	} {
 		if err := validate(name, refusal.model); err == nil || !strings.Contains(err.Error(), refusal.words) {

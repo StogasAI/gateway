@@ -2,8 +2,9 @@ package stogas
 
 import (
 	"encoding/json"
-	"errors"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -980,27 +981,30 @@ func FuzzProviderUsageNormalization(f *testing.F) {
 	})
 }
 
-func TestAReplyStaysWithinTheLocationOfItsRoute(t *testing.T) {
+// TestAReplyFromAnotherPlaceIsNamed reads the place that a reply names against the one that its deployment promises.
+func TestAReplyFromAnotherPlaceIsNamed(t *testing.T) {
 	for name, test := range map[string]struct {
 		processing, reported string
-		refused              bool
+		elsewhere            bool
 	}{
 		"the world may answer from the US":    {processing: "world", reported: "us"},
 		"the world may answer from a new one": {processing: "world", reported: "eu"},
 		"the world":                           {processing: "world", reported: "global"},
 		"the US":                              {processing: "US", reported: "us"},
-		"the US from everywhere":              {processing: "US", reported: "global", refused: true},
-		"the US without a place":              {processing: "US", reported: "not_available", refused: true},
+		"the US from everywhere":              {processing: "US", reported: "global", elsewhere: true},
+		"the US without a place":              {processing: "US", reported: "not_available", elsewhere: true},
 		"a country":                           {processing: "JP", reported: "jp"},
-		"a country outside the EU":            {processing: "eu", reported: "jp", refused: true},
-		"a country that has no name yet":      {processing: "JP", reported: "kr", refused: true},
+		"a country outside the EU":            {processing: "eu", reported: "jp", elsewhere: true},
+		"a country that has no name yet":      {processing: "JP", reported: "kr", elsewhere: true},
 		"no report":                           {processing: "JP", reported: " "},
 	} {
 		state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{
 			DataHandling: catalog.DataHandling{ProcessingLocation: test.processing}, Locations: testPlaces,
 		}}}}
-		if err := validateReportedLocation(state, &test.reported); errors.Is(err, ErrProviderExecutionMismatch) != test.refused {
-			t.Errorf("%s: %v", name, err)
+		observeLocation(state, &test.reported)
+		if state.OtherLocation != test.elsewhere || slices.Contains(state.Mismatch(), "location") != test.elsewhere ||
+			state.ActualLocation != strings.TrimSpace(test.reported) {
+			t.Errorf("%s: ran in %q, elsewhere %v, %v", name, state.ActualLocation, state.OtherLocation, state.Mismatch())
 		}
 	}
 }
@@ -1147,73 +1151,48 @@ func TestProviderErrorBilledUsageIsValidatedAndSettledExactly(t *testing.T) {
 	}
 }
 
-func TestProviderUsageRejectsUnauthorizedFallbackModel(t *testing.T) {
-	fallbackModel := "gpt-5.6-terra"
-	state := &State{
-		Pair: Pair{
-			Resolution: &catalog.ResolvedRequest{
-				Route:      catalog.RouteChat,
-				Provider:   schemas.OpenAI,
-				Deployment: catalog.Deployment{Upstream: catalog.Upstream{Model: "gpt-5.5-2026-04-23"}},
-			},
-		},
+// TestAReplyOfAnotherModelIsDeliveredAndNamed reads replies that say that another model ran: in the reply, in what its
+// provider says of a model that stepped in, and only from some event of a stream on. The client gets the reply, which
+// names that model, and the usage is billed.
+func TestAReplyOfAnotherModelIsDeliveredAndNamed(t *testing.T) {
+	const chosen, other = "gpt-5.5-2026-04-23", "gpt-5-nano-2025-08-07"
+	newState := func() *State {
+		return &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat, Model: chosen, Provider: schemas.OpenAI,
+			Deployment: catalog.Deployment{ModelID: "openai/gpt-5.5", Upstream: catalog.Upstream{Model: chosen}}}}}
 	}
-	response := validUnaryChatProviderResponse()
-	response.Usage = &schemas.BifrostLLMUsage{
-		PromptTokens:            1,
-		CompletionTokens:        1,
-		TotalTokens:             2,
-		ServerSideFallbackModel: &fallbackModel,
+	check := func(t *testing.T, state *State, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("the reply is refused: %v", err)
+		}
+		if !HasMeasuredUsage(state) || state.ServedModel() != other || !slices.Equal(state.Mismatch(), []string{"model"}) {
+			t.Fatalf("the reply names %q with %v, usage %#v", state.ServedModel(), state.Mismatch(), state.Signals)
+		}
 	}
-	err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{ChatResponse: response}, nil)
-	if !errors.Is(err, ErrProviderExecutionMismatch) {
-		t.Fatalf("fallback-model usage error = %v, want execution mismatch", err)
-	}
-	if !HasMeasuredUsage(state) || state.ActualModel != "" {
-		t.Fatalf("usable usage was not retained independently of fallback metadata: signals=%#v model=%q", state.Signals, state.ActualModel)
-	}
-}
-
-func TestProviderResponseRejectsModelSubstitutionAndRoutingFallback(t *testing.T) {
-	expectedModel := "gpt-5.5-2026-04-23"
-	fallbackModel := "gpt-5-nano-2025-08-07"
-	validUsage := &schemas.BifrostLLMUsage{PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}
-	for name, response := range map[string]*schemas.BifrostChatResponse{
-		"top-level model substitution": {
-			ID:    "chatcmpl_model_guard",
-			Model: fallbackModel,
-			Usage: validUsage,
-		},
-		"routing fallback metadata": {
-			ID:    "chatcmpl_model_guard",
-			Model: expectedModel,
-			Usage: validUsage,
-			ExtraFields: schemas.BifrostResponseExtraFields{RoutingInfo: schemas.RoutingInfo{
-				ServerSideFallbackModel: &fallbackModel,
-			}},
-		},
+	steppedIn := schemas.BifrostResponseExtraFields{RoutingInfo: schemas.RoutingInfo{ServerSideFallbackModel: new(other)}}
+	for name, change := range map[string]func(*schemas.BifrostChatResponse){
+		"in the reply":           func(reply *schemas.BifrostChatResponse) { reply.Model = other },
+		"in the usage":           func(reply *schemas.BifrostChatResponse) { reply.Usage.ServerSideFallbackModel = new(other) },
+		"in its routing":         func(reply *schemas.BifrostChatResponse) { reply.ExtraFields = steppedIn },
+		"in a stream's last one": nil,
 	} {
 		t.Run(name, func(t *testing.T) {
-			validShape := validUnaryChatProviderResponse()
-			response.Object = validShape.Object
-			response.Choices = validShape.Choices
-			state := &State{
-				Pair: Pair{
-					Resolution: &catalog.ResolvedRequest{
-						Route:      catalog.RouteChat,
-						Model:      expectedModel,
-						Provider:   schemas.OpenAI,
-						Deployment: catalog.Deployment{Upstream: catalog.Upstream{Model: expectedModel}},
-					},
-				},
+			state := newState()
+			usage := &schemas.BifrostLLMUsage{PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}
+			if change != nil {
+				reply := validUnaryChatProviderResponse()
+				reply.Model, reply.Usage = chosen, usage
+				change(reply)
+				check(t, state, (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{ChatResponse: reply}, nil))
+				return
 			}
-			err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{ChatResponse: response}, nil)
-			if !errors.Is(err, ErrProviderExecutionMismatch) {
-				t.Fatalf("model substitution error = %v, want execution mismatch", err)
+			first, last := validChatProviderChunk("chatcmpl_model", false), validChatProviderChunk("chatcmpl_model", true)
+			first.Model, last.Model, last.Usage = chosen, other, usage
+			if err := (DefaultAdapter{}).IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: first}); err != nil ||
+				state.ServedModel() != "openai/gpt-5.5" || len(state.Mismatch()) > 0 {
+				t.Fatalf("the first event names %q with %v: %v", state.ServedModel(), state.Mismatch(), err)
 			}
-			if !HasMeasuredUsage(state) || state.ActualModel != "" {
-				t.Fatalf("valid usage was not retained independently of unauthorized model metadata: signals=%#v model=%q", state.Signals, state.ActualModel)
-			}
+			check(t, state, (DefaultAdapter{}).IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: last}))
 		})
 	}
 }
@@ -1237,98 +1216,8 @@ func TestProviderModelRevisionCompatibility(t *testing.T) {
 	}
 }
 
-// A customer's Azure deployment answers under the name its owner gave it, for the model its account
-// serves now. A reply that names another model than the target's is delivered, because the check of
-// the account that it starts is what stops the target; only a model that changes within one reply
-// is refused.
-func TestAzureDeploymentRepliesAreAcceptedUnderAnyModelName(t *testing.T) {
-	bound := func(route catalog.Route, deployment string) *State {
-		t.Helper()
-		resolution := &catalog.ResolvedRequest{
-			Route:    route,
-			Model:    "gpt-5.6-sol",
-			Provider: schemas.Azure,
-			Deployment: catalog.Deployment{Upstream: catalog.Upstream{
-				Model:        "gpt-5.6-sol",
-				ModelFormat:  "OpenAI",
-				ModelVersion: "2026-07-09",
-			}},
-		}
-		if err := resolution.SetWireModel(deployment); err != nil {
-			t.Fatal(err)
-		}
-		if resolution.Model != deployment || resolution.ReportedModel() != "gpt-5.6-sol" {
-			t.Fatalf("bound wire model %q reports %q", resolution.Model, resolution.ReportedModel())
-		}
-		return &State{Pair: Pair{Resolution: resolution}}
-	}
-	for _, route := range []catalog.Route{catalog.RouteChat, catalog.RouteResponses} {
-		for _, reported := range []string{"gpt-5.6-sol-2026-07-09", "gpt-5.6-sol", "probe-keep", "gpt-5.6-sol-2026-09-30", "gpt-5.6-luna-2026-07-09"} {
-			if err := validateActualResponseModel(bound(route, "probe-keep"), reported); err != nil {
-				t.Fatalf("%s deployment reporting %q: %v", route, reported, err)
-			}
-		}
-	}
-
-	ingest := func(state *State, reported string, finish bool) error {
-		chunk := validChatProviderChunk("chatcmpl_azure_model", finish)
-		chunk.Model = reported
-		return (DefaultAdapter{}).IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk})
-	}
-	// Azure's first chunk reports no model.
-	state := bound(catalog.RouteChat, "probe-keep")
-	if err := ingest(state, "", false); err != nil {
-		t.Fatalf("Azure chunk reporting no model: %v", err)
-	}
-	if err := ingest(state, "gpt-5.6-sol-2026-09-30", true); err != nil {
-		t.Fatalf("Azure chunk reporting the served model: %v", err)
-	}
-	state = bound(catalog.RouteChat, "probe-keep")
-	if err := ingest(state, "gpt-5.6-sol-2026-09-30", false); err != nil {
-		t.Fatalf("Azure chunk reporting the served model: %v", err)
-	}
-	if err := ingest(state, "gpt-5.6-luna-2026-07-09", true); !errors.Is(err, ErrProviderExecutionMismatch) {
-		t.Fatalf("Azure reply that changed model: %v", err)
-	}
-}
-
-func TestProviderStreamModelCannotChangeAfterFirstChunk(t *testing.T) {
-	expectedModel := "gpt-5.5-2026-04-23"
-	state := &State{
-		Pair: Pair{
-			Resolution: &catalog.ResolvedRequest{
-				Route:      catalog.RouteChat,
-				Model:      expectedModel,
-				Provider:   schemas.OpenAI,
-				Deployment: catalog.Deployment{Upstream: catalog.Upstream{Model: expectedModel}},
-			},
-		},
-	}
-	if err := (DefaultAdapter{}).IngestChunk(state, &schemas.BifrostStreamChunk{
-		BifrostChatResponse: func() *schemas.BifrostChatResponse {
-			response := validChatProviderChunk("chatcmpl_model_guard", false)
-			response.Model = expectedModel
-			return response
-		}(),
-	}); err != nil {
-		t.Fatalf("selected model was rejected: %v", err)
-	}
-	if err := (DefaultAdapter{}).IngestChunk(state, &schemas.BifrostStreamChunk{
-		BifrostChatResponse: func() *schemas.BifrostChatResponse {
-			response := validChatProviderChunk("chatcmpl_model_guard", true)
-			response.Model = "gpt-5-nano-2025-08-07"
-			return response
-		}(),
-	}); !errors.Is(err, ErrProviderExecutionMismatch) {
-		t.Fatalf("changed streamed model error = %v, want execution mismatch", err)
-	}
-	if state.ActualModel != expectedModel {
-		t.Fatalf("changed streamed model replaced selected model: %q", state.ActualModel)
-	}
-}
-
 func TestProviderProtocolErrorIsStable(t *testing.T) {
-	for _, source := range []error{ErrProviderExecutionMismatch, ErrProviderResponseMalformed, ErrProviderResponseTooLarge} {
+	for _, source := range []error{ErrProviderResponseMalformed, ErrProviderResponseTooLarge} {
 		bifrostErr := UpstreamProtocolError(source)
 		if bifrostErr.StatusCode == nil || *bifrostErr.StatusCode != 502 || bifrostErr.Error == nil || bifrostErr.Error.Code == nil {
 			t.Fatalf("invalid protocol error: %#v", bifrostErr)

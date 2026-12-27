@@ -102,19 +102,15 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time) *providerRun
 		s.writeCatalogError(ctx, err)
 		return nil
 	}
-	// Claude Code sends the request again without a beta value that a refusal names, so the
-	// values get their refusal before the body does.
-	var betas []string
-	if isMessagesRequest(ctx.request) {
-		if betas, err = catalog.MessagesBetas(ctx.request.Header.Values("anthropic-beta")); err != nil {
-			s.writeCatalogError(ctx, err)
-			return nil
-		}
+	var header catalog.RequestInput
+	if header.AnthropicBeta, header.UnknownFields, err = catalog.Betas(ctx.request.Header.Values("anthropic-beta"), isMessagesRequest(ctx.request)); err != nil {
+		s.writeCatalogError(ctx, err)
+		return nil
 	}
-	run, refused := s.planRun(ctx, credential, betas, startedAt)
+	run, refused := s.planRun(ctx, credential, header, startedAt)
 	if refused != nil && s.settingsChanged(ctx, credential, refused) {
 		refused.bound.abandon()
-		run, refused = s.planRun(ctx, credential, betas, startedAt)
+		run, refused = s.planRun(ctx, credential, header, startedAt)
 	}
 	if refused != nil {
 		refused.answer()
@@ -142,9 +138,10 @@ func (s *Server) settingsChanged(ctx *requestContext, credential apiCredential, 
 	return !errors.Is(err, billing.ErrGatewayUnavailable) && !refused.keyConfig.SameSettings(current)
 }
 
-// planRun plans the request under the key's settings and binds its first pair.
+// planRun plans the request under the key's settings and binds its first pair. header holds what the
+// request's headers say of it.
 // It returns neither a run nor a refusal after it has written the response.
-func (s *Server) planRun(ctx *requestContext, credential apiCredential, betas []string, startedAt time.Time) (*providerRun, *refusedRun) {
+func (s *Server) planRun(ctx *requestContext, credential apiCredential, header catalog.RequestInput, startedAt time.Time) (*providerRun, *refusedRun) {
 	lease := ctx.memory
 	fields, ok := s.decodeBody(ctx, credential)
 	if !ok {
@@ -217,7 +214,8 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, betas []
 	first, err := catalog.ResolveRequest(catalog.RequestInput{
 		Body:                 ctx.body,
 		Fields:               fields,
-		AnthropicBeta:        betas,
+		AnthropicBeta:        header.AnthropicBeta,
+		UnknownFields:        header.UnknownFields,
 		Method:               ctx.request.Method,
 		Path:                 ctx.request.URL.Path,
 		Arrival:              arrival,

@@ -176,6 +176,38 @@ func openAIReasoningReplyStream() []*AnthropicStreamEvent {
 	)
 }
 
+// A Messages request gives each block an item that holds the block alone, in the place where the client sent it.
+func TestOpenAIReasoningRequestGivesEachBlockAnItem(t *testing.T) {
+	t.Parallel()
+
+	sent := openAIReasoningReplyBlocks()
+	request := &AnthropicMessageRequest{Model: "claude-opus-5-5", Messages: []AnthropicMessage{
+		{Role: AnthropicMessageRoleUser, Content: AnthropicContent{ContentStr: schemas.Ptr("Weather in Paris?")}},
+		{Role: AnthropicMessageRoleAssistant, Content: AnthropicContent{ContentBlocks: sent}},
+	}}
+	items := request.ToBifrostResponsesRequest(openAIReasoningContext()).Input
+	if len(items) != 1+len(sent) {
+		t.Fatalf("input = %d items, want %d: %+v", len(items), 1+len(sent), items)
+	}
+	for index, block := range sent {
+		item := items[1+index]
+		if block.Type != AnthropicContentBlockTypeThinking && block.Type != AnthropicContentBlockTypeRedactedThinking {
+			if *item.Type == schemas.ResponsesMessageTypeReasoning {
+				t.Errorf("item %d is reasoning, want %s", index, block.Type)
+			}
+			continue
+		}
+		requireOpenAIReasoningItem(t, item, "")
+		held, ok := DecodeThinkingBlock(*item.EncryptedContent)
+		if !ok || !reflect.DeepEqual(held, block) || item.ID != nil {
+			t.Errorf("item %d holds %+v, want %+v", index, held, block)
+		}
+	}
+	if items := request.ToBifrostResponsesRequest(schemas.NewBifrostContext(nil, time.Time{})).Input; items[1].ResponsesReasoning != nil && items[1].EncryptedContent != nil && HoldsThinkingBlock(*items[1].EncryptedContent) {
+		t.Error("a request without the setting got OpenAI's form")
+	}
+}
+
 func TestOpenAIReasoningStreamFollowsOpenAIEventsAndRoundTrips(t *testing.T) {
 	t.Parallel()
 

@@ -15,27 +15,39 @@ import (
 )
 
 // Claude Code sends its whole set of anthropic-beta values on every request, and Anthropic's SDKs
-// send the value of each field that needs one, such as fast-mode-2026-02-01 with speed. The route
-// carries the values that change what a hosting does, once each, and refuses any other value with
-// the token that Claude Code's recovery reads before it sends the request again without the value.
-func TestMessagesBetas(t *testing.T) {
-	carried, err := MessagesBetas([]string{
+// send the value of each field that needs one, such as fast-mode-2026-02-01 with speed. The Messages
+// route carries the values that change what a hosting does, once each. A request goes on without a
+// value that nobody knows, and its record names it, so that the next version of Claude Code works.
+func TestBetas(t *testing.T) {
+	carried, unknown, err := Betas([]string{
 		"claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,advanced-tool-use-2025-11-20",
 		" effort-2025-11-24 , claude-code-20250219,thinking-token-count-2026-05-13",
 		"fast-mode-2026-02-01,compact-2026-01-12",
 		"per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,dangerous-tool-use-2026-09-03",
 		"",
-	})
+	}, true)
 	want := []string{"claude-code-20250219", "interleaved-thinking-2025-05-14", "thinking-token-count-2026-05-13", "compact-2026-01-12"}
-	if err != nil || !reflect.DeepEqual(carried, want) {
-		t.Fatalf("carried = %v, err = %v, want %v", carried, err, want)
+	if err != nil || unknown != nil || !reflect.DeepEqual(carried, want) {
+		t.Fatalf("carried = %v, unknown = %v, err = %v, want %v", carried, unknown, err, want)
 	}
 
-	_, err = MessagesBetas([]string{"claude-code-20250219,context-1m-2025-08-07"})
-	var refusal APIError
-	if !errors.As(err, &refusal) || refusal.StatusCode != 400 || refusal.Code != "unsupported_request" ||
-		refusal.Message != "capability_rejected: beta_header:context-1m-2025-08-07" {
-		t.Fatalf("refusal = %#v", err)
+	carried, unknown, err = Betas([]string{"claude-code-20250219,context-1m-2025-08-07", "context-1m-2025-08-07"}, true)
+	if err != nil || !slices.Equal(carried, []string{"claude-code-20250219"}) || !slices.Equal(unknown, []string{"anthropic-beta.context-1m-2025-08-07"}) {
+		t.Fatalf("carried = %v, unknown = %v, err = %v", carried, unknown, err)
+	}
+	// The other routes turn on Claude's features with their fields, so they take no value.
+	carried, unknown, err = Betas([]string{"claude-code-20250219"}, false)
+	if err != nil || carried != nil || !slices.Equal(unknown, []string{"anthropic-beta.claude-code-20250219"}) {
+		t.Fatalf("on another route: carried = %v, unknown = %v, err = %v", carried, unknown, err)
+	}
+
+	// No record holds a value that reads like none of Anthropic's.
+	for _, value := range []string{"a value with spaces", strings.Repeat("a", 65)} {
+		_, _, err = Betas([]string{value}, true)
+		var refusal APIError
+		if !errors.As(err, &refusal) || refusal.StatusCode != 400 || refusal.Code != "unsupported_request" || refusal.Message != "capability_rejected: beta_header:"+value {
+			t.Errorf("%s: refusal = %#v", value, err)
+		}
 	}
 }
 
@@ -81,7 +93,8 @@ type recordedMessage struct {
 
 // A Messages body that Anthropic's API refuses gets Anthropic's words, which name the field, so
 // that Claude Code can tell which capability to leave out. The list of the types that a field
-// takes is the route's own, which is shorter than Anthropic's.
+// takes is the route's own, which is shorter than Anthropic's. Only a field that the gateway does not know goes
+// another way: the request goes on without it.
 func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 	// The route sends these on: routing refuses a tool that no deployment runs, a message's effort can become
 	// the request's, and system messages before the conversation become its system prompt. Anthropic itself
@@ -93,10 +106,10 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 		"any without tools", "any with empty tools", "any with an MCP server alone",
 		"an MCP server's tool", "a tool without tools", "an undeclared tool",
 	}
-	checked := 0
+	checked, without := 0, 0
 	for _, id := range []string{"anthropic/messages-refusals", "anthropic/system-message-placement", "anthropic/tool-choice"} {
 		for _, recorded := range recordedMessages(t, id) {
-			_, _, err := messagesToResponses(messagesFields(t, string(recorded.Request.Body)))
+			_, values, err := messagesToResponses(messagesFields(t, string(recorded.Request.Body)))
 			if recorded.Response.Status == http.StatusOK || slices.Contains(later, recorded.Name) {
 				if err != nil {
 					t.Errorf("%s: %v", recorded.Name, err)
@@ -105,6 +118,14 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 			}
 			checked++
 			want, _, listed := strings.Cut(recorded.Response.Body.Error.Message, "any of the expected tags: ")
+			if place, extra := strings.CutSuffix(want, ": "+unknownInput); extra && err == nil {
+				names, _ := values[unknownFieldsKey{}].([]string)
+				if len(names) != 1 || !strings.HasSuffix("."+place, "."+names[0][strings.LastIndexByte(names[0], '.')+1:]) {
+					t.Errorf("%s: the request goes on without %v, want %s", recorded.Name, names, place)
+				}
+				without++
+				continue
+			}
 			if recorded.Name == "an empty name" {
 				want = "tool_choice.tool.name: Field required" // Anthropic looks for a tool of that name.
 			}
@@ -117,8 +138,8 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 			}
 		}
 	}
-	if checked < 70 {
-		t.Errorf("checked %d refusals", checked)
+	if checked < 70 || without < 10 {
+		t.Errorf("checked %d refusals, %d of which named a field that the gateway leaves out", checked, without)
 	}
 }
 

@@ -104,8 +104,7 @@ var preferences = map[string]preference{
 	"truncation": {carried: (*ResolvedRequest).takesResponsesControls,
 		responses: func(p *schemas.ResponsesParameters) { p.Truncation = nil }},
 	// reasoning.context chooses the earlier reasoning that OpenAI's models read.
-	"reasoning_context": {carried: func(r *ResolvedRequest) bool { return reasons(r) && r.takesResponsesControls() },
-		responses: clearReasoningContext},
+	"reasoning_context": {carried: (*ResolvedRequest).takesReasoningContext, responses: clearReasoningContext},
 	// A deployment without reasoning serves every other reasoning control without it, and routing has
 	// chosen the deployment of the request's reasoning mode.
 	"reasoning_effort":     {carried: reasons, lost: (*ResolvedRequest).losesReasoningEffort, chat: clearChatReasoning, responses: clearResponsesReasoning},
@@ -295,6 +294,13 @@ func (r *ResolvedRequest) RunsOtherModelFormat() bool {
 // Responses have: truncation and reasoning.context.
 func (r *ResolvedRequest) takesResponsesControls() bool {
 	return r.RunsOpenAIModel() && r.WireRoute() == RouteResponses
+}
+
+// takesReasoningContext reports whether the model takes the request's reasoning.context. OpenAI's models before
+// GPT-5.4 refuse all_turns, and core knows which.
+func (r *ResolvedRequest) takesReasoningContext() bool {
+	return reasons(r) && r.takesResponsesControls() && openaiprovider.SupportsReasoningContext(
+		schemas.ResolveModelCaps(r.CoreProvider(), r.Deployment.ModelID), rawStringValue(r.settings.value("reasoning_context")))
 }
 
 // marksPromptCache reports whether the deployment takes OpenAI's explicit prompt cache marks:
@@ -601,10 +607,8 @@ func (r *ResolvedRequest) carryResponsesItem(item *schemas.ResponsesMessage, mar
 }
 
 // carryResponsesBlocks puts content blocks in the form that the deployment gets: with the prompt
-// cache marks that it takes (carriedCacheMarks), with file citations only for OpenAI's own Responses
-// API, the only one that takes back a citation of a file that its account searched or keeps in a
-// container, and with a file's detail except behind Chat Completions, where only Gemini's interface has
-// one.
+// cache marks that it takes (carriedCacheMarks), with the citations that it takes back (takesCitation),
+// and with a file's detail except behind Chat Completions, where only Gemini's interface has one.
 func (r *ResolvedRequest) carryResponsesBlocks(blocks []schemas.ResponsesMessageContentBlock, marks takenCacheMarks) {
 	dropFileDetail := r.WireRoute() == RouteChat && !r.RunsGeminiModel()
 	for index := range blocks {
@@ -614,12 +618,27 @@ func (r *ResolvedRequest) carryResponsesBlocks(blocks []schemas.ResponsesMessage
 		if dropFileDetail && block.Type == schemas.ResponsesInputMessageContentBlockTypeFile {
 			block.ResponsesInputMessageContentBlockImage = nil
 		}
-		if text := block.ResponsesOutputMessageContentText; text != nil && !r.takesResponsesControls() {
-			text.Annotations = slices.DeleteFunc(text.Annotations, isFileCitation)
+		if text := block.ResponsesOutputMessageContentText; text != nil {
+			text.Annotations = slices.DeleteFunc(text.Annotations, func(citation schemas.ResponsesOutputMessageContentTextAnnotation) bool {
+				return !r.takesCitation(citation)
+			})
 		}
 	}
 }
 
-func isFileCitation(annotation schemas.ResponsesOutputMessageContentTextAnnotation) bool {
-	return annotation.Type == "file_citation" || annotation.Type == "container_file_citation"
+// takesCitation reports whether the deployment takes back a citation of an earlier answer, which no model
+// reads. OpenAI's own Responses API is the only one that takes one of a file that its account searched or keeps in a
+// container. Claude takes one of a web page with the encrypted index that it wrote, and one of a document
+// only beside the document (capture anthropic/citations-without-their-source), so a Messages request alone
+// keeps those.
+func (r *ResolvedRequest) takesCitation(citation schemas.ResponsesOutputMessageContentTextAnnotation) bool {
+	switch {
+	case r.Messages:
+		return true
+	case r.UsesClaudeWire():
+		return citation.EncryptedIndex != nil
+	case citation.Type == "file_citation", citation.Type == "container_file_citation":
+		return r.takesResponsesControls()
+	}
+	return citation.Type == "url_citation"
 }

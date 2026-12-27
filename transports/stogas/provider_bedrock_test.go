@@ -193,7 +193,7 @@ func TestCredentialsRouteToTheRegionsThatTheyName(t *testing.T) {
 // without its publisher. A reply that names another model, version or geography is a mismatch.
 func TestBedrockRepliesNameTheModelThatRan(t *testing.T) {
 	catalogtest.UseFallback(t)
-	for deployment, reported := range map[string]struct{ takes, refuses []string }{
+	for deployment, reported := range map[string]struct{ own, others []string }{
 		"aws-claude-haiku-4-5-us": {
 			// The first is what the Messages API of bedrock-runtime answered (capture aws/automatic-prompt-caching).
 			[]string{"anthropic.claude-haiku-4-5-20251001-v1:0", "us.anthropic.claude-haiku-4-5-20251001-v1:0"},
@@ -238,14 +238,14 @@ func TestBedrockRepliesNameTheModelThatRan(t *testing.T) {
 			t.Errorf("%s: %v", deployment, err)
 			continue
 		}
-		for _, name := range reported.takes {
-			if err := validateActualResponseModel(state, name); err != nil {
-				t.Errorf("%s refused a reply of %s: %v", deployment, name, err)
+		for _, name := range reported.own {
+			if !state.runsModel(name) {
+				t.Errorf("%s calls %s another model", deployment, name)
 			}
 		}
-		for _, name := range reported.refuses {
-			if err := validateActualResponseModel(state, name); err != ErrProviderExecutionMismatch {
-				t.Errorf("%s took a reply of %s: %v", deployment, name, err)
+		for _, name := range reported.others {
+			if state.runsModel(name) {
+				t.Errorf("%s calls %s its own model", deployment, name)
 			}
 		}
 	}

@@ -1721,15 +1721,12 @@ func TestResolvedRequestPinsCatalogIdentityAndFiveNodeChain(t *testing.T) {
 	if resolution.Deployment.snapshot != snap {
 		t.Fatal("request did not pin the active catalog snapshot")
 	}
-	want := []string{
-		"author:openai",
-		"model:gpt-5.5-2026-04-23",
-		"deployment:openai-gpt-5.5-2026-04-23",
-		"route:openai-responses",
-		"provider:openai",
+	want := policy.Selection{
+		policy.AuthorKind: "openai", policy.ModelKind: "gpt-5.5-2026-04-23", policy.DeploymentKind: "openai-gpt-5.5-2026-04-23",
+		policy.RouteKind: "openai-responses", policy.ProviderKind: "openai",
 	}
-	if got := resolution.CatalogNodeIDsForDeployment(resolution.Deployment); strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("catalog chain = %#v, want %#v", got, want)
+	if got := resolution.Deployment.path().Selection; got != want {
+		t.Fatalf("the deployment lies under %v, want %v", got, want)
 	}
 	if identity := resolution.CatalogIdentity(); identity != snap.identity {
 		t.Fatalf("catalog identity = %#v, want %#v", identity, snap.identity)

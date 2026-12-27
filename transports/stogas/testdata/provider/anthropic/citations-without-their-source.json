@@ -1,0 +1,181 @@
+{
+	"shows": "In an earlier answer, Claude refuses the citation of a web page without an encrypted index, as another model cites one, and of a document that the request does not hold. It takes the citation of a page that it found itself without the search.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "a page without its encrypted index",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the capital of France?"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "text",
+									"text": "Paris.",
+									"citations": [
+										{
+											"type": "web_search_result_location",
+											"url": "https://en.wikipedia.org/wiki/Paris",
+											"title": "Paris",
+											"cited_text": ""
+										}
+									]
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0.text.citations.0.web_search_result_location.encrypted_index: Field required"
+					},
+					"request_id": "req_011CiSjn7fNEgQtpzDP8B2p9"
+				}
+			}
+		},
+		{
+			"name": "a page whose search was left out",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the capital of France?"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "text",
+									"text": "Paris.",
+									"citations": [
+										{
+											"type": "web_search_result_location",
+											"cited_text": "- Paradigm: Multi-paradigm: concurrent, imperative, functional, object-oriented\n\n- Stable release: 1.27.4 / 10 November 2026; 8 days ago\n\n- Implementa...",
+											"url": "https://en.wikipedia.org/wiki/Go_(programming_language)",
+											"title": "Go (programming language)",
+											"encrypted_index": "Eo8BCioIFhgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkSDHfwns9608xZFKR4phoM0UeZqJGxO+wEg0aNIjCSkm+5L52nwwF/ydbVaaLABY9TECbUPIXcjaUkXlZX23uG2Ln+C01FoX3PZMAQhTwqEzVrCGKvkPH2v0dz9mf5t/xUSPkYBA=="
+										}
+									]
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSjn8CMwDebVVy5Tkcf4",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 36,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a document that the request does not hold",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 40,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the capital of France?"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "text",
+									"text": "Paris.",
+									"citations": [
+										{
+											"type": "char_location",
+											"cited_text": "Paris is the capital of France.",
+											"document_index": 0,
+											"document_title": "France",
+											"start_char_index": 0,
+											"end_char_index": 31
+										}
+									]
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0.citations.0: Invalid document index in document citation."
+					},
+					"request_id": "req_011CiSjnAYzdtV87RxQ991zL"
+				}
+			}
+		}
+	]
+}

@@ -316,9 +316,7 @@ func TestAWSChatHoldsWhatKimiGenerates(t *testing.T) {
 			if held == nil || held.Quantity != "12" || generated > 12 {
 				t.Fatalf("output hold = %#v, want 12 tokens, at least the %d generated", held, generated)
 			}
-			if err := ingestReportedUsage(state, usage); err != nil {
-				t.Fatal(err)
-			}
+			ingestReportedUsage(state, usage)
 			if got := state.Signals.CompletionTokens(); got != generated {
 				t.Fatalf("completion tokens = %d billed, want the %d generated", got, generated)
 			}
@@ -378,9 +376,7 @@ func TestAWSChatBillsTheCacheAsBedrockReports(t *testing.T) {
 			if held := findMeterEstimate(state.Hold.Meters, billing.MeterCacheWriteInputTokens); (held != nil) != test.hold {
 				t.Fatalf("cache write hold = %#v, want one: %t", held, test.hold)
 			}
-			if err := ingestReportedUsage(state, response.Usage); err != nil {
-				t.Fatal(err)
-			}
+			ingestReportedUsage(state, response.Usage)
 			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
 				t.Fatal(err)
 			}

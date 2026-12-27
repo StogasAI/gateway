@@ -11,7 +11,7 @@ import (
 
 // MaxObjectBytes bounds the response's `stogas` object. The caller's part of the largest request
 // record fits it with its receipt and salts, so no response fails for its metadata's size.
-const MaxObjectBytes = 80 * 1024
+const MaxObjectBytes = 96 * 1024
 const createdAtLayout = "2006-01-02T15:04:05.000Z"
 
 type Meter = billing.EventMeter
@@ -20,7 +20,8 @@ type Meter = billing.EventMeter
 // record's own names and with its values: Select takes it from the finished record and from
 // nothing else. The record's other fields name the organization's keys, members, policies,
 // credentials and plugins, repeat what the caller sent, or are settled only after the response.
-// PolicyVersionsSHA512 stands for the record's policy_versions, which the caller may not read.
+// PolicyVersionsSHA512 stands for the record's policy_versions, which the caller may not read, and
+// UnknownFields is the one of its request_settings that tells the caller something new.
 type Metadata struct {
 	RequestID            string               `json:"request_id"`
 	CreatedAt            string               `json:"created_at"`
@@ -28,6 +29,7 @@ type Metadata struct {
 	KeyExchange          string               `json:"key_exchange"`
 	CatalogVersion       *uint64              `json:"catalog_version"`
 	PolicyVersionsSHA512 string               `json:"policy_versions_sha512,omitempty"`
+	UnknownFields        []string             `json:"unknown_fields,omitempty"`
 	ProviderAttempts     []ProviderAttempt    `json:"provider_attempts"`
 	Performance          Performance          `json:"performance"`
 	Usage                billing.RequestUsage `json:"usage"`
@@ -51,9 +53,12 @@ type ProviderAttempt struct {
 	ProviderRequestID        billing.NullableString `json:"provider_request_id"`
 	ProviderResponseID       billing.NullableString `json:"provider_response_id"`
 	ProviderModel            billing.NullableString `json:"provider_model"`
+	ProviderLocation         billing.NullableString `json:"provider_location"`
+	ProviderMismatch         []string               `json:"provider_mismatch"`
 	ProviderAttestation      map[string]string      `json:"provider_attestation"`
 	FinishReason             billing.NullableString `json:"finish_reason"`
 	DroppedSettings          []string               `json:"dropped_settings"`
+	DroppedHistory           []string               `json:"dropped_history"`
 	DataHandling             json.RawMessage        `json:"data_handling"`
 }
 
@@ -71,7 +76,8 @@ type Performance struct {
 func Select(event *billing.RequestEvent) Metadata {
 	metadata := Metadata{
 		RequestID: event.RequestID, CreatedAt: event.CreatedAt, Transport: event.Transport, KeyExchange: event.KeyExchange,
-		CatalogVersion: event.CatalogVersion, ProviderAttempts: make([]ProviderAttempt, len(event.ProviderAttempts)),
+		CatalogVersion: event.CatalogVersion, UnknownFields: event.RequestSettings.UnknownFields,
+		ProviderAttempts: make([]ProviderAttempt, len(event.ProviderAttempts)),
 		Performance: Performance{
 			TotalMS: event.Performance.TotalMS, GatewayUS: event.Performance.GatewayUS, RateLimitWaitMS: event.Performance.RateLimitWaitMS,
 			TTFCMS: event.Performance.TTFCMS, TTFTMS: event.Performance.TTFTMS, TTFATMS: event.Performance.TTFATMS,
@@ -87,8 +93,9 @@ func Select(event *billing.RequestEvent) Metadata {
 			Provider: attempt.Provider, Deployment: attempt.Deployment, Status: attempt.Status, StatusCode: attempt.StatusCode, ErrorCode: attempt.ErrorCode,
 			StartMS: attempt.StartMS, LatencyMS: attempt.LatencyMS, OutputObserved: attempt.OutputObserved,
 			ProviderRequestID: attempt.ProviderRequestID, ProviderResponseID: attempt.ProviderResponseID,
-			ProviderModel: attempt.ProviderModel, ProviderAttestation: attempt.ProviderAttestation,
-			FinishReason: attempt.FinishReason, DroppedSettings: attempt.DroppedSettings, DataHandling: attempt.DataHandling,
+			ProviderModel: attempt.ProviderModel, ProviderLocation: attempt.ProviderLocation, ProviderMismatch: attempt.ProviderMismatch,
+			ProviderAttestation: attempt.ProviderAttestation, FinishReason: attempt.FinishReason,
+			DroppedSettings: attempt.DroppedSettings, DroppedHistory: attempt.DroppedHistory, DataHandling: attempt.DataHandling,
 		}
 	}
 	return metadata

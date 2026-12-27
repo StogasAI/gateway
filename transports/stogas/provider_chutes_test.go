@@ -798,21 +798,23 @@ func assertRawNumber(t *testing.T, body map[string]json.RawMessage, name string,
 
 func TestChutesUnknownHostingAcceptsTheOperatorsModelName(t *testing.T) {
 	unknown := &State{Resolution: &catalog.ResolvedRequest{Model: "glm-5.2-fast", Deployment: catalog.Deployment{
+		ModelID:  "z-ai/glm-5.2-fast",
 		Hosting:  catalog.HostingUnknown,
 		Upstream: catalog.Upstream{Model: "zai-org/GLM-5.2-Fast"},
 	}}}
-	if err := validateActualResponseModel(unknown, "glm-5.2-fast-preview"); err != nil {
-		t.Fatalf("operator's own model name was refused: %v", err)
+	observeModel(unknown, "glm-5.2-fast-preview")
+	if len(unknown.Mismatch()) > 0 || unknown.ServedModel() != "z-ai/glm-5.2-fast" {
+		t.Fatalf("the operator's own name of the model reads as %q, %v", unknown.ServedModel(), unknown.Mismatch())
 	}
-	observeActualResponseModel(unknown, "glm-5.2-fast-preview")
-	if err := validateActualResponseModel(unknown, "qwen3.8-max"); err != ErrProviderExecutionMismatch {
-		t.Fatalf("reply that changes model mid-reply = %v, want ErrProviderExecutionMismatch", err)
+	observeModel(unknown, "qwen3.8-max")
+	if unknown.OtherModel != "qwen3.8-max" {
+		t.Fatalf("a reply that changes its model names %q", unknown.OtherModel)
 	}
 
 	known := &State{Resolution: &catalog.ResolvedRequest{Model: "glm-5.2-fast", Deployment: catalog.Deployment{
 		Upstream: catalog.Upstream{Model: "zai-org/GLM-5.2-Fast"},
 	}}}
-	if err := validateActualResponseModel(known, "glm-5.2-fast-preview"); err != ErrProviderExecutionMismatch {
-		t.Fatalf("a known hosting accepted another model name: %v", err)
+	if known.runsModel("glm-5.2-fast-preview") {
+		t.Fatal("a known hosting names its model in another way")
 	}
 }

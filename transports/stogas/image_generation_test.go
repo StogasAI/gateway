@@ -95,7 +95,7 @@ func TestOpenAIImageGenerationStreamsAsRecorded(t *testing.T) {
 
 // A call sent back reaches OpenAI as its type and ID alone. OpenAI reads the image by its ID from
 // the stored reply, whatever else the item holds (capture openai/image-generation-replay). No other
-// deployment can read the stored reply.
+// deployment can read the stored reply, so each one goes on without the image and the record says so.
 func TestOpenAIImageGenerationCallsSentBack(t *testing.T) {
 	for _, test := range []struct{ capture, name string }{
 		{"image-generation-replay", "the image sent back by its ID"},
@@ -134,9 +134,16 @@ func TestOpenAIImageGenerationCallsSentBack(t *testing.T) {
 	}
 
 	_, request := hostedToolExchange(t, "image-generation-replay", "the image sent back by its ID")
-	claude := changedRequest(t, request, func(body map[string]any) { body["model"] = "deployment:anthropic-claude-sonnet-4-6" })
-	if err := customerRequestError(t, []byte(claude)); err == nil || !strings.Contains(err.Error(), "input[1] needs one of OpenAI's models") {
-		t.Fatalf("Claude with a call sent back got %v", err)
+	for _, model := range []string{"deployment:anthropic-claude-sonnet-4-6", "deployment:google-cloud-gemini-3.8-flash"} {
+		_, ctx, state := providerBody(t, "/v1/responses", changedRequest(t, request, func(body map[string]any) {
+			body["model"] = model
+			delete(body, "tools")
+		}))
+		body := string(preparedProviderBody(t, ctx))
+		if provider := state.Resolution.ProviderState(); strings.Contains(body, "image_generation_call") || strings.Contains(body, "ig_") ||
+			!slices.Equal(state.Resolution.DroppedHistory(), []string{"image_generation"}) || len(provider.Fields) != 0 || provider.Reads != "" {
+			t.Errorf("%s gets %s, names %v and reads %+v", model, body, state.Resolution.DroppedHistory(), provider)
+		}
 	}
 }
 

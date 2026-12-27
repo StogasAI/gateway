@@ -870,7 +870,6 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 		{name: "Claude refuses a selection", model: "deployment:anthropic-claude-opus-4-8", programs: `{"cyber":"standard"}`, err: "access_programs is not supported on deployment anthropic-claude-opus-4-8. Remove it or choose another deployment."},
 		{name: "Azure OpenAI refuses a selection", model: "deployment:azure-gpt-5.6-sol", programs: `{"cyber":"standard"}`, err: "access_programs is not supported on deployment azure-gpt-5.6-sol. Remove it or choose another deployment."},
 		{name: "unknown program", model: "provider:openai gpt-5.5", programs: `{"cyber":"daybreak_green"}`, want: `{"cyber":"daybreak_green"}`},
-		{name: "unknown member", model: "provider:openai gpt-5.5", programs: `{"bio":"standard"}`, err: "Unknown parameter: 'access_programs.bio'."},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{

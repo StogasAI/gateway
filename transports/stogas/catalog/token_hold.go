@@ -163,7 +163,7 @@ func withMediaHold(text func(Deployment) (int, error), files inputfiles.Stats) f
 			}
 			seconds = max(seconds, *longest)
 		}
-		perImage := imageHoldTokens(deployment.snapshot.graph.Models[deployment.ModelID].AuthorID)
+		perImage := imageHoldTokens(deployment.AuthorID)
 		for _, part := range [2][2]int{{files.Images, perImage}, {seconds, AudioHoldTokensPerSecond}} {
 			if limit > 0 && part[0] > (limit-estimate)/part[1] {
 				return limit, nil

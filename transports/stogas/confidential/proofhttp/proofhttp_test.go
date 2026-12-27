@@ -234,13 +234,18 @@ func TestLargestMetadataFitsTheBound(t *testing.T) {
 			droppedSettings = append(droppedSettings, setting)
 		}
 	}
+	for i := range 16 {
+		metadata.UnknownFields = append(metadata.UnknownFields, fmt.Sprintf("%080d", i))
+	}
 	for range 12 {
 		metadata.ProviderAttempts = append(metadata.ProviderAttempts, proof.ProviderAttempt{
 			CatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("f", 128)), ResolvedCatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("e", 128)),
 			Provider: billing.NullableString(quotes(64)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: billing.NullableString(strings.Repeat("e", 48)),
 			StartMS: count, LatencyMS: count, OutputObserved: true, ProviderRequestID: billing.NullableString(quotes(128)), ProviderResponseID: billing.NullableString(quotes(256)),
 			ProviderModel: billing.NullableString(quotes(128)), ProviderAttestation: map[string]string{strings.Repeat("a", 24): strings.Repeat("f", 128), strings.Repeat("b", 24): strings.Repeat("f", 128), strings.Repeat("c", 24): strings.Repeat("f", 128)},
+			ProviderLocation: billing.NullableString(quotes(32)), ProviderMismatch: []string{"model", "location"},
 			FinishReason: billing.NullableString(quotes(128)), DroppedSettings: droppedSettings, DataHandling: dataHandling,
+			DroppedHistory: []string{"code_interpreter", "file_search", "mcp", "reasoning", "shell", "web_fetch", "web_search"},
 		})
 	}
 	// A meter's rate and amount stay under the settlement ceiling of 10^12 dollars.

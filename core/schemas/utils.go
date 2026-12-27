@@ -2458,23 +2458,9 @@ func ModelSupportsPromptCacheBreakpoint(model string) bool {
 // ModelCaps.SupportsRootSchemaComposition: OpenAI gpt-5 and later accept a root
 // oneOf/anyOf/allOf in function parameters; gpt-4.x, gpt-4o, gpt-3.5 and the o-series
 // reject it with a 400. Any other model reports false, so its root composition is
-// flattened. The major version is one digit, so Azure's "gpt-35-turbo" (gpt-3.5) is not
-// read as 35.
+// flattened.
 func ModelSupportsRootSchemaComposition(model string) bool {
-	lower := strings.ToLower(model)
-	for start := 0; start < len(lower); {
-		idx := strings.Index(lower[start:], "gpt-")
-		if idx < 0 {
-			return false
-		}
-		i := start + idx + len("gpt-")
-		start = i
-		if i < len(lower) && lower[i] >= '5' && lower[i] <= '9' &&
-			(i+1 == len(lower) || lower[i+1] < '0' || lower[i+1] > '9') {
-			return true
-		}
-	}
-	return false
+	return GPTSince(model, 5, 0)
 }
 
 // IsAnthropicModel checks if the model is an Anthropic model.

@@ -22,24 +22,33 @@ import (
 // ReservedCapacity is true when the provider reported that capacity which the credential's account
 // reserved ran the call, which the account paid for ahead.
 type ProviderAttempt struct {
-	CatalogChainHash         NullableString    `json:"catalog_chain_hash"`
-	ResolvedCatalogChainHash NullableString    `json:"resolved_catalog_chain_hash"`
-	Provider                 NullableString    `json:"provider"`
-	Deployment               NullableString    `json:"deployment"`
-	Status                   string            `json:"status"`
-	StatusCode               *int              `json:"status_code"`
-	ErrorCode                NullableString    `json:"error_code"`
-	StartMS                  uint32            `json:"start_ms"`
-	LatencyMS                uint32            `json:"latency_ms"`
-	OutputObserved           bool              `json:"output_observed"`
-	ProviderRequestID        NullableString    `json:"provider_request_id"`
-	ProviderResponseID       NullableString    `json:"provider_response_id"`
-	ProviderModel            NullableString    `json:"provider_model"`
-	ProviderAttestation      map[string]string `json:"provider_attestation"`
-	FinishReason             NullableString    `json:"finish_reason"`
+	CatalogChainHash         NullableString `json:"catalog_chain_hash"`
+	ResolvedCatalogChainHash NullableString `json:"resolved_catalog_chain_hash"`
+	Provider                 NullableString `json:"provider"`
+	Deployment               NullableString `json:"deployment"`
+	Status                   string         `json:"status"`
+	StatusCode               *int           `json:"status_code"`
+	ErrorCode                NullableString `json:"error_code"`
+	StartMS                  uint32         `json:"start_ms"`
+	LatencyMS                uint32         `json:"latency_ms"`
+	OutputObserved           bool           `json:"output_observed"`
+	ProviderRequestID        NullableString `json:"provider_request_id"`
+	ProviderResponseID       NullableString `json:"provider_response_id"`
+	ProviderModel            NullableString `json:"provider_model"`
+	// ProviderLocation is the place where the provider reported that it ran the call. ProviderMismatch
+	// lists what it reported that differs from the deployment, model and location, and is an empty list
+	// when nothing does.
+	ProviderLocation    NullableString    `json:"provider_location"`
+	ProviderMismatch    []string          `json:"provider_mismatch"`
+	ProviderAttestation map[string]string `json:"provider_attestation"`
+	FinishReason        NullableString    `json:"finish_reason"`
 	// DroppedSettings names, in order, the settings of the request that the deployment served it
 	// without (policy.RequestSettings), and is an empty list when there were none.
-	DroppedSettings  []string `json:"dropped_settings"`
+	DroppedSettings []string `json:"dropped_settings"`
+	// DroppedHistory names, in order, the kinds of the conversation's items that the deployment got the
+	// request without, such as the reasoning of another model (catalog.ResolvedRequest.DroppedHistory),
+	// and is an empty list when there were none.
+	DroppedHistory   []string `json:"dropped_history"`
 	Byok             *string  `json:"byok"`
 	ReservedCapacity bool     `json:"reserved_capacity"`
 	// AccountOptions are the options of the credential's provider account that changed the facts
@@ -258,6 +267,9 @@ type RequestSettings struct {
 	// generated image by its ID, and vertex_ai_search when Agent Search read a data store or a
 	// search app.
 	ProviderState []string `json:"provider_state,omitempty"`
+	// UnknownFields are the paths of the request's fields that the gateway does not know, which the
+	// provider did not get (catalog.ResolvedRequest.UnknownFields).
+	UnknownFields []string `json:"unknown_fields,omitempty"`
 }
 
 // A request's metadata follows OpenAI's: up to 16 pairs, with keys up to 64
@@ -460,9 +472,8 @@ type EventMeters map[string]EventMeter
 // deployment comes near this number. The largest log is measured with this many.
 const MaxEventMeters = 64
 
-// The largest log that clients and providers can cause is about 173 KiB
-// (TestLargestRequestLogFitsTheLimit), and 184 KiB leaves room for catalogs that name
-// more companies and account options. Postgres checks its text, with the hold
+// The largest log that clients, providers and the catalog can cause is about 182 KiB
+// (TestLargestRequestLogFitsTheLimit). Postgres checks its text, with the hold
 // binding, against 256 KiB. That text adds a space after each colon and comma, which
 // can make the other fields half as long again, and writes a number in exponent
 // notation in full, up to 327 bytes for each decimal setting. The offered tools, the

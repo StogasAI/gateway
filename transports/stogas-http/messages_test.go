@@ -307,7 +307,8 @@ func TestMessagesRefusalsTakeAnthropicsShape(t *testing.T) {
 }
 
 // Anthropic's SDKs add beta=true to the URL of a beta call and send anthropic-beta, which the
-// Messages route reads. Every other route refuses both.
+// Messages route reads. Every other route refuses the query, and takes a request without the values
+// of the header (catalog.Betas).
 func TestMessagesRouteTakesBetaQueryAndHeader(t *testing.T) {
 	for _, test := range []struct {
 		uri    string
@@ -319,8 +320,8 @@ func TestMessagesRouteTakesBetaQueryAndHeader(t *testing.T) {
 		{uri: "/v1/messages", header: "x-stogas-trace", query: true, refuse: "x-stogas-trace"},
 		{uri: "/v1/messages?beta=false", header: "anthropic-beta"},
 		{uri: "/v1/messages?beta=true&limit=1", header: "anthropic-beta"},
-		{uri: "/v1/chat/completions?beta=true", header: "anthropic-beta", refuse: "anthropic-beta"},
-		{uri: "/v1/responses", header: "anthropic-beta", query: true, refuse: "anthropic-beta"},
+		{uri: "/v1/chat/completions?beta=true", header: "anthropic-beta"},
+		{uri: "/v1/responses", header: "anthropic-beta", query: true},
 	} {
 		ctx := newTestRequest(t)
 		testRequestURI(ctx, test.uri)

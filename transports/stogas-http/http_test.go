@@ -1379,7 +1379,6 @@ func TestCatalogErrorResponseNamesTheParameter(t *testing.T) {
 
 func TestInferenceHeadersRejectInternalControlHeaders(t *testing.T) {
 	tests := []string{
-		"Anthropic-Beta",
 		"X-BF-Direct-Key",
 		"X-BF-EH-Authorization",
 		"X-BF-EH-OpenAI-Organization",
@@ -1417,12 +1416,11 @@ func TestInferenceHeadersNameTheFirstRefusedHeaderInByteOrder(t *testing.T) {
 	ctx.request.Header.Set("Content-Type", "application/json")
 	ctx.request.Header.Set("X-Stogas-Internal-Mode", "client-controlled")
 	ctx.request.Header.Set("X-BF-Direct-Key", "client-controlled")
-	ctx.request.Header.Set("Anthropic-Beta", "client-controlled")
 
 	if _, ok := (&Server{}).requireInferenceHeaders(ctx); ok {
 		t.Fatal("expected refused headers to be rejected")
 	}
-	if body := string(testResponse(ctx).Body.Bytes()); !strings.Contains(body, "Unsupported request header: anthropic-beta\"") {
+	if body := string(testResponse(ctx).Body.Bytes()); !strings.Contains(body, "Unsupported request header: x-bf-direct-key\"") {
 		t.Fatalf("expected the first refused header in byte order, got %s", body)
 	}
 }
@@ -3238,8 +3236,8 @@ func TestRepliesReachTheClientWithTheStoreThatTheProviderGot(t *testing.T) {
 			}
 			event := &schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCompleted, Response: reply.ResponsesResponse}
 			for name, payload := range map[string]any{
-				"reply": unaryResponsePayload(reply, servedModel(state)),
-				"event": responsesStreamPayload(event, servedModel(state)),
+				"reply": unaryResponsePayload(reply, state.ServedModel()),
+				"event": responsesStreamPayload(event, state.ServedModel()),
 			} {
 				encoded, err := marshalPayload(payload)
 				if err != nil {

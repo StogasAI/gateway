@@ -493,10 +493,10 @@ func TestRemoteMCPCallsGoBackAsReturned(t *testing.T) {
 			})
 			body, _, _ := providerBody(t, "/v1/responses", request)
 			mcpItemsAsTheProviderTook(t, body["input"], tookBody["input"])
-			// A call holds no decision, so the gateway refuses one before the provider does.
-			decided := cutToolCallRequest(t, exchange(t, capture, "call with a decision"))
-			if err := validateResolvedResponses(t, decided); err == nil || !strings.HasSuffix(err.Error(), ".approve'.") {
-				t.Fatalf("error = %v", err)
+			// A call holds no decision, which the provider refuses, so the request goes on without one.
+			body, _, state := providerBody(t, "/v1/responses", cutToolCallRequest(t, exchange(t, capture, "call with a decision")))
+			if strings.Contains(string(body["input"]), `"approve"`) || !slices.Equal(state.Resolution.UnknownFields(), []string{"input.approve"}) {
+				t.Fatalf("the provider gets %s without %v", body["input"], state.Resolution.UnknownFields())
 			}
 		})
 	}
@@ -692,7 +692,7 @@ func TestClaudeMCPToolListingReachesOnlyTheHostingsThatRunIt(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				betas, err := catalog.MessagesBetas([]string{item.beta})
+				betas, _, err := catalog.Betas([]string{item.beta}, true)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1257,7 +1257,7 @@ func TestClaudeResponsesMCPRequests(t *testing.T) {
 		// Claude's tool_choice names no MCP server.
 		{"a forced server", `{` + model + `,"input":"hi","tools":[` + wiki + `],"tool_choice":{"type":"mcp","server_label":"wiki"}}`, "tool_choice.type is not supported on deployment anthropic-claude-haiku-5-5."},
 		{"a cap on calls", `{` + model + `,"input":"hi","max_tool_calls":2,"tools":[` + wiki + `]}`, "max_tool_calls is not supported beside remote MCP tools on Claude"},
-		{"a replayed approval", request(wiki, `{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"search","arguments":"{}"}`, `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`), "input[1].type is not supported on deployment anthropic-claude-haiku-5-5."},
+		{"a replayed approval", request(wiki, `{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"search","arguments":"{}"}`, `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`), "input[2].type is not supported on deployment anthropic-claude-haiku-5-5."},
 		{"a deferred call of an undeclared server", request(wiki+`,`+weather, strings.Replace(clientCall, `"server_label":"wiki"`, `"server_label":"docs"`, 1)), "runs a call to an MCP server that tools does not declare"},
 		{"a deferred call of a tool that allowed_tools leaves out", request(wiki+`,`+weather, strings.Replace(clientCall, `"name":"search"`, `"name":"delete"`, 1)), "runs a call to a tool that allowed_tools leaves out"},
 	} {

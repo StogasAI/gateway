@@ -810,10 +810,7 @@ func TestAgentMessageChecks(t *testing.T) {
 		{"an empty text", openAI, `{"type":"agent_message","content":[{"type":"input_text","text":""}]}`, ""},
 		{"a part that is no object", openAI, `{"type":"agent_message","content":["hi"]}`, "input[1].content[0] has an invalid type or value"},
 		{"an image", openAI, `{"type":"agent_message","content":[{"type":"input_image","image_url":"data:image/png;base64,AA=="}]}`, "Invalid value: 'input_image'. Supported values are: 'encrypted_content', 'input_text'."},
-		{"a part with another key", openAI, `{"type":"agent_message","content":[{"type":"input_text","text":"hi","detail":"low"}]}`, "Unknown parameter: 'input[1].content[0].detail'."},
-		{"ciphertext with another key", openAI, `{"type":"agent_message","content":[{"type":"encrypted_content","encrypted_content":"a","text":"hi"}]}`, "Unknown parameter: 'input[1].content[0].text'."},
 		{"no ciphertext", openAI, `{"type":"agent_message","content":[{"type":"encrypted_content"}]}`, "input[1].content[0].encrypted_content"},
-		{"another key", openAI, `{"type":"agent_message","agent":"/root",` + text + `}`, "Unknown parameter: 'input[1].agent'."},
 		{"an ID that is no string", openAI, `{"type":"agent_message","id":1,` + text + `}`, "input[1].id"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -826,9 +823,9 @@ func TestAgentMessageChecks(t *testing.T) {
 }
 
 // A client sends the list of a call's encrypted arguments back as it got it. The gateway refuses another
-// type, and the list where no reply holds it: on a custom call.
+// type.
 func TestEncryptedFunctionArgsInARequest(t *testing.T) {
-	const tools = `"tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{}}},{"type":"custom","name":"run"}]`
+	const tools = `"tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{}}}]`
 	request := func(call string) string {
 		return `{"model":"provider:openai gpt-6.1-sol","input":[{"role":"user","content":"hi"},` + call + `],` + tools + `}`
 	}
@@ -840,10 +837,6 @@ func TestEncryptedFunctionArgsInARequest(t *testing.T) {
 		if valid && err != nil || !valid && (err == nil || !strings.Contains(err.Error(), "has an invalid type or value")) {
 			t.Errorf("%s: error = %v", names, err)
 		}
-	}
-	custom := `{"type":"custom_tool_call","call_id":"call_1","name":"run","input":"a","encrypted_function_args":[]},{"type":"custom_tool_call_output","call_id":"call_1","output":"1"}`
-	if _, err := agentCheck(t, agentAccount, request(custom)); err == nil || !strings.Contains(err.Error(), "Unknown parameter: 'input[1].encrypted_function_args'.") {
-		t.Errorf("a custom call: error = %v", err)
 	}
 }
 

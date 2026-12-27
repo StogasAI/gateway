@@ -282,19 +282,27 @@ func TestGeminiSearchesDataStoresOnlyThroughCustomerAccounts(t *testing.T) {
 	}
 }
 
-// A conversation that ran code in OpenAI's container can go on with Gemini, which gets the run as text and
-// reads nothing in the account for it: any of its credentials serves the request, a policy that refuses
-// stored content allows it, and one that checks input reads the code. The container binds only OpenAI's
-// deployments to one account.
-func TestGeminiGoesOnFromARunInAContainer(t *testing.T) {
+// A conversation that ran code in OpenAI's container, or that holds an image which OpenAI made, can go on with
+// Gemini, which gets the run as text and the rest without the image, and reads nothing in the account for them: any
+// credential serves the request, Stogas's own included, a policy that refuses stored content allows it, and one that
+// checks input reads the code. The container and the image bind only OpenAI's deployments to one account.
+func TestGeminiGoesOnFromWhatOneAccountOfOpenAIHolds(t *testing.T) {
 	loadGeminiToolsCatalog(t)
 	const either = `{"routing":{"deployments":{"allow":["gemini-3.8-flash","gpt-5.6-sol"]},"sort":[{"by":"deployment.id"}]}}`
 	for _, tc := range []struct {
 		name, model, tools, code, policy string
 		google, openai                   []int
 		reads, wantErr                   string
+		image, managed                   bool
 	}{
 		{name: "two credentials", model: "gemini-3.8-flash", google: []int{0, 1}},
+		{name: "Stogas's credential", model: "gemini-3.8-flash", google: []int{0}, managed: true},
+		{name: "an image and two credentials", model: "gemini-3.8-flash", google: []int{0, 1}, image: true},
+		{name: "an image and Stogas's credential", model: "gemini-3.8-flash", google: []int{0}, image: true, managed: true},
+		{name: "an image and a policy that refuses stored content", model: "gemini-3.8-flash", google: []int{0}, image: true, policy: `{"routing":{"filter":"!request.store && !request.storedInput","sort":[{"by":"deployment.id"}]}}`},
+		{name: "an image for Gemini or OpenAI's model with one account", policy: either, google: []int{0, 1}, openai: []int{0}, image: true},
+		{name: "an image for Gemini or OpenAI's model with two accounts", policy: either, google: []int{0}, openai: []int{0, 1}, image: true,
+			wantErr: "input[1] names content that one provider account holds, and this request can use 2 credentials; use a key with one credential for this model"},
 		{name: "beside a data store", model: "gemini-3.8-flash", google: []int{0}, reads: "tools[1].datastore",
 			tools: `,{"type":"vertex_ai_search","datastore":"projects/p/locations/global/collections/default_collection/dataStores/a"}`},
 		{name: "a policy that refuses stored content", model: "gemini-3.8-flash", google: []int{0}, policy: `{"routing":{"filter":"!request.store && !request.storedInput"}}`},
@@ -314,13 +322,20 @@ func TestGeminiGoesOnFromARunInAContainer(t *testing.T) {
 			if tc.model != "" {
 				model = `"model":"` + tc.model + `",`
 			}
+			tools := `{"type":"code_interpreter","container":{"type":"auto"}}` + tc.tools
+			call := `{"type":"code_interpreter_call","id":"ci_1","status":"completed","container_id":"cntr_1","code":"print(2 ** 100) # ` + tc.code + `","outputs":[{"type":"logs","logs":"1"}]}`
+			if tc.image {
+				tools, call = "", `{"type":"image_generation_call","id":"ig_1","status":"completed","result":"iVBORw0KGgo="}`
+			}
+			kind := CredentialStored
+			if tc.managed {
+				kind = CredentialManaged
+			}
 			resolved, err := ResolveRequest(RequestInput{
-				Body: []byte(`{` + model + `"tools":[{"type":"code_interpreter","container":{"type":"auto"}}` + tc.tools + `],"input":[{"role":"user","content":"Compute 2^100"},` +
-					`{"type":"code_interpreter_call","id":"ci_1","status":"completed","container_id":"cntr_1","code":"print(2 ** 100) # ` + tc.code + `","outputs":[{"type":"logs","logs":"1"}]},` +
-					`{"role":"user","content":"Why?"}]}`),
+				Body:   []byte(`{` + model + `"tools":[` + tools + `],"input":[{"role":"user","content":"Compute 2^100"},` + call + `,{"role":"user","content":"Why?"}]}`),
 				Method: "POST", Path: "/v1/responses", Policy: config,
 				AvailableCredentials: map[string][]int{string(ProviderGoogleCloud): tc.google, "openai": tc.openai},
-				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
+				CredentialKind:       func(schemas.ModelProvider, int) string { return kind },
 			})
 			if tc.wantErr != "" {
 				if public := PublicError(err); public.StatusCode != 400 || !strings.Contains(public.Message, tc.wantErr) {

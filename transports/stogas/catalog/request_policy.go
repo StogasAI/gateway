@@ -332,7 +332,7 @@ func (c pairChoice) node(order string) nodeKey {
 	case policy.FallbackOrderModels:
 		id = c.candidate.Deployment.ModelID
 	case policy.FallbackOrderAuthors:
-		id = c.candidate.Deployment.authorID()
+		id = c.candidate.Deployment.AuthorID
 	}
 	if id == "" {
 		return nodeKey{c.candidate.Provider, c.candidate.Deployment.ID}
@@ -542,7 +542,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 			policyModel:  model, Provider: selection.provider, Deployment: *selection.deployment,
 			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: input.bodyBytes,
 			tools: variants.tools, policyFacts: variants.facts, policyArrival: &input.Arrival,
-			providerState: variants.providerState.on(*selection.deployment), requestedTier: variants.tier, settings: variants.settings,
+			providerState: variants.providerState.on(selection.provider, *selection.deployment, route), requestedTier: variants.tier, settings: variants.settings,
 		}
 		pool := pools[selection.provider]
 		if pool == nil {
@@ -611,7 +611,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				fileIDManaged = true
 				continue
 			}
-			if len(variants.providerState.on(*selection.deployment).Fields) > 0 && !byok {
+			if len(variants.providerState.on(selection.provider, *selection.deployment, route).Fields) > 0 && !byok {
 				stateManaged = true
 				continue
 			}
@@ -1173,8 +1173,8 @@ func (v *requestVariants) bodyFor(selection routingSelection, value RequestPolic
 // storedMetadata returns the metadata that labels the stored reply at its provider, when a redaction
 // leaves some of it out. The request record and the reply keep the client's, from the request's
 // fields.
-func (v *requestVariants) storedMetadata(redactor *redaction.Redactor, deployment Deployment, raw json.RawMessage) (metadata *map[string]any, changed bool, err error) {
-	if !v.providerState.on(deployment).Store {
+func (v *requestVariants) storedMetadata(redactor *redaction.Redactor, raw json.RawMessage) (metadata *map[string]any, changed bool, err error) {
+	if !v.providerState.Store {
 		return nil, false, nil
 	}
 	kept, changed, err := redactor.RedactLabels("metadata", raw)
@@ -1336,7 +1336,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	if err := redactor.RedactIdentifiers(fields); err != nil {
 		return nil, piiRedactionError(err, refusers)
 	}
-	metadata, relabeled, err := v.storedMetadata(redactor, *selection.deployment, fields["metadata"])
+	metadata, relabeled, err := v.storedMetadata(redactor, fields["metadata"])
 	if err != nil {
 		return nil, piiRedactionError(err, refusers)
 	}

@@ -119,9 +119,6 @@ func TestAPromptCacheComparisonReachesOnlyOpenAI(t *testing.T) {
 			}
 		})
 	}
-	if err := requestCheckError(t, "/v1/chat/completions", `{"model":"deployment:openai-gpt-5.6-luna","messages":[{"role":"user","content":"hi"}],"prompt_cache_options":{"comparison_response_id":"resp_1"}}`); err == nil || err.Error() != "Unknown parameter: 'prompt_cache_options.comparison_response_id'." {
-		t.Errorf("Chat Completions takes a comparison, which OpenAI refuses there: %v", err)
-	}
 }
 
 // A policy's off adds nothing to a request, so each provider caches what it caches by itself, and the

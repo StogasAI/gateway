@@ -127,9 +127,6 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 		"Azure-hosted Claude":   {`{"model":"deployment:azure-claude-opus-4-8-v1-anthropic-hosted","input":"hi","tools":[` + anthropicBashTool + `]}`, ""},
 		"a call and its result": {`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"list"},{"type":"function_call","call_id":"toolu_1","name":"bash","arguments":"{\"command\":\"ls\"}"},{"type":"function_call_output","call_id":"toolu_1","output":"a.txt"}],"tools":[` + anthropicBashTool + `]}`, ""},
 
-		"a description":              {claude + `"tools":[{"type":"bash_20250124","name":"bash","description":"Runs commands"}]}`, "Unknown parameter: 'tools[0].description'."},
-		"parameters":                 {claude + `"tools":[{"type":"bash_20250124","name":"bash","parameters":{"type":"object"}}]}`, "Unknown parameter: 'tools[0].parameters'."},
-		"a view limit on bash":       {claude + `"tools":[{"type":"bash_20250124","name":"bash","max_characters":10}]}`, "Unknown parameter: 'tools[0].max_characters'."},
 		"an older bash":              {claude + `"tools":[{"type":"bash_20241022","name":"bash"}]}`, "Invalid value: 'bash_20241022'. Supported values are:"},
 		"an older editor":            {claude + `"tools":[{"type":"text_editor_20250124","name":"str_replace_editor"}]}`, "Invalid value: 'text_editor_20250124'. Supported values are:"},
 		"computer use":               {claude + `"tools":[{"type":"computer_20250124","name":"computer","display_width_px":1024,"display_height_px":768}]}`, "Invalid value: 'computer_20250124'. Supported values are:"},

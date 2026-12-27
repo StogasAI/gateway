@@ -729,9 +729,11 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 	messages = make([]schemas.ResponsesMessage, 0, len(bifrostReq.Input))
 	// Tools lifted out of codex additional_tools items for providers that reject them.
 	var hoistedTools []schemas.ResponsesTool
-	developerAsSystem := !caps.SupportsDeveloperRole(takesDeveloperRole(bifrostReq.Provider, capModel))
 	keepAdditionalTools := supportsAdditionalToolsItem(bifrostReq.Provider)
 	keepsReasoningItemIDs := baseProvider == schemas.BedrockMantle || baseProvider == schemas.Bedrock
+	// AWS names the role for no other author's model, and Gemma's chat template knows it in the first
+	// message alone.
+	developerAsSystem := !caps.SupportsDeveloperRole(!keepsReasoningItemIDs || schemas.IsOpenAIModelFamily(ctx, capModel))
 	joinsReasoningBlocks := baseProvider == schemas.VLLM
 	keepConfigurationUpdate := supportsConfigurationUpdateItem(ctx, bifrostReq.Provider)
 	persistentReasoning := caps.SupportsPersistentReasoning(defaultSupportsAstraFeature(baseProvider, capModel))
@@ -1210,6 +1212,9 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 		Provider: bifrostReq.Provider,
 		Input: OpenAIResponsesRequestInput{
 			OpenAIResponsesRequestInputArray: messages,
+			// Stogas: OpenAI and Azure read a tool output in text parts with nothing between the parts,
+			// where one text of ours would put a line end.
+			keepsOutputParts: baseProvider == schemas.OpenAI || baseProvider == schemas.Azure,
 		},
 	}
 	// Vertex returns meta/muse-* but its /publishers/meta/ endpoint rejects
@@ -1321,7 +1326,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 			contextProvider := schemas.ResolveBaseProvider(ctx, bifrostReq.Provider)
 			if c := req.ResponsesParameters.Reasoning.Context; c != nil &&
 				(contextProvider == schemas.OpenAI || contextProvider == schemas.Azure || contextProvider == schemas.Vertex) &&
-				!slices.Contains(caps.SupportedReasoningContexts(defaultReasoningContexts(capModel)), *c) {
+				!SupportsReasoningContext(caps, *c) {
 				req.ResponsesParameters.Reasoning.Context = nil
 			}
 
@@ -1441,7 +1446,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 		}
 		req.Tools = normalizedTools
 	}
-	if bifrostReq.Provider != schemas.OpenAI && !schemas.IsOpenAIModel(capModel) {
+	if bifrostReq.Provider != schemas.OpenAI && !schemas.IsOpenAIModelFamily(ctx, capModel) {
 		schemas.NarrowResponsesAllowedTools(&req.ResponsesParameters)
 	}
 

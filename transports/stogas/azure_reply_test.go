@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -67,6 +68,37 @@ func azureReplyState(binding *billing.AzureBinding, served string) *State {
 	return state
 }
 
+// A customer's Azure deployment answers under the name that its owner gave it. The client reads the model of the
+// catalog there, and the served one where the header proves that the target runs another.
+func TestAnAzureReplyNamesTheModelThatRan(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		for served, want := range map[string]string{
+			"":                         "openai/gpt-5.6-sol",
+			"gpt-5.6-sol-2026-07-09":   "openai/gpt-5.6-sol",
+			"customer-deployment":      "openai/gpt-5.6-sol",
+			"gpt-5.6-sol-2026-09-22":   "gpt-5.6-sol-2026-09-22",
+			"gpt-5.6-terra-2026-07-09": "gpt-5.6-terra-2026-07-09",
+		} {
+			binding := azureTestBinding()
+			state := azureReplyState(&binding, served)
+			state.Resolution.Deployment.ModelID = "openai/gpt-5.6-sol"
+			var err error
+			if stream {
+				chunk := validChatProviderChunk("chatcmpl_azure", true)
+				chunk.Model = "customer-deployment"
+				err = (DefaultAdapter{}).IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk})
+			} else {
+				reply := validUnaryChatProviderResponse()
+				reply.Model = "customer-deployment"
+				err = (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{ChatResponse: reply}, nil)
+			}
+			if err != nil || state.ServedModel() != want {
+				t.Errorf("stream %t: a reply that %q served names %q, want %q: %v", stream, served, state.ServedModel(), want, err)
+			}
+		}
+	}
+}
+
 // A reply that names another version stops the request's own target, once for the requests in
 // flight on it, and the request still settles. A stop that fails is written by the next reply.
 func TestFinalizeStateStopsAnAzureTargetWhoseReplyNamesAnotherModel(t *testing.T) {
@@ -116,7 +148,8 @@ func TestFinalizeStateStopsAnAzureTargetWhoseReplyNamesAnotherModel(t *testing.T
 		attempts := event.ProviderAttempts
 		if len(attempts) != 1 || attempts[0].Deployment != "azure-gpt-5.6-sol" ||
 			attempts[0].CatalogChainHash != azureHeldChain || attempts[0].ResolvedCatalogChainHash != "" ||
-			attempts[0].ProviderModel != "gpt-5.6-sol-2026-09-22" || attempts[0].DataHandling == nil {
+			attempts[0].ProviderModel != "gpt-5.6-sol-2026-09-22" || attempts[0].DataHandling == nil ||
+			!slices.Equal(attempts[0].ProviderMismatch, []string{"model"}) {
 			t.Fatalf("attempts = %+v", attempts)
 		}
 	}

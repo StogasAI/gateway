@@ -90,7 +90,7 @@ func TestOtherAuthorsKeepTheRestOfTheFormat(t *testing.T) {
 		annotations bool
 	}{
 		{schemas.Azure, "kimi-k3.1-pro", "system", false},
-		{schemas.Vertex, "meta/muse-ember-1.1", "developer", false},
+		{schemas.Vertex, "meta/muse-ember-1.1", "system", false},
 		{schemas.Vertex, "openai/gpt-oss-120b", "developer", true},
 		{schemas.Azure, "gpt-5.4-mini", "developer", true},
 		{schemas.OpenAI, "a-new-model", "developer", true},
@@ -101,6 +101,55 @@ func TestOtherAuthorsKeepTheRestOfTheFormat(t *testing.T) {
 		assert.Equal(t, `["ops","ada"]`, gjson.Get(body, "messages.#.name").Raw, test.model)
 		assert.Equal(t, "functions.look:0", gjson.Get(body, "messages.3.tool_call_id").String(), test.model)
 		assert.Equal(t, test.annotations, gjson.Get(body, "messages.2.annotations").Exists(), test.model)
+	}
+}
+
+// The family that a caller states decides the form, so that it does not hang on what a model is called.
+func TestTheStatedFamilyDecidesTheForm(t *testing.T) {
+	for _, test := range []struct {
+		family    schemas.ModelFamily
+		role, max string
+	}{
+		{schemas.ModelFamilyMistral, "system", "max_tokens"},
+		{schemas.ModelFamilyOpenAI, "developer", "max_completion_tokens"},
+		{"", "system", "max_completion_tokens"},
+	} {
+		ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
+		ctx.SetValue(schemas.BifrostContextKeyResolvedAlias, &schemas.ResolvedAlias{Key: "a-new-model", Config: &schemas.AliasConfig{ModelID: "a-new-model", ModelFamily: &test.family}})
+		request := schemas.BifrostChatRequest{Provider: schemas.Azure, Model: "a-new-model"}
+		require.NoError(t, json.Unmarshal([]byte(`{"input":`+otherAuthorsHistory+`,"params":{"max_completion_tokens":9}}`), &request))
+		body, err := json.Marshal(ToOpenAIChatRequest(ctx, &request))
+		require.NoError(t, err)
+		assert.Equal(t, test.role, gjson.GetBytes(body, "messages.0.role").String(), test.family)
+		assert.Equal(t, `9`, gjson.GetBytes(body, test.max).Raw, test.family)
+		assert.Equal(t, test.family != schemas.ModelFamilyMistral, gjson.GetBytes(body, "messages.3.tool_call_id").String() == "functions.look:0", test.family)
+	}
+}
+
+// On Responses every model reads a developer message but Bedrock's models of other authors, for which AWS
+// names no such role.
+func TestResponsesKeepsTheDeveloperRole(t *testing.T) {
+	for _, test := range []struct {
+		provider    schemas.ModelProvider
+		model, role string
+	}{
+		{schemas.Vertex, "meta/muse-ember-1.1", "developer"},
+		{schemas.BedrockMantle, "openai.gpt-6-luna", "developer"},
+		{schemas.BedrockMantle, "xai.grok-4.7", "system"},
+		{schemas.BedrockMantle, "google.gemma-4-31b", "system"},
+	} {
+		body := responsesBody(t, test.provider, test.model, `[{"role":"developer","content":"Be brief."}]`, `{}`)
+		assert.Equal(t, test.role, gjson.Get(body, "input.0.role").String(), test.model)
+	}
+}
+
+// GPT-5.4 and every later model search tools and read earlier reasoning for all turns, whatever stands between
+// gpt- and the version.
+func TestLaterGPTModelsGetTheFormsOfGPT54(t *testing.T) {
+	for model, takes := range map[string]bool{"gpt-5.3-codex": false, "gpt-5.4-mini": true, "gpt-daybreak-blue-6-sol": true, "gpt-7": true} {
+		assert.Equal(t, takes, SupportsReasoningContext(schemas.ResolveModelCaps(schemas.OpenAI, model), "all_turns"), model)
+		body := responsesBody(t, schemas.OpenAI, model, `[{"role":"user","content":"Hi."}]`, `{"tools":[{"type":"tool_search"},{"type":"function","name":"a","defer_loading":true}]}`)
+		assert.Equal(t, takes, gjson.Get(body, "tools.1.defer_loading").Bool(), model)
 	}
 }
 

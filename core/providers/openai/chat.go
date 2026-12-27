@@ -79,7 +79,10 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		}
 	}
 
-	if !caps.SupportsDeveloperRole(takesDeveloperRole(bifrostReq.Provider, capModel)) {
+	// Only OpenAI's models read the role on this interface: Mistral's servers refuse it, and the chat
+	// templates of open models have none.
+	openAIsModel := bifrostReq.Provider == schemas.OpenAI || schemas.IsOpenAIModelFamily(ctx, capModel)
+	if !caps.SupportsDeveloperRole(openAIsModel) {
 		for i := range openaiReq.Messages {
 			if openaiReq.Messages[i].Role == schemas.ChatMessageRoleDeveloper {
 				openaiReq.Messages[i].Role = schemas.ChatMessageRoleSystem
@@ -177,8 +180,8 @@ func ToOpenAIChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bifros
 		openaiReq.ChatParameters.PromptCacheOptions = nil
 	}
 
-	if bifrostReq.Provider != schemas.OpenAI && !schemas.IsOpenAIModel(capModel) {
-		openaiReq.fitChatToOtherAuthors(capModel)
+	if !openAIsModel {
+		openaiReq.fitChatToOtherAuthors(ctx, capModel)
 	}
 
 	switch bifrostReq.Provider {

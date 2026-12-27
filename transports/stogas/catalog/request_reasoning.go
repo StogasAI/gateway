@@ -28,6 +28,17 @@ func (n normalizedReasoning) off() bool {
 	return n.Enabled != nil && !*n.Enabled || n.Effort != nil && *n.Effort == "none"
 }
 
+// IsAdaptiveClaude reports whether the active catalog holds a model by Anthropic under the ID that takes an effort
+// and no token budget. Such a model decides itself how much it thinks.
+func IsAdaptiveClaude(modelID string) bool {
+	state := activeState()
+	if state == nil {
+		return false
+	}
+	model, ok := state.graph.Models[modelID]
+	return ok && model.AuthorID == "anthropic" && len(model.ReasoningEfforts) > 0 && model.ReasoningMaxTokens == nil
+}
+
 // A reasoning control only tunes how much the model thinks, so every deployment serves every
 // control with the nearest setting that it has, and a deployment without reasoning serves the
 // request without one. OpenRouter maps efforts and budgets onto each other in the same way and

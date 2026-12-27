@@ -218,6 +218,21 @@ func ResponsesRequest(request *schemas.BifrostChatRequest) *schemas.BifrostRespo
 	return responses
 }
 
+// CommentaryBeforeCalls gives the text of each assistant message that calls tools the commentary phase, for a
+// model that writes the phase and reads it back, as Meta's Muse models do (capture
+// google-cloud/responses-history). Chat Completions has no phase, and one of its assistant messages holds a
+// turn's text and its calls, so text beside calls is commentary, and text without them is the final answer,
+// which has no phase.
+func CommentaryBeforeCalls(input []schemas.ResponsesMessage) {
+	for index := 1; index < len(input); index++ {
+		message, next := &input[index-1], input[index].Type
+		calls := next != nil && (*next == schemas.ResponsesMessageTypeFunctionCall || *next == schemas.ResponsesMessageTypeCustomToolCall)
+		if calls && message.Role != nil && *message.Role == schemas.ResponsesInputMessageRoleAssistant && message.Phase == nil {
+			message.Phase = schemas.Ptr("commentary")
+		}
+	}
+}
+
 func responsesParameters(p *schemas.ChatParameters) *schemas.ResponsesParameters {
 	// Responses stores a response unless the request says otherwise, and Chat Completions stores a
 	// completion only on request.

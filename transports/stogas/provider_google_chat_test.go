@@ -328,9 +328,7 @@ func TestGoogleChatBillsTheCacheAsGoogleReports(t *testing.T) {
 			if err := state.Adapter.EstimateHold(state); err != nil {
 				t.Fatal(err)
 			}
-			if err := ingestReportedUsage(state, reply.Usage); err != nil {
-				t.Fatal(err)
-			}
+			ingestReportedUsage(state, reply.Usage)
 			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
 				t.Fatal(err)
 			}
@@ -431,9 +429,7 @@ func TestGoogleGrokSendsTheEffortsThatGoogleTakesAndHoldsWhatItGenerates(t *test
 			if held == nil || held.Quantity != strconv.Itoa(want) || want < generated {
 				t.Fatalf("output hold = %#v, want %d tokens, at least the %d generated", held, want, generated)
 			}
-			if err := ingestReportedUsage(state, usage); err != nil {
-				t.Fatal(err)
-			}
+			ingestReportedUsage(state, usage)
 			if got := state.Signals.CompletionTokens(); got != generated {
 				t.Fatalf("completion tokens = %d billed, want the %d generated", got, generated)
 			}

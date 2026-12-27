@@ -176,8 +176,6 @@ func TestWhatAClientGetsForAFailure(t *testing.T) {
 			502, answer{"type": "upstream_error", "code": "upstream_server_error", "message": "The provider failed to process the request (upstream_response_invalid)."}},
 		{"a lost connection", outcome.Raise(outcome.New(outcome.ConnectionError)), false,
 			502, answer{"type": "upstream_error", "code": "upstream_connection_lost", "message": "The connection to the provider was lost."}},
-		{"a reply that ran differently", stogas.UpstreamProtocolError(stogas.ErrProviderExecutionMismatch), false,
-			502, answer{"type": "upstream_error", "code": "upstream_execution_invalid", "message": "The provider reported that it ran the request differently from its deployment."}},
 
 		// The gateway ended the request, so the error names no provider.
 		{"the request's time limit", requestTimeoutError(), false,

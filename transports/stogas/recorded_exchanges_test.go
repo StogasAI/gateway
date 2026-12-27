@@ -84,8 +84,8 @@ func TestRecordedExchangesPassThrough(t *testing.T) {
 	}
 }
 
-// OpenAI answers a field that it does not know with the field's path. The gateway refuses such a field in the same words
-// or sends it on, so a client reads the same text either way.
+// OpenAI answers a field that it does not know with the field's path. The gateway sends such a field on, goes on without it,
+// or refuses it in the same words, so a client that reads a refusal reads the same text either way.
 func TestUnknownFieldsReadAsOpenAIWritesThem(t *testing.T) {
 	catalogtest.UseFallback(t)
 	deployments := deploymentsByModel(t)
@@ -130,7 +130,9 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"", `responses request( adds)? \.include: .*`, "reasoning always comes back encrypted, so that the client can send it back"},
 	{"", `chat request adds \.stream_options\.include_usage: true`, "every stream states the usage that is billed"},
 	{"", `responses request \.stream_options\.include_obfuscation: <nil>, not false`, "no request turns off the padding of a provider's events on their way to the gateway"},
-	{"", `chat request adds \.chat_template_kwargs\.(enable_thinking|thinking): (true|false)`, "open models read there whether they reason"},
+	{"", `chat request( adds)? \.chat_template_kwargs\.(enable_thinking|thinking): .*`, "open models read there whether they reason, which the client says in reasoning"},
+	{"", `chat request \.stogas_unknown_field: <nil>, not .*`, "a field that the gateway does not know goes to no provider"},
+	{"anthropic/server-tool-results", `messages request \.thinking\.block_binding\.\w+: <nil>, not .*`, "Anthropic does not document the field"},
 	{"", `messages request adds \.tools\[\]\.eager_input_streaming: true`, "core streams a call's arguments while the model writes them"},
 
 	// Settings that a deployment has no control for, or that change nothing.
@@ -167,8 +169,6 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"openai/image-generation-replay", `responses request \.input\[\]\.(action|background|output_format|quality|result|revised_prompt|size): <nil>, not .*`, "OpenAI reads an earlier image by its ID alone"},
 
 	// Requests that the gateway refuses, because the client would miss what it asked for or reach another account.
-	{"", `chat refusal Unknown parameter: 'chat_template_kwargs'\.`, "reasoning has a field that every model takes"},
-	{"", `chat refusal Unknown parameter: 'stogas_unknown_field'\.`, "an unknown field is never passed on or dropped"},
 	{"azure/mistral-reasoning-history", `chat refusal Invalid value: 'thinking'\..*`, "a client sends reasoning back in the field in which it got it"},
 	{"", `chat refusal messages\[\]\.content\[\] (documents are|image input is) not supported by any deployment.*`, "the provider answers without reading the file"},
 	{"", `chat refusal Deployment \S+ (cannot be forced to call a tool|does not hold its output to a JSON schema)\..*`, "the provider takes the field and the model does not keep to it"},
@@ -180,7 +180,6 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"openai/", `responses refusal input\[\]\.\S+ is not a (message|compaction) that this deployment's provider account returned\..*`, "ciphertext goes back only to the account that returned it"},
 	{"anthropic/", `messages refusal (tools|messages\.1\.content)\.\d: Input tag '\w+' found using 'type' does not match .*`, "Claude's code execution of this version is not served"},
 	{"anthropic/web-dynamic-filtering", `messages refusal (container is not supported|tools\.\d+\.allowed_callers lets code call the tool.*)`, "Claude's containers are not served"},
-	{"anthropic/server-tool-results", `messages refusal thinking\.adaptive\.block_binding: Extra inputs are not permitted`, "Anthropic does not document the field"},
 
 	// Replies.
 	{"google-cloud/", `chat failure (max_completion_tokens is too large|presence_penalty must be in|Requested token count exceeds).*`, "a 200 whose body is an error is one"},
@@ -190,7 +189,7 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"", `(chat|responses) reply adds \.usage\.\w+_details\.(cached_(read|write)_token\S+|reasoning_tokens): \d+`, "core counts cached and reasoning tokens in one place for every provider"},
 	{"", `chat (reply|stream) \.[uU]sage\.completion_tokens: \d+, not \d+`, "Grok's own count leaves its reasoning out"},
 	{"", `(chat|responses) (reply|stream|event \S+) \.(response\.)?[uU]sage\.(extra_properties|latency_checkpoint|cost_in_usd_ticks|prompt_tokens_details\.created_cache_tokens|reasoning_tokens)\S*: <nil>, not .*`, "what a provider says of its own servers, prices and counts"},
-	{"", `chat reply \.(metadata\.weight_versions?|routing\.serving_pipereplica|choices\[\]\.matched_stop): .*`, "what a provider says of its own servers"},
+	{"", `chat reply \.(metadata\.weight_versions?|routing\.serving_pipereplica|choices\[\]\.(matched_stop|stop_reason)): .*`, "what a provider says of its own servers"},
 	{"", `responses (reply|event \S+) \.(response\.)?(billing\.payer|generate): <nil>, not .*`, "what OpenAI says of its own account and transport"},
 	{"", `chat reply( adds)? \.system_fingerprint:( , not <nil>)?`, "core writes a missing fingerprint as an empty text"},
 	{"openai/agent-messages", `responses reply adds \.output\[\]\.encrypted_function_args: \[message\]`, "a call names the arguments that are ciphertext"},
@@ -199,7 +198,7 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"aws/", `chat stream \.Reasoning: .*, not`, "Bedrock writes the reasoning of open models into the text, in tags"},
 	{"aws/chat-completions-in-region-fields", `chat stream \.Text: .*, not .*<｜DSML｜.*`, "Bedrock leaves DeepSeek's calls in the text of a stream"},
 	{"azure/other-model-formats-", `chat reply \.choices\[\]\.message\.content: 0 entries, not 2`, "Mistral writes its reasoning as a part of the content"},
-	{"", `chat reply( adds)? \.choices\[\]\.message\.tool_calls\[\]\.index: \d(, not 0)?`, "calls are numbered from 0"},
+	{"", `chat reply( adds)? \.choices\[\]\.message\.tool_calls\[\]\.index: \d(, not -?\d)?`, "calls are numbered from 0"},
 	{"chutes/tool-choice", `chat (reply \.choices|stream \.Finished)\[\](\.finish_reason)?: tool_calls, not stop`, "a reply that ends with calls says so"},
 	{"openai/custom-tools", `chat stream \.Usage: map\[total_tokens:0\], not <nil>`, "the recorded stream did not ask for its usage"},
 

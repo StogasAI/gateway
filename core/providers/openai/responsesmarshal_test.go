@@ -793,6 +793,31 @@ func TestOpenAIResponsesRequestInput_MarshalJSON_FunctionCallOutputConcatenatesM
 	}
 }
 
+// OpenAI and Azure read a tool output in text parts themselves and put nothing between them, so they get
+// the parts. Any other provider gets one text.
+func TestToOpenAIResponsesRequestKeepsToolOutputParts(t *testing.T) {
+	for provider, want := range map[schemas.ModelProvider]string{
+		schemas.OpenAI:        `[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"}]`,
+		schemas.Azure:         `[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"}]`,
+		schemas.BedrockMantle: `"a\nb"`,
+		schemas.Vertex:        `"a\nb"`,
+	} {
+		var input []schemas.ResponsesMessage
+		if err := json.Unmarshal([]byte(`[{"type":"function_call","call_id":"call_1","name":"look","arguments":"{}"},`+
+			`{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"}]}]`), &input); err != nil {
+			t.Fatal(err)
+		}
+		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+		body, err := json.Marshal(ToOpenAIResponsesRequest(ctx, &schemas.BifrostResponsesRequest{Provider: provider, Model: "gpt-6-luna", Input: input}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if output := gjson.GetBytes(body, "input.1.output"); output.Raw != want {
+			t.Errorf("%s gets %s, want %s", provider, output.Raw, want)
+		}
+	}
+}
+
 // When the tool result contains a non-text block (e.g. an image), flattening is
 // unsafe — preserve the array form and let the upstream handle it. This keeps
 // the fix scoped to the common text-only case without dropping rich content.
@@ -3594,7 +3619,7 @@ func TestToOpenAIResponsesRequest_FunctionCallOutputCacheBreakpoint(t *testing.T
 	})
 
 	t.Run("unmarked block output still flattens to a string", func(t *testing.T) {
-		req := functionCallOutputCacheReq(schemas.OpenAI, "gpt-6-sol",
+		req := functionCallOutputCacheReq(schemas.BedrockMantle, "gpt-6-sol",
 			&schemas.ResponsesToolMessageOutputStruct{ResponsesFunctionToolCallOutputBlocks: []schemas.ResponsesMessageContentBlock{
 				{Type: schemas.ResponsesInputMessageContentBlockTypeText, Text: schemas.Ptr("hello")},
 			}},

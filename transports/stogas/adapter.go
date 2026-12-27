@@ -94,9 +94,7 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 	if chunk.BifrostError != nil {
 		state.BifrostError = chunk.BifrostError
 		if usage := chunk.BifrostError.ExtraFields.BilledUsage; usage != nil {
-			if err := ingestReportedUsage(state, usage); err != nil {
-				return err
-			}
+			ingestReportedUsage(state, usage)
 		}
 		return nil
 	}
@@ -105,24 +103,12 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 		response := chunk.BifrostChatResponse
 		arrived := streamOutput(chunk)
 		if usage := response.Usage; usage != nil {
-			if err := ingestReportedUsage(state, usage); err != nil {
-				return err
-			}
+			ingestReportedUsage(state, usage)
 		}
 		if err := observeChatReply(state, response, true); err != nil {
 			return err
 		}
-		if err := validateReportedLocation(state, response.InferenceGeo); err != nil {
-			return err
-		}
-		if err := validateActualResponseModel(state, response.Model); err != nil {
-			return err
-		}
-		if responseHasFallbackModel(response.ExtraFields.RoutingInfo.ServerSideFallbackModel) {
-			return ErrProviderExecutionMismatch
-		}
-		observeActualExecution(state, response.ServiceTier, response.Speed)
-		observeActualResponseModel(state, response.Model)
+		observeExecution(state, response.Model, response.ServiceTier, response.Speed, response.InferenceGeo, response.ExtraFields.RoutingInfo)
 		state.observeProviderOutput(arrived)
 		state.observeChatTextMaterial(response)
 		state.classifyChatOutput(response)
@@ -131,29 +117,12 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 		streamResp := chunk.BifrostResponsesStreamResponse
 		if streamResp.Response != nil && streamResp.Response.Usage != nil {
 			usage := streamResp.Response.Usage.ToBifrostLLMUsage()
-			if err := ingestReportedUsage(state, usage); err != nil {
-				return err
-			}
+			ingestReportedUsage(state, usage)
 		}
 		if err := observeResponsesEvent(state, streamResp); err != nil {
 			return err
 		}
-		if responseHasFallbackModel(streamResp.ExtraFields.RoutingInfo.ServerSideFallbackModel) {
-			return ErrProviderExecutionMismatch
-		}
-		if streamResp.Response != nil {
-			if err := validateReportedLocation(state, streamResp.Response.InferenceGeo); err != nil {
-				return err
-			}
-			if err := validateActualResponseModel(state, streamResp.Response.Model); err != nil {
-				return err
-			}
-			if responseHasFallbackModel(streamResp.Response.ExtraFields.RoutingInfo.ServerSideFallbackModel) {
-				return ErrProviderExecutionMismatch
-			}
-			observeActualExecution(state, streamResp.Response.ServiceTier, streamResp.Response.Speed)
-			observeActualResponseModel(state, streamResp.Response.Model)
-		}
+		observeStreamExecution(state, streamResp)
 		state.observeProviderOutput(streamOutput(chunk))
 		state.observeResponsesStreamTextMaterial(streamResp)
 		state.classifyResponsesStream(streamResp)
@@ -177,19 +146,14 @@ func (DefaultAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse
 	state.BifrostError = bifrostErr
 	usage := unambiguousResponseUsage(resp)
 	if usage != nil {
-		if err := ingestReportedUsage(state, usage); err != nil {
-			return err
-		}
+		ingestReportedUsage(state, usage)
 	}
 	if bifrostErr == nil {
 		if err := observeReply(state, resp); err != nil {
 			return err
 		}
 	}
-	if err := validateBifrostActualExecution(state, resp); err != nil {
-		return err
-	}
-	observeBifrostActualExecution(state, resp)
+	observeReplyExecution(state, resp)
 	if bifrostErr == nil {
 		if kind := max(wholeOutput(resp), state.unsentOutput); kind != noOutput {
 			state.observeProviderOutput(kind)
@@ -207,9 +171,7 @@ func (DefaultAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse
 	}
 	if bifrostErr != nil {
 		if billedUsage := bifrostErr.ExtraFields.BilledUsage; billedUsage != nil {
-			if err := ingestReportedUsage(state, billedUsage); err != nil {
-				return err
-			}
+			ingestReportedUsage(state, billedUsage)
 		}
 	}
 	state.Response = resp
@@ -262,14 +224,12 @@ func bindEncryptedArguments(state *State, item *schemas.ResponsesMessage) *schem
 	return &bound
 }
 
-func ingestReportedUsage(state *State, usage *schemas.BifrostLLMUsage) error {
+func ingestReportedUsage(state *State, usage *schemas.BifrostLLMUsage) {
 	includeReasoningInCompletion(usage)
-	metadataErr := validateReportedUsageMetadata(state, usage)
 	setSignalsFromUsage(state, usage)
-	if metadataErr == nil {
-		observeUsageExecution(state, usage)
-	}
-	return metadataErr
+	observeActualExecution(state, nil, usage.Speed)
+	observeFallbackModel(state, usage.ServerSideFallbackModel)
+	observeLocation(state, usage.InferenceGeo)
 }
 
 // includeReasoningInCompletion gives completion_tokens the meaning that Chat Completions defines,
@@ -350,41 +310,6 @@ func observeReply(state *State, resp *schemas.BifrostResponse) error {
 	}
 }
 
-func validateBifrostActualExecution(state *State, resp *schemas.BifrostResponse) error {
-	if resp == nil {
-		return nil
-	}
-	switch {
-	case resp.ChatResponse != nil:
-		if responseHasFallbackModel(resp.ChatResponse.ExtraFields.RoutingInfo.ServerSideFallbackModel) {
-			return ErrProviderExecutionMismatch
-		}
-		if err := validateActualResponseModel(state, resp.ChatResponse.Model); err != nil {
-			return err
-		}
-		return validateReportedLocation(state, resp.ChatResponse.InferenceGeo)
-	case resp.ResponsesResponse != nil:
-		if responseHasFallbackModel(resp.ResponsesResponse.ExtraFields.RoutingInfo.ServerSideFallbackModel) {
-			return ErrProviderExecutionMismatch
-		}
-		if err := validateActualResponseModel(state, resp.ResponsesResponse.Model); err != nil {
-			return err
-		}
-		return validateReportedLocation(state, resp.ResponsesResponse.InferenceGeo)
-	case resp.ResponsesStreamResponse != nil && resp.ResponsesStreamResponse.Response != nil:
-		if responseHasFallbackModel(resp.ResponsesStreamResponse.ExtraFields.RoutingInfo.ServerSideFallbackModel) ||
-			responseHasFallbackModel(resp.ResponsesStreamResponse.Response.ExtraFields.RoutingInfo.ServerSideFallbackModel) {
-			return ErrProviderExecutionMismatch
-		}
-		if err := validateActualResponseModel(state, resp.ResponsesStreamResponse.Response.Model); err != nil {
-			return err
-		}
-		return validateReportedLocation(state, resp.ResponsesStreamResponse.Response.InferenceGeo)
-	default:
-		return nil
-	}
-}
-
 func (DefaultAdapter) CalculateUpstreamCost(state *State) error {
 	if state == nil {
 		return nil
@@ -435,21 +360,25 @@ func observePricedResponsesWebSearchResponse(state *State, resp *schemas.Bifrost
 	}
 }
 
-func observeBifrostActualExecution(state *State, resp *schemas.BifrostResponse) {
-	if resp == nil {
-		return
-	}
+func observeReplyExecution(state *State, resp *schemas.BifrostResponse) {
 	switch {
+	case resp == nil:
 	case resp.ChatResponse != nil:
-		observeActualExecution(state, resp.ChatResponse.ServiceTier, resp.ChatResponse.Speed)
-		observeActualResponseModel(state, resp.ChatResponse.Model)
+		reply := resp.ChatResponse
+		observeExecution(state, reply.Model, reply.ServiceTier, reply.Speed, reply.InferenceGeo, reply.ExtraFields.RoutingInfo)
 	case resp.ResponsesResponse != nil:
-		observeActualExecution(state, resp.ResponsesResponse.ServiceTier, resp.ResponsesResponse.Speed)
-		observeActualResponseModel(state, resp.ResponsesResponse.Model)
-	case resp.ResponsesStreamResponse != nil && resp.ResponsesStreamResponse.Response != nil:
-		observeActualExecution(state, resp.ResponsesStreamResponse.Response.ServiceTier, resp.ResponsesStreamResponse.Response.Speed)
-		observeActualResponseModel(state, resp.ResponsesStreamResponse.Response.Model)
+		reply := resp.ResponsesResponse
+		observeExecution(state, reply.Model, reply.ServiceTier, reply.Speed, reply.InferenceGeo, reply.ExtraFields.RoutingInfo)
+	case resp.ResponsesStreamResponse != nil:
+		observeStreamExecution(state, resp.ResponsesStreamResponse)
 	}
+}
+
+func observeStreamExecution(state *State, event *schemas.BifrostResponsesStreamResponse) {
+	if reply := event.Response; reply != nil {
+		observeExecution(state, reply.Model, reply.ServiceTier, reply.Speed, reply.InferenceGeo, reply.ExtraFields.RoutingInfo)
+	}
+	observeFallbackModel(state, event.ExtraFields.RoutingInfo.ServerSideFallbackModel)
 }
 
 func observeResponseWebSearchCalls(state *State, resp *schemas.BifrostResponsesResponse) {

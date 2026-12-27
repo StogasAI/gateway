@@ -104,7 +104,13 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 						if reflect.TypeOf(other) == reflect.TypeOf(field.value) {
 							continue
 						}
-						if changed, _, err := fieldsSent(t, api, deployment, field.with(other)); err == nil && !holds(changed, other) {
+						changed, _, err := fieldsSent(t, api, deployment, field.with(other))
+						if err != nil || holds(changed, other) {
+							continue
+						}
+						// An object that holds a name that nobody knows goes on without the name, which the record says.
+						if state, err := stateOf(t, api, deployment, field.with(other)); err != nil || !slices.ContainsFunc(state.Resolution.UnknownFields(),
+							func(name string) bool { return strings.HasSuffix(name, ".other") }) {
 							add("lost as another type", field.path)
 						}
 					}
@@ -210,7 +216,7 @@ var changedFields = map[string][]changedField{
 			"Chat Completions and Gemini have settings of their own for log probabilities"},
 		{responsesFields + "|" + cloudOpenAI, "messages.assistant.annotations",
 			"Responses writes a citation without an inner object"},
-		{claudeFields, "input.message.content.output_text.annotations",
+		{"anthropic-claude-sonnet-5-5", "input.message.content.output_text.annotations",
 			"Claude writes a web citation in its own form"},
 		{claudeFields + "|" + geminiFields, "input.function_call_output.status",
 			"Claude and Gemini have a field of their own for a tool that failed"},
@@ -307,7 +313,7 @@ var changedFields = map[string][]changedField{
 		{chatFields + "|" + claudeFields + "|" + geminiFields, "input.message.id input.function_call.id input.message.phase *.logprobs.*",
 			"only Responses takes back what it says about an earlier item"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "input.message.content.output_text.annotations messages.assistant.annotations",
-			"a citation of a file holds only at the provider that wrote it, and Chat Completions and Gemini read none"},
+			"a citation of a file, and Claude's of any source, hold only at the provider that wrote them, and Chat Completions and Gemini read none"},
 		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI, "messages.system.name messages.developer.name messages.user.name messages.assistant.name messages.tool.name",
 			"only OpenAI's Chat Completions takes a message's name"},
 		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "messages.tool.name",
@@ -406,6 +412,64 @@ func settingAt(api, at string) string {
 	return policy.SettingOf(name)
 }
 
+// TestAnUnknownFieldReachesNoProvider puts a field that no API has into each object of the requests of
+// testdata/request_fields.json, for one deployment of each form that providers read. Where the gateway names the field
+// as unknown, the provider gets the bytes that it gets without the field, and the record holds the name.
+func TestAnUnknownFieldReachesNoProvider(t *testing.T) {
+	data, err := os.ReadFile("testdata/request_fields.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var requests map[string]map[string]map[string]any
+	decodeExactly(t, data, &requests)
+	catalogtest.UseFallback(t)
+	for _, deployment := range []string{"openai-gpt-6-luna", "azure-deepseek-v4.1-flash-1017", "aws-grok-4.7", "google-cloud-gemini-3.8-flash", "anthropic-claude-sonnet-5-5"} {
+		t.Run(deployment, func(t *testing.T) {
+			t.Parallel()
+			compared := 0
+			for api, named := range requests {
+				if api == "/v1/messages" && !strings.Contains(claudeFields, deployment) {
+					continue
+				}
+				for name, request := range named {
+					_, body, err := fieldsSent(t, api, deployment, request)
+					if err != nil {
+						continue
+					}
+					with := func(where string, changed map[string]any) {
+						state, err := stateOf(t, api, deployment, changed)
+						if err != nil || len(state.Resolution.UnknownFields()) == 0 {
+							return
+						}
+						unknown := state.Resolution.UnknownFields()
+						if _, sent, err := fieldsSent(t, api, deployment, changed); err != nil || sent != body {
+							t.Errorf("%s of %s names %v at %s, and sends %s\ninstead of %s (%v)", name, api, unknown, where, sent, body, err)
+						}
+						compared++
+					}
+					whole := maps.Clone(request)
+					whole["future_field"] = true
+					with("the top", whole)
+					for _, field := range requestFields(request) {
+						if object, ok := field.value.(map[string]any); ok {
+							changed := maps.Clone(object)
+							changed["future_field"] = map[string]any{"text": "What only this field says."}
+							with(field.path, field.with(changed))
+						}
+					}
+				}
+			}
+			if compared < 100 {
+				t.Errorf("%d requests with an unknown field reached a provider's body, want at least 100", compared)
+			}
+			sent, _, state := providerBody(t, "/v1/chat/completions", `{"model":"deployment:`+deployment+`","future_field":"text","messages":[{"role":"user","content":"hi","rank":1}]}`)
+			if want := []string{"future_field", "messages.rank"}; len(sent) == 0 || !slices.Equal(state.RequestSettings.UnknownFields, want) {
+				t.Errorf("the record names %v, want %v", state.RequestSettings.UnknownFields, want)
+			}
+		})
+	}
+}
+
 // stateOf is the state of a request to a deployment, or the gateway's refusal.
 func stateOf(t *testing.T, api, deployment string, request map[string]any) (*State, error) {
 	t.Helper()
@@ -424,6 +488,12 @@ func fieldsSent(t *testing.T, api, deployment string, request map[string]any) (f
 	if err != nil {
 		return nil, "", err
 	}
+	return sentFields(t, state)
+}
+
+// sentFields is the body that the provider of a state gets, also as text, or the gateway's refusal.
+func sentFields(t *testing.T, state *State) (fields any, body string, err error) {
+	t.Helper()
 	ctx := testCallContext(t, state)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.WireRequestType())
 	prepared, err := state.Resolution.ToBifrost(ctx)

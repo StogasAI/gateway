@@ -173,12 +173,9 @@ func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 		{name: "Claude refuses a trigger", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`, err: "input[2].type" + refused},
 		{name: "Claude refuses an item", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`, err: "input[0].type" + refused},
 		{name: "Claude's edits on OpenAI", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":{"edits":[{"type":"compact_20260112"}]}`, err: "context_management is not supported on deployment openai-gpt-5.6-luna. Remove it or choose another deployment."},
-		{name: "another member", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction","keep":1}]`, err: "Unknown parameter: 'context_management[0].keep'."},
 		{name: "another account's item", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"openai:other:abc"},{"role":"user","content":"hi"}]`, err: otherAccount},
 		{name: "an item that no reply of the gateway returned", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"abc"},{"role":"user","content":"hi"}]`, err: otherAccount},
 		{name: "an item without content", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","id":"cmp_1"},{"role":"user","content":"hi"}]`, err: "input[0].encrypted_content is not a compaction that this deployment's provider account returned. Send it back unchanged with the credential that returned it."},
-		{name: "an item with another member", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `","name":"x"},{"role":"user","content":"hi"}]`, err: "Unknown parameter: 'input[0].name'."},
-		{name: "a trigger with content", model: "provider:openai gpt-5.6-luna", fields: `"input":[` + turns + `,{"type":"compaction_trigger","content":"x"}]`, err: "Unknown parameter: 'input[2].content'."},
 		{name: "Chat Completions", path: "/v1/chat/completions", model: "provider:openai gpt-5.6-luna", fields: `"messages":[{"role":"user","content":"hi"}],"context_management":[{"type":"compaction"}]`, err: "context_management has an invalid type or value"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

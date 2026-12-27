@@ -22,7 +22,7 @@ import (
 
 // A Messages request reaches planning, the Responses checks, policies, redaction, holds, records
 // and settlement in its Responses form, which core's typed conversion makes. Core writes it back as
-// each Claude hosting's Messages body. Its names are closed at every depth: messagesBody lists every
+// each Claude hosting's Messages body. Its names are known at every depth: messagesBody lists every
 // name that the gateway carries, and a refusal names the field in the words of Anthropic's own API
 // (capture anthropic/messages-refusals), which Claude Code's recovery matches before it retries
 // without the capability. The values are checked in the Responses form, as on the Responses route.
@@ -171,13 +171,14 @@ var (
 		"response_inclusion": stringValue, "citations": fields{"enabled": boolValue}}
 	messagesFunction = fields{"type": stringValue, "name": stringValue, "description": stringValue, "input_schema": anyValue,
 		"cache_control": messagesCacheControl, "defer_loading": boolValue, "strict": boolValue, "eager_input_streaming": boolValue}
-	messagesTools = listShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}}, shapes: map[string]fields{
-		"custom":                    messagesFunction,
-		AnthropicBashToolType:       {"type": stringValue, "name": stringValue, "cache_control": messagesCacheControl},
-		AnthropicTextEditorToolType: {"type": stringValue, "name": stringValue, "max_characters": integerValue, "cache_control": messagesCacheControl},
-		"mcp_toolset": {"type": stringValue, "mcp_server_name": stringValue, "cache_control": messagesCacheControl,
-			"default_config": messagesMCPToolConfig, "configs": mapShape{messagesMCPToolConfig}, "tools": messagesMCPListedTools},
-	}, dated: map[string]fields{"web_search_": messagesWebSearchTool, "web_fetch_": messagesWebFetchTool}}}
+	messagesTools = permission{listShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}},
+		clientRuns: []string{"custom", AnthropicBashToolType, AnthropicTextEditorToolType}, shapes: map[string]fields{
+			"custom":                    messagesFunction,
+			AnthropicBashToolType:       {"type": stringValue, "name": stringValue, "cache_control": messagesCacheControl},
+			AnthropicTextEditorToolType: {"type": stringValue, "name": stringValue, "max_characters": integerValue, "cache_control": messagesCacheControl},
+			"mcp_toolset": {"type": stringValue, "mcp_server_name": stringValue, "cache_control": messagesCacheControl,
+				"default_config": messagesMCPToolConfig, "configs": mapShape{messagesMCPToolConfig}, "tools": messagesMCPListedTools},
+		}, dated: map[string]fields{"web_search_": messagesWebSearchTool, "web_fetch_": messagesWebFetchTool}}}}
 	// messagesBody lists the fields of a Messages request: Anthropic's that the gateway carries, those that
 	// it refuses with a message of its own, and the gateway's own, which work as on the other routes.
 	messagesBody = fields{
@@ -209,7 +210,7 @@ var (
 			"tool": {"type": stringValue, "name": stringValue, "disable_parallel_tool_use": boolValue},
 			"none": {"type": stringValue},
 		}},
-		"output_config": fields{"effort": messagesEffort, "task_budget": anyValue,
+		"output_config": fields{"effort": messagesEffort, "task_budget": leaves("type", "total", "remaining"),
 			"format": taggedShape{tag: "type", plain: true, shapes: map[string]fields{"json_schema": {"type": stringValue, "schema": objectValue}}}},
 		"context_management": contextEdits,
 		"cache_control":      messagesCacheControl,
@@ -221,16 +222,18 @@ var (
 		"speed":         stringValue,
 		"container":     refusedEverywhere["container"],
 		"fallbacks":     refusedEverywhere["fallbacks"],
+		"functions":     refusedEverywhere["functions"],
 		"inference_geo": refusedEverywhere["inference_geo"],
-		"mcp_servers": listShape{taggedShape{tag: "type", plain: true, needs: map[string][]string{"url": {"url", "name"}}, shapes: map[string]fields{
+		"models":        refusedEverywhere["models"],
+		"mcp_servers": permission{listShape{taggedShape{tag: "type", plain: true, needs: map[string][]string{"url": {"url", "name"}}, shapes: map[string]fields{
 			"url": {"type": stringValue, "url": stringValue, "name": stringValue, "authorization_token": stringValue},
-		}}},
+		}}}},
 		"policy":          anyValue,
 		"encryption_keys": anyValue,
 		"labels":          anyValue,
 		"provider":        anyValue,
 		"session_id":      anyValue,
-	}
+	}.and(refusedOnMessages)
 )
 
 // messagesPassedFields keep their name in the Responses form, whose checks read them.
@@ -289,27 +292,36 @@ var messagesBetas = map[string]bool{
 	"claude-code-20250219": true,
 }
 
-// MessagesBetas reads the anthropic-beta headers of a Messages request and returns the values that
-// go on to the hostings that take them. A value that the route does not take fails with the token
-// that Claude Code reads, as a gateway names a rejected capability, and Claude Code sends the
-// request again without the value.
-func MessagesBetas(headers []string) ([]string, error) {
-	var carried []string
+// Betas reads the anthropic-beta headers of a request. It returns the values that go on to the hostings that
+// take them, and names those that the gateway does not know, which the request goes on without as it does
+// without an unknown field (unknownFields). The other routes take no value, because their fields turn on
+// Claude's features. A value that no record would hold fails with the token that Claude Code reads as a
+// rejected capability, and Claude Code sends the request again without the value.
+func Betas(headers []string, messages bool) (carried, unknown []string, err error) {
 	for _, header := range headers {
 		for value := range strings.SplitSeq(header, ",") {
 			value = strings.TrimSpace(value)
-			carry, taken := messagesBetas[value]
+			carry, known := messagesBetas[value]
+			name := "anthropic-beta." + value
 			switch {
 			case value == "":
-			case !taken:
-				return nil, APIError{StatusCode: http.StatusBadRequest, Code: "unsupported_request", Type: ErrorTypeInvalidRequest, Message: "capability_rejected: beta_header:" + value}
-			case carry && !slices.Contains(carried, value):
-				carried = append(carried, value)
+			case known && messages:
+				if carry && !slices.Contains(carried, value) {
+					carried = append(carried, value)
+				}
+			case slices.Contains(unknown, name):
+			case !plainName(value):
+				return nil, nil, APIError{StatusCode: http.StatusBadRequest, Code: "unsupported_request", Type: ErrorTypeInvalidRequest, Message: "capability_rejected: beta_header:" + value}
+			default:
+				unknown = append(unknown, name)
 			}
 		}
 	}
-	return carried, nil
+	return carried, unknown, nil
 }
+
+// unknownInput is what Anthropic's API says of a field that it does not take.
+const unknownInput = "Extra inputs are not permitted"
 
 func messagesError(path, message string) error {
 	if path != "" {
@@ -319,12 +331,17 @@ func messagesError(path, message string) error {
 }
 
 // checkMessagesFields refuses the first value of a Messages request that its shape does not allow, in the
-// words of Anthropic's API.
-func checkMessagesFields(body map[string]json.RawMessage) error {
-	found := messagesBody.decoded(body, true)
+// words of Anthropic's API. It leaves out the fields that the route does not know and returns their paths
+// (unknownFields).
+func checkMessagesFields(body map[string]json.RawMessage) ([]string, error) {
+	unknown, found := messagesBody.take(body, true)
 	if found == nil {
-		return nil
+		return unknown, nil
 	}
+	return nil, messagesFieldError(found)
+}
+
+func messagesFieldError(found *misfit) error {
 	steps := make([]string, 0, len(found.path))
 	for _, step := range slices.Backward(found.path) {
 		if step.name == "" {
@@ -335,7 +352,7 @@ func checkMessagesFields(body map[string]json.RawMessage) error {
 	path := strings.Join(steps, ".")
 	switch found.problem {
 	case unknownName:
-		return messagesError(path, "Extra inputs are not permitted")
+		return messagesError(path, unknownInput)
 	case missingTag:
 		return messagesError(path, "Field required")
 	case refusedName:
@@ -408,7 +425,10 @@ func (r *ResolvedRequest) carryMessageEfforts(request *openaiprovider.OpenAIResp
 	return nil
 }
 
-type messagesPlacesKey struct{}
+type (
+	unknownFieldsKey  struct{}
+	messagesPlacesKey struct{}
+)
 
 // messagesPlaces maps the path of each image and document in the Responses form of a Messages request to its
 // path in the request, which an error names. Both hold them in one order.
@@ -462,7 +482,8 @@ func messagesPlaces(messages []anthropicprovider.AnthropicMessage, items []schem
 // conversion keeps on its context to write the client's own thinking, effort and tools back into each
 // hosting's body. They hold nothing of the client's body.
 func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.RawMessage, map[any]any, error) {
-	if err := checkMessagesFields(fields); err != nil {
+	unknown, err := checkMessagesFields(fields)
+	if err != nil {
 		return nil, nil, err
 	}
 	for _, name := range []string{"max_tokens", "messages"} {
@@ -512,8 +533,8 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 		messagesTextDocumentsAsBase64(request.Messages[m].Content.ContentBlocks)
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	anthropicprovider.SetOpenAIReasoning(ctx)
 	converted := request.ToBifrostResponsesRequest(ctx)
-	markHostedCalls(converted.Input, request.Messages)
 	responses := make(map[string]json.RawMessage, len(fields)+4)
 	for _, name := range messagesPassedFields {
 		if raw := fields[name]; rawJSONValueSet(raw) {
@@ -531,13 +552,13 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	if output, err := rawjson.Object(fields["output_config"]); err == nil && rawJSONValueSet(output["task_budget"]) {
 		responses["task_budget"] = bytes.Clone(output["task_budget"])
 	}
-	items := messagesReasoningItems(converted.Input)
-	input, err := sonic.Marshal(items)
+	input, err := sonic.Marshal(converted.Input)
 	if err != nil {
 		return nil, nil, err
 	}
 	responses["input"] = input
-	ctx.SetValue(messagesPlacesKey{}, messagesPlaces(request.Messages, items))
+	ctx.SetValue(unknownFieldsKey{}, unknown)
+	ctx.SetValue(messagesPlacesKey{}, messagesPlaces(request.Messages, converted.Input))
 	ctx.SetValue(toolChangesKey{}, messagesToolChanges(request.Messages))
 	ctx.SetValue(messagesReasoningKey{}, messagesReasoningOf(request, converted.Input))
 	put := func(name string, value any) {
@@ -641,70 +662,6 @@ func messagesMCPServers(request *anthropicprovider.AnthropicMessageRequest) (map
 		}
 	}
 	return servers, nil
-}
-
-// markHostedCalls gives each call of a hosted tool the cache mark of its blocks, which core's
-// conversion leaves out. The call and its result are one item with one mark: the result's where both
-// have one, because it covers the call too. A call and a result in messages of their own are two
-// items with the same ID.
-func markHostedCalls(items []schemas.ResponsesMessage, messages []anthropicprovider.AnthropicMessage) {
-	calls, results := map[string]*schemas.CacheControl{}, map[string]*schemas.CacheControl{}
-	for _, message := range messages {
-		for _, block := range message.Content.ContentBlocks {
-			switch {
-			case block.CacheControl == nil:
-			case block.Type == anthropicprovider.AnthropicContentBlockTypeServerToolUse, block.Type == anthropicprovider.AnthropicContentBlockTypeMCPToolUse:
-				if block.ID != nil {
-					calls[*block.ID] = block.CacheControl
-				}
-			case block.ToolUseID != nil && block.Type != anthropicprovider.AnthropicContentBlockTypeToolResult:
-				results[*block.ToolUseID] = block.CacheControl
-			}
-		}
-	}
-	mark := func(item *schemas.ResponsesMessage, marks map[string]*schemas.CacheControl) {
-		if item.ID != nil && item.CacheControl == nil {
-			item.CacheControl = marks[*item.ID]
-			delete(marks, *item.ID)
-		}
-	}
-	for index := len(items) - 1; index >= 0 && len(results) > 0; index-- {
-		mark(&items[index], results)
-	}
-	for index := 0; index < len(items) && len(calls) > 0; index++ {
-		mark(&items[index], calls)
-	}
-}
-
-// messagesReasoningItems gives each thinking and redacted_thinking block its own reasoning item, the
-// form of the gateway's Responses replies, which holds the block in encrypted_content. Core joins a
-// run of thinking blocks into one item.
-func messagesReasoningItems(converted []schemas.ResponsesMessage) []schemas.ResponsesMessage {
-	items := make([]schemas.ResponsesMessage, 0, len(converted))
-	add := func(block anthropicprovider.AnthropicContentBlock) {
-		encoded, _ := anthropicprovider.EncodeThinkingBlock(block)
-		items = append(items, schemas.ResponsesMessage{
-			Type:               schemas.Ptr(schemas.ResponsesMessageTypeReasoning),
-			ResponsesReasoning: &schemas.ResponsesReasoning{Summary: []schemas.ResponsesReasoningSummary{}, EncryptedContent: &encoded},
-		})
-	}
-	for _, item := range converted {
-		if item.Type == nil || *item.Type != schemas.ResponsesMessageTypeReasoning {
-			items = append(items, item)
-			continue
-		}
-		if item.Content != nil {
-			for _, block := range item.Content.ContentBlocks {
-				if block.Type == schemas.ResponsesOutputMessageContentTypeReasoning && block.Text != nil {
-					add(anthropicprovider.AnthropicContentBlock{Type: anthropicprovider.AnthropicContentBlockTypeThinking, Thinking: block.Text, Signature: block.Signature})
-				}
-			}
-		}
-		if item.ResponsesReasoning != nil && item.ResponsesReasoning.EncryptedContent != nil {
-			add(anthropicprovider.AnthropicContentBlock{Type: anthropicprovider.AnthropicContentBlockTypeRedactedThinking, Data: item.ResponsesReasoning.EncryptedContent})
-		}
-	}
-	return items
 }
 
 // messagesResponsesTools writes each tool as a Responses request names it for Claude: a client tool

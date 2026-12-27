@@ -219,15 +219,9 @@ func TestMessagesEffortOfOneMessage(t *testing.T) {
 	}
 }
 
-// A Claude model that this build does not know gets the request that the newest known one gets: the
-// catalog can list it before the gateway is built again.
+// A Claude model that neither the catalog nor this build knows gets the newest form of thinking, and an
+// older one the form of its version.
 func TestUnknownClaudeModelGetsTheNewestForm(t *testing.T) {
-	newest := resolveModelCapabilities(catalog.ProviderAWS, "claude-opus-5-5")
-	for _, model := range []string{"claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-6", "claude-sonnet-6-1", "claude-haiku-7", "claude-saga-1"} {
-		if resolveModelCapabilities(schemas.Anthropic, model) != newest {
-			t.Errorf("%s has another record than the newest known model", model)
-		}
-	}
 	for model, budget := range map[string]bool{"claude-opus-9": false, "claude-opus-4-6": false, "claude-haiku-4-5": true} {
 		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 		request := &schemas.BifrostChatRequest{Provider: schemas.Anthropic, Model: model, Input: []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("hi")}}},

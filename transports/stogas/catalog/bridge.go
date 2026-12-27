@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -263,7 +262,7 @@ func (r *ResolvedRequest) translateToResponses() error {
 	}
 	converted := bridge.ResponsesRequest(chat)
 	if r.RunsMetaModel() {
-		commentaryBeforeCalls(converted.Input)
+		bridge.CommentaryBeforeCalls(converted.Input)
 	}
 	params := converted.Params
 	params.Reasoning = deploymentReasoning(params.Reasoning, r.Deployment)
@@ -303,43 +302,6 @@ func (r *ResolvedRequest) includeEncryptedReasoning(include []string) []string {
 		return slices.DeleteFunc(slices.Clone(include), func(value string) bool { return value == responsesIncludeEncryptedReasoning })
 	}
 	return include
-}
-
-// commentaryBeforeCalls gives the text of each assistant message that calls tools the commentary
-// phase, which Meta's Muse models give the text that they write before a call and read back
-// (capture google-cloud/responses-history). Chat Completions has no phase, and one of its assistant
-// messages holds a turn's text and its calls, so text beside calls is commentary, and text without
-// them is the final answer, which has no phase.
-func commentaryBeforeCalls(input []schemas.ResponsesMessage) {
-	for index := 1; index < len(input); index++ {
-		message, next := &input[index-1], input[index].Type
-		calls := next != nil && (*next == schemas.ResponsesMessageTypeFunctionCall || *next == schemas.ResponsesMessageTypeCustomToolCall)
-		if calls && message.Role != nil && *message.Role == schemas.ResponsesInputMessageRoleAssistant && message.Phase == nil {
-			message.Phase = schemas.Ptr("commentary")
-		}
-	}
-}
-
-// joinToolOutputs makes one text of each tool output that holds text parts alone. Core sends them as one
-// text too, with a line end between two parts, as Meta's models read them, while OpenAI's models and Grok
-// read nothing between them (capture openai/tool-result-text-parts). A part with a prompt cache breakpoint
-// keeps its output in parts, as in core.
-func joinToolOutputs(input []schemas.ResponsesMessage) {
-	for _, item := range input {
-		if item.ResponsesToolMessage == nil || item.Output == nil || len(item.Output.ResponsesFunctionToolCallOutputBlocks) < 2 {
-			continue
-		}
-		var text strings.Builder
-		if slices.ContainsFunc(item.Output.ResponsesFunctionToolCallOutputBlocks, func(block schemas.ResponsesMessageContentBlock) bool {
-			if block.Text != nil {
-				text.WriteString(*block.Text)
-			}
-			return block.Text == nil || block.PromptCacheBreakpoint != nil
-		}) {
-			continue
-		}
-		item.Output = &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: new(text.String())}
-	}
 }
 
 // NoPlace refuses what the deployment's interface cannot carry, at its path in the request.
@@ -387,13 +349,13 @@ func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) (string,
 	if input, ok := raw["input"]; ok && request.Input.UnmarshalJSON(input) != nil {
 		return "", nil
 	}
-	// A translated request gets no earlier call of a hosted tool, and an agent's message as a user
-	// message (KeepReadableHistory).
+	// A translated request gets no earlier step of a hosted tool but as text, and an agent's message as a
+	// user message (KeepReadableHistory).
 	items := request.Input.OpenAIResponsesRequestInputArray
 	shells := hostedShellCalls(items)
 	for index := range items {
 		_, hosted := hostedCallTool(&items[index], shells)
-		if hosted || items[index].Type != nil && *items[index].Type == schemas.ResponsesMessageTypeAgentMessage {
+		if hosted || mcpToolList(&items[index]) || items[index].Type != nil && *items[index].Type == schemas.ResponsesMessageTypeAgentMessage {
 			items[index] = schemas.ResponsesMessage{}
 		}
 	}

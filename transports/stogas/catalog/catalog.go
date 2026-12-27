@@ -241,10 +241,11 @@ func (s *snapshot) deploymentFromCompiledAt(deploymentID string, route compiledR
 	if !ok {
 		return Deployment{}, false
 	}
-	provider := s.graph.Providers[route.ProviderID]
+	provider, model := s.graph.Providers[route.ProviderID], s.graph.Models[deployment.ModelID]
 	return Deployment{
 		ID:        deploymentID,
 		ModelID:   deployment.ModelID,
+		AuthorID:  model.AuthorID,
 		RouteID:   route.ID,
 		ChainHash: s.chains[deploymentID][route.ID],
 		Hosting:   deployment.Hosting,
@@ -272,7 +273,7 @@ func (s *snapshot) deploymentFromCompiledAt(deploymentID string, route compiledR
 		Pricing:                served.Pricing,
 		Reasoning:              deployment.Reasoning,
 		ReasoningEfforts:       served.ReasoningEfforts,
-		ReasoningEffortAliases: s.graph.Models[deployment.ModelID].ReasoningEffortAliases,
+		ReasoningEffortAliases: model.ReasoningEffortAliases,
 		ReasoningMaxTokens:     deployment.ReasoningMaxTokens,
 		ReasoningSupported:     deployment.Reasoning != "unsupported",
 		ReasoningDefault:       deployment.ReasoningDefault,

@@ -309,10 +309,9 @@ func isContentType(raw string, expected string) bool {
 // the same request always gets the same error.
 func unsupportedInferenceHeader(ctx *requestContext) string {
 	unsupported := ""
-	messages := isMessagesRequest(ctx.request)
 	for key := range ctx.request.Header {
 		normalized := strings.ToLower(strings.TrimSpace(string(key)))
-		if normalized == "" || !internalOrProviderControlHeader(normalized) || messages && normalized == "anthropic-beta" {
+		if !internalHeader(normalized) {
 			continue
 		}
 		if unsupported == "" || normalized < unsupported {
@@ -322,14 +321,12 @@ func unsupportedInferenceHeader(ctx *requestContext) string {
 	return unsupported
 }
 
-// internalOrProviderControlHeader reports headers that ask for behavior the
-// gateway cannot give. Other headers are ignored, as RFC 9110 section 5.1
-// asks, and none reach a provider. x-bf- and x-stogas- look like gateway
-// controls. anthropic-beta turns on Claude features, which the gateway enables
-// from body fields instead, so ignoring it would silently leave them off. The
-// Messages route reads each of its values (catalog.MessagesBetas).
-func internalOrProviderControlHeader(name string) bool {
-	return strings.HasPrefix(name, "x-bf-") || strings.HasPrefix(name, "x-stogas-") || name == "anthropic-beta"
+// internalHeader reports a header that looks like a control of the gateway and
+// is none. Other headers are ignored, as RFC 9110 section 5.1 asks, and none
+// reach a provider. The record of a request names the anthropic-beta values
+// that it went without (catalog.Betas).
+func internalHeader(name string) bool {
+	return strings.HasPrefix(name, "x-bf-") || strings.HasPrefix(name, "x-stogas-")
 }
 
 // validateAcceptHeaders reports whether the client accepts what the gateway

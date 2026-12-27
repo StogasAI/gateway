@@ -54,6 +54,8 @@ type ProviderState struct {
 	// generation call that the input sends back, which OpenAI reads from the stored reply (capture
 	// openai/image-generation-replay), or, when the request reads nothing else, DataStore.
 	Reads string
+	// Image is the path of the first image generation call that the input sends back, such as input[1].
+	Image string
 	// DataStore is the path of the first data store or search app that Agent Search searches, such
 	// as tools[0].datastore. Gemini grounds its reply in documents there, which the gateway never
 	// reads.
@@ -71,6 +73,9 @@ type ProviderState struct {
 	// so, as with content in one account, routing must not choose between credentials.
 	Tunnel string
 }
+
+// imageCallField names an earlier image in ProviderState.Fields.
+const imageCallField = "image_generation_call"
 
 // readProviderState reads what a request keeps or reads at its provider, after planning has
 // dropped the fields that are null and continuation IDs that are empty. Chat Completions has only
@@ -143,9 +148,9 @@ func readProviderState(route Route, raw map[string]json.RawMessage) ProviderStat
 				state.Network = replayed
 			}
 		}
-		if image := replayedImageCall(raw["input"]); image != "" {
-			state.Fields = append(state.Fields, "image_generation_call")
-			state.read(image)
+		if state.Image = replayedImageCall(raw["input"]); state.Image != "" {
+			state.Fields = append(state.Fields, imageCallField)
+			state.read(state.Image)
 		}
 		if state.DataStore != "" {
 			state.Fields = append(state.Fields, string(HostedToolVertexAISearch))
@@ -275,8 +280,7 @@ func (d Deployment) keepsProviderState(provider schemas.ModelProvider, route Rou
 // searchesDataStores reports whether all that the state reads at the deployment is the data
 // stores of Agent Search, which Gemini searches itself.
 func (s ProviderState) searchesDataStores(d Deployment) bool {
-	fields := s.on(d).Fields
-	return d.runsGemini() && len(fields) == 1 && fields[0] == string(HostedToolVertexAISearch)
+	return d.runsGemini() && len(s.Fields) == 1 && s.Fields[0] == string(HostedToolVertexAISearch)
 }
 
 // filterProviderState keeps the deployments that take the request's provider state.
@@ -289,8 +293,8 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
-		if selection.deployment.keepsProviderState(selection.provider, route) || len(state.on(*selection.deployment).Fields) == 0 ||
-			state.searchesDataStores(*selection.deployment) {
+		on := state.on(selection.provider, *selection.deployment, route)
+		if selection.deployment.keepsProviderState(selection.provider, route) || len(on.Fields) == 0 || on.searchesDataStores(*selection.deployment) {
 			kept = append(kept, selection)
 			continue
 		}
@@ -302,12 +306,20 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 	return kept, removed, nil
 }
 
-// on is the state that the request keeps or reads at the deployment. Gemini runs code in a sandbox
+// on is the state that the request keeps or reads at the deployment. An earlier image goes only to one that
+// keeps provider state (readsHostedCall), so every other reads none. Gemini runs code in a sandbox
 // that lasts for the request, so a container that the request makes without files, a network
-// policy or anything else at the provider keeps nothing there. It gets an earlier run as text (codeRunText)
+// policy or anything else at the provider keeps nothing there. It gets an earlier run as text (bridge.CallAsText)
 // and no call of a hosted shell, so it reads no container that the input names either, and only a data
 // store that the request searches remains.
-func (s ProviderState) on(d Deployment) ProviderState {
+func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Route) ProviderState {
+	if s.Image != "" && !d.keepsProviderState(provider, route) {
+		s.Fields = slices.DeleteFunc(slices.Clone(s.Fields), func(field string) bool { return field == imageCallField })
+		if s.Reads == s.Image {
+			s.Reads = s.DataStore
+		}
+		s.Image = ""
+	}
 	replayed := func(path string) bool {
 		return strings.HasPrefix(path, "input[") && strings.HasSuffix(path, ".container_id")
 	}

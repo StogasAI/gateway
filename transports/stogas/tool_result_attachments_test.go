@@ -3,6 +3,7 @@ package stogas
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -370,9 +371,10 @@ func TestFilesKeepTheirDetail(t *testing.T) {
 	}
 	const pdf = `"filename":"a.pdf","file_data":"data:application/pdf;base64,JVBERi0xLjQK","detail":"high"`
 	for _, model := range []string{"deployment:google-cloud-gemini-3.8-flash", "deployment:google-cloud-muse-ember-1.1", "deployment:openai-gpt-6-luna route:openai-chat-completions", "deployment:anthropic-claude-haiku-5-5"} {
-		body := `{"model":"` + model + `","messages":[{"role":"user","content":[{"type":"file","file":{` + pdf + `}}]}]}`
-		if err := requestCheckError(t, "/v1/chat/completions", body); err == nil || !strings.Contains(err.Error(), "detail") {
-			t.Errorf("%s: a detail of a Chat Completions file: %v", model, err)
+		// The API has no detail for a file.
+		sent, _, state := providerBody(t, "/v1/chat/completions", `{"model":"`+model+`","messages":[{"role":"user","content":[{"type":"file","file":{`+pdf+`}}]}]}`)
+		if encoded := encodeJSON(t, sent); strings.Contains(encoded, `"detail"`) || !slices.Equal(state.RequestSettings.UnknownFields, []string{"messages.content.file.detail"}) {
+			t.Errorf("%s: a detail of a Chat Completions file: %v, %.400s", model, state.RequestSettings.UnknownFields, encoded)
 		}
 	}
 	for _, detail := range []string{`7`, `["high"]`} {
@@ -384,9 +386,10 @@ func TestFilesKeepTheirDetail(t *testing.T) {
 }
 
 // TestTextPartsOfAToolResultReachEachModelAsItReadsThem sends a tool result in text parts on both
-// interfaces. OpenAI's models get them as one text with nothing between the parts and Meta's with a line
-// end, as each counted the recorded parts by itself. Parts with an image or a prompt cache breakpoint
-// among them stay parts, and Chat Completions and Claude get them as the client sent them.
+// interfaces. OpenAI and Azure get the parts as the client sent them, and count them as one text with
+// nothing between them. Meta's models get one text with a line end between two parts, as they count the
+// recorded parts. Parts with an image or a prompt cache breakpoint among them stay parts, and Chat
+// Completions and Claude get them as the client sent them.
 func TestTextPartsOfAToolResultReachEachModelAsItReadsThem(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "openai/tool-result-text-parts")
@@ -422,14 +425,14 @@ func TestTextPartsOfAToolResultReachEachModelAsItReadsThem(t *testing.T) {
 		return `{"model":"` + model + `","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"look","arguments":"{}"}}]},` +
 			`{"role":"tool","tool_call_id":"call_1","content":` + chat.Replace(string(parts)) + `}],"tools":[{"type":"function","function":{"name":"look","parameters":{"type":"object","properties":{}}}}]}`
 	}
-	for _, test := range []struct{ model, recorded, form string }{
-		{"deployment:openai-gpt-5.6-sol", "OpenAI responses", "joined"},
-		{"deployment:azure-gpt-5.6-sol", "Azure responses", "joined"},
-		{"deployment:google-cloud-muse-ember-1.1", "Muse Ember", "lines"},
+	for _, test := range []struct{ model, recorded, counts, gets string }{
+		{"deployment:openai-gpt-5.6-sol", "OpenAI responses", "joined", "parts"},
+		{"deployment:azure-gpt-5.6-sol", "Azure responses", "joined", "parts"},
+		{"deployment:google-cloud-muse-ember-1.1", "Muse Ember", "lines", "lines"},
 	} {
-		parts, want := exchange(t, recorded, test.recorded+": parts"), exchange(t, recorded, test.recorded+": "+test.form)
-		if tokens(parts) != tokens(want) {
-			t.Fatalf("%s counted %d tokens for the parts and %d for the one text", test.recorded, tokens(parts), tokens(want))
+		parts, counted, want := exchange(t, recorded, test.recorded+": parts"), exchange(t, recorded, test.recorded+": "+test.counts), exchange(t, recorded, test.recorded+": "+test.gets)
+		if tokens(parts) != tokens(counted) {
+			t.Fatalf("%s counted %d tokens for the parts and %d for the one text", test.recorded, tokens(parts), tokens(counted))
 		}
 		for _, path := range []string{geminiChatPath, geminiResponsesPath} {
 			body, _, _ := providerBody(t, path, request(path, test.model, output(parts)))

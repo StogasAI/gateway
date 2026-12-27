@@ -91,6 +91,8 @@ func namesIn(s shape, in string, value any, found map[string]bool) {
 		}
 	case exact:
 		namesIn(s.shape, in, value, found)
+	case permission:
+		namesIn(s.shape, in, value, found)
 	case listShape:
 		for _, item := range list {
 			namesIn(s.item, in, item, found)

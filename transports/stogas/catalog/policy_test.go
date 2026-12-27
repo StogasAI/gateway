@@ -217,7 +217,7 @@ func TestRoutingPolicyIntersectsClientAndEveryCatalogNodeRestriction(t *testing.
 		t.Fatal(err)
 	}
 	for kind, id := range map[string]func(*Deployment) string{
-		"author": (*Deployment).authorID, "model": func(d *Deployment) string { return d.ModelID }, "deployment": func(d *Deployment) string { return d.ID },
+		"author": func(d *Deployment) string { return d.AuthorID }, "model": func(d *Deployment) string { return d.ModelID }, "deployment": func(d *Deployment) string { return d.ID },
 		"route": func(d *Deployment) string { return d.RouteID }, "provider": (*Deployment).providerID,
 		"group": func(d *Deployment) string { return activeState().graph.Models[d.ModelID].GroupIDs[0] },
 	} {
