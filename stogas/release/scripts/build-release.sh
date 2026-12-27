@@ -68,8 +68,8 @@ fi
 mkdir -p "$out_dir"
 cp -r -- "$result"/. "$out_dir"/
 chmod -R u+w -- "$out_dir"
-# bom.json is what the build tells sbom.mjs and notices.mjs, not a release file.
+# bom.json is what the build tells sbom.mjs and licenses.mjs, not a release file.
 rm -- "$out_dir/bom.json"
 node "$release_root/scripts/sbom.mjs" "$snapshot/gateway" "$result" > "$out_dir/sbom.cdx.json"
-node "$release_root/scripts/notices.mjs" "$snapshot/gateway" "$result" > "$out_dir/THIRD-PARTY-NOTICES"
+node "$release_root/scripts/licenses.mjs" "$snapshot/gateway" "$result" > "$out_dir/licenses.txt"
 node "$release_root/scripts/manifest.mjs" "$out_dir"

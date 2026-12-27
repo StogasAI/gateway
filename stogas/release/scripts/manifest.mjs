@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const FILES = ['LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES', 'gpl-source.tar', 'sbom.cdx.json'];
+const FILES = ['gpl-source.tar', 'licenses.txt', 'sbom.cdx.json'];
 
 export function nameFiles(release) {
 	const path = join(release, 'release-manifest.json');

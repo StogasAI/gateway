@@ -13,14 +13,7 @@ const commit = 'c'.repeat(40);
 const digest = (algorithm, text) => createHash(algorithm).update(text).digest('hex');
 const named = (text) => ({ sha512: digest('sha512', text), size_bytes: Buffer.byteLength(text) });
 // Each file holds its own name.
-const files = [
-	'LICENSE',
-	'NOTICE',
-	'THIRD-PARTY-NOTICES',
-	'gateway.igvm',
-	'gpl-source.tar',
-	'sbom.cdx.json'
-];
+const files = ['gateway.igvm', 'gpl-source.tar', 'licenses.txt', 'sbom.cdx.json'];
 
 // The workflow's own check, rather than a second copy of it.
 const check = readFileSync(
@@ -117,15 +110,15 @@ test('the manifest names every file of a release', (t) => {
 
 test('a release without one of its files fails', (t) => {
 	const { release } = build(t);
-	rmSync(join(release, 'NOTICE'));
-	assert.throws(() => nameFiles(release), /NOTICE/);
+	rmSync(join(release, 'licenses.txt'));
+	assert.throws(() => nameFiles(release), /licenses\.txt/);
 });
 
 // Change what the manifest says about one file, in the form that it has.
 function rename(release, fields) {
 	const path = join(release, 'release-manifest.json');
 	const manifest = JSON.parse(readFileSync(path));
-	Object.assign(manifest.artifacts.NOTICE, fields);
+	Object.assign(manifest.artifacts['licenses.txt'], fields);
 	writeFileSync(path, `${JSON.stringify(manifest)}\n`);
 }
 
@@ -133,7 +126,7 @@ test('the release workflow refuses a payload that differs from its manifest', (t
 	const changes = {
 		'a file that the manifest does not name': (release) =>
 			writeFileSync(join(release, 'kernel-config.txt'), 'CONFIG_X86_64=y'),
-		'a missing file': (release) => rmSync(join(release, 'NOTICE')),
+		'a missing file': (release) => rmSync(join(release, 'licenses.txt')),
 		'a changed file': (release) => writeFileSync(join(release, 'sbom.cdx.json'), '{}'),
 		'a manifest in another form': (release) => {
 			const path = join(release, 'release-manifest.json');

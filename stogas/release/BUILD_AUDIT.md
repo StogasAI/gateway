@@ -28,7 +28,7 @@ Everything that can change the image is in the tagged commit. Besides the files,
 3. Downloads and vendors the Go modules with the pinned Go in a pure Guix environment. `go mod verify` checks every module against `go.sum`, and the build stops if vendoring changes `go.mod` or `go.sum`.
 4. Computes the source digest of the copy, which the manifest names.
 5. Runs `guix build -f guix/release.scm`. When `STOGAS_RELEASE_GUIX_ROOT` names a path, the build also links the result there as a Guix garbage collector root in place of an earlier link, which changes no output.
-6. Writes `sbom.cdx.json` with `scripts/sbom.mjs` and `THIRD-PARTY-NOTICES` with `scripts/notices.mjs` from the result's `bom.json`, which is not a release file.
+6. Writes `sbom.cdx.json` with `scripts/sbom.mjs` and `licenses.txt` with `scripts/licenses.mjs` from the result's `bom.json`, which is not a release file.
 7. Adds the SHA-512 and size of each file beside the image to `release-manifest.json` with `scripts/manifest.mjs`, so that the manifest names every other release file.
 
 A source digest identifies a directory with SHA-512 instead of Git's SHA-1. It is the SHA-512 of the canonical JSON array with one `{"mode","path","sha512"}` object per file, sorted by path: `mode` is `493` for an executable file and `420` otherwise, `path` is relative with `/` separators, and `sha512` is the file's SHA-512 in lowercase hex. `scripts/source-digest.mjs` computes it, and Stogas verifier and catalog releases use the same format.
@@ -84,7 +84,7 @@ Guix applies each patch with zero fuzz.
 
 | File                                                                                                                   | Use                                                                   |
 | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `gateway.igvm`, `release-manifest.json`, `sbom.cdx.json`, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES`, `gpl-source.tar` | Published in the GitHub release with the build proofs that name them. |
+| `gateway.igvm`, `release-manifest.json`, `sbom.cdx.json`, `licenses.txt`, `gpl-source.tar` | Published in the GitHub release with the build proofs that name them. |
 | `gateway.init`, `gateway.kernel`, `gateway.initramfs.cpio.zst`                                                         | Local tests.                                                          |
 | `kernel-config.txt`                                                                                                    | Review of the full kernel configuration.                              |
 
@@ -103,10 +103,11 @@ A crate has the checksum of its archive, and a Go module its `go.sum` hash. A cr
 
 Both build proofs of a release name the file, and the file names the image by its SHA-512.
 
-## License notices
+## Licenses
 
-`THIRD-PARTY-NOTICES` holds the license and notice texts of each component that the bill of materials lists, except the gateway and the Stogas libraries, which `LICENSE` and `NOTICE` cover. `scripts/notices.mjs` writes each text once, after the components that ship it, from the license files that `bom.json` records:
+`licenses.txt` holds the license and notice texts of each component that the bill of materials lists. `scripts/licenses.mjs` writes each text once, after the components that ship it, from the source and the license files that `bom.json` records:
 
+- The gateway's `LICENSE` and `NOTICE`, which also cover its copy of Bifrost core.
 - The files at the top of each crate's package and of each vendored Go module.
 - The files that Guix installs with GCC, the C library, Go, and Rust.
 - The license files of the kernel.

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck source-path=SCRIPTDIR
 # Vendor the Go modules of a captured gateway source into transports/vendor.
-# go.sum authenticates every download, and the release manifest records the
-# hash of the vendored tree.
+# go.sum authenticates every download.
 set -euo pipefail
 
 source_root="${1:?usage: hydrate-go-vendor.sh <gateway-source> [verifier-source]}"

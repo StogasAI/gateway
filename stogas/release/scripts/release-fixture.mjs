@@ -1,4 +1,4 @@
-// The source and Guix build of a release that sbom.test.mjs and notices.test.mjs read.
+// The source and Guix build of a release that sbom.test.mjs and licenses.test.mjs read.
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -167,6 +167,8 @@ export function fixture(t, change = (value) => value) {
 		})
 	);
 	write('source/stogas/upstream-sync.lock', `${upstream}\n`);
+	write('source/LICENSE', 'Apache License 2.0\nBifrost');
+	write('source/NOTICE', 'Stogas Gateway\nBifrost');
 	write(
 		'source/transports/vendor/modules.txt',
 		[

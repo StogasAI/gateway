@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-// Writes THIRD-PARTY-NOTICES, the license and notice texts of each component that the release's
-// bill of materials lists, each text once, after the components that ship it. The release's LICENSE
-// and NOTICE cover the gateway, its copy of Bifrost core and the Stogas libraries.
+// Writes licenses.txt, the license and notice texts of each component that the release's bill of
+// materials lists, the gateway included, each text once, after the components that ship it.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { STOGAS, bom, cli } from './sbom.mjs';
+import { bom, cli } from './sbom.mjs';
 
 // The license and notice files at the top of a package, by the names that Cargo and
 // `go mod vendor` look for.
@@ -34,15 +33,19 @@ function wrap(words) {
 const needsSource = (license) => /GPL-/.test(license) && !/GCC-exception/.test(license);
 
 // `go mod vendor` copies each module's license files into vendor/, under the path that the code
-// imports, which modules.txt maps to the module that replaces it.
+// imports, which modules.txt maps to the module that replaces it. A module that a directory replaces
+// keeps its name.
 function vendoredModules(sourceRoot) {
 	const vendor = join(sourceRoot, 'transports/vendor');
 	const modules = new Map();
 	for (const [, path, version, replacement, replacementVersion] of readFileSync(
 		join(vendor, 'modules.txt'),
 		'utf8'
-	).matchAll(/^# (\S+) (\S+)(?: => (\S+) (\S+))?$/gm))
-		modules.set(`${replacement ?? path}@${replacementVersion ?? version}`, join(vendor, path));
+	).matchAll(/^# (\S+) (\S+)(?: => (\S+)(?: (\S+))?)?$/gm))
+		modules.set(
+			replacementVersion ? `${replacement}@${replacementVersion}` : `${path}@${version}`,
+			join(vendor, path)
+		);
 	return modules;
 }
 
@@ -56,9 +59,13 @@ function licenseFiles(directory, module) {
 	);
 }
 
-export function notices(sourceRoot, resultRoot, release) {
+export function licenses(sourceRoot, resultRoot, release) {
 	const built = JSON.parse(readFileSync(join(resultRoot, 'bom.json'), 'utf8'));
 	const modules = vendoredModules(sourceRoot);
+	// The gateway's own files cover its programs and its copy of Bifrost core.
+	const gateway = Object.fromEntries(
+		['LICENSE', 'NOTICE'].map((name) => [name, readFileSync(join(sourceRoot, name), 'utf8')])
+	);
 	const crate = (name, version) => {
 		const files = built.crates[`${name}@${version}`];
 		if (!files) throw new Error(`bom.json names no license files of ${name} ${version}`);
@@ -66,15 +73,16 @@ export function notices(sourceRoot, resultRoot, release) {
 	};
 	const apache = normalized(built.licenses.rust['Apache-2.0.txt']);
 	const components = bom(sourceRoot, resultRoot, release)
-		.components.filter(({ manufacturer }) => manufacturer?.name !== STOGAS.name)
-		.map(({ name, version, purl, licenses }) => ({
+		.components.map(({ name, version, purl, licenses }) => ({
 			name: `${name} ${version}`,
 			license: licenses?.[0].expression ?? '',
-			files: purl.startsWith('pkg:cargo/')
-				? crate(name, version)
-				: purl.startsWith('pkg:golang/') && name !== 'stdlib'
-					? licenseFiles(modules.get(`${name}@${version}`), `${name} ${version}`)
-					: built.licenses[name]
+			files: purl.startsWith('pkg:github/')
+				? gateway
+				: purl.startsWith('pkg:cargo/')
+					? crate(name, version)
+					: purl.startsWith('pkg:golang/') && name !== 'stdlib'
+						? licenseFiles(modules.get(`${name}@${version}`), `${name} ${version}`)
+						: built.licenses[name]
 		}))
 		.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
@@ -103,10 +111,10 @@ export function notices(sourceRoot, resultRoot, release) {
 	const list = (names) =>
 		names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 	const lines = [
-		'Third-party notices',
+		'Licenses of the Stogas Gateway image',
 		'',
 		...wrap(
-			`The Stogas Gateway image includes the software below. Its license and notice texts follow, each after the software that ships it. The source code of the Go modules is at https://proxy.golang.org and that of the Rust crates at https://crates.io, under these names and versions.${sources.length ? ` gpl-source.tar, beside the image in each release, holds the source code of ${list(sources.map(({ name }) => name))}.` : ''}`
+			`The image includes the software below. The license and notice texts follow, each after the software that ships it. Our source code is at https://github.com/StogasAI, that of the other Go modules at https://proxy.golang.org, and that of the other Rust crates at https://crates.io, under these names and versions.${sources.length ? ` gpl-source.tar, beside the image in each release, holds that of ${list(sources.map(({ name }) => name))}.` : ''}`
 		),
 		'',
 		...components.map(({ name, license }) => `${name.padEnd(width)}${license}`.trimEnd())
@@ -119,4 +127,4 @@ export function notices(sourceRoot, resultRoot, release) {
 	return `${lines.join('\n')}\n`;
 }
 
-cli(import.meta.url, notices);
+cli(import.meta.url, licenses);

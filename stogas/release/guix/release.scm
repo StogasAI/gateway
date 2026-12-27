@@ -255,9 +255,7 @@
                          "gateway.init")
                         (,kernel "gateway.kernel")
                         (,initramfs "gateway.initramfs.cpio.zst")
-                        (,kernel-config "kernel-config.txt")
-                        (#$(gateway-file "LICENSE") "LICENSE")
-                        (#$(gateway-file "NOTICE") "NOTICE")))
+                        (,kernel-config "kernel-config.txt")))
 
             (call-with-output-file (string-append #$output "/release-manifest.json")
               (lambda (port)
@@ -401,10 +399,10 @@
                          "--directory" sources archives)
                   archives)))
 
-            ;; What sbom.mjs and notices.mjs need besides the source: what each
-            ;; program compiled, the hashes of the kernel and of each program,
-            ;; and the license texts of what the image holds. It is not a
-            ;; release file.
+            ;; What sbom.mjs and licenses.mjs need besides the source: what
+            ;; each program compiled, the hashes of the kernel and of each
+            ;; program, and the license texts of what the image holds. It is
+            ;; not a release file.
             (call-with-output-file (string-append #$output "/bom.json")
               (lambda (port)
                 (scm->json
