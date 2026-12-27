@@ -124,7 +124,7 @@ func setAnthropicMCPResult(msg *schemas.ResponsesMessage, block AnthropicContent
 		}
 		output.ResponsesFunctionToolCallOutputBlocks = make([]schemas.ResponsesMessageContentBlock, 0, len(content.ContentBlocks))
 		for _, part := range content.ContentBlocks {
-			// A block other than text keeps its type, which the gateway's reply checks refuse.
+			// Anthropic documents text alone here. A block of another kind keeps its type.
 			partType := textType
 			if part.Type != AnthropicContentBlockTypeText {
 				partType = schemas.ResponsesMessageContentBlockType(part.Type)
