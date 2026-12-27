@@ -54,6 +54,7 @@ type fakeBillingAuthorizer struct {
 	requests    []billing.HoldRequest
 	errors      []error
 	finalEvents []billing.RequestEvent
+	finalErr    error
 	// stops receives each stop of an Azure target, which runs beside the request.
 	stops   chan [3]string
 	stopErr error
@@ -70,7 +71,7 @@ func (f *fakeBillingAuthorizer) Authorize(_ context.Context, request billing.Hol
 
 func (f *fakeBillingAuthorizer) FinalizeRequest(authorization *billing.Authorization, event *billing.RequestEvent) error {
 	f.finalEvents = append(f.finalEvents, *event)
-	return nil
+	return f.finalErr
 }
 
 func (f *fakeBillingAuthorizer) StopAzureTarget(_ context.Context, organizationID, bindingID, observed string) error {
@@ -2223,8 +2224,11 @@ func TestFinalizationDistinguishesPostHoldSetupFailureFromProviderFailure(t *tes
 				state.ProcessingError, state.BifrostError = state.BifrostError, nil
 			}
 			authorizer := &fakeBillingAuthorizer{}
-			FinalizeState(context.Background(), authorizer, state)
-			FinalizeState(context.Background(), authorizer, state)
+			for range 2 {
+				if FinalizeState(context.Background(), authorizer, state) {
+					t.Fatal("a failure counts as paid")
+				}
+			}
 			if len(authorizer.finalEvents) != 1 {
 				t.Fatalf("expected one final event, got %d", len(authorizer.finalEvents))
 			}
@@ -2292,6 +2296,22 @@ func TestProcessingFailurePreservesCompletedAndUnknownProviderOutcomes(t *testin
 				t.Fatalf("wrong provider HTTP code: %v", code)
 			}
 		})
+	}
+}
+
+// What the gateway cannot settle, nobody has paid for yet.
+func TestOnlyASettledAnswerIsPaidFor(t *testing.T) {
+	for _, settlement := range []error{nil, errors.New("no database")} {
+		state := &State{
+			Pair:            Pair{Authorization: &billing.Authorization{AuthorizedBilledCostUSD: mustMoney("0"), RequestID: "request"}},
+			UpstreamCostUSD: billing.ZeroChargeUSD, RequestType: string(schemas.ChatCompletionRequest),
+			Response: &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{}}, StartedAt: time.Now().UTC(),
+		}
+		state.beginProviderAttempt(state.StartedAt)
+		authorizer := &fakeBillingAuthorizer{finalErr: settlement}
+		if paid := FinalizeState(t.Context(), authorizer, state); paid != (settlement == nil) {
+			t.Fatalf("with a settlement that ended with %v, an answer counts as paid: %t", settlement, paid)
+		}
 	}
 }
 

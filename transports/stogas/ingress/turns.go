@@ -20,14 +20,16 @@ const (
 	// Of the work that counts against a client half is forgotten after each halfLife, and the rest once
 	// it is less than what any step takes. So a millisecond counts for 13 minutes and an hour for one
 	// hour, and among clients that never pause, whoever takes more comes later. Each address of a flood
-	// comes before a new client only once in that time, and it takes some hundred thousand addresses to
-	// keep the new clients out.
+	// comes before a new client only once in that time.
 	halfLife  = 2 * time.Minute
 	forgotten = 10 * time.Microsecond
-	// The steps that keep their recent work, of several for each client, and the addresses that keep
-	// their payer.
-	rememberedSteps  = 262_144
-	rememberedPayers = 65_536
+	// The steps that keep their recent work, of several for each client, the organizations that stay
+	// known as customers, the addresses that keep theirs, and the networks that keep the number of their
+	// strangers, which is all that IPv4 has.
+	rememberedSteps     = 262_144
+	rememberedCustomers = 65_536
+	rememberedPayers    = 65_536
+	rememberedNetworks  = 65_536
 )
 
 // Turns decides whose turn it is while clients ask for more than the gateway does for them at once.
@@ -41,6 +43,11 @@ const (
 // for all others. While both wait, each gets the same time, so no number of strangers can keep
 // customers out, and no customer the new ones. In a queue the client with the least recent work
 // comes first, as CockroachDB's admission control orders tenants.
+//
+// An attacker with many addresses is a new client with each. So the work of a stranger counts as many
+// times as strangers have come from its network lately without a payment. Then a flood from millions of
+// addresses, whether of one network or of a botnet that has some in most, comes after a new client
+// from anywhere else.
 type Turns struct {
 	mu        sync.Mutex
 	exchanges exchanges
@@ -48,8 +55,13 @@ type Turns struct {
 	traffic   traffic
 	// until is when the recent work of a client for a step stops counting against it.
 	until *recent.Map[clientStep, time.Time]
-	// payers are the organizations that paid for a request from an address last.
-	payers *recent.Map[netip.Addr, string]
+	// customers are the organizations that have paid for a request, and payers those that paid for one
+	// from an address last.
+	customers *recent.Map[string, bool]
+	payers    *recent.Map[netip.Addr, string]
+	// crowds is until when the strangers of a network count. Half of them are forgotten after each
+	// halfLife, as work is.
+	crowds *recent.Map[netip.Addr, time.Time]
 }
 
 func NewTurns() *Turns { return newTurns(runtime.GOMAXPROCS(0)) }
@@ -57,7 +69,9 @@ func NewTurns() *Turns { return newTurns(runtime.GOMAXPROCS(0)) }
 func newTurns(processors int) *Turns {
 	return &Turns{
 		exchanges: newExchanges(processors), reading: newReading(processors), traffic: newTraffic(),
-		until: recent.NewMap[clientStep, time.Time](rememberedSteps), payers: recent.NewMap[netip.Addr, string](rememberedPayers),
+		until:     recent.NewMap[clientStep, time.Time](rememberedSteps),
+		customers: recent.NewMap[string, bool](rememberedCustomers), payers: recent.NewMap[netip.Addr, string](rememberedPayers),
+		crowds: recent.NewMap[netip.Addr, time.Time](rememberedNetworks),
 	}
 }
 
@@ -93,11 +107,15 @@ func (t *Turns) Diagnostics() Diagnostics {
 
 // paid remembers that an organization paid for a request of a client.
 func (t *Turns) paid(client Client, organization string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.customers.Put(organization, true)
 	if !client.address.IsValid() {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	if t.payers.Get(client.address) == "" {
+		t.crowd(client, -1, time.Now())
+	}
 	t.payers.Put(client.address, organization)
 }
 
@@ -117,34 +135,56 @@ func (t *Turns) known(client Client) Client {
 	return client
 }
 
-// work counts what a client gets, and returns until when it and its recent work count.
-func (t *Turns) work(q *queue, client clientStep, work time.Duration, now time.Time) (until time.Time) {
+// crowd counts a stranger among those of its network, or no longer.
+func (t *Turns) crowd(client Client, more float64, now time.Time) {
+	network := client.network()
+	if !network.IsValid() {
+		return
+	}
+	size := math.Exp2(max(0, float64(t.crowds.Get(network).Sub(now)))/float64(halfLife)) + more
+	t.crowds.Put(network, now.Add(time.Duration(math.Log2(max(1, size))*float64(halfLife))))
+}
+
+// order is where a client comes in a queue: the later the more recent work it has, and a stranger also
+// the later the more others have come from its network, because their time is in the middle of both. All
+// of it halves at the same pace, so clients stay in their order while they wait. Among equal ones, a
+// later step comes before the earlier ones that wait: it follows one that the gateway has already done.
+func (t *Turns) order(client clientStep, now time.Time) time.Time {
+	order := later(t.until.Get(client), now)
+	if !client.Customer() {
+		order = order.Add(later(t.crowds.Get(client.network()), now).Sub(order) / 2)
+	}
+	return order.Add(-time.Duration(max(client.Step, connection)-connection) * maxWait)
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// work counts what a client gets, and returns its order in the queue from now on.
+func (t *Turns) work(q *queue, client clientStep, work time.Duration, now time.Time) (order time.Time) {
 	q.stats.Completed++
 	q.stats.WorkMicros += uint64(work.Microseconds())
 	return t.count(q, client, work, now)
 }
 
-// count adds work to what counts against a client, in the queue in which it waits for more of it. The
-// order in which the work of two clients is forgotten stays the same while it halves, so a queue
-// stays sorted.
-func (t *Turns) count(q *queue, client clientStep, work time.Duration, now time.Time) (until time.Time) {
+// count adds work to what counts against a client, in the queue in which it waits for more of it.
+func (t *Turns) count(q *queue, client clientStep, work time.Duration, now time.Time) (order time.Time) {
 	recent := float64(work) / float64(forgotten)
-	if before := t.workUntil(client, now); !before.IsZero() {
-		recent += math.Exp2(float64(before.Sub(now)) / float64(halfLife))
+	if t.worked(client, now) {
+		recent += math.Exp2(float64(t.until.Get(client).Sub(now)) / float64(halfLife))
 	}
-	until = now.Add(time.Duration(math.Log2(max(1, recent)) * float64(halfLife)))
-	t.until.Put(client, until)
-	q.reorder(client, until)
-	return until
+	t.until.Put(client, now.Add(time.Duration(math.Log2(max(1, recent))*float64(halfLife))))
+	order = t.order(client, now)
+	q.reorder(client, order)
+	return order
 }
 
-// workUntil is when the recent work of a client stops counting, or zero once it has.
-func (t *Turns) workUntil(client clientStep, now time.Time) time.Time {
-	if until := t.until.Get(client); until.After(now) {
-		return until
-	}
-	return time.Time{}
-}
+// worked is whether recent work counts against a client.
+func (t *Turns) worked(client clientStep, now time.Time) bool { return t.until.Get(client).After(now) }
 
 // wait returns once a client has its turn, is refused it, or ctx ends.
 func (t *Turns) wait(ctx context.Context, turn *ticket) (err error) {

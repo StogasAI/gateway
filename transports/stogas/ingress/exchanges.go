@@ -11,15 +11,16 @@ const (
 	// maxWaiting is how many key exchanges wait at once in each of the two queues. The places get
 	// through them in about a second, and each holds memory until then.
 	maxWaiting = 1024
-	// vainWork is what a client's wait in vain counts, about as much as the key exchange would have.
-	// Otherwise whoever was refused would come back as a new client. In a flood that would be most.
-	vainWork = time.Millisecond
+	// vainWork is what a wait in vain counts, unless it was for a new connection, which has counted
+	// already. Otherwise whoever was refused would come back as a new client. In a flood that would be
+	// most. It is what the refusal takes, a tenth of a key exchange, so whoever had one comes later.
+	vainWork = requestWork
 )
 
-// exchanges are the key exchanges that run at once and those that wait. Each takes a processor for
-// up to several milliseconds, a thousand times as long as any other start of a request, in native
-// code, where each would otherwise also get a thread of its own beside those that run Go. So each
-// has one of a few places until it is done.
+// exchanges are the key exchanges that run at once and those that wait, with the checks of unknown
+// tokens among them. Each takes a processor for up to several milliseconds, a thousand times as long
+// as any other start of a request, and most in native code, where each would otherwise also get a
+// thread of its own beside those that run Go. So each has one of a few places until it is done.
 type exchanges struct {
 	places, running int
 	// strangers hold half of the places at most, so that some are left for customers, or their
@@ -36,7 +37,7 @@ func newExchanges(processors int) exchanges {
 }
 
 type ExchangeDiagnostics struct {
-	// Places is how many key exchanges run at once.
+	// Places is how many key exchanges and token checks run at once.
 	Places  int `json:"places"`
 	Running int `json:"running"`
 	QueuesDiagnostics
@@ -74,7 +75,7 @@ func (t *Turns) enter(ctx context.Context, from Client, step Step, conn *Conn) (
 		t.mu.Unlock()
 		return t.entered(client), nil
 	}
-	order := t.workUntil(client, time.Now())
+	order := t.order(client, time.Now())
 	if conn != nil {
 		order = conn.Order()
 	}
@@ -84,9 +85,11 @@ func (t *Turns) enter(ctx context.Context, from Client, step Step, conn *Conn) (
 	ctx, cancel := WithWait(ctx)
 	defer cancel()
 	if err := t.wait(ctx, turn); err != nil {
-		t.mu.Lock()
-		defer t.mu.Unlock()
-		t.count(own, client, vainWork, time.Now())
+		if conn == nil {
+			t.mu.Lock()
+			defer t.mu.Unlock()
+			t.count(own, client, vainWork, time.Now())
+		}
 		return nil, err
 	}
 	return t.entered(client), nil

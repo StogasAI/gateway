@@ -217,7 +217,7 @@ func TestMemoryPressureEndsOnlyUnpaidResponsesWaitingOnClients(t *testing.T) {
 		status := http.StatusOK
 		switch ctx.request.URL.Path {
 		case "/paid":
-			gateway.markPaid(ctx, "customer")
+			gateway.markHeld(ctx, "customer")
 		case "/upload":
 			status = http.StatusRequestEntityTooLarge
 		}

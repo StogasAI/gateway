@@ -39,8 +39,9 @@ func testConn(turns *ingress.Turns, socket net.Conn, config *tls.Config) *ingres
 	return conn
 }
 
+// testAddress is one of a client in a network of its own.
 func testAddress(number int) netip.Addr {
-	return netip.AddrFrom4([4]byte{192, 0, byte(number >> 8), byte(number)})
+	return netip.AddrFrom4([4]byte{byte(1 + number>>8), byte(number), 2, 1})
 }
 
 // listen has the gateway wait for what the client of a socket sends first. Until then the client
@@ -533,9 +534,10 @@ func TestStalledRequestsMakeRoom(t *testing.T) {
 			}
 			t.Error("a client got what it did not read")
 		case "/paid":
-			gateway.markPaid(ctx, "customer")
+			gateway.markHeld(ctx, "customer")
 			<-answer
 			gateway.writeResponse(ctx, http.StatusOK, []byte("ok"))
+			gateway.markPaid(ctx, "customer")
 		}
 	})
 	connect := func(protocol, begin string) *tls.Conn {
@@ -626,14 +628,16 @@ func TestASocketCountsUntilItsClientHasClosed(t *testing.T) {
 				if _, err := io.WriteString(conn, test.request); err != nil {
 					t.Fatal(err)
 				}
-				eventually(t, "the request ends", func() bool {
-					sockets.mu.Lock()
-					defer sockets.mu.Unlock()
-					return len(sockets.idle.strangers.all) == 1 && gateway.publicConnections.snapshot(0).ActiveHandlers == 0 && !sockets.idle.strangers.all[0].conn.Began().IsZero()
-				})
-				gateway.server.SetKeepAlivesEnabled(false)
-				if answer, err := io.ReadAll(conn); err != nil || !bytes.Contains(answer, []byte("ok")) {
-					t.Fatalf("the client got %q and %v", answer, err)
+				for data, answer := make([]byte, 4<<10), []byte(nil); !bytes.Contains(answer, []byte("ok")); {
+					n, err := conn.Read(data)
+					if err != nil {
+						t.Fatalf("the client got %q and %v", answer, err)
+					}
+					answer = append(answer, data[:n]...)
+				}
+				go gateway.drainPublic()
+				if _, err := io.ReadAll(conn); err != nil {
+					t.Fatal(err)
 				}
 				eventually(t, "the gateway is done with the socket", func() bool {
 					sockets.mu.Lock()
@@ -661,6 +665,88 @@ func TestASocketCountsUntilItsClientHasClosed(t *testing.T) {
 				})
 			})
 		}
+	}
+}
+
+// A hold makes nobody a customer, because it is free while the request fails. Whose first request
+// settles is one from then on, and its next ones are a customer's from the hold on, wherever they come
+// from.
+func TestWhoeverPaysIsACustomer(t *testing.T) {
+	asked, answer := make(chan *requestContext), make(chan struct{})
+	gateway, dial := handlingGateway(t, 8<<30, func(gateway *Server, ctx *requestContext) {
+		gateway.markHeld(ctx, ctx.request.URL.Path)
+		asked <- ctx
+		<-answer
+	})
+	sockets := &gateway.clientSockets
+	customer := func(ctx *requestContext, source string) bool {
+		client := ingressConn(ctx.request.Context()).Client()
+		if known := gateway.turns.Known(ingress.At(netip.MustParseAddr(source))); known.Customer() != client.Customer() {
+			t.Fatalf("the connection belongs to %v, and its address to %v", client, known)
+		}
+		return client.Customer()
+	}
+	resting := func(group *socketGroup, more int) func() bool {
+		sockets.mu.Lock()
+		defer sockets.mu.Unlock()
+		want := len(group.all) + more
+		return func() bool {
+			sockets.mu.Lock()
+			defer sockets.mu.Unlock()
+			return len(group.all) == want
+		}
+	}
+	for _, test := range []struct {
+		source, organization string
+		held, settles        bool
+	}{
+		{source: "192.0.2.10", organization: "/failing"},
+		{source: "192.0.2.10", organization: "/failing"},
+		{source: "192.0.2.11", organization: "/paying", settles: true},
+		{source: "192.0.2.11", organization: "/paying", held: true, settles: true},
+		{source: "192.0.2.12", organization: "/paying", held: true},
+		{source: "192.0.2.10", organization: "/failing"},
+	} {
+		transport := &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, ForceAttemptHTTP2: true,
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx, test.source+":1000") },
+		}
+		t.Cleanup(transport.CloseIdleConnections)
+		done := make(chan error, 1)
+		go func() {
+			response, err := (&http.Client{Transport: transport, Timeout: 20 * time.Second}).Get("https://gateway.test" + test.organization)
+			if err == nil {
+				err = response.Body.Close()
+			}
+			done <- err
+		}()
+		ctx := <-asked
+		if customer(ctx, test.source) != test.held {
+			t.Fatalf("a request of %s from %s is a customer's before it settles: %t", test.organization, test.source, !test.held)
+		}
+		group := &sockets.idle.strangers
+		if test.held {
+			group = &sockets.idle.customers
+		}
+		rests := resting(group, 1)
+		answer <- struct{}{}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "the socket rests", rests)
+		if test.settles {
+			moved := resting(&sockets.idle.customers, 1)
+			if test.held {
+				moved = resting(&sockets.idle.customers, 0)
+			}
+			gateway.markPaid(ctx, test.organization)
+			if !moved() || !customer(ctx, test.source) {
+				t.Fatalf("%s paid from %s and is no customer", test.organization, test.source)
+			}
+		}
+	}
+	if strangers, customers := len(sockets.idle.strangers.all), len(sockets.idle.customers.all); strangers != 3 || customers != 3 {
+		t.Fatalf("sockets of %d strangers and %d customers rest", strangers, customers)
 	}
 }
 
@@ -707,7 +793,7 @@ func handlingGateway(t *testing.T, memory int64, handle func(*Server, *requestCo
 	gateway := &Server{
 		config: stogas.Config{Confidential: stogas.ConfidentialConfig{Environment: "staging"}},
 		secure: &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
-		memory: &requestMemoryAdmission{budget: budgetToStart(memory)},
+		memory: &requestMemoryAdmission{budget: budgetToStart(memory)}, requests: newRequestDrain(),
 	}
 	gateway.memory.reclaim = gateway.reclaimIdleMemory
 	if err := gateway.routes(); err != nil {

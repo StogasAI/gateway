@@ -184,6 +184,13 @@ func (e *RequestEvent) Outcome() string {
 	return "failed"
 }
 
+// Paid is whether the organization has paid for the settled request: its credit has, or a provider has
+// answered on a key of its own, which that provider charges for.
+func (e *RequestEvent) Paid() bool {
+	billed, err := ParseUSD(e.Usage.BilledCostUSD)
+	return err == nil && billed.Sign() > 0 || e.Outcome() == "success"
+}
+
 // LogPosition is a row's place in its boot's signed log batches.
 type LogPosition struct {
 	Sequence uint32 `json:"sequence"`

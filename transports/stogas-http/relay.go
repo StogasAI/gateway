@@ -330,6 +330,7 @@ func (s *Server) relay(ctx *requestContext, start *sessionStart, owner string, b
 func (s *Server) passBack(ctx *requestContext, reply *http.Response) error {
 	if payer := reply.Header.Get(sessionPayerHeader); payer != "" {
 		s.markPaid(ctx, payer)
+		s.markHeld(ctx, payer)
 	}
 	for _, name := range []string{"Content-Type", "Content-Length", "Cache-Control", "Retry-After"} {
 		if values := reply.Header[name]; values != nil {

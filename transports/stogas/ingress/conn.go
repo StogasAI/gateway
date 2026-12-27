@@ -52,10 +52,9 @@ type Conn struct {
 	greeted atomic.Bool  // once the TLS handshake is over
 	// received is all bytes that have come from the client.
 	received atomic.Int64
-	// order is until when the connections that the client had opened as this one came count against
-	// it. began is when the gateway began to exchange keys with the client, and asked when the
-	// connection began to wait for it. All are 0 before, and asked also while the client waits for the
-	// gateway.
+	// order is where the client came among others as the connection did. began is when the gateway
+	// began to exchange keys with the client, and asked when the connection began to wait for it. All
+	// are 0 before, and asked also while the client waits for the gateway.
 	order, began, asked atomic.Int64
 	// Only whoever reads uses these. owes is the work on what the client has sent that no turn has
 	// counted yet, and frames are nil on a connection that speaks HTTP/1.1.
@@ -130,8 +129,9 @@ func (c *Conn) payerOrAddress() Client {
 	return c.client
 }
 
-// Order is the later the more connections the client had opened, or tried to, when this one came. The
-// key exchanges of all handshakes wait in this order. It is zero before the client's turn has come.
+// Order is the later the more connections the client had opened, or tried to, when this one came, and
+// the more strangers had come from its network. The key exchanges of all handshakes wait in this order.
+// It is zero before the connection has got its place in it.
 func (c *Conn) Order() time.Time { return moment(&c.order) }
 
 // Began is when the gateway began to exchange keys with the client, or zero before. Until then the
@@ -150,6 +150,13 @@ func moment(nanoseconds *atomic.Int64) time.Time {
 		return time.Unix(0, n)
 	}
 	return time.Time{}
+}
+
+// Knows is whether an organization has paid for a request before, on any connection.
+func (c *Conn) Knows(organization string) bool {
+	c.turns.mu.Lock()
+	defer c.turns.mu.Unlock()
+	return c.turns.customers.Get(organization)
 }
 
 // Paid notes that an organization paid for a request on the connection. What the connection sends

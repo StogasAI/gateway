@@ -32,8 +32,8 @@ func (s *ServerSession) Close()               { s.core.Close() }
 type ServerRequest struct {
 	// KeyExchange is the number of the session's key exchange.
 	KeyExchange byte
-	// Payer is the organization whose hold last paid for a request of the
-	// session before this one, if any did.
+	// Payer is the organization that last paid for a request of the session
+	// before this one, if any did.
 	Payer    string
 	incoming *verifier.ChannelReader
 	outgoing *verifier.ChannelWriter
@@ -42,9 +42,9 @@ type ServerRequest struct {
 	release  func()
 }
 
-// Paid tells the store that a hold of an organization paid for the request, so
-// that memory pressure spares its session and its key exchanges count for the
-// organization.
+// Paid tells the store that an organization paid for the request, so that memory
+// pressure spares its session and its key exchanges count for the organization.
+// The request may have ended before.
 func (r *ServerRequest) Paid(organization string) { r.pay(organization) }
 
 func (r *ServerRequest) Open(encoded []byte) (Kind, []byte, error) {

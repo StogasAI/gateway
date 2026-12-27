@@ -43,8 +43,8 @@ type QueueDiagnostics struct {
 	LastRefusedAt *time.Time `json:"lastRefusedAt,omitempty"`
 }
 
-// queue holds the clients that wait, the one with the least recent work in front. Once most wait,
-// the client with the most work gives up the latest turn for which it waits.
+// queue holds the clients that wait in their order. Once most wait, the last client gives up the latest
+// turn for which it waits.
 type queue struct {
 	most    int // or 0 if any number may wait
 	clients []*waitingClient
@@ -72,8 +72,7 @@ type waiter struct {
 
 type waitingClient struct {
 	waiter
-	// until orders the clients by their recent work, and since those with equal work by arrival.
-	until   time.Time
+	order   time.Time // see Turns.order; those with the same one come as they arrived
 	since   uint64
 	tickets list.List // the oldest first
 }
@@ -88,12 +87,12 @@ type ticket struct {
 	admitted, refused bool // guarded by Turns.mu, like all of a queue
 }
 
-// join adds a client whose recent work counts until then.
-func (q *queue) join(name waiter, until time.Time, needs time.Duration) *ticket {
+// join adds a client in its order.
+func (q *queue) join(name waiter, order time.Time, needs time.Duration) *ticket {
 	client := q.byName[name]
 	if client == nil {
 		q.arrived++
-		client = &waitingClient{waiter: name, until: until, since: q.arrived}
+		client = &waitingClient{waiter: name, order: order, since: q.arrived}
 	}
 	t := &ticket{queue: q, client: client, needs: needs, decided: make(chan struct{})}
 	q.stats.Waited++
@@ -124,15 +123,15 @@ func (q *queue) first() *ticket {
 	return q.clients[0].tickets.Front().Value.(*ticket)
 }
 
-// reorder moves a client that waits to where its recent work now puts it.
-func (q *queue) reorder(name clientStep, until time.Time) {
+// reorder moves a client that waits to where it now comes.
+func (q *queue) reorder(name clientStep, order time.Time) {
 	client := q.byName[waiter{clientStep: name}]
 	if client == nil {
 		return
 	}
 	at := q.position(client)
 	q.clients = slices.Delete(q.clients, at, at+1)
-	client.until = until
+	client.order = order
 	q.clients = slices.Insert(q.clients, q.position(client), client)
 }
 
@@ -142,7 +141,7 @@ func (q *queue) position(client *waitingClient) int {
 }
 
 func (c *waitingClient) compare(other *waitingClient) int {
-	return cmp.Or(c.until.Compare(other.until), cmp.Compare(other.Step, c.Step), cmp.Compare(c.since, other.since))
+	return cmp.Or(c.order.Compare(other.order), cmp.Compare(c.since, other.since))
 }
 
 func (t *ticket) leave() {

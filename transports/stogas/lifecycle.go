@@ -232,15 +232,16 @@ func literalSecret(value string) schemas.SecretVar {
 	return schemas.SecretVar{Val: value, SecretType: schemas.SecretTypePlainText}
 }
 
-func FinalizeState(ctx context.Context, billing billingAuthorizer, state *State) {
+// FinalizeState settles a request that has ended, and returns whether its organization has paid for it.
+func FinalizeState(ctx context.Context, billing billingAuthorizer, state *State) (paid bool) {
 	defer FinalizeExportState(state)
 	if billing == nil || state == nil || state.Authorization == nil || state.BillingFinalized {
-		return
+		return false
 	}
 	state.BillingFinalized = true
 	event := PrepareFinalState(state)
 	if event == nil {
-		return
+		return false
 	}
 	finalizeExportMetrics(state)
 	// The last call ran on the bound pair, and a reply names what served it whatever became of the
@@ -264,7 +265,9 @@ func FinalizeState(ctx context.Context, billing billingAuthorizer, state *State)
 			RequestID:  state.Authorization.RequestID,
 			Severity:   "error",
 		})
+		return false
 	}
+	return event.Paid()
 }
 
 // PrepareFinalState captures the upstream cost and request timing once. The same

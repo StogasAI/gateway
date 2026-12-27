@@ -1,7 +1,6 @@
 package ingress
 
 import (
-	"cmp"
 	"context"
 	"math"
 	"time"
@@ -125,6 +124,9 @@ func (t *Turns) arrive(ctx context.Context, conn *Conn) error {
 	t.mu.Lock()
 	client, now := clientStep{t.known(conn.client), connection}, time.Now()
 	own := t.reader(client)
+	if !client.Customer() && !t.worked(client, now) {
+		t.crowd(client.Client, 1, now)
+	}
 	order := t.work(own, client, arrivalWork, now)
 	conn.order.Store(order.UnixNano())
 	return t.take(ctx, own, client, order, arrivalWork, now)
@@ -157,9 +159,9 @@ func (t *Turns) carry(ctx context.Context, from Client, step Step, bytes int) er
 // take waits in a queue for some of the time that it shares. Its caller holds mu, which it releases.
 // Whoever comes before all that wait there does not wait for the time to come back. The queue then
 // owes it, up to as much as it can save, and those that wait get theirs later.
-func (t *Turns) take(ctx context.Context, own *queue, client clientStep, until time.Time, work time.Duration, now time.Time) error {
+func (t *Turns) take(ctx context.Context, own *queue, client clientStep, order time.Time, work time.Duration, now time.Time) error {
 	first := own.first()
-	ahead := first != nil && cmp.Or(until.Compare(first.client.until), cmp.Compare(first.client.Step, client.Step)) < 0
+	ahead := first != nil && order.Before(first.client.order)
 	for work > 0 && (first == nil || ahead) && own.spend(min(work, own.slice), now, ahead) {
 		work -= own.slice
 	}
@@ -167,7 +169,7 @@ func (t *Turns) take(ctx context.Context, own *queue, client clientStep, until t
 		t.mu.Unlock()
 		return nil
 	}
-	turn := own.join(waiter{clientStep: client}, until, work)
+	turn := own.join(waiter{clientStep: client}, order, work)
 	if !own.scheduled {
 		t.schedule(own, now)
 	}

@@ -190,7 +190,7 @@ func TestAHandshakeKeepsItsPlaceInLine(t *testing.T) {
 		for i := range maxWaiting {
 			client := stranger(1000 + i)
 			go func() {
-				_ = turns.read(t.Context(), client, connection, arrivalWork)
+				turns.arrives(t, client)
 				_ = turns.Run(t.Context(), client, connection, func() { time.Sleep(time.Millisecond) })
 			}()
 		}

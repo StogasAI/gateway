@@ -41,5 +41,12 @@ func TestRequestOutcome(t *testing.T) {
 		if got := tc.event.Outcome(); got != tc.want {
 			t.Errorf("%s: outcome = %s, want %s", tc.name, got, tc.want)
 		}
+		// Whatever a provider answered or credit paid for is a payment, however the request ended.
+		for billed, paid := range map[string]bool{"": tc.want == "success", "0": tc.want == "success", "0.000001": true} {
+			tc.event.Usage.BilledCostUSD = billed
+			if tc.event.Paid() != paid {
+				t.Errorf("%s: with a price of %q it counts as paid: %t", tc.name, billed, !paid)
+			}
+		}
 	}
 }

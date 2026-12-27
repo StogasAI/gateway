@@ -53,7 +53,7 @@ type publicResponse struct {
 	body      io.Closer     // of the request, if it has one
 	uploaded  atomic.Bool   // once all of it is read
 	received  atomic.Int64
-	paid      atomic.Bool
+	paid      atomic.Bool // or held
 	released  atomic.Bool
 	unflushed bool
 	refused   bool // once the network had no time for some of it
@@ -122,20 +122,31 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 	}
 }
 
-// markPaid keeps memory pressure from ending the response once a billing hold
-// of an organization pays for its output, and from ending its socket and its
-// encrypted session before others. From now on the gateway works on what the
-// client sends as for a customer.
-func (s *Server) markPaid(ctx *requestContext, organization string) {
+// markHeld keeps memory pressure from ending the response once a billing hold
+// of an organization covers its output, and its socket from closing before that.
+// An organization that has paid for a request before is known as a customer at
+// once. Any other one is only when its first request settles, because a hold for
+// a request that then fails is free.
+func (s *Server) markHeld(ctx *requestContext, organization string) {
 	conn := ingressConn(ctx.request.Context())
 	if ctx.response != nil && !ctx.response.paid.Swap(true) {
 		s.clientSockets.hold(conn)
 	}
+	if conn != nil && conn.Knows(organization) {
+		s.markPaid(ctx, organization)
+	}
+}
+
+// markPaid has the gateway work on what the client sends as for a customer from
+// now on, and end its connection and its encrypted session after those of
+// strangers, because an organization has paid for the request. That may be over.
+func (s *Server) markPaid(ctx *requestContext, organization string) {
 	if ctx.encrypted != nil {
 		ctx.encrypted.Paid(organization)
 	}
-	if conn != nil {
+	if conn := ingressConn(ctx.request.Context()); conn != nil {
 		conn.Paid(organization)
+		s.clientSockets.regroup(conn)
 	}
 }
 

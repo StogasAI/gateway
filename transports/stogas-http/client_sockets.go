@@ -138,6 +138,9 @@ func (c *clientSockets) release(conn net.Conn) {
 	c.update(conn, func(socket *clientSocket) { socket.held-- })
 }
 
+// regroup puts a socket among those of its client once that is a customer.
+func (c *clientSockets) regroup(conn net.Conn) { c.update(conn, (*clientSocket).leave) }
+
 func (c *clientSockets) observe(conn net.Conn, state http.ConnState) {
 	switch state {
 	case http.StateNew, http.StateActive:

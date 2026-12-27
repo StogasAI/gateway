@@ -30,7 +30,7 @@ type storedSession struct {
 	pins     int           // Includes starts that are still authenticating.
 	active   int           // Authenticated requests only; rejected starts never extend idle time.
 	opening  chan struct{} // Holds the one start that opens the session's next turn.
-	payer    string        // The organization whose hold last paid for one of its requests.
+	payer    string        // The organization that last paid for one of its requests.
 	retired  bool
 	// Its places in Store.idle and Store.payers, while no request is active.
 	idle, ofPayer *list.Element
@@ -55,7 +55,7 @@ type Store struct {
 
 type SessionDiagnostics struct {
 	Open int `json:"open"`
-	// Unpaid counts the open sessions without a request that a hold paid for.
+	// Unpaid counts the open sessions without a request that anyone paid for.
 	Unpaid      int    `json:"unpaid"`
 	Retained    int    `json:"retained"`
 	Active      int    `json:"activeRequests"`
@@ -180,14 +180,19 @@ func (s *Store) AcceptStart(ctx context.Context, client ingress.Client, id [32]b
 	request.pay = func(organization string) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		// An idle session stays in the list where it rests.
-		if organization == "" || entry.active == 0 {
+		if entry.retired || entry.payer == organization {
 			return
 		}
-		if entry.payer == "" && !entry.retired {
+		if entry.payer == "" {
 			s.stats.Unpaid--
 		}
-		entry.payer = organization
+		resting := entry.ofPayer != nil
+		if resting {
+			s.unlist(entry)
+		}
+		if entry.payer = organization; resting {
+			s.list(entry)
+		}
 	}
 	request.release = func() {
 		s.mu.Lock()
@@ -391,15 +396,8 @@ func (s *Store) Diagnostics() SessionDiagnostics {
 
 // rest lists a session as the last one that ran a request.
 func (s *Store) rest(entry *storedSession) {
-	sessions := s.payers[entry.payer]
-	if sessions == nil {
-		sessions = list.New()
-		s.payers[entry.payer] = sessions
-	}
-	entry.idle, entry.ofPayer = s.idle.PushBack(entry), sessions.PushBack(entry)
-	if sessions.Len() > protectedSessions {
-		s.large[entry.payer] = sessions
-	}
+	entry.idle = s.idle.PushBack(entry)
+	s.list(entry)
 }
 
 // wake takes a session out of its lists.
@@ -407,10 +405,28 @@ func (s *Store) wake(entry *storedSession) {
 	if entry.idle == nil {
 		return
 	}
-	sessions := s.payers[entry.payer]
 	s.idle.Remove(entry.idle)
+	entry.idle = nil
+	s.unlist(entry)
+}
+
+// list adds an idle session to those of its payer, and unlist takes it out.
+func (s *Store) list(entry *storedSession) {
+	sessions := s.payers[entry.payer]
+	if sessions == nil {
+		sessions = list.New()
+		s.payers[entry.payer] = sessions
+	}
+	entry.ofPayer = sessions.PushBack(entry)
+	if sessions.Len() > protectedSessions {
+		s.large[entry.payer] = sessions
+	}
+}
+
+func (s *Store) unlist(entry *storedSession) {
+	sessions := s.payers[entry.payer]
 	sessions.Remove(entry.ofPayer)
-	entry.idle, entry.ofPayer = nil, nil
+	entry.ofPayer = nil
 	if sessions.Len() <= protectedSessions {
 		delete(s.large, entry.payer)
 	}

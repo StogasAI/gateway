@@ -123,14 +123,15 @@ func TestStoreReclaimsTheOldestUnpaidSessionsFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if unpaid := store.Diagnostics().Unpaid; unpaid != 1 {
-		t.Fatalf("%d unpaid sessions before the hold", unpaid)
-	}
-	request.Paid("customer")
-	request.Paid("customer")
 	request.Close()
-	if store.Diagnostics().Unpaid != 0 {
-		t.Fatal("a hold did not mark its session")
+	if unpaid := store.Diagnostics().Unpaid; unpaid != 1 {
+		t.Fatalf("%d unpaid sessions before the payment", unpaid)
+	}
+	// A request settles after its answer, when its session already rests.
+	request.Paid("customer")
+	request.Paid("customer")
+	if store.Diagnostics().Unpaid != 0 || store.idle.Len() != 1 || len(store.payers) != 1 || store.payers["customer"].Len() != 1 {
+		t.Fatal("a payment did not mark its session")
 	}
 	authenticating := openStoredSession(t, store).ID
 	store.sessions[authenticating].pins++
@@ -153,6 +154,7 @@ func TestStoreReclaimsTheOldestUnpaidSessionsFirst(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	store.Close()
+	request.Paid("late")
 	if got := store.Diagnostics(); got.Open != 0 || got.Unpaid != 0 || got.Retained != 0 || store.idle.Len() != 0 || len(store.payers) != 0 || len(store.large) != 0 {
 		t.Fatalf("closing left %+v", got)
 	}
@@ -167,14 +169,17 @@ func TestStoreReclaimsFromTheOrganizationWithTheMostSessions(t *testing.T) {
 	}
 	defer store.Close()
 	open := func(organization string, sessions int) (ids [][32]byte) {
-		for range sessions {
+		for number := range sessions {
 			client := openStoredSession(t, store)
 			request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 0, client.Start(0))
 			if err != nil {
 				t.Fatal(err)
 			}
-			request.Paid(organization)
+			if number%2 == 0 {
+				request.Paid(organization)
+			}
 			request.Close()
+			request.Paid(organization)
 			ids = append(ids, client.ID)
 		}
 		return ids

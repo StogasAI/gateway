@@ -433,15 +433,17 @@ func (r *providerRun) report(memory *requestMemoryLease, last *schemas.BifrostEr
 func (s *Server) finalizeAfterResponse(ctx *requestContext, run *providerRun, call *schemas.BifrostContext) {
 	ctx.finalize = func() {
 		run.cancel()
-		s.finalizeState(call, run.state, ctx.memory)
+		s.finalizeState(run, call, ctx.memory)
 	}
 }
 
 // finalizeState settles a request that has ended. What it holds until then
 // waits only for the database.
-func (s *Server) finalizeState(call *schemas.BifrostContext, state *stogas.State, memory *requestMemoryLease) {
+func (s *Server) finalizeState(run *providerRun, call *schemas.BifrostContext, memory *requestMemoryLease) {
 	defer memory.awaitDatabase()()
-	stogas.FinalizeState(context.WithoutCancel(call), s.runtime.Billing(), state)
+	if stogas.FinalizeState(context.WithoutCancel(call), s.runtime.Billing(), run.state) {
+		s.markPaid(run.client, run.state.Authorization.OrganizationID)
+	}
 }
 
 // ingestProviderResult returns the reply that the caller gets, the provider's
@@ -489,7 +491,7 @@ func (s *Server) finishDetachedUnary(run *providerRun, memory *requestMemoryLeas
 	defer memory.release()
 	defer run.cancel()
 	call := run.request
-	defer func() { s.finalizeState(call, run.state, memory) }()
+	defer func() { s.finalizeState(run, call, memory) }()
 	result := <-pending
 	switch {
 	case !result.called:
@@ -574,7 +576,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		defer completion()
 		defer streamProof.Close()
 		defer heldMemory.release()
-		defer func() { s.finalizeState(call, state, memory) }()
+		defer func() { s.finalizeState(run, call, memory) }()
 		// The record states how long pacing held the first token, which is known when the last
 		// write ends. That write has the deadline of every write, so a client cannot hold the
 		// record back.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"net/netip"
 	"runtime"
@@ -26,8 +27,9 @@ func onePlace() *Turns {
 	return turns
 }
 
+// stranger is a client from a network of its own.
 func stranger(number int) Client {
-	return Client{address: netip.AddrFrom4([4]byte{192, 0, byte(number >> 8), byte(number)})}
+	return Client{address: netip.AddrFrom4([4]byte{10 + byte(number>>8), byte(number), 0, 1})}
 }
 
 func enter(t *testing.T, turns *Turns, client Client) (leave func()) {
@@ -304,7 +306,7 @@ func TestACustomerDoesNotWaitForStrangers(t *testing.T) {
 func TestAnAddressStandsForWhoeverPaidFromItLast(t *testing.T) {
 	turns := newTurns(processors)
 	address, network := At(netip.MustParseAddr("::ffff:192.0.2.1")), At(netip.MustParseAddr("2001:db8::1"))
-	if address != stranger(0x0201) || network != At(netip.MustParseAddr("2001:db8::ffff:0:0:2")) || network == At(netip.MustParseAddr("2001:db8:0:1::1")) {
+	if address != At(netip.MustParseAddr("192.0.2.1")) || network != At(netip.MustParseAddr("2001:db8::ffff:0:0:2")) || network == At(netip.MustParseAddr("2001:db8:0:1::1")) {
 		t.Fatal("one subscriber is several clients, or several are one", address, network)
 	}
 	if turns.known(address) != address {
@@ -434,6 +436,28 @@ func TestTheStepsOfAClientCountOnTheirOwn(t *testing.T) {
 		free()
 		synctest.Wait()
 		if want := []string{"shared", "other"}; !slices.Equal(order, want) {
+			t.Fatalf("order %v", order)
+		}
+		idle(t, turns)
+	})
+}
+
+// The gateway goes on with what it has begun: of clients that are new to their step, and whose networks
+// are equally busy, the one with the latest step comes first, however long the others have waited.
+func TestALaterStepComesFirstAmongEquals(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		turns := onePlace()
+		free := enter(t, turns, stranger(9))
+		var order []Step
+		for number, step := range []Step{Setup, FirstTurn, Turn} {
+			client := stranger(number)
+			turns.arrives(t, client)
+			go turns.Run(t.Context(), client, step, func() { order = append(order, step) })
+			time.Sleep(maxWait/3 - time.Millisecond)
+		}
+		free()
+		synctest.Wait()
+		if want := []Step{Turn, FirstTurn, Setup}; !slices.Equal(order, want) {
 			t.Fatalf("order %v", order)
 		}
 		idle(t, turns)
@@ -580,4 +604,135 @@ func TestPlacesHoldUnderContention(t *testing.T) {
 	if completed := stats.Customers.Completed + stats.Strangers.Completed; completed != uint64(served.Load()) || served.Load() == 0 || refused.Load() == 0 {
 		t.Fatalf("%d completed, %d served, %d gave up", completed, served.Load(), refused.Load())
 	}
+}
+
+// connects has a client open a connection and wait for a place for its handshake.
+func (l *line) connects(client Client, name string) {
+	conn := l.turns.arrives(l.t, client)
+	go func() {
+		leave, err := l.turns.enter(l.t.Context(), client, connection, conn)
+		if err != nil {
+			l.t.Error(err)
+			return
+		}
+		l.order = append(l.order, name)
+		leave()
+	}()
+	synctest.Wait()
+}
+
+// arrives has a client open a connection.
+func (t *Turns) arrives(test *testing.T, client Client) *Conn {
+	test.Helper()
+	conn := &Conn{turns: t, client: client}
+	if err := t.arrive(test.Context(), conn); err != nil {
+		test.Fatal(err)
+	}
+	return conn
+}
+
+// A flood whose addresses never come twice is new with each. Whoever comes from a network that fewer
+// others came from without a payment is served before it, even after it was refused.
+func TestACrowdComesAfterAClientFromElsewhere(t *testing.T) {
+	for _, test := range []struct {
+		name             string
+		attacker         func(number int) string
+		client, neighbor string
+	}{
+		{"a botnet with some addresses in many networks", func(n int) string { return fmt.Sprintf("%d.7.%d.1", 20+n%64, n/64) }, "3.80.1.1", "20.7.99.9"},
+		{"a network with many addresses", func(n int) string { return fmt.Sprintf("100.9.%d.%d", n/200, 1+n%200) }, "3.80.1.1", "100.9.99.9"},
+		{"a network of IPv6, where every address is a subscriber's", func(n int) string { return fmt.Sprintf("2001:db8:%x:%x::1", n%16, n) }, "2001:db9::1", "2001:db8:99::1"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				turns := onePlace()
+				at := func(address string) Client { return At(netip.MustParseAddr(address)) }
+				const attackers = 640
+				for number := range attackers {
+					turns.arrives(t, at(test.attacker(number)))
+					time.Sleep(time.Millisecond)
+				}
+				free := enter(t, turns, stranger(9))
+				l := &line{t: t, turns: turns}
+				for number := range 20 {
+					l.connects(at(test.attacker(attackers+number)), fmt.Sprint("attacker ", number))
+				}
+				l.connects(at(test.neighbor), "neighbor")
+				client := at(test.client)
+				turns.arrives(t, client)
+				l.connects(client, "client that came before")
+				free()
+				synctest.Wait()
+				if len(l.order) != 22 || l.order[0] != "client that came before" {
+					t.Fatalf("order %v", l.order)
+				}
+				idle(t, turns)
+			})
+		})
+	}
+}
+
+// Beside one busy address, others of its network come first, however busy that is.
+func TestABusyAddressDoesNotPutItsNetworkOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		turns := onePlace()
+		busy, neighbor, elsewhere := At(netip.MustParseAddr("3.80.1.1")), At(netip.MustParseAddr("3.80.1.2")), stranger(1)
+		for range 50 {
+			turns.arrives(t, busy)
+			work(t, turns, busy, time.Millisecond)
+		}
+		for range 3 {
+			turns.arrives(t, elsewhere)
+		}
+		free := enter(t, turns, stranger(9))
+		l := &line{t: t, turns: turns}
+		l.connects(busy, "busy")
+		l.connects(elsewhere, "elsewhere")
+		l.connects(neighbor, "neighbor")
+		free()
+		synctest.Wait()
+		if want := []string{"neighbor", "elsewhere", "busy"}; !slices.Equal(l.order, want) {
+			t.Fatalf("order %v", l.order)
+		}
+	})
+}
+
+// Who pays is no stranger, so a network full of customers is no crowd, and neither is one that has
+// been quiet for a while.
+func TestACrowdIsForgottenAndCustomersAreNone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		turns := newTurns(processors)
+		neighbor := func(number int) Client { return At(netip.AddrFrom4([4]byte{3, 80, 0, byte(number)})) }
+		halves := func() float64 { // of the crowd until it is forgotten
+			turns.mu.Lock()
+			defer turns.mu.Unlock()
+			return math.Round(max(0, turns.crowds.Get(neighbor(0).network()).Sub(time.Now()).Seconds())/halfLife.Seconds()*1e3) / 1e3
+		}
+		for number := range 255 {
+			turns.arrives(t, neighbor(number))
+			turns.arrives(t, neighbor(number)) // which counts once
+		}
+		if got := halves(); got != 8 {
+			t.Fatalf("255 strangers count for %v half-lives", got)
+		}
+		for number := range 128 {
+			turns.paid(neighbor(number), "organization")
+			turns.paid(neighbor(number), "other")
+		}
+		if got := halves(); got != 7 {
+			t.Fatalf("127 strangers beside 128 customers count for %v half-lives", got)
+		}
+		turns.arrives(t, neighbor(0))
+		if got := halves(); got != 7 {
+			t.Fatalf("with a customer who comes back they count for %v half-lives", got)
+		}
+		time.Sleep(7 * halfLife)
+		if got := halves(); got != 0 {
+			t.Fatalf("after a while they still count for %v half-lives", got)
+		}
+		turns.paid(neighbor(200), "organization")
+		if got := halves(); got != 0 {
+			t.Fatalf("a late payment leaves %v half-lives", got)
+		}
+	})
 }

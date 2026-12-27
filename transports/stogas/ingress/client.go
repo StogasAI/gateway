@@ -27,9 +27,19 @@ func At(address netip.Addr) Client {
 	return Client{address: address}
 }
 
+// network is the first address of a stranger's network, which has a size that providers have: an IPv4
+// /16 or an IPv6 /32. It is invalid for a client without an address.
+func (c Client) network() netip.Addr {
+	bits := 16
+	if c.address.Is6() {
+		bits = 32
+	}
+	network, _ := c.address.Prefix(bits)
+	return network.Addr()
+}
+
 // Step is what the gateway does for a client. Its recent work counts for each step on its own,
-// because others may share its address until someone has paid. Among clients with equal work, a
-// later step comes first: it follows one that the gateway has already done for the client.
+// because others may share its address until someone has paid.
 type Step uint8
 
 const (
