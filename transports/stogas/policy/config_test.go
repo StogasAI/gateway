@@ -183,18 +183,24 @@ func TestPolicyFieldRegistryIsClosed(t *testing.T) {
 }
 
 // testdata/fields.json gives other implementations the registry as data.
-func TestPolicyFieldRegistryMatchesTestdata(t *testing.T) {
-	raw, err := os.ReadFile("testdata/fields.json")
+func TestPolicyRegistriesMatchTestdata(t *testing.T) {
+	matchTestdata(t, "testdata/fields.json", exactFieldTypes)
+	matchTestdata(t, "testdata/settings.json", RequestSettings)
+}
+
+func matchTestdata[Value comparable](t *testing.T, path string, registry map[string]Value) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got map[string]string
+	var got map[string]Value
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if !maps.Equal(got, exactFieldTypes) {
-		expected, _ := json.MarshalIndent(exactFieldTypes, "", "\t")
-		t.Fatalf("testdata/fields.json differs from the registry; want:\n%s", expected)
+	if !maps.Equal(got, registry) {
+		expected, _ := json.MarshalIndent(registry, "", "\t")
+		t.Errorf("%s differs from the registry; want:\n%s", path, expected)
 	}
 }
 
