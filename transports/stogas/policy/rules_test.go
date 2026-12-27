@@ -822,6 +822,7 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 	for _, raw := range []string{
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
 		`{"rules":{"r":{"when":"'tools' in request.settings","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
+		`{"rules":{"r":{"when":"size(request.unknownFields) > 0","routing":{"fallbacks":0}}}}`,
 		`{"rules":{"r":{"when":"request.maxOutputTokens > 8192","timeouts":{"outputIdleSeconds":60}}}}`,
 		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","deployments":{"allow":["provider:openai"]},"retries":2},"timeouts":{"outputIdleSeconds":60}}}}`,
 	} {

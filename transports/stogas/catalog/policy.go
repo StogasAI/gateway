@@ -102,6 +102,8 @@ type policyRequestData struct {
 	StoredInput    bool        `json:"storedInput"`
 	SystemMessages func() bool `json:"systemMessages"`
 	Transport      string      `json:"transport"`
+	// UnknownFields lists what the request sends that the gateway does not know, which no deployment gets.
+	UnknownFields []string `json:"unknownFields"`
 }
 
 // resolvedPolicyValues are the facts that policies read about one candidate. Most expressions of a
@@ -847,7 +849,9 @@ func (r *ResolvedRequest) policyRequestData() policyRequestData {
 		data.MCPServersWithoutApproval, data.EstimatedTextTokens = facts.mcpUnattended, facts.estimatedTextTokens
 	}
 	if r.settings != nil {
-		data.Settings, data.DroppedSettings, data.MaxOutputTokens, data.ReasoningEffort = r.settings.names, r.droppedSettings, r.maxOutputTokens, r.reasoningLevel
+		// A request without unknown fields has an empty list of them, not a missing one.
+		data.Settings, data.UnknownFields = r.settings.names, append([]string{}, r.settings.unknown...)
+		data.DroppedSettings, data.MaxOutputTokens, data.ReasoningEffort = r.droppedSettings, r.maxOutputTokens, r.reasoningLevel
 	}
 	if arrival := r.policyArrival; arrival != nil {
 		data.ClientCountry, data.ClientWithin = arrival.Client.RecordedCountry(), arrival.Client.Within()

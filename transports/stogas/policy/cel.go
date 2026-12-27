@@ -798,7 +798,7 @@ var requestWideFacts = map[string]bool{
 	"authentication": true, "bodyBytes": true, "clientCountry": true, "clientTools": true, "clientWithin": true,
 	"estimatedTextTokens": true, "hostedTools": true, "interface": true, "keyExchange": true, "mcpServers": true,
 	"mcpServersWithoutApproval": true, "mcpTools": true, "model": true, "settings": true, "storedInput": true,
-	"systemMessages": true, "time": true, "transport": true,
+	"systemMessages": true, "time": true, "transport": true, "unknownFields": true,
 }
 
 // factsOfDeployments names the fields that can differ between the candidates of a request: those of the catalog and of

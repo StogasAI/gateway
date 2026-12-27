@@ -282,6 +282,11 @@ func TestPoliciesDecideByTheSettingsOfARequest(t *testing.T) {
 		{name: "a setting beside them", filter: `request.settings.all(s, s in ['model', 'max_output_tokens', 'stream'])`, settings: `"max_tokens":100,"temperature":0.2`},
 		{name: "a required setting", filter: `'user' in request.settings`, settings: `"user":"u-1"`, served: azure},
 		{name: "a required setting that is empty", filter: `'user' in request.settings`, settings: `"user":""`},
+		{name: "no unknown field", filter: `size(request.unknownFields) == 0`, settings: `"top_k":5`, served: azure},
+		{name: "an unknown field", filter: `size(request.unknownFields) == 0`, settings: `"future_field":1`},
+		{name: "an unknown field in an object", filter: `!('stream_options.future_field' in request.unknownFields)`, settings: `"stream":true,"stream_options":{"future_field":1}`},
+		{name: "an unknown field that may be left out", filter: `request.unknownFields.all(f, f == 'future_field')`, settings: `"future_field":1`, served: azure},
+		{name: "an unknown field is no setting", filter: `size(request.settings) == 1 && size(request.droppedSettings) == 0`, settings: `"future_field":1`, served: azure},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			filter := ""
