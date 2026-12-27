@@ -489,7 +489,7 @@ func TestTypedToolsRuleOutOtherInterfaces(t *testing.T) {
 	for deployment, takes := range map[string]bool{
 		"openai-gpt-5.6-sol": true, "azure-gpt-5.6-sol": true, "anthropic-claude-opus-5-5": false, "chutes-glm-5.2": false,
 	} {
-		for _, tool := range []string{"apply_patch", "computer", "shell", "tool_search"} {
+		for _, tool := range []string{"apply_patch", "computer", "shell"} {
 			simulation := simulate(input, RouteResponses, "deployment:"+deployment, toolsOf(tool))
 			if (simulation.Err == nil) != takes {
 				t.Errorf("%s on %s: %v", tool, deployment, simulation.Err)

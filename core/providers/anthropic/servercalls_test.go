@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/stretchr/testify/assert"
 )
 
 // Blocks of Claude's own tools and of one client tool, as an assistant message holds them.
@@ -23,6 +24,10 @@ const (
 	codeResult   = `{"type":"code_execution_tool_result","tool_use_id":"srvtoolu_01code","content":{"type":"code_execution_result","stdout":"1\n","stderr":"","return_code":0,"abort_reason":"timeout","content":[]}}`
 	codeFetch    = `{"type":"server_tool_use","id":"srvtoolu_01fetch","name":"web_fetch","input":{"url":"https://example.com"},"caller":{"type":"code_execution_20260120","tool_id":"srvtoolu_01code"}}`
 	codeFetched  = `{"type":"web_fetch_tool_result","tool_use_id":"srvtoolu_01fetch","content":{"type":"web_fetch_tool_result_error","error_code":"url_not_allowed"},"caller":{"type":"code_execution_20260120","tool_id":"srvtoolu_01code"}}`
+	toolSearch   = `{"type":"server_tool_use","id":"srvtoolu_01tools","name":"tool_search_tool_regex","input":{"pattern":"pods"},"caller":{"type":"direct"}}`
+	toolsFound   = `{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_01tools","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"kubectl"}]}}`
+	toolsNone    = `{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_01tools","content":{"type":"tool_search_tool_search_result","tool_references":[]}}`
+	toolsError   = `{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_01tools","content":{"type":"tool_search_tool_result_error","error_code":"invalid_tool_input","error_message":"The pattern is not valid."}}`
 	mcpCall      = `{"type":"mcp_tool_use","id":"mcptoolu_01","name":"ask","server_name":"wiki","input":{"q":"pods"}}`
 	mcpResult    = `{"type":"mcp_tool_result","tool_use_id":"mcptoolu_01","is_error":false,"content":[{"type":"text","text":"Answer."}]}`
 	cutSearch    = `{"type":"server_tool_use","id":"srvtoolu_01search","name":"web_search","input":{}}`
@@ -82,6 +87,9 @@ func serverCallItems(items []schemas.ResponsesMessage) string {
 		if item.Status != nil {
 			entry += " " + *item.Status
 		}
+		if *item.Type == schemas.ResponsesMessageTypeToolSearchCall && (item.Execution == nil || *item.Execution != "server") {
+			entry += " that names no server"
+		}
 		if strings.HasSuffix(string(*item.Type), "_call") && *item.Type != schemas.ResponsesMessageTypeFunctionCall {
 			switch call, result := ServerCallBlocks(item); {
 			case call && !result:
@@ -110,14 +118,19 @@ func TestServerCallsBecomeItems(t *testing.T) {
 			"web_fetch_call completed, web_search_call completed, message completed"},
 		"calls that fail": {"end_turn", []string{fetchCall, searchCall, fetchError, searchError, finalText},
 			"web_fetch_call failed, web_search_call failed, message completed"},
-		"calls left unrun": {"tool_use", []string{clientCall, fetchCall, searchCall, codeCall, mcpCall},
-			"function_call completed, web_fetch_call in_progress call, web_search_call in_progress call, code_interpreter_call in_progress call, mcp_call in_progress call"},
+		"calls left unrun": {"tool_use", []string{clientCall, fetchCall, searchCall, codeCall, toolSearch, mcpCall},
+			"function_call completed, web_fetch_call in_progress call, web_search_call in_progress call, code_interpreter_call in_progress call, tool_search_call in_progress call, mcp_call in_progress call"},
 		"a paused turn": {"pause_turn", []string{fetchCall, searchCall, fetchResult},
 			"web_fetch_call completed, web_search_call in_progress call"},
-		"late results": {"end_turn", []string{fetchResult, searchResult, codeResult, mcpResult, finalText},
-			"web_fetch_call completed result, web_search_call completed result, code_interpreter_call completed result, mcp_call completed result, message completed"},
-		"late results that failed": {"end_turn", []string{fetchError, searchError, finalText},
-			"web_fetch_call failed result, web_search_call failed result, message completed"},
+		"late results": {"end_turn", []string{fetchResult, searchResult, codeResult, toolsFound, mcpResult, finalText},
+			"web_fetch_call completed result, web_search_call completed result, code_interpreter_call completed result, tool_search_call completed result, mcp_call completed result, message completed"},
+		"late results that failed": {"end_turn", []string{fetchError, searchError, toolsError, finalText},
+			"web_fetch_call failed result, web_search_call failed result, tool_search_call failed result, message completed"},
+		"a tool search between two others": {"end_turn", []string{searchCall, toolSearch, searchResult, toolsFound, finalText},
+			"web_search_call completed, tool_search_call completed, message completed"},
+		"a tool search that failed":        {"end_turn", []string{toolSearch, toolsError, finalText}, "tool_search_call failed, message completed"},
+		"a tool search that found nothing": {"end_turn", []string{toolSearch, toolsNone, finalText}, "tool_search_call completed, message completed"},
+		"a late one that found nothing":    {"end_turn", []string{toolsNone, finalText}, "tool_search_call completed result, message completed"},
 		"a late search that found nothing": {"end_turn", []string{searchNone, finalText}, "web_search_call completed result, message completed"},
 		"a search that found nothing":      {"end_turn", []string{searchCall, searchNone, finalText}, "web_search_call completed, message completed"},
 		"code that fetches for this reply": {"end_turn", []string{codeFetch, codeFetched, codeResult, finalText},
@@ -183,8 +196,13 @@ func TestServerCallsKeepTheirPlaceInARequest(t *testing.T) {
 	}{
 		"two calls at once":           {thanks, []string{fetchCall, searchCall, fetchResult, searchResult, finalText}},
 		"each result after its call":  {thanks, []string{fetchCall, fetchResult, searchCall, searchError, finalText}},
-		"calls left unrun":            {clientResult, []string{clientCall, fetchCall, searchCall, codeCall, mcpCall}},
-		"late results":                {thanks, []string{fetchError, searchResult, codeResult, mcpResult, finalText}},
+		"calls left unrun":            {clientResult, []string{clientCall, fetchCall, searchCall, codeCall, toolSearch, mcpCall}},
+		"late results":                {thanks, []string{fetchError, searchResult, codeResult, toolsFound, mcpResult, finalText}},
+		"tool searches":               {thanks, []string{searchCall, toolSearch, searchResult, toolsFound, clientCall}},
+		"a tool search that failed":   {thanks, []string{toolSearch, toolsError, finalText}},
+		"one that found no tool":      {thanks, []string{toolSearch, toolsNone, finalText}},
+		"late, and it found no tool":  {thanks, []string{toolsNone, finalText}},
+		"late, and it failed":         {thanks, []string{toolsError, finalText}},
 		"a search that found nothing": {thanks, []string{searchCall, searchNone, finalText}},
 		"code that fetched":           {thanks, []string{codeCall, codeFetch, codeFetched, codeResult, finalText}},
 		"a search that the limit cut": {"", []string{finalText, cutSearch}},
@@ -232,6 +250,7 @@ func TestARequestKeepsTheCacheMarkOfAHostedCall(t *testing.T) {
 		"the call alone":       {[]string{marked(fetchCall), fetchResult, finalText}, 1},
 		"both":                 {[]string{marked(codeCall), marked(codeResult), finalText}, 1},
 		"an MCP result":        {[]string{mcpCall, marked(mcpResult), finalText}, 1},
+		"a tool search":        {[]string{toolSearch, marked(toolsFound), finalText}, 1},
 		"a result by itself":   {[]string{marked(searchResult), finalText}, 0},
 		"the second of a pair": {[]string{searchCall, searchResult, fetchCall, marked(fetchResult), finalText}, 3},
 	} {
@@ -249,12 +268,32 @@ func TestARequestKeepsTheCacheMarkOfAHostedCall(t *testing.T) {
 	}
 }
 
+// OpenAI defers every tool of an MCP server with one setting. Claude has it among the defaults of the toolset, where
+// the list of allowed tools stands too, and the client's own toolset wins over both.
+func TestADeferredServerDefersItsTools(t *testing.T) {
+	for settings, want := range map[string]string{
+		``:                         `{}`,
+		`,"defer_loading":false`:   `{}`,
+		`,"defer_loading":true`:    `{"default_config":{"defer_loading":true}}`,
+		`,"allowed_tools":["ask"]`: `{"default_config":{"enabled":false},"configs":{"ask":{"enabled":true}}}`,
+		`,"allowed_tools":["ask"],"defer_loading":true`:                  `{"default_config":{"enabled":false,"defer_loading":true},"configs":{"ask":{"enabled":true}}}`,
+		`,"default_config":{"defer_loading":false},"defer_loading":true`: `{"default_config":{"defer_loading":false}}`,
+	} {
+		tool := responsesToolFromJSON(t, `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com"`+settings+`}`)
+		_, toolset := convertBifrostMCPToolToAnthropicNew(&tool)
+		want = strings.Replace(want, "{", `{"type":"mcp_toolset","mcp_server_name":"wiki",`, 1)
+		assert.JSONEq(t, strings.Replace(want, ",}", "}", 1), mustJSON(t, toolset), "a server with %s", settings)
+	}
+}
+
 // A tool_choice that selects a web tool by its type names that tool for Claude, whatever the version
 // of the type.
-func TestWebToolSelectorNamesClaudesTool(t *testing.T) {
+func TestAToolSelectorNamesClaudesTool(t *testing.T) {
 	for selector, want := range map[string]string{
 		"web_search": "web_search", "web_search_20250305": "web_search", "web_search_20260209": "web_search",
 		"web_fetch": "web_fetch", "web_fetch_20250910": "web_fetch",
+		"tool_search_tool_regex": "tool_search_tool_regex", "tool_search_tool_bm25_20251119": "tool_search_tool_bm25",
+		"tool_search": "tool_search_tool_bm25",
 	} {
 		got := convertResponsesToolChoiceToAnthropic(&schemas.ResponsesToolChoice{
 			ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{Type: schemas.ResponsesToolChoiceType(selector)},

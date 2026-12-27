@@ -304,7 +304,7 @@ func claudeCallBlocks(state *State, item *schemas.ResponsesMessage) (call, resul
 	}
 	switch *item.Type {
 	case schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall,
-		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeMCPCall:
+		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeToolSearchCall:
 		if item.Status != nil && *item.Status == "incomplete" {
 			return true, false
 		}

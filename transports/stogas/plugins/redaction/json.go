@@ -1051,7 +1051,7 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 		return jsonKeyName
 	case "output":
 		return jsonKeyOutput
-	case "arguments":
+	case "arguments", "input_examples":
 		return jsonKeyArguments
 	case "reasoning", "reasoning_content":
 		return jsonKeyReasoning
@@ -1092,12 +1092,12 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 	case "id", "item_id", "call_id", "tool_call_id", "tool_use_id", "tool_id", "file_id", "container_id", "conversation_id",
 		"request_id", "session_id", "skill_id", "previous_response_id", "prompt_cache_key", "prompt_cache_isolation_key",
 		"approval_request_id", "model", "namespace", "server_label", "server_name", "tool_name", "code_execution_tool_name",
-		"datastore", "engine":
+		"toolset_name", "tab_id", "download_id", "datastore", "engine":
 		return jsonKeyIdentifier
 	case "role", "status", "phase", "execution", "detail", "format", "syntax", "media_type", "ttl", "scope", "mode", "verbosity", "effort",
 		"search_context_size", "search_content_types", "response_inclusion", "ranker", "quality", "size", "background", "complexity",
 		"moderation", "output_format", "input_fidelity", "memory_limit", "version", "button", "keys",
-		"file_ids", "vector_store_ids", "exclude_tools", "clear_tool_inputs",
+		"file_ids", "vector_store_ids", "exclude_tools", "clear_tool_inputs", "tool_references",
 		"code_execution_result_type", "code_execution_abort_reason", "code_execution_error_code", "code_execution_container_expires_at",
 		"web_fetch_result_type", "web_fetch_error_code", "web_fetch_retrieved_at":
 		return jsonKeyWord

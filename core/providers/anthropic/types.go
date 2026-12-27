@@ -1362,7 +1362,9 @@ const (
 	AnthropicContentBlockTypeTextEditorCodeExecutionToolResult AnthropicContentBlockType = "text_editor_code_execution_tool_result"
 	AnthropicContentBlockTypeToolSearchToolResult              AnthropicContentBlockType = "tool_search_tool_result"
 	AnthropicContentBlockTypeToolSearchToolSearchResult        AnthropicContentBlockType = "tool_search_tool_search_result" // content object of a tool_search_tool_result
+	AnthropicContentBlockTypeToolSearchToolResultError         AnthropicContentBlockType = "tool_search_tool_result_error"  // content object of a search that failed
 	AnthropicContentBlockTypeToolReference                     AnthropicContentBlockType = "tool_reference"
+	AnthropicContentBlockTypeBrowserState                      AnthropicContentBlockType = "browser_state" // Stogas: in a tool_result of the browser toolset
 	AnthropicContentBlockTypeContainerUpload                   AnthropicContentBlockType = "container_upload"
 	AnthropicContentBlockTypeAdvisorToolResult                 AnthropicContentBlockType = "advisor_tool_result"
 	AnthropicContentBlockTypeMCPToolUse                        AnthropicContentBlockType = "mcp_tool_use"
@@ -1480,6 +1482,10 @@ type AnthropicContentBlock struct {
 
 	// tool_reference block — tool_name field on the block itself
 	ToolName *string `json:"tool_name,omitempty"`
+
+	// Stogas: browser_state block, as the client wrote it
+	Tabs         json.RawMessage `json:"tabs,omitempty"`
+	StateChanges json.RawMessage `json:"state_changes,omitempty"`
 
 	// container_upload block + web_fetch_result inner file_id reference
 	FileID *string `json:"file_id,omitempty"`
@@ -1906,10 +1912,7 @@ type AnthropicToolAdvisor struct {
 }
 
 // AnthropicToolInputExample represents an input example for a tool (beta feature)
-type AnthropicToolInputExample struct {
-	Input       json.RawMessage `json:"input"`
-	Description *string         `json:"description,omitempty"`
-}
+type AnthropicToolInputExample = schemas.ChatToolInputExample // Stogas: one type, which keeps the client's own JSON
 
 // AnthropicTool represents a tool in Anthropic format
 type AnthropicTool struct {
@@ -1925,6 +1928,7 @@ type AnthropicTool struct {
 	AllowedCallers      []string                        `json:"allowed_callers,omitempty"`       // Beta: which callers can use this tool
 	InputExamples       []AnthropicToolInputExample     `json:"input_examples,omitempty"`        // Beta: example inputs for the tool
 	EagerInputStreaming *bool                           `json:"eager_input_streaming,omitempty"` // Custom tools only; beta fine-grained-tool-streaming-2025-05-14
+	Configs             json.RawMessage                 `json:"configs,omitempty"`               // Stogas: client toolsets only: which members are on, as the client wrote it
 
 	*AnthropicToolComputerUse
 	*AnthropicToolWebSearch

@@ -1653,6 +1653,8 @@ type ChatTaskBudget struct {
 type ChatToolInputExample struct {
 	Input       json.RawMessage `json:"input"`
 	Description *string         `json:"description,omitempty"`
+
+	Raw json.RawMessage `json:"-"` // Stogas: the example as the client wrote it (inputexamples.go)
 }
 
 // ChatMCPServer is an MCP server definition attached to a chat request.

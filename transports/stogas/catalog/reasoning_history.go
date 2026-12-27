@@ -174,7 +174,7 @@ func (r *ResolvedRequest) RebindAccount(tag string) bool {
 	if r.wire != nil {
 		r.wire.accountTag = tag
 	}
-	r.KeepReadableHistory()
+	_ = r.KeepReadableHistory() // The checks have read the same items.
 	return true
 }
 
@@ -572,13 +572,21 @@ func chatEncryptedReasoningHistory(raw json.RawMessage) bool {
 // lets a call run where no server can (checkMCPCalls). It also puts each output behind a call
 // where the deployment wants one (bridge.CallsForOutputs), and right behind it where the interface wants that order
 // (bridge.ResultsBehindCalls). Translate reads what remains.
-func (r *ResolvedRequest) KeepReadableHistory() {
+func (r *ResolvedRequest) KeepReadableHistory() error {
 	switch {
 	case r == nil:
 	case r.chat != nil:
 		r.chat.Messages = r.readableChatMessages(r.chat.Messages)
 	case r.responses != nil && r.responses.Input.OpenAIResponsesRequestInputArray != nil:
-		input := r.readableResponsesInput(r.responses.Input.OpenAIResponsesRequestInputArray)
+		input := r.responses.Input.OpenAIResponsesRequestInputArray
+		if reads := r.readsClientSearches(); !reads || r.UsesClaudeWire() {
+			tools, err := bridge.WithLoadedTools(r.responses.Tools, input, reads)
+			if err != nil {
+				return invalidField("input")
+			}
+			r.responses.Tools = tools
+		}
+		input = r.readableResponsesInput(input)
 		if !r.takesUnaskedOutputs() {
 			input = bridge.CallsForOutputs(input)
 		}
@@ -587,6 +595,16 @@ func (r *ResolvedRequest) KeepReadableHistory() {
 		}
 		r.responses.Input.OpenAIResponsesRequestInputArray = input
 	}
+	return nil
+}
+
+// readsClientSearches reports whether the deployment takes back the tool searches that the client ran. Claude
+// takes one as the call of a function, which only the request's own tool_search declares. A model that does not
+// gets the tools that they loaded as tools of the request, so a conversation can go on with it.
+func (r *ResolvedRequest) readsClientSearches() bool {
+	return r.Deployment.Capabilities.ToolSearch && (!r.UsesClaudeWire() || slices.ContainsFunc(r.responses.Tools, func(tool schemas.ResponsesTool) bool {
+		return tool.IsClientToolSearch()
+	}))
 }
 
 // reasoningHistory names left out reasoning in DroppedHistory, beside the hosted tools.
@@ -702,6 +720,10 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 			return text, true, true
 		}
 		r.dropHistory(string(tool))
+		return item, false, true
+	}
+	if item.IsClientToolSearchItem() && !r.readsClientSearches() {
+		r.dropHistory(string(HostedToolToolSearch))
 		return item, false, true
 	}
 	// A server's tool list is only a record of what the provider fetched, which no model misses.

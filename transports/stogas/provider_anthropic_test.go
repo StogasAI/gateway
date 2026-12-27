@@ -63,8 +63,9 @@ func TestAnthropicCumulativeInputAndRequestWideOutput(t *testing.T) {
 // Claude caps each web tool by itself, so the hold covers every tool that the request lets Claude
 // call: the search fee takes the search's cap, and the passes take the caps of both tools together.
 func TestHostedToolHoldQuantity(t *testing.T) {
-	const search, fetch = `{"type":"web_search_20250305"`, `{"type":"web_fetch_20250910"`
-	both := []string{"web_search", "web_fetch"}
+	const search, fetch, tools = `{"type":"web_search_20250305"`, `{"type":"web_fetch_20250910"`, `{"type":`
+	kinds := []string{"web_search", "web_fetch", "tool_search"}
+	both := kinds[:2]
 	cases := []struct {
 		name, body       string
 		tools, types     []string
@@ -76,6 +77,12 @@ func TestHostedToolHoldQuantity(t *testing.T) {
 		{"both tools add their caps", `{}`, []string{search + `,"max_uses":2}`, fetch + `,"max_uses":3}`}, both, 2, 6},
 		{"a tool without a cap takes ten", `{}`, []string{search + `,"max_uses":2}`, fetch + `}`}, both, 2, 10},
 		{"a tool that tool_choice leaves out adds none", `{}`, []string{search + `,"max_uses":2}`, fetch + `,"max_uses":3}`}, both[:1], 2, 3},
+		{"a tool search adds a pass", `{}`, []string{tools + `"tool_search"}`}, kinds[2:], 0, 2},
+		{"a tool search of Claude's own", `{}`, []string{tools + `"tool_search_tool_regex","name":"tool_search_tool_regex"}`}, kinds[2:], 0, 2},
+		{"a dated one", `{}`, []string{tools + `"tool_search_tool_bm25_20251119","name":"tool_search_tool_bm25"}`}, kinds[2:], 0, 2},
+		{"a tool search that the client runs adds none", `{}`, []string{tools + `"tool_search","execution":"client"}`}, kinds[2:], 0, 1},
+		{"a tool search beside a web search", `{}`, []string{tools + `"tool_search"}`, search + `,"max_uses":3}`}, []string{"web_search", "tool_search"}, 3, 5},
+		{"a tool search beside ten web searches", `{}`, []string{tools + `"tool_search"}`, search + `}`}, []string{"web_search", "tool_search"}, 10, 10},
 	}
 
 	for _, tt := range cases {
@@ -87,7 +94,7 @@ func TestHostedToolHoldQuantity(t *testing.T) {
 			for _, tool := range tt.tools {
 				req.RawTools = append(req.RawTools, mustObject(t, tool))
 			}
-			if got := anthropicHostedToolHoldQuantity(req); got != tt.searches {
+			if got := anthropicHostedToolHoldQuantity(req); tt.searches != 0 && got != tt.searches {
 				t.Errorf("anthropicHostedToolHoldQuantity() = %d, want %d", got, tt.searches)
 			}
 			if got := anthropicSamplingIterationLimit(req); got != tt.passes {

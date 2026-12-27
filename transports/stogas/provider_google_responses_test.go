@@ -485,8 +485,8 @@ func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 // a required or named tool choice and parallel calls. It sends the functions of a namespace under
 // flat names, because Google returns a call to one under the name namespace.name, which no client
 // tool can have, and core returns the call under its namespace and name. The gateway refuses
-// before it holds funds the tools that would run at Google and custom tools, which Muse lacks, and
-// leaves a tool search to Google, which refuses it. It returns a recorded stream's call.
+// before it holds funds the tools that would run at Google, custom tools and a tool search, which
+// Muse lacks. It returns a recorded stream's call.
 func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "google-cloud/responses-tools")
@@ -525,8 +525,7 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 			t.Fatalf("the client gets the call as %+v", restored)
 		}
 	})
-	t.Run("tool search", func(t *testing.T) { museSendsAsTaken(t, exchange(t, recorded, "muse-ember-1.1 tool search")) })
-	for _, name := range []string{"web search", "remote MCP server", "custom tool"} {
+	for _, name := range []string{"web search", "remote MCP server", "custom tool", "tool search"} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, exchange(t, recorded, "muse-ember-1.1 "+name))); err == nil {
 				t.Fatal("the gateway took a tool that Google refuses")

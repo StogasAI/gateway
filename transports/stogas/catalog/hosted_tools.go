@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
@@ -36,6 +37,10 @@ const (
 	HostedToolEnterpriseWebSearch HostedTool = "enterprise_web_search"
 	HostedToolGoogleMaps          HostedTool = "google_maps"
 	HostedToolVertexAISearch      HostedTool = "vertex_ai_search"
+	// HostedToolToolSearch searches the request's own tools for those that it defers. It reads nothing
+	// else, sends nothing to anyone and costs only its tokens. So the catalog offers it as a capability
+	// (Deployment.searchesTools), and neither policies nor data handling count it as a hosted tool.
+	HostedToolToolSearch HostedTool = "tool_search"
 )
 
 // The tool types of a Responses request that name Google's own tools.
@@ -488,7 +493,7 @@ func filterHostedTools(selections []routingSelection, use hostedToolUse, trace *
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
-		missing := selection.deployment.missingHostedTools(use)
+		missing := selection.deployment.missingHostedTools(selection.provider, use)
 		if len(missing) == 0 {
 			kept = append(kept, selection)
 			continue
@@ -511,11 +516,18 @@ func filterHostedTools(selections []routingSelection, use hostedToolUse, trace *
 // that its route lacks, or the version of a Claude web tool that its offer does not list. A
 // version newer than this release runs where the offer lists the newest version that the release
 // knows, since a hosting that runs Anthropic's latest versions is the one that runs a newer one.
-func (d Deployment) missingHostedTools(use hostedToolUse) []string {
+func (d Deployment) missingHostedTools(provider schemas.ModelProvider, use hostedToolUse) []string {
 	var missing []string
 	for _, tool := range use.listed {
 		offer, offered := d.HostedTools[tool]
 		version, named := use.versions[tool]
+		if tool == HostedToolToolSearch {
+			// Claude alone runs the kinds of search that a request names in Claude's words.
+			if !d.searchesTools(provider) || named && !d.UsesClaudeWire(provider) {
+				missing = append(missing, cmp.Or(version, string(tool)))
+			}
+			continue
+		}
 		known := ClaudeWebToolVersions[tool]
 		switch {
 		case !offered:
@@ -530,6 +542,42 @@ func (d Deployment) missingHostedTools(use hostedToolUse) []string {
 		}
 	}
 	return missing
+}
+
+// claudeToolSearches are the types of Claude's own tool search.
+var claudeToolSearches = []string{"tool_search_tool_bm25", "tool_search_tool_bm25_20251119", "tool_search_tool_regex", "tool_search_tool_regex_20251119"}
+
+// searchesTools reports whether the deployment's provider searches a request's deferred tools itself.
+func (d Deployment) searchesTools(provider schemas.ModelProvider) bool {
+	return d.Capabilities.ToolSearch && runsToolSearch(provider, d.UsesClaudeWire(provider))
+}
+
+// SearchesTools reports the same of a model of the active catalog at a provider that core names. Each model that
+// takes a tool search takes one at every provider that runs it (captures openai/tool-search-models and
+// azure/tool-search-models).
+func SearchesTools(provider schemas.ModelProvider, modelID string) bool {
+	state := activeState()
+	return state != nil && state.searchedModels[modelID] && runsToolSearch(provider, state.graph.Models[modelID].AuthorID == "anthropic")
+}
+
+// runsToolSearch reports whether a provider runs a tool search of its own. Bedrock and Google Cloud run OpenAI's
+// models with a search that the client runs, and none of their own:
+// https://docs.cloud.google.com/gemini/platform/models/partner-models/openai (read December 27, 2026).
+func runsToolSearch(provider schemas.ModelProvider, claude bool) bool {
+	return claude || provider == schemas.OpenAI || provider == schemas.Azure
+}
+
+// searchedModels lists the models that take a tool search on any of their deployments.
+func searchedModels(graph compiledGraph) map[string]bool {
+	searched := map[string]bool{}
+	for _, deployment := range graph.Deployments {
+		for _, route := range deployment.Routes {
+			if route.Capabilities.ToolSearch {
+				searched[deployment.ModelID] = true
+			}
+		}
+	}
+	return searched
 }
 
 // newVersionsRefusal is the error for a request that names a Claude web tool version which this
@@ -590,6 +638,10 @@ func HostedToolOf(tool map[string]json.RawMessage) (HostedTool, bool) {
 		environment, _ := rawObjectValue(tool["environment"])
 		if kind := rawStringValue(environment["type"]); kind != "" && kind != "local" {
 			return HostedToolShell, true
+		}
+	case schemas.ResponsesToolTypeToolSearch:
+		if rawStringValue(tool["execution"]) != schemas.ToolSearchExecutionClient {
+			return HostedToolToolSearch, true
 		}
 	}
 	return "", false
@@ -685,6 +737,8 @@ func hostedCallTool(item *schemas.ResponsesMessage, shells map[string]bool) (Hos
 		if call := item.ResponsesToolMessage; call != nil && call.CallID != nil && shells[*call.CallID] {
 			return HostedToolShell, true
 		}
+	case schemas.ResponsesMessageTypeToolSearchCall, schemas.ResponsesMessageTypeToolSearchOutput:
+		return HostedToolToolSearch, !item.IsClientToolSearchItem()
 	}
 	return "", false
 }
@@ -721,8 +775,19 @@ func hostedShellCalls(input []schemas.ResponsesMessage) map[string]bool {
 // by its ID, where the provider's account keeps it. The steps that the deployment does not read go,
 // as reasoning that it does not read goes.
 func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool HostedTool) bool {
-	if tool == HostedToolImageGeneration {
+	switch tool {
+	case HostedToolImageGeneration:
 		return r.Deployment.keepsProviderState(r.Provider, r.Route)
+	case HostedToolToolSearch:
+		// Each search names the tools that it loaded in its author's own form.
+		if searched := item.ID != nil && strings.HasPrefix(*item.ID, claudeCallID); searched != r.UsesClaudeWire() {
+			return false
+		}
+		if !r.UsesClaudeWire() {
+			return r.RunsOpenAIModel() && r.WireRoute() == RouteResponses
+		}
+		_, answered := anthropicprovider.ServerCallBlocks(item)
+		return !r.claudeLost(*item.ID) && (!answered || claudeReadsResult(item.ResponsesToolMessage, tool))
 	}
 	call := item.ResponsesToolMessage
 	if _, runs := r.Deployment.HostedTools[tool]; !runs || call == nil {
@@ -771,24 +836,46 @@ func openAIWebSearchCallID(id string) bool {
 	return ok && strings.Trim(suffix, "0123456789") != ""
 }
 
-// Anthropic's bash and text editor tools are functions whose schema Claude already knows. A
+// Anthropic's bash, text editor and memory tools are functions whose schema Claude already knows. A
 // request declares one by its dated type and fixed name, Claude calls it by that name with JSON
 // arguments, and the client runs it and returns the result as for any function. These versions
 // are the ones that every listed Claude model takes.
+//
+// A toolset is one entry for many such functions, with which Claude uses the client's computer or
+// browser. Each call names the function, such as left_click, and its toolset, which the result repeats
+// (capture anthropic/memory-and-toolsets). Only a Messages request holds one, because no other
+// interface has a place for the toolset of a call.
 const (
-	AnthropicBashToolType       = "bash_20250124"
-	AnthropicTextEditorToolType = "text_editor_20250728"
+	AnthropicBashToolType        = "bash_20250124"
+	AnthropicTextEditorToolType  = "text_editor_20250728"
+	AnthropicMemoryToolType      = "memory_20250818"
+	AnthropicComputerToolsetType = "computer_toolset_20260801"
+	AnthropicBrowserToolsetType  = "browser_toolset_20260801"
 )
 
-// AnthropicClientToolName returns the name that Anthropic fixes for one of its client tools.
+// AnthropicClientToolName returns the name that Anthropic fixes for one of its client tools, and for a
+// toolset the name that its calls carry.
 func AnthropicClientToolName(rawType string) (string, bool) {
 	switch strings.TrimSpace(rawType) {
 	case AnthropicBashToolType:
 		return "bash", true
 	case AnthropicTextEditorToolType:
 		return "str_replace_based_edit_tool", true
+	case AnthropicMemoryToolType:
+		return "memory", true
+	case AnthropicComputerToolsetType:
+		return "computer", true
+	case AnthropicBrowserToolsetType:
+		return "browser", true
 	}
 	return "", false
+}
+
+// clientToolName is the name by which policies and records know a function or custom tool that a request
+// declares, which for one of Anthropic's client tools is the name that Anthropic fixes.
+func clientToolName(tool map[string]json.RawMessage) string {
+	fixed, _ := AnthropicClientToolName(rawStringValue(tool["type"]))
+	return cmp.Or(fixed, rawStringValue(tool["name"]))
 }
 
 // CanonicalResponsesToolType names a versioned tool type, such as web_search_20250305, by the
@@ -811,6 +898,8 @@ func CanonicalResponsesToolType(rawType string) schemas.ResponsesToolType {
 		return schemas.ResponsesToolTypeWebFetch
 	case strings.HasPrefix(string(toolType), "code_execution"):
 		return schemas.ResponsesToolTypeCodeInterpreter
+	case schemas.ToolSearchVariantName(string(toolType)) != "":
+		return schemas.ResponsesToolTypeToolSearch
 	// OpenAI's computer tool is computer, and Anthropic's dated computer tools read as OpenAI's
 	// retired preview.
 	case toolType == schemas.ResponsesToolTypeComputer:
@@ -823,7 +912,8 @@ func CanonicalResponsesToolType(rawType string) schemas.ResponsesToolType {
 }
 
 // SelectsHostedTool reports whether a tool_choice entry of this type selects a tool that the
-// provider runs. A shell is hosted where the request lists one that runs in a container.
+// provider runs. A shell is hosted where the request lists one that runs in a container, and a tool
+// search where it lists one that the client does not run.
 func SelectsHostedTool(rawBody map[string]json.RawMessage, rawType string) bool {
 	switch CanonicalResponsesToolType(rawType) {
 	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch,
@@ -831,11 +921,11 @@ func SelectsHostedTool(rawBody map[string]json.RawMessage, rawType string) bool 
 		schemas.ResponsesToolTypeImageGeneration, ResponsesToolTypeEnterpriseWebSearch, ResponsesToolTypeGoogleMaps,
 		ResponsesToolTypeVertexAISearch:
 		return true
-	case schemas.ResponsesToolTypeShell:
+	case schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeToolSearch:
 		tools, _ := rawjson.Array(rawBody["tools"])
 		for _, rawTool := range tools {
-			if tool, ok := rawObjectValue(rawTool); ok {
-				if hosted, _ := HostedToolOf(tool); hosted == HostedToolShell {
+			if tool, ok := rawObjectValue(rawTool); ok && CanonicalResponsesToolType(rawStringValue(tool["type"])) == CanonicalResponsesToolType(rawType) {
+				if _, hosted := HostedToolOf(tool); hosted {
 					return true
 				}
 			}

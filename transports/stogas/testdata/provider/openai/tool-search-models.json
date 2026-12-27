@@ -1,0 +1,891 @@
+{
+	"shows": "OpenAI refuses tool_search with 400 for gpt-5-nano, gpt-5.1, gpt-5.2-pro, gpt-5.4-nano. It takes one for gpt-5.2, gpt-5.3-codex, gpt-5.4-mini, which search and load a deferred function, and token counting takes it for gpt-5.4-pro, gpt-5.5-pro. OpenAI's guide says that only gpt-5.4 and later models support it.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "gpt-5-nano",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5-nano",
+					"input": "Find a tool and look up customer 42 with it.",
+					"tools": [
+						{
+							"type": "tool_search"
+						},
+						{
+							"type": "function",
+							"name": "find_customer",
+							"description": "Returns the name of a customer.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'tool_search' is not supported with gpt-5-nano.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.1",
+					"input": "Find a tool and look up customer 42 with it.",
+					"tools": [
+						{
+							"type": "tool_search"
+						},
+						{
+							"type": "function",
+							"name": "find_customer",
+							"description": "Returns the name of a customer.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'tool_search' is not supported with gpt-5.1.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2-pro",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.2-pro",
+					"input": "Find a tool and look up customer 42 with it.",
+					"tools": [
+						{
+							"type": "tool_search"
+						},
+						{
+							"type": "function",
+							"name": "find_customer",
+							"description": "Returns the name of a customer.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'tool_search' is not supported with gpt-5.2-pro.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"input": "Find a tool and look up customer 42 with it.",
+					"tools": [
+						{
+							"type": "tool_search"
+						},
+						{
+							"type": "function",
+							"name": "find_customer",
+							"description": "Returns the name of a customer.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'tool_search' is not supported with gpt-5.4-nano.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.2",
+					"input": "Find a tool and look up customer 42 with it.",
+					"tools": [
+						{
+							"type": "tool_search"
+						},
+						{
+							"type": "function",
+							"name": "find_customer",
+							"description": "Returns the name of a customer.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798408952,
+					"created_at": 1798408951,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0b064d5ec78eb386016b318af6fa5887d2b887f8159937fe77",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.2-2025-12-11",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"arguments": {
+								"paths": [
+									"find_customer"
+								]
+							},
+							"call_id": null,
+							"execution": "server",
+							"id": "tsc_0b064d5ec78eb386016b318af797f487d2b8da5450e3bdd073",
+							"status": "completed",
+							"type": "tool_search_call"
+						},
+						{
+							"call_id": null,
+							"execution": "server",
+							"id": "tso_0b064d5ec78eb386016b318af7d6d887d28c6f7a146fad4638",
+							"status": "completed",
+							"tools": [
+								{
+									"defer_loading": true,
+									"description": "Returns the name of a customer.",
+									"name": "find_customer",
+									"output_schema": null,
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"id": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"id"
+										],
+										"type": "object"
+									},
+									"strict": true,
+									"type": "function"
+								}
+							],
+							"type": "tool_search_output"
+						},
+						{
+							"arguments": "{\"id\":42}",
+							"call_id": "call_6aae31025dfa4143b0118cd2da441a61",
+							"id": "fc_0b064d5ec78eb386016b318af838e887d28eb37bfb4ebd45de",
+							"name": "find_customer",
+							"namespace": "find_customer",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"defer_loading": true,
+							"description": "Returns the name of a customer.",
+							"name": "find_customer",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						},
+						{
+							"description": null,
+							"parameters": null,
+							"type": "tool_search"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 558,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 38,
+						"output_tokens_details": {
+							"reasoning_tokens": 20
+						},
+						"total_tokens": 596
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"input": "Find a tool and look up customer 42 with it.",
+					"tools": [
+						{
+							"type": "tool_search"
+						},
+						{
+							"type": "function",
+							"name": "find_customer",
+							"description": "Returns the name of a customer.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798408955,
+					"created_at": 1798408952,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0c1558b82f79fb15016b318af87fcc87d2abb390af26a00a0d",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.3-codex",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "gAAAAABrMYr60suI8olg0qoZQKVcPEzrh1VpJgB6rfLAdD4iXYEcZ4rLOy0YlgtRsRqWH9Vh1jpBLA1p6o_bDy67NdVqJ7NPjfKMzJ9msewhHUW4lfzsSlKOxrktp0eoHw2EBhppFrpu_bm5S89J6UBsHGiwRIm4kj2PEzVtALlvESJeSzr_0lA4eOzDKZiT6WSoXMNhcwXVegeIAtdUzvH9uxeBan3rQTEwtM3t3jbWRc-Zgkd0EDLzLYmHSFCvQ1ubu9h3Zbq7KRZRYfa-dLx3Y0T9t_RwL3HpXCnTmL-aIlI2oJb-hFWgUCHBqCsFSy6MEAR4jkiZa4U9kcXd58GYB26qOAgTbQoi6uOr7BVg4bpIW0z87nJaS85xszYWV1KMLn6P49bZVtl2jZVEJ9LxP1S3Rp687zGeerRaIIdubjbYk-BEiGzKSK36rWbO-1x6psIMT3Th8rQxhwRlTA4N2fvWfhqQmBHumqLFzjgWUmYG5yVwwHkL1f5TcyC9xJejxLQQOitVP9PEsObxebJ6kc9PkZUNVYabdgbTk5vMssGZjksBUEswA7-oQ1gJAqSXzH8s7uxiRb6YDcekIWxN_XEYifFLWT6tazSHDi_e9MEawipKPRRr4Xx0_0PG97Fu8A4yl3YyZevXbFG1Ot2_9WN5QQHERZuzpBQUK2A_ymYN1QBk2Rbh2UgVgdkyGMJYYlCuV9aOcgPK0I1ZF7hRfo4iTi-rKmgGOS7EtvWuJZeqgQBpBbzzQBa_WBQiqr3Bx3Dx5QnizYAJiNlgZP2THUWKnp8VgpB6ndIo-ffvbTnK-1fwfQIE6GCYewUxkRULiFnD8Kc2riYgTsADyr9cr7hISAQiF5UpSyaCwaGL4e_cHFlSW5vLnjeM4FQtR1bsXQqboTUYAktiXOKDNiiKPppye_ke5NpC0wKmY9mLFyPEM3QKbn4YgeAWV8PyUFTD1Xz2O9eduHEdUxLLG7yDE9ol9Zp5gB1LAvT2Vi2XUo1DQL7XJBKpG2J3vqgt-uXhelCae88hgM1EzxVNnAqJTzaZ1_UWg0xNjAVh3l9lHeHq3LfQiiL3ziuOwR_5uH6miv8ds4o_0-p8O9pzS2iI1S-ZR2BL-QkUaXpk9oyK6y3-zYdhhK1oi2jq9agqNas4zmbiHlogFsCg5rSQoHgHT9P6K4J2XpVjis47xL13DAvWXdNKDGc-xM24qil4HmgGnqo9aztJST7Nv-NGVMS3gvFA-bseleG573Qv7vO84tsJzOWDB9njxlG7xRrlg5fAmeuK93nSsXVydVLAoWq2Ktxo1YGJS4gsffvs0VuFOY7j53l5CPkB6zaHdeJKcHTzjfb4TBw9IXX76XnEyLg0EYi2UcQVV4DG1UUQMNemPVsBsUV-1xe8zyEB9dzs5xKfBO5cnq2HUslh1mfDuvO70UKu_a3HWa43BjCcFhzTLaW-Um3RrKVCOfB9SvRI8vPAFzUow1uPfAgfQZRP-KyN45lZY_Hk6EcuOTKDPXCcBvzdnXZeN7VSE5rIeqYyD6IFbDzTlu4SzWOnPtBvf2vuGf9BCUaZtX-7xWFGJFuH-pOcBDareQyeV0xIq8yAirq6cFu3aUjo966o-uDTybM_XBc_jfLX0vOUL30wQHajCZJ2UsIzQ819_vCCEenfITPJSuShqmaWoHMajExRUSkJ-m20nzbH5Y2jvnaHbnTVI4RaTDplojz14cg8IaHiO0CBf2OZwN6FNmt8zEHUUWbRL0SpGm9TyHUeRdcowPGEH3AjQUt3b3pQWSsLcfdbjL9N_X9J8b62PbBeZH2LP0LZsQiYkbDO8K8a5PHBfmVkRqdLQenY3aAWvzWwnjhhqKEvOGF5rT9kDrW032yCW8Q1aIeThrjtfVIElP0PWmk9Bxwrb0TwjeS9XD3aaiD9XAGSy7QA_N_ju28XQMJ38-B2Gav50Cb_XadDsxLcpuCEdy44PLpiKERR7YXsrhL2B8UL7iQt-VeI0El3k1QLzigt4-U1N961otkwLUhd4qRwESKjmIBOxbvhj3lQKtQPCxIgvZUc28Gq5Vfwdeu2FWt5AGRPTsp4fZXdgvi6uxRld6Vw1lG6zGSU6XV61NMtF8lGYEa6H7LOKDkwi77xAeBtHyIdWG-sXcuL1Py1PkiHNwst-fud33f9xQ7cdCpitWZXQq6_c_BtwANjtthiNXyri3TKO28PTJ8coQhTKNYrgrWkI_-yWQI0uSn-M4F_Tz5Mc63kcQe-8I3_f45bXt3uhu4bYjT_pyKn_g-aesr7PBQ0RpAiNcZGepMWnlmqX8pI_RFSX22dkYq-TsrEhO7mfWP6dziT24hmy9z0F3trx-ZY8HEmevF0gbV4VqiWFP4ZWq8H0iyD7hSiQ48YrVuyyuWJW7uzYk-JWNl2V3jo6PwyAL3I1B6rMmJjgkmD3jsjTLXlCQ91gdpDKk8Qcdqw-dXr8wBQckTMrxRaFtOqeocSE7k_iaXz8n93y8nvnudHesVil48JoYk-J0PfaeoKOhHvQQ3CItIKOCfb0OQEhsthQcnrGQilqk0v2gP6N2yhGbRSocudngtABjrV3D7t1h_1zKLp3Mv2d6oxi_ercsPGr7HihnvuqBxiFlzt2i6rf8J7WvFUqj9yIDWneIIoRb7eA_kcEtrIoEfUazo4jHMeN7hAedjD8zy7HtoCSFmjohBpSN-Tb7fDSdKv171-AwPDruFd9H2Y9TjmwrnpJL3CaK5W7oaBV0072Utj7OBmCmFcpMVZWE07sl_xOUSh6r2hkPVM2eNxdTg4c4swoJnFK4C08bmvoyl0-9mR5_AJelkYzbLZdT2-g5nmENKAp_H-LYkvKlGqfCNcZrT9SHCo4waHJDcjMoeQvZh_z06ds3bYNMCrkn0IfsC4_ZN60oxSMc2auM8bbOpyz7ZtAUobipme9Pl-YU_VK26aUWCXxGsIpSoovFN2yGT3cMEteE-sAdr1cq-m1Nlz9nATFNuAESgtKPtE4587HjT-ctrn9aANRwBDFtv2HVlv5Juzh7YZm6g5YBP0ccxgn2TgQ9zNBeZhjB2qHOF1y-T0UuQATMYsGncQcxj8IbcdwPgz9-OJd130Y_e-b4NenJfsMgQW-6mgtrhd7rZp3DUtNxW3RTwVsAHjUHNLWldczG2NrO6MQEl98xNB5ktxe1tV4FCpADgZY6eWgYreVhM--L6q_os3BctiZWf17X_BjIpZ5lwAEp9220GMzMxjGJ30cm_4pQ6hW7fd7fpChoHEnFecb_Rz9R58YAKo5oGA0c4LFkNcKi6jo9zfhVOK4YAhcIoS14aqmDPIGed7T2DmD66wvsiYLzHT2NtrYXKBUJ1udV0Qu0tteQ_9wRmyGwDJXabf4dO4YfopmEf-HyYQEFYmAwtH9os_LNXTgYgTiuU8AXzBNGZ26Lv_CAPR-y19BF4iipN_eyogwQO9uLYoyJDxTMPa6HgJEsSdsvSOip9d4VOM3sVLFP2uKMTYz6GcHaZXfgQd51_ICQqX1aeEujQqq1j9bc4dJp-fpN9xzzmP7ujltZOxF-Yetq4NYqEU7H5wPR8KvV-50NbSfnMxCz5z44T58grOkBHKeMUSsBVpZkPyXP8Ge_8ZAI2aNNRd_hLr7l9F1Y1dz2gSoZYVNeIZxBNrj2FPccM6vwFXJz8wskYRzk6Gj6F7E93xzVVyNB2P7Wjj9D_o2VIGHVNwqtVI9tisgYhCKXPLOQJc5A4KTzsbEplcpiGN-9cgX4B-MQMymwA_WE6ZZky9C2u75lVXquF33vb-1h1E7rEUkCvCm5kmJjycwZi6H9Ka8NNp8w2VBD9WqDOxOaSQxWa5y0xOPER4MRMHuQ5SCS38LkTieRe_knp8fi_lllCRJru1AF1bXNWDjVt2H5QNMVC0wD5FuQFqLc8b42nC2_dWVPEhZPJ_SOWMqiOyzTuIUf0XxPWJA0tS1vO9mhlSPDnf31KnT4ya2CTWXcllJcLRqRxnGKKCpMBS7VSphntyu-6M98BgRPNUTnTEInjeESRVwETM6ne2f88QWaDJ6D8umNkmZ3MtdaizuEYZi2A05hRMj5JvFuHz1X_fjzVr6SGOpCBIcNE0isDM_AW955__YDrygKblre5Wj9cJ1twcsG2sFKQZFAh34L_qEoQlu-hp1t_jUdMZOCsZGj_1Atc-sz4LRHovbIoSjQ==",
+							"id": "rs_0c1558b82f79fb15016b318afa1b6087d2bc943ad78dec5e2e",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"arguments": {
+								"paths": [
+									"find_customer"
+								]
+							},
+							"call_id": null,
+							"execution": "server",
+							"id": "tsc_0c1558b82f79fb15016b318afa2db887d28839bc4a734546f6",
+							"status": "completed",
+							"type": "tool_search_call"
+						},
+						{
+							"call_id": null,
+							"execution": "server",
+							"id": "tso_0c1558b82f79fb15016b318afa591487d295ec2b42498b87b0",
+							"status": "completed",
+							"tools": [
+								{
+									"defer_loading": true,
+									"description": "Returns the name of a customer.",
+									"name": "find_customer",
+									"output_schema": null,
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"id": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"id"
+										],
+										"type": "object"
+									},
+									"strict": true,
+									"type": "function"
+								}
+							],
+							"type": "tool_search_output"
+						},
+						{
+							"content": [],
+							"encrypted_content": "gAAAAABrMYr7Cn2eYgMSIltBME-HWpGrvcetEQ89YHqtyoUZmkjYRJqrobeV2DDR7ifwzvk92y5K18TIfCc8X1aG55Be3nMFdPLejjC2N9AcXAfrJIPGcbufgebKiNR8jHbBcrXo1bbOKHXoMVSkAP2FQxwQxsFsqCdyItGL0RZLhDSiNOrTVudQz2flKylINnfyT1DC7vvgmGEOUrK0WF9LIY4HIT4YRikXu0gpew8hEJlmSQA59ZrWJQb42yJOnqkwcT89A530XZP1esS7Y15En_2xcBbAPwCHQUCdROrFnsyW_YhM394qqzffbxfBWHhbh_3-CYG-WF5Y0O1D0MNOsNvtdpvZYzpXAiwMcdbW8994rGntY-fkAWhEHjymYC5sQVSVWD6IR_beUg1X7ui7WUp0GX0Vnv_yUcymEtpPZvpiXP5pEdaUbgofMNK7hDAi7zIkITmnim5553dXeKPGCrUbQk-vD1jcqfi5KsDpFkIy3Byd0652GnziacIUToFZ6p0gHQnsb4Ln0U7K01W4yW8JkDok2Fy7OWrt54nwoejIjezr7nUcdwier77p3sC8srfNj6Tr6gMq_BXAAlAc3Xga_5dw03V6VgZQx_oJqyBZWN42QUxt3pNOwc86cmCmk-WqfFb4IoKoDC64mj_vKNSf6JLMxFVZSnaLOUqxNzLiffSddkVMf4h-3RbhHh7feMO7Dsu1sOF62WZkNPvhW1hfwJTc_gndY6Va2Z4YOj0sLuZB4DQwPr03_pL7JV8QXnWPuhExCMmJ13j38sfVfJWPG5sks_LNKHoUjDwqqNBWvjebK5b3YKudjZVsdrMOiv5F5wxzVju2tEGMggGhxLIIwysu5OdlGTVBK7rD_VrD9xAL1u9fpvddvEKWYvSSPSwtcmc3OTgJDS8WiwF4sZbQOevCcDftFaAExO5-5Xm3rkfVB8S2hDHr7wXzcp-OaJbqGDGTrqW2gH29QWOHLLPTvhKMogqCGp6wcW_cJKakBU9qqu8xCtJ-DFyxUiP-fTy3YQNiG0Rg8m_XJ0Hew53atxr7ImAat4Py7TLEzoyg3AJenE9Hyk5kYpCWwMDo_8T4BqTbZVo_27pCdIz4SysSneeimuICJ1MMBZnbKpb_q0BmU4kWN-6FluyO1UkwfdFmJSCNvp_AV7BVXwhCIAikCLO860es8CwPh7BP-rwWBuERrj461RQDoxkQ_ddhVri7Kz2hqalpoU1GPLY_7_EW3tG4mCQHzdHHu1It24-IPV395FRQLVVY7PoBPYV3d3qtkbbmijx7iy1VU9wX0OGZKYuiK-XvEi71wXV7v_cY4x2Bb0-Ele6sHiCFHv84P5qn6uamyBIPuZ0vS_bvPLZj-XnXUFVKXR6jsMhKXFg5ASyq3Kp_NJwAhmZHIOyW-2YAzOgmuFOa-ZVvxNmLh5sKMNbIMR5GvIZ_RKKtfi42vV7CWwbB0e5cAVBcTuM4maqPnIg2MioXRWgICAIRpdes4vbTE5sPDpbaxQ_Y45O6mZ1ClbyvNXcU0a5CxSy2P36h5iaoEmuvlcvFdKAXcJJDPMyavCxG6pwiuwTXhQr1VYTZFxaFJ48hKYQdF6GI0eZsGXm0Z4qGejV-27_ZZ4Fre51hi-0c6I4ux0Y6f9aklxiMbdD9dDnVaZqFbGn3dQF-TI9_o1MRR7UoW0Vrj2FqOfTAyDC75I9jJegXmpVkWvKpy2Du1mFaqFXdGrpBNm3oHJEvIIL_6m2tJX-02kgnb03tiaOngY8h7VxEwebVjauVagTOooLsycFLLUu3wqj7wJKIoMmL_M2zxikGB5WW8PjsCM9AlWF9FuTNYoFVx8Cz_SrYCxXGf9WoC6zh82WopD6gS42txzEJkyo6ajOhDEnhWjop8p2rKQwDkAwdIBV7sWp6kJ3YHyApeJeFsHU17IeEPwKkrwcfIOKqTtl59P4gDoJvsWIaiVqIJNqks3CvNNHk7FSIVkDKt0PzTL8LlsG3896FKGoZ_8hhyvG4jdWR7skh2yWPvFTegoLnqoImPCkEy9L0Eki5V5p2OtpsJBEr7MzDBjmqLuUdQrH6xAJtQnc1-kjwrdhiu9uW4-r0z2cd1h6vLYybhagAj7K2J1MQpaaqQK2ZwCRfVig7hsC_3eNUDAkH-CdwM2tOY1HmVjrp0YKYqYfUqNPRa3mbzPZL3VztYiPo5gMeKoq2TYlYlCinQ0R_hYfLktOeaHbVBiMvWYXaKf9plGhngbwSj9IB8kzjxKqXDxpkQBWklF99ibY8niuKN5ToQJgMV7gt_JMgKUJP2DqFh7nySdqmUCA_nhvUMveT-LgsGgiQ_CWPUwCbbpO6uo_BcqGC599wb_83iYWRxhxCJSAnB9DTbuc4_YmrneKuEM_keDOstf1rvjFwi_bLp5IORbog4fqp0TWRmS0h9yPqoWgzACVPDd1CVJvxNq-jc8Gd4nhQfx8j6QpR_1D1VoXVMM87m3bx0d3Verz2Wox7VsGZ4PV43CWA7vFZI7Xlwj6p-EZGc8vbokqTMo5xJlLz7x0voRjOVVVybHnRbr1KgjlKPd635-Yaxigyg7XD1S1OFrm2rBORXG7K5WrlAaiRc8SsMeQHUnSRHwchqNaSuJ61OXPoZZquHYvwzwEqnAOCZ_OSYP8eXnSesEHD2Zqw4R82dqLd3FMyU0f_xdst6O4gqJlk8-C7gk7CgLHCP3C5TaqguRuRdEzIPJ0zNWegnpinaTPFMIghptIeGNDKzPlkrRqR_g2qhaRehQbxuLxcw_-JgpXAXLn-Pu4FaSMftK3M9Pw7VVbpxh5yiXBbcLqUPkOlhj6lnoT8JrvKv96Vwu7kvn1NgevVRmbuc5MLHpWHr6fgKUldDkDLBfjZCi3TizFY5AllYHKwEt771D1fJrAFQFNQ7Wukq0EdX-g0OMwXjC6rVqn-4GlX408Io2cb-I0XQUi_Ix9VJg7bf7JQzr_ZQ8SS0ilXW8rWwpmKHR5u8zNpUdzbLi_30EMAgkQFCTs7qQHWKSUrYIRflcL4r6U6MBsPTu03LJf5mzMTk87I5W0MLWvmQiQyHG-uFlVOqN5g50dqs-vCSmwp1qgQ1DsMfRYp9SiZIWeTq-PQGvAi2g_aVkC5uB9lHBe2gZVApRRyvEfdqAv4AICh7r0xserBUGLGZuYOp7Dy58IyB7jz-x1Qu9Y0FjmVkEFcod6tJntmGPjXYFxNap_92IwYuxVX4-NE8ZuvMrLWg5aqFzw5Acg9kXAnvHftYSJCLni5INNXrsRv66SlKRFFLzS_qTA9i4SfrP2BBW-K5EOehIE1NgIa8R9QP_Z0101TcCbWcEMzELa8chcZRAewb7I2l10w7Ld6ml8AXpelFTdizlv9fbgsWzQcyjZ4U6e9j986kvGUm8GNM8GHGeCxLIvNznZXM3pE2EOEaGg-MJkY-CiMyNXN7PVL8YKJkOIAY6S7CyMmehpx43PKNTZanYVJJ4LgxKixXlEnNm4L1F2NVZkwD7XDEwDmz8i9iRX7EBIQ6i7OTl00UhRatuxH0iI1PuNIpUh_iA==",
+							"id": "rs_0c1558b82f79fb15016b318afb13bc87d29b00838ddf338373",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"arguments": "{\"id\":42}",
+							"call_id": "call_057a251e57e44ba5b694ac2bc3d49f9b",
+							"id": "fc_0c1558b82f79fb15016b318afb26e887d298b531c83bbb98a8",
+							"name": "find_customer",
+							"namespace": "find_customer",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"defer_loading": true,
+							"description": "Returns the name of a customer.",
+							"name": "find_customer",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						},
+						{
+							"description": null,
+							"parameters": null,
+							"type": "tool_search"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 685,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 231,
+						"output_tokens_details": {
+							"reasoning_tokens": 211
+						},
+						"total_tokens": 916
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"input": "Find a tool and look up customer 42 with it.",
+					"tools": [
+						{
+							"type": "tool_search"
+						},
+						{
+							"type": "function",
+							"name": "find_customer",
+							"description": "Returns the name of a customer.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798408956,
+					"created_at": 1798408955,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0cce27cbc129f103016b318afb62f087d2a2b39aae7802be97",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-mini-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"arguments": {
+								"paths": [
+									"find_customer"
+								]
+							},
+							"call_id": null,
+							"execution": "server",
+							"id": "tsc_0cce27cbc129f103016b318afbcfa087d2a1e9f61920c31e87",
+							"status": "completed",
+							"type": "tool_search_call"
+						},
+						{
+							"call_id": null,
+							"execution": "server",
+							"id": "tso_0cce27cbc129f103016b318afc01d487d2a9dff8d91b0524f1",
+							"status": "completed",
+							"tools": [
+								{
+									"defer_loading": true,
+									"description": "Returns the name of a customer.",
+									"name": "find_customer",
+									"output_schema": null,
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"id": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"id"
+										],
+										"type": "object"
+									},
+									"strict": true,
+									"type": "function"
+								}
+							],
+							"type": "tool_search_output"
+						},
+						{
+							"arguments": "{\"id\":42}",
+							"call_id": "call_743d2f37662741e580ea4afea37d2685",
+							"id": "fc_0cce27cbc129f103016b318afc440487d2badd7d5e5fb4f05b",
+							"name": "find_customer",
+							"namespace": "find_customer",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"defer_loading": true,
+							"description": "Returns the name of a customer.",
+							"name": "find_customer",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								],
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						},
+						{
+							"description": null,
+							"parameters": null,
+							"type": "tool_search"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 558,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 38,
+						"output_tokens_details": {
+							"reasoning_tokens": 20
+						},
+						"total_tokens": 596
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-pro",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-pro",
+					"input": "Find a tool and look up customer 42 with it.",
+					"tools": [
+						{
+							"type": "tool_search"
+						},
+						{
+							"type": "function",
+							"name": "find_customer",
+							"description": "Returns the name of a customer.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 395
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5-pro",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.5-pro",
+					"input": "Find a tool and look up customer 42 with it.",
+					"tools": [
+						{
+							"type": "tool_search"
+						},
+						{
+							"type": "function",
+							"name": "find_customer",
+							"description": "Returns the name of a customer.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"id"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 395
+				}
+			}
+		}
+	]
+}

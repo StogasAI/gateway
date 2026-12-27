@@ -352,8 +352,9 @@ type taggedShape struct {
 	untagged string
 	// plain marks an object that Anthropic's errors name without its tag (misfitStep.tag).
 	plain bool
-	// clientRuns are the tags of the tools that the client runs itself, which allow nobody anything (permission).
-	clientRuns []string
+	// ownTools are the tags of the tools that the client runs itself and of those that search the request's own
+	// tools, which allow nobody anything (permission).
+	ownTools []string
 	// dated holds the shape of Claude's web tools, whose tag names their version after a prefix such as
 	// web_search_. A version that this build does not know goes on with a customer's own credential
 	// (hostedToolUse.newVersions).
@@ -365,7 +366,7 @@ func (s taggedShape) misfit(raw json.RawMessage, pass pass) *misfit {
 	if object == nil {
 		return found
 	}
-	pass.permission = pass.permission && !slices.Contains(s.clientRuns, name)
+	pass.permission = pass.permission && !slices.Contains(s.ownTools, name)
 	found = object.misfit(raw, pass)
 	for _, path := range s.needs[name] {
 		if found == nil {

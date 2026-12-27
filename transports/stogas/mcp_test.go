@@ -556,6 +556,30 @@ func TestDeferredRemoteMCPServersLoadThroughToolSearch(t *testing.T) {
 	}
 }
 
+// Claude defers the tools of a server in the defaults of its toolset, beside a tool search of its own (capture
+// anthropic/own-tool-search). OpenAI's setting of the tool reads the same, also for a server of which the request
+// allows some tools alone.
+func TestADeferredMCPServerReachesClaude(t *testing.T) {
+	recorded := exchange(t, providerCapture(t, "anthropic/own-tool-search"), "a deferred MCP server")
+	const allowed = `{"type":"mcp_toolset","mcp_server_name":"wiki","default_config":{"enabled":false,"defer_loading":true},"configs":{"read_wiki_structure":{"enabled":true}}}`
+	took := gjson.GetBytes(recorded.Request.Body, "tools").Array()
+	for tools, want := range map[string]string{
+		"": took[2].Raw,
+		`"allowed_tools":["read_wiki_structure"],`: allowed,
+	} {
+		body, _, _ := providerBody(t, "/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5","input":"Which sections does the wiki have?","tools":[{"type":"tool_search"},`+
+			`{"type":"function","name":"get_time","parameters":{"type":"object","properties":{}}},`+
+			`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.deepwiki.com/mcp","require_approval":"never",`+tools+`"defer_loading":true}]}`)
+		sent := gjson.ParseBytes(body["tools"]).Array()
+		if len(sent) != 3 || !sameJSON(t, []byte(sent[0].Raw), []byte(took[0].Raw)) || !sameJSON(t, []byte(sent[2].Raw), []byte(want)) {
+			t.Errorf("Claude gets %s, want the server as %s", body["tools"], want)
+		}
+		if servers := gjson.GetBytes(recorded.Request.Body, "mcp_servers").Raw; !sameJSON(t, body["mcp_servers"], []byte(servers)) {
+			t.Errorf("Claude gets the servers %s, want %s", body["mcp_servers"], servers)
+		}
+	}
+}
+
 // claudeMCPDeployments are the test catalog's Claude deployments on each hosting that runs
 // Anthropic's MCP connector: the Claude API, Claude Platform on AWS, Claude on Google Cloud that
 // Anthropic manages, and both hostings of Microsoft Foundry.

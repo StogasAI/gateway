@@ -48,15 +48,15 @@ func onlyOnOpenAIResponses(raw map[string]json.RawMessage) string {
 	return ""
 }
 
-// UsesTypedTool reports whether a tool, or an item of the input, is one that OpenAI's models call by its
-// type, where they call any other by the name that the request gives it, or a call of one or its result. The
-// client runs each of them or OpenAI searches the request's own tools, so they cost only their tokens. A
-// hosted shell is none of them: the provider runs it (HostedToolOf), and its call names the container that
-// ran it.
+// UsesTypedTool reports whether a tool, or an item of the input, is one that OpenAI's models alone call by
+// its type, where they call any other by the name that the request gives it, or a call of one or its result.
+// The client runs each of them, so they cost only their tokens. A hosted shell is none of them: the provider
+// runs it (HostedToolOf), and its call names the container that ran it. Claude has a tool search too
+// (Capabilities.ToolSearch).
 func UsesTypedTool(item map[string]json.RawMessage) bool {
 	kind := rawStringValue(item["type"])
 	switch kind {
-	case "apply_patch_call", "apply_patch_call_output", "computer_call", "computer_call_output", "tool_search_call", "tool_search_output":
+	case "apply_patch_call", "apply_patch_call_output", "computer_call", "computer_call_output":
 		return true
 	case "shell_call":
 		environment, _ := rawjson.Object(item["environment"])
@@ -64,7 +64,7 @@ func UsesTypedTool(item map[string]json.RawMessage) bool {
 		return place == "" || place == "local"
 	}
 	switch CanonicalResponsesToolType(kind) {
-	case schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer, schemas.ResponsesToolTypeToolSearch:
+	case schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
 		return true
 	case schemas.ResponsesToolTypeShell:
 		_, hosted := HostedToolOf(item)

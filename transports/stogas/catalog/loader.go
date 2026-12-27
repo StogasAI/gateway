@@ -971,7 +971,7 @@ func stateFromGraph(graph compiledGraph, places *location.Places, companies map[
 		}
 	}
 	nameRoutes(graph.Routes)
-	state := &snapshot{graph: graph, modelSelectors: modelSelectors, index: newSelectorIndex(graph), policyResults: sync.OnceValue(policy.NewCatalogResults), places: places, companies: companies}
+	state := &snapshot{graph: graph, modelSelectors: modelSelectors, index: newSelectorIndex(graph), policyResults: sync.OnceValue(policy.NewCatalogResults), searchedModels: searchedModels(graph), places: places, companies: companies}
 	if err := validatePolicyVocabulary(state, graph, checks); err != nil {
 		return nil, err
 	}
@@ -999,7 +999,7 @@ func (before *snapshot) datedState(entry compiledGraph, checks *valueChecks) (*s
 	if err := validateCompanies(entry, before.companies); err != nil {
 		return nil, err
 	}
-	state := &snapshot{graph: graph, modelSelectors: before.modelSelectors, index: before.index, policyResults: sync.OnceValue(policy.NewCatalogResults), places: before.places, companies: before.companies}
+	state := &snapshot{graph: graph, modelSelectors: before.modelSelectors, index: before.index, policyResults: sync.OnceValue(policy.NewCatalogResults), searchedModels: searchedModels(graph), places: before.places, companies: before.companies}
 	if err := validatePolicyVocabulary(state, entry, checks); err != nil {
 		return nil, err
 	}

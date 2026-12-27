@@ -130,7 +130,7 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 		"an older bash":              {claude + `"tools":[{"type":"bash_20241022","name":"bash"}]}`, "Invalid value: 'bash_20241022'. Supported values are:"},
 		"an older editor":            {claude + `"tools":[{"type":"text_editor_20250124","name":"str_replace_editor"}]}`, "Invalid value: 'text_editor_20250124'. Supported values are:"},
 		"computer use":               {claude + `"tools":[{"type":"computer_20250124","name":"computer","display_width_px":1024,"display_height_px":768}]}`, "Invalid value: 'computer_20250124'. Supported values are:"},
-		"memory":                     {claude + `"tools":[{"type":"memory_20250818","name":"memory"}]}`, "Invalid value: 'memory_20250818'. Supported values are:"},
+		"memory":                     {claude + `"tools":[{"type":"memory_20250818","name":"memory"}]}`, ""},
 		"a selector by type":         {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"bash_20250124"}}`, "Invalid value: 'bash_20250124'. Supported values are:"},
 		"OpenAI":                     {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + anthropicBashTool + `]}`, "tools[0].type is not supported on deployment openai-gpt-5.5-2026-04-23. Remove it or choose another deployment."},
 		"Azure OpenAI":               {`{"model":"deployment:azure-gpt-5.6-sol","input":"hi","tools":[` + anthropicEditorTool + `]}`, "tools[0].type is not supported on deployment azure-gpt-5.6-sol. Remove it or choose another deployment."},

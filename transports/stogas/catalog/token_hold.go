@@ -32,6 +32,9 @@ const (
 	// openai/hosted-shell, openai/code-interpreter, openai/computer-use, openai/file-search and
 	// openai/image-generation), and 974 for Anthropic's text editor.
 	inputHoldProviderToolTokens = 1500
+	// A toolset declares dozens of functions in one entry: Claude's computer toolset added 4,236 tokens
+	// and its browser toolset 6,874 with every member on (capture anthropic/memory-and-toolsets).
+	inputHoldToolsetTokens = 8000
 	// ImageHoldTokens is what one image holds. Claude holds at most 4,784 tokens for an image
 	// (https://platform.claude.com/docs/en/build-with-claude/vision) and Gemini 1,120 at the
 	// resolution that a request without one gets, and open models scale images to their own
@@ -480,6 +483,8 @@ func toolPromptTokens(raw json.RawMessage) int {
 	switch rawStringValue(tool["type"]) {
 	case "", string(schemas.ResponsesToolTypeFunction), string(schemas.ResponsesToolTypeCustom):
 		return 0
+	case AnthropicComputerToolsetType, AnthropicBrowserToolsetType:
+		return inputHoldToolsetTokens
 	}
 	return inputHoldProviderToolTokens
 }

@@ -70,11 +70,7 @@ func TestClaudesWaitingCallsPassForMessagesClients(t *testing.T) {
 				if strings.HasPrefix(name, "code execution cut") {
 					asked = exchange(t, capture, "code beside a client tool")
 				}
-				body := decodedJSON(t, asked.Request.Body)
-				// Two recordings have Claude refuse a conversation that changed before its thinking
-				// (block_binding), which the route does not take.
-				delete(body, "thinking")
-				request := json.RawMessage(encodeJSON(t, body))
+				request := json.RawMessage(encodeJSON(t, asked.Request.Body))
 				hosting, _, ctx, state := claudeMessagesProviderCall(t, claudeCodeRequest{Name: name, Body: request}, "anthropic-claude-haiku-5-5")
 				sent := claudeMCPAsTheGatewaySendsIt(t, request)
 				if want.leftOut != "" {

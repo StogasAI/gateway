@@ -51,7 +51,8 @@ type hostedToolUse struct {
 	// in its container before any code runs.
 	codeRuns, filled bool
 	// versions holds the version that the request names for each Claude web tool, such as
-	// web_fetch_20260209. A tool without one runs the basic version on Claude's wire.
+	// web_fetch_20260209, and Claude's kind of tool search, such as tool_search_tool_regex. A web tool
+	// without one runs the basic version on Claude's wire, and a tool search without one BM25.
 	versions map[HostedTool]string
 	// newVersions lists those versions that ClaudeWebToolVersions does not list, such as one that
 	// Anthropic released after this build. No offer describes what such a version does.
@@ -61,8 +62,15 @@ type hostedToolUse struct {
 	mcpToolListing bool
 }
 
-// names lists the request's hosted tools as a refusal names them: a Claude web tool by the
-// version that the request names, and Claude's MCP connector by the version that the request
+func (u *hostedToolUse) nameVersion(tool HostedTool, version string) {
+	if u.versions == nil {
+		u.versions = map[HostedTool]string{}
+	}
+	u.versions[tool] = version
+}
+
+// names lists the request's hosted tools as a refusal names them: a Claude web tool or tool search
+// by the version that the request names, and Claude's MCP connector by the version that the request
 // needs.
 func (u hostedToolUse) names() []string {
 	names := make([]string, len(u.listed))
@@ -143,6 +151,13 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 		for _, entry := range list {
 			kind := CanonicalResponsesToolType(rawStringValue(entry.Tool["type"]))
 			hosted, isHosted := HostedToolOf(entry.Tool)
+			if hosted == HostedToolToolSearch {
+				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
+				if rawType := rawStringValue(entry.Tool["type"]); schemas.ToolSearchVariantName(rawType) != "" {
+					result.hosted.nameVersion(hosted, rawType)
+				}
+				continue
+			}
 			if isHosted {
 				container := hosted == HostedToolCodeInterpreter || hosted == HostedToolShell
 				// A run of Claude's code can call each web tool that lets code call it.
@@ -153,10 +168,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
 				result.hosted.mcpToolListing = result.hosted.mcpToolListing || hosted == HostedToolMCP && len(entry.Tool["pinned_tools"]) > 0
 				if rawType := rawStringValue(entry.Tool["type"]); ClaudeWebToolDate(rawType) != "" {
-					if result.hosted.versions == nil {
-						result.hosted.versions = map[HostedTool]string{}
-					}
-					result.hosted.versions[hosted] = rawType
+					result.hosted.nameVersion(hosted, rawType)
 					if !slices.Contains(ClaudeWebToolVersions[hosted], rawType) && !slices.Contains(result.hosted.newVersions, rawType) {
 						result.hosted.newVersions = append(result.hosted.newVersions, rawType)
 					}
@@ -191,7 +203,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				facts.addMCPServer(entry.Tool)
 			case !types[kind] || isHosted:
 			case kind == schemas.ResponsesToolTypeFunction || kind == schemas.ResponsesToolTypeCustom:
-				facts.clientTools = append(facts.clientTools, rawStringValue(entry.Tool["name"]))
+				facts.clientTools = append(facts.clientTools, clientToolName(entry.Tool))
 			// OpenAI's shell, apply_patch and computer tools have no name of their own; the model calls
 			// them by their type, which no function or custom tool beside them may have.
 			case kind == schemas.ResponsesToolTypeShell || kind == schemas.ResponsesToolTypeApplyPatch ||

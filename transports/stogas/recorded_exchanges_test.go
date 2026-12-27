@@ -132,7 +132,6 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"", `responses request \.stream_options\.include_obfuscation: <nil>, not false`, "no request turns off the padding of a provider's events on their way to the gateway"},
 	{"", `chat request( adds)? \.chat_template_kwargs\.(enable_thinking|thinking): .*`, "open models read there whether they reason, which the client says in reasoning"},
 	{"", `chat request \.stogas_unknown_field: <nil>, not .*`, "a field that the gateway does not know goes to no provider"},
-	{"anthropic/server-tool-results", `messages request \.thinking\.block_binding\.\w+: <nil>, not .*`, "Anthropic does not document the field"},
 	{"", `messages request adds \.tools\[\]\.eager_input_streaming: true`, "core streams a call's arguments while the model writes them"},
 
 	// Settings that a deployment has no control for, or that change nothing.

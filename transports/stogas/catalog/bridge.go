@@ -349,13 +349,13 @@ func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) (string,
 	if input, ok := raw["input"]; ok && request.Input.UnmarshalJSON(input) != nil {
 		return "", nil
 	}
-	// A translated request gets no earlier step of a hosted tool but as text, and an agent's message as a
-	// user message (KeepReadableHistory).
+	// A translated request gets no earlier step of a hosted tool but as text, no search of the client's, and an
+	// agent's message as a user message (KeepReadableHistory).
 	items := request.Input.OpenAIResponsesRequestInputArray
 	shells := hostedShellCalls(items)
 	for index := range items {
 		_, hosted := hostedCallTool(&items[index], shells)
-		if hosted || mcpToolList(&items[index]) || items[index].Type != nil && *items[index].Type == schemas.ResponsesMessageTypeAgentMessage {
+		if hosted || items[index].IsClientToolSearchItem() || mcpToolList(&items[index]) || items[index].Type != nil && *items[index].Type == schemas.ResponsesMessageTypeAgentMessage {
 			items[index] = schemas.ResponsesMessage{}
 		}
 	}

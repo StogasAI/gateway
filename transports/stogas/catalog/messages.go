@@ -35,6 +35,8 @@ var (
 	messagesEffort = oneOf(append([]string{"none"}, policy.ReasoningEfforts...))
 	messagesText   = fields{"type": stringValue, "text": stringValue, "cache_control": messagesCacheControl}
 	messagesImage  = fields{"type": stringValue, "cache_control": messagesCacheControl,
+		"transformations": refusedShape{message: "transformations is not supported; scale the image before you send it",
+			harmless: `{"oversized_image":"downsize"}`},
 		"source": taggedShape{tag: "type", shapes: map[string]fields{
 			"base64": {"type": stringValue, "media_type": stringValue, "data": stringValue},
 			"url":    {"type": stringValue, "url": stringValue},
@@ -49,7 +51,8 @@ var (
 			"url":    {"type": stringValue, "url": stringValue},
 			"file":   {"type": stringValue, "file_id": stringValue},
 		}}}
-	// Claude cites a document of the request by its place there, a text by its characters and a PDF by its pages.
+	// Claude cites a document of the request by its place there, a text by its characters, a PDF by its pages
+	// and a document of blocks by those.
 	messagesDocumentCitation = fields{"type": stringValue, "cited_text": stringValue, "document_index": integerValue,
 		"document_title": stringValue, "file_id": stringValue}
 	messagesCodeExecutionFiles = listShape{taggedShape{tag: "type", shapes: map[string]fields{
@@ -85,11 +88,14 @@ var (
 		"direct":         {"type": stringValue},
 		ClaudeCodeCaller: {"type": stringValue, "tool_id": stringValue},
 	}}
+	messagesLoadedTool  = fields{"type": stringValue, "tool_name": stringValue}
+	messagesDownload    = fields{"type": stringValue, "download_id": stringValue, "url": stringValue}
 	messagesBlockShapes = map[string]fields{
 		"text": {"type": stringValue, "text": stringValue, "cache_control": messagesCacheControl,
 			"citations": listShape{taggedShape{tag: "type", shapes: map[string]fields{
-				"char_location": messagesDocumentCitation.and(fields{"start_char_index": integerValue, "end_char_index": integerValue}),
-				"page_location": messagesDocumentCitation.and(fields{"start_page_number": integerValue, "end_page_number": integerValue}),
+				"char_location":          messagesDocumentCitation.and(fields{"start_char_index": integerValue, "end_char_index": integerValue}),
+				"page_location":          messagesDocumentCitation.and(fields{"start_page_number": integerValue, "end_page_number": integerValue}),
+				"content_block_location": messagesDocumentCitation.and(fields{"start_block_index": integerValue, "end_block_index": integerValue}),
 				"web_search_result_location": {"type": stringValue, "url": stringValue, "title": stringValue,
 					"encrypted_index": stringValue, "cited_text": stringValue},
 			}}}},
@@ -100,16 +106,32 @@ var (
 		"compaction": {"type": stringValue, "content": stringValue, "encrypted_content": stringValue,
 			"cache_control": messagesCacheControl},
 		"tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "input": objectValue,
-			"cache_control": messagesCacheControl, "caller": messagesCaller},
+			"cache_control": messagesCacheControl, "caller": messagesCaller, "toolset_name": stringValue},
 		"tool_result": {"type": stringValue, "tool_use_id": stringValue, "is_error": boolValue,
-			"cache_control": messagesCacheControl,
-			"status":        refusedShape{message: "status is not supported; use is_error"},
+			"cache_control": messagesCacheControl, "toolset_name": stringValue,
+			"status": refusedShape{message: "status is not supported; use is_error"},
 			"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds, shapes: map[string]fields{
 				"text":           messagesText,
 				"image":          messagesImage,
 				"document":       messagesDocument,
-				"tool_reference": {"type": stringValue, "tool_name": stringValue},
+				"tool_reference": messagesLoadedTool,
+				// The client's browser after a call of its toolset.
+				"browser_state": {"type": stringValue,
+					"tabs": listShape{fields{"tab_id": stringValue, "title": stringValue, "url": stringValue, "active": boolValue}},
+					"state_changes": listShape{taggedShape{tag: "type", shapes: map[string]fields{
+						"tab_opened":         {"type": stringValue, "tab_id": stringValue},
+						"download_started":   messagesDownload,
+						"download_completed": messagesDownload.and(fields{"path": stringValue, "size_bytes": integerValue}),
+						"download_failed":    messagesDownload.and(fields{"error": stringValue}),
+					}}}},
 			}}}},
+		// A search of Claude's own for tools that the request defers, and the tools that it loaded.
+		"tool_search_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
+			"content": taggedShape{tag: "type", shapes: map[string]fields{
+				"tool_search_tool_search_result": {"type": stringValue,
+					"tool_references": listShape{taggedShape{tag: "type", shapes: map[string]fields{"tool_reference": messagesLoadedTool}}}},
+				"tool_search_tool_result_error": {"type": stringValue, "error_code": stringValue, "error_message": stringValue},
+			}}},
 		"server_tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "input": objectValue,
 			"cache_control": messagesCacheControl, "caller": messagesHostedCaller},
 		"web_search_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
@@ -173,15 +195,39 @@ var (
 		"cache_control": messagesCacheControl, "allowed_callers": stringValues, "use_cache": boolValue,
 		"response_inclusion": stringValue, "citations": fields{"enabled": boolValue}}
 	messagesFunction = fields{"type": stringValue, "name": stringValue, "description": stringValue, "input_schema": anyValue,
-		"cache_control": messagesCacheControl, "defer_loading": boolValue, "strict": boolValue, "eager_input_streaming": boolValue}
-	messagesTools = permission{listShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}},
-		clientRuns: []string{"custom", AnthropicBashToolType, AnthropicTextEditorToolType}, shapes: map[string]fields{
-			"custom":                    messagesFunction,
-			AnthropicBashToolType:       {"type": stringValue, "name": stringValue, "cache_control": messagesCacheControl},
-			AnthropicTextEditorToolType: {"type": stringValue, "name": stringValue, "max_characters": integerValue, "cache_control": messagesCacheControl},
+		"cache_control": messagesCacheControl, "defer_loading": boolValue, "strict": boolValue, "eager_input_streaming": boolValue,
+		"input_examples": listShape{objectValue}}
+	messagesToolSearch = fields{"type": stringValue, "name": stringValue, "cache_control": messagesCacheControl}
+	messagesClientTool = messagesToolSearch.and(fields{"defer_loading": boolValue, "input_examples": listShape{objectValue}})
+	// A setting that nobody knows could limit what Claude does with the client's computer.
+	messagesToolset = fields{"type": stringValue, "cache_control": messagesCacheControl, "configs": permission{mapShape{messagesMCPToolConfig}}}
+	messagesTools   = permission{listShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}},
+		ownTools: append([]string{"custom", AnthropicBashToolType, AnthropicTextEditorToolType, AnthropicMemoryToolType, AnthropicComputerToolsetType,
+			AnthropicBrowserToolsetType}, claudeToolSearches...), shapes: map[string]fields{
+			"custom":                          messagesFunction,
+			"tool_search_tool_bm25":           messagesToolSearch,
+			"tool_search_tool_bm25_20251119":  messagesToolSearch,
+			"tool_search_tool_regex":          messagesToolSearch,
+			"tool_search_tool_regex_20251119": messagesToolSearch,
+			AnthropicBashToolType:             messagesClientTool,
+			AnthropicTextEditorToolType:       messagesClientTool.and(fields{"max_characters": integerValue}),
+			AnthropicMemoryToolType:           messagesClientTool,
+			AnthropicComputerToolsetType:      messagesToolset,
+			AnthropicBrowserToolsetType:       messagesToolset,
 			"mcp_toolset": {"type": stringValue, "mcp_server_name": stringValue, "cache_control": messagesCacheControl,
 				"default_config": messagesMCPToolConfig, "configs": mapShape{messagesMCPToolConfig}, "tools": messagesMCPListedTools},
 		}, dated: map[string]fields{"web_search_": messagesWebSearchTool, "web_fetch_": messagesWebFetchTool}}}}
+	claudeAmount = leaves("type", "value")
+	// Another kind of edit could cost what no hold covers, as a compaction does. The Responses route takes the
+	// edits too, beside the compaction of OpenAI, a list.
+	contextEdits = fields{"edits": listShape{taggedShape{tag: "type", shapes: map[string]fields{
+		"clear_thinking_20251015": {"type": anyValue, "keep": textOrObject{object: claudeAmount}}, // "all", or an amount
+		"clear_tool_uses_20250919": leaves("type", "clear_tool_inputs", "exclude_tools").and(fields{
+			"clear_at_least": claudeAmount, "keep": claudeAmount, "trigger": claudeAmount}),
+		"compact_20260112": leaves("type", "instructions", "pause_after_compaction").and(fields{"trigger": claudeAmount}),
+	}}}}
+	// What Claude does with thinking that no longer fits the conversation before it.
+	messagesBlockBinding = fields{"prefix_mismatch_behavior": stringValue}
 	// messagesBody lists the fields of a Messages request: Anthropic's that the gateway carries, those that
 	// it refuses with a message of its own, and the gateway's own, which work as on the other routes.
 	messagesBody = fields{
@@ -201,10 +247,10 @@ var (
 		"top_k":          integerValue,
 		"top_p":          numberValue,
 		"thinking": taggedShape{tag: "type", untagged: "adaptive", needs: map[string][]string{"enabled": {"budget_tokens"}}, shapes: map[string]fields{
-			"adaptive":      {"type": stringValue, "display": stringValue},
+			"adaptive":      {"type": stringValue, "display": stringValue, "block_binding": messagesBlockBinding},
 			"between_tools": {"type": stringValue},
 			"disabled":      {"type": stringValue},
-			"enabled":       {"type": stringValue, "budget_tokens": integerValue, "display": stringValue},
+			"enabled":       {"type": stringValue, "budget_tokens": integerValue, "display": stringValue, "block_binding": messagesBlockBinding},
 		}},
 		"tools": messagesTools,
 		"tool_choice": taggedShape{tag: "type", needs: map[string][]string{"tool": {"name"}}, shapes: map[string]fields{
@@ -606,8 +652,8 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 }
 
 // messagesToolChoice writes a tool_choice into the Responses form: any as required, a named tool as
-// the selector of its kind, a client tool as a function and a web tool by its declared type, and
-// disable_parallel_tool_use as parallel_tool_calls. Anthropic counts no MCP server as a tool that
+// the selector of its kind, a client tool as a function and a web tool or a tool search by its declared
+// type, and disable_parallel_tool_use as parallel_tool_calls. Anthropic counts no MCP server as a tool that
 // the request provides, so neither any nor a name can force one (capture anthropic/tool-choice).
 func messagesToolChoice(raw json.RawMessage, tools []anthropicprovider.AnthropicTool, responses map[string]json.RawMessage) error {
 	choice, err := rawjson.Object(raw)
@@ -623,8 +669,11 @@ func messagesToolChoice(raw json.RawMessage, tools []anthropicprovider.Anthropic
 			Name string `json:"name,omitempty"`
 		}{"function", rawStringValue(choice["name"])}
 		for _, tool := range tools {
-			if tool.MCPToolset == nil && tool.Name == selector.Name && tool.Type != nil && ClaudeWebToolDate(string(*tool.Type)) != "" {
-				selector.Type, selector.Name = string(*tool.Type), ""
+			if tool.MCPToolset != nil || tool.Name != selector.Name || tool.Type == nil {
+				continue
+			}
+			if kind := string(*tool.Type); ClaudeWebToolDate(kind) != "" || schemas.ToolSearchVariantName(kind) != "" {
+				selector.Type, selector.Name = kind, ""
 				break
 			}
 		}
@@ -671,9 +720,8 @@ func messagesMCPServers(request *anthropicprovider.AnthropicMessageRequest) (map
 }
 
 // messagesResponsesTools writes each tool as a Responses request names it for Claude: a client tool
-// as a function, and web search and web fetch with their domains in filters. Anthropic's bash and
-// text editor tools keep their own form. An mcp_toolset and its server become one remote MCP tool
-// (messagesMCPTool).
+// as a function, and web search and web fetch with their domains in filters. Anthropic's other tools
+// keep their own form. An mcp_toolset and its server become one remote MCP tool (messagesMCPTool).
 func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicprovider.AnthropicMCPServerV2) (json.RawMessage, error) {
 	items, err := rawjson.Array(raw)
 	if err != nil {
@@ -715,7 +763,7 @@ func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicpro
 				}
 			}
 		case "mcp_toolset":
-			if out, err = messagesMCPTool(out, servers[rawStringValue(out["mcp_server_name"])], "tools."+strconv.Itoa(index)+".mcp_toolset"); err != nil {
+			if out, err = messagesMCPTool(out, servers[rawStringValue(out["mcp_server_name"])]); err != nil {
 				return nil, err
 			}
 		}
@@ -731,15 +779,14 @@ func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicpro
 // it turns on in allowed_tools, which policies read. When it turns none on, policies read the empty
 // list as every tool, as OpenAI reads one, which is more than Claude can call. Any other toolset can
 // call every tool of the server.
-func messagesMCPTool(toolset map[string]json.RawMessage, server anthropicprovider.AnthropicMCPServerV2, path string) (map[string]json.RawMessage, error) {
+func messagesMCPTool(toolset map[string]json.RawMessage, server anthropicprovider.AnthropicMCPServerV2) (map[string]json.RawMessage, error) {
 	tool := map[string]json.RawMessage{"type": json.RawMessage(`"mcp"`), "require_approval": json.RawMessage(`"never"`)}
 	fields := map[string]any{"server_label": server.Name, "server_url": server.URL}
 	if server.AuthorizationToken != nil {
 		fields["authorization"] = *server.AuthorizationToken
 	}
 	type config struct {
-		Enabled      *bool `json:"enabled"`
-		DeferLoading *bool `json:"defer_loading"`
+		Enabled *bool `json:"enabled"`
 	}
 	var defaults config
 	var configs map[string]*config
@@ -751,16 +798,6 @@ func messagesMCPTool(toolset map[string]json.RawMessage, server anthropicprovide
 	if raw := toolset["configs"]; len(raw) > 0 {
 		if err := sonic.Unmarshal(raw, &configs); err != nil {
 			return nil, err
-		}
-	}
-	// A tool search that loads an MCP server's tools is unreviewed, as on OpenAI.
-	deferred := map[string]*config{path + ".default_config": &defaults}
-	for name, config := range configs {
-		deferred[path+".configs."+name] = config
-	}
-	for _, at := range slices.Sorted(maps.Keys(deferred)) {
-		if config := deferred[at]; config != nil && config.DeferLoading != nil && *config.DeferLoading {
-			return nil, messagesError(at+".defer_loading", "Deferred loading of MCP tools is not supported")
 		}
 	}
 	if defaults.Enabled != nil && !*defaults.Enabled {

@@ -254,7 +254,10 @@ func anthropicAdapterContextForDeployment(state *State, deployment catalog.Deplo
 
 // A synchronous server-tool request runs at most ten sampling passes, and the
 // hold covers one after each hosted call that it covers. Attempts after
-// max_uses, which return errors, and longer loops settle above the hold. Anthropic's
+// max_uses, which return errors, and longer loops settle above the hold. Claude reads the
+// conversation once more after it searched for tools that the request defers (capture
+// anthropic/own-tool-search), and one search loads up to five of them, so the hold covers one
+// search. Anthropic's
 // MCP connector takes no cap on its calls, and neither does the code execution that
 // calls a web tool, whose max_uses caps only the tool's own calls, so the hold covers
 // every pass for both.
@@ -265,10 +268,18 @@ func anthropicSamplingIterationLimit(req anthropicAdapterContext) int {
 	switch {
 	case usesToolType(req.ToolTypes, "mcp"), anthropicCodeExecutionRuns(req):
 		return 10
-	case usesToolType(req.ToolTypes, "web_search") || usesToolType(req.ToolTypes, "web_fetch"):
-		return 1 + min(9, anthropicHostedCallsHeld(req, anthropicResponsesHostedToolType))
 	}
-	return 1
+	searches := 0
+	if usesToolType(req.ToolTypes, "tool_search") && slices.ContainsFunc(req.RawTools, func(tool map[string]json.RawMessage) bool {
+		hosted, _ := catalog.HostedToolOf(tool)
+		return hosted == catalog.HostedToolToolSearch
+	}) {
+		searches = 1
+	}
+	if usesToolType(req.ToolTypes, "web_search") || usesToolType(req.ToolTypes, "web_fetch") {
+		searches += anthropicHostedCallsHeld(req, anthropicResponsesHostedToolType)
+	}
+	return 1 + min(9, searches)
 }
 
 func anthropicTokenHoldQuantities(req anthropicAdapterContext) (int, int, error) {
@@ -326,8 +337,12 @@ func anthropicPassInputs(req anthropicAdapterContext) []int {
 	if req.Route == anthropicAdapterRouteResponses {
 		for _, tool := range req.WaitingCalls {
 			read := hostedCallContentTokens
-			if tool == catalog.HostedToolWebFetch {
+			switch tool {
+			case catalog.HostedToolWebFetch:
 				read = anthropicFetchContentTokens(req)
+			case catalog.HostedToolToolSearch:
+				// The request declares the tools that a search loads, whose tokens it counts already.
+				read = 0
 			}
 			first += min(limit-first, read)
 		}

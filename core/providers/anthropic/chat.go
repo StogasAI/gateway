@@ -95,10 +95,7 @@ func convertFunctionToolToAnthropic(tool schemas.ChatTool) (AnthropicTool, error
 	if len(tool.InputExamples) > 0 {
 		anthropicTool.InputExamples = make([]AnthropicToolInputExample, len(tool.InputExamples))
 		for i, ex := range tool.InputExamples {
-			anthropicTool.InputExamples[i] = AnthropicToolInputExample{
-				Input:       ex.Input,
-				Description: ex.Description,
-			}
+			anthropicTool.InputExamples[i] = ex // Stogas
 		}
 	}
 	if tool.EagerInputStreaming != nil {
@@ -189,10 +186,7 @@ func convertServerToolToAnthropic(tool schemas.ChatTool, caps schemas.ModelCaps,
 	if len(tool.InputExamples) > 0 {
 		anthropicTool.InputExamples = make([]AnthropicToolInputExample, len(tool.InputExamples))
 		for i, ex := range tool.InputExamples {
-			anthropicTool.InputExamples[i] = AnthropicToolInputExample{
-				Input:       ex.Input,
-				Description: ex.Description,
-			}
+			anthropicTool.InputExamples[i] = ex // Stogas
 		}
 	}
 

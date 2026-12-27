@@ -60,7 +60,9 @@ func ValidateRequest(state *State) error {
 	// The client's own words about caching count also where the deployment goes without them.
 	state.promptCache = gatewayPromptCache(resolution)
 	sentNothing := resolution.WithoutInput()
-	resolution.KeepReadableHistory()
+	if err := resolution.KeepReadableHistory(); err != nil {
+		return err
+	}
 	if resolution.WithoutInput() && !sentNothing {
 		return invalidRequest("The request holds only earlier output that the selected model does not read. Add a message.")
 	}
@@ -129,7 +131,9 @@ var carriedToolSettings = struct {
 		catalog.HostedToolWebSearch: {"max_uses", "filters", "user_location", "allowed_callers", "response_inclusion", "external_web_access"},
 		catalog.HostedToolWebFetch:  {"max_uses", "max_content_tokens", "filters", "allowed_callers", "use_cache", "response_inclusion", "citations"},
 		// A Messages request keeps the settings of its own toolset.
-		catalog.HostedToolMCP: {"server_label", "server_url", "authorization", "allowed_tools", "require_approval", "default_config", "tool_configs", "pinned_tools"},
+		catalog.HostedToolMCP: {"server_label", "server_url", "authorization", "allowed_tools", "require_approval", "defer_loading", "default_config", "tool_configs", "pinned_tools"},
+		// Claude knows its own tool search and takes no description of it.
+		catalog.HostedToolToolSearch: {"execution"},
 	},
 	gemini: map[catalog.HostedTool][]string{
 		catalog.HostedToolWebSearch:       {"external_web_access"},
@@ -285,7 +289,8 @@ func checkInclude(state *State, raw json.RawMessage, claude bool) error {
 func checkClaudeToolChoice(state *State, raw json.RawMessage) error {
 	choice, _ := rawObject(raw)
 	switch catalog.CanonicalResponsesToolType(rawString(choice["type"])) {
-	case "", "allowed_tools", schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebFetch:
+	case "", "allowed_tools", schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebFetch,
+		schemas.ResponsesToolTypeToolSearch:
 		return nil
 	}
 	return noPlace(state, "tool_choice.type")
@@ -396,7 +401,7 @@ func answeredCalls(route catalog.Route, raw map[string]json.RawMessage) []string
 			}
 		default:
 			turn.call()
-			if callID != "" && catalog.UsesTypedTool(item) {
+			if callID != "" && (catalog.UsesTypedTool(item) || rawString(item["execution"]) == schemas.ToolSearchExecutionClient) {
 				waiting[callID] = true
 			}
 		}

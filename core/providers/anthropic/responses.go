@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -1782,9 +1783,7 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 				// Suppress the query input_json deltas via the shared input-buffer path;
 				// the search is run server-side, so we only care about the result block.
 				state.beginInputJSONBuffer(chunk.Index, anthropicInputJSONBufferToolSearch)
-				state.ToolSearchToolID = chunk.ContentBlock.ID
-				state.ToolSearchToolName = chunk.ContentBlock.Name
-				state.ToolSearchOutputIndex = schemas.Ptr(outputIndex)
+				state.openServerCall(chunk.ContentBlock, outputIndex)
 				state.ItemIDs[outputIndex] = *chunk.ContentBlock.ID
 				// Mark block type so content_block_stop doesn't emit a generic message done
 				if chunk.Index != nil {
@@ -1792,22 +1791,16 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 					state.TextContentIndices[*chunk.Index] = false
 				}
 
-				// Emit output_item.added for the tool_search_call (completed at result block-stop)
-				item := &schemas.ResponsesMessage{
-					ID:     chunk.ContentBlock.ID,
-					Type:   schemas.Ptr(schemas.ResponsesMessageTypeToolSearchCall),
-					Status: schemas.Ptr("in_progress"),
-					ResponsesToolMessage: &schemas.ResponsesToolMessage{
-						CallID: chunk.ContentBlock.ID,
-						Name:   chunk.ContentBlock.Name,
-					},
-				}
+				// Emit output_item.added for the tool_search_call (finished at result block-stop). Its
+				// query streams after this event.
+				item := buildBifrostToolSearchCall(*chunk.ContentBlock)
+				item.ResponsesToolMessage.Arguments = nil
 				return []*schemas.BifrostResponsesStreamResponse{{
 					Type:           schemas.ResponsesStreamResponseTypeOutputItemAdded,
 					SequenceNumber: sequenceNumber,
 					OutputIndex:    schemas.Ptr(outputIndex),
 					ContentIndex:   chunk.Index,
-					Item:           item,
+					Item:           &item,
 				}}, nil, false
 			}
 
@@ -1821,10 +1814,13 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 					state.ContentIndexToBlockType[*chunk.Index] = AnthropicContentBlockTypeToolSearchToolResult
 				}
 
-				if state.ToolSearchToolID != nil && *state.ToolSearchToolID == *chunk.ContentBlock.ToolUseID {
-					// Store the result block (arrives complete with all tool_references)
-					state.ToolSearchResult = chunk.ContentBlock
+				// The result of a search that Anthropic deferred in the previous assistant message.
+				if !state.resumeServerCall(outputIndex) {
+					return state.startLateServerResult(chunk, outputIndex, sequenceNumber), nil, false
 				}
+
+				// Store the result block (arrives complete with all tool_references)
+				state.ToolSearchResult = chunk.ContentBlock
 
 				// Defer the done to content_block_stop (don't drop the block)
 				return nil, nil, false
@@ -2763,11 +2759,9 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 					//
 					// Keep the accumulated query, though: Anthropic requires the client to
 					// echo this server_tool_use back unchanged on the next turn, and a
-					// block whose input has become {} is not unchanged. Mirrors
-					// state.WebSearchQuery, captured here and consumed at result time.
-					if inputJSON != "" {
-						state.ToolSearchInput = schemas.Ptr(inputJSON)
-					}
+					// block whose input has become {} is not unchanged. The open call holds it
+					// until its result arrives (resumeServerCall).
+					state.setServerCallInput(state.getOrCreateOutputIndex(chunk.Index), inputJSON)
 					return nil, nil, false
 				}
 			}
@@ -2947,25 +2941,13 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 			// Mirrors the web_search_call done; the model's subsequent tool_use (calling one
 			// of those tools) is forwarded by the generic tool_use path.
 			if state.ToolSearchResult != nil && state.ToolSearchToolID != nil {
-				var toolRefs []string
-				for _, ref := range state.ToolSearchResult.DiscoveredToolReferences() {
-					if ref.ToolName != nil {
-						toolRefs = append(toolRefs, *ref.ToolName)
-					} else if ref.Name != nil {
-						toolRefs = append(toolRefs, *ref.Name)
-					}
+				call := AnthropicContentBlock{ID: state.ToolSearchToolID, Name: state.ToolSearchToolName, Caller: state.ToolSearchCaller}
+				if state.ToolSearchInput != nil {
+					call.Input = json.RawMessage(*state.ToolSearchInput)
 				}
-				item := &schemas.ResponsesMessage{
-					ID:     state.ToolSearchToolID,
-					Type:   schemas.Ptr(schemas.ResponsesMessageTypeToolSearchCall),
-					Status: schemas.Ptr("completed"),
-					ResponsesToolMessage: &schemas.ResponsesToolMessage{
-						CallID:                  state.ToolSearchToolID,
-						Name:                    state.ToolSearchToolName,
-						Arguments:               state.ToolSearchInput,
-						ResponsesToolSearchCall: &schemas.ResponsesToolSearchCall{ToolReferences: toolRefs},
-					},
-				}
+				finished := buildBifrostToolSearchCall(call)
+				item := &finished
+				setToolSearchResult(item, *state.ToolSearchResult)
 				outputIdx := state.ToolSearchOutputIndex
 				// Persist into OutputItems so message_stop includes the tool_search_call
 				// in response.completed (mirrors web_search_call / advisor_call handling).
@@ -2977,6 +2959,7 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 				}
 				state.ToolSearchToolID = nil
 				state.ToolSearchToolName = nil
+				state.ToolSearchCaller = nil
 				state.ToolSearchOutputIndex = nil
 				state.ToolSearchResult = nil
 				state.ToolSearchInput = nil
@@ -7010,7 +6993,7 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 			// result pair (carrying the discovered tool_references) that lives inside
 			// the assistant message, so a follow-up turn keeps the search context.
 			flushPendingToolResults()
-			toolSearchBlocks := convertBifrostToolSearchCallToAnthropicBlocks(&msg)
+			toolSearchBlocks := markCall(convertBifrostToolSearchCallToAnthropicBlocks(&msg), msg.CacheControl)
 			if len(toolSearchBlocks) > 0 {
 				if currentAssistantMessage == nil {
 					currentAssistantMessage = &AnthropicMessage{
@@ -7717,6 +7700,12 @@ func convertAnthropicContentBlocksToResponsesMessagesGrouped(contentBlocks []Ant
 									ToolName: contentBlock.ToolName,
 								})
 							}
+						case AnthropicContentBlockTypeBrowserState: // Stogas
+							toolMsgContentBlocks = append(toolMsgContentBlocks, schemas.ResponsesMessageContentBlock{
+								Type:         schemas.ResponsesInputMessageContentBlockTypeBrowserState,
+								Tabs:         contentBlock.Tabs,
+								StateChanges: contentBlock.StateChanges,
+							})
 						}
 					}
 					bifrostMsg.ResponsesToolMessage.Output.ResponsesFunctionToolCallOutputBlocks = toolMsgContentBlocks
@@ -7737,16 +7726,7 @@ func convertAnthropicContentBlocksToResponsesMessagesGrouped(contentBlocks []Ant
 				// The run-flush switch above keeps every server_tool_use inside the
 				// tool_use run, so flush it here to keep wire order against this item.
 				flushPendingToolUses()
-				bifrostMessages = append(bifrostMessages, schemas.ResponsesMessage{
-					ID:     block.ID,
-					Type:   schemas.Ptr(schemas.ResponsesMessageTypeToolSearchCall),
-					Status: schemas.Ptr("completed"),
-					ResponsesToolMessage: &schemas.ResponsesToolMessage{
-						CallID:    block.ID,
-						Name:      block.Name,
-						Arguments: anthropicToolSearchArguments(block.Input),
-					},
-				})
+				bifrostMessages = append(bifrostMessages, buildBifrostToolSearchCall(block))
 				break
 			}
 			// Accumulate server tool use blocks
@@ -7756,9 +7736,10 @@ func convertAnthropicContentBlocksToResponsesMessagesGrouped(contentBlocks []Ant
 			}
 
 		case AnthropicContentBlockTypeToolSearchToolResult:
-			// Fold the discovered tool references onto the matching tool_search_call.
-			if block.ToolUseID != nil {
-				attachToolSearchReferencesToCall(bifrostMessages, *block.ToolUseID, block)
+			// Fold the search's result onto its tool_search_call. A deferred search's result has
+			// none in this message and is kept as a result-only call, as for a web search.
+			if block.ToolUseID != nil && !attachToolSearchResult(bifrostMessages, *block.ToolUseID, block) {
+				bifrostMessages = append(bifrostMessages, newToolSearchResultOnlyCall(block))
 			}
 
 		case AnthropicContentBlockTypeMCPToolUse:
@@ -8637,6 +8618,12 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 									ToolName: contentBlock.ToolName,
 								})
 							}
+						case AnthropicContentBlockTypeBrowserState: // Stogas
+							toolMsgContentBlocks = append(toolMsgContentBlocks, schemas.ResponsesMessageContentBlock{
+								Type:         schemas.ResponsesInputMessageContentBlockTypeBrowserState,
+								Tabs:         contentBlock.Tabs,
+								StateChanges: contentBlock.StateChanges,
+							})
 						}
 					}
 					bifrostMsg.ResponsesToolMessage.Output.ResponsesFunctionToolCallOutputBlocks = toolMsgContentBlocks
@@ -8744,16 +8731,7 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 				// tool_search_tool_result blocks to be echoed back unchanged on the next
 				// turn, so replay depends on the pair round-tripping through the neutral
 				// layer rather than being output-only.
-				bifrostMessages = append(bifrostMessages, schemas.ResponsesMessage{
-					ID:     block.ID,
-					Type:   schemas.Ptr(schemas.ResponsesMessageTypeToolSearchCall),
-					Status: schemas.Ptr("completed"),
-					ResponsesToolMessage: &schemas.ResponsesToolMessage{
-						CallID:    block.ID,
-						Name:      block.Name,
-						Arguments: anthropicToolSearchArguments(block.Input),
-					},
-				})
+				bifrostMessages = append(bifrostMessages, buildBifrostToolSearchCall(block))
 			}
 
 		case AnthropicContentBlockTypeCodeExecutionToolResult,
@@ -8810,9 +8788,10 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 			}
 
 		case AnthropicContentBlockTypeToolSearchToolResult:
-			// Fold the discovered tool references onto the matching tool_search_call.
-			if block.ToolUseID != nil {
-				attachToolSearchReferencesToCall(bifrostMessages, *block.ToolUseID, block)
+			// Fold the search's result onto its tool_search_call. A deferred search's result has
+			// none in this message and is kept as a result-only call, as for a web search.
+			if block.ToolUseID != nil && !attachToolSearchResult(resultCalls(block), *block.ToolUseID, block) {
+				bifrostMessages = append(bifrostMessages, newToolSearchResultOnlyCall(block))
 			}
 
 		case AnthropicContentBlockTypeWebFetchToolResult:
@@ -9840,10 +9819,10 @@ func convertBifrostAdvisorCallToAnthropicBlocks(msg *schemas.ResponsesMessage) [
 
 // convertBifrostToolSearchCallToAnthropicBlocks rebuilds the tool_search
 // server_tool_use block and its paired tool_search_tool_result block (carrying
-// the discovered tool_references) from a neutral tool_search_call. Anthropic
-// requires the server_tool_use to be followed by its result block in the
-// assistant message, so a follow-up turn that references a discovered tool keeps
-// the search context. Mirrors convertBifrostWebSearchCall/AdvisorCall.
+// the discovered tool_references, or the error of a search that failed) from a
+// neutral tool_search_call, so a follow-up turn that references a discovered tool
+// keeps the search context. A call that waits comes alone, and so does the result
+// of one in an earlier message (ServerCallBlocks).
 func convertBifrostToolSearchCallToAnthropicBlocks(msg *schemas.ResponsesMessage) []AnthropicContentBlock {
 	if msg.ResponsesToolMessage == nil {
 		return nil
@@ -9882,8 +9861,28 @@ func convertBifrostToolSearchCallToAnthropicBlocks(msg *schemas.ResponsesMessage
 		Name:  schemas.Ptr(name),
 		Input: input,
 	}
+	if caller := msg.ResponsesToolMessage.Caller; caller != nil {
+		serverToolUseBlock.Caller = &AnthropicToolCaller{Type: AnthropicToolCallerType(caller.Type), ToolID: providerUtils.SanitizeAnthropicToolUseIDPtr(caller.ToolID)}
+	}
+	var blocks []AnthropicContentBlock
+	call, hasResult := ServerCallBlocks(msg)
+	if call {
+		blocks = append(blocks, serverToolUseBlock)
+	}
+	if !hasResult {
+		return blocks
+	}
 
-	// 2. tool_search_tool_result block reconstructed from the discovered tool names.
+	// 2. tool_search_tool_result block: the error of a search that failed, or the discovered tool names.
+	if failure := msg.ResponsesToolMessage.Error; failure.IsError() && failure.ResponsesToolMessageErrorStruct != nil {
+		inner := &AnthropicContentBlock{Type: AnthropicContentBlockTypeToolSearchToolResultError, ErrorMessage: failure.ResponsesToolMessageErrorStruct.Message}
+		if code := failure.ResponsesToolMessageErrorStruct.Code; len(code) > 0 {
+			inner.ErrorCode = schemas.Ptr(gjson.ParseBytes(code).String())
+		}
+		return append(blocks, AnthropicContentBlock{
+			Type: AnthropicContentBlockTypeToolSearchToolResult, ToolUseID: toolUseID, Content: &AnthropicContent{ContentObj: inner},
+		})
+	}
 	var toolReferences []AnthropicContentBlock
 	if msg.ResponsesToolMessage.ResponsesToolSearchCall != nil {
 		for _, toolName := range msg.ResponsesToolMessage.ResponsesToolSearchCall.ToolReferences {
@@ -9893,7 +9892,7 @@ func convertBifrostToolSearchCallToAnthropicBlocks(msg *schemas.ResponsesMessage
 			})
 		}
 	}
-	return []AnthropicContentBlock{serverToolUseBlock, anthropicToolSearchResultBlock(toolUseID, toolReferences)}
+	return append(blocks, anthropicToolSearchResultBlock(toolUseID, toolReferences))
 }
 
 // normalizeOpenAIToolSearchItems rewrites the tool_search_call / tool_search_output
@@ -10129,8 +10128,10 @@ func isAnthropicToolSearchToolName(name string) bool {
 
 // isAnthropicToolSearchReplay reports whether a verbatim tool_search_call is a Claude
 // server search echoed back through /v1/responses; OpenAI search items carry no name.
+// A result alone (ServerCallBlocks) has none either, but the id that Anthropic gave its call.
 func isAnthropicToolSearchReplay(m *schemas.ResponsesMessage) bool {
-	return m.ResponsesToolMessage != nil && m.Name != nil && isAnthropicToolSearchToolName(*m.Name)
+	return m.ResponsesToolMessage != nil && (m.Name != nil && isAnthropicToolSearchToolName(*m.Name) ||
+		m.ID != nil && strings.HasPrefix(*m.ID, anthropicServerToolUseIDPrefix))
 }
 
 func isAnthropicCodeExecutionToolName(name string) bool {
@@ -10979,10 +10980,7 @@ func applyAnthropicToolFlagsToResponsesTool(at *AnthropicTool, rt *schemas.Respo
 	if len(at.InputExamples) > 0 {
 		rt.InputExamples = make([]schemas.ChatToolInputExample, len(at.InputExamples))
 		for i, ex := range at.InputExamples {
-			rt.InputExamples[i] = schemas.ChatToolInputExample{
-				Input:       ex.Input,
-				Description: ex.Description,
-			}
+			rt.InputExamples[i] = ex // Stogas
 		}
 	}
 	if at.EagerInputStreaming != nil {
@@ -11014,10 +11012,7 @@ func applyResponsesToolAnthropicFlags(at *AnthropicTool, rt *schemas.ResponsesTo
 	if len(rt.InputExamples) > 0 && (at.Type == nil || *at.Type != AnthropicToolTypeComputerToolset20260801) {
 		at.InputExamples = make([]AnthropicToolInputExample, len(rt.InputExamples))
 		for i, ex := range rt.InputExamples {
-			at.InputExamples[i] = AnthropicToolInputExample{
-				Input:       ex.Input,
-				Description: ex.Description,
-			}
+			at.InputExamples[i] = ex // Stogas
 		}
 	}
 	if rt.EagerInputStreaming != nil {
@@ -11184,6 +11179,9 @@ func convertBifrostToolToAnthropic(caps schemas.ModelCaps, tool *schemas.Respons
 		}
 	case schemas.ResponsesToolTypeComputerUsePreview, schemas.ResponsesToolTypeComputer:
 		return convertResponsesToAnthropicComputerTool(caps, tool)
+	// Stogas: a client toolset goes as the client wrote it. A model that does not take it says so.
+	case schemas.ResponsesToolType(AnthropicToolTypeComputerToolset20260801), schemas.ResponsesToolType(AnthropicToolTypeBrowserToolset20260801):
+		return &AnthropicTool{Type: schemas.Ptr(AnthropicToolType(tool.Type)), Configs: tool.Configs}
 	case schemas.ResponsesToolTypeWebSearch:
 		webSearchType := resolveWebSearchToolType(caps, tool, provider)
 		anthropicTool := &AnthropicTool{
@@ -11395,12 +11393,15 @@ func convertResponsesToolChoiceToAnthropic(toolChoice *schemas.ResponsesToolChoi
 		return anthropicChoice
 	}
 
-	// A web tool selector carries the tool's type, and Anthropic names the tool.
+	// A web tool or tool search selector carries the tool's type, and Anthropic names the tool.
 	switch schemas.CanonicalResponsesToolType(*toolChoiceType) {
 	case schemas.ResponsesToolTypeWebSearch:
 		return &AnthropicToolChoice{Type: "tool", Name: string(AnthropicToolNameWebSearch)}
 	case schemas.ResponsesToolTypeWebFetch:
 		return &AnthropicToolChoice{Type: "tool", Name: string(AnthropicToolNameWebFetch)}
+	case schemas.ResponsesToolTypeToolSearch:
+		// BM25 is what convertBifrostToolToAnthropic makes of a search that names no variant.
+		return &AnthropicToolChoice{Type: "tool", Name: cmp.Or(schemas.ToolSearchVariantName(*toolChoiceType), string(AnthropicToolNameToolSearchBM25))}
 	}
 
 	// Legacy fallback: also check for Name field (for backward compatibility)
@@ -11522,6 +11523,8 @@ func convertContentBlockToAnthropicWithCaps(caps schemas.ModelCaps, block schema
 				ToolName: block.ToolName,
 			}
 		}
+	case schemas.ResponsesInputMessageContentBlockTypeBrowserState: // Stogas
+		return &AnthropicContentBlock{Type: AnthropicContentBlockTypeBrowserState, Tabs: block.Tabs, StateChanges: block.StateChanges}
 	case schemas.ResponsesOutputMessageContentTypeReasoning:
 		if block.Text != nil {
 			return &AnthropicContentBlock{
@@ -11803,6 +11806,14 @@ func convertBifrostMCPToolToAnthropicNew(tool *schemas.ResponsesTool) (*Anthropi
 				toolset.Configs[toolName] = &AnthropicMCPToolsetConfig{Enabled: schemas.Ptr(true)}
 			}
 		}
+	}
+
+	// Stogas: OpenAI defers every tool of a server with one setting, which Claude has among the toolset's defaults.
+	if tool.DeferLoading != nil && *tool.DeferLoading {
+		if toolset.DefaultConfig == nil {
+			toolset.DefaultConfig = &AnthropicMCPToolsetConfig{}
+		}
+		toolset.DefaultConfig.DeferLoading = tool.DeferLoading
 	}
 
 	return server, toolset

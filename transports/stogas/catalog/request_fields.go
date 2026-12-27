@@ -56,18 +56,6 @@ var (
 		fieldsOf("Responses", "conversation", "input", "instructions", "max_output_tokens", "max_tool_calls", "previous_response_id", "prompt", "text"))
 )
 
-// contextEdits are Claude's, an object. Another kind of edit could cost what no hold covers, as a compaction does.
-// On Responses, context_management can also be OpenAI's compaction, a list.
-var (
-	claudeAmount = leaves("type", "value")
-	contextEdits = fields{"edits": listShape{taggedShape{tag: "type", shapes: map[string]fields{
-		"clear_thinking_20251015": {"type": anyValue, "keep": textOrObject{object: claudeAmount}}, // "all", or an amount
-		"clear_tool_uses_20250919": leaves("type", "clear_tool_inputs", "exclude_tools").and(fields{
-			"clear_at_least": claudeAmount, "keep": claudeAmount, "trigger": claudeAmount}),
-		"compact_20260112": leaves("type", "instructions", "pause_after_compaction").and(fields{"trigger": claudeAmount}),
-	}}}}
-)
-
 var (
 	cacheControlFields = fields{"cache_control": each(stringValue, "type", "ttl")}
 	// Both providers' cache marks stand on the same parts. A deployment gets those that it reads
@@ -210,10 +198,11 @@ var (
 	// Claude's result of more than one text comes back as a list.
 	mcpOutput = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: map[string]fields{
 		"output_text": leaves("type", "text"), "input_text": leaves("type", "text")}}}
-	safetyChecks = listShape{leaves("id", "code", "message")}
-	itemFields   = leaves("type", "id", "status")
-	clientOutput = itemFields.and(cacheControlFields, leaves("call_id", "name"), fields{"output": responsesOutput})
-	clientCall   = itemFields.and(cacheControlFields, leaves("call_id", "name", "namespace"))
+	safetyChecks   = listShape{leaves("id", "code", "message")}
+	toolSearchItem = each(stringValue, "type", "id", "status", "call_id", "execution")
+	itemFields     = leaves("type", "id", "status")
+	clientOutput   = itemFields.and(cacheControlFields, leaves("call_id", "name"), fields{"output": responsesOutput})
+	clientCall     = itemFields.and(cacheControlFields, leaves("call_id", "name", "namespace"))
 
 	// responsesItems are the items of an input. Replies hold most of them, and a client sends them back.
 	responsesItems = map[string]fields{
@@ -243,8 +232,11 @@ var (
 			"pending_safety_checks": safetyChecks}),
 		"computer_call_output": itemFields.and(leaves("call_id"), fields{"output": exact{taggedShape{tag: "type", shapes: map[string]fields{
 			"computer_screenshot": each(stringValue, "type", "image_url", "file_id", "detail")}}}, "acknowledged_safety_checks": safetyChecks}),
-		"tool_search_call":   itemFields.and(leaves("call_id", "execution", "arguments")),
-		"tool_search_output": itemFields.and(leaves("call_id", "execution"), fields{"tools": responsesLoadedTools}),
+		// Claude's own search holds the names of the tools that it loaded, or its error. The typed decoding keeps
+		// both items as they came, so it would name no value of another type.
+		"tool_search_call": toolSearchItem.and(each(stringValue, "name"), each(stringValues, "tool_references"), leaves("arguments"), fields{
+			"tool_caller": hostedCaller, "error": exact{each(stringValue, "type", "code", "message")}}),
+		"tool_search_output": toolSearchItem.and(fields{"tools": exact{responsesLoadedTools}}),
 
 		"mcp_list_tools":        leaves("type", "id", "server_label", "tools").and(fields{"error": mcpError}),
 		"mcp_call":              itemFields.and(leaves("server_label", "name", "arguments", "approval_request_id"), fields{"output": mcpOutput, "error": mcpError}),
@@ -293,6 +285,9 @@ var (
 	claudeSearch   = claudeWeb.and(webSearch)
 	webFetchFields = claudeWeb.and(leaves("max_content_tokens", "use_cache"), fields{"citations": fields{"enabled": boolValue}})
 	mcpFilter      = leaves("tool_names", "read_only")
+	// Claude's own tool searches, and those of its tools that the client runs, whose names Anthropic fixes.
+	claudeToolSearch = leaves("type").and(each(stringValue, "name"), cacheControlFields)
+	claudeClientTool = claudeToolSearch.and(each(boolValue, "defer_loading"))
 
 	responsesToolShapes = map[string]fields{
 		"function":  functionToolFields.and(cacheControlFields),
@@ -322,18 +317,24 @@ var (
 				"inline":          leaves("type", "name", "description").and(fields{"source": leaves("type", "media_type", "data")}),
 			}}}}),
 		}}}),
-		"apply_patch":               leaves("type"),
-		"computer":                  leaves("type"),
-		AnthropicBashToolType:       leaves("type").and(each(stringValue, "name"), cacheControlFields),
-		AnthropicTextEditorToolType: leaves("type").and(each(stringValue, "name"), each(integerValue, "max_characters"), cacheControlFields),
+		"apply_patch":                     leaves("type"),
+		"computer":                        leaves("type"),
+		"tool_search_tool_bm25":           claudeToolSearch,
+		"tool_search_tool_bm25_20251119":  claudeToolSearch,
+		"tool_search_tool_regex":          claudeToolSearch,
+		"tool_search_tool_regex_20251119": claudeToolSearch,
+		AnthropicBashToolType:             claudeClientTool,
+		AnthropicTextEditorToolType:       claudeClientTool.and(each(integerValue, "max_characters")),
+		AnthropicMemoryToolType:           claudeClientTool,
 
 		string(ResponsesToolTypeEnterpriseWebSearch): leaves("type"),
 		string(ResponsesToolTypeGoogleMaps):          leaves("type"),
 		string(ResponsesToolTypeVertexAISearch):      leaves("type", "datastore", "engine", "filter", "max_results"),
 	}
 	responsesTools = permission{listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesToolShapes,
-		clientRuns: []string{"function", "custom", "namespace", "tool_search", "apply_patch", "computer", AnthropicBashToolType, AnthropicTextEditorToolType},
-		dated:      map[string]fields{"web_search_": claudeSearch, "web_fetch_": webFetchFields}}}}
+		ownTools: append([]string{"function", "custom", "namespace", "tool_search", "apply_patch", "computer", AnthropicBashToolType, AnthropicTextEditorToolType,
+			AnthropicMemoryToolType}, claudeToolSearches...),
+		dated: map[string]fields{"web_search_": claudeSearch, "web_fetch_": webFetchFields}}}}
 	// A selector names a function, a custom tool or a namespace by its name, an MCP server by its label and any
 	// other tool by its type.
 	responsesSelectors = func() map[string]fields {

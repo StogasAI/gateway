@@ -1890,17 +1890,31 @@ func (m *ResponsesMessage) UnmarshalJSON(data []byte) error {
 				}
 				m.Name = new(name.String())
 			}
-			var toolReferences []string
-			for _, ref := range gjson.GetBytes(data, "tool_references").Array() {
-				if ref.Type == gjson.String && ref.String() != "" {
-					toolReferences = append(toolReferences, ref.String())
+			if refs := gjson.GetBytes(data, "tool_references"); refs.IsArray() {
+				toolReferences := []string{}
+				for _, ref := range refs.Array() {
+					if ref.Type == gjson.String && ref.String() != "" {
+						toolReferences = append(toolReferences, ref.String())
+					}
 				}
-			}
-			if len(toolReferences) > 0 {
 				if m.ResponsesToolMessage == nil {
 					m.ResponsesToolMessage = &ResponsesToolMessage{}
 				}
 				m.ResponsesToolSearchCall = &ResponsesToolSearchCall{ToolReferences: toolReferences}
+			}
+			// Stogas: and the error of a search that failed, and who started the search.
+			var claude struct {
+				Error  *ResponsesToolMessageError `json:"error"`
+				Caller *ResponsesToolCaller       `json:"tool_caller"`
+			}
+			if err := Unmarshal(data, &claude); err != nil {
+				return err
+			}
+			if claude.Error != nil || claude.Caller != nil {
+				if m.ResponsesToolMessage == nil {
+					m.ResponsesToolMessage = &ResponsesToolMessage{}
+				}
+				m.ResponsesToolMessage.Error, m.ResponsesToolMessage.Caller = claude.Error, claude.Caller
 			}
 		}
 		// Also surface `arguments` (a JSON object for tool_search_call) so downstream
@@ -2392,6 +2406,7 @@ const (
 	ResponsesInputMessageContentBlockTypeAudio         ResponsesMessageContentBlockType = "input_audio"
 	ResponsesInputMessageContentBlockTypeContainer     ResponsesMessageContentBlockType = "input_container" // Anthropic-only: file staged into the code-execution container input dir
 	ResponsesInputMessageContentBlockTypeToolReference ResponsesMessageContentBlockType = "tool_reference"  // Anthropic-only: deferred tool loaded by a client tool_result (custom tool search)
+	ResponsesInputMessageContentBlockTypeBrowserState  ResponsesMessageContentBlockType = "browser_state"   // Stogas: Anthropic-only: the tabs and downloads that a tool_result of the browser toolset reports
 
 	ResponsesOutputMessageContentTypeText      ResponsesMessageContentBlockType = "output_text"
 	ResponsesOutputMessageContentTypeRefusal   ResponsesMessageContentBlockType = "refusal"
@@ -2469,6 +2484,10 @@ type ResponsesMessageContentBlock struct {
 	*ResponsesOutputMessageContentFallback        // Server-side fallback handoff boundary (from/to model)
 
 	ToolChange *ResponsesToolChangeTarget `json:"tool,omitempty"` // tool_addition / tool_removal: the tool named or defined
+
+	// Stogas: browser_state, as the client wrote it
+	Tabs         json.RawMessage `json:"tabs,omitempty"`
+	StateChanges json.RawMessage `json:"state_changes,omitempty"`
 
 	// Not in OpenAI's schemas, but sent by a few providers (Anthropic, Bedrock are some of them)
 	CacheControl *CacheControl `json:"cache_control,omitempty"`
@@ -2728,7 +2747,7 @@ type ResponsesAdvisorCall struct {
 // the names of the deferred tools the search discovered (from the result block's
 // tool_references); the model then emits a normal tool_use to call one of them.
 type ResponsesToolSearchCall struct {
-	ToolReferences []string `json:"tool_references,omitempty"` // names of discovered (deferred) tools
+	ToolReferences []string `json:"tool_references,omitzero"` // names of discovered (deferred) tools; [] for a search that found none
 }
 
 // ToolSearchExecutionClient marks a tool_search tool or item the caller runs itself.
@@ -4093,6 +4112,8 @@ const ResponsesToolTypeOpenRouterPrefix = "openrouter:"
 func normalizeResponsesToolType(t ResponsesToolType) ResponsesToolType {
 	s := string(t)
 	switch {
+	case strings.Contains(s, "_toolset_"): // Stogas: an Anthropic client toolset keeps its name (Configs)
+		return t
 	// web_search_preview must be checked before web_search (prefix overlap)
 	case t == ResponsesToolTypeWebSearchPreview:
 		return t
@@ -4195,6 +4216,7 @@ type ResponsesTool struct {
 	InputExamples       []ChatToolInputExample `json:"input_examples,omitempty"`        // Anthropic tool-examples-2025-10-29: example inputs for the tool
 	EagerInputStreaming *bool                  `json:"eager_input_streaming,omitempty"` // Anthropic fine-grained-tool-streaming-2025-05-14
 	MaxCharacters       *int                   `json:"max_characters,omitempty"`        // Anthropic text_editor_20250728+: view size limit
+	Configs             json.RawMessage        `json:"configs,omitempty"`               // Stogas: Anthropic client toolsets: which members are on, as the client wrote it
 
 	*ResponsesToolFunction
 	*ResponsesToolFileSearch
@@ -4298,6 +4320,11 @@ func (t ResponsesTool) MarshalJSON() ([]byte, error) {
 	}
 	if t.MaxCharacters != nil {
 		if data, err = sjson.SetBytes(data, "max_characters", *t.MaxCharacters); err != nil {
+			return nil, err
+		}
+	}
+	if t.Configs != nil { // Stogas
+		if data, err = sjson.SetRawBytes(data, "configs", t.Configs); err != nil {
 			return nil, err
 		}
 	}
@@ -4415,6 +4442,7 @@ func (t *ResponsesTool) UnmarshalJSON(data []byte) error {
 		"function",              // 8 — Chat Completions wrapper, lifted below
 		"async",                 // 9
 		"max_characters",        // 10
+		"configs",               // 11 — Stogas
 	)
 
 	// Extract type field
@@ -4469,6 +4497,9 @@ func (t *ResponsesTool) UnmarshalJSON(data []byte) error {
 	}
 	if v := fields[10]; v.Type == gjson.Number {
 		t.MaxCharacters = new(int(v.Int()))
+	}
+	if v := fields[11]; v.IsObject() { // Stogas
+		t.Configs = json.RawMessage(v.Raw)
 	}
 
 	// Anthropic's tool-search meta-tool identifies its variant (regex vs bm25)

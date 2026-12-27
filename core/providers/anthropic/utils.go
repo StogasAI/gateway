@@ -3640,7 +3640,8 @@ func RemapRawToolVersionsForProvider(jsonBody []byte, provider schemas.ModelProv
 		// The caller already sent a form this pair accepts, so leave it alone.
 		// Normalizing it into the generation's dated tool would strip the toolset
 		// the model supports and lose its member-call shape.
-		if toolType == string(AnthropicToolTypeComputerToolset20260801) && AcceptsComputerToolset(caps) {
+		// Stogas: on every model, because one that does not take the toolset says so.
+		if toolType == string(AnthropicToolTypeComputerToolset20260801) {
 			continue
 		}
 		// A dated computer tool validates display_*_px as >= 1 and requires a name;
@@ -5489,31 +5490,21 @@ func attachWebSearchSourcesToCall(bifrostMessages []schemas.ResponsesMessage, to
 	return false
 }
 
-// attachToolSearchReferencesToCall finds the tool_search_call emitted for this
-// server_tool_use id and attaches the discovered tool names. Mirrors
-// attachWebSearchSourcesToCall: the call item and its result block arrive as two
-// separate content blocks, matched on server_tool_use.id == result.tool_use_id.
-func attachToolSearchReferencesToCall(bifrostMessages []schemas.ResponsesMessage, toolUseID string, resultBlock AnthropicContentBlock) {
+// attachToolSearchResult finds the tool_search_call emitted for this server_tool_use id and finishes
+// it with the search's result. Mirrors attachWebSearchSourcesToCall: the call item and its result block
+// arrive as two separate content blocks, matched on server_tool_use.id == result.tool_use_id. Returns
+// false when no item matches: Anthropic returns the result of a deferred search at the start of the next
+// assistant message, apart from its server_tool_use.
+func attachToolSearchResult(bifrostMessages []schemas.ResponsesMessage, toolUseID string, resultBlock AnthropicContentBlock) bool {
 	for i := len(bifrostMessages) - 1; i >= 0; i-- {
 		msg := &bifrostMessages[i]
-		if msg.Type == nil || *msg.Type != schemas.ResponsesMessageTypeToolSearchCall ||
-			msg.ID == nil || *msg.ID != toolUseID {
-			continue
+		if msg.Type != nil && *msg.Type == schemas.ResponsesMessageTypeToolSearchCall &&
+			msg.ID != nil && *msg.ID == toolUseID && msg.ResponsesToolMessage != nil {
+			setToolSearchResult(msg, resultBlock)
+			return true
 		}
-		var refs []string
-		for _, ref := range resultBlock.DiscoveredToolReferences() {
-			if ref.ToolName != nil {
-				refs = append(refs, *ref.ToolName)
-			} else if ref.Name != nil {
-				refs = append(refs, *ref.Name)
-			}
-		}
-		if msg.ResponsesToolMessage == nil {
-			msg.ResponsesToolMessage = &schemas.ResponsesToolMessage{}
-		}
-		msg.ResponsesToolMessage.ResponsesToolSearchCall = &schemas.ResponsesToolSearchCall{ToolReferences: refs}
-		return
 	}
+	return false
 }
 
 // extractWebSearchSources extracts search sources from Anthropic content blocks.

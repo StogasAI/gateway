@@ -452,8 +452,8 @@ func TestComputerToolset_RealGeometryStillConverts(t *testing.T) {
 
 // The raw path downgrades by rewriting each tool in place, so it needs the same
 // guard: a toolset entry there would otherwise become a dated tool with neither a
-// name nor a display.
-func TestComputerToolset_RawBodyDropsUndowngradableToolset(t *testing.T) {
+// name nor a display. Stogas: the entry goes on, so the model's refusal names it.
+func TestComputerToolset_RawBodyKeepsUndowngradableToolset(t *testing.T) {
 	body := []byte(`{"model":"claude-sonnet-4-6","max_tokens":64,` +
 		`"tools":[{"type":"computer_toolset_20260801"},` +
 		`{"type":"text_editor_20250728","name":"str_replace_based_edit_tool"},` +
@@ -467,7 +467,7 @@ func TestComputerToolset_RawBodyDropsUndowngradableToolset(t *testing.T) {
 		types = append(types, tool.Get("type").String())
 	}
 	assert.NotContains(t, types, "computer_20251124", "undowngradable toolset must not become a dated tool: %s", out)
-	assert.NotContains(t, types, "computer_toolset_20260801", "the target cannot take a toolset either: %s", out)
+	assert.Contains(t, types, "computer_toolset_20260801", "the client's own entry goes on: %s", out)
 	assert.Contains(t, types, "text_editor_20250728", "sibling tools carry no geometry and must survive: %s", out)
 	assert.Contains(t, types, "bash_20250124", "sibling tools carry no geometry and must survive: %s", out)
 }

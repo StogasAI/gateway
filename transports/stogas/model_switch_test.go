@@ -162,13 +162,16 @@ func partsOf(reply earlierReply) (parts []replyPart) {
 				case "tool_use":
 					add("", name)
 				case "server_tool_use":
-					if strings.HasSuffix(name, "code_execution") {
+					switch {
+					case strings.HasSuffix(name, "code_execution"):
 						name = "code_interpreter"
+					case strings.HasPrefix(name, "tool_search_tool_"):
+						name = "tool_search"
 					}
 					parts = append(parts, replyPart{name, id, true, []string{"```python\n" + block.Get("input.code").Str}})
 				case "mcp_tool_use":
 					parts = append(parts, replyPart{"mcp", id, true, []string{"```" + block.Get("server_name").Str + "." + name}})
-				case "web_fetch_tool_result", "web_search_tool_result", "code_execution_tool_result", "mcp_tool_result":
+				case "web_fetch_tool_result", "web_search_tool_result", "code_execution_tool_result", "mcp_tool_result", "tool_search_tool_result":
 					// Its call can stand in an earlier reply, which this conversation lacks.
 					parts = append(parts, replyPart{kind: "", text: "Do it.", hosted: true})
 				}

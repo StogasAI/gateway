@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -16,12 +17,14 @@ import (
 
 // serverCallState is what a stream's state keeps of calls and citations beside upstream's fields.
 type serverCallState struct {
-	// WebFetchCaller is the code that made the fetch whose result the state follows.
-	WebFetchCaller *AnthropicToolCaller
+	// WebFetchCaller is the code that made the fetch whose result the state follows, and
+	// ToolSearchCaller who started the tool search.
+	WebFetchCaller, ToolSearchCaller *AnthropicToolCaller
 
-	// ServerCalls holds each web_search, web_fetch or code-execution server_tool_use whose result has
-	// not arrived, by output index. Claude can start several before the first result, so upstream's
-	// fields follow one call at a time, and resumeServerCall loads the call that a result answers.
+	// ServerCalls holds each web_search, web_fetch, tool search or code-execution server_tool_use whose
+	// result has not arrived, by output index. Claude can start several before the first result, so
+	// upstream's fields follow one call at a time, and resumeServerCall loads the call that a result
+	// answers.
 	ServerCalls map[int]AnthropicContentBlock
 
 	// TextAnnotations holds the citations of each open text block, by output index.
@@ -67,6 +70,9 @@ func (state *AnthropicResponsesStreamState) resumeServerCall(outputIndex int) bo
 	case AnthropicToolNameWebFetch:
 		state.WebFetchToolID, state.WebFetchOutputIndex, state.WebFetchCaller = call.ID, &outputIndex, call.Caller
 		state.WebFetchURL = schemas.Ptr(providerUtils.GetJSONField(call.Input, "url").Str)
+	case AnthropicToolNameToolSearchRegex, AnthropicToolNameToolSearchBM25:
+		state.ToolSearchToolID, state.ToolSearchOutputIndex, state.ToolSearchCaller = call.ID, &outputIndex, call.Caller
+		state.ToolSearchToolName, state.ToolSearchInput = call.Name, anthropicToolSearchArguments(call.Input)
 	default:
 		state.CodeExecToolID, state.CodeExecOutputIndex = call.ID, &outputIndex
 		state.CodeExecToolName, state.CodeExecInput = call.Name, string(call.Input)
@@ -87,6 +93,9 @@ func (state *AnthropicResponsesStreamState) startLateServerResult(chunk *Anthrop
 	case AnthropicContentBlockTypeWebFetchToolResult:
 		state.WebFetchToolID, state.WebFetchOutputIndex, state.WebFetchCaller = block.ToolUseID, &outputIndex, block.Caller
 		state.WebFetchURL, state.WebFetchResult = nil, block
+	case AnthropicContentBlockTypeToolSearchToolResult:
+		state.ToolSearchToolID, state.ToolSearchOutputIndex, state.ToolSearchCaller = block.ToolUseID, &outputIndex, nil
+		state.ToolSearchToolName, state.ToolSearchInput, state.ToolSearchResult = nil, nil, block
 	default:
 		state.CodeExecToolID, state.CodeExecOutputIndex = block.ToolUseID, &outputIndex
 		state.CodeExecToolName, state.CodeExecInput = anthropicCodeExecResultToolName(block.Type), ""
@@ -230,6 +239,62 @@ func newAnthropicCodeExecutionResultOnlyCall(block AnthropicContentBlock) schema
 	return msgs[0]
 }
 
+// buildBifrostToolSearchCall converts a tool search's server_tool_use, which stays in_progress until its
+// tool_search_tool_result arrives (setToolSearchResult). OpenAI's Agents SDK waits for the client to answer a
+// search that does not name the server.
+func buildBifrostToolSearchCall(block AnthropicContentBlock) schemas.ResponsesMessage {
+	call := &schemas.ResponsesToolMessage{
+		CallID:    block.ID,
+		Execution: schemas.Ptr("server"),
+		Name:      block.Name,
+		Arguments: anthropicToolSearchArguments(block.Input),
+	}
+	if block.Caller != nil {
+		call.Caller = &schemas.ResponsesToolCaller{Type: string(block.Caller.Type), ToolID: block.Caller.ToolID}
+	}
+	return schemas.ResponsesMessage{
+		ID:                   block.ID,
+		Type:                 schemas.Ptr(schemas.ResponsesMessageTypeToolSearchCall),
+		Status:               schemas.Ptr("in_progress"),
+		ResponsesToolMessage: call,
+	}
+}
+
+// newToolSearchResultOnlyCall builds the tool_search_call for a tool_search_tool_result whose
+// server_tool_use is not in the same message, as newWebSearchResultOnlyCall does for a web search. It
+// has neither the variant's name nor the query.
+func newToolSearchResultOnlyCall(block AnthropicContentBlock) schemas.ResponsesMessage {
+	item := schemas.ResponsesMessage{
+		ID:                   schemas.Ptr(*block.ToolUseID),
+		Type:                 schemas.Ptr(schemas.ResponsesMessageTypeToolSearchCall),
+		ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr(*block.ToolUseID), Execution: schemas.Ptr("server")},
+	}
+	setToolSearchResult(&item, block)
+	return item
+}
+
+// setToolSearchResult finishes a tool_search_call with its tool_search_tool_result: the names of the
+// tools that the search loaded, an empty list when it found none, or the error of a search that failed.
+func setToolSearchResult(item *schemas.ResponsesMessage, result AnthropicContentBlock) {
+	if inner := getAnthropicContentObject(result.Content); inner != nil && inner.Type == AnthropicContentBlockTypeToolSearchToolResultError {
+		item.Status = schemas.Ptr("failed")
+		failure := &schemas.ResponsesToolMessageErrorStruct{Type: string(inner.Type), Message: inner.ErrorMessage}
+		if inner.ErrorCode != nil {
+			failure.Code, _ = providerUtils.MarshalSorted(*inner.ErrorCode)
+		}
+		item.ResponsesToolMessage.Error = &schemas.ResponsesToolMessageError{ResponsesToolMessageErrorStruct: failure}
+		return
+	}
+	item.Status = schemas.Ptr("completed")
+	names := []string{}
+	for _, reference := range result.DiscoveredToolReferences() {
+		if name := cmp.Or(reference.ToolName, reference.Name); name != nil {
+			names = append(names, *name)
+		}
+	}
+	item.ResponsesToolMessage.ResponsesToolSearchCall = &schemas.ResponsesToolSearchCall{ToolReferences: names}
+}
+
 // anthropicCodeExecResultToolName maps a code-execution result's outer block type to the sub-tool
 // that wrote it.
 func anthropicCodeExecResultToolName(result AnthropicContentBlockType) *string {
@@ -254,8 +319,8 @@ func setURLCitationIndices(annotation *schemas.ResponsesOutputMessageContentText
 	annotation.StartIndex, annotation.EndIndex = &start, &end
 }
 
-// ServerCallBlocks reports which blocks of a web tool's, a code execution's or an MCP server's call
-// an item holds: the call (server_tool_use or mcp_tool_use), its result, or both. Anthropic defers a
+// ServerCallBlocks reports which blocks of a web tool's, a tool search's, a code execution's or an MCP
+// server's call an item holds: the call (server_tool_use or mcp_tool_use), its result, or both. Anthropic defers a
 // call that it writes beside a client tool's call or when a turn pauses: the call comes alone, runs
 // once the next request sends it back, and its result opens the next assistant message.
 func ServerCallBlocks(msg *schemas.ResponsesMessage) (call, result bool) {
@@ -276,6 +341,9 @@ func ServerCallBlocks(msg *schemas.ResponsesMessage) (call, result bool) {
 		run := tool.ResponsesCodeExecutionCall
 		ran := run != nil && run.ResultType != ""
 		return !claude || !ran || run.Input != nil, ran || msg.Status == nil || *msg.Status != "in_progress"
+	case schemas.ResponsesMessageTypeToolSearchCall:
+		result = msg.Status == nil || *msg.Status != "in_progress"
+		return !claude || !result || tool.Name != nil, result
 	case schemas.ResponsesMessageTypeMCPCall:
 		return tool.Name != nil, tool.Output != nil || tool.Error.IsError()
 	}

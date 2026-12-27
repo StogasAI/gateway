@@ -153,8 +153,8 @@ func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 		{"a block that it does not read",
 			`{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"container_upload","file_id":"f"}]}]}`,
 			"messages.0.content.0: Input tag 'container_upload' found using 'type' does not match any of the expected tags: "},
-		{"a tool that it does not offer", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"type":"memory_20250818","name":"memory"}]}`,
-			"tools.0: Input tag 'memory_20250818' found using 'type' does not match any of the expected tags: "},
+		{"a tool that it does not offer", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"type":"code_execution_20260120","name":"code_execution"}]}`,
+			"tools.0: Input tag 'code_execution_20260120' found using 'type' does not match any of the expected tags: "},
 		{"no output token limit", `{"model":"m",` + message + `}`, "max_tokens: Field required"},
 		{"no message", `{"model":"m","max_tokens":1,"messages":[]}`, "messages: at least one message is required"},
 		// Core's conversion would leave these out.
@@ -178,11 +178,6 @@ func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 			"output_config.effort: Input should be 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'"},
 		{"a thinking budget of nothing", `{"model":"m","max_tokens":1,` + message + `,"thinking":{"type":"enabled","budget_tokens":0}}`,
 			"thinking.enabled.budget_tokens: Input should be greater than or equal to 1024"},
-		// A tool search that loads an MCP server's tools is unreviewed.
-		{"deferred loading of every tool", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[{"type":"mcp_toolset","mcp_server_name":"wiki","default_config":{"defer_loading":true}}]}`,
-			"tools.0.mcp_toolset.default_config.defer_loading: Deferred loading of MCP tools is not supported"},
-		{"deferred loading of one tool", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[{"type":"mcp_toolset","mcp_server_name":"wiki","configs":{"ask":{"defer_loading":true}}}]}`,
-			"tools.0.mcp_toolset.configs.ask.defer_loading: Deferred loading of MCP tools is not supported"},
 		// Claude writes an MCP call and its result in its own message, and Anthropic refuses them in
 		// the client's (capture anthropic/mcp-connector).
 		{"an MCP result from the client",

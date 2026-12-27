@@ -432,6 +432,11 @@ func TestReasoningShapesInToolSchemasAreNotProtected(t *testing.T) {
 			field:   "tools",
 			value:   `[{"type":"function","function":{"name":"lookup","parameters":{"type":"object","properties":{"image_url":{"type":"object","description":"alice@corp.io"}}}}}]`,
 		},
+		{
+			surface: SurfaceResponses,
+			field:   "tools",
+			value:   `[{"type":"function","name":"lookup","input_examples":[{"id":"alice@corp.io","type":"reasoning"}]}]`,
+		},
 	}
 	for _, test := range tests {
 		raw := map[string]json.RawMessage{test.field: json.RawMessage(test.value)}

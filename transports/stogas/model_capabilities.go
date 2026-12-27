@@ -6,7 +6,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-// modelCapabilities is what core is told about every model. Core serves clients that may send a
+// baseCapabilities is what core is told about every model. Core serves clients that may send a
 // request to any model, so it judges by the model's name what the model takes, and leaves out,
 // rewrites or lowers what the name does not promise. Here the catalog has decided that before core
 // sees the request: routing sends it only to a deployment that takes it, the preferences that the
@@ -17,7 +17,7 @@ import (
 //
 // Where core chooses between two forms of the same thing, such as where Claude takes a system message
 // in the middle of a conversation, the record is silent, because core knows which form each model takes.
-var modelCapabilities = schemas.ModelCapabilities{
+var baseCapabilities = schemas.ModelCapabilities{
 	// A Fast deployment is one of its own, and the adapters send speed for no other. Core would run
 	// a newer model's at Standard.
 	SupportsFastMode: schemas.Ptr(true),
@@ -25,6 +25,8 @@ var modelCapabilities = schemas.ModelCapabilities{
 	// unchanged before it accepts earlier reasoning, so a conversation needs the same tools
 	// everywhere, while core would opt in by hosting and by name.
 	SupportsEagerInputStreaming: schemas.Ptr(true),
+	// Every Claude takes examples of a tool's input. Core would leave them out on Google Cloud.
+	SupportsInputExamples: schemas.Ptr(true),
 	// Routing sends an image or a document in a tool result only to a deployment that reads it.
 	// Core would name it in text on Chat Completions, for Kimi on Bedrock too, which reads it.
 	SupportsMultimodalToolOutput: schemas.Ptr(true),
@@ -67,36 +69,48 @@ var modelCapabilities = schemas.ModelCapabilities{
 	ServerTools: map[string]string{anthropicprovider.ServerToolTextEditor: catalog.AnthropicTextEditorToolType},
 }
 
+// modelCapabilities is the record of every model without one of its own below.
+var modelCapabilities = bySearch(baseCapabilities)
+
 // bedrockOpenAICapabilities is the record of the models on Bedrock's Responses API. Core sends Bedrock only a
 // tier that the record names. It would also leave out a client's tools whose namespace Bedrock keeps for
 // itself, and put Amazon's web search, which nobody asked for, in the place of web. A list without a name
 // keeps the client's tools, and Bedrock refuses the request in its own words.
-var bedrockOpenAICapabilities = func() schemas.ModelCapabilities {
-	capabilities := modelCapabilities
+var bedrockOpenAICapabilities = func() map[bool]*schemas.ModelCapabilities {
+	capabilities := baseCapabilities
 	capabilities.ServiceTiers = []string{catalog.TierUltrafast}
 	capabilities.ReservedToolNamespaces = []string{""}
-	return capabilities
+	return bySearch(capabilities)
 }()
 
 // adaptiveClaudeCapabilities is the record of the Claude models that take an effort and no token budget.
 // Core would give one whose family it does not know the budget of the oldest models, which the model refuses.
-var adaptiveClaudeCapabilities = func() schemas.ModelCapabilities {
-	capabilities := modelCapabilities
+var adaptiveClaudeCapabilities = func() map[bool]*schemas.ModelCapabilities {
+	capabilities := baseCapabilities
 	capabilities.SupportsAdaptiveThinking = schemas.Ptr(true)
 	capabilities.SupportsNativeEffort = schemas.Ptr(true)
 	// Core reads from this that the model has no budget. The catalog says the same of its sampling.
 	capabilities.SupportsSamplingParams = schemas.Ptr(false)
-	return capabilities
+	return bySearch(capabilities)
 }()
 
+// bySearch returns a record for the models whose provider searches a request's deferred tools itself, and one
+// for the rest. Core sends the tools to those at once, and gives the others the search that they need.
+func bySearch(capabilities schemas.ModelCapabilities) map[bool]*schemas.ModelCapabilities {
+	without := capabilities
+	capabilities.SupportsToolSearch, without.SupportsToolSearch = schemas.Ptr(true), schemas.Ptr(false)
+	return map[bool]*schemas.ModelCapabilities{true: &capabilities, false: &without}
+}
+
 func resolveModelCapabilities(provider schemas.ModelProvider, modelID string) *schemas.ModelCapabilities {
+	searches := catalog.SearchesTools(provider, modelID)
 	switch {
 	case catalog.IsAdaptiveClaude(modelID):
-		return &adaptiveClaudeCapabilities
+		return adaptiveClaudeCapabilities[searches]
 	case provider == schemas.BedrockMantle:
-		return &bedrockOpenAICapabilities
+		return bedrockOpenAICapabilities[searches]
 	}
-	return &modelCapabilities
+	return modelCapabilities[searches]
 }
 
 func init() {

@@ -34,7 +34,6 @@ var formsByName = []struct{ parts, models, why string }{
 		"no other model has a thinking type for the time between tool calls alone"},
 	{"/v1/responses .reasoning.summary", "grok-*", "Bedrock refuses concise and detailed for other models"},
 	{"/v1/responses .reasoning.context", "gpt-*", "GPT-5.4 and later read the reasoning of all turns"},
-	{"/v1/responses .tools[].defer_loading", "gpt-*", "GPT-5.4 and later search tools, and another gets every tool at once"},
 	{"/v1/chat/completions .tools[].parameters.anyOf|/v1/chat/completions .tools[].parameters.oneOf|" +
 		"/v1/chat/completions .tools[].parameters.properties|/v1/chat/completions .tools[].parameters.required|" +
 		"/v1/responses .tools[].parameters.anyOf|/v1/responses .tools[].parameters.properties", "gpt-*",

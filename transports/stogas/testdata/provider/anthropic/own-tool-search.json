@@ -1,0 +1,5987 @@
+{
+	"shows": "Claude's own tool search takes no beta header. Every Claude model that Anthropic serves takes both types, dated and undated. Token counting shows what a search adds beside a function: 292 tokens for regex and 264 for BM25 from Claude Opus 4.7 on, 213 and 188 before, and 93 once for deferred tools on the later models, whose definitions count nothing. The reply holds the search as a server_tool_use and what it found in a tool_search_tool_result, then calls the tool, whole and streamed, and usage names no search. Beside a call of a client tool the search waits: the reply ends without its result, which opens the next reply. Two searches at once get their results after the last search. Anthropic takes a search back without the search tool, a failed one and one that found nothing, and refuses one whose found tool the request does not declare or whose ID another provider wrote. A search finds the tools of a deferred MCP server under the server's name, an underscore and the tool's name, and Claude calls them as MCP calls.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "claude-haiku-5-5 without a search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 368
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 regex search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 660
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 BM25 search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 632
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 two deferred tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 753
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 without a search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 368
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 regex search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 660
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 BM25 search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 632
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 two deferred tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 753
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 without a search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 368
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 regex search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 660
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 BM25 search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 632
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 two deferred tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 753
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 without a search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 370
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 regex search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 662
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 BM25 search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 634
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 two deferred tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 755
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 without a search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 760
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 regex search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1052
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 BM25 search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1024
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 two deferred tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1145
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 without a search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 560
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 regex search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 773
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 BM25 search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 748
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 two deferred tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 773
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 without a search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 560
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 regex search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 773
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 BM25 search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 748
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 two deferred tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 773
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 without a search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 559
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 regex search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 772
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 BM25 search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 747
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 two deferred tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 772
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 without a search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 559
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 regex search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 772
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 BM25 search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 747
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 two deferred tools",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 772
+				}
+			}
+		},
+		{
+			"name": "an undated type",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 660
+				}
+			}
+		},
+		{
+			"name": "a cache mark on the search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex",
+							"cache_control": {
+								"type": "ephemeral"
+							}
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 660
+				}
+			}
+		},
+		{
+			"name": "a deferred search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex",
+							"defer_loading": true
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 461
+				}
+			}
+		},
+		{
+			"name": "strict on the search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex",
+							"strict": true
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 660
+				}
+			}
+		},
+		{
+			"name": "callers of the search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex",
+							"allowed_callers": [
+								"direct"
+							]
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 660
+				}
+			}
+		},
+		{
+			"name": "both searches",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 924
+				}
+			}
+		},
+		{
+			"name": "a description on the search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex",
+							"description": "Finds tools."
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.tool_search_tool_regex_20251119.description: Extra inputs are not permitted"
+					},
+					"request_id": "req_011CiSsxnTwguVn9GzMzCfsK"
+				}
+			}
+		},
+		{
+			"name": "another name",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "search"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.tool_search_tool_regex_20251119.name: Input should be 'tool_search_tool_regex'"
+					},
+					"request_id": "req_011CiSsxnd7mrF3pXzbUFHNi"
+				}
+			}
+		},
+		{
+			"name": "a cache mark on a deferred tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true,
+							"cache_control": {
+								"type": "ephemeral"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Tool 'get_weather' cannot have both defer_loading=true and cache_control set. Tools with defer_loading cannot use prompt caching."
+					},
+					"request_id": "req_011CiSsxo1CFSaCVkwmdvPCb"
+				}
+			}
+		},
+		{
+			"name": "a regex search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsxoauvNbp3FYFy4eDh",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS9QUKEAgkGAI4AUIIdGhpbmtpbmcSDBBku1g9i2Y4YyirIRoMOfW7vUhWeOm/84hMIjDghPygDdwb5AQyK6GX6phRRppFH5pVW7Zss0CiCjUnGMtiDOTO8EDM0TTPrSpc/OoqkgUMFHNY/0iJwV9hrPXT+xxuTaPA9zoQyC+mirryiH3kLwhb+cpMlxrhg4rWinZcGq5p7jl2wIEAWQT3461Nj29USDwU2ONZtgKKEisqmdQvqQjtwU8m+dZW6eewNtIFPrcUKSQFW8lVXe5QCD2bzp/V2d9d7Dead2WhygnAgCjiKHg81IEbQMHpflC3IZxq4JCzJLLUd+fOm/nOieGDpyoIXQO3NT1y9g+7SEC0oAewi2Uwy5/g3lVGoDFgk0lvA94+zN+fbsuyKxsrbXJsuzpdNL2iCLv8zYp26ctAXnhBK/hgxHR19WKkgtAVZludluVkcq5zeeIb5Qiiez5UruM0TxFGrlIJ/zHsrHxveZRCj4pjLCiTLYGp7g1zxzrOBXDgpNJuzJBsP0sJ5a6gkopNKRFoIyDpck9TTc54pSMLZYOMBYpFxaJArGnXk2w09K0I16ll+hlNAXr3m61T3JY43tJV01QJE5zPEtWO2GLECF2seISdD2I6wt88DdXdzaYYLq40cWidggiYqSXhXS4ynHOYLqcIjlIkRl6jTxVa4X2jdsMc+ol7sPVsbukv52a7cCPm2NbIveuiwtHx/K7wJlo7LtAGa+PUPIgWdQOiBxbyJNvA4GnudcIi8PduM2RgT5m7ghv0CxNIF6c6ru9k/mz6xJCnZ0/Y1YJVmQ301g48FfiRuQWhLL8zpKwC/b/bU7HWHkK8iCnVwU214AyNClGkTp5iQ0oOVMe5CDjdkzo25oH8aCi9J3hOacJz/F7Zi59Z2PWH8E78QKChSBLbEg2DcMpkFsaZGefsYFhMDo1KoDfB/A7nQHKIJcQIbevkw5u+IiEODqdsiU3bgWqNhalzNoHht5rJroDsInGI61eCGAE="
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01Le2QeUnC2BkSesFwx4c1rA",
+							"name": "tool_search_tool_regex",
+							"input": {
+								"pattern": "weather"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_01Le2QeUnC2BkSesFwx4c1rA",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "get_weather"
+									}
+								]
+							}
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01Phe89kwd4HNG7HFrQbfbWm",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1732,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 156,
+						"output_tokens_details": {
+							"thinking_tokens": 48
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a regex search, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500,
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiSsxtpBu5UXRJTD9Bneu",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 769,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 6,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQS7AUKEAgkGAI4AUIIdGhpbmtpbmcSDCUK0nfA8I1Ij23hrhoMWLF1iF6oINgbh1uVIjA0IRTcaUYzexmghGXQMDMpCqtECoxVzVYdhkxICYIyzvJGI4s8VJHUycPGFXa7dF0qiQVp8jiLaqw64RyyjErerHMrw4fRySfUiuPe9LtG3Yw24Q6uFiT7uNS1GDsF1/vzv/rCXuuu5lY0Eygk8kuBUtFb2b0cOjFtHyrXedIdA+J1dkzB+fM+JUxi1NROww9rqVL4rTyJ35DO1X09nvFOcBGnFPo+zmi/P9nXgbUADn9rrLOxKxMjAx0aPfQrPEL6v0CwWcOpga0R4/pvPQsZ30DeIwJhMQVkTfAFPMnf6ABfU8Gae1nsQ8A9Ee0Iphli9wm4Qm2UTeYuxyNVBkVZOJNZ05kdHw2tLdsOXChmNq/9EnLxsemXrxgpr6NxJlGHTeqOJIsCQinqNC1rmp4SbG820l9onwRlSrte7nuTlSOoo2tITqvCRCy4uMlbxQJj/xgHsEv0o+6vBzC1myGBJw1B8I0Mv5cKMv7hoIagRoFKznkpzCvsC9yuSRoHtuYx+3zGLd50AStvolrgO8YgvybN26KarBiHsxgHukyKLs6tVuVwIw6XN8E+ApVvBE0HJhDeh0NWN8F4+RGDTBXRJKIK9GfonP6+MnVjSr64FZ6lEu2g6W+zPDvEJ2g/E9PXXuClAWSCoxnoTmSKl/xfhXHGzyu3R1L8Y3P2/9OXU8N/aFqrM9zvuabVZKrUnRtZfGVEbK0IIQr6PpctjLiwIyPJkjvmTdJBpR0SgevQh/LEGeSg5fcVt95Uc7n4v5G8j5ytAggeM8ktZjfOJSgDEJJGYYL/cbEnsHVS+rqI4/9G4uoyjRdrKK7CfCvXm+bAGP2sFD6OQzUH24U8zHEY28hHLcTwFv1XyfeVljMZ5lHs3kmMPIZbA7T955WA76fIlS9vcxy6EmpdxsiRIcRAJi1sf7CSbTnAiFbJGAE="
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01Qd3Uk8kEMG6rxdd6r2bEgL",
+							"name": "tool_search_tool_regex",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"patte"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "rn\": \"w"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "eather\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_01Qd3Uk8kEMG6rxdd6r2bEgL",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "get_weather"
+									}
+								]
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01Wpcb2fwksbce4AFZFJbDf5",
+							"name": "get_weather",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1729,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 153,
+							"output_tokens_details": {
+								"thinking_tokens": 45
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "a BM25 search",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsxycR7qKLtvmL7aGag",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_012Bj8mzBwXE9zg4AcaNtVSi",
+							"name": "tool_search_tool_bm25",
+							"input": {
+								"query": "weather in Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_012Bj8mzBwXE9zg4AcaNtVSi",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "get_weather"
+									}
+								]
+							}
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_015xmj9qdzwMBjfVCzdRjZf4",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1630,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 110,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a BM25 search, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500,
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiSsy3gEzU1TpVn32xRV8",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 741,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 24,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_017rCP2DEsvBoBiB8PpLyWs1",
+							"name": "tool_search_tool_bm25",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"query"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\": \"wea"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ther in"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " Paris\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_017rCP2DEsvBoBiB8PpLyWs1",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "get_weather"
+									}
+								]
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01JcMY2GHPngr2fzuYFNwAP7",
+							"name": "get_weather",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1630,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 110,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "a search sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS9QUKEAgkGAI4AUIIdGhpbmtpbmcSDBBku1g9i2Y4YyirIRoMOfW7vUhWeOm/84hMIjDghPygDdwb5AQyK6GX6phRRppFH5pVW7Zss0CiCjUnGMtiDOTO8EDM0TTPrSpc/OoqkgUMFHNY/0iJwV9hrPXT+xxuTaPA9zoQyC+mirryiH3kLwhb+cpMlxrhg4rWinZcGq5p7jl2wIEAWQT3461Nj29USDwU2ONZtgKKEisqmdQvqQjtwU8m+dZW6eewNtIFPrcUKSQFW8lVXe5QCD2bzp/V2d9d7Dead2WhygnAgCjiKHg81IEbQMHpflC3IZxq4JCzJLLUd+fOm/nOieGDpyoIXQO3NT1y9g+7SEC0oAewi2Uwy5/g3lVGoDFgk0lvA94+zN+fbsuyKxsrbXJsuzpdNL2iCLv8zYp26ctAXnhBK/hgxHR19WKkgtAVZludluVkcq5zeeIb5Qiiez5UruM0TxFGrlIJ/zHsrHxveZRCj4pjLCiTLYGp7g1zxzrOBXDgpNJuzJBsP0sJ5a6gkopNKRFoIyDpck9TTc54pSMLZYOMBYpFxaJArGnXk2w09K0I16ll+hlNAXr3m61T3JY43tJV01QJE5zPEtWO2GLECF2seISdD2I6wt88DdXdzaYYLq40cWidggiYqSXhXS4ynHOYLqcIjlIkRl6jTxVa4X2jdsMc+ol7sPVsbukv52a7cCPm2NbIveuiwtHx/K7wJlo7LtAGa+PUPIgWdQOiBxbyJNvA4GnudcIi8PduM2RgT5m7ghv0CxNIF6c6ru9k/mz6xJCnZ0/Y1YJVmQ301g48FfiRuQWhLL8zpKwC/b/bU7HWHkK8iCnVwU214AyNClGkTp5iQ0oOVMe5CDjdkzo25oH8aCi9J3hOacJz/F7Zi59Z2PWH8E78QKChSBLbEg2DcMpkFsaZGefsYFhMDo1KoDfB/A7nQHKIJcQIbevkw5u+IiEODqdsiU3bgWqNhalzNoHht5rJroDsInGI61eCGAE="
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01Le2QeUnC2BkSesFwx4c1rA",
+									"name": "tool_search_tool_regex",
+									"input": {
+										"pattern": "weather"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "tool_search_tool_result",
+									"tool_use_id": "srvtoolu_01Le2QeUnC2BkSesFwx4c1rA",
+									"content": {
+										"type": "tool_search_tool_search_result",
+										"tool_references": [
+											{
+												"type": "tool_reference",
+												"tool_name": "get_weather"
+											}
+										]
+									}
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01Phe89kwd4HNG7HFrQbfbWm",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01Phe89kwd4HNG7HFrQbfbWm",
+									"content": "18"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsy7kKBSopoWdJQ2qYP",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSpQYKEAgkGAI4AUIIdGhpbmtpbmcSDAJhD9VE3Zwrm2JXlRoMiKR4D3HXETyCqQexIjD66gc0SlUcRu/umYDLcA2F1ZbYGd1GOFKUJPiw+wu8kjw7QhFD71l3dBV3KuCSeIAqwgWtqJJK3HpkrPLBVoUqL7xxZz+Fn8CUWbn5bs7vnNO//50hRl8o1z9bNH7RYrQFbyoO+NuKbMF2V0jbqDn487uHF4Dov0AP4owK0dBHQu0pnHV3bwQ3g5oc/xyEPxipsXI6JU1YfEa/IIEH9byeYC3cJ95msuAv/f6dVZCPtPharLXwPnTWcg9fHS0J0YaM4GBE8nqJIh00YTHeuBM+0Fq4/u/+I0KvjdCN45TZA4KP5EzcJkj8bU1wDpjiAkOcFce7Lh6eED/hBmXmClM7h7Sd4TDbqVgz3IcLm4zWBUR9EFWT0Oi183oIBX2Bzj+Zx81+7ouALZs7hWSwb+GH+6ZqCTTMKk6HY52j2098A66kf1ZXU7EB9Lg0O20LCSLd6ictmyIsuo/wiqTNQfWWB6nCKCVDPo//yq5pC51YPLaFaWvCrRn+kaqVAPBbC0l2z8Oqo7SHivnK/6wkwxKtFmVM39lliGinc5w6PI3JA5PeD+8ti8R1YrGsOOza5SNaQPAoJuRWvR6eO24Qj7/PfTDmvYsj8d1bjSlRutG5HRsUud6rWcJakzlextMA28AQaMKXZ97P08w333adkQR4jUtOsHW/EJfxwcXJbuatPY+pccqfHLtNEnIAR1Cz4mqNJz+U5zHLbfWYGz6++GS2AmQO3AmON1VheDbGCn1LZopDx82Jqw73JMcwXlZwl8xlX1CNZcJStPWbT2henmTEGzAlbxQ0cF2ZaOy7vL/KJ9Puso+GLrBQ14sMu/Vwr3hgdlRjRcU1JiUEo0eO4jrYMymiqM8JIa+0XeX2TJAtJIzoSQ5u5ci2fNqpw1c5RILFH1gsbiRG35TwyzboA9OFinsWPWNGqytKaYJ2Tx6TXSTXNuoQ93KDkybXJkuZUVqktEp/d8RnnWx47frzZa1xCexZ8v8T1feJMNLSY0lEHGxScIUhGAE="
+						},
+						{
+							"type": "text",
+							"text": "I found a weather tool (`get_weather`) and used it for Paris. It returned **18**, but it didn't specify units. That is most likely 18°C, but I can't confirm it from the tool's output."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1019,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 109,
+						"output_tokens_details": {
+							"thinking_tokens": 43
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a search sent back without the search tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS9QUKEAgkGAI4AUIIdGhpbmtpbmcSDBBku1g9i2Y4YyirIRoMOfW7vUhWeOm/84hMIjDghPygDdwb5AQyK6GX6phRRppFH5pVW7Zss0CiCjUnGMtiDOTO8EDM0TTPrSpc/OoqkgUMFHNY/0iJwV9hrPXT+xxuTaPA9zoQyC+mirryiH3kLwhb+cpMlxrhg4rWinZcGq5p7jl2wIEAWQT3461Nj29USDwU2ONZtgKKEisqmdQvqQjtwU8m+dZW6eewNtIFPrcUKSQFW8lVXe5QCD2bzp/V2d9d7Dead2WhygnAgCjiKHg81IEbQMHpflC3IZxq4JCzJLLUd+fOm/nOieGDpyoIXQO3NT1y9g+7SEC0oAewi2Uwy5/g3lVGoDFgk0lvA94+zN+fbsuyKxsrbXJsuzpdNL2iCLv8zYp26ctAXnhBK/hgxHR19WKkgtAVZludluVkcq5zeeIb5Qiiez5UruM0TxFGrlIJ/zHsrHxveZRCj4pjLCiTLYGp7g1zxzrOBXDgpNJuzJBsP0sJ5a6gkopNKRFoIyDpck9TTc54pSMLZYOMBYpFxaJArGnXk2w09K0I16ll+hlNAXr3m61T3JY43tJV01QJE5zPEtWO2GLECF2seISdD2I6wt88DdXdzaYYLq40cWidggiYqSXhXS4ynHOYLqcIjlIkRl6jTxVa4X2jdsMc+ol7sPVsbukv52a7cCPm2NbIveuiwtHx/K7wJlo7LtAGa+PUPIgWdQOiBxbyJNvA4GnudcIi8PduM2RgT5m7ghv0CxNIF6c6ru9k/mz6xJCnZ0/Y1YJVmQ301g48FfiRuQWhLL8zpKwC/b/bU7HWHkK8iCnVwU214AyNClGkTp5iQ0oOVMe5CDjdkzo25oH8aCi9J3hOacJz/F7Zi59Z2PWH8E78QKChSBLbEg2DcMpkFsaZGefsYFhMDo1KoDfB/A7nQHKIJcQIbevkw5u+IiEODqdsiU3bgWqNhalzNoHht5rJroDsInGI61eCGAE="
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01Le2QeUnC2BkSesFwx4c1rA",
+									"name": "tool_search_tool_regex",
+									"input": {
+										"pattern": "weather"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "tool_search_tool_result",
+									"tool_use_id": "srvtoolu_01Le2QeUnC2BkSesFwx4c1rA",
+									"content": {
+										"type": "tool_search_tool_search_result",
+										"tool_references": [
+											{
+												"type": "tool_reference",
+												"tool_name": "get_weather"
+											}
+										]
+									}
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01Phe89kwd4HNG7HFrQbfbWm",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01Phe89kwd4HNG7HFrQbfbWm",
+									"content": "18"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsyBTZ65Hy1FQh4obF7",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSqQYKEAgkGAI4AUIIdGhpbmtpbmcSDG3J4qWyDtmOGwXrchoMu5K0lIUwrECLy4NpIjDn1d71+c7HuyeYxXPBHW/qAzsmx7aJHmJBjIuDX0hFndLD0fEiify1rkLc/dCJVpsqxgUJgVBgawhKGIM6CKzJAG22LxuVPtKemznWi4ABh/2ls0aGTtvuuLtewz+PSioUdIZ1A6hmfMWmSX3EtiX8dkdPmBYObhOPHB94+REMAgMEU0SPMlSxgeRitTs0ntCTp/Ig8NI2ud6CFj+nUNrJ7ae6AgE/Uw7LxvZpDKU/xKAhcaSwQsXHeYQu4snn9pylytTcrQUgl95Frp/H6eDo6QbL8BkGH9s1thcZwDQBKy6fd8fGj0wUrEjOLKBDzuUFNN3gYnhJMtPHxbeIGr+5OgaoznnSEjucLAS9IbmP1sD0Kyk6ZOxLpG2/LNm7+MbUli6b9uEwRxkBDv3cfwVhAQYrGXDZg+afQAfmAdMbzkSyAyF+w/kjIf9dPczDIW0jrh687kxRng9RU8Pgl2uN7Kymdl+DdmWttOlUwJjANQLWuR0IUD4wublXrR+uWc21neeDr2Ux4VJ8rdVOtcX/nN+wI2iuydCHP7DS+93qmgZyaW/zf0wEwY00zqE4PCzJo9J8P322eiDIJBWqzs5dPor/T2LltzgoCJON0uTFdJRJtD301+bqYmICFjhQHtfRjVRZNI32rDzyHGgWPofGDioSzQcDpiEyXqqVe82KXoUDA8r67WLOsj76GsJOekWFv6P6P/vW3gt26b/RzzSCe5ST/AklwzQ6i+7s/si9STn4Uv+bwTuiaJHpN3/GrhA26KCivFV9QibOtCJsxfiYecbvJ81H5lcpAm0kV9YkWZFPiudw9NxDM7vLro78uY8RrLruFScN0LzBfc8ijT980cAjEgiDgZ4asUgr/EtRBiCP6lwheyDgBCzp2G5S+fi+BOXFynZpmuDxoJLuWXMk1Ce+xUmXNjT5JrK5czsdiCLTh6rbs4a5ITh4+VZE5aci/RjyFTqHI7Aqs6K7CCUU0wsHpE6Ia/YPeW2bwVfrr+dw/u0tFkZqCRgB"
+						},
+						{
+							"type": "text",
+							"text": "The weather tool returned a value of **18** for Paris. It didn't say what units that is, so it's most likely 18°C, but I can't confirm that from the response alone."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 706,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 99,
+						"output_tokens_details": {
+							"thinking_tokens": 44
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a search sent back without the tool that it found",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS9QUKEAgkGAI4AUIIdGhpbmtpbmcSDBBku1g9i2Y4YyirIRoMOfW7vUhWeOm/84hMIjDghPygDdwb5AQyK6GX6phRRppFH5pVW7Zss0CiCjUnGMtiDOTO8EDM0TTPrSpc/OoqkgUMFHNY/0iJwV9hrPXT+xxuTaPA9zoQyC+mirryiH3kLwhb+cpMlxrhg4rWinZcGq5p7jl2wIEAWQT3461Nj29USDwU2ONZtgKKEisqmdQvqQjtwU8m+dZW6eewNtIFPrcUKSQFW8lVXe5QCD2bzp/V2d9d7Dead2WhygnAgCjiKHg81IEbQMHpflC3IZxq4JCzJLLUd+fOm/nOieGDpyoIXQO3NT1y9g+7SEC0oAewi2Uwy5/g3lVGoDFgk0lvA94+zN+fbsuyKxsrbXJsuzpdNL2iCLv8zYp26ctAXnhBK/hgxHR19WKkgtAVZludluVkcq5zeeIb5Qiiez5UruM0TxFGrlIJ/zHsrHxveZRCj4pjLCiTLYGp7g1zxzrOBXDgpNJuzJBsP0sJ5a6gkopNKRFoIyDpck9TTc54pSMLZYOMBYpFxaJArGnXk2w09K0I16ll+hlNAXr3m61T3JY43tJV01QJE5zPEtWO2GLECF2seISdD2I6wt88DdXdzaYYLq40cWidggiYqSXhXS4ynHOYLqcIjlIkRl6jTxVa4X2jdsMc+ol7sPVsbukv52a7cCPm2NbIveuiwtHx/K7wJlo7LtAGa+PUPIgWdQOiBxbyJNvA4GnudcIi8PduM2RgT5m7ghv0CxNIF6c6ru9k/mz6xJCnZ0/Y1YJVmQ301g48FfiRuQWhLL8zpKwC/b/bU7HWHkK8iCnVwU214AyNClGkTp5iQ0oOVMe5CDjdkzo25oH8aCi9J3hOacJz/F7Zi59Z2PWH8E78QKChSBLbEg2DcMpkFsaZGefsYFhMDo1KoDfB/A7nQHKIJcQIbevkw5u+IiEODqdsiU3bgWqNhalzNoHht5rJroDsInGI61eCGAE="
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01Le2QeUnC2BkSesFwx4c1rA",
+									"name": "tool_search_tool_regex",
+									"input": {
+										"pattern": "weather"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "tool_search_tool_result",
+									"tool_use_id": "srvtoolu_01Le2QeUnC2BkSesFwx4c1rA",
+									"content": {
+										"type": "tool_search_tool_search_result",
+										"tool_references": [
+											{
+												"type": "tool_reference",
+												"tool_name": "get_weather"
+											}
+										]
+									}
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01Phe89kwd4HNG7HFrQbfbWm",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01Phe89kwd4HNG7HFrQbfbWm",
+									"content": "18"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Tool reference 'get_weather' not found in available tools"
+					},
+					"request_id": "req_011CiSsyFeKWHYiccR1SPK37"
+				}
+			}
+		},
+		{
+			"name": "a failed search sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS9QUKEAgkGAI4AUIIdGhpbmtpbmcSDBBku1g9i2Y4YyirIRoMOfW7vUhWeOm/84hMIjDghPygDdwb5AQyK6GX6phRRppFH5pVW7Zss0CiCjUnGMtiDOTO8EDM0TTPrSpc/OoqkgUMFHNY/0iJwV9hrPXT+xxuTaPA9zoQyC+mirryiH3kLwhb+cpMlxrhg4rWinZcGq5p7jl2wIEAWQT3461Nj29USDwU2ONZtgKKEisqmdQvqQjtwU8m+dZW6eewNtIFPrcUKSQFW8lVXe5QCD2bzp/V2d9d7Dead2WhygnAgCjiKHg81IEbQMHpflC3IZxq4JCzJLLUd+fOm/nOieGDpyoIXQO3NT1y9g+7SEC0oAewi2Uwy5/g3lVGoDFgk0lvA94+zN+fbsuyKxsrbXJsuzpdNL2iCLv8zYp26ctAXnhBK/hgxHR19WKkgtAVZludluVkcq5zeeIb5Qiiez5UruM0TxFGrlIJ/zHsrHxveZRCj4pjLCiTLYGp7g1zxzrOBXDgpNJuzJBsP0sJ5a6gkopNKRFoIyDpck9TTc54pSMLZYOMBYpFxaJArGnXk2w09K0I16ll+hlNAXr3m61T3JY43tJV01QJE5zPEtWO2GLECF2seISdD2I6wt88DdXdzaYYLq40cWidggiYqSXhXS4ynHOYLqcIjlIkRl6jTxVa4X2jdsMc+ol7sPVsbukv52a7cCPm2NbIveuiwtHx/K7wJlo7LtAGa+PUPIgWdQOiBxbyJNvA4GnudcIi8PduM2RgT5m7ghv0CxNIF6c6ru9k/mz6xJCnZ0/Y1YJVmQ301g48FfiRuQWhLL8zpKwC/b/bU7HWHkK8iCnVwU214AyNClGkTp5iQ0oOVMe5CDjdkzo25oH8aCi9J3hOacJz/F7Zi59Z2PWH8E78QKChSBLbEg2DcMpkFsaZGefsYFhMDo1KoDfB/A7nQHKIJcQIbevkw5u+IiEODqdsiU3bgWqNhalzNoHht5rJroDsInGI61eCGAE="
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01Le2QeUnC2BkSesFwx4c1rA",
+									"name": "tool_search_tool_regex",
+									"input": {
+										"pattern": "weather"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "tool_search_tool_result",
+									"tool_use_id": "srvtoolu_01Le2QeUnC2BkSesFwx4c1rA",
+									"content": {
+										"type": "tool_search_tool_result_error",
+										"error_code": "unavailable",
+										"error_message": "The search did not run."
+									}
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01Phe89kwd4HNG7HFrQbfbWm",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01Phe89kwd4HNG7HFrQbfbWm",
+									"content": "18"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsyGAaWzcVz1zbfAymi",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSsggKEAgkGAI4AUIIdGhpbmtpbmcSDDM0Z+J11lSS+PN/zxoMwlDab8wQaHOCWCUvIjBvctlVN9vBSKcJ7Ha31xVzz1dVIP3c9BMqLAEkAQQgcDK/7UBusNJrAprAez7YrrcqzwfK0MjVXcsQ1Kl5OtIt1alO5UdqBPqxIQTWRJPBZTp0+j0+rVCrhz9h7FdthbzYfQUK69WfqVYIullA2/DyC+pgOK8DzpAw6bj8zM0WUBQnfKf+4cFxQBU7W97fBpYsesE7c5fbKeddmG+IRwlo5WsmaANSutMFehgIhC3C6DaoaoEY53JE9FgEPYSmDmNd1ykEa3pf1nKCAML7mxpkbv98B+e9mUBlZe9Xf1i0FrmwSdhGiIdY+30J647FIAIlXw6iQmCO3+rTFcVtcd4d55MnzgTReo411DF9NRms8sF4P6hbLUQMBb+pq4uuqEm8my48nMNHlzt2kIu2zBOIiVXaIqOFoV42O8B6Wdey1Y2biRFxcGSKTgNWRNUFMZ5awwG8rRAeUJ6hUya7DXE07j2XocgnfkwnN7MOTDKRAnMIfDE9dFpg+snit/K6zFefOYZ/DrR7Ox8Wv5jKYPMPBH5j1UtPyvZEKAa10ST9BJfbRYEC83uahHSVVsYk0khd89Fk7wY5nBxLyJw42tQvE2TsiLYihdaUzrWQcE8HRSjGg1zO+yb8hfpu71NTU4Xt4gI4jbHgx3OQaiNdx2CJppviF6MHmbIRRLTJiIYpWYcw5qO0NNsNTpf/c7w1wIajpSCrjfrwrWqw17d75L6gvA9yqq3E81+CnLDXpALw9ogqgZgoIlcnXBLorVVldWa3yUpobteAtwgkJzff1OWkutgfD69EuX61Y+4RYd2D4f8v65FMrY4+lb/IttEMr3NTaJCM+mJZ984VPnkpoKt6v4yaBXZXCwNb7q7szvqLjGb8xVAYdshYECTGMCb0rvUSNrj8GcDu2k/FPILOZyLs8le5ZBC8dXbXg0e/FiHdd/JeCyeNERG2pMY9TxMLr5gRI3tT6MaOjhb3CCR9zqMh7tXWVTqSexJui19q9Ze9fLb+wy4u0ZYva2MnQbLGPgCqa5Yy1IYxRfg5eHSFrychi4/QQqi8faGDh+4F7szihJ+ab33TMoErCgIeI1TAu/cWJnEIZzxiDdEduflGuSw/lBcd5IAXVUH7dQEVXUBYfae9KvBpwF0M2a3EAaZNcta221iHwmhuUg6xwV+zMqyP+2FVLp/CL3fnzRdD7u14nI5haTcIDKXoeA811l0gPE6A1cat2Y22mgvZ0VmP6NWNQ4V4jBFh35/IlF/vbw1VnY2tC2ELFA/VgME2zzY9cJ9j2YICew8eaMRMz8Fc7o/67BtActkbDIuXQwv51BnRm+Ozbq4lgT2LSiVNHuUxdi7GZeX1yuBOIXthjscAB3RRODgYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "I couldn't find a weather tool the usual way. The tool search failed with an error, so I tried calling `get_weather` directly for Paris. That tool isn't in my listed tools, but the call returned **18**.\n\nThat's all it gave me. It has no unit or description, so I can't confirm whether it means 18°C, 18°F, or something else. If you want, I can retry the search or try another lookup to get a fuller report with conditions and units."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 975,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 268,
+						"output_tokens_details": {
+							"thinking_tokens": 127
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a search with an ID of another provider",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS9QUKEAgkGAI4AUIIdGhpbmtpbmcSDBBku1g9i2Y4YyirIRoMOfW7vUhWeOm/84hMIjDghPygDdwb5AQyK6GX6phRRppFH5pVW7Zss0CiCjUnGMtiDOTO8EDM0TTPrSpc/OoqkgUMFHNY/0iJwV9hrPXT+xxuTaPA9zoQyC+mirryiH3kLwhb+cpMlxrhg4rWinZcGq5p7jl2wIEAWQT3461Nj29USDwU2ONZtgKKEisqmdQvqQjtwU8m+dZW6eewNtIFPrcUKSQFW8lVXe5QCD2bzp/V2d9d7Dead2WhygnAgCjiKHg81IEbQMHpflC3IZxq4JCzJLLUd+fOm/nOieGDpyoIXQO3NT1y9g+7SEC0oAewi2Uwy5/g3lVGoDFgk0lvA94+zN+fbsuyKxsrbXJsuzpdNL2iCLv8zYp26ctAXnhBK/hgxHR19WKkgtAVZludluVkcq5zeeIb5Qiiez5UruM0TxFGrlIJ/zHsrHxveZRCj4pjLCiTLYGp7g1zxzrOBXDgpNJuzJBsP0sJ5a6gkopNKRFoIyDpck9TTc54pSMLZYOMBYpFxaJArGnXk2w09K0I16ll+hlNAXr3m61T3JY43tJV01QJE5zPEtWO2GLECF2seISdD2I6wt88DdXdzaYYLq40cWidggiYqSXhXS4ynHOYLqcIjlIkRl6jTxVa4X2jdsMc+ol7sPVsbukv52a7cCPm2NbIveuiwtHx/K7wJlo7LtAGa+PUPIgWdQOiBxbyJNvA4GnudcIi8PduM2RgT5m7ghv0CxNIF6c6ru9k/mz6xJCnZ0/Y1YJVmQ301g48FfiRuQWhLL8zpKwC/b/bU7HWHkK8iCnVwU214AyNClGkTp5iQ0oOVMe5CDjdkzo25oH8aCi9J3hOacJz/F7Zi59Z2PWH8E78QKChSBLbEg2DcMpkFsaZGefsYFhMDo1KoDfB/A7nQHKIJcQIbevkw5u+IiEODqdsiU3bgWqNhalzNoHht5rJroDsInGI61eCGAE="
+								},
+								{
+									"type": "server_tool_use",
+									"id": "call_1",
+									"name": "tool_search_tool_regex",
+									"input": {
+										"pattern": "weather"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "tool_search_tool_result",
+									"tool_use_id": "call_1",
+									"content": {
+										"type": "tool_search_tool_search_result",
+										"tool_references": [
+											{
+												"type": "tool_reference",
+												"tool_name": "get_weather"
+											}
+										]
+									}
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01Phe89kwd4HNG7HFrQbfbWm",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01Phe89kwd4HNG7HFrQbfbWm",
+									"content": "18"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.1.server_tool_use.id: String should match pattern '^srvtoolu_[a-zA-Z0-9_]+$'"
+					},
+					"request_id": "req_011CiSsyPNAVs6MGgaJXc5ho"
+				}
+			}
+		},
+		{
+			"name": "a search that finds nothing",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Search the tools once for one that books a flight, and call nothing else. Then say in one word whether there is one."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsyPwtn1z3YfCJmpuCo",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_011icP2U4SPc16kxEbeZdSHw",
+							"name": "tool_search_tool_regex",
+							"input": {
+								"pattern": "flight|book|airline|travel"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_011icP2U4SPc16kxEbeZdSHw",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": []
+							}
+						},
+						{
+							"type": "text",
+							"text": "No."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1648,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 69,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a search that found nothing sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Search the tools once for one that books a flight."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_011icP2U4SPc16kxEbeZdSHw",
+									"name": "tool_search_tool_regex",
+									"input": {
+										"pattern": "flight|book|airline|travel"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "tool_search_tool_result",
+									"tool_use_id": "srvtoolu_011icP2U4SPc16kxEbeZdSHw",
+									"content": {
+										"type": "tool_search_tool_search_result",
+										"tool_references": []
+									}
+								},
+								{
+									"type": "text",
+									"text": "No."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsyTu25QadfafHnE1ri",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 866,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a search beside a client tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_time for Paris and search the tools for one that returns the weather, both at once. Then tell me the time and the weather there."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsyVJrMoCBCepABkd1R",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS4gUKEAgkGAI4AUIIdGhpbmtpbmcSDGYF2rc+wXFckeaCGRoMGegs6nv22xUKOUa/IjB6S6SfGzMpd0XxQygoRNUJk5ZBWY0iLsrduMNBGxpXU88qAuumKaNlANwwOYhMe/Qq/wS3YBHUILvg6quMHAId33xKAo52YNXbtAin5Yl2eN+WB9/Obc0wPNRjfrB9o07rAeMCoQaWqGpFJmwc+ur1p80syyRJBWT18rMUt3Bh0PusvivbJP8p2epwl8U0gNc+2mvbtQ0c4ovNrZNuQ5Aial8nu2A0Zp+vG8tKOIeKe3VMtmMT/OV1noNVNey81fuFPh3GoTADNVhj3Mub/xJUU0+iOEZgcuW40lBQDGwYfU1uE8ynzDro1OLuNsFUwTYl2wFMeNMd5R2CQXOEngHcupmIBc/4iikJQdor0pZicTbErJwvTkmLrcFipZjQ/rc33PMbimF8oG7RBec00t7vbT+58789WG6mk0GyGWtWkPEjyhpYzFUZWFAk/vlwiPHLlaNDw7Ufbbwu+DVGY3iyzfQmjOjY2vN26Fo2y1wOENuwxfVCSlJPlEPnI3UOal/nnhzafMXsnHDtVyX0H7ed6zixY9q3285QpcRtJzkfabSlDL9TxKYHMKOheaQuqPsl70pzt2tzgJCeGmPYjkY4cJlUdIST3LXL72u7/z4bVSNfEihmg/sMkLYhBq/VRytB3syCAOf3XchOd65oQHzgldqbou4rBKcYEt7KJbR2zIGN6z6b/9IVgG6E36wlUSsjcdR7dyccp3llJeENGeQqrdSl6M1/vWaGvYaGdpRQDTda6iJz7j78JHaCPOmuij8SAw7x76nGMuwUpu0ZY1iQn3YgPPPlw4MiAV9cWk8RCLSjZVx6K4aWnHOwI9rgmmW6Y0GkUvUGMMn8A+y7LbPYo7lc78Is++/tfMOo7w1pICLqsB3ndSnwqnJlkKRlRdwcKF0CNthlrKXCFHsx7tyTiKUYAQ=="
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01TteP9rqGygaLpmJRhes5wy",
+							"name": "get_time",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01P5oxkwiRd3SBLpbUQcAqzA",
+							"name": "tool_search_tool_regex",
+							"input": {
+								"pattern": "weather"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 794,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 141,
+						"output_tokens_details": {
+							"thinking_tokens": 37
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a search beside a client tool, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_time for Paris and search the tools for one that returns the weather, both at once. Then tell me the time and the weather there."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500,
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiSsyYoSdFJEyGEoKW2Ae",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 794,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 20,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01MvDCBYz2yKBX1mKdx9vGnj",
+							"name": "get_time",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_018zKhBBBtZMTJxawVdF2PB6",
+							"name": "tool_search_tool_regex",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"patte"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "rn\": \"w"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "eather\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 794,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 103,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "the search run",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_time for Paris and search the tools for one that returns the weather, both at once. Then tell me the time and the weather there."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS4gUKEAgkGAI4AUIIdGhpbmtpbmcSDGYF2rc+wXFckeaCGRoMGegs6nv22xUKOUa/IjB6S6SfGzMpd0XxQygoRNUJk5ZBWY0iLsrduMNBGxpXU88qAuumKaNlANwwOYhMe/Qq/wS3YBHUILvg6quMHAId33xKAo52YNXbtAin5Yl2eN+WB9/Obc0wPNRjfrB9o07rAeMCoQaWqGpFJmwc+ur1p80syyRJBWT18rMUt3Bh0PusvivbJP8p2epwl8U0gNc+2mvbtQ0c4ovNrZNuQ5Aial8nu2A0Zp+vG8tKOIeKe3VMtmMT/OV1noNVNey81fuFPh3GoTADNVhj3Mub/xJUU0+iOEZgcuW40lBQDGwYfU1uE8ynzDro1OLuNsFUwTYl2wFMeNMd5R2CQXOEngHcupmIBc/4iikJQdor0pZicTbErJwvTkmLrcFipZjQ/rc33PMbimF8oG7RBec00t7vbT+58789WG6mk0GyGWtWkPEjyhpYzFUZWFAk/vlwiPHLlaNDw7Ufbbwu+DVGY3iyzfQmjOjY2vN26Fo2y1wOENuwxfVCSlJPlEPnI3UOal/nnhzafMXsnHDtVyX0H7ed6zixY9q3285QpcRtJzkfabSlDL9TxKYHMKOheaQuqPsl70pzt2tzgJCeGmPYjkY4cJlUdIST3LXL72u7/z4bVSNfEihmg/sMkLYhBq/VRytB3syCAOf3XchOd65oQHzgldqbou4rBKcYEt7KJbR2zIGN6z6b/9IVgG6E36wlUSsjcdR7dyccp3llJeENGeQqrdSl6M1/vWaGvYaGdpRQDTda6iJz7j78JHaCPOmuij8SAw7x76nGMuwUpu0ZY1iQn3YgPPPlw4MiAV9cWk8RCLSjZVx6K4aWnHOwI9rgmmW6Y0GkUvUGMMn8A+y7LbPYo7lc78Is++/tfMOo7w1pICLqsB3ndSnwqnJlkKRlRdwcKF0CNthlrKXCFHsx7tyTiKUYAQ=="
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01TteP9rqGygaLpmJRhes5wy",
+									"name": "get_time",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01P5oxkwiRd3SBLpbUQcAqzA",
+									"name": "tool_search_tool_regex",
+									"input": {
+										"pattern": "weather"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01TteP9rqGygaLpmJRhes5wy",
+									"content": "18"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsybZ9QHQa1oXtGbGAp",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_01P5oxkwiRd3SBLpbUQcAqzA",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "get_weather"
+									}
+								]
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS3AgKEAgkGAI4AUIIdGhpbmtpbmcSDLICs88ensk6AcFiixoMJglIOEbXrKeTQuSvIjDghIHA24RL8TtrR7EiwTL5iWfVQk+Id0dVnjDn6dcPzTiRZvpTjDKEeCWk9LxQzzkq+Qf62DqUgDhlMHv2sj+iimB4xMNg7M+gmu+cLg1HHmqAMXDsO7DsHGpGZB+AYTYKnFuyrULRjIHCiZMWn9HEJoc77+mYXMh6/INFFJJ38WAP7Z0XVc0g9a4msC79ICaMnnGwKMkP8bmwlvNtc0GBf7Fsm1/v38CZ2p5o38t48tuyPeVXQAY+B4N01nEh8s8SERIw0U2amcpPok+FkEdYzGOXWhH8ypbVvORPNtDRMIyeOUAaL2kRuvMxYpojJ9q6vo13v4z0/cOxtlRQ3qSwDqr2tTNu19Pim+cIgfYZ/FoxBRMSSGNQHLkYv03wUE8+Wiv98/XlwOPlD0krsK0L2adxoG4vd5sfCarCN2HAwR/KC2S/I3ltaKfGsiAua2TTApixTxUyXMIDPkAjtFtjWXNOpE8FuF6Rq+bS66KNtbgklSb5gTPHMNOmGwmWELvskMbgMm5MT25NmTzZ3R1CLiIdC89mhS8S8pOo8yjg6WA6CO4LDSHc569u5kdcgx7S1cqDnVVDMmVjNeG30yj9ose5tAo+6cpYeUPi3UUxCx+KGf61qx81pBuatY446r4nq0Vn3acFL5MdoTQr2OYT9TTqM5aKQq6sS3fgiu/aer94uZUoFIVoyXdJCpT3LjjLJdTO0Pi9xhGGMSWpOnWxtyWVQrO4TgsE7LpLKcMVEQYU0CWG/YBdwnLR/Yw+xMaKd5VAMV0I/ZfLyfTCSiguRuS4uEVqH6wWoNXVTJG9sPIhObZEzAf7DswiP90g6Lh3A6iOEYmT9YN6wHD/lwf88h8YECKKccy49IDo3fkzA9IS9vl7oqxqZqWm+qLrBxu7CDmh+z4CYm8QdWp8+j1dUzOiLs+CRbVESaiNYz0zusM4jQLZEoFeuRgtsveAMAwl0PNSSuTNboLV6dAWiokilTdT6hovgw3KcgjoFhQPMHUGg9EOd8PcHoGeK8jSv4RsawX6VnD19NEevwY2gHb5Iy+cjkXFOST3vT5dWLtZKFSOGH3+WnijNR5xExlbixTMwk8DtXYs8NR+t9EBoTZoz6OS9wedA2BnykrmRjQM6++puniQktwOjItD6DMM4MDNVChpCdPso9ZLxuhhNg+Pmv3QIR+A9B88dXsBsc12SoxTS6r8la5GtmCtnkvNfdfIgAvT8fPMR60z2XANK8odqiXJRQ/2pVAuzIA0wearpghZpzdrRzvLCA5fK2+KAX61n4ZVRjnUaRcz2XgFi8T1rni8rivdbt/KG9s7bvNowG1zGhsvGEDY4j3BvZoCfkvxEWZZ63flslT7j7EZUpKY43uT0dsk8PLbn9BwE+A7m1HQ/MZyXpN5PnoVGT+GBVxX9ZWwl2wuggjuE10YAQ=="
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_017zu3E2Atha3mPVfCXpbxEt",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1074,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 196,
+						"output_tokens_details": {
+							"thinking_tokens": 145
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "the search run, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_time for Paris and search the tools for one that returns the weather, both at once. Then tell me the time and the weather there."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS4gUKEAgkGAI4AUIIdGhpbmtpbmcSDGYF2rc+wXFckeaCGRoMGegs6nv22xUKOUa/IjB6S6SfGzMpd0XxQygoRNUJk5ZBWY0iLsrduMNBGxpXU88qAuumKaNlANwwOYhMe/Qq/wS3YBHUILvg6quMHAId33xKAo52YNXbtAin5Yl2eN+WB9/Obc0wPNRjfrB9o07rAeMCoQaWqGpFJmwc+ur1p80syyRJBWT18rMUt3Bh0PusvivbJP8p2epwl8U0gNc+2mvbtQ0c4ovNrZNuQ5Aial8nu2A0Zp+vG8tKOIeKe3VMtmMT/OV1noNVNey81fuFPh3GoTADNVhj3Mub/xJUU0+iOEZgcuW40lBQDGwYfU1uE8ynzDro1OLuNsFUwTYl2wFMeNMd5R2CQXOEngHcupmIBc/4iikJQdor0pZicTbErJwvTkmLrcFipZjQ/rc33PMbimF8oG7RBec00t7vbT+58789WG6mk0GyGWtWkPEjyhpYzFUZWFAk/vlwiPHLlaNDw7Ufbbwu+DVGY3iyzfQmjOjY2vN26Fo2y1wOENuwxfVCSlJPlEPnI3UOal/nnhzafMXsnHDtVyX0H7ed6zixY9q3285QpcRtJzkfabSlDL9TxKYHMKOheaQuqPsl70pzt2tzgJCeGmPYjkY4cJlUdIST3LXL72u7/z4bVSNfEihmg/sMkLYhBq/VRytB3syCAOf3XchOd65oQHzgldqbou4rBKcYEt7KJbR2zIGN6z6b/9IVgG6E36wlUSsjcdR7dyccp3llJeENGeQqrdSl6M1/vWaGvYaGdpRQDTda6iJz7j78JHaCPOmuij8SAw7x76nGMuwUpu0ZY1iQn3YgPPPlw4MiAV9cWk8RCLSjZVx6K4aWnHOwI9rgmmW6Y0GkUvUGMMn8A+y7LbPYo7lc78Is++/tfMOo7w1pICLqsB3ndSnwqnJlkKRlRdwcKF0CNthlrKXCFHsx7tyTiKUYAQ=="
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01TteP9rqGygaLpmJRhes5wy",
+									"name": "get_time",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01P5oxkwiRd3SBLpbUQcAqzA",
+									"name": "tool_search_tool_regex",
+									"input": {
+										"pattern": "weather"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01TteP9rqGygaLpmJRhes5wy",
+									"content": "18"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500,
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiSsyh3J5Nk2YTyTmHGHd",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1074,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 3,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_01P5oxkwiRd3SBLpbUQcAqzA",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "get_weather"
+									}
+								]
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQSqAgKEAgkGAI4AUIIdGhpbmtpbmcSDE3oCH3dQLnGUSTpLhoMA9EwH+NSqgbP5BisIjDIKeIgKdFtZxiPBRkcc8ESztA8Enyhgm9BbM+XkUkONBffxjbz78E2Uy25xkjbSEkqxQfpdzuYeb7f9D/KWwjrYNvgIzY4QEkrf7WReN1eRmOY2v4cwl8zJg+SYL1Hdz15ooyJPHzZRfOZBYrVcHTBkJrLBs9z1R59n7wcjs+u1Q5ycRxom1OlZUzYO+IN6jKKOX03AqafsM7oaKZZyjqwVESNUhg3pf1tXNxh9UawdcrBsuFczJWKR1aCdH9zSMnv5s6+oeJgzU7ykoS/yiIyw/+Wqrwi+7sqgnWda7G7sKXTs4++ARmamPknR0IHr6cWy+CSd5uvGnWgGtO96+gbARYXSFCgt6vkw6dtALvz/GypVKecVU3ICK31GBbHI8+nfu5lfi12RM3n081GAL1zbe0aVROmizK2GhKeg33F4w69xLqlmQOrdOuVsfT/QLwLglhsRXgUnVkafP5z+eotSXozPK/NEVFs4vSB607KM4ast/+jouLZ15B23NVWRYT1rpzFmrjpqwiqRZNnuM4e9IsGvCyw0wUJnHJUUO/dV1arcSSx+bwSqfhrwUQpDozjCqsmxCj23LV9Ja1EvAt9XuzVLkBhSRipQ+D5zSBwZhHzrK0SbZvmZes9kDY6O59Lg/l7JFxYAp5bkV0rZeB/GDYWxsyhtk570zIRnqwITnF5EtxD+UC4q+2eyC+IFKB1laejhF7JkI2yYQvO+HcIUKV6E+ma9Q4BhD4b6KVtT8SF4HobcdFbrb+Qjy4rmJHLiJE6ujo/vlgKWO8eLsV019opU+1EjjHPVdOgqe6pYHiqDfbAmRNWEM19nnYjzks0pusPCnGXwxDV6EQSWLn+PvKX9cleZesuhWPabuN3sL31vArS6Hy4G82/jwqkHAEhkhgXeNs5o2jR+X8ddQH/Xf0u7C9XvfFozM7SNIfigfJJZ4l7a69PihSd9YVeQH7XSCfA2WjXQz7L9qZbF5V9+Vi368EED6nXfH9D27zevWlO6F3K2hyJnAy0B8+R9t0Qd7a/JD7OpewiZ8Jvj6JMR7eSc5wU8i5D6WxhN9Lpt9oxZA0vmR5znv8cINnQWXKGcQQ6lkukAAldUXU9S9rSy7usDw3K6KzeqnnztfRZssKdp84hO0m1cXxbXnz7BPY2gdomairaYFC3Q7HMGms/cwaQP5l0uEGWOR+eZCSJDE8Bt8l0qJvrv1oKRKLK0YM66+6C/JzufP1gWvWK5grR+7QOTcWIC+9Fqvn6jepcZXOsZSlWu0Zogpv+LQZ3TM9h09MsKLzNE1m1XrHY55frRKKAUb1tRyFjTGiqLoq/ZOG3//0egyq6AORl7xPu2Ce9ao9JMA/kxBgB"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01NuR85aTRhPEGoWKDY26VjH",
+							"name": "get_weather",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1074,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 176,
+							"output_tokens_details": {
+								"thinking_tokens": 125
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "the later result sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, call get_time for Paris and search the tools for one that returns the weather, both at once. Then tell me the time and the weather there."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS4gUKEAgkGAI4AUIIdGhpbmtpbmcSDGYF2rc+wXFckeaCGRoMGegs6nv22xUKOUa/IjB6S6SfGzMpd0XxQygoRNUJk5ZBWY0iLsrduMNBGxpXU88qAuumKaNlANwwOYhMe/Qq/wS3YBHUILvg6quMHAId33xKAo52YNXbtAin5Yl2eN+WB9/Obc0wPNRjfrB9o07rAeMCoQaWqGpFJmwc+ur1p80syyRJBWT18rMUt3Bh0PusvivbJP8p2epwl8U0gNc+2mvbtQ0c4ovNrZNuQ5Aial8nu2A0Zp+vG8tKOIeKe3VMtmMT/OV1noNVNey81fuFPh3GoTADNVhj3Mub/xJUU0+iOEZgcuW40lBQDGwYfU1uE8ynzDro1OLuNsFUwTYl2wFMeNMd5R2CQXOEngHcupmIBc/4iikJQdor0pZicTbErJwvTkmLrcFipZjQ/rc33PMbimF8oG7RBec00t7vbT+58789WG6mk0GyGWtWkPEjyhpYzFUZWFAk/vlwiPHLlaNDw7Ufbbwu+DVGY3iyzfQmjOjY2vN26Fo2y1wOENuwxfVCSlJPlEPnI3UOal/nnhzafMXsnHDtVyX0H7ed6zixY9q3285QpcRtJzkfabSlDL9TxKYHMKOheaQuqPsl70pzt2tzgJCeGmPYjkY4cJlUdIST3LXL72u7/z4bVSNfEihmg/sMkLYhBq/VRytB3syCAOf3XchOd65oQHzgldqbou4rBKcYEt7KJbR2zIGN6z6b/9IVgG6E36wlUSsjcdR7dyccp3llJeENGeQqrdSl6M1/vWaGvYaGdpRQDTda6iJz7j78JHaCPOmuij8SAw7x76nGMuwUpu0ZY1iQn3YgPPPlw4MiAV9cWk8RCLSjZVx6K4aWnHOwI9rgmmW6Y0GkUvUGMMn8A+y7LbPYo7lc78Is++/tfMOo7w1pICLqsB3ndSnwqnJlkKRlRdwcKF0CNthlrKXCFHsx7tyTiKUYAQ=="
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01TteP9rqGygaLpmJRhes5wy",
+									"name": "get_time",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01P5oxkwiRd3SBLpbUQcAqzA",
+									"name": "tool_search_tool_regex",
+									"input": {
+										"pattern": "weather"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01TteP9rqGygaLpmJRhes5wy",
+									"content": "18"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_search_tool_result",
+									"tool_use_id": "srvtoolu_01P5oxkwiRd3SBLpbUQcAqzA",
+									"content": {
+										"type": "tool_search_tool_search_result",
+										"tool_references": [
+											{
+												"type": "tool_reference",
+												"tool_name": "get_weather"
+											}
+										]
+									}
+								},
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQS3AgKEAgkGAI4AUIIdGhpbmtpbmcSDLICs88ensk6AcFiixoMJglIOEbXrKeTQuSvIjDghIHA24RL8TtrR7EiwTL5iWfVQk+Id0dVnjDn6dcPzTiRZvpTjDKEeCWk9LxQzzkq+Qf62DqUgDhlMHv2sj+iimB4xMNg7M+gmu+cLg1HHmqAMXDsO7DsHGpGZB+AYTYKnFuyrULRjIHCiZMWn9HEJoc77+mYXMh6/INFFJJ38WAP7Z0XVc0g9a4msC79ICaMnnGwKMkP8bmwlvNtc0GBf7Fsm1/v38CZ2p5o38t48tuyPeVXQAY+B4N01nEh8s8SERIw0U2amcpPok+FkEdYzGOXWhH8ypbVvORPNtDRMIyeOUAaL2kRuvMxYpojJ9q6vo13v4z0/cOxtlRQ3qSwDqr2tTNu19Pim+cIgfYZ/FoxBRMSSGNQHLkYv03wUE8+Wiv98/XlwOPlD0krsK0L2adxoG4vd5sfCarCN2HAwR/KC2S/I3ltaKfGsiAua2TTApixTxUyXMIDPkAjtFtjWXNOpE8FuF6Rq+bS66KNtbgklSb5gTPHMNOmGwmWELvskMbgMm5MT25NmTzZ3R1CLiIdC89mhS8S8pOo8yjg6WA6CO4LDSHc569u5kdcgx7S1cqDnVVDMmVjNeG30yj9ose5tAo+6cpYeUPi3UUxCx+KGf61qx81pBuatY446r4nq0Vn3acFL5MdoTQr2OYT9TTqM5aKQq6sS3fgiu/aer94uZUoFIVoyXdJCpT3LjjLJdTO0Pi9xhGGMSWpOnWxtyWVQrO4TgsE7LpLKcMVEQYU0CWG/YBdwnLR/Yw+xMaKd5VAMV0I/ZfLyfTCSiguRuS4uEVqH6wWoNXVTJG9sPIhObZEzAf7DswiP90g6Lh3A6iOEYmT9YN6wHD/lwf88h8YECKKccy49IDo3fkzA9IS9vl7oqxqZqWm+qLrBxu7CDmh+z4CYm8QdWp8+j1dUzOiLs+CRbVESaiNYz0zusM4jQLZEoFeuRgtsveAMAwl0PNSSuTNboLV6dAWiokilTdT6hovgw3KcgjoFhQPMHUGg9EOd8PcHoGeK8jSv4RsawX6VnD19NEevwY2gHb5Iy+cjkXFOST3vT5dWLtZKFSOGH3+WnijNR5xExlbixTMwk8DtXYs8NR+t9EBoTZoz6OS9wedA2BnykrmRjQM6++puniQktwOjItD6DMM4MDNVChpCdPso9ZLxuhhNg+Pmv3QIR+A9B88dXsBsc12SoxTS6r8la5GtmCtnkvNfdfIgAvT8fPMR60z2XANK8odqiXJRQ/2pVAuzIA0wearpghZpzdrRzvLCA5fK2+KAX61n4ZVRjnUaRcz2XgFi8T1rni8rivdbt/KG9s7bvNowG1zGhsvGEDY4j3BvZoCfkvxEWZZ63flslT7j7EZUpKY43uT0dsk8PLbn9BwE+A7m1HQ/MZyXpN5PnoVGT+GBVxX9ZWwl2wuggjuE10YAQ=="
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_017zu3E2Atha3mPVfCXpbxEt",
+									"name": "get_weather",
+									"input": {
+										"city": "Paris"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_017zu3E2Atha3mPVfCXpbxEt",
+									"content": "18"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsymtzXQHJnbcmt7Cco",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSvAYKEAgkGAI4AUIIdGhpbmtpbmcSDO5KL70M194ESYJzCRoMwLYPprHx4n5E3DzzIjCTL0KKMaV0DDcnvAIoim0gEuxbFNMXH3oNs1DqYIf65LNWGt6IUHX0ajU7Mskk+DAq2QVsrg5Kohhcj9QJuRxYXFh19YyVL1pCOOApHcy21Ur/a/myz2cynP5SOh9ZFdwF0IvHv/XOsN7Z8myizwIoCYq3OlggskkCxqumHI2VSV14a/XJojeIYMu6FfDOeLq3t2gBdmmWGS0d4zEYIo4NXImSfCCxQtjVkFHNuKVsp62kd4AMjFc1sElhBSffkaCsrXMAtHmOiq5EfL2S7r/2aFVVRuYDU3adyR0DEqIlYgwwgDxk9z3zm2hJduR4XSFC+at1HjZMvrauooRODQ9b67buotcDIwNFrtPDKtRHdFp/IzMhVc0TjLEfNdUATEF/gBFARgdvAvlGVut/iK9SKFkz3GOgoeZKBL75NClGJpvKbj/aXd+tXpmCaKrCbj1hgVGpMczD/lFAOwX5KHZP/QRyJzyP6n+qnxQH7TK5gYZxRY3t0TMD32QTvpO+0gzeF0KRzsom8gjXZQXGk0RvxcnCDj1VijpVUR8sP8kF+xTH2Ifr32gGvzhlrxyGS2HnTac3xMXRKpLACS/EXcfeVVdu+/HOZ4Pnua/kWlAMnll6yzJABfyRga1f8SJljV0OzPjAEMJx3J4QOOAb+81zzI7wqh8tc4S4b2S2OO0/Vkj9BULbPoGrHxoZKYpCzVO8QUCkMpYQKRRIJ1vMsNrLoEcEJIFy58Ae+yrbzsy23an5U23BoJnZ8j0d+Pi+tI9hmWtsCH6S419/hitWQYVmLCjbG7n2+ZG1+2pUwzAH1XlTZqSBViOBB/M9/hOBdccjq5zk+j6oDWkqyiQBdcunkoHX/sq/QLGMQ6S0ohgjNbZY7LnpnFwAN5PMMyoLVc03ewWpEZkfAVhREwIhpUBRnlARsksmbp7wZZ+BF2bJEecrG9eawBjyr/M9E6UFMMFHvcXWX5OAtFLorePCD6yZecL0Y2OOiLirhvVMzJKv2BePU2ffsdwEz0pE9zpvrIo1QRGeC4g+OjM6YjEYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "Paris is at **18:00** local time. The weather tool returned **18** as well, but with no units or description, so I can't say for certain that it's 18°C, or what the conditions are.\n\nI found the weather tool, `get_weather`, by searching the tool list. Both tools returned the bare number 18, so the output format may not be what you expected. I can check again for Paris if you want."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1276,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 172,
+						"output_tokens_details": {
+							"thinking_tokens": 52
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "two searches at once",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, search the tools twice at once: for one that returns the weather, and for one that returns the population. Then call both for Paris at once."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsys34Uj7JoNPXCSmbn",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSrgYKEAgkGAI4AUIIdGhpbmtpbmcSDLwqwZrSMzg+vo0LdxoMQZJHzi0h4N5gg4E7IjCYws3v0iiob630s60eXBIN806fqcH46vtSra79PhU0Olkc2bBHI7AQvTqYFPc2tgIqywW9ppAl6Kq/kSGY5lZxZ+YuopVDoVMi5NBf8MQQMNMGmhCCvqGgg9M2VM5iQOYe7xHTrkbdMPlMufzjjNsZm809rGxYqFoZvRLD6zL6Y5U2Qu+K5waAA9q9qVjQLGxMoMG1hqPTS1GM/7KhZzyXbeHlr+dWqVW2BoJqvGkQFFR3rdzUaFNIHWgrQ/eYooXsvyVwCaGVP0M2Vbl2t6s9Gjopt7kU7Ol+QFHqTITVnEydjKn9WAQYyXGuZXiX768jDHZd7M1NLOcCQDd31Z1MYJGAoS8vNCR0SxcnG2XaQrUInGkBy5vza6bZZbvX6lKO7s98KxSbOErhi0/QaWhW8HzkN2KVCC872Z4BIClelifx77zLQ86u7p6efKHIRtCwS8g/rLXfFM+pdx38Djj/r7sqF7B/Q/Nv8dA9n1q8JrmEbEBrYvpOoN/BkuZhoqO8SNlPsLisK1xiDzLrtHJrlghR1b9F6kUJ+g+9K+N1ixVggZPwPAOfCaS945Gl+ED9eyLmm/ZZ0o7jvaI6iI+DsOdKDmhUxSkCMcYfVG2iLdofvuAcX024+vWvPt57JHEcCQNSXci0XHoR7fy4GlcpfY0f+MDlvIrRaZHJIcn/YXJHVixLRzye5Acm0OeRRS3Xeduj47YzEG+G6mG+mHspy9MWsQ677NKJsFXMzD6fxRrluo4gbLz/K3RHY/tZoGilVm0gGSUCmQGL/cRjyu9E1pDmytK+RUbbAc9+iX+ejtyLE9QrqHqxeCHD5ahgUM92utzhVULBvfq6MdDBDaxfOe8tLS9oU7xm15SDpDgjhP4qi9bk+qZ+tYA4fcq8nXG3JRN7E5p9G/OmAjCJdxoXs47krBqNJ8+J4NfE/QZJgWG7vHLyTLC46BqCXjKnzNqQp0fWzYXgPTY3JSM9xHlZI75hNmxBKwSgbIi35iRj5Gqj2inwGQfOTQ6bOCUTGAE="
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01YFT6Z2rN1LxW71Cp3mqw39",
+							"name": "tool_search_tool_regex",
+							"input": {
+								"pattern": "weather"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01HKKCGqGhuY2q5H9BC7UL2h",
+							"name": "tool_search_tool_regex",
+							"input": {
+								"pattern": "population"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_01YFT6Z2rN1LxW71Cp3mqw39",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "get_weather"
+									}
+								]
+							}
+						},
+						{
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_01HKKCGqGhuY2q5H9BC7UL2h",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "get_population"
+									}
+								]
+							}
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_014Ps74KXqB78Hz2RFdypnDv",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01F3nzwEhZpxvGnvkwHkng1b",
+							"name": "get_population",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1977,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 267,
+						"output_tokens_details": {
+							"thinking_tokens": 60
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "two searches at once, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one turn, search the tools twice at once: for one that returns the weather, and for one that returns the population. Then call both for Paris at once."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500,
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiSsyykPADCVydXQJVMat",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 793,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 2,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQS+AYKEAgkGAI4AUIIdGhpbmtpbmcSDLI3iTsIJUrt/+JFQhoMTbt+6MdgclgCOZC8IjDJ092LfPmnvfTlYOxH51gFiVsGLl+NWMERYAoe6jM7I7ufwE89qsU2wWlZDqZ52k0qlQYdIPVNcmYilj3jKUBA8920aU0q/76KM90Jnqh7m/xhR+GX+1ymGNGOQ8NcbAqY4dspGDIgJpK1rcDu8vHZbaQMGbl75KclDPQeeYcbvQoFwW0GxJKSspLSvTTTL6K7IjzvQ0z3KqkHz9x/xALTJKi7yaI9wiNUXaPSrnDRgUycUeHdRuBePeVMoX3i7hAsj++FFQJ7/JJuvTlAtsRcswIeW/mxnsh3DtWc3BsWQBVAiM2ul89TpbHB1wMsBc4kAzcShrKwgiWCBzTXNsmlxW0Nch/Mkc6VzipiD0CCE6Mt9JL5+t6oujumz9/F5PfAfV5HQIQea9vQ71NpIApyJDTNyBj7clBwJDx8CSZI1XAWWa9j8eqQAeP//GWP9fUk0OisJFSM0bIGZTGApUVZhhGnlX7X1E90De7vIrmQEWHlzSaL8PeaG0WKmQ1uUQeWWM6y+QPmZd9qewssWuTEsTfp6r7IC0acktC3SqRjp6fnngQCJfqpnPrRon8jsUP46aHx0Ura0J+vi4jxLzx5Tn5RdBQ3OqwVSPkAStSZYTKf5Dkf1xpnlTT8MB457qEmKzFgq0aJhrYNcgvNP6LZhbdkDG/GO/b/zt3AO1B1KvBhjaJV8V3z4Mc6FKgjFwDye7yrMHv3HLIGbFngZAWJXe6ShmWX3jNBKQjJKSF0T8zwlqpZAVqBho0bh/oH6VueBvRCOaSCDlUs7yJoJK8t+QPcPS7yKntY/CbQdyF2+qILTJlTvNdrOPOZ5ZuCsmi8YVLLNPj+6/mpbyn4t3KNbiwPEdG972gb7GnRPJTjtN8oPc+VsF467cWFDnjcsDzzk4ZC22Fez+ZeelUlIvi8+UsREggQ4JxtYKa+SCwwB2YQqlAEE+mIXzS/vic9gsfK8Fe7uQ0UY5DZwrpTuE+a9QW8NhsdzwwCIyv0qYsqmv/RKq5jtheKlzk6w3OKAECzDdUUgRm6PhMwysTw/56haPoVFe3n3M9xCNau4z7obqdZLYe8DlHUM7jKxHOxyVYsJFYLgVwGXUAOJBHxgcP27aX+Coa2V0UYAQ=="
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01TrxACK18QcCpiUdHLapnss",
+							"name": "tool_search_tool_regex",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"patte"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "rn\": \"w"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "eather\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01VgKAiidmh4VrVVv589nHWm",
+							"name": "tool_search_tool_regex",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"patte"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "rn\": \"p"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "opulati"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "on\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_01TrxACK18QcCpiUdHLapnss",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "get_weather"
+									}
+								]
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "content_block_start",
+						"index": 4,
+						"content_block": {
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_01VgKAiidmh4VrVVv589nHWm",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "get_population"
+									}
+								]
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 4
+					},
+					{
+						"type": "content_block_start",
+						"index": 5,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 5,
+						"delta": {
+							"type": "text_delta",
+							"text": "Both searches found"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 5,
+						"delta": {
+							"type": "text_delta",
+							"text": " a t"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 5,
+						"delta": {
+							"type": "text_delta",
+							"text": "ool. Now I'll call"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 5,
+						"delta": {
+							"type": "text_delta",
+							"text": " them"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 5,
+						"delta": {
+							"type": "text_delta",
+							"text": " for Paris."
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 5
+					},
+					{
+						"type": "content_block_start",
+						"index": 6,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01RRef5GNYQp7vEmMhbrq5AM",
+							"name": "get_weather",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 6,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 6,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 6,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 6,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 6
+					},
+					{
+						"type": "content_block_start",
+						"index": 7,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01PHJb5YH5u27k49uCsNuUmm",
+							"name": "get_population",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 7,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 7,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"city\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 7,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ": \"Pari"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 7,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 7
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1996,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 308,
+							"output_tokens_details": {
+								"thinking_tokens": 79
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "the search named in tool_choice",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris? Find a tool for it first."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_regex_20251119",
+							"name": "tool_search_tool_regex"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns the weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						},
+						{
+							"name": "get_population",
+							"description": "Returns how many people live in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"max_tokens": 500,
+					"tool_choice": {
+						"type": "tool",
+						"name": "tool_search_tool_regex"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSsz71SknuGMRH5n5qoj",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01WyXWUyoZnYVnD6pk5pNHiX",
+							"name": "tool_search_tool_regex",
+							"input": {
+								"pattern": "weather"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_01WyXWUyoZnYVnD6pk5pNHiX",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "get_weather"
+									}
+								]
+							}
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01VByjEsHU9E5cXfks4qKHXu",
+							"name": "get_weather",
+							"input": {
+								"city": "Paris"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1925,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 85,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a deferred MCP server",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Which sections does the wiki of the repository openai/tiktoken have? Find a tool for it first. Then name one section."
+						}
+					],
+					"tools": [
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"type": "mcp_toolset",
+							"mcp_server_name": "wiki",
+							"default_config": {
+								"defer_loading": true
+							}
+						}
+					],
+					"max_tokens": 500,
+					"mcp_servers": [
+						{
+							"type": "url",
+							"url": "https://mcp.deepwiki.com/mcp",
+							"name": "wiki"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2025-11-20"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSszAcjGgkyyS5PDdThh",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS2wUKEAgkGAI4AUIIdGhpbmtpbmcSDAj6aEn0vX1xYzYWWhoMmSgVbLp+SQJLgdzjIjBRfqzYhqs9mi1TxUPQOHPwdkukb3XkUJ0TQH6xyNe2854rPRB8yohvcgbSOzTWevcq+AQbKdB+kRBluPkR0qq3fWdTVpl5wTi4mVnd4wbwSZLv+NH6RnZxRIl5h2Pvu3DSeMPKmMXGZXwvv+PAVIwM83CsmA/V8fGWgGZmJBQVv9ucil6zhap2V/PPQ1BVezZDnFSImwN3ct6v3CwoHVONyK8I+VED025n7Ck18hbgQmofXk6MI1Kl5ygCHWrBUTbuWj7HdAIdFGZzhQHxHbCf3n12fCFg4plgztlSzs8EsIl9PhaLNOucN+36e5e1oJA3SykJ9We6a2AwkufKcImrJjVDRnTd0+CK+G5DoP0u+r2uxlf9rC2PtB1GpqdEg5x1RONPCNlh8HhaTeKdj1wqlZ1YmLef/hdUXvS66bOsR88e+1ktMLIzLHTNg+SnhyCZfDJ64+bUTmwj2n58BgQ/ThcU0XNA5WfQ7pfhl7CCHDsy5y8o43xv8WZMBQSfNyFPyURIJgL5qNEFQkvEX59Q2TGBMs05dGWCVqUtjLCcY1MbI9QzWMvkoMoymErDhrs8ilb4zi3nIGiV8+Q9yM5irW16NqdQE3ULZfZucHMESdpYAYlko6dSkapWQztx+FLFcflosWc81Jjn2yJcMzZaCgW/O9cI0cqFatU0Lw5ddm0ItPvuEW4FMG3Kmroq4+vPRCMtAZbdSjovIJtgGpLRjk4RtlJtxfEt6KhPunjsy9HdTRYWmvd1/lQy0L1W3+pd++qMxvgGFY614MNoHpA9EW+nvaHEcxlWKCy8nt1uxIJ2VXj2H06R4DBKgGYvY8stqq2Q7YkEzCixD8TV6ps5OiGhvZNWtc1SDybC+qeBrQXn53nU0yWhO4IMCbAPY8c1AAXEaUQI4Hpn9xgB"
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_018RSCAtmNUHETxCL6WrLt8w",
+							"name": "tool_search_tool_bm25",
+							"input": {
+								"query": "github repository wiki sections"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "tool_search_tool_result",
+							"tool_use_id": "srvtoolu_018RSCAtmNUHETxCL6WrLt8w",
+							"content": {
+								"type": "tool_search_tool_search_result",
+								"tool_references": [
+									{
+										"type": "tool_reference",
+										"tool_name": "wiki_read_wiki_contents"
+									},
+									{
+										"type": "tool_reference",
+										"tool_name": "wiki_read_wiki_structure"
+									},
+									{
+										"type": "tool_reference",
+										"tool_name": "wiki_ask_wiki_question"
+									}
+								]
+							}
+						},
+						{
+							"type": "mcp_tool_use",
+							"id": "mcptoolu_01YQ2yPmYkChaVrHASZndQw4",
+							"name": "read_wiki_structure",
+							"input": {
+								"repoName": "openai/tiktoken"
+							},
+							"server_name": "wiki"
+						},
+						{
+							"type": "mcp_tool_result",
+							"tool_use_id": "mcptoolu_01YQ2yPmYkChaVrHASZndQw4",
+							"is_error": false,
+							"content": [
+								{
+									"type": "text",
+									"text": "Available pages for openai/tiktoken:\n\n- 1 Overview\n- 2 Architecture\n  - 2.1 Core BPE Implementation\n  - 2.2 Python-Rust Bridge (PyO3 Bindings)\n  - 2.3 Python Encoding Wrapper\n  - 2.4 Encoding Registry and Model Mapping\n  - 2.5 Plugin System and Encoding Definitions\n- 3 API Reference\n  - 3.1 Core Encoding API\n  - 3.2 Model and Registry Functions\n  - 3.3 Working with Special Tokens\n  - 3.4 Data Loading and Format Conversion\n- 4 Build System and Distribution\n  - 4.1 Python Package Configuration\n  - 4.2 Rust Crate Configuration\n  - 4.3 Cross-Platform CI/CD\n  - 4.4 Python-Rust Integration Details\n- 5 Data Loading and Caching\n  - 5.1 Caching Strategy and Configuration\n  - 5.2 Multi-Protocol File Loading\n  - 5.3 Format Conversion and Compatibility\n- 6 Educational Tools\n- 7 Testing Strategy\n  - 7.1 Test Infrastructure and Helpers\n  - 7.2 Core Functionality Tests\n  - 7.3 Serialization and Persistence\n  - 7.4 Offset Calculation and Unicode Handling\n- 8 Development and Contributing\n- 9 Performance and Benchmarking\n- 10 Glossary"
+								}
+							]
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS1QYKEAgkGAI4AUIIdGhpbmtpbmcSDAuMKt4xC2uaiEYEyxoM5KwdhXaX5pTfHuWTIjBCxWoCmB5AjeFnupR4izDlNheZwWwL/6CNlyRZcuiDgqXx+UUmyDgDgVfLQVCxSEAq8gV19ARM6AkNOl8AiJkSG2NUnzWhM9UGYx8+YqYbst5ihVC1xsi419y/9i1LbDlO3WIpv0onAJQ94qYmBcxoahwxSBc+887u1WjFVeLK1c08l000GwniQvAtu3jN87oAeZt1fXi/cokQdapk/j9/VKniQ2lc0VNGXx4MCRAv0+BuduIteJjCn4Pu3KdWFE657amSUVjn1jHgQHGgvZhpzabfxUUwyiY+3wYkCrerb3Oie+TCoQBvYzABmNeWvz+qB3hRMSfNBvI2GKl4yxgm2PCS7t5i7WAIj6xv1+oF06tEDneKaJlgxYvCDHsWSHqnbMlzE1f1/3L+kWfAxgwArb7wjXsmPcRobVGnQFhafTACKBvYe7r6FNTWdUemgBcBdM6TV74JIP+kLqFpi/cvtw+BNp0widnxUy4JuQ3B42bB8Ayte93qfWrzY19pN9x3bO8Mge/rZ6ZCkH6HSMOEO00YPP4K93beJyaeqmSUV0PALESa/xLXlAxlA12VzHtjVv9+cCQPoEWX1N5nCDHqVLM59/29DumY/Dq0PLHj9xHkUKeVMFegK0d2LEeO359tHXqtaP7ctScHMZT/s1mOPXGRrv0cqKBOfbDwecOy9+sX0UCGv1g3W4mu1bItYJ0BYig66qmyxevREftYkp3FAQV1FLvroQl8wkjtf3vKtymjlYv/Wzo4JYCo9UNbG0h23ktuV4uHQxzhdYxXaSlowMLmvdYOjuyLy+h+ydpGfdVQJdFJR3sExYK5dD0RVib3b4R+Ze3V4eD+Twvo4M0udJDUNXhZb3eOmFQVWq8rvw4vp99KjIHjD0SH0umzlsP5XI/fSoz/gy0dUNDeynigJuE6Mc7veoOqV7uDlmkIugoHXsCiQvghX4UzV9ExeLzwp44+U/wtopRkBGEepy5OA7lHcTh6/4Ew4sh4yoNCMOgW63+ebYmDaz9pCJGNpwHfp5CTdAv8Wpq3zmGWL4s2qbbJ5cIL3pL6scLbDIILK/cgyojLGAE="
+						},
+						{
+							"type": "text",
+							"text": "The wiki for openai/tiktoken has 10 top-level sections, with subsections under some of them:\n\n1. Overview\n2. Architecture (Core BPE Implementation, Python-Rust Bridge, Python Encoding Wrapper, Encoding Registry and Model Mapping, Plugin System and Encoding Definitions)\n3. API Reference (Core Encoding API, Model and Registry Functions, Working with Special Tokens, Data Loading and Format Conversion)\n4. Build System and Distribution (Python Package Configuration, Rust Crate Configuration, Cross-Platform CI/CD, Python-Rust Integration Details)\n5. Data Loading and Caching (Caching Strategy and Configuration, Multi-Protocol File Loading, Format Conversion and Compatibility)\n6. Educational Tools\n7. Testing Strategy (Test Infrastructure and Helpers, Core Functionality Tests, Serialization and Persistence, Offset Calculation and Unicode Handling)\n8. Development and Contributing\n9. Performance and Benchmarking\n10. Glossary\n\nOne section is **1 Overview**.\n\nI found the tool with a search and used its `wiki_read_wiki_structure` function to get this list."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 4067,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 641,
+						"output_tokens_details": {
+							"thinking_tokens": 100
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

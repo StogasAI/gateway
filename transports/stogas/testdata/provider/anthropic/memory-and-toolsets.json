@@ -1,0 +1,3276 @@
+{
+	"shows": "Claude's memory tool and its computer and browser toolsets take no beta header, and the client runs their calls. Token counting shows what each adds beside a function: 1,438 tokens for memory from Claude Opus 4.7 on and 1,069 before, about 4,236 for the computer and 6,317 for the browser, which Claude Opus 4.7 and older refuse. A toolset takes no name, turns its members on and off in configs, and defers them only together. Claude calls a member by its name with the toolset's in toolset_name, whole and streamed, and refuses a result that does not repeat it. A browser result can report the open tabs in a browser_state block, and the result of a call that lists tabs holds nothing else.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "claude-haiku-5-5 with a function",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 368
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1806
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with the computer toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 4604
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with the browser toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 6685
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 with a function",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 368
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 with memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1806
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 with the computer toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 4604
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5 with the browser toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 6685
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 with a function",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 368
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 with memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1806
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 with the computer toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 4604
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5 with the browser toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 6685
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5 with a function",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 434
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5 with memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1872
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5 with the computer toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 4666
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5 with the browser toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 6751
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 with a function",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 370
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 with memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1808
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 with the computer toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 4602
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8 with the browser toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 6687
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 with a function",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 760
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 with memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 2198
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 with the computer toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-7' does not support tool types: computer_toolset_20260801. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiSt4Ubppbi263gf6h4rB"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7 with the browser toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-7' does not support tool types: browser_toolset_20260801. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiSt4UqTfNQU6icyeagD2"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 with a function",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 560
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 with memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1629
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 with the computer toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-6' does not support tool types: computer_toolset_20260801. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiSt4VX8zr6prrfupeLJ8"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6 with the browser toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-6' does not support tool types: browser_toolset_20260801. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiSt4ViJPPtPYoBPmyPVg"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 with a function",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 560
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 with memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1629
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 with the computer toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-sonnet-4-6' does not support tool types: computer_toolset_20260801. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiSt4WLkYVT8AqygnFMRg"
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6 with the browser toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-sonnet-4-6' does not support tool types: browser_toolset_20260801. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiSt4WXQqj6UrMyrTJrcV"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 with a function",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 559
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 with memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1628
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 with the computer toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-5-20251101' does not support tool types: computer_toolset_20260801. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_20250124, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiSt4X9cyEKtJvK7o6uoJ"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-5-20251101 with the browser toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-5-20251101",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-opus-4-5-20251101' does not support tool types: browser_toolset_20260801. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_20250124, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiSt4XMX3LuDm9RtbU5dr"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 with a function",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 559
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 with memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1628
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 with the computer toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-haiku-4-5-20251001' does not support tool types: computer_toolset_20260801. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_20250124, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiSt4XxjGtec25J9Y3FV5"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5-20251001 with the browser toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						},
+						{
+							"name": "get_time",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "'claude-haiku-4-5-20251001' does not support tool types: browser_toolset_20260801. Did you mean one of bash_20250124, bash_code_execution_20250825, code_execution_20250522, code_execution_20250825, code_execution_20260120, code_execution_20260521, computer_20250124, memory_20250818, python_with_tools_code_execution_20250825, python_with_tools_code_execution_20260120, python_with_tools_code_execution_20260521, text_editor_20250728, text_editor_code_execution_20250825, tool_search_tool_bm25_20251119, tool_search_tool_regex_20251119, web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318, web_search_20250305, web_search_20260209, web_search_20260318?"
+					},
+					"request_id": "req_011CiSt4YA96Ns2Fz33Zwckj"
+				}
+			}
+		},
+		{
+			"name": "a cache mark on memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory",
+							"cache_control": {
+								"type": "ephemeral"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1735
+				}
+			}
+		},
+		{
+			"name": "a deferred memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory",
+							"defer_loading": true
+						},
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 838
+				}
+			}
+		},
+		{
+			"name": "strict on memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory",
+							"strict": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1745
+				}
+			}
+		},
+		{
+			"name": "another name for memory",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "notes"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.memory_20250818.name: Input should be 'memory'"
+					},
+					"request_id": "req_011CiSt4YLJfTiVWLVLT6C4G"
+				}
+			}
+		},
+		{
+			"name": "a cache mark on the toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801",
+							"cache_control": {
+								"type": "ephemeral"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 4533
+				}
+			}
+		},
+		{
+			"name": "callers of the toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801",
+							"allowed_callers": [
+								"direct"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 4533
+				}
+			}
+		},
+		{
+			"name": "a member turned off",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801",
+							"configs": {
+								"zoom": {
+									"enabled": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 4122
+				}
+			}
+		},
+		{
+			"name": "an optional member turned on",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "browser_toolset_20260801",
+							"configs": {
+								"javascript_exec": {
+									"enabled": true
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 6874
+				}
+			}
+		},
+		{
+			"name": "both toolsets",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"type": "browser_toolset_20260801"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 10850
+				}
+			}
+		},
+		{
+			"name": "a function with the name of a member",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "screenshot",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 4605
+				}
+			}
+		},
+		{
+			"name": "a function named computer beside the toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						},
+						{
+							"name": "computer",
+							"description": "Returns the local time in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools: Tool names must be unique."
+					},
+					"request_id": "req_011CiSt4bChTNnhSyn4KTUCm"
+				}
+			}
+		},
+		{
+			"name": "a name on the toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801",
+							"name": "computer"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.computer_toolset_20260801: name is not accepted on a toolset entry: the member names are fixed by the dated type, and the served tool keeps the family's bare name"
+					},
+					"request_id": "req_011CiSt4ZgRJT2Bn7ib6x6PX"
+				}
+			}
+		},
+		{
+			"name": "a deferred toolset entry",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801",
+							"defer_loading": true
+						},
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.computer_toolset_20260801: defer_loading is not accepted on a toolset entry: set it per member in configs (it must resolve alike on every enabled member)"
+					},
+					"request_id": "req_011CiSt4ZqbbdrovSmoK5Q1h"
+				}
+			}
+		},
+		{
+			"name": "one deferred member",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801",
+							"configs": {
+								"zoom": {
+									"defer_loading": true
+								}
+							}
+						},
+						{
+							"type": "tool_search_tool_bm25_20251119",
+							"name": "tool_search_tool_bm25"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.computer_toolset_20260801: defer_loading must resolve to the same value on every enabled member of the computer toolset: the toolset is served as one definition and defers as a unit"
+					},
+					"request_id": "req_011CiSt4aS4nAJRpp3z9wehj"
+				}
+			}
+		},
+		{
+			"name": "an unknown member",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801",
+							"configs": {
+								"fly": {
+									"enabled": true
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.computer_toolset_20260801.configs.fly: Extra inputs are not permitted"
+					},
+					"request_id": "req_011CiSt4acELqUSas85ebM1D"
+				}
+			}
+		},
+		{
+			"name": "an unknown setting of a member",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801",
+							"configs": {
+								"zoom": {
+									"size": 1
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.computer_toolset_20260801.configs.zoom.size: Extra inputs are not permitted"
+					},
+					"request_id": "req_011CiSt4amedfFSX8UMBuZGj"
+				}
+			}
+		},
+		{
+			"name": "a memory call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look in your memory for my favourite colour, and tell me it in one word."
+						}
+					],
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSt4bwqvgegksBCHnzfX",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01UtKJAQoodvGLb3L5mZhMfa",
+							"name": "memory",
+							"input": {
+								"command": "view",
+								"path": "/memories"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1755,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 69,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a memory call, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look in your memory for my favourite colour, and tell me it in one word."
+						}
+					],
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiSt4eYry6XEpiSiiNom1",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1755,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01UV14nn4NwqQHcQ6hJ6bKGK",
+							"name": "memory",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"comma"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "nd\": \"v"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "iew\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ", \"path"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\": \"/me"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "mories\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1755,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 69,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "the memory result sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Look in your memory for my favourite colour, and tell me it in one word."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01UtKJAQoodvGLb3L5mZhMfa",
+									"name": "memory",
+									"input": {
+										"command": "view",
+										"path": "/memories"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01UtKJAQoodvGLb3L5mZhMfa",
+									"content": "Here're the files and directories up to 2 levels deep in /memories, excluding hidden items and node_modules:\n4.0K\t/memories\n1.0K\t/memories/colour.txt"
+								}
+							]
+						}
+					],
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "memory_20250818",
+							"name": "memory"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSt4hTjYoFPumiNopaWx",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01Q6qMctFuGCgmkK7tqGMATb",
+							"name": "memory",
+							"input": {
+								"command": "view",
+								"path": "/memories/colour.txt"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1888,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 75,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a computer call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Take one screenshot, and say in one word which colour it shows."
+						}
+					],
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSt4k8Do8Yemoza33WBX",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01RoehjBDBvnoK9dHq6ue9yk",
+							"name": "screenshot",
+							"input": {},
+							"toolset_name": "computer",
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 4550,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 59,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a computer call, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Take one screenshot, and say in one word which colour it shows."
+						}
+					],
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiSt4n5o199bjGXjYE3s9",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 4550,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01GRPJXAbUeVytof7ApQnAWq",
+							"name": "screenshot",
+							"input": {},
+							"toolset_name": "computer",
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 4550,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 59,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "the computer result sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Take one screenshot, and say in one word which colour it shows."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01RoehjBDBvnoK9dHq6ue9yk",
+									"name": "screenshot",
+									"input": {},
+									"toolset_name": "computer",
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01RoehjBDBvnoK9dHq6ue9yk",
+									"toolset_name": "computer",
+									"content": [
+										{
+											"type": "image",
+											"source": {
+												"type": "base64",
+												"media_type": "image/png",
+												"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg=="
+											}
+										}
+									]
+								}
+							]
+						}
+					],
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSt4ozPYMUgPGBAttbR5",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "Red."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 4657,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a result without its toolset",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Take one screenshot, and say in one word which colour it shows."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01RoehjBDBvnoK9dHq6ue9yk",
+									"name": "screenshot",
+									"input": {},
+									"toolset_name": "computer",
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01RoehjBDBvnoK9dHq6ue9yk",
+									"content": [
+										{
+											"type": "image",
+											"source": {
+												"type": "base64",
+												"media_type": "image/png",
+												"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg=="
+											}
+										}
+									]
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "computer_toolset_20260801"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2.content.0: a tool_result answering a member tool_use must carry the paired tool_use's toolset_name ('computer'); this one carries no toolset_name"
+					},
+					"request_id": "req_011CiSt4rD68bWs6YW7NxUZN"
+				}
+			}
+		},
+		{
+			"name": "a browser call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Open https://example.com in the browser, and tell me the title of the tab."
+						}
+					],
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSt4ribrcs3EqpHjoxmS",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01VB6VswskoH1xWrQfNi3ju1",
+							"name": "navigate",
+							"input": {
+								"url": "https://example.com"
+							},
+							"toolset_name": "browser",
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01C4LQc5umTsMMyDhXpgcenR",
+							"name": "list_tabs",
+							"input": {},
+							"toolset_name": "browser",
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 6634,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 81,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a browser call, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Open https://example.com in the browser, and tell me the title of the tab."
+						}
+					],
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiSt4uneGLHyxUUVpty4a",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 6634,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01Xb5pbUtMM6XKhY6SrFf3Uy",
+							"name": "navigate",
+							"input": {},
+							"toolset_name": "browser",
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"url\":\"https://example.com\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01RDDkkiP34BJmbnMi83jJZV",
+							"name": "list_tabs",
+							"input": {},
+							"toolset_name": "browser",
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 6634,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 81,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "the browser result sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Open https://example.com in the browser, and tell me the title of the tab."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01VB6VswskoH1xWrQfNi3ju1",
+									"name": "navigate",
+									"input": {
+										"url": "https://example.com"
+									},
+									"toolset_name": "browser",
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "tool_use",
+									"id": "toolu_01C4LQc5umTsMMyDhXpgcenR",
+									"name": "list_tabs",
+									"input": {},
+									"toolset_name": "browser",
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01VB6VswskoH1xWrQfNi3ju1",
+									"toolset_name": "browser",
+									"content": [
+										{
+											"type": "text",
+											"text": "Navigated to https://example.com"
+										},
+										{
+											"type": "browser_state",
+											"tabs": [
+												{
+													"tab_id": "tab-1",
+													"title": "Example Domain",
+													"url": "https://example.com",
+													"active": true
+												}
+											]
+										}
+									]
+								},
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01C4LQc5umTsMMyDhXpgcenR",
+									"toolset_name": "browser",
+									"content": [
+										{
+											"type": "browser_state",
+											"tabs": [
+												{
+													"tab_id": "tab-1",
+													"title": "Example Domain",
+													"url": "https://example.com",
+													"active": true
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					],
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "browser_toolset_20260801"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiSt6muSLMyPzD4cWzHeh",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "The tab title is **\"Example Domain\"**. I opened https://example.com in the browser, and the tab is currently showing that page."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 6844,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 42,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

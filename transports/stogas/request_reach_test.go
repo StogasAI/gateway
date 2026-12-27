@@ -27,9 +27,12 @@ const (
 	// Other authors' models on Chat Completions.
 	chatFields   = "azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7|chutes-glm-5.2"
 	geminiFields = "google-cloud-gemini-3.8-flash"
-	claudeFields = "anthropic-claude-sonnet-5-5|aws-claude-sonnet-4-6"
-	noClaude     = openAIFields + "|" + responsesFields + "|" + chatFields + "|" + geminiFields
-	everyone     = noClaude + "|" + claudeFields
+	claudeFields = newClaude + "|aws-claude-sonnet-4-6"
+	newClaude    = claudeWithMCP + "|google-cloud-claude-sonnet-5-5"
+	// Hosts of Claude that call an MCP server for it.
+	claudeWithMCP = "anthropic-claude-sonnet-5-5|azure-claude-sonnet-5-5-v2"
+	noClaude      = openAIFields + "|" + responsesFields + "|" + chatFields + "|" + geminiFields
+	everyone      = noClaude + "|" + claudeFields
 )
 
 // changedField is what some deployments get in another form or not at all: fields holds the paths of a request, as
@@ -216,19 +219,19 @@ var changedFields = map[string][]changedField{
 			"Chat Completions and Gemini have settings of their own for log probabilities"},
 		{responsesFields + "|" + cloudOpenAI, "messages.assistant.annotations",
 			"Responses writes a citation without an inner object"},
-		{"anthropic-claude-sonnet-5-5", "input.message.content.output_text.annotations",
+		{newClaude, "input.message.content.output_text.annotations",
 			"Claude writes a web citation in its own form"},
 		{claudeFields + "|" + geminiFields, "input.function_call_output.status",
 			"Claude and Gemini have a field of their own for a tool that failed"},
 		{geminiFields, "*.detail",
 			"Gemini has a resolution for each part"},
-		{geminiFields + "|anthropic-claude-sonnet-5-5", "tools.web_search tools.google_maps tools.enterprise_web_search",
+		{geminiFields + "|" + newClaude, "tools.web_search tools.google_maps tools.enterprise_web_search",
 			"each provider has its own name for a hosted tool"},
-		{"anthropic-claude-sonnet-5-5", "tools.mcp.require_approval",
+		{claudeWithMCP, "tools.mcp.require_approval",
 			"Claude calls the tools of a server without asking, which a request has to allow"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "tools.function.name",
 			"a model that does not know allowed_tools gets only the tools that they allow"},
-		{noClaude + "|anthropic-claude-sonnet-5-5", "reasoning.max_tokens reasoning_max_tokens",
+		{noClaude + "|" + newClaude, "reasoning.max_tokens reasoning_max_tokens",
 			"a model without token budgets reasons at the nearest effort"},
 		{openAIFields + "|" + responsesFields + "|" + claudeFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7", "reasoning.enabled",
 			"a model reasons at its default effort when a request only turns reasoning on"},
@@ -244,6 +247,8 @@ var changedFields = map[string][]changedField{
 			"Bedrock and Claude have one kind of summary"},
 		{claudeFields, "thinking.disabled thinking.between_tools thinking.enabled.budget_tokens",
 			"each version of Claude has its own ways to think"},
+		{claudeFields, "tools.tool_search tools.tool_search.execution input.tool_search_call.execution input.tool_search_output.execution",
+			"Claude runs a search of its own kinds, and gets one that the client runs as a function"},
 	},
 	"left out": {
 		{noClaude + "|every provider", "cache_control.ephemeral.ttl *.cache_control.ephemeral.ttl",
@@ -268,9 +273,9 @@ var changedFields = map[string][]changedField{
 			noControl},
 		{responsesFields + "|" + claudeFields + "|" + cloudOpenAI + "|aws-kimi-k3|google-cloud-grok-4.7", "seed",
 			noControl},
-		{geminiFields + "|anthropic-claude-sonnet-5-5", "temperature",
+		{geminiFields + "|" + newClaude, "temperature",
 			noControl},
-		{openAIFields + "|" + responsesFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-grok-4.7|anthropic-claude-sonnet-5-5", "top_k",
+		{openAIFields + "|" + responsesFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-grok-4.7|" + newClaude, "top_k",
 			noControl},
 		{claudeFields + "|" + geminiFields + "|aws-kimi-k3", "top_p",
 			noControl},
@@ -278,8 +283,10 @@ var changedFields = map[string][]changedField{
 			noControl},
 		{"aws-claude-sonnet-4-6", "messages.system.clear_at",
 			"an older Claude gets the message only until a user message follows it"},
-		{"aws-claude-sonnet-4-6", "diagnostics.previous_message_id",
+		{"aws-claude-sonnet-4-6|azure-claude-sonnet-5-5-v2|google-cloud-claude-sonnet-5-5", "diagnostics.previous_message_id",
 			"only Anthropic's own API says why its cache missed"},
+		{"google-cloud-claude-sonnet-5-5", "tools.web_search.allowed_callers tools.web_search_20250305.allowed_callers",
+			"on Google Cloud only the model calls a web search"},
 		{claudeFields + "|aws-kimi-k3", "*.detail",
 			noControl},
 		{geminiFields, "parallel_tool_calls",
@@ -298,9 +305,17 @@ var changedFields = map[string][]changedField{
 			"Gemini and Claude take only the schema, and always hold a reply to it"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "tool_choice.allowed_tools.mode",
 			"auto is the default"},
-		{responsesFields, "tools.function.defer_loading tools.namespace.tools.function.defer_loading",
-			"a model without tool search gets every tool at once"},
-		{"every provider", "tools.bash_20250124.name tools.text_editor_20250728.name tools.web_fetch*.name tools.web_search*.name",
+		{responsesFields + "|" + chatFields + "|" + geminiFields + "|" + cloudOpenAI, "tools.function.defer_loading tools.namespace.tools.function.defer_loading",
+			"a model whose provider searches no tools gets every tool at once"},
+		{claudeFields, "input.tool_search_output.tools.*.defer_loading",
+			"Claude finds a tool that a search loaded only among the deferred ones"},
+		{claudeFields, "input.tool_search_output.tools.*.output_schema input.tool_search_output.tools.custom.format.text",
+			"Claude has no field for what a function returns, and text is the default"},
+		{claudeFields, "input.tool_search_*.id input.tool_search_*.status input.tool_search_call.call_id",
+			"one ID names the call and its result, and Claude has no status"},
+		{"every provider", "messages.user.content.tool_result.toolset_name",
+			"a result has the toolset of its call"},
+		{"every provider", "tools.bash_20250124.name tools.text_editor_20250728.name tools.memory_20250818.name tools.tool_search_tool_*.name tools.web_fetch*.name tools.web_search*.name",
 			"Anthropic fixes the names of its own tools"},
 		{chatFields, "input.function_call_output.status messages.tool.is_error",
 			"Chat Completions has no field for a tool that failed"},
@@ -326,17 +341,17 @@ var changedFields = map[string][]changedField{
 			"a summary is for people, and the rest says which provider wrote the reasoning"},
 		{chatFields + "|" + geminiFields, "reasoning.display reasoning_display reasoning.summary reasoning.generate_summary",
 			"the model shows its reasoning in one form"},
-		{"anthropic-claude-sonnet-5-5", "reasoning.display reasoning_display",
+		{newClaude, "reasoning.display reasoning_display",
 			"Chat Completions asks for a summary anyway"},
 		{openAIFields + "|" + responsesFields, "reasoning.display reasoning_display",
 			"these models show no reasoning unless a request asks for a summary"},
 		{chatFields + "|" + claudeFields + "|" + geminiFields, "include",
 			"only Responses has more to include"},
-		{geminiFields + "|anthropic-claude-sonnet-5-5", "input.web_search_call.*",
+		{geminiFields + "|" + newClaude, "input.web_search_call.*",
 			"a model reads the calls of its own provider's tools only, and the answers that they led to"},
 		{geminiFields, "input.web_fetch_call.* input.code_interpreter_call.*id tools.code_interpreter.container.auto",
 			"a model reads the calls of its own provider's tools only, and the answers that they led to"},
-		{"anthropic-claude-sonnet-5-5", "input.mcp_list_tools.*",
+		{claudeWithMCP, "input.mcp_list_tools.*",
 			"a list that failed holds no tools"},
 		{"every provider", "input.web_fetch_call.call_id input.web_search_call.call_id input.code_interpreter_call.call_id",
 			"the same as the ID"},
@@ -368,15 +383,15 @@ var changedFields = map[string][]changedField{
 	"left out without a word": {
 		{everyone, "settings.service_tier",
 			"it chose the deployment"},
-		{geminiFields + "|anthropic-claude-sonnet-5-5", "settings.reasoning_summary",
+		{geminiFields + "|" + newClaude, "settings.reasoning_summary",
 			"the reply shows a summary anyway"},
 		{openAIFields + "|" + responsesFields, "settings.reasoning_summary",
 			"the reply shows no reasoning unless a request asks for a summary"},
 	},
 	"lost as another type": {
-		{"anthropic-claude-sonnet-5-5", "input.mcp_call.error.mcp_tool_execution_error.content.text input.mcp_call.error.mcp_tool_execution_error.content.text.text input.mcp_list_tools.error.http_error",
+		{claudeWithMCP, "input.mcp_call.error.mcp_tool_execution_error.content.text input.mcp_call.error.mcp_tool_execution_error.content.text.text input.mcp_list_tools.error.http_error",
 			"the provider wrote the error, and its form is open"},
-		{"anthropic-claude-sonnet-5-5", "messages.assistant.content.server_tool_use.input.query messages.assistant.content.server_tool_use.input.url",
+		{newClaude, "messages.assistant.content.server_tool_use.input.query messages.assistant.content.server_tool_use.input.url",
 			"the provider wrote the call"},
 	},
 }

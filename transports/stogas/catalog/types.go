@@ -281,6 +281,8 @@ type snapshot struct {
 	// policyResults returns what the expressions of policies gave for this state's records. A state
 	// that no request has used yet has no table.
 	policyResults func() *policy.CatalogResults
+	// searchedModels holds the models that take a tool search on any of their deployments (SearchesTools).
+	searchedModels map[string]bool
 	// chains holds the hash of the chain of each deployment on each of its routes.
 	chains chainHashes
 	// served is the root with the identity of its release, as readers fetch it.
@@ -430,7 +432,10 @@ type Capabilities struct {
 	ParallelFunctionCalling bool `json:"parallelFunctionCalling"`
 	// CustomTools says that the model takes OpenAI's custom tools itself and keeps a call's input to
 	// the tool's grammar. Routing sends custom tools and custom calls to no other deployment.
-	CustomTools           bool `json:"customTools"`
+	CustomTools bool `json:"customTools"`
+	// ToolSearch says that the model takes tools that a request defers (defer_loading) and a search that
+	// loads them. Deployment.searchesTools says whether its provider runs that search.
+	ToolSearch            bool `json:"toolSearch"`
 	ImplicitPromptCaching bool `json:"implicitPromptCaching"`
 	ExplicitPromptCaching bool `json:"explicitPromptCaching"`
 	Streaming             bool `json:"streaming"`

@@ -25,7 +25,8 @@ func TestAnUnknownFieldIsLeftOutAndNamed(t *testing.T) {
 			"tools<code_interpreter>", "tools<enterprise_web_search>", "tools<file_search>", "tools<google_maps>", "tools<image_generation>",
 			"tools<mcp>", "tools<shell>", "tools<vertex_ai_search>", "tools<web_fetch", "tools<web_search",
 		},
-		"/v1/messages": {"mcp_servers", "tools<mcp_toolset>", "tools<web_fetch_", "tools<web_search_"},
+		"/v1/messages": {"mcp_servers", "tools<mcp_toolset>", "tools<web_fetch_", "tools<web_search_",
+			"tools<browser_toolset_20260801>.configs", "tools<computer_toolset_20260801>.configs"},
 	}
 	kept := map[string][]string{
 		"/v1/chat/completions": {"logit_bias", "metadata", "response_format<json_schema>.json_schema.schema", "tools<function>.function.parameters"},
@@ -41,7 +42,8 @@ func TestAnUnknownFieldIsLeftOutAndNamed(t *testing.T) {
 			"messages<assistant>.content<mcp_tool_listing>.tools.annotations", "messages<assistant>.content<mcp_tool_listing>.tools.input_schema",
 			"messages<assistant>.content<mcp_tool_use>.input", "messages<assistant>.content<server_tool_use>.input", "messages<assistant>.content<tool_use>.input",
 			"messages<system>.content<tool_addition>.tool<tool_definition>.definition<custom>.input_schema", "output_config.format<json_schema>.schema",
-			"tools.input_schema", "tools<custom>.input_schema", "tools<mcp_toolset>.tools.input_schema", "tools<mcp_toolset>.tools.annotations",
+			"tools.input_schema", "tools<custom>.input_schema", "tools<custom>.input_examples", "tools<bash_20250124>.input_examples",
+			"tools<text_editor_20250728>.input_examples", "tools<memory_20250818>.input_examples", "tools<mcp_toolset>.tools.input_schema", "tools<mcp_toolset>.tools.annotations",
 			"safeguards<dangerous_tool_use>.classifier_context",
 		},
 	}

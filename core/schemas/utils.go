@@ -1103,7 +1103,7 @@ func DeepCopyChatTool(original ChatTool) ChatTool {
 	if original.InputExamples != nil {
 		copyTool.InputExamples = make([]ChatToolInputExample, len(original.InputExamples))
 		for i, ex := range original.InputExamples {
-			copyEx := ChatToolInputExample{}
+			copyEx := ChatToolInputExample{Raw: append(json.RawMessage(nil), ex.Raw...)} // Stogas
 			if ex.Input != nil {
 				copyEx.Input = append(json.RawMessage(nil), ex.Input...)
 			}
@@ -1521,6 +1521,10 @@ func DeepCopyResponsesMessage(original ResponsesMessage) ResponsesMessage {
 			copy.ResponsesToolMessage.Namespace = &copyNamespace
 		}
 
+		if original.ResponsesToolMessage.ToolsetName != nil { // Stogas: Claude refuses a call and a result of which one names the toolset
+			copy.ResponsesToolMessage.ToolsetName = new(*original.ResponsesToolMessage.ToolsetName)
+		}
+
 		if original.ResponsesToolMessage.EncryptedFunctionArgs != nil {
 			copy.ResponsesToolMessage.EncryptedFunctionArgs = new(slices.Clone(*original.ResponsesToolMessage.EncryptedFunctionArgs))
 		}
@@ -1844,7 +1848,7 @@ func DeepCopyResponsesMessage(original ResponsesMessage) ResponsesMessage {
 		// Deep copy ResponsesToolSearchCall.
 		if original.ResponsesToolMessage.ResponsesToolSearchCall != nil {
 			copyToolSearchCall := *original.ResponsesToolMessage.ResponsesToolSearchCall
-			copyToolSearchCall.ToolReferences = append([]string(nil), original.ResponsesToolMessage.ResponsesToolSearchCall.ToolReferences...)
+			copyToolSearchCall.ToolReferences = slices.Clone(original.ResponsesToolMessage.ResponsesToolSearchCall.ToolReferences)
 			copy.ResponsesToolMessage.ResponsesToolSearchCall = &copyToolSearchCall
 		}
 
@@ -2057,6 +2061,7 @@ func deepCopyResponsesMessageContentBlock(original ResponsesMessageContentBlock)
 	if original.ToolName != nil {
 		copy.ToolName = new(*original.ToolName)
 	}
+	copy.Tabs, copy.StateChanges = slices.Clone(original.Tabs), slices.Clone(original.StateChanges) // Stogas
 
 	// Reasoning replay fields: Signature and EncryptedContent are echoed back
 	// verbatim to the provider, so they must survive the deep copy.

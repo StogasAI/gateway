@@ -189,6 +189,11 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"azure/eager-input-streaming: stream (Chat Completions)":                          {1, 1, 1},
 		"azure/eager-input-streaming: stream of a strict tool (Chat Completions)":         {1, 1, 1},
 		"azure/eager-input-streaming: stream cut inside the call (Chat Completions)":      {1, 1, 1},
+		"anthropic/own-tool-search: a BM25 search, streamed":                              {1, 1, 1},
+		"anthropic/own-tool-search: a search beside a client tool, streamed":              {1, 1, 1},
+		"anthropic/memory-and-toolsets: a memory call, streamed":                          {1, 1, 1},
+		"anthropic/memory-and-toolsets: a computer call, streamed":                        {1, 1, 1},
+		"anthropic/memory-and-toolsets: a browser call, streamed":                         {1, 1, 1},
 		// The tools that an MCP server lists are no output of the model.
 		"anthropic/mcp-tool-listing: listing streamed": {1, 3, 3},
 		// A call that waited in Claude's last reply opens this one with its result, which the client
@@ -196,9 +201,14 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"anthropic/server-tool-results: web fetch run, streamed":            {2, 8, 8},
 		"anthropic/server-tool-results: two web fetches run, streamed":      {2, 10, 10},
 		"anthropic/server-tool-results: cut web search sent back, streamed": {2, never, never},
+		"anthropic/own-tool-search: the search run, streamed":               {2, 7, 7},
 		// Thinking that the reply leaves out is its signature alone, which a Responses item holds
 		// once its block ends. A Messages client gets it as Claude sends it.
-		"anthropic/prompt-cache-lifetimes: read again streamed": {5, never, never},
+		"anthropic/prompt-cache-lifetimes: read again streamed":                {5, never, never},
+		"anthropic/own-tool-search: a regex search, streamed":                  {5, 6, 6},
+		"anthropic/own-tool-search: a regex search, streamed (Messages)":       {4, 6, 6},
+		"anthropic/own-tool-search: two searches at once, streamed":            {5, 6, 6},
+		"anthropic/own-tool-search: two searches at once, streamed (Messages)": {4, 6, 6},
 		// The titles of Claude's thinking stream as the thinking's text, after an empty one.
 		"anthropic/thinking-titles: with the beta":                                      {4, 4, 8},
 		"anthropic/prompt-cache-lifetimes: read again streamed (Messages)":              {4, never, never},
@@ -582,7 +592,8 @@ func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 		`Type FileID Signature ToolName EncryptedContent ResponsesInputMessageContentBlockImage
 		ResponsesInputMessageContentBlockFile Audio AudioURL AudioFormat ResponsesOutputMessageContentText
 		ResponsesOutputMessageContentRenderedContent ResponsesOutputMessageContentFallback ToolChange
-		CacheControl Citations MediaResolution VideoMetadata PromptCacheBreakpoint GuardContent VideoID Execution`)
+		CacheControl Citations MediaResolution VideoMetadata PromptCacheBreakpoint GuardContent VideoID Execution
+		Tabs StateChanges`)
 	// The texts of a reasoning event are reasoning, whatever else it holds.
 	for _, reasoning := range []schemas.ResponsesStreamResponseType{
 		schemas.ResponsesStreamResponseTypeReasoningSummaryPartAdded, schemas.ResponsesStreamResponseTypeReasoningSummaryPartDone,
