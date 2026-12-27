@@ -551,6 +551,7 @@ type chatWireMessage struct {
 	ReasoningDetails []schemas.ChatReasoningDetails `json:"reasoning_details,omitempty"`
 	ToolCalls        []chatWireToolCall             `json:"tool_calls,omitempty"`
 	ToolCallID       *string                        `json:"tool_call_id,omitempty"`
+	IsError          *bool                          `json:"is_error,omitempty"`
 }
 
 type chatWireToolCall struct {
@@ -561,12 +562,10 @@ type chatWireToolCall struct {
 	CacheControl *schemas.CacheControl                         `json:"cache_control,omitempty"`
 }
 
-// newChatWireMessage writes a message without the error mark of a tool's output, which Chat
-// Completions lack.
 func newChatWireMessage(message *schemas.ChatMessage) chatWireMessage {
 	wire := chatWireMessage{Role: message.Role, Content: message.Content}
 	if tool := message.ChatToolMessage; tool != nil {
-		wire.ToolCallID = tool.ToolCallID
+		wire.ToolCallID, wire.IsError = tool.ToolCallID, tool.IsError
 	}
 	if assistant := message.ChatAssistantMessage; assistant != nil {
 		wire.Refusal, wire.Reasoning, wire.ReasoningDetails = assistant.Refusal, assistant.Reasoning, assistant.ReasoningDetails

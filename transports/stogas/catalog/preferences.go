@@ -52,10 +52,10 @@ var preferences = []struct {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.Seed = nil }, nil)
 	}},
 	// A predicted output only makes the same reply arrive sooner, on OpenAI's Chat Completions.
-	{"prediction", func(r *ResolvedRequest) bool { return r.usesOpenAIWire() && r.WireRoute() == RouteChat }, func(r *ResolvedRequest) {
+	{"prediction", func(r *ResolvedRequest) bool { return r.RunsOpenAIModel() && r.WireRoute() == RouteChat }, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.Prediction = nil }, nil)
 	}},
-	{"verbosity", (*ResolvedRequest).usesOpenAIWire, func(r *ResolvedRequest) {
+	{"verbosity", (*ResolvedRequest).RunsOpenAIModel, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.Verbosity = nil }, nil)
 	}},
 	// Anthropic calls a task budget advisory, and documents it on every hosting but Bedrock.
@@ -70,9 +70,10 @@ var preferences = []struct {
 	}},
 	// Meta's Responses API takes OpenAI's retentions, and Google parses them for Meta's models
 	// (capture google-cloud/responses-fields). AWS documents one lifetime for each of OpenAI's models
-	// and no retention to choose.
+	// and no retention to choose, and Azure refuses one for another author's model (capture
+	// azure/prompt-cache-key-other-models).
 	{"prompt_cache_retention", func(r *ResolvedRequest) bool {
-		return (r.usesOpenAIWire() && !r.runsOpenAIOnBedrock() || r.RunsMetaModel()) && r.Deployment.Capabilities.ImplicitPromptCaching
+		return (r.RunsOpenAIModel() && !r.runsOpenAIOnBedrock() || r.RunsMetaModel()) && r.Deployment.Capabilities.ImplicitPromptCaching
 	}, func(r *ResolvedRequest) {
 		r.clearParameters(func(p *schemas.ChatParameters) { p.PromptCacheRetention = nil }, func(p *schemas.ResponsesParameters) { p.PromptCacheRetention = nil })
 	}},
@@ -133,18 +134,10 @@ func clearReasoning(r *ResolvedRequest) {
 	r.clearParameters(func(p *schemas.ChatParameters) { p.Reasoning = nil }, func(p *schemas.ResponsesParameters) { p.Reasoning = nil })
 }
 
-// usesOpenAIWire reports whether the deployment takes requests in OpenAI's format from a provider
-// that serves OpenAI's own interfaces: OpenAI, Azure for every model but Claude, and the other clouds
-// for OpenAI's GPT models.
-func (r *ResolvedRequest) usesOpenAIWire() bool {
-	return r.Provider == schemas.OpenAI || r.Provider == schemas.Azure && !r.Deployment.UsesClaudeWire(r.Provider) ||
-		r.RunsOpenAIOnCloud()
-}
-
 // takesResponsesControls reports whether the deployment takes the controls that only OpenAI's
 // Responses have: truncation and reasoning.context.
 func (r *ResolvedRequest) takesResponsesControls() bool {
-	return r.usesOpenAIWire() && r.WireRoute() == RouteResponses
+	return r.RunsOpenAIModel() && r.WireRoute() == RouteResponses
 }
 
 // marksPromptCache reports whether the deployment takes OpenAI's explicit prompt cache marks:
@@ -181,8 +174,8 @@ func (r *ResolvedRequest) writesNoPromptCache() bool {
 		})
 }
 
-// contentMarked reports whether some part of the conversation, a content block or a tool call, carries
-// prompt cache marks that marked accepts.
+// contentMarked reports whether some part of the conversation, a message, a content block or a tool call,
+// carries prompt cache marks that marked accepts.
 func (r *ResolvedRequest) contentMarked(marked func(*schemas.CacheControl, *schemas.PromptCacheBreakpoint) bool) bool {
 	inBlocks := func(blocks []schemas.ResponsesMessageContentBlock) bool {
 		return slices.ContainsFunc(blocks, func(block schemas.ResponsesMessageContentBlock) bool {
@@ -192,7 +185,7 @@ func (r *ResolvedRequest) contentMarked(marked func(*schemas.CacheControl, *sche
 	switch {
 	case r.chat != nil:
 		return slices.ContainsFunc(r.chat.Messages, func(message openaiprovider.OpenAIMessage) bool {
-			return message.Content != nil && slices.ContainsFunc(message.Content.ContentBlocks, func(block schemas.ChatContentBlock) bool {
+			return marked(message.CacheControl, nil) || message.Content != nil && slices.ContainsFunc(message.Content.ContentBlocks, func(block schemas.ChatContentBlock) bool {
 				return marked(block.CacheControl, block.PromptCacheBreakpoint)
 			}) || message.OpenAIChatAssistantMessage != nil && slices.ContainsFunc(message.ToolCalls, func(call schemas.ChatAssistantMessageToolCall) bool {
 				return marked(call.CacheControl, nil)
@@ -337,7 +330,7 @@ func (r *ResolvedRequest) KeepCarriedPreferences() {
 // models read.
 func (r *ResolvedRequest) keepCarriedResponsesMembers(raw map[string]json.RawMessage) {
 	params := &r.responses.ResponsesParameters
-	if params.Text != nil && params.Text.Verbosity != nil && !r.usesOpenAIWire() {
+	if params.Text != nil && params.Text.Verbosity != nil && !r.RunsOpenAIModel() {
 		// A text object that held only the verbosity is left out with it, as dropRawMember does.
 		if text := *params.Text; text.Format != nil {
 			text.Verbosity = nil
@@ -425,8 +418,12 @@ func (r *ResolvedRequest) keepCarriedContent() {
 	}
 }
 
-// carryChatMessage puts a message in the form that the deployment gets.
+// carryChatMessage puts a message in the form that the deployment gets. Core moves the mark of a message to
+// its last content block or call.
 func (r *ResolvedRequest) carryChatMessage(message *openaiprovider.OpenAIMessage, marks takenCacheMarks) {
+	if !marks.cacheControl {
+		message.CacheControl = nil
+	}
 	if message.Content == nil {
 		return
 	}
@@ -458,6 +455,9 @@ func (r *ResolvedRequest) carriedCacheMarks(control *schemas.CacheControl, break
 
 // carryResponsesItem puts an input item in the form that the deployment gets.
 func (r *ResolvedRequest) carryResponsesItem(item *schemas.ResponsesMessage, marks takenCacheMarks) {
+	if !marks.cacheControl {
+		item.CacheControl = nil
+	}
 	if item.Content != nil {
 		r.carryResponsesBlocks(item.Content.ContentBlocks, marks)
 	}

@@ -148,6 +148,14 @@ func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 			"messages.0.content.0.tool_result.tool_use_id: Field required"},
 		{"a tool without a name", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"description":"a","input_schema":{"type":"object"}}]}`,
 			"tools.0.custom.name: Field required"},
+		// These are the gateway's own to read: it prices each lifetime, and gives a deployment the nearest effort
+		// and budget that it has.
+		{"a cache lifetime without a price", `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"text","text":"a","cache_control":{"type":"ephemeral","ttl":"24h"}}]}]}`,
+			"messages.0.content.0.text.cache_control.ephemeral.ttl: Input should be '5m', '1h'"},
+		{"an effort off the scale", `{"model":"m","max_tokens":1,` + message + `,"output_config":{"effort":"huge"}}`,
+			"output_config.effort: Input should be 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'"},
+		{"a thinking budget of nothing", `{"model":"m","max_tokens":1,` + message + `,"thinking":{"type":"enabled","budget_tokens":0}}`,
+			"thinking.enabled.budget_tokens: Input should be greater than or equal to 1024"},
 		// A tool search that loads an MCP server's tools is unreviewed.
 		{"deferred loading of every tool", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[` + mcpServer + `],"tools":[{"type":"mcp_toolset","mcp_server_name":"wiki","default_config":{"defer_loading":true}}]}`,
 			"tools.0.mcp_toolset.default_config.defer_loading: Deferred loading of MCP tools is not supported"},

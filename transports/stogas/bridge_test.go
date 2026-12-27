@@ -179,7 +179,10 @@ func TestBridgedRequestsRefuseWhatChatCompletionsLacks(t *testing.T) {
 	for _, test := range []struct{ name, body, want string }{
 		{"hosted tool", `"tools":[{"type":"web_search"}]`, "web_search"},
 		{"file URL", `"input":[{"role":"user","content":[{"type":"input_file","file_url":"https://example.com/a.pdf"}]}]`, "file URLs are not supported"},
-		{"custom tool in a namespace", `"tools":[{"type":"namespace","name":"crm","description":"CRM tools.","tools":[{"type":"custom","name":"note"}]}]`, "tools[0].tools[0].type is not supported on deployment chutes-glm-5.2."},
+		{"custom tool in a namespace", `"tools":[{"type":"namespace","name":"crm","description":"CRM tools.","tools":[{"type":"custom","name":"note"}]}]`, "Deployment chutes-glm-5.2 does not take custom tools. Declare each one as a function"},
+		{"tool that OpenAI's models call by its type", `"tools":[{"type":"computer"}]`, "The tool computer is supported only for OpenAI's models on"},
+		{"OpenAI's compaction", `"input":[{"role":"user","content":"hi"},{"type":"compaction_trigger"}]`, "OpenAI's compaction is supported only for OpenAI's models on"},
+		{"part of another role", `"input":[{"role":"user","content":[{"type":"output_text","text":"hi"}]}]`, "input[0].content[0].type is not supported on deployment chutes-glm-5.2."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			body := `{"model":"deployment:chutes-glm-5.2","input":"hi",` + test.body + `}`

@@ -20,6 +20,7 @@ import (
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite the golden files that tests compare against")
@@ -120,6 +121,33 @@ func TestClaudeCodeRequestsReachEveryClaudeHosting(t *testing.T) {
 
 // claudeCodeHostingBody runs a recorded request through the Messages route on the deployment and
 // returns the body that the hosting gets, with a note of the anthropic-beta values that it gets.
+// The checks read the Responses form of a Messages request. An error that names an image, a document or a
+// tool names its place in the request that the client sent.
+func TestMessagesErrorsNameTheClientsPlaces(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const image = `{"type":"image","source":{"type":"url","url":"https://example.com/a.png"}}`
+	for name, test := range map[string]struct{ fields, want string }{
+		"an image after a thought": {`"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"text","text":"Yes?"}]},` +
+			`{"role":"user","content":[{"type":"text","text":"This:"},` + image + `]}]`, "messages.2.content.1 URLs are not supported"},
+		"an image in a tool's result": {`"messages":[{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}},{"type":"text","text":"hi"}]},` +
+			`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"look","input":{}},{"type":"tool_use","id":"toolu_2","name":"look","input":{}}]},` +
+			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"nothing"},{"type":"tool_result","tool_use_id":"toolu_2","content":[{"type":"text","text":"a"},` + image + `]}]}],` +
+			`"tools":[{"name":"look","input_schema":{"type":"object"}}]`, "messages.2.content.1.content.1 URLs are not supported"},
+		"a web tool that code may call": {`"messages":[{"role":"user","content":"hi"}],` +
+			`"tools":[{"name":"look","input_schema":{"type":"object"}},{"type":"web_search_20250305","name":"web_search","allowed_callers":["code_execution_20260120"]}]`,
+			"tools.1.allowed_callers lets code call the tool"},
+	} {
+		deployment := "aws-claude-sonnet-4-6"
+		if strings.HasPrefix(test.want, "tools") {
+			deployment = "anthropic-claude-sonnet-4-6"
+		}
+		err := requestCheckError(t, "/v1/messages", `{"model":"deployment:`+deployment+`","max_tokens":1000,`+test.fields+`}`)
+		if err == nil || !strings.HasPrefix(err.Error(), test.want) {
+			t.Errorf("%s: %v, want %q", name, err, test.want)
+		}
+	}
+}
+
 func claudeCodeHostingBody(t *testing.T, record claudeCodeRequest, deploymentID string) (map[string]any, []string) {
 	t.Helper()
 	hosting, notes, _, _ := claudeMessagesProviderCall(t, record, deploymentID)

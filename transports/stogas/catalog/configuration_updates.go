@@ -65,6 +65,8 @@ type settingItems struct {
 	positions []int
 	format    string
 	tools     []toolSource
+	// messages holds the places of a Messages request (messagesPlaces), and is nil for any other.
+	messages map[string]string
 }
 
 // clientRefusal is a refusal that names the places of the client's own input.
@@ -95,6 +97,11 @@ var indexedPath = regexp.MustCompile(`^(input|tools)\[([0-9]+)\](?:\.tools\[([0-
 // only the input items that takeSettingItems left, count the tools that those items declared among
 // the request's, and read the format of an update as the request's own.
 func (taken settingItems) clientPath(path string) string {
+	if place, attached := taken.messages[path]; attached {
+		return place
+	} else if taken.messages != nil && strings.HasPrefix(path, "tools[") {
+		return strings.NewReplacer("[", ".", "]", "").Replace(path)
+	}
 	if rest, ok := strings.CutPrefix(path, "text.format"); ok && taken.format != "" {
 		return taken.format + rest
 	}
@@ -131,7 +138,7 @@ func (taken settingItems) clientError(err error, fields map[string]json.RawMessa
 		return err
 	}
 	message, param := refusal.Message, refusal.Param
-	if len(taken.positions) > 0 {
+	if len(taken.positions) > 0 || taken.messages != nil {
 		message, param = requestPath.ReplaceAllStringFunc(message, taken.clientPath), taken.clientPath(param)
 	}
 	if param == "" && refusal.StatusCode == http.StatusBadRequest {

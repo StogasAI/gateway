@@ -1629,6 +1629,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		if updateItems, taken, err = takeSettingItems(rawData); err != nil {
 			return nil, err
 		}
+		taken.messages, _ = input.messagesContext[messagesPlacesKey{}].(map[string]string)
 	}
 	dropNoOpCompatibilityFields(rawData, route)
 	if err := dropClientMetadata(rawData); err != nil {
@@ -1993,25 +1994,15 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		compactionField, _ = OpenAICompaction(raw["context_management"], raw["input"])
 		encryptedMessage = holdsEncryptedMessage(raw["input"])
 	}
-	geminiGap := sync.OnceValues(func() (string, error) { return rawChatCompletionsGap(raw, true) })
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
 		outputLimit, err := effectiveOutputTokenLimit(requested, selection.deployment.MaxOutputTokens)
-		if err == nil && selection.deployment.bridges(route) {
-			gap := bridgeGap()
-			if gap != "" && route == RouteResponses && selection.deployment.runsGemini() {
-				gap, err = geminiGap()
-			}
-			if gap != "" {
-				err = selection.deployment.NoPlace(gap)
-			}
-		}
 		if err == nil && validateReasoning != nil {
 			err = validateReasoning(*selection.deployment, outputLimit)
 		}
 		if err == nil && biased && !selection.deployment.Sampling.LogitBias {
-			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "logit_bias is not supported for the selected deployment", Param: "logit_bias"}
+			err = selection.deployment.NoPlace("logit_bias")
 		}
 		if err == nil && program && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route)) {
 			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "access_programs is supported only on OpenAI deployments", Param: "access_programs"}
@@ -2049,10 +2040,33 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	required.ToolChoiceNone = required.ToolChoiceNone && slices.ContainsFunc(selections, func(selection routingSelection) bool {
 		return selection.deployment.Capabilities.ToolChoiceNone
 	})
+	// What the interface of a deployment has no place for comes last, because every other refusal says what
+	// the client can do instead.
+	geminiGap := sync.OnceValues(func() (string, error) { return rawChatCompletionsGap(raw, true) })
+	missingPlace := func(selection routingSelection) error {
+		if !selection.deployment.bridges(route) {
+			return nil
+		}
+		gap := bridgeGap()
+		if gap != "" && route == RouteResponses && selection.deployment.runsGemini() {
+			var err error
+			if gap, err = geminiGap(); err != nil {
+				return err
+			}
+		}
+		if gap == "" {
+			return nil
+		}
+		return selection.deployment.NoPlace(gap)
+	}
 	kept = selections[:0]
 	limited := len(removed)
 	for _, selection := range selections {
-		if err := capabilityRefusal(raw, messages, required, *selection.deployment); err != nil {
+		err := capabilityRefusal(raw, messages, required, *selection.deployment)
+		if err == nil {
+			err = missingPlace(selection)
+		}
+		if err != nil {
 			removed = append(removed, ruledOut{selection, err})
 			continue
 		}

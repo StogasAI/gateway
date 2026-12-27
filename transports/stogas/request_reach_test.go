@@ -1,0 +1,493 @@
+package stogas
+
+import (
+	"bytes"
+	"encoding/json"
+	"maps"
+	"os"
+	"path"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+)
+
+// The deployments that get every request of testdata/request_fields.json: one for each form that providers read.
+const (
+	openAIFields = "openai-gpt-6-luna|azure-gpt-5.6-sol|aws-gpt-6-luna"
+	// Other authors' models on OpenAI's Responses.
+	responsesFields = "aws-grok-4.7|google-cloud-muse-ember-1.1"
+	// Other authors' models on Chat Completions.
+	chatFields   = "azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7|chutes-glm-5.2"
+	geminiFields = "google-cloud-gemini-3.8-flash"
+	claudeFields = "anthropic-claude-sonnet-5-5|aws-claude-sonnet-4-6"
+	noClaude     = openAIFields + "|" + responsesFields + "|" + chatFields + "|" + geminiFields
+	everyone     = noClaude + "|" + claudeFields
+)
+
+// changedField is what some deployments get in another form or not at all: fields holds the paths of a request, as
+// requestFields writes them, with a * for any part.
+type changedField struct{ deployments, fields, reason string }
+
+// TestEveryRequestFieldReachesEachProvider sends the requests of testdata/request_fields.json, which together hold
+// every name that the gateway takes, to each deployment above, or to the one that a request names. A field is left out
+// when the provider's body is the same without it, and arrives as written when the body holds its value. What a provider
+// gets in another form, or not at all, stands in changedFields with its reason, and so does a value of another type that
+// is neither refused nor sent. Any other change fails, and so does an entry that no request shows. A deployment may
+// refuse a request, because then the client knows. The same request always gives the same bytes, which prompt caches need.
+func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
+	data, err := os.ReadFile("testdata/request_fields.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var requests map[string]map[string]map[string]any
+	decodeExactly(t, data, &requests)
+	type sentField struct{ became, deployment, request, field string }
+	var mu sync.Mutex
+	var sent []sentField
+	taken := map[string]bool{}
+	run := func(t *testing.T, deployment string) {
+		tried := map[string]bool{}
+		for api, named := range requests {
+			if api == "/v1/messages" && !strings.Contains(claudeFields, deployment) {
+				continue
+			}
+			for _, name := range slices.Sorted(maps.Keys(named)) {
+				request := named[name]
+				if own, _ := request["model"].(string); own != "" && own != deployment || own == "" && !strings.Contains(everyone, deployment) {
+					continue
+				}
+				whole, body, err := fieldsSent(t, api, deployment, request)
+				if err != nil {
+					continue
+				}
+				if _, again, _ := fieldsSent(t, api, deployment, request); again != body {
+					t.Errorf("%s sends the same request in two forms:\n%s\n%s", name, body, again)
+				}
+				add := func(became, field string) {
+					mu.Lock()
+					defer mu.Unlock()
+					sent = append(sent, sentField{became, deployment, name, field})
+				}
+				mu.Lock()
+				taken[api+name] = true
+				mu.Unlock()
+				for _, field := range requestFields(request) {
+					without, _, err := fieldsSent(t, api, deployment, field.with(nil))
+					leftOut := err == nil && reflect.DeepEqual(without, whole)
+					switch {
+					case !field.leaf:
+					case leftOut:
+						add("left out", field.path)
+					case holds(whole, field.value):
+						add("as written", field.path)
+					default:
+						add("in another form", field.path)
+					}
+					if leftOut || tried[api+field.path] {
+						continue
+					}
+					tried[api+field.path] = true
+					for _, other := range []any{"another text", json.Number("81193"), true, map[string]any{"other": "text"}, []any{"another text"}} {
+						if reflect.TypeOf(other) == reflect.TypeOf(field.value) {
+							continue
+						}
+						if changed, _, err := fieldsSent(t, api, deployment, field.with(other)); err == nil && !holds(changed, other) {
+							add("lost as another type", field.path)
+						}
+					}
+				}
+			}
+		}
+	}
+	t.Run("Chutes", func(t *testing.T) { run(t, "chutes-glm-5.2") })
+	t.Run("the other providers", func(t *testing.T) {
+		catalogtest.UseFallback(t)
+		deployments := strings.Split(everyone, "|")
+		for _, named := range requests {
+			for _, request := range named {
+				if own, _ := request["model"].(string); own != "" {
+					deployments = append(deployments, own)
+				}
+			}
+		}
+		slices.Sort(deployments)
+		for _, deployment := range slices.Compact(deployments) {
+			if deployment != "chutes-glm-5.2" {
+				t.Run(deployment, func(t *testing.T) {
+					t.Parallel()
+					run(t, deployment)
+				})
+			}
+		}
+	})
+	for api, named := range requests {
+		for name := range named {
+			if !taken[api+name] {
+				t.Errorf("no deployment takes %s of %s", name, api)
+			}
+		}
+	}
+	arrived, seen := map[string]bool{}, map[*changedField]map[string]bool{}
+	for _, field := range sent {
+		arrived[field.field] = arrived[field.field] || field.became != "left out"
+	}
+	for _, field := range sent {
+		if field.became == "as written" {
+			continue
+		}
+		if !arrived[field.field] {
+			field.deployment = "every provider"
+		}
+		known := false
+		for i := range changedFields[field.became] {
+			changed := &changedFields[field.became][i]
+			if !slices.Contains(strings.Split(changed.deployments, "|"), field.deployment) {
+				continue
+			}
+			for _, pattern := range strings.Fields(changed.fields) {
+				if matches, _ := path.Match(pattern, field.field); matches {
+					if known = true; seen[changed] == nil {
+						seen[changed] = map[string]bool{}
+					}
+					seen[changed][pattern], seen[changed][field.deployment] = true, true
+				}
+			}
+		}
+		if !known {
+			t.Errorf("%s: %s of %s %s", field.deployment, field.field, field.request, field.became)
+		}
+	}
+	for became, list := range changedFields {
+		for i := range list {
+			changed := &list[i]
+			for _, part := range append(strings.Fields(changed.fields), strings.Split(changed.deployments, "|")...) {
+				if !seen[changed][part] {
+					t.Errorf("no request shows %s %s of %s", part, became, changed.fields)
+				}
+			}
+		}
+	}
+}
+
+// changedFields are the fields that some deployments get in another form or not at all, by what becomes of them.
+var changedFields = map[string][]changedField{
+	"in another form": {
+		{"azure-mistral-large-4-v1", "input.*.call_id messages.assistant.tool_calls.function.id messages.tool.tool_call_id",
+			"Mistral takes only IDs of nine letters and digits"},
+		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-grok-4.7|chutes-glm-5.2", "*.prompt_cache_breakpoint.mode",
+			"Claude gets a cache mark in its own form, and a model that caches by itself gets none"},
+		{responsesFields + "|aws-gpt-6-luna", "logprobs",
+			"Responses asks for log probabilities in include"},
+		{chatFields + "|" + geminiFields, "include",
+			"Chat Completions and Gemini have settings of their own for log probabilities"},
+		{responsesFields + "|aws-gpt-6-luna", "messages.assistant.annotations",
+			"Responses writes a citation without an inner object"},
+		{claudeFields, "input.message.content.output_text.annotations",
+			"Claude writes a web citation in its own form"},
+		{claudeFields + "|" + geminiFields, "input.function_call_output.status",
+			"Claude and Gemini have a field of their own for a tool that failed"},
+		{geminiFields, "*.detail",
+			"Gemini has a resolution for each part"},
+		{geminiFields + "|anthropic-claude-sonnet-5-5", "tools.web_search tools.google_maps tools.enterprise_web_search",
+			"each provider has its own name for a hosted tool"},
+		{"anthropic-claude-sonnet-5-5", "tools.mcp.require_approval",
+			"Claude calls the tools of a server without asking, which a request has to allow"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "tools.function.name",
+			"a model that does not know allowed_tools gets only the tools that they allow"},
+		{noClaude + "|anthropic-claude-sonnet-5-5", "reasoning.max_tokens reasoning_max_tokens",
+			"a model without token budgets reasons at the nearest effort"},
+		{openAIFields + "|" + responsesFields + "|" + claudeFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7", "reasoning.enabled",
+			"a model reasons at its default effort when a request only turns reasoning on"},
+		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-mistral-large-4-v1|google-cloud-grok-4.7|chutes-glm-5.2", "reasoning.effort reasoning_effort input.configuration_update.reasoning.effort output_config.effort",
+			"a model without this effort reasons at the nearest one"},
+		{openAIFields + "|" + responsesFields, "reasoning.display reasoning_display",
+			"Responses calls it a summary"},
+		{geminiFields + "|aws-claude-sonnet-4-6", "reasoning.display reasoning_display",
+			"Gemini and earlier versions of Claude either show their reasoning or not"},
+		{geminiFields + "|aws-claude-sonnet-4-6", "tool_choice tool_choice.allowed_tools.mode",
+			"each provider has its own words for a tool choice"},
+		{claudeFields + "|aws-gpt-6-luna", "reasoning.summary reasoning.generate_summary",
+			"Bedrock and Claude have one kind of summary"},
+		{claudeFields, "thinking.disabled thinking.between_tools thinking.enabled.budget_tokens",
+			"each version of Claude has its own ways to think"},
+	},
+	"left out": {
+		{noClaude + "|every provider", "cache_control.ephemeral.ttl *.cache_control.ephemeral.ttl",
+			"only Claude has lifetimes for these marks"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|aws-gpt-6-luna|every provider", "*.prompt_cache_breakpoint.ttl",
+			"only OpenAI's and Azure's Responses take the lifetime of a mark"},
+		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-grok-4.7|chutes-glm-5.2", "prompt_cache_options.mode prompt_cache_options.ttl",
+			"a request does not decide what the model caches"},
+		{claudeFields + "|" + geminiFields + "|aws-grok-4.7|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7|chutes-glm-5.2", "prompt_cache_key",
+			"the provider has no key for its cache"},
+		{chatFields + "|" + claudeFields + "|" + geminiFields + "|aws-gpt-6-luna|aws-grok-4.7", "prompt_cache_retention",
+			"only OpenAI's models on OpenAI and Azure, and Muse, have retentions to choose from"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|aws-gpt-6-luna", "prediction.content.content.text.text",
+			noControl},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "verbosity text.verbosity truncation reasoning.context",
+			noControl},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-gpt-5.6-sol|aws-gpt-6-luna", "image.context_compression",
+			noControl},
+		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|aws-kimi-k3|google-cloud-grok-4.7", "frequency_penalty presence_penalty",
+			noControl},
+		{openAIFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7", "repetition_penalty",
+			noControl},
+		{responsesFields + "|" + claudeFields + "|aws-gpt-6-luna|aws-kimi-k3|google-cloud-grok-4.7", "seed",
+			noControl},
+		{geminiFields + "|anthropic-claude-sonnet-5-5", "temperature",
+			noControl},
+		{openAIFields + "|" + responsesFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-grok-4.7|anthropic-claude-sonnet-5-5", "top_k",
+			noControl},
+		{claudeFields + "|" + geminiFields + "|aws-kimi-k3", "top_p",
+			noControl},
+		{"aws-claude-sonnet-4-6", "task_budget.tokens.* output_config.task_budget.tokens.*",
+			noControl},
+		{claudeFields + "|aws-kimi-k3", "*.detail",
+			noControl},
+		{geminiFields, "parallel_tool_calls",
+			noControl},
+		{geminiFields, "*.filename",
+			"Gemini has no field for the name of a file"},
+		{geminiFields, "stream",
+			"Gemini streams from another address"},
+		{geminiFields, "logprobs",
+			"top_logprobs asks for them too"},
+		{geminiFields, "input.user.content.input_audio.format.audio/wav",
+			"the data URL says it"},
+		{"every provider", "*.media_type *.file_type",
+			"the data says it"},
+		{claudeFields + "|" + geminiFields, "*.json_schema.name *.json_schema.description *.json_schema.strict",
+			"Gemini and Claude take only the schema, and always hold a reply to it"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "tool_choice.allowed_tools.mode",
+			"auto is the default"},
+		{responsesFields, "tools.function.defer_loading tools.namespace.tools.function.defer_loading",
+			"a model without tool search gets every tool at once"},
+		{"every provider", "tools.bash_20250124.name tools.text_editor_20250728.name tools.web_fetch*.name tools.web_search*.name",
+			"Anthropic fixes the names of its own tools"},
+		{chatFields, "input.function_call_output.status messages.tool.is_error",
+			"Chat Completions has no field for a tool that failed"},
+		{everyone, "input.message.status",
+			"a provider writes the status of an item, and does not read it"},
+		{"every provider", "input.*.status",
+			"a provider writes the status of an item, and does not read it"},
+		{"every provider", "input.function_call_output.id input.additional_tools.id input.configuration_update.id",
+			"the ID of an item that a client wrote means nothing to a provider"},
+		{chatFields + "|" + claudeFields + "|" + geminiFields, "input.message.id input.function_call.id input.message.phase *.logprobs.*",
+			"only Responses takes back what it says about an earlier item"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "input.message.content.output_text.annotations messages.assistant.annotations",
+			"a citation of a file holds only at the provider that wrote it, and Chat Completions and Gemini read none"},
+		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|aws-gpt-6-luna|azure-mistral-large-4-v1", "messages.system.name messages.developer.name messages.user.name messages.assistant.name messages.tool.name",
+			"only OpenAI's Chat Completions takes a message's name"},
+		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "messages.tool.name",
+			"the call says which function it is"},
+		{"every provider", "messages.assistant.tool_calls.function.index",
+			"the order of the calls says it"},
+		{openAIFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-mistral-large-4-v1", "messages.assistant.reasoning messages.assistant.reasoning_content messages.assistant.reasoning_details.reasoning.text.text input.reasoning.content.reasoning_text.text",
+			"the provider reads only the encrypted or signed reasoning that it wrote"},
+		{"every provider", "messages.assistant.reasoning_details.* input.reasoning.format input.reasoning.id input.reasoning.summary.summary_text.text",
+			"a summary is for people, and the rest says which provider wrote the reasoning"},
+		{chatFields + "|" + geminiFields, "reasoning.display reasoning_display reasoning.summary reasoning.generate_summary",
+			"the model shows its reasoning in one form"},
+		{"anthropic-claude-sonnet-5-5", "reasoning.display reasoning_display",
+			"Chat Completions asks for a summary anyway"},
+		{openAIFields + "|" + responsesFields, "reasoning.display reasoning_display",
+			"these models show no reasoning unless a request asks for a summary"},
+		{chatFields + "|" + claudeFields + "|" + geminiFields, "include",
+			"only Responses has more to include"},
+		{geminiFields + "|anthropic-claude-sonnet-5-5", "input.web_search_call.*",
+			"a model reads the calls of its own provider's tools only, and the answers that they led to"},
+		{geminiFields, "input.web_fetch_call.* input.code_interpreter_call.*id tools.code_interpreter.container.auto",
+			"a model reads the calls of its own provider's tools only, and the answers that they led to"},
+		{"anthropic-claude-sonnet-5-5", "input.mcp_list_tools.*",
+			"a list that failed holds no tools"},
+		{"every provider", "input.web_fetch_call.call_id input.web_search_call.call_id input.code_interpreter_call.call_id",
+			"the same as the ID"},
+		{"anthropic-claude-sonnet-5-5", "input.code_interpreter_call.code",
+			"code_execution_input holds it"},
+		{"every provider", "input.code_interpreter_call.code_execution_container_expires_at",
+			"the provider knows it"},
+		{"every provider", "input.assistant.content.compaction.prompt_cache_breakpoint.mode",
+			"Claude's summary becomes text for every other model"},
+		{"every provider", "input.image_generation_call.result input.code_interpreter_call.outputs.image.url",
+			"OpenAI reads an image that it made by the ID of the call"},
+		{"every provider", "messages.assistant.content.*.caller.*",
+			"a call without a caller is the model's own, and a result has the caller of its call"},
+		{chatFields + "|" + geminiFields + "|aws-gpt-6-luna|aws-grok-4.7", "user safety_identifier",
+			"the provider has no field for the end user"},
+		{claudeFields, "user",
+			"safety_identifier is the newer name"},
+		{everyone, "store",
+			"without it, nothing is stored"},
+		{everyone, "stream_options.include_obfuscation",
+			"the gateway hides the sizes of what it sends"},
+		{"every provider", "stream_options.include_usage",
+			"the gateway asks for the usage of every stream"},
+		{"every provider", "metadata.run client_metadata.client request_country",
+			"the gateway keeps them"},
+		{"every provider", "service_tier speed reasoning.mode",
+			"they choose the deployment"},
+	},
+	"lost as another type": {
+		{"anthropic-claude-sonnet-5-5", "input.mcp_call.error.mcp_tool_execution_error.content.text input.mcp_call.error.mcp_tool_execution_error.content.text.text input.mcp_list_tools.error.http_error",
+			"the provider wrote the error, and its form is open"},
+		{"anthropic-claude-sonnet-5-5", "messages.assistant.content.server_tool_use.input.query messages.assistant.content.server_tool_use.input.url",
+			"the provider wrote the call"},
+	},
+}
+
+const noControl = "a setting that the model has no control for is a preference"
+
+// decodeExactly decodes JSON with its numbers as they are written.
+func decodeExactly(t *testing.T, data []byte, value any) {
+	t.Helper()
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(value); err != nil {
+		t.Fatalf("%v: %s", err, data)
+	}
+}
+
+// fieldsSent is the body that a deployment's provider gets for a request, also as text, or the gateway's refusal.
+func fieldsSent(t *testing.T, api, deployment string, request map[string]any) (fields any, body string, err error) {
+	t.Helper()
+	raw := map[string]json.RawMessage{}
+	for name, value := range request {
+		raw[name] = json.RawMessage(encodeJSON(t, value))
+	}
+	raw["model"] = json.RawMessage(encodeJSON(t, "deployment:"+deployment))
+	state, err := recordedState(t, api, raw)
+	if err != nil {
+		return nil, "", err
+	}
+	ctx := testCallContext(t, state)
+	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.WireRequestType())
+	prepared, err := state.Resolution.ToBifrost(ctx)
+	if err == nil {
+		err = PrepareProviderRequest(ctx, state, prepared)
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	sent := preparedProviderBody(t, ctx)
+	decodeExactly(t, sent, &fields)
+	return fields, string(sent), nil
+}
+
+// requestField is a value of a request.
+type requestField struct {
+	path  string
+	value any
+	// leaf marks a value without names of the gateway's: a scalar, a schema, a tool's arguments or its output as a
+	// whole, and an object that says no more than its type.
+	leaf bool
+	// with returns the request with another value in its place, or without it for nil.
+	with func(any) map[string]any
+}
+
+// requestFields lists the values of a request but its model. A path names the type or the role of each object on its
+// way, as in input.message.content.input_text.text, and no lists.
+func requestFields(request map[string]any) (found []requestField) {
+	var visit func(path string, value any, with func(any) map[string]any)
+	visit = func(path string, value any, with func(any) map[string]any) {
+		if value == nil {
+			return
+		}
+		at := len(found)
+		found = append(found, requestField{path, value, true, with})
+		switch value := value.(type) {
+		case map[string]any:
+			kind, typed := value["type"].(string)
+			name := path[strings.LastIndexByte(path, '.')+1:]
+			if slices.Contains([]string{"parameters", "schema", "input_schema", "output_schema", "annotations", "attributes", "arguments"}, name) || name == "output" && !typed {
+				return
+			}
+			if !typed {
+				kind, _ = value["role"].(string)
+			}
+			if kind != "" {
+				path += "." + kind
+			}
+			found[at].path = path
+			if typed && len(value) == 1 {
+				return
+			}
+			found[at].leaf = false
+			for _, name := range slices.Sorted(maps.Keys(value)) {
+				if name == "type" || name == "role" || path == "" && name == "model" {
+					continue
+				}
+				visit(strings.TrimPrefix(path+"."+name, "."), value[name], func(inner any) map[string]any {
+					changed := maps.Clone(value)
+					if changed[name] = inner; inner == nil {
+						if delete(changed, name); len(changed) == 0 && path != "" {
+							return with(nil)
+						}
+					}
+					return with(changed)
+				})
+			}
+		case []any:
+			found[at].leaf = false
+			for index, member := range value {
+				visit(path, member, func(inner any) map[string]any {
+					changed := slices.Clone(value)
+					if changed[index] = inner; inner == nil {
+						if changed = slices.Delete(changed, index, index+1); len(changed) == 0 {
+							return with(nil)
+						}
+					}
+					return with(changed)
+				})
+			}
+		}
+	}
+	visit("", request, func(changed any) map[string]any { return changed.(map[string]any) })
+	return found[1:]
+}
+
+// holds reports whether a body holds a value somewhere: a text also inside another one, the data of a data URL
+// also alone, the JSON of a text also as JSON, and JSON also as its text.
+func holds(body, value any) bool {
+	text, isText := value.(string)
+	if isText {
+		if _, data, inline := strings.Cut(text, ";base64,"); inline {
+			text = data
+		}
+		if object, ok := exactJSON(text).(map[string]any); ok && holds(body, object) {
+			return true
+		}
+	}
+	switch body := body.(type) {
+	case string:
+		return isText && strings.Contains(body, text) || !isText && reflect.DeepEqual(exactJSON(body), value)
+	case map[string]any:
+		if !isText && reflect.DeepEqual(body, value) {
+			return true
+		}
+		for _, member := range body {
+			if holds(member, value) {
+				return true
+			}
+		}
+	case []any:
+		for _, member := range body {
+			if holds(member, value) {
+				return true
+			}
+		}
+	}
+	return !isText && reflect.DeepEqual(body, value)
+}
+
+// exactJSON is the value of a text that is JSON.
+func exactJSON(text string) (value any) {
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	_ = decoder.Decode(&value)
+	return value
+}

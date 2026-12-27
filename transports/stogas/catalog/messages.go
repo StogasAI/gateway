@@ -16,6 +16,7 @@ import (
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -28,10 +29,12 @@ import (
 
 var (
 	messagesCacheControl = taggedShape{tag: "type", shapes: map[string]fields{
-		"ephemeral": {"type": stringValue, "ttl": stringValue},
+		"ephemeral": {"type": stringValue, "ttl": oneOf{"5m", "1h"}},
 	}}
-	messagesText  = fields{"type": stringValue, "text": stringValue, "cache_control": messagesCacheControl}
-	messagesImage = fields{"type": stringValue, "cache_control": messagesCacheControl,
+	// Every deployment gets the nearest effort that it has, so the scale is the gateway's own.
+	messagesEffort = oneOf(append([]string{"none"}, policy.ReasoningEfforts...))
+	messagesText   = fields{"type": stringValue, "text": stringValue, "cache_control": messagesCacheControl}
+	messagesImage  = fields{"type": stringValue, "cache_control": messagesCacheControl,
 		"source": taggedShape{tag: "type", shapes: map[string]fields{
 			"base64": {"type": stringValue, "media_type": stringValue, "data": stringValue},
 			"url":    {"type": stringValue, "url": stringValue},
@@ -75,7 +78,7 @@ var (
 		"redacted_thinking": {"type": stringValue, "data": stringValue},
 		"compaction": {"type": stringValue, "content": stringValue, "encrypted_content": stringValue,
 			"cache_control": messagesCacheControl},
-		"tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "input": anyValue,
+		"tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "input": objectValue,
 			"cache_control": messagesCacheControl, "caller": messagesCaller},
 		"tool_result": {"type": stringValue, "tool_use_id": stringValue, "is_error": boolValue,
 			"cache_control": messagesCacheControl,
@@ -85,7 +88,7 @@ var (
 				"document":       messagesDocument,
 				"tool_reference": {"type": stringValue, "tool_name": stringValue},
 			}}}},
-		"server_tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "input": anyValue,
+		"server_tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "input": objectValue,
 			"cache_control": messagesCacheControl, "caller": messagesHostedCaller},
 		"web_search_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
 			"caller": messagesHostedCaller,
@@ -123,7 +126,7 @@ var (
 	messagesAssistantBlocks = contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds,
 		shapes: joinShapes(messagesBlockShapes, map[string]fields{
 			"mcp_tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "server_name": stringValue,
-				"input": anyValue, "cache_control": messagesCacheControl},
+				"input": objectValue, "cache_control": messagesCacheControl},
 			"mcp_tool_result": {"type": stringValue, "tool_use_id": stringValue, "is_error": boolValue, "cache_control": messagesCacheControl,
 				"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: map[string]fields{
 					"text": {"type": stringValue, "text": stringValue},
@@ -164,7 +167,7 @@ var (
 			"user":      {"role": stringValue, "content": messagesBlocks},
 			"assistant": {"role": stringValue, "content": messagesAssistantBlocks},
 			"system": {"role": stringValue, "content": messagesSystemContent,
-				"output_config": fields{"effort": stringValue}},
+				"output_config": fields{"effort": messagesEffort}},
 		}}},
 		"max_tokens":     integerValue,
 		"system":         messagesSystemContent,
@@ -187,8 +190,8 @@ var (
 			"tool": {"type": stringValue, "name": stringValue, "disable_parallel_tool_use": boolValue},
 			"none": {"type": stringValue},
 		}},
-		"output_config": fields{"effort": stringValue, "task_budget": anyValue,
-			"format": taggedShape{tag: "type", plain: true, shapes: map[string]fields{"json_schema": {"type": stringValue, "schema": anyValue}}}},
+		"output_config": fields{"effort": messagesEffort, "task_budget": anyValue,
+			"format": taggedShape{tag: "type", plain: true, shapes: map[string]fields{"json_schema": {"type": stringValue, "schema": objectValue}}}},
 		"context_management": contextEdits,
 		"cache_control":      messagesCacheControl,
 		"service_tier":       stringValue,
@@ -314,7 +317,7 @@ func checkMessagesFields(body map[string]json.RawMessage) error {
 	switch tag := found.tagged.tag; {
 	case tag == "role":
 		return messagesError("messages", `Unexpected role "`+found.value+`". Allowed roles are "user", "assistant" or "system".`)
-	case found.tagged.plain:
+	case found.tagged.plain, tag == "":
 		return messagesError(path, "Input should be "+found.quoted())
 	default:
 		return messagesError(strings.TrimSuffix(path, "."+tag), fmt.Sprintf("Input tag '%s' found using '%s' does not match any of the expected tags: %s",
@@ -382,6 +385,56 @@ func MessagesThinking(ctx *schemas.BifrostContext) *anthropicprovider.AnthropicT
 	return thinking
 }
 
+type messagesPlacesKey struct{}
+
+// messagesPlaces maps the path of each image and document in the Responses form of a Messages request to its
+// path in the request, which an error names. Both hold them in one order.
+func messagesPlaces(messages []anthropicprovider.AnthropicMessage, items []schemas.ResponsesMessage) map[string]string {
+	var sent, converted []string
+	var visit func(path string, blocks []anthropicprovider.AnthropicContentBlock)
+	visit = func(path string, blocks []anthropicprovider.AnthropicContentBlock) {
+		for index, block := range blocks {
+			at := path + ".content." + strconv.Itoa(index)
+			switch block.Type {
+			case anthropicprovider.AnthropicContentBlockTypeImage, anthropicprovider.AnthropicContentBlockTypeDocument:
+				sent = append(sent, at)
+			case anthropicprovider.AnthropicContentBlockTypeToolResult:
+				if block.Content != nil {
+					visit(at, block.Content.ContentBlocks)
+				}
+			}
+		}
+	}
+	for index, message := range messages {
+		visit("messages."+strconv.Itoa(index), message.Content.ContentBlocks)
+	}
+	if len(sent) == 0 {
+		return map[string]string{}
+	}
+	list := func(path string, blocks []schemas.ResponsesMessageContentBlock) {
+		for index, block := range blocks {
+			switch block.Type {
+			case schemas.ResponsesInputMessageContentBlockTypeImage, schemas.ResponsesInputMessageContentBlockTypeFile:
+				converted = append(converted, path+"["+strconv.Itoa(index)+"]")
+			}
+		}
+	}
+	for index, item := range items {
+		at := "input[" + strconv.Itoa(index) + "]"
+		if item.Content != nil {
+			list(at+".content", item.Content.ContentBlocks)
+		}
+		if call := item.ResponsesToolMessage; call != nil && call.Output != nil {
+			list(at+".output", call.Output.ResponsesFunctionToolCallOutputBlocks)
+		}
+	}
+	places := make(map[string]string, len(sent))
+	for index := range min(len(sent), len(converted)) {
+		places[converted[index]] = sent[index]
+	}
+	return places
+}
+
 // messagesToResponses checks a Messages request and returns its Responses form, with the values
 // that write the client's own thinking, effort and tools back into each hosting's body: those that
 // core's conversion keeps on its context, and the thinking parameter.
@@ -425,6 +478,10 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 			// takes.
 			thinking.Type = "disabled"
 		}
+		// A deployment's least budget would make one of a budget that is none.
+		if thinking.BudgetTokens != nil && *thinking.BudgetTokens < 1 {
+			return nil, nil, messagesError("thinking.enabled.budget_tokens", "Input should be greater than or equal to 1024")
+		}
 	}
 	// The route serves Claude alone, so core converts every request as Claude's, whatever the
 	// selector names: it keeps signed thinking in the place where the client sent it.
@@ -456,11 +513,13 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	if output, err := rawjson.Object(fields["output_config"]); err == nil && rawJSONValueSet(output["task_budget"]) {
 		responses["task_budget"] = bytes.Clone(output["task_budget"])
 	}
-	input, err := sonic.Marshal(messagesReasoningItems(converted.Input))
+	items := messagesReasoningItems(converted.Input)
+	input, err := sonic.Marshal(items)
 	if err != nil {
 		return nil, nil, err
 	}
 	responses["input"] = input
+	ctx.SetValue(messagesPlacesKey{}, messagesPlaces(request.Messages, items))
 	put := func(name string, value any) {
 		if err == nil {
 			responses[name], err = sonic.Marshal(value)
@@ -630,9 +689,8 @@ func messagesReasoningItems(converted []schemas.ResponsesMessage) []schemas.Resp
 
 // messagesResponsesTools writes each tool as a Responses request names it for Claude: a client tool
 // as a function, and web search and web fetch with their domains in filters. Anthropic's bash and
-// text editor tools keep their own form. A client tool leaves out eager_input_streaming, which core
-// sets on every client tool of a streamed Claude request (modelCapabilities). An mcp_toolset and its
-// server become one remote MCP tool (messagesMCPTool).
+// text editor tools keep their own form. An mcp_toolset and its server become one remote MCP tool
+// (messagesMCPTool).
 func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicprovider.AnthropicMCPServerV2) (json.RawMessage, error) {
 	items, err := rawjson.Array(raw)
 	if err != nil {
@@ -657,7 +715,6 @@ func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicpro
 				out["parameters"] = schema
 				delete(out, "input_schema")
 			}
-			delete(out, "eager_input_streaming")
 		default:
 			if ClaudeWebToolDate(rawStringValue(out["type"])) == "" {
 				break

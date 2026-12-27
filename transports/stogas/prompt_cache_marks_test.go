@@ -91,6 +91,18 @@ func TestPromptCacheMarksWorkOnEveryModelThatTakesMarks(t *testing.T) {
 			nil, []string{"cache_control", "prompt_cache_breakpoint"}, ""},
 		{"a GPT model that takes no marks in Responses", "openai", "openai-gpt-5.5-2026-04-23", responses, conversation(responses, control, breakpoint),
 			nil, []string{"cache_control", "prompt_cache_breakpoint"}, ""},
+		// The clients of other gateways mark a whole message.
+		{"a mark on a message for GPT", "openai", "openai-gpt-5.6-luna", chat, `"messages":[{"role":"developer","content":"Rules.",` + control + `},{"role":"user","content":"hi"}]`,
+			[]string{`"text":"Rules.",` + breakpoint}, []string{"cache_control"}, billing.MeterCacheWriteInputTokens},
+		{"a mark on a message for Claude", "anthropic", "anthropic-claude-sonnet-4-6", chat, `"messages":[{"role":"developer","content":"Rules.",` + hour + `},{"role":"user","content":"hi"}]`,
+			[]string{`"text":"Rules.",` + hour}, []string{"prompt_cache_breakpoint"}, billing.MeterCacheWrite1hInputTokens},
+		{"a mark on a message beside OpenAI's for GPT", "openai", "openai-gpt-5.6-luna", chat, `"messages":[{"role":"developer","content":"Rules.",` + control + `},{"role":"user","content":[` + text(breakpoint) + `]}]`,
+			[]string{breakpoint}, []string{"cache_control"}, billing.MeterCacheWriteInputTokens},
+		{"a mark on a message for a model that takes no marks", "azure", "azure-deepseek-v4.1-flash-1017", chat, `"messages":[{"role":"system","content":"Rules.",` + control + `},{"role":"user","content":"hi"}]`,
+			[]string{`"content":"Rules."`}, []string{"cache_control", "prompt_cache_breakpoint"}, ""},
+		{"a mark on a result for a model that takes no marks", "azure", "azure-deepseek-v4.1-flash-1017", responses, `"tools":[{"type":"function","name":"look_up","parameters":{"type":"object","properties":{}}}],"input":[{"role":"user","content":"hi"},` +
+			`{"type":"function_call","call_id":"call_1","name":"look_up","arguments":"{}",` + control + `},{"type":"function_call_output","call_id":"call_1","output":"x",` + control + `}]`,
+			nil, []string{"cache_control", "prompt_cache_breakpoint"}, ""},
 		{"Gemini", "google-cloud", "google-cloud-gemini-3.8-flash", chat, conversation(chat, control, breakpoint),
 			nil, []string{"cache_control", "prompt_cache_breakpoint", "cacheControl"}, ""},
 		// The explicit mode without a mark asks Gemini for no write, and Claude's mark is one.

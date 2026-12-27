@@ -114,7 +114,7 @@ func (s valueShape) misfit(raw json.RawMessage, _ bool) *misfit {
 		}
 	case objectValue:
 		if rawjson.Kind(raw) != '{' {
-			expected = "an object"
+			expected = "a valid dictionary"
 		}
 	case stringValues:
 		return listShape{stringValue}.misfit(raw, true)
@@ -168,6 +168,12 @@ func (f refusedShape) misfit(raw json.RawMessage, _ bool) *misfit {
 	}
 	return &misfit{problem: refusedName, value: f.message}
 }
+
+// exact holds the objects and the lists of a shape to their JSON kind, where core would drop another kind without a
+// word.
+type exact struct{ shape }
+
+func (s exact) misfit(raw json.RawMessage, _ bool) *misfit { return s.shape.misfit(raw, true) }
 
 // fields is an object that holds only these names.
 type fields map[string]shape

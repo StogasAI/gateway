@@ -45,7 +45,8 @@ func geminiRetrievalTools(state *State) ([]json.RawMessage, error) {
 				search[name] = value
 			}
 		}
-		body, err := sonic.Marshal(map[string]any{geminiprovider.OwnToolRetrieval: map[string]any{"vertexAiSearch": search}})
+		// The same request always gets the same text, which Google's prompt cache finds again.
+		body, err := json.Marshal(map[string]any{geminiprovider.OwnToolRetrieval: map[string]any{"vertexAiSearch": search}})
 		if err != nil {
 			return nil, err
 		}

@@ -139,7 +139,7 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"azure/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
 	{"openai/", `responses refusal input\[\]\.\S+ is not a (message|compaction) that this deployment's provider account returned\..*`, "ciphertext goes back only to the account that returned it"},
 	{"anthropic/", `messages refusal (tools|messages\.1\.content)\.\d: Input tag '\w+' found using 'type' does not match .*`, "Claude's code execution of this version is not served"},
-	{"anthropic/web-dynamic-filtering", `messages refusal (container is not supported|tools\[\]\.allowed_callers lets code call the tool.*)`, "Claude's containers are not served"},
+	{"anthropic/web-dynamic-filtering", `messages refusal (container is not supported|tools\.\d+\.allowed_callers lets code call the tool.*)`, "Claude's containers are not served"},
 	{"anthropic/server-tool-results", `messages refusal thinking\.adaptive\.block_binding: Extra inputs are not permitted`, "Anthropic does not document the field"},
 
 	// Replies.

@@ -15,8 +15,9 @@ import (
 // every depth: the fields of OpenAI's API and of the other APIs that the gateway carries, and the gateway's
 // own. They are the same for every deployment, and a request is checked once, as the client sent it, before
 // routing. A name belongs here only if core's request types keep it, since core would drop another without a
-// word (TestEveryRequestFieldReachesTheTypedRequest). A value has a kind here where core's decoder or a
-// conversion would drop one of another kind without a word. The typed decoding names every other one.
+// word. A value has a kind here where core's decoder or a conversion would drop one of another kind without a
+// word. The typed decoding names every other one. TestEveryRequestFieldHasARequest and
+// TestEveryRequestFieldReachesEachProvider check both.
 
 // refusedEverywhere are controls that the gateway offers on neither interface.
 var refusedEverywhere = fields{
@@ -40,10 +41,10 @@ var (
 )
 
 var (
-	cacheControlFields = fields{"cache_control": leaves("type", "ttl")}
+	cacheControlFields = fields{"cache_control": each(stringValue, "type", "ttl")}
 	// Both providers' cache marks stand on the same parts. A deployment gets those that it reads
 	// (KeepCarriedPreferences).
-	markFields = fields{"cache_control": leaves("type", "ttl"), "prompt_cache_breakpoint": leaves("mode", "ttl")}
+	markFields = cacheControlFields.and(fields{"prompt_cache_breakpoint": leaves("mode", "ttl")})
 
 	// reasoningDisplay is the gateway's own control of the reasoning that a Chat Completions reply shows.
 	reasoningDisplay = oneOf{"omitted", "summarized", "updates"}
@@ -129,8 +130,8 @@ var (
 			"allowed_tools": {"type": anyValue, "allowed_tools": fields{"mode": listModes,
 				"tools": listShape{taggedShape{needs: chatNeeds, tag: "type", shapes: chatSelectors}}}},
 		})}},
-		"response_format": taggedShape{tag: "type", needs: map[string][]string{"json_schema": {"json_schema"}}, open: fields{"type": stringValue,
-			"json_schema": fields{"name": stringValue, "description": stringValue, "schema": objectValue, "strict": boolValue}}},
+		"response_format": exact{taggedShape{tag: "type", needs: map[string][]string{"json_schema": {"json_schema"}}, open: fields{"type": stringValue,
+			"json_schema": fields{"name": stringValue, "description": stringValue, "schema": objectValue, "strict": boolValue}}}},
 		"prediction":           fields{"type": anyValue, "content": listShape{leaves("type", "text")}},
 		"stream_options":       leaves("include_usage", "include_obfuscation"),
 		"web_search_options":   leaves("search_context_size").and(fields{"user_location": fields{"type": anyValue, "approximate": approximateLocation}}),
@@ -169,19 +170,19 @@ var (
 	responsesOutput = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: joinShapes(responsesAttachments, responsesInputText)}}
 
 	hostedCaller   = leaves("type", "tool_id")
-	computerAction = leaves("type", "x", "y", "button", "keys", "scroll_x", "scroll_y", "text", "region").and(fields{"path": listShape{leaves("x", "y")}})
+	computerAction = leaves("type", "x", "y", "button", "keys", "scroll_x", "scroll_y", "text").and(fields{"path": listShape{leaves("x", "y")}})
 	mcpError       = textOrObject{object: leaves("type", "code", "message", "content")}
 	safetyChecks   = listShape{leaves("id", "code", "message")}
 	itemFields     = leaves("type", "id", "status")
+	clientOutput   = itemFields.and(cacheControlFields, leaves("call_id", "name"), fields{"output": responsesOutput})
 	clientCall     = itemFields.and(cacheControlFields, leaves("call_id", "name", "namespace"))
-	clientOutput   = clientCall.and(fields{"output": responsesOutput})
 
 	// responsesItems are the items of an input. Replies hold most of them, and a client sends them back.
 	responsesItems = map[string]fields{
 		// The role decides who speaks to the model, for policies too.
 		"message":                 itemFields.and(leaves("phase"), fields{"role": oneOf{"assistant", "developer", "system", "user"}, "content": responsesContent}),
 		"function_call":           clientCall.and(leaves("arguments", "encrypted_function_args")),
-		"function_call_output":    clientOutput,
+		"function_call_output":    clientOutput.and(leaves("namespace")),
 		"custom_tool_call":        clientCall.and(leaves("input")),
 		"custom_tool_call_output": clientOutput,
 		"reasoning": itemFields.and(leaves("format"), each(stringValue, "signature"),
@@ -197,13 +198,13 @@ var (
 		"shell_call": itemFields.and(leaves("call_id"), fields{"action": leaves("timeout_ms", "max_output_length").and(each(stringValues, "commands")),
 			"environment": leaves("type", "container_id")}),
 		"shell_call_output": itemFields.and(leaves("call_id", "max_output_length"), fields{"output": listShape{
-			leaves("stdout", "stderr").and(fields{"outcome": leaves("type", "exit_code")})}}),
+			each(stringValue, "stdout", "stderr").and(fields{"outcome": exact{fields{"type": stringValue, "exit_code": integerValue}}})}}),
 		"apply_patch_call":        itemFields.and(leaves("call_id"), fields{"operation": leaves("type", "path", "diff")}),
 		"apply_patch_call_output": itemFields.and(leaves("call_id", "output")),
 		"computer_call": itemFields.and(leaves("call_id"), fields{"action": computerAction, "actions": listShape{computerAction},
 			"pending_safety_checks": safetyChecks}),
-		"computer_call_output": itemFields.and(leaves("call_id"), fields{"output": taggedShape{tag: "type", shapes: map[string]fields{
-			"computer_screenshot": leaves("type", "image_url", "file_id", "detail")}}, "acknowledged_safety_checks": safetyChecks}),
+		"computer_call_output": itemFields.and(leaves("call_id"), fields{"output": exact{taggedShape{tag: "type", shapes: map[string]fields{
+			"computer_screenshot": each(stringValue, "type", "image_url", "file_id", "detail")}}}, "acknowledged_safety_checks": safetyChecks}),
 		"tool_search_call":   itemFields.and(leaves("call_id", "execution", "arguments")),
 		"tool_search_output": itemFields.and(leaves("call_id", "execution"), fields{"tools": responsesLoadedTools}),
 
@@ -212,19 +213,20 @@ var (
 		"mcp_approval_request":  leaves("type", "id", "server_label", "name", "arguments"),
 		"mcp_approval_response": leaves("type", "id", "approval_request_id", "approve", "reason"),
 
-		"web_search_call": itemFields.and(leaves("call_id"), fields{"tool_caller": hostedCaller, "error": leaves("type", "code"),
-			"action": leaves("type", "query", "queries", "url", "pattern").and(fields{
-				"sources": listShape{leaves("type", "url", "title", "encrypted_content", "page_age")}}),
+		"web_search_call": itemFields.and(leaves("call_id"), fields{"tool_caller": hostedCaller, "error": exact{each(stringValue, "type", "code")},
+			"action": exact{leaves("type", "query", "queries", "url", "pattern").and(fields{
+				"sources": listShape{leaves("type", "url", "title", "encrypted_content", "page_age")}})},
 			"results": listShape{leaves("type", "url", "title", "snippet", "image_url", "thumbnail_url", "source_website_url",
 				"caption", "image_width", "image_height", "thumbnail_width", "thumbnail_height")}}),
 		"web_fetch_call": itemFields.and(leaves("call_id", "web_fetch_result_type", "web_fetch_result_url", "web_fetch_retrieved_at", "web_fetch_error_code"),
-			fields{"tool_caller": hostedCaller, "action": leaves("type", "url"), "web_fetch_document": leaves("type", "title").and(fields{
+			fields{"tool_caller": hostedCaller, "action": exact{leaves("url").and(fields{"type": oneOf{"fetch"}})}, "web_fetch_document": leaves("type", "title").and(fields{
 				"source": leaves("type", "media_type", "data")})}),
 		"file_search_call": itemFields.and(leaves("queries"), fields{"results": listShape{leaves("file_id", "vector_store_id", "filename", "text", "score", "attributes")}}),
 		// OpenAI's code interpreter, and Claude's code execution that calls its web tools.
 		"code_interpreter_call": itemFields.and(leaves("call_id", "code", "container_id", "code_execution_tool_name", "code_execution_input",
 			"code_execution_result_type", "code_execution_stdout", "code_execution_stderr", "code_execution_return_code",
-			"code_execution_encrypted_stdout", "code_execution_error_code", "code_execution_container_expires_at"), fields{
+			"code_execution_encrypted_stdout", "code_execution_abort_reason", "code_execution_error_code",
+			"code_execution_container_expires_at"), fields{
 			"outputs": listShape{leaves("type", "logs", "url")}, "code_execution_caller": hostedCaller,
 			"code_execution_files": listShape{leaves("file_id")}}),
 		// Only the ID of a generated image goes on (keepImageCallIDs), so the image and its settings can come
@@ -246,11 +248,13 @@ var (
 	loadedFunction       = functionToolFields.and(leaves("output_schema"))
 	responsesLoadedTools = listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: map[string]fields{
 		"function": loadedFunction, "custom": customToolFields, "namespace": namespaceTool(loadedFunction)}}}
-	openAISearch    = leaves("type", "search_context_size").and(fields{"user_location": approximateLocation.and(leaves("type"))})
-	claudeWeb       = leaves("max_uses", "allowed_callers", "response_inclusion").and(each(stringValue, "name"), cacheControlFields, fields{"filters": domainFilters})
-	webSearchFields = openAISearch.and(claudeWeb, leaves("external_web_access", "search_content_types"), fields{"image_settings": leaves("max_results", "caption")})
-	webFetchFields  = claudeWeb.and(leaves("type", "max_content_tokens", "use_cache"))
-	mcpFilter       = leaves("tool_names", "read_only")
+	webSearch      = leaves("type").and(fields{"user_location": approximateLocation.and(leaves("type"))})
+	searchPreview  = webSearch.and(leaves("search_context_size"))
+	openAISearch   = searchPreview.and(leaves("external_web_access", "search_content_types"), fields{"filters": domainFilters, "image_settings": leaves("max_results", "caption")})
+	claudeWeb      = leaves("type", "max_uses", "allowed_callers", "response_inclusion").and(each(stringValue, "name"), cacheControlFields, fields{"filters": domainFilters})
+	claudeSearch   = claudeWeb.and(webSearch)
+	webFetchFields = claudeWeb.and(leaves("max_content_tokens", "use_cache"))
+	mcpFilter      = leaves("tool_names", "read_only")
 
 	responsesToolShapes = map[string]fields{
 		"function":  functionToolFields.and(cacheControlFields),
@@ -261,10 +265,10 @@ var (
 			"require_approval": fields{"always": mcpFilter, "never": mcpFilter}}),
 		"tool_search": leaves("type", "execution", "parameters").and(each(stringValue, "description")),
 
-		"web_search":                    webSearchFields,
-		"web_search_preview":            openAISearch,
-		"web_search_preview_2025_03_11": openAISearch,
-		"web_search_2025_08_26":         webSearchFields,
+		"web_search":                    openAISearch.and(claudeSearch),
+		"web_search_preview":            searchPreview,
+		"web_search_preview_2025_03_11": searchPreview,
+		"web_search_2025_08_26":         openAISearch,
 		"web_fetch":                     webFetchFields,
 		"file_search": leaves("type", "vector_store_ids", "max_num_results").and(fields{"filters": fileFilter{},
 			"ranking_options": leaves("ranker", "score_threshold").and(fields{"hybrid_search": leaves("embedding_weight", "text_weight")})}),
@@ -290,21 +294,22 @@ var (
 		string(ResponsesToolTypeVertexAISearch):      leaves("type", "datastore", "engine", "filter", "max_results"),
 	}
 	responsesTools = listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesToolShapes,
-		dated: map[string]fields{"web_search_": webSearchFields, "web_fetch_": webFetchFields}}}
+		dated: map[string]fields{"web_search_": claudeSearch, "web_fetch_": webFetchFields}}}
 	// A selector names a function, a custom tool or a namespace by its name, an MCP server by its label and any
 	// other tool by its type.
-	responsesSelector  = leaves("type", "name", "server_label")
 	responsesSelectors = func() map[string]fields {
 		selectors := map[string]fields{}
 		for kind := range responsesToolShapes {
 			// Claude's own tools of the client are chosen as functions.
 			if _, own := AnthropicClientToolName(kind); !own {
-				selectors[kind] = responsesSelector
+				selectors[kind] = leaves("type")
 			}
 		}
-		return selectors
+		named := leaves("type", "name")
+		return joinShapes(selectors, map[string]fields{"function": named, "custom": named, "namespace": named,
+			"mcp": leaves("type", "server_label", "name")})
 	}()
-	datedSelectors = map[string]fields{"web_search_": responsesSelector, "web_fetch_": responsesSelector}
+	datedSelectors = map[string]fields{"web_search_": leaves("type"), "web_fetch_": leaves("type")}
 
 	responsesBody = leaves(
 		"model", "stream", "store", "metadata", "user", "safety_identifier", "service_tier", "instructions", "previous_response_id",
@@ -345,7 +350,7 @@ var (
 
 // textsOf is a list of texts that all have one type.
 func textsOf(tag string) shape {
-	return listShape{taggedShape{tag: "type", shapes: map[string]fields{tag: leaves("type", "text")}}}
+	return exact{listShape{taggedShape{tag: "type", shapes: map[string]fields{tag: each(stringValue, "type", "text")}}}}
 }
 
 // namespaceTool is a namespace, which holds functions of a shape and custom tools.
