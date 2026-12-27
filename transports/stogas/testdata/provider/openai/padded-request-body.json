@@ -1,5 +1,5 @@
 {
-	"shows": "Every provider reads a request body with spaces after its JSON document, as the padding plugin sends it, and counts the same input tokens as without them.",
+	"shows": "Every provider reads a request body with spaces after its JSON document, as the gateway sends it, and counts the same input tokens as without them.",
 	"recorded": "2026-12-25",
 	"exchanges": [
 		{
