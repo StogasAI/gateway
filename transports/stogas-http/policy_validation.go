@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -94,15 +93,14 @@ func (s *Server) validatePolicy(ctx *requestContext) {
 
 // invalidPolicyMessage says what is wrong with the sources unless the request sent keys: then
 // the error may come from decrypted settings, and could repeat a private pattern or member name.
-// Without keys nothing opened, so the error names only what the caller sent.
+// Without keys nothing opened, so the error names only what the caller sent. ErrInvalidConfig alone
+// gives no reason.
 func invalidPolicyMessage(err error, opened bool) string {
 	const message = "Policy configuration is invalid"
-	if sections := (*policy.SectionsError)(nil); errors.As(err, &sections) {
-		return message + ": " + sections.Reason()
-	}
-	detail, ok := strings.CutPrefix(err.Error(), policy.ErrInvalidConfig.Error()+": ")
-	if opened || !errors.Is(err, policy.ErrInvalidConfig) || !ok || detail == "" {
+	sections := (*policy.SectionsError)(nil)
+	explained := !opened && errors.Is(err, policy.ErrInvalidConfig) && err != policy.ErrInvalidConfig
+	if !explained && !errors.As(err, &sections) {
 		return message
 	}
-	return message + ": " + detail
+	return message + ": " + err.Error()
 }

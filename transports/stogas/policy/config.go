@@ -39,7 +39,9 @@ const (
 )
 
 var (
-	ErrInvalidConfig = errors.New("invalid compiled API key configuration")
+	// ErrInvalidConfig matches every error of a policy that does not compile or combine. The error
+	// itself says only why, so whoever shows it names the policy.
+	ErrInvalidConfig = errors.New("the policy is invalid")
 	redactionPresets = stringSet(
 		"email_address",
 		"phone_number",
@@ -1049,8 +1051,14 @@ func decodeStrict(raw []byte, target any) error {
 	return nil
 }
 
+// invalidConfig is the reason why a policy does not compile or combine.
+type invalidConfig string
+
+func (reason invalidConfig) Error() string        { return string(reason) }
+func (reason invalidConfig) Is(target error) bool { return target == ErrInvalidConfig }
+
 func configError(format string, arguments ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalidConfig, fmt.Sprintf(format, arguments...))
+	return invalidConfig(fmt.Sprintf(format, arguments...))
 }
 
 var exactFieldTypes = map[string]string{

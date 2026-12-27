@@ -1560,7 +1560,7 @@ func copyRawRequestData(source map[string]json.RawMessage) map[string]json.RawMe
 
 // requestPolicyError answers a request whose `policy` field cannot compile or apply. Saved policies
 // pass the same checks when they load, so a compile error here comes from the request's policy, and
-// the message names it instead of the compiler's internal prefix.
+// the message names it.
 func requestPolicyError(err error) error {
 	if err == nil {
 		return nil
@@ -1573,8 +1573,8 @@ func requestPolicyError(err error) error {
 		return APIError{StatusCode: http.StatusForbidden, Type: ErrorTypeInvalidRequest, Message: message, Param: "policy"}
 	}
 	message := err.Error()
-	if detail, ok := strings.CutPrefix(message, policy.ErrInvalidConfig.Error()+": "); ok && errors.Is(err, policy.ErrInvalidConfig) {
-		message = "The request policy is invalid: " + detail + "."
+	if errors.Is(err, policy.ErrInvalidConfig) {
+		message = "The request policy is invalid: " + message + "."
 	}
 	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: message, Param: "policy"}
 }

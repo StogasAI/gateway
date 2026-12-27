@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -435,7 +434,7 @@ func TestCheckWithoutKeysNamesWhatIsWrong(t *testing.T) {
 	if result, err := check(`{"redaction":{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}}`); err != nil || result.Status != "valid" || len(result.UncheckedPlugins) != 0 {
 		t.Fatalf("readable settings were not checked: %+v %v", result, err)
 	}
-	if _, err := check(`{"redaction":{"presets":["email_adress"]}}`); !errors.Is(err, policy.ErrInvalidConfig) || !strings.HasSuffix(err.Error(), `: unknown redaction preset "email_adress"`) {
+	if _, err := check(`{"redaction":{"presets":["email_adress"]}}`); !errors.Is(err, policy.ErrInvalidConfig) || err.Error() != `unknown redaction preset "email_adress"` {
 		t.Fatalf("an unknown preset was not named: %v", err)
 	}
 }

@@ -36,7 +36,7 @@ func PublicBillingErrorFor(err error) PublicBillingError {
 		return PublicBillingError{504, "request_timeout", schemas.RequestTimedOut, "The request exceeded its time limit."}
 	}
 	if sections := (*policy.SectionsError)(nil); errors.As(err, &sections) && sections.Scope != "" {
-		return PublicBillingError{400, "invalid_request", "invalid_request_error", fmt.Sprintf("The %s policy is invalid: %s.", sections.Scope, sections.Reason())}
+		return PublicBillingError{400, "invalid_request", "invalid_request_error", fmt.Sprintf("The %s policy is invalid: %s.", sections.Scope, sections)}
 	}
 	if errors.Is(err, policy.ErrInvalidConfig) {
 		return PublicBillingError{400, "invalid_request", "invalid_request_error", "The applicable policy configuration is invalid. Review the saved policies and encrypted plugin content."}

@@ -3,7 +3,6 @@ package policy
 import (
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
@@ -206,11 +205,6 @@ type SectionsError struct {
 
 func (e *SectionsError) Error() string { return e.err.Error() }
 func (e *SectionsError) Unwrap() error { return e.err }
-
-// Reason says which bound the policy passed, without the error's prefix.
-func (e *SectionsError) Reason() string {
-	return strings.TrimPrefix(e.err.Error(), ErrInvalidConfig.Error()+": ")
-}
 
 // CheckSections bounds what the plugin sections of one policy hold together:
 // its own plugins and those of its rules, which one request can match at
