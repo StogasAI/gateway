@@ -82,11 +82,11 @@ Guix applies each patch with zero fuzz.
 
 ## Outputs
 
-| File                                                                                                                   | Use                                                                   |
-| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| File                                                                                       | Use                                                                   |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
 | `gateway.igvm`, `release-manifest.json`, `sbom.cdx.json`, `licenses.txt`, `gpl-source.tar` | Published in the GitHub release with the build proofs that name them. |
-| `gateway.init`, `gateway.kernel`, `gateway.initramfs.cpio.zst`                                                         | Local tests.                                                          |
-| `kernel-config.txt`                                                                                                    | Review of the full kernel configuration.                              |
+| `gateway.init`, `gateway.kernel`, `gateway.initramfs.cpio.zst`                             | Local tests.                                                          |
+| `kernel-config.txt`                                                                        | Review of the full kernel configuration.                              |
 
 The manifest records the size and SHA-512 of every other release file, so whoever trusts the manifest can check each of them. Both build proofs and Stogas's signature name the manifest. The proofs also name each file by its SHA-256, which is what `gh attestation verify` looks for. The manifest also names the source commit and digest, the launch measurement, the launch policies, the guest's vCPU count and memory size, and the oldest catalog that the gateway reads. It names no input and no part of the image: the source digest covers every input above, and the bill of materials names the kernel and each program with its hash, so it shows which part of a different rebuild differs.
 

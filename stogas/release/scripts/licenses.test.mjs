@@ -91,5 +91,8 @@ test('the image holds nothing under the GPL or LGPL whose source the release lac
 		value['gpl-source'] = value['gpl-source'].filter((file) => !file.startsWith('glibc-'));
 		return value;
 	});
-	assert.throws(() => licenses(...paths, release), /gpl-source\.tar holds no source of glibc 2\.41/);
+	assert.throws(
+		() => licenses(...paths, release),
+		/gpl-source\.tar holds no source of glibc 2\.41/
+	);
 });
