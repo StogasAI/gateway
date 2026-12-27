@@ -89,6 +89,8 @@ func ToGeminiChatCompletionRequestWithImageURLSchemes(ctx *schemas.BifrostContex
 		if bifrostReq.Params.IncludeServerSideToolInvocations != nil && *bifrostReq.Params.IncludeServerSideToolInvocations {
 			applyServerSideToolInvocations(geminiReq)
 		}
+		holdStrictCalls(geminiReq, bifrostReq.Params.Tools)
+		geminiReq.CacheControl = cacheControl(bifrostReq.Params.PromptCacheOptions)
 
 		if bifrostReq.Params.ServiceTier != nil {
 			geminiReq.ServiceTier = mapBifrostServiceTierToGemini(*bifrostReq.Params.ServiceTier)
@@ -126,6 +128,10 @@ func ToGeminiChatCompletionRequestWithImageURLSchemes(ctx *schemas.BifrostContex
 	// last turn is role:"model", regardless of which Bifrost API shaped it. See
 	// trimTrailingAssistantPrefill for why prefill is the only trailing model turn dropped.
 	input := trimTrailingChatAssistantPrefill(bifrostReq.Input, schemas.ResolveModelCaps(bifrostReq.Provider, capModel))
+	// As in the Responses conversion, only a model that reads media in a function response gets it there.
+	if !schemas.ResolveModelCaps(bifrostReq.Provider, capModel).SupportsMultimodalToolOutput(isGemini3Plus(capModel)) {
+		input = schemas.FlattenToolMessagesMedia(input)
+	}
 	contents, systemInstruction, err := convertBifrostMessagesToGemini(input, allowedImageURLSchemes...)
 	if err != nil {
 		return nil, err

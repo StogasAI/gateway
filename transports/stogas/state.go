@@ -41,6 +41,8 @@ type Pair struct {
 	promptCache string
 	// providerPaddingBytes is what padding added to the body of this pair's newest call.
 	providerPaddingBytes uint32
+	// bedrockReplies reads the replies of a pair that one of Bedrock's OpenAI APIs serves.
+	bedrockReplies *bedrockprovider.OpenAIReplies
 }
 
 type State struct {
@@ -121,7 +123,6 @@ type State struct {
 	responsesUnlisted    int // events that the client gets no Responses event for
 	gemini               geminiReply
 	chatToolCalls        []providerChatToolCall // in the order in which they start
-	streamedCalls        streamedCallIndexes
 	// responsesItems names the output items of a Responses reply that the gateway has read (itemKey),
 	// responsesToolCalls counts the calls among them, and responsesClientCalls those that the client runs.
 	responsesItems       map[string]struct{}
@@ -169,12 +170,6 @@ type State struct {
 
 	providerAttemptsMu sync.Mutex
 	providerAttempts   []providerAttemptObservation
-
-	// bedrockDSML holds back a stream's text from Bedrock while it can still be the tool call tag
-	// that DeepSeek V3.2 leaves there.
-	bedrockDSML *bedrockprovider.DSMLStreamFilter
-	// bedrockReply is what the gateway changed in a reply of Bedrock's Responses API.
-	bedrockReply bedrockReply
 }
 
 // ResponseError preserves an upstream failure when final Stogas processing also
@@ -236,7 +231,7 @@ func NewState(resolution *catalog.ResolvedRequest, rawAPIKey string, claims *bil
 }
 
 func NewPair(resolution *catalog.ResolvedRequest, adapter Adapter) Pair {
-	pair := Pair{Resolution: resolution, Adapter: adapter}
+	pair := Pair{Resolution: resolution, Adapter: adapter, bedrockReplies: newBedrockReplies(resolution)}
 	// The record takes each plugin's time from the request's plugin clock.
 	if files := resolution.InputFiles(); files.Extracted > 0 {
 		pair.PluginMetrics.TextExtraction = &plugins.TextExtractionMetrics{FilesExtracted: uint32(min(files.Extracted, math.MaxUint32))}

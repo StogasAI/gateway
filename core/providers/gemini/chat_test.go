@@ -519,8 +519,8 @@ func chatToolResultHasRefKey(raw []byte) bool {
 // Gemini as opaque string content ({"content": "<verbatim text>"}), never as a structured
 // function_response.response. Gemini reserves "$ref" there for multimodal part references
 // and rejects the request with 400 "does not match to a display_name in the
-// function_response.parts" otherwise (#7694). Tool output without "$ref" keeps the
-// structured fast path.
+// function_response.parts" otherwise (#7694). Tool output without "$ref" goes as text too,
+// so that Gemini reads its names in their order and its numbers with every digit.
 func TestToGeminiChatCompletionRequest_ToolResultRefKeyStaysOpaque(t *testing.T) {
 	const refOutput = `{"schema":{"$ref":"#/components/schemas/SOM_computer_post_response"}}`
 	const plainOutput = `{"temperature":22,"condition":"sunny"}`
@@ -596,9 +596,9 @@ func TestToGeminiChatCompletionRequest_ToolResultRefKeyStaysOpaque(t *testing.T)
 		assert.Equal(t, escaped, gjson.GetBytes(resp, "content").String())
 	})
 
-	t.Run("JSON object without $ref keeps the structured fast path", func(t *testing.T) {
+	t.Run("JSON object without $ref is wrapped as text", func(t *testing.T) {
 		resp := functionResponse(t, build(&schemas.ChatMessageContent{ContentStr: schemas.Ptr(plainOutput)}))
-		assert.JSONEq(t, plainOutput, string(resp), "plain JSON tool output must still be forwarded as a structured object")
+		assert.Equal(t, plainOutput, gjson.GetBytes(resp, "content").String())
 	})
 }
 

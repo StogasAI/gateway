@@ -24,6 +24,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
 
@@ -128,7 +129,22 @@ func sentToGoogle(t *testing.T, state *State) ([]byte, map[string][]string) {
 		t.Fatal(err)
 	}
 	headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
-	return preparedProviderBody(t, ctx), headers
+	return withGoogleNames(preparedProviderBody(t, ctx)), headers
+}
+
+// withGoogleNames writes the thinking of a body as the recorded requests do. Core writes the level in lower case,
+// which Google reads as the same name (capture google-ai-studio/generate-content-thinking-level-case), and leaves
+// out includeThoughts where it is false, which is its default.
+func withGoogleNames(sent []byte) []byte {
+	const path = "generationConfig.thinkingConfig"
+	thinking := gjson.GetBytes(sent, path)
+	if level := thinking.Get("thinkingLevel").Str; level != "" {
+		sent, _ = sjson.SetBytes(sent, path+".thinkingLevel", strings.ToUpper(level))
+	}
+	if thinking.Exists() && !thinking.Get("includeThoughts").Exists() {
+		sent, _ = sjson.SetBytes(sent, path+".includeThoughts", false)
+	}
+	return sent
 }
 
 // geminiChatReply converts a recorded generateContent reply as core does, which keeps Google's own beside
@@ -224,7 +240,7 @@ func prepareCall(t *testing.T, state *State, answer http.HandlerFunc) (providers
 	calls := make(chan geminiCall, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		sent, _ := io.ReadAll(request.Body)
-		calls <- geminiCall{state: state, path: request.URL.RequestURI(), headers: request.Header, sent: sent}
+		calls <- geminiCall{state: state, path: request.URL.RequestURI(), headers: request.Header, sent: withGoogleNames(sent)}
 		answer(w, request)
 	}))
 	t.Cleanup(server.Close)

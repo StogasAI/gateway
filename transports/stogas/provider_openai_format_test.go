@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/bytedance/sonic"
+	bedrockprovider "github.com/maximhq/bifrost/core/providers/bedrock"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -717,7 +718,7 @@ func TestAWSChatInRegionServesWhatBedrockApplies(t *testing.T) {
 				return false
 			}
 			text, calls := recordedChatText(t, took)
-			_, answer, _ := bedrockReasoning(text)
+			_, answer, _ := bedrockprovider.TaggedReasoning(text)
 			switch name {
 			case "logit_bias":
 				// A bias of 100 on one token leaves the model no room to say OK.
@@ -823,7 +824,7 @@ func TestAWSChatInRegionReasonsAsTheRequestAsks(t *testing.T) {
 		reasoned := func(effort string) bool {
 			took := exchange(t, recorded, model+" reasoning_effort "+effort)
 			text, _ := recordedChatText(t, took)
-			reasoning, _, _ := bedrockReasoning(text)
+			reasoning, _, _ := bedrockprovider.TaggedReasoning(text)
 			return took.Response.Status == http.StatusOK && reasoning != ""
 		}
 		reasons := slices.ContainsFunc(efforts, reasoned)
@@ -1079,4 +1080,41 @@ func TestMistralGetsToolCallIDsThatItTakes(t *testing.T) {
 			t.Fatalf("sent calls %v and results %v", calls, results)
 		}
 	})
+}
+
+// TestCallsAreNumberedInTheirOrder replays what Google's open models answer to a request with two functions: one call of
+// the second function, one of each, and two of the second. Gemma 4 and GLM-5.2 give each call the place of its function
+// as its index. The client gets the calls numbered from 0 with their own arguments, whole and streamed, on both
+// interfaces.
+func TestCallsAreNumberedInTheirOrder(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const weather, paris, rome = `get_weather{"city":"Paris"}`, `get_time{"city":"Paris"}`, `get_time{"city":"Rome"}`
+	want := map[string][]string{"the second function": {rome}, "both functions": {weather, rome}, "one function twice": {paris, rome}}
+	for name, recorded := range providerCapture(t, "google-cloud/chat-completions-call-indexes") {
+		model, form, _ := strings.Cut(strings.TrimSuffix(name, ", streamed"), " ")
+		calls := want[form]
+		if strings.Contains(model, "gpt-oss") { // It makes one call in a turn.
+			calls = calls[:1]
+		}
+		chat := googleChatRequest(t, recorded)
+		var tools []string
+		for _, tool := range gjson.Get(chat, "tools").Array() {
+			tools = append(tools, `{"type":"function",`+tool.Get("function").Raw[1:])
+		}
+		responses := `{"model":` + gjson.Get(chat, "model").Raw + `,"input":` + gjson.Get(chat, "messages").Raw + `,"tools":[` + strings.Join(tools, ",") + `]`
+		if recorded.Response.Events != nil {
+			responses += `,"stream":true`
+		}
+		for path, request := range map[string]string{geminiChatPath: chat, geminiResponsesPath: responses + `}`} {
+			t.Run(name+" "+path, func(t *testing.T) {
+				call, err := runGemini(t, path, request, answerAsGoogle(recorded))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := call.calls(t); !slices.Equal(got, calls) {
+					t.Errorf("the client gets %q, want %q", got, calls)
+				}
+			})
+		}
+	}
 }

@@ -123,6 +123,7 @@ type GeminiGenerationRequest struct {
 	ToolConfig        *ToolConfig              `json:"toolConfig,omitempty"`
 	Labels            map[string]string        `json:"labels,omitempty"`
 	CachedContent     string                   `json:"cachedContent,omitempty"`
+	CacheControl      *CacheControl            `json:"cacheControl,omitempty"`
 	SessionID         *GeminiSessionID         `json:"session_id,omitempty"` // snake_case as Vertex documents it; Vertex routes the same ID to one replica
 	ContinuationToken string                   `json:"continuationToken,omitempty"`
 	// Optional. The service tier to use for the request. For example, ServiceTier.FLEX.
@@ -208,6 +209,11 @@ func (g *GeminiGenerationRequest) UnmarshalJSON(data []byte) error {
 // GetExtraParams implements the RequestBodyWithExtraParams interface
 func (r *GeminiGenerationRequest) GetExtraParams() map[string]interface{} {
 	return r.ExtraParams
+}
+
+// CacheControl says whether a request writes the implicit cache.
+type CacheControl struct {
+	Mode string `json:"mode,omitempty"` // "OFF" writes none
 }
 
 // GeminiSessionID is the request's session ID: a string on Vertex AI, an int64 on the Gemini API.

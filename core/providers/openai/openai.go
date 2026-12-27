@@ -1247,6 +1247,7 @@ func HandleOpenAIChatCompletionRequest(
 	}
 	response.Usage.PreserveTokenCountZeros(body, "usage.prompt_tokens", "usage.completion_tokens")
 	response.Usage.NormalizeReasoningTokens()
+	joinTextParts(response)
 
 	// A 200 is not proof of success on every OpenAI-compatible provider: some report
 	// failures in-band once the status line is already committed. Left unchecked those
@@ -1668,6 +1669,7 @@ func HandleOpenAIChatCompletionStreaming(
 			pendingRawBytes = 0
 			return joined
 		}
+		callIndexes := streamedCallIndexes{}
 		// Defer final completed/incomplete event until usage chunk arrives (fallback path only).
 		var pendingFinalEvent *schemas.BifrostResponsesStreamResponse
 		usageSeen := false
@@ -1786,6 +1788,7 @@ func HandleOpenAIChatCompletionStreaming(
 					response.Choices[i].ChatNonStreamResponseChoice = nil
 				}
 			}
+			callIndexes.number(&response)
 
 			// Capture every frame read, on both ingresses. The fallback path cannot do
 			// this inside its spread loop: a usage-only frame has choices: [], and

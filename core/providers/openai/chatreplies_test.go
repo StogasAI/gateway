@@ -1,51 +1,36 @@
-package stogas
+package openai
 
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/tidwall/gjson"
-
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
-// TestCallsAreNumberedInTheirOrder replays what Google's open models answer to a request with two functions: one call of
-// the second function, one of each, and two of the second. Gemma 4 and GLM-5.2 give each call the place of its function
-// as its index. The client gets the calls numbered from 0 with their own arguments, whole and streamed, on both
-// interfaces.
-func TestCallsAreNumberedInTheirOrder(t *testing.T) {
-	catalogtest.UseFallback(t)
-	const weather, paris, rome = `get_weather{"city":"Paris"}`, `get_time{"city":"Paris"}`, `get_time{"city":"Rome"}`
-	want := map[string][]string{"the second function": {rome}, "both functions": {weather, rome}, "one function twice": {paris, rome}}
-	for name, recorded := range providerCapture(t, "google-cloud/chat-completions-call-indexes") {
-		model, form, _ := strings.Cut(strings.TrimSuffix(name, ", streamed"), " ")
-		calls := want[form]
-		if strings.Contains(model, "gpt-oss") { // It makes one call in a turn.
-			calls = calls[:1]
+// TestWholeReplyGetsOneText reads a reply whose content is a list of parts, as Mistral's models write it. The
+// text is that of the text parts, and a reply without any of them has an empty one, not a list.
+func TestWholeReplyGetsOneText(t *testing.T) {
+	for content, want := range map[string]string{
+		`[{"type":"text","text":"It is "},{"type":"reference","reference_ids":["call_1"]},{"type":"text","text":"sunny."}]`: `"It is sunny."`,
+		`[{"type":"reference","reference_ids":["call_1"]}]`:                                                                 `""`,
+		`[]`:       `""`,
+		`"Sunny."`: `"Sunny."`,
+		`null`:     `null`,
+	} {
+		reply := &schemas.BifrostChatResponse{}
+		if err := json.Unmarshal([]byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":`+content+`}},{"index":1}]}`), reply); err != nil {
+			t.Fatal(err)
 		}
-		chat := googleChatRequest(t, recorded)
-		var tools []string
-		for _, tool := range gjson.Get(chat, "tools").Array() {
-			tools = append(tools, `{"type":"function",`+tool.Get("function").Raw[1:])
+		joinTextParts(reply)
+		written, err := json.Marshal(reply.Choices[0].Message.Content)
+		if err != nil {
+			t.Fatal(err)
 		}
-		responses := `{"model":` + gjson.Get(chat, "model").Raw + `,"input":` + gjson.Get(chat, "messages").Raw + `,"tools":[` + strings.Join(tools, ",") + `]`
-		if recorded.Response.Events != nil {
-			responses += `,"stream":true`
-		}
-		for path, request := range map[string]string{geminiChatPath: chat, geminiResponsesPath: responses + `}`} {
-			t.Run(name+" "+path, func(t *testing.T) {
-				call, err := runGemini(t, path, request, answerAsGoogle(recorded))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if got := call.calls(t); !slices.Equal(got, calls) {
-					t.Errorf("the client gets %q, want %q", got, calls)
-				}
-			})
+		if string(written) != want {
+			t.Errorf("content %s reaches the caller as %s, want %s", content, written, want)
 		}
 	}
 }
@@ -54,8 +39,8 @@ func TestCallsAreNumberedInTheirOrder(t *testing.T) {
 // with the arguments after it; as Qwen3 on Amazon Bedrock does, with the start of the arguments as a
 // second delta beside the call; as servers that number calls apart do, with the arguments of
 // several calls interleaved; and all in one chunk. Joined by index, each stream gives the client
-// every call with its own arguments, and no chunk holds two deltas of one call. The recorded streams
-// run through the whole gateway in TestStreamedToolCallsReachTheClientWhole.
+// every call with its own arguments, and no chunk holds two deltas of one call. A second choice of the
+// stream has calls of its own.
 func TestStreamedToolCallsGetTheirOwnIndexes(t *testing.T) {
 	cities := []string{"Paris", "Rome", "Berlin", "Madrid", "Vienna"}
 	call := func(index int, id, name, arguments string) string {
@@ -82,14 +67,18 @@ func TestStreamedToolCallsGetTheirOwnIndexes(t *testing.T) {
 		"one index": gemma, "two deltas of a call": qwen, "apart": apart, "one chunk": {together},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var indexes streamedCallIndexes
+			indexes := streamedCallIndexes{}
 			ids, arguments := map[uint16]string{}, map[uint16]string{}
 			for _, delta := range deltas {
 				chunk := &schemas.BifrostChatResponse{}
-				if err := json.Unmarshal([]byte(`{"choices":[{"index":0,"delta":{"tool_calls":[`+strings.Join(delta, ",")+`]}}]}`), chunk); err != nil {
+				calls := `"delta":{"tool_calls":[` + strings.Join(delta, ",") + `]}`
+				if err := json.Unmarshal([]byte(`{"choices":[{"index":0,`+calls+`},{"index":1,`+calls+`}]}`), chunk); err != nil {
 					t.Fatal(err)
 				}
 				indexes.number(chunk)
+				if first, second := chunk.Choices[0].Delta.ToolCalls, chunk.Choices[1].Delta.ToolCalls; !reflect.DeepEqual(first, second) {
+					t.Fatalf("the choices got the calls %+v and %+v", first, second)
+				}
 				seen := map[uint16]bool{}
 				for _, call := range chunk.Choices[0].Delta.ToolCalls {
 					if seen[call.Index] {

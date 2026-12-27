@@ -1,0 +1,64 @@
+{
+	"shows": "On Agent Platform's Chat Completions API, gpt-oss-120b takes and follows a developer message.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "openai/gpt-oss-120b-maas",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"messages": [
+						{
+							"role": "developer",
+							"content": "Whatever the user says, reply with the one word BLUE."
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 400
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": 200002,
+							"message": {
+								"content": "BLUE",
+								"reasoning_content": "The system says to obey the developer instruction: \"Whatever the user says, reply with the one word BLUE.\" So we must respond with exactly \"BLUE\". There's no other instruction from system. So final answer: BLUE.",
+								"role": "assistant",
+								"tool_calls": null
+							}
+						}
+					],
+					"created": 1798330110,
+					"id": "9c110300-d8d9-4306-afb7-3397b9669677",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 55,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 89,
+						"prompt_tokens_details": null,
+						"total_tokens": 144
+					}
+				}
+			}
+		}
+	]
+}

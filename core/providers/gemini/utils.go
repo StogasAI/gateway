@@ -1676,6 +1676,7 @@ func convertParamsToGenerationConfig(params *schemas.ChatParameters, responseMod
 		topP := float64(*params.TopP)
 		config.TopP = &topP
 	}
+	config.TopK = params.TopK
 	if params.PresencePenalty != nil {
 		penalty := float64(*params.PresencePenalty)
 		config.PresencePenalty = &penalty
@@ -1688,7 +1689,8 @@ func convertParamsToGenerationConfig(params *schemas.ChatParameters, responseMod
 	caps := schemas.ResolveModelCaps(provider, model)
 	if params.Reasoning != nil && caps.SupportsReasoning(defaultSupportsReasoning(model)) {
 		config.ThinkingConfig = &GenerationConfigThinkingConfig{
-			IncludeThoughts: true,
+			// Gemini's thoughts are summaries, so any other display goes without them.
+			IncludeThoughts: params.Reasoning.Display == nil || *params.Reasoning.Display == "summarized",
 		}
 
 		hasMaxTokens := params.Reasoning.MaxTokens != nil
@@ -2571,44 +2573,9 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 		// According to Gemini parallel function calling docs, multiple function responses
 		// must be sent in a single message with only functionResponse parts (no text parts)
 		if isToolResponse {
-			// Parse the response content
-			var responseData json.RawMessage
-			var contentStr string
-
-			if content := schemas.FlattenToolResultMedia(message.Content, nil); content != nil {
-				// Extract content string from ContentStr or ContentBlocks
-				if content.ContentStr != nil && *content.ContentStr != "" {
-					contentStr = *content.ContentStr
-				} else if content.ContentBlocks != nil {
-					// Fallback: try to extract text from content blocks
-					var textParts []string
-					for _, block := range content.ContentBlocks {
-						if block.Text != nil && *block.Text != "" {
-							textParts = append(textParts, *block.Text)
-						}
-					}
-					if len(textParts) > 0 {
-						contentStr = strings.Join(textParts, "\n")
-					}
-				}
-			}
-
-			// Try to use raw JSON if it's a valid JSON object (Gemini requires Struct/object).
-			// An object carrying a "$ref" key anywhere is wrapped instead: see containsJSONRefKey.
-			if contentStr != "" {
-				var buf bytes.Buffer
-				if err := json.Compact(&buf, []byte(contentStr)); err == nil && buf.Len() > 0 && buf.Bytes()[0] == '{' && !containsJSONRefKey(buf.Bytes()) {
-					// Valid JSON object without reserved keys — use raw bytes directly
-					responseData = json.RawMessage(buf.Bytes())
-				} else {
-					// Not valid JSON, not an object, or holds "$ref" — wrap to preserve content
-					responseData, _ = providerUtils.MarshalSorted(map[string]any{
-						"content": contentStr,
-					})
-				}
-			} else {
-				// If no content at all, use empty object to avoid nil
-				responseData = json.RawMessage(`{}`)
+			responseData, responseParts, err := functionOutput(message.Content, allowedImageURLSchemes)
+			if err != nil {
+				return nil, nil, err
 			}
 
 			// Use ToolCallID if available, ensuring it's not nil
@@ -2632,6 +2599,7 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 					ID:       providerUtils.StripThoughtSignature(callID),
 					Name:     functionName,
 					Response: responseData,
+					Parts:    responseParts,
 				},
 			})
 
@@ -2649,6 +2617,11 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 
 		// For non-tool messages, proceed with normal handling
 		var parts []*Part
+		assistant, ownTools, err := signedHistory(message.ChatAssistantMessage)
+		if err != nil {
+			return nil, nil, err
+		}
+		message.ChatAssistantMessage = assistant
 
 		// Handle content
 		if message.Content != nil {
@@ -2658,7 +2631,9 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 				})
 			} else if message.Content.ContentBlocks != nil {
 				for _, block := range message.Content.ContentBlocks {
-					if block.Text != nil {
+					before := len(parts)
+					// Google takes an empty text, and refuses the part without any field that it would become.
+					if block.Text != nil && *block.Text != "" {
 						parts = append(parts, &Part{
 							Text: *block.Text,
 						})
@@ -2744,7 +2719,7 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 						// Decode the audio data (handles both standard and URL-safe base64)
 						decodedData, err := decodeBase64StringToBytes(block.InputAudio.Data)
 						if err != nil || len(decodedData) == 0 {
-							continue
+							return nil, nil, checkMedia(nil, block)
 						}
 
 						// Determine MIME type
@@ -2767,6 +2742,9 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 							},
 						})
 					}
+					if err := checkMedia(parts[before:], block); err != nil {
+						return nil, nil, err
+					}
 				}
 			}
 		}
@@ -2779,6 +2757,7 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 		if message.ChatAssistantMessage != nil && message.ChatAssistantMessage.Refusal != nil && *message.ChatAssistantMessage.Refusal != "" {
 			parts = append(parts, &Part{Text: *message.ChatAssistantMessage.Refusal})
 		}
+		parts = append(parts, ownTools...)
 
 		// Handle tool calls for assistant messages
 		if message.ChatAssistantMessage != nil && message.ChatAssistantMessage.ToolCalls != nil {

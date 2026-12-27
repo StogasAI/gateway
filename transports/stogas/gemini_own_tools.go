@@ -3,14 +3,12 @@ package stogas
 import (
 	"cmp"
 	"encoding/base64"
-	"errors"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/bridge"
 	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -320,27 +318,4 @@ func geminiWebSearchTool(state *State) catalog.HostedTool {
 		}
 	}
 	return ""
-}
-
-// geminiOwnToolParts reads the parts of Gemini's own tools that a client sent back as encrypted
-// reasoning (geminiReply.ownToolDetails), or nil for a signature, which is base64 and never a list.
-// Google reads such a part only from its signature: another address or result in it changes nothing
-// (capture google-cloud/generate-content-tool-combination).
-func geminiOwnToolParts(data string) ([]*geminiprovider.Part, error) {
-	if !strings.HasPrefix(data, "[") {
-		return nil, nil
-	}
-	var parts []*geminiprovider.Part
-	err := sonic.UnmarshalString(data, &parts)
-	for index, part := range parts {
-		if part == nil || (part.ToolCall == nil) == (part.ToolResponse == nil) || len(part.ThoughtSignature) == 0 {
-			err = errors.New("not a signed part of a tool")
-			break
-		}
-		parts[index] = &geminiprovider.Part{ToolCall: part.ToolCall, ToolResponse: part.ToolResponse, ThoughtSignature: part.ThoughtSignature}
-	}
-	if err != nil || len(parts) == 0 {
-		return nil, invalidRequest("Encrypted reasoning must be sent back unchanged")
-	}
-	return parts, nil
 }

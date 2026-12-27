@@ -2034,7 +2034,6 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 							return
 						}
 						var wireEffort string
-						wantEffort := effort
 						switch {
 						case usesAnthropicWire:
 							wireEffort = wire.OutputConfig.Effort
@@ -2043,7 +2042,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 						case provider == schemas.OpenAI || provider == schemas.Azure || bedrockResponses || meta || gpt:
 							wireEffort = wire.Reasoning.Effort
 						case gemini:
-							wireEffort, wantEffort = wire.GenerationConfig.ThinkingConfig.ThinkingLevel, strings.ToUpper(effort)
+							wireEffort = wire.GenerationConfig.ThinkingConfig.ThinkingLevel
 						case provider == catalog.ProviderChutes:
 							wireEffort = wire.ReasoningEffort
 							if !wire.ChatTemplateKwargs.Thinking || !wire.ChatTemplateKwargs.EnableThinking {
@@ -2052,8 +2051,8 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 						default:
 							wireEffort = wire.OutputConfig.Effort
 						}
-						if wireEffort != wantEffort {
-							t.Fatalf("wire reasoning effort = %q, want %q\n%s", wireEffort, wantEffort, wireBytes)
+						if wireEffort != effort {
+							t.Fatalf("wire reasoning effort = %q, want %q\n%s", wireEffort, effort, wireBytes)
 						}
 					})
 				}

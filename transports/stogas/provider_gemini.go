@@ -12,6 +12,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 )
 
 // GeminiAdapter serves Gemini on Google Cloud and on Google AI Studio, which both take Gemini's own
@@ -359,15 +360,17 @@ func (r *geminiReply) take(calls []schemas.ChatAssistantMessageToolCall) {
 	}
 }
 
-// prepareGeminiChatBody builds the generateContent body with core's converter, then writes what
-// core leaves out or approximates: the request's exact thinking level, which the catalog lists
-// per model; top_k; thought summaries as the reasoning display asks; the mode that holds calls to a
-// strict function's schema; and the switch for prompt cache writes, in Google's field.
+// prepareGeminiChatBody builds the generateContent body with core's converter and adds what is the gateway's
+// to decide: summaries of Gemini's thoughts for a request that says nothing about reasoning, the request's
+// hosted tools, which Chat Completions cannot carry, and that Google AI Studio stores nothing.
 func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest, deployment catalog.Deployment) ([]byte, *schemas.BifrostError) {
 	params := request.Params
 	state, _ := StateFrom(ctx)
 	ownTools := geminiBuiltInTools(state)
 	keepRawReply(ctx)
+	if params.Reasoning == nil {
+		params.Reasoning = &schemas.ChatReasoning{}
+	}
 	// Google names the calls of Gemini's own tools only to a request that asks. They say what ran and with
 	// which queries, which Google bills. Each comes with a signature that holds what the tool found, which the
 	// step after a function's result sends back. Without it, Gemini searches again or answers from memory, and
@@ -376,80 +379,87 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 	if len(ownTools) > 0 {
 		params.IncludeServerSideToolInvocations = schemas.Ptr(true)
 	}
+	for index := range request.Input {
+		request.Input[index].Content = withGeminiFiles(request.Input[index].Content, request.Provider, deployment)
+	}
 	body, bifrostErr := providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*geminiprovider.GeminiGenerationRequest, error) {
-		return geminiRequest(ctx, request, deployment)
+		return geminiprovider.ToGeminiChatCompletionRequest(ctx, request)
 	})
 	if bifrostErr != nil {
 		return nil, bifrostErr
 	}
 	var err error
-	set := func(path string, value any) {
-		if err == nil {
-			body, err = providerutils.SetJSONField(body, path, value)
-		}
-	}
-	del := func(path string) {
-		if err == nil && providerutils.GetJSONField(body, path).Exists() {
-			body, err = providerutils.DeleteJSONField(body, path)
-		}
-	}
-	reasoning := params.Reasoning
-	if reasoning != nil && reasoning.Effort != nil && *reasoning.Effort != "none" {
-		set("generationConfig.thinkingConfig.thinkingLevel", strings.ToUpper(*reasoning.Effort))
-		del("generationConfig.thinkingConfig.thinkingBudget")
-	}
-	// Gemini returns summaries of its thoughts, which a request gets unless it asks for no display
-	// or for progress updates, which Gemini does not write.
-	set("generationConfig.thinkingConfig.includeThoughts", reasoning == nil || reasoning.Display == nil || *reasoning.Display == "summarized")
-	if params.TopK != nil {
-		set("generationConfig.topK", *params.TopK)
-	}
-	// A strict function has every call hold to its schema, which Gemini does at mode VALIDATED and
-	// where a call is forced, and not at AUTO, its default beside functions alone
-	// (capture google-cloud/generate-content-strict-functions).
-	if slices.ContainsFunc(params.Tools, func(tool schemas.ChatTool) bool {
-		return tool.Function != nil && tool.Function.Strict != nil && *tool.Function.Strict
-	}) {
-		const mode = "toolConfig.functionCallingConfig.mode"
-		switch geminiprovider.FunctionCallingConfigMode(providerutils.GetJSONField(body, mode).String()) {
-		case "", geminiprovider.FunctionCallingConfigModeAuto:
-			set(mode, geminiprovider.FunctionCallingConfigModeValidated)
-		}
-	}
 	// Google keeps the requests and replies of a project on Google AI Studio in the project's logs, for a
 	// new project unless a request turns it off (https://aistudio.google.com/docs/logs-datasets). No client
 	// can read a reply back from there, so none is stored, and routing refuses a request to store one.
 	if request.Provider == catalog.ProviderGoogleAIStudio {
-		set("store", false)
+		body, err = providerutils.SetJSONField(body, "store", false)
 	}
-	// The options reach Gemini only where they ask for no cache write
-	// (catalog.ResolvedRequest.KeepCarriedPreferences). The request still reads the cache.
-	if params.PromptCacheOptions != nil {
-		set("cacheControl", map[string]string{"mode": "OFF"})
-	}
-	// The request's hosted tools, which Chat Completions cannot carry, as Gemini's own tools.
-	if len(ownTools) > 0 {
-		var tools []json.RawMessage
-		if existing := providerutils.GetJSONField(body, "tools"); existing.Exists() {
-			if unmarshalErr := sonic.UnmarshalString(existing.Raw, &tools); unmarshalErr != nil {
-				return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, unmarshalErr)
-			}
-		}
-		for _, name := range ownTools {
-			if name == catalog.GeminiRetrievalTool {
-				retrieval, retrievalErr := geminiRetrievalTools(state)
-				if retrievalErr != nil {
-					return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, retrievalErr)
-				}
-				tools = append(tools, retrieval...)
-				continue
-			}
-			tools = append(tools, json.RawMessage(`{"`+name+`":{}}`))
-		}
-		set("tools", tools)
+	if err == nil && len(ownTools) > 0 {
+		body, err = addGeminiTools(state, body, ownTools)
 	}
 	if err != nil {
 		return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
 	}
 	return body, nil
+}
+
+// addGeminiTools adds Gemini's own tools of these names behind the functions of a body.
+func addGeminiTools(state *State, body []byte, names []string) ([]byte, error) {
+	var tools []json.RawMessage
+	if existing := providerutils.GetJSONField(body, "tools"); existing.Exists() {
+		if err := sonic.UnmarshalString(existing.Raw, &tools); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range names {
+		if name != catalog.GeminiRetrievalTool {
+			tools = append(tools, json.RawMessage(`{"`+name+`":{}}`))
+			continue
+		}
+		retrieval, err := geminiRetrievalTools(state)
+		if err != nil {
+			return nil, err
+		}
+		tools = append(tools, retrieval...)
+	}
+	return providerutils.SetJSONField(body, "tools", tools)
+}
+
+// withGeminiFiles gives each file of a message the form in which Gemini reads it. A file that the message names
+// by an ID at Google gets its URI, and an image there becomes a file, because core states JPEG for an image
+// whose URL has no extension, and Google knows the type of a file in its own Files API. Every other file
+// gets its type (catalog.GeminiFileType): core calls an inline one that states none a PDF, as which Google
+// finds no pages in any other, and Google refuses one that is only binary.
+func withGeminiFiles(content *schemas.ChatMessageContent, provider schemas.ModelProvider, deployment catalog.Deployment) *schemas.ChatMessageContent {
+	if content == nil {
+		return nil
+	}
+	blocks := slices.Clone(content.ContentBlocks)
+	for index, block := range blocks {
+		file := schemas.ChatInputFile{}
+		switch {
+		case block.File != nil:
+			file = *block.File
+		case block.ImageURLStruct != nil && block.ImageURLStruct.FileID != nil:
+			file.FileID, file.Detail = block.ImageURLStruct.FileID, block.ImageURLStruct.Detail
+		default:
+			continue
+		}
+		if file.FileID != nil {
+			file.FileURL, file.FileID = schemas.Ptr(catalog.GeminiFileURI(provider, *file.FileID)), nil
+		}
+		mediaType := stringValue(file.FileType)
+		if file.FileData != nil {
+			// The checks of the request read the same.
+			if declared, payload, err := inputfiles.ParseInline(*file.FileData, mediaType); err == nil {
+				mediaType, file.FileData = declared, &payload
+			}
+		}
+		if mediaType = catalog.GeminiFileType(deployment, mediaType, stringValue(file.FileURL), stringValue(file.Filename)); mediaType != "" {
+			file.FileType = &mediaType
+		}
+		blocks[index].File, blocks[index].ImageURLStruct = &file, nil
+	}
+	return &schemas.ChatMessageContent{ContentStr: content.ContentStr, ContentBlocks: blocks}
 }

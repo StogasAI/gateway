@@ -350,7 +350,7 @@ func TestConfigurationUpdatesOnEachDeployment(t *testing.T) {
 		})
 	}
 	sent, _, _ := providerBody(t, "/v1/responses", `{"model":"google-cloud-gemini-3.8-flash",`+low+`,"input":[`+user+`,`+assistant+`,`+effortUpdate("high")+`,`+user+`]}`)
-	if config := string(sent["generationConfig"]); !strings.Contains(config, `"thinkingLevel":"HIGH"`) || strings.Count(string(sent["contents"]), `"role"`) != 3 {
+	if config := string(sent["generationConfig"]); !strings.Contains(config, `"thinkingLevel":"high"`) || strings.Count(string(sent["contents"]), `"role"`) != 3 {
 		t.Errorf("Gemini gets %s and %s", config, sent["contents"])
 	}
 }

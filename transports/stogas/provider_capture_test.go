@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/bytedance/sonic"
+	bedrockprovider "github.com/maximhq/bifrost/core/providers/bedrock"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
@@ -516,7 +517,7 @@ func toolCallUnderNone(t *testing.T, recorded providerExchange) bool {
 				text += part.Text + " " + strings.Join(part.ReferenceIDs, " ")
 			}
 		}
-		if _, answer, _ := bedrockReasoning(text); writtenCall.MatchString(answer) {
+		if _, answer, _ := bedrockprovider.TaggedReasoning(text); writtenCall.MatchString(answer) {
 			return true
 		}
 	}

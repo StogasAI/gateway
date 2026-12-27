@@ -134,9 +134,6 @@ func (a OpenAIAdapter) EstimateHold(state *State) error {
 }
 
 func (a OpenAIAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
-	if state != nil && chunk != nil {
-		state.streamedCalls.number(chunk.BifrostChatResponse)
-	}
 	if err := a.DefaultAdapter.IngestChunk(state, chunk); err != nil {
 		return err
 	}
