@@ -173,7 +173,7 @@ func lost(path string, wrote, got any) []string {
 	if reflect.DeepEqual(wrote, got) {
 		return nil
 	}
-	return []string{fmt.Sprintf("%s: %v, not %v", path, got, wrote)}
+	return []string{fmt.Sprintf("%s: %.80v, not %.80v", path, got, wrote)}
 }
 
 func parsedJSON(t *testing.T, text string) any {
@@ -547,6 +547,35 @@ func TestProviderResponsesEchoesAreRebuiltFromTheValidatedRequest(t *testing.T) 
 	}
 	if response.Store == nil || *response.Store || response.Background == nil || *response.Background {
 		t.Fatalf("retention flags were not forced off: store=%v background=%v", response.Store, response.Background)
+	}
+}
+
+// TestAReplyStatesTheSettingsThatItsClientLeftOut keeps what the provider says of each setting that the client left
+// out, beside those that the client sent, also within one object.
+func TestAReplyStatesTheSettingsThatItsClientLeftOut(t *testing.T) {
+	const ran = `"reasoning":{"context":"all_turns","effort":"medium","mode":"standard","summary":"detailed"},` +
+		`"text":{"format":{"type":"text"},"verbosity":"medium"},"prompt_cache_options":{"mode":"implicit","ttl":"30m"}`
+	for _, test := range []struct{ sent, want string }{
+		{``, ran},
+		{`,"reasoning":{"effort":"low"},"text":{"verbosity":"low"},"prompt_cache_options":{"ttl":"30m"}`,
+			`"reasoning":{"context":"all_turns","effort":"low","mode":"standard","summary":"detailed"},` +
+				`"text":{"format":{"type":"text"},"verbosity":"low"},"prompt_cache_options":{"mode":"implicit","ttl":"30m"}`},
+		{`,"reasoning":{"summary":"concise"},"text":{"format":{"type":"json_object"}},"prompt_cache_options":{"mode":"explicit"}`,
+			`"reasoning":{"context":"all_turns","effort":"medium","mode":"standard","summary":"concise"},` +
+				`"text":{"format":{"type":"json_object"},"verbosity":"medium"},"prompt_cache_options":{"mode":"explicit","ttl":"30m"}`},
+	} {
+		state := resolvedResponseValidationState(t, `{"model":"provider:openai gpt-5.6-sol","input":"Reply in JSON."`+test.sent+`}`)
+		response := validUnaryResponsesProviderResponse("resp_1")
+		if err := json.Unmarshal([]byte(`{`+ran+`}`), response); err != nil {
+			t.Fatal(err)
+		}
+		if err := observeResponsesReply(state, response); err != nil {
+			t.Fatal(err)
+		}
+		stated, err := json.Marshal(map[string]any{"reasoning": response.Reasoning, "text": response.Text, "prompt_cache_options": response.PromptCacheOptions})
+		if err != nil || !sameJSON(t, stated, json.RawMessage(`{`+test.want+`}`)) {
+			t.Errorf("%s: the reply states %s, want {%s}: %v", test.sent, stated, test.want, err)
+		}
 	}
 }
 

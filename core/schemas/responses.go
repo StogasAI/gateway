@@ -287,6 +287,7 @@ type BifrostResponsesResponse struct {
 	Usage                *ResponsesResponseUsage             `json:"usage"`
 	ToolUsage            *ToolUsage                          `json:"tool_usage,omitempty"` // Top-level like OpenAI; Usage.ToolUsage mirrors it for pricing and logging
 	ExtraFields          BifrostResponseExtraFields          `json:"extra_fields,omitzero"`
+	ContentFilters       json.RawMessage                     `json:"content_filters,omitempty"` // Stogas: Azure's content-filter annotations of a reply, passed through untouched
 	ProviderExtraFields  map[string]interface{}              `json:"provider_extra_fields,omitempty"`
 	InputTransformations *[]InputTransformation              `json:"input_transformations,omitempty"`
 	ProviderJob          *BifrostPassthroughJob              `json:"-"` // a stored run (Gemini Interaction) this response reports on, settled once by job accounting
@@ -313,8 +314,10 @@ type CacheDiagnostics struct {
 // does not copy it, so OpenAI-shaped surfaces never see it.
 type InputTransformation struct {
 	Type   string `json:"type"`
-	Path   string `json:"path"`
+	Path   string `json:"path,omitempty"`
 	Reason string `json:"reason"`
+	Action string `json:"action,omitempty"` // Stogas: OpenAI's form names a reasoning item that it removed by its ID
+	ID     string `json:"id,omitempty"`
 }
 
 // CacheMissReason identifies the first cache-prefix divergence point. The
@@ -420,6 +423,7 @@ func (resp *BifrostResponsesResponse) WithDefaults() *BifrostResponsesResponse {
 	result.PromptCacheOptions = resp.PromptCacheOptions
 	result.SafetyIdentifier = resp.SafetyIdentifier
 	result.AccessPrograms = resp.AccessPrograms
+	result.ContentFilters = resp.ContentFilters
 	result.MaxToolCalls = resp.MaxToolCalls
 	result.Instructions = resp.Instructions
 	result.Error = resp.Error

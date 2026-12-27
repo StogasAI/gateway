@@ -43,13 +43,13 @@ func publicResponsePayload(value any, model string) any {
 }
 
 // withStated puts back what core leaves out when it completes a response with OpenAI's defaults
-// (WithDefaults): what only Claude states, the image options that OpenAI repeats, and what OpenAI's
-// format has no field for.
+// (WithDefaults): what only Claude states, the image options that OpenAI repeats, the reasoning that it
+// kept from the model, and what OpenAI's format has no field for.
 func withStated(shown, response *schemas.BifrostResponsesResponse) *schemas.BifrostResponsesResponse {
 	if shown != nil {
 		shown.StopDetails, shown.StopSequence, shown.Container = response.StopDetails, response.StopSequence, response.Container
 		shown.Speed, shown.InferenceGeo, shown.Image = response.Speed, response.InferenceGeo, response.Image
-		shown.ProviderExtraFields = response.ProviderExtraFields
+		shown.ProviderExtraFields, shown.InputTransformations = response.ProviderExtraFields, response.InputTransformations
 	}
 	return shown
 }

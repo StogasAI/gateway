@@ -149,7 +149,7 @@ func TestPublicResponsesNameTheCatalogModelThatServed(t *testing.T) {
 func TestEveryFieldOfAResponseReachesTheClient(t *testing.T) {
 	leftOut := map[string]bool{
 		"ExtraFields": true, "ProviderExtraFields": true, "ProviderJob": true, "ToolContext": true,
-		"Diagnostics": true, "SafeguardResults": true, "InputTransformations": true,
+		"Diagnostics": true, "SafeguardResults": true,
 		"ToolUsage": true, // Usage.ToolUsage repeats it, and the client gets that one in its place.
 	}
 	// Core would complete the empty values of these.

@@ -421,7 +421,7 @@ type requestEcho struct {
 // echoRequest writes the settings that a reply repeats as the client sent them, because the provider got some
 // of them in another form or not at all: a redacted text, the hash of an identifier, a tool's credentials, or a
 // preference that the deployment goes without. A setting that the client left out keeps what the provider says
-// of its own default, except where the gateway sent one of its own.
+// it ran with, except where the gateway sent one of its own.
 func echoRequest(state *State, response *schemas.BifrostResponsesResponse) error {
 	sent, body := requestEcho{}, state.Resolution.WireView().RawBody()
 	encoded, err := json.Marshal(body)
@@ -433,6 +433,16 @@ func echoRequest(state *State, response *schemas.BifrostResponsesResponse) error
 	}
 	if sent.Reasoning, sent.Text, err = state.Resolution.OwnSettings(sent.Reasoning, sent.Text); err != nil {
 		return ErrProviderResponseMalformed
+	}
+	if own, ran := sent.Reasoning, response.Reasoning; own != nil && ran != nil {
+		own.Effort, own.Summary = cmp.Or(own.Effort, ran.Effort), cmp.Or(own.Summary, ran.Summary)
+		own.Context, own.Mode = cmp.Or(own.Context, ran.Context), cmp.Or(own.Mode, ran.Mode)
+	}
+	if own, ran := sent.Text, response.Text; own != nil && ran != nil {
+		own.Format, own.Verbosity = cmp.Or(own.Format, ran.Format), cmp.Or(own.Verbosity, ran.Verbosity)
+	}
+	if own, ran := sent.PromptCacheOptions, response.PromptCacheOptions; own != nil && ran != nil {
+		own.Mode, own.TTL = cmp.Or(own.Mode, ran.Mode), cmp.Or(own.TTL, ran.TTL)
 	}
 	response.Conversation = nil
 	if sent.Conversation != nil {
@@ -451,9 +461,8 @@ func echoRequest(state *State, response *schemas.BifrostResponsesResponse) error
 	}
 	response.PreviousResponseID = sent.PreviousResponseID
 	response.Include = sent.Include
-	response.Metadata = sent.Metadata
+	response.Metadata = cmp.Or(sent.Metadata, response.Metadata)
 	response.PromptCacheKey = sent.PromptCacheKey
-	response.PromptCacheOptions = sent.PromptCacheOptions
 	response.SafetyIdentifier = sent.SafetyIdentifier
 	response.StreamOptions = sent.StreamOptions
 	response.Tools = redactResponsesToolCredentials(sent.Tools)
@@ -463,6 +472,7 @@ func echoRequest(state *State, response *schemas.BifrostResponsesResponse) error
 	response.MaxOutputTokens = cmp.Or(sent.MaxOutputTokens, response.MaxOutputTokens)
 	response.MaxToolCalls = cmp.Or(sent.MaxToolCalls, response.MaxToolCalls)
 	response.ParallelToolCalls = cmp.Or(sent.ParallelToolCalls, response.ParallelToolCalls)
+	response.PromptCacheOptions = cmp.Or(sent.PromptCacheOptions, response.PromptCacheOptions)
 	response.PromptCacheRetention = cmp.Or(sent.PromptCacheRetention, response.PromptCacheRetention)
 	response.PresencePenalty = cmp.Or(sent.PresencePenalty, response.PresencePenalty)
 	response.FrequencyPenalty = cmp.Or(sent.FrequencyPenalty, response.FrequencyPenalty)

@@ -49,6 +49,29 @@ func TestOpenAIFieldsSurvive(t *testing.T) {
 	}
 }
 
+// Azure states what its content filters found in the input and the output of a Responses reply, as it does on Chat
+// Completions, and null before it has looked.
+func TestAzuresContentFiltersSurviveAResponsesReply(t *testing.T) {
+	for _, filters := range []string{`[{"blocked":false,"source_type":"prompt","content_filter_results":{"jailbreak":{"detected":false}}}]`, `null`} {
+		reply := decodedAs[BifrostResponsesResponse](t, `{"id":"resp_1","object":"response","output":[],"content_filters":`+filters+`}`)
+		if got := gjson.Get(encodedJSON(t, reply.WithDefaults()), "content_filters").Raw; got != filters {
+			t.Errorf("content_filters %s came out as %s", filters, got)
+		}
+	}
+	if got := encodedJSON(t, decodedAs[BifrostResponsesResponse](t, `{"id":"resp_1","object":"response","output":[]}`)); gjson.Get(got, "content_filters").Exists() {
+		t.Errorf("a reply without content_filters came out as %s", got)
+	}
+}
+
+// OpenAI names each reasoning item that it kept from the model, and Anthropic the place of a thinking block.
+func TestInputTransformationsKeepEachProvidersForm(t *testing.T) {
+	const transformed = `[{"type":"reasoning","reason":"model_mismatch","action":"removed","id":"rs_1"},{"type":"thinking","path":"messages.1.content.0","reason":"prefix_mismatch"}]`
+	reply := decodedAs[BifrostResponsesResponse](t, `{"id":"resp_1","object":"response","output":[],"input_transformations":`+transformed+`}`)
+	if got := gjson.Get(encodedJSON(t, reply), "input_transformations").Raw; got != transformed {
+		t.Errorf("%s came out as %s", transformed, got)
+	}
+}
+
 func TestUpdatedEffort(t *testing.T) {
 	for written, want := range map[string]string{
 		`{"type":"configuration_update","reasoning":{"effort":"high"}}`:     "high",
