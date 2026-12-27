@@ -771,7 +771,7 @@ func TestGoogleAIStudioStopsWithItsClient(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %s: %v", id, name, err)
 			}
-			if recorded.Provider != "google-ai-studio" || len(geminiBuiltInTools(state)) > 0 {
+			if recorded.Provider != "google-ai-studio" || len(geminiOwnTools(state.Resolution)) > 0 {
 				if _, err := runCall(t, state, answerAsGoogle(recorded)); err != nil || state.RunningUsage() {
 					t.Errorf("%s: %s: stops with its client: %t, %v", id, name, state.RunningUsage(), err)
 				}

@@ -54,14 +54,14 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 		chat.Choices[0].ChatNonStreamResponseChoice.Message == nil {
 		return nil, ErrProviderResponseMalformed
 	}
-	converted := bridge.ResponsesReply(chat, state.gemini.calls.started...)
+	converted := bridge.ResponsesReply(chat, state.geminiReplies.StartedItems()...)
 	restoreNamespaceToolCalls(state.Resolution.NamespaceToolAliases(), &schemas.BifrostResponse{ResponsesResponse: converted})
 	read := convertedState(state)
 	if err := observeResponsesReply(read, converted); err != nil {
 		return nil, err
 	}
 	bindOutput(read, converted.Output)
-	converted.ProviderExtraFields, converted.StopDetails = state.gemini.extraFields(), state.gemini.refusal(state.chatFinishReason)
+	converted.ProviderExtraFields, converted.StopDetails = state.geminiReplies.ExtraFields(), state.geminiReplies.Refusal(state.chatFinishReason)
 	return &schemas.BifrostResponse{ResponsesResponse: converted}, nil
 }
 
@@ -144,7 +144,7 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 	if chunk.Usage != nil {
 		s.usage = chunk.Usage
 	}
-	events := s.toResponses.Events(chunk, s.state.gemini.calls.started...)
+	events := s.toResponses.Events(chunk, s.state.geminiReplies.StartedItems()...)
 	for index, event := range events {
 		switch event.Type {
 		case schemas.ResponsesStreamResponseTypeError:
@@ -170,8 +170,8 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 			return nil, err
 		}
 		if event == s.terminal {
-			event.Response.ProviderExtraFields = s.state.gemini.extraFields()
-			event.Response.StopDetails = s.state.gemini.refusal(s.state.chatFinishReason)
+			event.Response.ProviderExtraFields = s.state.geminiReplies.ExtraFields()
+			event.Response.StopDetails = s.state.geminiReplies.Refusal(s.state.chatFinishReason)
 			bindOutput(s.converted, event.Response.Output)
 		}
 		event.Item = bindEncryptedArguments(s.converted, event.Item)

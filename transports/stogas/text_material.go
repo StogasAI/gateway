@@ -185,7 +185,7 @@ func (s *State) observeChatTextMaterial(response *schemas.BifrostChatResponse) {
 	}
 	s.keepClientStopText()
 	var material textMaterial
-	for _, call := range s.gemini.calls.started {
+	for _, call := range s.geminiReplies.StartedItems() {
 		responsesItemOutputText(0, call.Item, func(_ textSource, text string, _ bool) { material.output += len(text) })
 	}
 	for i := range response.Choices {

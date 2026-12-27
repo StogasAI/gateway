@@ -9,6 +9,7 @@ import (
 	"time"
 
 	bedrockprovider "github.com/maximhq/bifrost/core/providers/bedrock"
+	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -43,6 +44,8 @@ type Pair struct {
 	providerPaddingBytes uint32
 	// bedrockReplies reads the replies of a pair that one of Bedrock's OpenAI APIs serves.
 	bedrockReplies *bedrockprovider.OpenAIReplies
+	// geminiReplies reads the replies of a pair that runs Gemini.
+	geminiReplies *geminiprovider.ChatReplies
 }
 
 type State struct {
@@ -120,8 +123,7 @@ type State struct {
 	chatStreamUsageEnded bool
 	responsesStreamSeen  bool
 	responsesStreamEnded bool
-	responsesUnlisted    int // events that the client gets no Responses event for
-	gemini               geminiReply
+	responsesUnlisted    int                    // events that the client gets no Responses event for
 	chatToolCalls        []providerChatToolCall // in the order in which they start
 	// responsesItems names the output items of a Responses reply that the gateway has read (itemKey),
 	// responsesToolCalls counts the calls among them, and responsesClientCalls those that the client runs.
@@ -231,7 +233,7 @@ func NewState(resolution *catalog.ResolvedRequest, rawAPIKey string, claims *bil
 }
 
 func NewPair(resolution *catalog.ResolvedRequest, adapter Adapter) Pair {
-	pair := Pair{Resolution: resolution, Adapter: adapter, bedrockReplies: newBedrockReplies(resolution)}
+	pair := Pair{Resolution: resolution, Adapter: adapter, bedrockReplies: newBedrockReplies(resolution), geminiReplies: newGeminiReplies(resolution)}
 	// The record takes each plugin's time from the request's plugin clock.
 	if files := resolution.InputFiles(); files.Extracted > 0 {
 		pair.PluginMetrics.TextExtraction = &plugins.TextExtractionMetrics{FilesExtracted: uint32(min(files.Extracted, math.MaxUint32))}
@@ -525,14 +527,14 @@ func StateFrom(ctx *schemas.BifrostContext) (*State, bool) {
 
 // repliedWithEveryCall reports a whole reply that shows each hosted tool call: a reply to a Responses
 // request in its items, or to a Messages request, whose events core converts to the same items. Gemini's
-// reply shows them in parts of its own (geminiHostedCalls), but for one that Google stopped.
+// reply shows them in parts of its own (observeGeminiCalls), but for one that Google stopped.
 func (s *State) repliedWithEveryCall() bool {
 	if s.Resolution == nil || s.Response == nil || s.BifrostError != nil {
 		return false
 	}
 	ended := s.responsesStreamEnded
 	if s.Resolution.RunsGeminiModel() {
-		if !s.gemini.finished() {
+		if !s.geminiReplies.Finished() {
 			return false
 		}
 		ended = s.chatStreamFinished

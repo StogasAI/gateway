@@ -58,7 +58,7 @@ func observeChatReply(state *State, response *schemas.BifrostChatResponse, strea
 				state.observeChatCalls(whole.Message.ToolCalls, false)
 			}
 		}
-		if refusal := state.gemini.refusal(stringValue(choice.FinishReason)); refusal != nil {
+		if refusal := state.geminiReplies.Refusal(stringValue(choice.FinishReason)); refusal != nil {
 			choice.StopDetails = refusal
 		}
 		if choice.FinishReason == nil {

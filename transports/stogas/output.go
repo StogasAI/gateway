@@ -7,6 +7,7 @@ import (
 
 	"github.com/bytedance/sonic"
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
+	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -96,7 +97,7 @@ func (s *State) ObserveStreamOutput(chunk *schemas.BifrostStreamChunk, delivered
 // does not end it.
 func StreamStarting(chunk *schemas.BifrostStreamChunk) bool {
 	return chunk != nil && chunk.BifrostError == nil && streamOutput(chunk) == noOutput && !endsStream(chunk) &&
-		(chunk.BifrostChatResponse == nil || !geminiCallsOwnTool(chunk.BifrostChatResponse))
+		(chunk.BifrostChatResponse == nil || !geminiprovider.CallsOwnTool(chunk.BifrostChatResponse))
 }
 
 func endsStream(chunk *schemas.BifrostStreamChunk) bool {

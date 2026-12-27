@@ -12,6 +12,7 @@ import (
 	"time"
 
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
+	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
@@ -378,29 +379,30 @@ func validateOfferVersions(tool HostedTool, wire toolWire, versions []string) er
 	return nil
 }
 
-// GeminiRetrievalTool is the tool of generateContent that reads a data store. Unlike the other
-// built-in tools it is not empty: it names the data store or the search app of the request.
-const GeminiRetrievalTool = "retrieval"
+// geminiOwnTools are the tools of generateContent that run the hosted tools on Gemini's wire.
+var geminiOwnTools = map[HostedTool]string{
+	HostedToolWebSearch:           geminiprovider.OwnToolSearch,
+	HostedToolEnterpriseWebSearch: geminiprovider.OwnToolEnterpriseSearch,
+	HostedToolGoogleMaps:          geminiprovider.OwnToolMaps,
+	HostedToolWebFetch:            geminiprovider.OwnToolURLContext,
+	HostedToolCodeInterpreter:     geminiprovider.OwnToolCodeExecution,
+	HostedToolVertexAISearch:      geminiprovider.OwnToolRetrieval,
+}
 
-// GeminiBuiltInTool names the tool of generateContent that runs a hosted tool on Gemini's wire:
-// Google Search for web search, URL context for web fetch, code execution for code interpreter,
-// Google's own two by their names, and retrieval for a data store.
-func GeminiBuiltInTool(tool HostedTool) (string, bool) {
-	switch tool {
-	case HostedToolVertexAISearch:
-		return GeminiRetrievalTool, true
-	case HostedToolEnterpriseWebSearch:
-		return "enterpriseWebSearch", true
-	case HostedToolGoogleMaps:
-		return "googleMaps", true
-	case HostedToolWebSearch:
-		return "googleSearch", true
-	case HostedToolWebFetch:
-		return "urlContext", true
-	case HostedToolCodeInterpreter:
-		return "codeExecution", true
+// GeminiOwnTool names the tool of generateContent that runs a hosted tool.
+func GeminiOwnTool(tool HostedTool) (string, bool) {
+	name, ok := geminiOwnTools[tool]
+	return name, ok
+}
+
+// HostedToolOfGemini is the hosted tool that a tool of generateContent runs.
+func HostedToolOfGemini(name string) HostedTool {
+	for tool, own := range geminiOwnTools {
+		if own == name {
+			return tool
+		}
 	}
-	return "", false
+	return ""
 }
 
 // runsGemini reports whether the deployment runs Gemini, on Google Cloud or on Google AI Studio,
