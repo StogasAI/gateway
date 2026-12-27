@@ -789,6 +789,10 @@ func anthropicNativeEffortFrom(ctx *schemas.BifrostContext) (anthropicNativeEffo
 type anthropicNativeRequestSurface struct {
 	// Thinking is set only for the closed preservable set; nil otherwise.
 	Thinking *AnthropicThinking
+	// Asked is the caller's thinking whatever its type, written back whole where KeepsThinking says so
+	// (nativethinking.go).
+	Asked         *AnthropicThinking
+	KeepsThinking bool
 	// BlockBinding is the caller's thinking.block_binding, kept for every thinking type.
 	BlockBinding *AnthropicThinkingBlockBinding
 	// MaxTokens is the caller's own max_tokens, kept only so the restore can
@@ -877,6 +881,7 @@ func setAnthropicNativeRequestSurface(ctx *schemas.BifrostContext, req *Anthropi
 	}
 	if req.Thinking != nil {
 		surface.BlockBinding = copyThinkingBlockBinding(req.Thinking.BlockBinding)
+		surface.Asked = copyThinking(req.Thinking)
 	}
 	surface.MaxTokens = req.MaxTokens
 	// Deep copy: the projection's pointer fields alias the inbound request
@@ -1126,6 +1131,7 @@ func restoreNativeAnthropicRequestSurface(ctx *schemas.BifrostContext, req *Anth
 		}
 	}
 
+	keepNativeThinking(req, surface, neutral.Reasoning)
 	restoreThinkingBlockBinding(req, surface.BlockBinding, provider)
 
 	// Sampling is deliberately NOT restored, and the reason is worth keeping

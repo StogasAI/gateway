@@ -3,6 +3,7 @@ package openai
 import (
 	"crypto/sha512"
 	"encoding/binary"
+	"maps"
 	"slices"
 	"strings"
 
@@ -53,6 +54,28 @@ func (req *OpenAIResponsesRequest) fitResponsesToOtherAuthors() {
 			req.Tools[index].ResponsesToolFunction = &function
 		}
 	}
+}
+
+// switchTemplateReasoning turns reasoning on or off through the chat template of an open model, because
+// OpenAI's format carries an effort alone. Qwen's and Gemma's templates read the switch as enable_thinking,
+// DeepSeek's and GLM's as thinking, and each ignores a name that it does not know. An effort of its own leaves
+// with a switch that is off, and a template setting that the caller already made stays.
+func (req *OpenAIChatRequest) switchTemplateReasoning() {
+	const field = "chat_template_kwargs"
+	if req.Reasoning == nil || req.Reasoning.Enabled == nil {
+		return
+	}
+	on := *req.Reasoning.Enabled
+	if !on {
+		req.Reasoning = nil
+	}
+	if _, set := req.ExtraParams[field]; set {
+		return
+	}
+	extraParams := make(map[string]interface{}, len(req.ExtraParams)+1)
+	maps.Copy(extraParams, req.ExtraParams)
+	extraParams[field] = map[string]interface{}{"enable_thinking": on, "thinking": on}
+	req.ExtraParams = extraParams
 }
 
 // takesDeveloperRole reports whether a model reads the role developer, as OpenAI's own and Meta's Muse

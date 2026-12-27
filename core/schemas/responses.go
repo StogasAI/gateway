@@ -4944,8 +4944,8 @@ func (a *ResponsesToolMCPAllowedTools) UnmarshalJSON(data []byte) error {
 
 // ResponsesToolMCPAllowedToolsFilter - A filter object to specify which tools are allowed
 type ResponsesToolMCPAllowedToolsFilter struct {
-	ReadOnly  *bool    `json:"read_only,omitempty"`  // Whether tool is read-only
-	ToolNames []string `json:"tool_names,omitempty"` // List of allowed tool names
+	ReadOnly  *bool    `json:"read_only,omitempty"` // Whether tool is read-only
+	ToolNames []string `json:"tool_names,omitzero"` // List of allowed tool names; nil is omitted, and [] allows none
 }
 
 // ResponsesToolMCPAllowedToolsApprovalSetting - Specify which tools require approval
@@ -5019,8 +5019,8 @@ func (as *ResponsesToolMCPAllowedToolsApprovalSetting) UnmarshalJSON(data []byte
 
 // ResponsesToolMCPAllowedToolsApprovalFilter - Filter for approval settings
 type ResponsesToolMCPAllowedToolsApprovalFilter struct {
-	ReadOnly  *bool    `json:"read_only,omitempty"`  // Whether tool is read-only
-	ToolNames []string `json:"tool_names,omitempty"` // List of tool names
+	ReadOnly  *bool    `json:"read_only,omitempty"` // Whether tool is read-only
+	ToolNames []string `json:"tool_names,omitzero"` // List of tool names; nil is omitted, and [] names none
 }
 
 // ResponsesToolCodeInterpreter represents a tool code interpreter

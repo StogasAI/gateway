@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -100,6 +101,47 @@ func TestOtherAuthorsGetToolsThatTheyRead(t *testing.T) {
 	assert.JSONEq(t, `{`+tools+`,`+chatChoice+`}`, `{"tools":`+gjson.Get(body, "tools").Raw+`,"tool_choice":`+gjson.Get(body, "tool_choice").Raw+`}`)
 	body = responsesBody(t, schemas.Azure, "gpt-5.4-mini", hello, `{`+itemTools+`,`+itemChoice+`}`)
 	assert.JSONEq(t, `{`+itemTools+`,`+itemChoice+`}`, `{"tools":`+gjson.Get(body, "tools").Raw+`,"tool_choice":`+gjson.Get(body, "tool_choice").Raw+`}`)
+}
+
+// An open model on a server of its own turns reasoning on or off in its chat template, for which OpenAI's
+// format has no field, and the template setting that a caller already made stays.
+func TestOpenModelsSwitchReasoningInTheirTemplate(t *testing.T) {
+	for _, test := range []struct{ provider, params, reasoning string }{
+		{"custom", `{"reasoning":{"enabled":false}}`, `{"chat_template_kwargs":{"enable_thinking":false,"thinking":false}}`},
+		{"custom", `{"reasoning":{"enabled":true}}`, `{"chat_template_kwargs":{"enable_thinking":true,"thinking":true}}`},
+		{"custom", `{"reasoning":{"enabled":true,"effort":"low"}}`, `{"reasoning_effort":"low","chat_template_kwargs":{"enable_thinking":true,"thinking":true}}`},
+		{"custom", `{"reasoning":{"enabled":false,"effort":"low"}}`, `{"chat_template_kwargs":{"enable_thinking":false,"thinking":false}}`},
+		{"custom", `{"reasoning":{"enabled":false},"chat_template_kwargs":{"thinking":true}}`, `{"chat_template_kwargs":{"thinking":true}}`},
+		{"custom", `{"reasoning":{"effort":"low"}}`, `{"reasoning_effort":"low"}`},
+		{"azure", `{"reasoning":{"enabled":false}}`, `{}`},
+	} {
+		request := schemas.BifrostChatRequest{Provider: schemas.ModelProvider(test.provider), Model: "qwen3.6-27b"}
+		require.NoError(t, json.Unmarshal([]byte(`{"input":[{"role":"user","content":"Hi."}],"params":`+test.params+`}`), &request))
+		if template := gjson.Get(test.params, "chat_template_kwargs"); template.Exists() {
+			request.Params.ExtraParams = map[string]any{"chat_template_kwargs": template.Value()}
+		}
+		written, err := json.Marshal(request.Params)
+		require.NoError(t, err)
+		ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
+		ctx.SetValue(schemas.BifrostContextKeyIsCustomProvider, test.provider == "custom")
+		ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
+		body, failure := providerUtils.CheckContextAndGetRequestBody(ctx, &request, func() (*OpenAIChatRequest, error) {
+			return ToOpenAIChatRequest(ctx, &request), nil
+		})
+		require.Nil(t, failure)
+		got := map[string]json.RawMessage{}
+		for _, field := range []string{"reasoning_effort", "chat_template_kwargs", "reasoning"} {
+			if value := gjson.GetBytes(body, field); value.Exists() {
+				got[field] = json.RawMessage(value.Raw)
+			}
+		}
+		sent, err := json.Marshal(got)
+		require.NoError(t, err)
+		assert.JSONEq(t, test.reasoning, string(sent), test.params)
+		unchanged, err := json.Marshal(request.Params)
+		require.NoError(t, err)
+		assert.JSONEq(t, string(written), string(unchanged), "the caller's request changed")
+	}
 }
 
 // OpenAI answers for its own limits, so an output limit or a user that it refuses reaches it as written.
