@@ -56,7 +56,6 @@ func ValidateRequest(state *State) error {
 	if err := checkMCP(state); err != nil {
 		return err
 	}
-	_, state.asksCompaction = catalog.OpenAICompaction(raw["context_management"], raw["input"])
 	state.answeredCallIDs = answeredCalls(resolution.Route, raw)
 	// The client's own words about caching count also where the deployment goes without them.
 	state.promptCache = gatewayPromptCache(resolution)
@@ -183,8 +182,7 @@ func checkPlaces(state *State) error {
 	if !claude && rawJSONValueSet(raw["stop_sequences"]) {
 		return noPlace(state, "stop_sequences")
 	}
-	// Claude's context edits are an object, and OpenAI's compaction is a list, which routing sends only to a
-	// deployment that serves it.
+	// Claude's context edits are an object, and OpenAI's compaction is a list.
 	if management := raw["context_management"]; rawJSONValueSet(management) && (rawjson.Kind(management) == '{') != claude {
 		return noPlace(state, "context_management")
 	}
@@ -364,7 +362,6 @@ func answeredCalls(route catalog.Route, raw map[string]json.RawMessage) []string
 	for _, raw := range rawjson.Items(raw["input"]) {
 		item, _ := rawObject(raw)
 		callID, kind := rawString(item["call_id"]), rawString(item["type"])
-		tool, client := catalog.TypedToolOf(item)
 		switch kind {
 		case "", "message", "agent_message", "reasoning":
 			switch {
@@ -399,7 +396,7 @@ func answeredCalls(route catalog.Route, raw map[string]json.RawMessage) []string
 			}
 		default:
 			turn.call()
-			if client && tool != "" && callID != "" {
+			if callID != "" && catalog.UsesTypedTool(item) {
 				waiting[callID] = true
 			}
 		}

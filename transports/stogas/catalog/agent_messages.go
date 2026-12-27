@@ -26,11 +26,6 @@ import (
 // name for.
 const EncryptedPart = "encrypted_content"
 
-// openAIResponsesProviders are the core providers that run OpenAI's models on a Responses API.
-var openAIResponsesProviders = []schemas.ModelProvider{
-	schemas.OpenAI, schemas.Azure, CoreProviderAWSOpenAIResponses, CoreProviderGoogleCloudOpenAIResponses,
-}
-
 // CiphertextKind names what the account's ciphertext in an input is, as a refusal calls it.
 type CiphertextKind string
 
@@ -74,17 +69,6 @@ func accountCiphertexts(rawInput json.RawMessage) iter.Seq[accountCiphertext] {
 	}
 }
 
-// holdsEncryptedMessage reports whether an input holds an agent_message with ciphertext. The message
-// is a task or a report, so a deployment that cannot read it cannot serve the request.
-func holdsEncryptedMessage(rawInput json.RawMessage) bool {
-	for ciphertext := range accountCiphertexts(rawInput) {
-		if ciphertext.kind == MessageCiphertext {
-			return true
-		}
-	}
-	return false
-}
-
 // boundCiphertexts returns the ciphertexts by which a plan finds the pairs that read all of an input's: the
 // first, and the first after it that was bound to another account. No pair reads both of these.
 func boundCiphertexts(rawInput json.RawMessage) []accountCiphertext {
@@ -121,12 +105,6 @@ func (r *ResolvedRequest) checkCiphertext(ciphertext accountCiphertext) error {
 		Message: ciphertext.path + " is not " + string(ciphertext.kind) + " that this deployment's provider account returned. Send it back unchanged with the credential that returned it."}}
 }
 
-// UnsupportedEncryptedMessage is the message for an agent_message with ciphertext on a deployment that
-// does not read it.
-func UnsupportedEncryptedMessage() string {
-	return OnlyForOpenAIModels("An agent_message with encrypted_content", openAIResponsesProviders)
-}
-
 // readableAgentMessage returns an agent_message as the deployment gets it. One with ciphertext keeps
 // its form, with the provider's own content. One in text alone does so on OpenAI and Azure, and goes to
 // every other deployment as a user message with the same parts: Bedrock refuses the item without
@@ -153,7 +131,7 @@ func (r *ResolvedRequest) readableAgentMessage(item schemas.ResponsesMessage) (s
 	case encrypted:
 		item.Content = &schemas.ResponsesMessageContent{ContentBlocks: parts}
 		return item, true
-	case r.Deployment.servesOpenAIModel(r.Provider, r.Route, schemas.OpenAI, schemas.Azure):
+	case r.Deployment.servesOpenAIModel(r.Provider, r.Route):
 		return item, false
 	}
 	return schemas.ResponsesMessage{
@@ -186,7 +164,7 @@ func EncryptedParameters(tool map[string]json.RawMessage) []string {
 func (r *ResolvedRequest) BindArguments(arguments string, parameters []string) (bound string, encrypted []string) {
 	encrypted = []string{}
 	if r == nil || len(parameters) == 0 || !gjson.Valid(arguments) ||
-		!r.Deployment.servesOpenAIModel(r.Provider, r.Route, openAIResponsesProviders...) {
+		!r.Deployment.speaksOpenAIResponses(r.Provider, r.Route) {
 		return arguments, encrypted
 	}
 	var out strings.Builder

@@ -1965,32 +1965,17 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	// logit_bias decides which tokens the reply holds, so only a deployment that applies it serves
 	// the request. Others refuse it or answer without it.
 	_, biased := raw["logit_bias"]
-	// Only OpenAI runs its access programs: Azure OpenAI refuses the field, and Claude has none.
+	// Core leaves an access program out for every provider but OpenAI, and no reply would say so.
 	program := route == RouteResponses && selectsAccessProgram(raw["access_programs"])
-	// A prewarm writes the prompt cache and generates nothing. Only OpenAI's own Responses API
-	// takes it, for the models that take prompt_cache_options: its Chat Completions and Azure
-	// refuse the field (captures openai/prompt-cache-prewarm and azure/prompt-cache-prewarm), and
-	// a deployment that ran the request without it would bill for a reply that nobody asked for.
+	// A deployment that ran a prewarm without the field would bill for a reply that nobody asked for.
 	prewarm := route == RouteResponses && prewarms(raw["prompt_cache_options"])
-	// Each API that runs OpenAI's models takes some of the tools that they call by type, which a
-	// request declares or whose earlier calls its conversation sends back. A provider refuses one that it
-	// lacks in its own words, so the tools rule out a deployment on OpenAI's interface only where another one
-	// takes them all, and always a deployment on another interface, which has no place for them.
-	var typedTools []typedToolUse
-	takesTyped := false
-	if route == RouteResponses {
-		typedTools = typedToolUses(raw)
-		takesTyped = slices.ContainsFunc(selections, func(selection routingSelection) bool {
-			return refusedTypedTool(selection, route, typedTools) == nil
-		})
-	}
-	// OpenAI's compaction replaces a conversation with an item that only OpenAI's models read, so
-	// a deployment that runs none cannot serve the request.
-	compactionField, encryptedMessage := "", false
-	if route == RouteResponses && !messages {
-		compactionField, _ = OpenAICompaction(raw["context_management"], raw["input"])
-		encryptedMessage = holdsEncryptedMessage(raw["input"])
-	}
+	// A Messages request holds nothing of OpenAI's.
+	onlyOpenAI := sync.OnceValue(func() string {
+		if messages || route != RouteResponses {
+			return ""
+		}
+		return onlyOnOpenAIResponses(raw)
+	})
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
@@ -2001,20 +1986,15 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		if err == nil && biased && !selection.deployment.Sampling.LogitBias {
 			err = selection.deployment.NoPlace("logit_bias")
 		}
-		if err == nil && program && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route)) {
-			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "access_programs is supported only on OpenAI deployments", Param: "access_programs"}
+		openAIResponses := selection.deployment.speaksOpenAIResponses(selection.provider, route)
+		if err == nil && program && !(openAIResponses && selection.provider == schemas.OpenAI) {
+			err = selection.deployment.NoPlace("access_programs")
 		}
-		if err == nil && prewarm && (selection.provider != schemas.OpenAI || selection.deployment.bridges(route) || !selection.deployment.Capabilities.ExplicitPromptCaching) {
-			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "prompt_cache_options.prewarm is supported only on OpenAI deployments that take prompt_cache_options", Param: "prompt_cache_options.prewarm"}
+		if err == nil && prewarm && !(openAIResponses && selection.deployment.Capabilities.ExplicitPromptCaching) {
+			err = selection.deployment.NoPlace("prompt_cache_options.prewarm")
 		}
-		if err == nil && compactionField != "" && !selection.deployment.takesCompaction(selection.provider, route, compactionField) {
-			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: UnsupportedCompaction(compactionField), Param: compactionField}
-		}
-		if err == nil && encryptedMessage && !selection.deployment.servesOpenAIModel(selection.provider, route, openAIResponsesProviders...) {
-			err = APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: UnsupportedEncryptedMessage(), Param: "input"}
-		}
-		if err == nil && (takesTyped || selection.deployment.WireRoute(route) != RouteResponses || selection.deployment.UsesClaudeWire(selection.provider)) {
-			err = refusedTypedTool(selection, route, typedTools)
+		if err == nil && !openAIResponses && onlyOpenAI() != "" {
+			err = selection.deployment.NoPlace(onlyOpenAI())
 		}
 		if err != nil {
 			removed = append(removed, ruledOut{selection, err})
@@ -2073,88 +2053,6 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		return nil, removed, removed[limited].err
 	}
 	return kept, removed, nil
-}
-
-// compactionProviders are the core providers that compact a conversation with OpenAI's models without
-// stored state (captures openai/context-compaction and azure/context-compaction). Codex compacts on
-// Bedrock and Google Cloud with a trigger item, and Bedrock refuses context_management as an unknown
-// parameter.
-var compactionProviders = map[string][]schemas.ModelProvider{
-	"input":              openAIResponsesProviders,
-	"context_management": {schemas.OpenAI, schemas.Azure, CoreProviderGoogleCloudOpenAIResponses},
-}
-
-// ServesCompaction reports whether the deployment takes OpenAI's compaction on the request's route
-// in the field: a list in context_management, or a trigger or a compaction in input.
-func (r *ResolvedRequest) ServesCompaction(field string) bool {
-	return r != nil && r.Deployment.takesCompaction(r.Provider, r.Route, field)
-}
-
-func (d Deployment) takesCompaction(provider schemas.ModelProvider, route Route, field string) bool {
-	return d.servesOpenAIModel(provider, route, compactionProviders[field]...)
-}
-
-// UnsupportedCompaction is the message for a field that asks for OpenAI's compaction or holds its
-// result, on a deployment that does not take it.
-func UnsupportedCompaction(field string) string {
-	subject := "OpenAI's compaction"
-	if field == "context_management" {
-		subject += " in context_management"
-	}
-	return OnlyForOpenAIModels(subject, compactionProviders[field])
-}
-
-// servesOpenAIModel reports whether the deployment serves the route as one of OpenAI's models on the
-// Responses API of one of the core providers. Azure runs the models of other authors on that API too.
-func (d Deployment) servesOpenAIModel(provider schemas.ModelProvider, route Route, providers ...schemas.ModelProvider) bool {
-	return route == RouteResponses && !d.bridges(route) && (provider != schemas.Azure || d.Upstream.ModelFormat == "OpenAI") &&
-		slices.Contains(providers, coreProvider(provider, d.RouteID))
-}
-
-// CompactionTriggerItem is the type of the input item that asks OpenAI to compact the input before
-// it, which core has no name for.
-const CompactionTriggerItem = "compaction_trigger"
-
-// OpenAICompaction names the field of a Responses request that asks for OpenAI's compaction or
-// holds its result: context_management as OpenAI's list, where Claude's is an object, or an input
-// item of the type compaction or compaction_trigger. asks reports a request whose reply can hold
-// a compaction: one with the list or a trigger.
-func OpenAICompaction(rawContextManagement, rawInput json.RawMessage) (field string, asks bool) {
-	if trimmed := bytes.TrimSpace(rawContextManagement); len(trimmed) > 0 && trimmed[0] == '[' {
-		return "context_management", true
-	}
-	if !bytes.Contains(rawInput, []byte(`compaction`)) {
-		return "", false
-	}
-	items, _ := rawjson.Array(rawInput)
-	for _, rawItem := range items {
-		item, err := rawjson.Object(rawItem)
-		if err != nil {
-			continue
-		}
-		switch rawStringValue(item["type"]) {
-		case CompactionTriggerItem:
-			return "input", true
-		case string(schemas.ResponsesMessageTypeCompaction):
-			field = "input"
-		}
-	}
-	return field, false
-}
-
-// prewarms reports prompt_cache_options that ask for a prewarm.
-func prewarms(raw json.RawMessage) bool {
-	var options struct {
-		Prewarm bool `json:"prewarm"`
-	}
-	return len(raw) > 0 && sonic.Unmarshal(raw, &options) == nil && options.Prewarm
-}
-
-// selectsAccessProgram reports an access_programs object that names a program. OpenAI reads an
-// empty object as no program, and the Responses checks refuse any other shape.
-func selectsAccessProgram(raw json.RawMessage) bool {
-	programs, ok := rawObjectValue(raw)
-	return ok && rawJSONValueSet(programs["cyber"])
 }
 
 func resolveOpenAIRequest(

@@ -11,48 +11,21 @@ import (
 )
 
 // OpenAI's format carries models of other authors too, on Azure, AWS, Google Cloud and the servers
-// of open models. They refuse, or answer without, some forms that only OpenAI's own models take. The
-// functions here write the same request in the form that all of them take, on copies of what the
-// caller's request holds.
+// of open models. The functions here write what only OpenAI's own models read, or what another model
+// left in the conversation, in the form that all of them take, on copies of what the caller's request
+// holds. What a client can write differently itself stays, for the provider to refuse.
 
 // fitChatToOtherAuthors puts a Chat Completions request in the form that a model by another author takes.
 func (req *OpenAIChatRequest) fitChatToOtherAuthors(model string) {
 	schemas.NarrowChatAllowedTools(&req.ChatParameters)
-	for index, tool := range req.ChatParameters.Tools {
-		if tool.Function == nil || tool.Function.Parameters != nil {
-			continue
-		}
-		function := *tool.Function
-		function.Parameters = noParameters()
-		req.ChatParameters.Tools[index].Function = &function
-		req.ChatParameters.Tools[index].InvalidateSerialized()
-	}
 	for index := range req.Messages {
 		// The citations of an earlier reply, which no model reads and Mistral's servers refuse.
 		if assistant := req.Messages[index].OpenAIChatAssistantMessage; assistant != nil {
 			assistant.Annotations = nil
 		}
 	}
-	if isMistralAuthor(model) {
+	if schemas.IsMistralModel(model) {
 		req.fitChatToMistral()
-	}
-}
-
-// fitResponsesToOtherAuthors puts a Responses request in the form that a model by another author takes.
-func (req *OpenAIResponsesRequest) fitResponsesToOtherAuthors() {
-	schemas.NarrowResponsesAllowedTools(&req.ResponsesParameters)
-	for index, tool := range req.Tools {
-		if tool.Type != schemas.ResponsesToolTypeFunction {
-			continue
-		}
-		function := schemas.ResponsesToolFunction{}
-		if tool.ResponsesToolFunction != nil {
-			function = *tool.ResponsesToolFunction
-		}
-		if function.Parameters == nil {
-			function.Parameters = noParameters()
-			req.Tools[index].ResponsesToolFunction = &function
-		}
 	}
 }
 
@@ -85,31 +58,14 @@ func takesDeveloperRole(provider schemas.ModelProvider, model string) bool {
 	return provider == schemas.OpenAI || schemas.IsOpenAIModel(model) || strings.Contains(model, "muse-")
 }
 
-// noParameters writes out what OpenAI's models read in a function without parameters. No other
-// format states that default, and Meta's models, Grok on Google Cloud and Mistral on Azure refuse
-// such a function.
-func noParameters() *schemas.ToolFunctionParameters {
-	return &schemas.ToolFunctionParameters{Type: "object", Properties: schemas.NewOrderedMap()}
-}
-
-// isMistralAuthor matches every family of Mistral AI, of which schemas.IsMistralModel knows two.
-func isMistralAuthor(model string) bool {
-	return schemas.IsMistralModel(model) || slices.ContainsFunc([]string{"ministral", "devstral", "magistral", "pixtral", "voxtral"},
-		func(family string) bool { return strings.Contains(model, family) })
-}
-
-// fitChatToMistral renames the output limit, whose newer name Mistral Large 3 on Azure refuses, leaves out
-// the name of a message's author, which Mistral's servers refuse outside a tool message, and maps the ID of
-// each tool call to the only form that Mistral's chat format takes.
+// fitChatToMistral renames the output limit, whose newer name Mistral Large 3 on Azure refuses, and maps the
+// ID of each tool call, which another model can have made, to the only form that Mistral's chat format takes.
 func (req *OpenAIChatRequest) fitChatToMistral() {
 	if req.MaxCompletionTokens != nil {
 		req.MaxTokens, req.MaxCompletionTokens = req.MaxCompletionTokens, nil
 	}
 	for index := range req.Messages {
 		message := &req.Messages[index]
-		if message.Role != schemas.ChatMessageRoleTool {
-			message.Name = nil
-		}
 		if message.ChatToolMessage != nil && message.ChatToolMessage.ToolCallID != nil {
 			tool := *message.ChatToolMessage
 			tool.ToolCallID = schemas.Ptr(mistralToolCallID(*tool.ToolCallID))

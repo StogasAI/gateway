@@ -252,14 +252,14 @@ type OtherAccountError struct{ APIError }
 
 func (e OtherAccountError) Unwrap() error { return e.APIError }
 
-// ciphertextFormat is the form that binds what OpenAI's models encrypt beside their reasoning, a
-// compaction or a message to an agent: that of their reasoning, which the same server encrypts and
-// reads.
+// ciphertextFormat is the form that binds what a model on OpenAI's Responses API encrypts beside its
+// reasoning, a compaction or a message to an agent: that of its reasoning, which the same server encrypts
+// and reads.
 func (r *ResolvedRequest) ciphertextFormat() ReasoningFormat {
-	if r.runsOpenAIOnBedrock() {
-		return ModelReasoning
+	if r.RunsOpenAIModel() && !r.runsOpenAIOnBedrock() {
+		return EncryptedReasoning
 	}
-	return EncryptedReasoning
+	return ModelReasoning
 }
 
 // BindCiphertext returns the encrypted content of a compaction or of a message to an agent that the
@@ -267,7 +267,7 @@ func (r *ResolvedRequest) ciphertextFormat() ReasoningFormat {
 // there (OwnCiphertext).
 func (r *ResolvedRequest) BindCiphertext(content string) string {
 	if r == nil || r.accountTag == "" || content == "" || boundReasoning(content) ||
-		!r.Deployment.servesOpenAIModel(r.Provider, r.Route, openAIResponsesProviders...) {
+		!r.Deployment.speaksOpenAIResponses(r.Provider, r.Route) {
 		return content
 	}
 	format := r.ciphertextFormat()
@@ -279,7 +279,7 @@ func (r *ResolvedRequest) BindCiphertext(content string) string {
 // the conversation that a compaction replaced, or without an agent's message, as it can without
 // reasoning.
 func (r *ResolvedRequest) OwnCiphertext(content string) (string, bool) {
-	if r == nil || r.accountTag == "" || !r.Deployment.servesOpenAIModel(r.Provider, r.Route, openAIResponsesProviders...) {
+	if r == nil || r.accountTag == "" || !r.Deployment.speaksOpenAIResponses(r.Provider, r.Route) {
 		return "", false
 	}
 	format := r.ciphertextFormat()

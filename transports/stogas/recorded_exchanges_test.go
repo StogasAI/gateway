@@ -108,7 +108,6 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"", `responses request( adds)? \.(text\.format|tools\[\])\.strict: false.*`, "OpenAI reads a null strict as false"},
 
 	// Tools.
-	{"openai/bare-functions", `chat request adds \.tools\[\]\.function\.parameters\.type: object`, "models other than OpenAI's need a schema for a function without parameters"},
 	{"openai/tool-schema-root-choice", `chat request( adds)? \.tools\[\]\.function\.parameters\..*`, "Chat Completions refuses a choice at the root of a function's schema, so core merges its branches"},
 	{"google-cloud/responses-tools", `responses request( adds)? \.tools\[\]\..*`, "Muse has no namespaces, so each function carries its namespace in its name"},
 

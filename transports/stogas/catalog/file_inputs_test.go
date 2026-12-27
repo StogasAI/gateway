@@ -531,8 +531,7 @@ func TestRoutingReadsComputerScreenshotsAsImages(t *testing.T) {
 		textOnly            []string
 		input               *policy.Input
 	}{
-		// Only OpenAI's own API takes a computer call back, so routing passes over Azure.
-		{name: "a deployment that reads images", want: gpt[1]},
+		{name: "a deployment that reads images", want: gpt[0]},
 		{name: "no deployment with images", textOnly: gpt,
 			wantErr: "input[2].output image input is not supported by any deployment that this request can use"},
 		{name: "a refused media type", input: &policy.Input{MediaTypes: &policy.MediaTypes{Deny: []string{"image/png"}}},

@@ -215,7 +215,7 @@ func TestComputerRequestChecks(t *testing.T) {
 			"Invalid value: 'computer_use_preview'."},
 		{"Anthropic's computer tool", request(`{"type":"computer_20251124","name":"computer","display_width_px":1024,"display_height_px":768}`, ""),
 			"Invalid value: 'computer_20251124'."},
-		{"the computer tool on Claude", model(request(`{"type":"computer"}`, ""), "deployment:anthropic-claude-sonnet-4-6"), "The tool computer is supported only for OpenAI's models on OpenAI and AWS"},
+		{"the computer tool on Claude", model(request(`{"type":"computer"}`, ""), "deployment:anthropic-claude-sonnet-4-6"), "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"a forced computer tool", withChoice(`{"type":"computer"}`), ""},
 		{"the computer tool among allowed tools", withChoice(`{"type":"allowed_tools","mode":"required","tools":[{"type":"computer"}]}`), ""},
 		{"a screenshot", answered(screenshot), ""},
@@ -250,7 +250,7 @@ func TestComputerRequestChecks(t *testing.T) {
 			"input[2].acknowledged_safety_checks[0] has an invalid type or value"},
 		{"a safety check code that is not text", answered(screenshot + `,"acknowledged_safety_checks":[{"id":"cu_sc_1","code":7}]`), "input[2].acknowledged_safety_checks[0].code has an invalid type or value"},
 		{"computer items on Claude", model(request(`{"type":"function","name":"look"}`, `,`+call), "deployment:anthropic-claude-sonnet-4-6"),
-			"The tool computer is supported only for OpenAI's models on OpenAI and AWS"},
+			"input[1].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := validateResolvedResponses(t, test.body)

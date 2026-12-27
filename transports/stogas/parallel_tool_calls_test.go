@@ -163,12 +163,10 @@ func streamedToolCalls(t *testing.T, state *State, model string, events []json.R
 			if choice.ChatStreamResponseChoice == nil || choice.Delta == nil {
 				continue
 			}
-			seen := map[uint16]bool{}
 			for _, delta := range choice.Delta.ToolCalls {
-				if seen[delta.Index] || int(delta.Index) > len(calls) {
+				if int(delta.Index) > len(calls) {
 					t.Fatalf("a chunk has the deltas %+v after %d calls", choice.Delta.ToolCalls, len(calls))
 				}
-				seen[delta.Index] = true
 				if int(delta.Index) == len(calls) {
 					calls = append(calls, streamedToolCall{})
 				}

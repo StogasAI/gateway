@@ -855,108 +855,7 @@ func TestPrepareProviderRequestSendsOpenAIWebSearchDomainFilters(t *testing.T) {
 	}
 }
 
-// OpenAI's and Azure's Responses APIs take tool search (captures openai/tool-search and
-// azure/tool-search), so a request with one keeps the provider that it ranks first of the two, and
-// skips every other provider's candidates.
-func TestToolSearchKeepsOpenAIAndAzure(t *testing.T) {
-	for _, test := range []struct {
-		name, model, order string
-		want               schemas.ModelProvider
-	}{
-		{"OpenAI first", "gpt-5.6-sol", `["openai","azure"]`, schemas.OpenAI},
-		{"an Azure deployment", "deployment:azure-gpt-5.6-sol", `["azure"]`, schemas.Azure},
-	} {
-		for kind, body := range map[string]string{
-			"the tool":      `"input":"hi","tools":[{"type":"tool_search"}]`,
-			"earlier items": `"input":[{"role":"user","content":"hi"},{"type":"tool_search_call","execution":"server","arguments":{"paths":["crm"]}}]`,
-		} {
-			t.Run(test.name+"/"+kind, func(t *testing.T) {
-				resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-					Method: "POST", Path: "/v1/responses",
-					Body: []byte(`{"model":"` + test.model + `",` + body + `,"provider":{"order":` + test.order + `}}`),
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if resolved.Provider != test.want {
-					t.Fatalf("the request went to %s", resolved.Provider)
-				}
-				state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-				if err := ValidateRequest(state); err != nil {
-					t.Fatal(err)
-				}
-			})
-		}
-	}
-	// A model that only another provider serves takes no tool search.
-	_, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses",
-		Body: []byte(`{"model":"gpt-5.6-sol","input":"hi","tools":[{"type":"tool_search"}],"provider":{"only":["aws"]}}`),
-	})
-	if err == nil {
-		t.Fatal("a provider without tool search took the request")
-	}
-}
-
-// A model that OpenAI and Azure both serve reaches OpenAI when the request declares a tool that
-// only OpenAI's own API takes, whichever provider the request ranks first.
-func TestOpenAIOnlyToolsSkipOtherProviders(t *testing.T) {
-	for name, tool := range map[string]string{
-		"apply_patch":   `{"type":"apply_patch"}`,
-		"computer":      `{"type":"computer"}`,
-		"a local shell": `{"type":"shell","environment":{"type":"local"}}`,
-		// Azure takes tool search, and none of the tools that only OpenAI takes beside it.
-		"tool_search beside apply_patch": `{"type":"tool_search"},{"type":"apply_patch"}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: "/v1/responses",
-				Body: []byte(`{"model":"gpt-5.6-sol","input":"hi","tools":[` + tool + `],"provider":{"order":["azure","openai"]}}`),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if resolved.Provider != schemas.OpenAI {
-				t.Fatalf("the request went to %s", resolved.Provider)
-			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := ValidateRequest(state); err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
-	// A conversation sends the earlier calls of such a tool back without the tool.
-	for name, input := range map[string]string{
-		"apply_patch_call": `{"type":"apply_patch_call","call_id":"call_1","status":"completed","operation":{"type":"delete_file","path":"a.txt"}},{"type":"apply_patch_call_output","call_id":"call_1","status":"completed"}`,
-		"shell_call":       `{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: "/v1/responses",
-				Body: []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":"hi"},` + input + `],"provider":{"order":["azure","openai"]}}`),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if resolved.Provider != schemas.OpenAI {
-				t.Fatalf("the request went to %s", resolved.Provider)
-			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
-			if err := ValidateRequest(state); err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
-	// A function tool leaves the provider that the request ranks first, whose deployments tie.
-	_, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses",
-		Body: []byte(`{"model":"gpt-5.6-sol","input":"hi","tools":[{"type":"function","name":"look","parameters":{"type":"object"}}],"provider":{"order":["azure","openai"]}}`),
-	})
-	if err == nil || !strings.Contains(err.Error(), "Deployments azure-gpt-5.6-sol,") {
-		t.Fatalf("a function tool did not stay with Azure: %v", err)
-	}
-}
-
+// Core leaves an access program out for every provider but OpenAI, so it rules out the others.
 func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 	for _, item := range []struct {
 		name, model, programs, extra, want, err string
@@ -968,8 +867,8 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 		{name: "OpenAI empty selection", model: "provider:openai gpt-5.5", programs: `{}`, want: `{}`},
 		{name: "OpenAI null program", model: "provider:openai gpt-5.5", programs: `{"cyber":null}`, want: `{"cyber":null}`},
 		{name: "Claude without a selection", model: "deployment:anthropic-claude-opus-4-8", programs: `{}`},
-		{name: "Claude refuses a selection", model: "deployment:anthropic-claude-opus-4-8", programs: `{"cyber":"standard"}`, err: "access_programs is supported only on OpenAI deployments"},
-		{name: "Azure OpenAI refuses a selection", model: "deployment:azure-gpt-5.6-sol", programs: `{"cyber":"standard"}`, err: "access_programs is supported only on OpenAI deployments"},
+		{name: "Claude refuses a selection", model: "deployment:anthropic-claude-opus-4-8", programs: `{"cyber":"standard"}`, err: "access_programs is not supported on deployment anthropic-claude-opus-4-8. Remove it or choose another deployment."},
+		{name: "Azure OpenAI refuses a selection", model: "deployment:azure-gpt-5.6-sol", programs: `{"cyber":"standard"}`, err: "access_programs is not supported on deployment azure-gpt-5.6-sol. Remove it or choose another deployment."},
 		{name: "unknown program", model: "provider:openai gpt-5.5", programs: `{"cyber":"daybreak_green"}`, want: `{"cyber":"daybreak_green"}`},
 		{name: "unknown member", model: "provider:openai gpt-5.5", programs: `{"bio":"standard"}`, err: "Unknown parameter: 'access_programs.bio'."},
 	} {

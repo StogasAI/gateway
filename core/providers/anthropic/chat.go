@@ -372,7 +372,6 @@ func toAnthropicChatRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.Bif
 	if bifrostReq == nil || bifrostReq.Input == nil {
 		return nil, fmt.Errorf("bifrost request is nil or input is nil")
 	}
-	bifrostReq = schemas.OnlyAllowedChatTools(bifrostReq)
 
 	messages := providerUtils.ChatBreakpointsAsCacheControl(bifrostReq.Input, bifrostReq.Params, AnthropicMaxCacheBreakpoints)
 	if ctx.Value(schemas.BifrostContextKeySupportsAssistantPrefill) == false {

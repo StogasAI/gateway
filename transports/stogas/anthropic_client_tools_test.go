@@ -136,9 +136,9 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 		"a selector by type":         {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"bash_20250124"}}`, "Invalid value: 'bash_20250124'. Supported values are:"},
 		"OpenAI":                     {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + anthropicBashTool + `]}`, "tools[0].type is not supported on deployment openai-gpt-5.5-2026-04-23. Remove it or choose another deployment."},
 		"Azure OpenAI":               {`{"model":"deployment:azure-gpt-5.6-sol","input":"hi","tools":[` + anthropicEditorTool + `]}`, "tools[0].type is not supported on deployment azure-gpt-5.6-sol. Remove it or choose another deployment."},
-		"OpenAI's shell on Claude":   {claude + `"tools":[{"type":"shell"}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
-		"OpenAI's patch on Claude":   {claude + `"tools":[{"type":"apply_patch"}]}`, "The tool apply_patch is supported only for OpenAI's models on OpenAI"},
-		"a shell call in history":    {`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
+		"OpenAI's shell on Claude":   {claude + `"tools":[{"type":"shell"}]}`, "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
+		"OpenAI's patch on Claude":   {claude + `"tools":[{"type":"apply_patch"}]}`, "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
+		"a shell call in history":    {`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "input[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		"Chat Completions on Claude": {"chat", "Invalid value: 'bash_20250124'. Supported values are: 'custom', 'function'."},
 	} {
 		t.Run(name, func(t *testing.T) {

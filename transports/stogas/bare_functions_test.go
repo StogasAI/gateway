@@ -11,11 +11,10 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
-// TestEveryModelKnowsThatABareFunctionTakesNothing sends functions that leave out their description or their
-// parameters. OpenAI's models, gpt-oss too, and Gemini get them as the client wrote them, since they took each.
-// Every other model gets the parameters of a function without any, with which it took one, and the rest as it
-// was written.
-func TestEveryModelKnowsThatABareFunctionTakesNothing(t *testing.T) {
+// TestABareFunctionReachesTheProviderAsWritten sends functions that leave out their description or their
+// parameters. Each provider gets them as the client wrote them, those that refuse one too, whose answer the client
+// reads. Claude's format alone requires the parameters, so Claude gets those of a function without any.
+func TestABareFunctionReachesTheProviderAsWritten(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "openai/bare-functions")
 	// took is the function that an exchange sent, which the provider answered with the status.
@@ -32,23 +31,25 @@ func TestEveryModelKnowsThatABareFunctionTakesNothing(t *testing.T) {
 		t.Helper()
 		got, _ := sjson.Delete(functionSent(t, path, model, function), "strict")
 		if !sameJSON(t, []byte(got), []byte(want)) {
-			t.Errorf("%s gets %s, took %s", model, got, want)
+			t.Errorf("%s gets %s, not %s", model, got, want)
 		}
 	}
+	const chat, responses = "/v1/chat/completions", "/v1/responses"
 	const describes = `"description":"Returns the weather in Paris."`
+	const withoutParameters = `{"name":"get_weather",` + describes + `}`
 	parameters := gjson.Get(took(t, "openai chat: parameters without a description", http.StatusOK), "function.parameters").Raw
 	forms := map[string]string{
 		"only a name":                      `{"name":"get_weather"}`,
-		"a description without parameters": `{"name":"get_weather",` + describes + `}`,
+		"a description without parameters": withoutParameters,
 		"parameters without a description": `{"name":"get_weather","parameters":` + parameters + `}`,
 	}
 
 	for api, deployment := range map[string]struct{ path, model string }{
-		"openai chat":              {"/v1/chat/completions", "deployment:openai-gpt-5.6-luna route:openai-chat-completions"},
-		"openai responses":         {"/v1/responses", "deployment:openai-gpt-5.6-luna"},
-		"azure chat":               {"/v1/chat/completions", "deployment:azure-gpt-5.6-sol route:azure-chat-completions"},
-		"azure responses":          {"/v1/responses", "deployment:azure-gpt-5.6-sol"},
-		"gemini on Agent Platform": {"/v1/responses", "deployment:google-cloud-gemini-3.8-flash"},
+		"openai chat":              {chat, "deployment:openai-gpt-5.6-luna route:openai-chat-completions"},
+		"openai responses":         {responses, "deployment:openai-gpt-5.6-luna"},
+		"azure chat":               {chat, "deployment:azure-gpt-5.6-sol route:azure-chat-completions"},
+		"azure responses":          {responses, "deployment:azure-gpt-5.6-sol"},
+		"gemini on Agent Platform": {responses, "deployment:google-cloud-gemini-3.8-flash"},
 	} {
 		t.Run(api, func(t *testing.T) {
 			for form, function := range forms {
@@ -59,18 +60,13 @@ func TestEveryModelKnowsThatABareFunctionTakesNothing(t *testing.T) {
 		})
 	}
 
-	const gptOSS = "openai/gpt-oss-120b-maas on Agent Platform"
-	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
-		gets(t, path, "deployment:google-cloud-gpt-oss-120b", forms["a description without parameters"], took(t, gptOSS+": a description without parameters", http.StatusOK))
-	}
-
 	for api, deployment := range map[string]struct {
-		model string
-		bare  int // What the provider answered to a function without parameters.
+		model  string
+		status int
 	}{
-		"claude":                 {"deployment:anthropic-claude-haiku-5-5", 400},
-		"muse on Agent Platform": {"deployment:google-cloud-muse-ember-1.1", 400},
-		"grok on Agent Platform": {"deployment:google-cloud-grok-4.7", 500},
+		"muse on Agent Platform":                                      {"deployment:google-cloud-muse-ember-1.1", 400},
+		"grok on Agent Platform":                                      {"deployment:google-cloud-grok-4.7", 500},
+		"openai/gpt-oss-120b-maas on Agent Platform":                  {"deployment:google-cloud-gpt-oss-120b", 200},
 		"google/gemma-4-26b-a4b-it-maas on Agent Platform":            {"deployment:google-cloud-gemma-4-26b-a4b", 200},
 		"deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform": {"deployment:google-cloud-deepseek-v4.1-flash-1017", 200},
 		"zai-org/glm-5.2-maas on Agent Platform":                      {"deployment:google-cloud-glm-5.2", 200},
@@ -79,49 +75,41 @@ func TestEveryModelKnowsThatABareFunctionTakesNothing(t *testing.T) {
 		"mistral-large-4 on Azure":                                    {"deployment:azure-mistral-large-4-v1", 422},
 	} {
 		t.Run(api, func(t *testing.T) {
-			took(t, api+": a description without parameters", deployment.bare)
-			field := "parameters"
-			if api == "claude" {
-				field = "input_schema"
-			}
-			whole := gjson.Parse(took(t, api+": no property", http.StatusOK))
-			for _, name := range []string{"function.", ""} {
-				if empty := whole.Get(name + field); empty.Exists() {
-					for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
-						sent := gjson.Parse(functionSent(t, path, deployment.model, forms["only a name"]))
-						if got := sent.Get(name + field); !sameJSON(t, []byte(got.Raw), []byte(empty.Raw)) || sent.Get(name+"description").Exists() {
-							t.Errorf("%s gets %s on %s, took the parameters %s", deployment.model, sent.Raw, path, empty.Raw)
-						}
-					}
-				}
+			for _, path := range []string{chat, responses} {
+				gets(t, path, deployment.model, withoutParameters, took(t, api+": a description without parameters", deployment.status))
 			}
 		})
+	}
+
+	took(t, "claude: a description without parameters", http.StatusBadRequest)
+	empty := gjson.Get(took(t, "claude: no property", http.StatusOK), "input_schema").Raw
+	for _, path := range []string{chat, responses} {
+		sent := gjson.Parse(functionSent(t, path, "deployment:anthropic-claude-haiku-5-5", forms["only a name"]))
+		if got := sent.Get("input_schema").Raw; !sameJSON(t, []byte(got), []byte(empty)) || sent.Get("description").Exists() {
+			t.Errorf("claude gets %s on %s, took the parameters %s", sent.Raw, path, empty)
+		}
 	}
 }
 
 // TestAStrictBareFunctionNeedsParameters sends a strict function with only a name. OpenAI and Azure refuse
-// it because nothing says that it takes no other arguments, and Claude and Muse refuse the form that they
-// get for the same reason, so the gateway adds nothing to it. The other models take that form.
+// it because nothing says that it takes no other arguments, and Claude refuses the form that it gets for the
+// same reason, so the gateway adds nothing to it.
 func TestAStrictBareFunctionNeedsParameters(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "openai/strict-bare-functions")
 	const chat, responses = "/v1/chat/completions", "/v1/responses"
 	for api, sent := range map[string]struct {
-		model  string
-		paths  []string
-		status int
+		model string
+		paths []string
 	}{
-		"openai chat":                    {"deployment:openai-gpt-5.6-luna route:openai-chat-completions", []string{chat}, http.StatusBadRequest},
-		"openai responses":               {"deployment:openai-gpt-5.6-luna", []string{responses}, http.StatusBadRequest},
-		"azure chat":                     {"deployment:azure-gpt-5.6-sol route:azure-chat-completions", []string{chat}, http.StatusBadRequest},
-		"azure responses":                {"deployment:azure-gpt-5.6-sol", []string{responses}, http.StatusBadRequest},
-		"claude":                         {"deployment:anthropic-claude-haiku-5-5", []string{chat, responses}, http.StatusBadRequest},
-		"muse on Agent Platform":         {"deployment:google-cloud-muse-ember-1.1", []string{chat, responses}, http.StatusBadRequest},
-		"xai/grok-4.7 on Agent Platform": {"deployment:google-cloud-grok-4.7", []string{chat, responses}, http.StatusOK},
-		"mistral-large-4 on Azure":       {"deployment:azure-mistral-large-4-v1", []string{chat, responses}, http.StatusOK},
+		"openai chat":      {"deployment:openai-gpt-5.6-luna route:openai-chat-completions", []string{chat}},
+		"openai responses": {"deployment:openai-gpt-5.6-luna", []string{responses}},
+		"azure chat":       {"deployment:azure-gpt-5.6-sol route:azure-chat-completions", []string{chat}},
+		"azure responses":  {"deployment:azure-gpt-5.6-sol", []string{responses}},
+		"claude":           {"deployment:anthropic-claude-haiku-5-5", []string{chat, responses}},
 	} {
-		took := answered(t, recorded, api, sent.status)
-		if sent.status != http.StatusOK && !strings.Contains(string(took.Response.Body), "additionalProperties") {
+		took := answered(t, recorded, api, http.StatusBadRequest)
+		if !strings.Contains(string(took.Response.Body), "additionalProperties") {
 			t.Errorf("%s refused it for another reason: %s", api, took.Response.Body)
 		}
 		// The recorded functions have an empty description, which says nothing more.

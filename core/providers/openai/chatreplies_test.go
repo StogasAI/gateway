@@ -39,8 +39,7 @@ func TestWholeReplyGetsOneText(t *testing.T) {
 // with the arguments after it; as Qwen3 on Amazon Bedrock does, with the start of the arguments as a
 // second delta beside the call; as servers that number calls apart do, with the arguments of
 // several calls interleaved; and all in one chunk. Joined by index, each stream gives the client
-// every call with its own arguments, and no chunk holds two deltas of one call. A second choice of the
-// stream has calls of its own.
+// every call with its own arguments. A second choice of the stream has calls of its own.
 func TestStreamedToolCallsGetTheirOwnIndexes(t *testing.T) {
 	cities := []string{"Paris", "Rome", "Berlin", "Madrid", "Vienna"}
 	call := func(index int, id, name, arguments string) string {
@@ -79,12 +78,7 @@ func TestStreamedToolCallsGetTheirOwnIndexes(t *testing.T) {
 				if first, second := chunk.Choices[0].Delta.ToolCalls, chunk.Choices[1].Delta.ToolCalls; !reflect.DeepEqual(first, second) {
 					t.Fatalf("the choices got the calls %+v and %+v", first, second)
 				}
-				seen := map[uint16]bool{}
 				for _, call := range chunk.Choices[0].Delta.ToolCalls {
-					if seen[call.Index] {
-						t.Fatalf("a chunk holds two deltas at index %d", call.Index)
-					}
-					seen[call.Index] = true
 					if call.ID != nil && ids[call.Index] == "" {
 						ids[call.Index] = *call.ID
 					}

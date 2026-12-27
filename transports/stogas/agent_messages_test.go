@@ -301,8 +301,7 @@ func TestCodexHelpersWorkWithEveryModel(t *testing.T) {
 			if test.binding == "" {
 				_, err := agentCheck(t, agentAccount, request)
 				var refusal catalog.APIError
-				if !errors.As(err, &refusal) || refusal.StatusCode != 400 || refusal.Param != "input" ||
-					refusal.Message != "An agent_message with encrypted_content is supported only for OpenAI's models on OpenAI, Azure, AWS and Google Cloud" {
+				if !errors.As(err, &refusal) || refusal.StatusCode != 400 || refusal.Param != "input[5].content[1].encrypted_content" {
 					t.Fatalf("ciphertext: %v", err)
 				}
 				return

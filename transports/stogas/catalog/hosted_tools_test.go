@@ -481,23 +481,22 @@ func TestSnapshotValidationRejectsCallPricesOutsideHostedTools(t *testing.T) {
 	}
 }
 
-// A simulation with a tool that only OpenAI's own API takes passes over the other providers, as
-// the request does.
-func TestSimulationsRouteOpenAIOnlyToolsAsRequestsDo(t *testing.T) {
+// A tool that OpenAI's models call by its type rules out a deployment on another interface, in a simulation
+// as in a request. A provider on OpenAI's Responses API says itself which of them it takes.
+func TestTypedToolsRuleOutOtherInterfaces(t *testing.T) {
 	loadTestCatalog(t)
-	source, err := policy.CompileSource([]byte(`{"routing":{"sort":[{"order":["provider:azure","provider:openai"]},{"by":"deployment.id"}]}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	azureFirst, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	input := RequestInput{Policy: azureFirst, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}}}
-	for tool, want := range map[string]schemas.ModelProvider{"function": schemas.Azure, "apply_patch": schemas.OpenAI} {
-		simulation := simulate(input, RouteResponses, "gpt-5.6-sol", toolsOf(tool))
-		if simulation.Err != nil || len(simulation.Pairs) == 0 || simulation.Pairs[0].Provider != want {
-			t.Errorf("%s: pairs %+v, error %v, want %s first", tool, simulation.Pairs, simulation.Err, want)
+	input := RequestInput{AvailableCredentials: map[string][]int{"anthropic": {0}, "azure": {0}, "chutes": {0}, "openai": {0}}}
+	for deployment, takes := range map[string]bool{
+		"openai-gpt-5.6-sol": true, "azure-gpt-5.6-sol": true, "anthropic-claude-opus-5-5": false, "chutes-glm-5.2": false,
+	} {
+		for _, tool := range []string{"apply_patch", "computer", "shell", "tool_search"} {
+			simulation := simulate(input, RouteResponses, "deployment:"+deployment, toolsOf(tool))
+			if (simulation.Err == nil) != takes {
+				t.Errorf("%s on %s: %v", tool, deployment, simulation.Err)
+			}
+			if refusal := PublicError(simulation.Err); simulation.Err != nil && refusal.Param != "tools[0].type" {
+				t.Errorf("%s on %s fails with %+v", tool, deployment, refusal)
+			}
 		}
 	}
 }

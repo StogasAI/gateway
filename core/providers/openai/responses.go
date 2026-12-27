@@ -1211,8 +1211,6 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 		Input: OpenAIResponsesRequestInput{
 			OpenAIResponsesRequestInputArray: messages,
 		},
-		// AWS documents an effort and a summary by their values alone, and leaving them out.
-		leavesOutUnsetReasoning: baseProvider == schemas.BedrockMantle || baseProvider == schemas.Bedrock,
 	}
 	// Vertex returns meta/muse-* but its /publishers/meta/ endpoint rejects
 	// the redundant publisher in the request body. Keep the caller's ID intact.
@@ -1338,7 +1336,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 			if summary := req.ResponsesParameters.Reasoning.Summary; summary != nil && *summary != "auto" {
 				switch schemas.ResolveBaseProvider(ctx, bifrostReq.Provider) {
 				case schemas.Bedrock, schemas.BedrockMantle:
-					// Grok takes each of them.
+					// Grok takes each of them, as its model card on Bedrock says.
 					if !schemas.IsGrokModel(capModel) {
 						req.ResponsesParameters.Reasoning.Summary = schemas.Ptr("auto")
 					}
@@ -1444,7 +1442,7 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 		req.Tools = normalizedTools
 	}
 	if bifrostReq.Provider != schemas.OpenAI && !schemas.IsOpenAIModel(capModel) {
-		req.fitResponsesToOtherAuthors()
+		schemas.NarrowResponsesAllowedTools(&req.ResponsesParameters)
 	}
 
 	// Filter out tools that the OpenAI-compatible target doesn't support.

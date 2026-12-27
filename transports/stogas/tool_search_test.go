@@ -259,7 +259,7 @@ func TestToolSearchRequestChecks(t *testing.T) {
 		{"a loaded tool with cache_control", request(clientSearch, output(`[{"type":"function","name":"find","cache_control":{"type":"ephemeral"}}]`)),
 			"Unknown parameter: 'input[2].tools[0].cache_control'."},
 		{"search items on Claude", strings.Replace(request(`{"type":"function","name":"find"}`, `,`+clientCall), "provider:openai gpt-5.5", "deployment:anthropic-claude-sonnet-4-6", 1),
-			"The tool tool_search with execution client is supported only for OpenAI's models on OpenAI, Azure, AWS and Google Cloud"},
+			"input[1].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"image search", request(`{"type":"web_search","search_content_types":["text","image"]}`, ""), ""},
 		{"content types on the preview search", request(`{"type":"web_search_preview","search_content_types":["image"]}`, ""),
 			"Unknown parameter: 'tools[0].search_content_types'."},

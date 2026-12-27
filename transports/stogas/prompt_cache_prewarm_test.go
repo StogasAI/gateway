@@ -11,20 +11,20 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-// A prewarm writes the prompt cache and generates nothing. Only OpenAI's own Responses API takes
-// it: its Chat Completions and Azure refuse the field by name, whether true or false (captures
-// openai/prompt-cache-prewarm and azure/prompt-cache-prewarm).
-func TestPromptCachePrewarmReachesOnlyOpenAIResponses(t *testing.T) {
-	const refused = "prompt_cache_options.prewarm is supported only on OpenAI deployments that take prompt_cache_options"
+// A prewarm writes the prompt cache and generates nothing, so a deployment whose interface has no place for
+// it would bill for a reply that nobody asked for. OpenAI's Chat Completions and Azure refuse the field by
+// name, whether true or false (captures openai/prompt-cache-prewarm and azure/prompt-cache-prewarm).
+func TestPromptCachePrewarmNeverRunsAsAnOrdinaryRequest(t *testing.T) {
+	const refused = "prompt_cache_options.prewarm is not supported on deployment "
+	const way = ". Remove it or choose another deployment."
 	for _, item := range []struct {
-		name, path, model, options, extra, want, err string
+		name, path, model, options, want, err string
 	}{
 		{name: "OpenAI", model: "provider:openai gpt-5.6-luna", options: `{"prewarm":true}`, want: `{"prewarm":true}`},
 		{name: "OpenAI for 12 hours", model: "provider:openai gpt-5.6-luna", options: `{"ttl":"12h","prewarm":true}`, want: `{"ttl":"12h","prewarm":true}`},
-		// Routing passes over the provider that the request ranks first, which cannot serve it.
-		{name: "skips Azure for OpenAI", model: "gpt-5.6-luna", options: `{"prewarm":true}`, extra: `,"provider":{"order":["azure","openai"]}`, want: `{"prewarm":true}`},
-		{name: "Azure refuses", model: "deployment:azure-gpt-5.6-luna", options: `{"prewarm":true}`, err: refused},
-		{name: "Claude refuses", model: "deployment:anthropic-claude-opus-4-8", options: `{"prewarm":true}`, err: refused},
+		{name: "Azure, which refuses it itself", model: "deployment:azure-gpt-5.6-luna", options: `{"prewarm":true}`, want: `{"prewarm":true}`},
+		{name: "a model without cache options", model: "provider:openai gpt-5.5", options: `{"prewarm":true}`, err: refused + "openai-gpt-5.5-2026-04-23" + way},
+		{name: "Claude", model: "deployment:anthropic-claude-opus-4-8", options: `{"prewarm":true}`, err: refused + "anthropic-claude-opus-4-8" + way},
 		// Off is the default, and Azure refuses the field by name.
 		{name: "Azure without an off prewarm", model: "deployment:azure-gpt-5.6-luna", options: `{"prewarm":false}`},
 		{name: "Azure keeps the other options", model: "deployment:azure-gpt-5.6-luna", options: `{"mode":"explicit","prewarm":false}`, want: `{"mode":"explicit"}`},
@@ -40,7 +40,7 @@ func TestPromptCachePrewarmReachesOnlyOpenAIResponses(t *testing.T) {
 			}
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 				Method: "POST", Path: path,
-				Body: []byte(`{"model":"` + item.model + `",` + input + `,"prompt_cache_options":` + item.options + item.extra + `}`),
+				Body: []byte(`{"model":"` + item.model + `",` + input + `,"prompt_cache_options":` + item.options + `}`),
 			})
 			var state *State
 			if err == nil {
@@ -57,9 +57,6 @@ func TestPromptCachePrewarmReachesOnlyOpenAIResponses(t *testing.T) {
 				t.Fatal(err)
 			}
 			prewarm := item.want != "" && item.options != `{"mode":"explicit","prewarm":false}`
-			if prewarm && resolved.Provider != schemas.OpenAI {
-				t.Fatalf("a prewarm went to %s", resolved.Provider)
-			}
 			// The hold covers no output for a request that generates none.
 			if held := resolved.HeldOutputTokens(); (held == 0) != prewarm {
 				t.Fatalf("held output tokens = %d for prewarm %t", held, prewarm)

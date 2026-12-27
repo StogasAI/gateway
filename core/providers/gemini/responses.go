@@ -608,7 +608,14 @@ func ToGeminiResponsesResponse(bifrostResp *schemas.BifrostResponsesResponse) *G
 			if msg.Type != nil && *msg.Type == schemas.ResponsesMessageTypeFunctionCall && msg.ResponsesToolMessage != nil {
 				argsRaw := json.RawMessage("{}")
 				if msg.ResponsesToolMessage.Arguments != nil {
-					argsRaw = providerUtils.ObjectArguments(*msg.ResponsesToolMessage.Arguments)
+					rawArgs := strings.TrimSpace(*msg.ResponsesToolMessage.Arguments)
+					if rawArgs == "" {
+						rawArgs = "{}"
+					}
+					var buf bytes.Buffer
+					if err := json.Compact(&buf, []byte(rawArgs)); err == nil {
+						argsRaw = buf.Bytes()
+					}
 				}
 				functionCall := &FunctionCall{
 					Args: argsRaw,

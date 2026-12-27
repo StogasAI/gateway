@@ -382,12 +382,12 @@ func TestAzureOtherFormatsSendWhatAzureTook(t *testing.T) {
 
 // TestAzureMistralRequestsLeaveOutWhatAzureRefused sends each request that Azure refused for a
 // Mistral model as a client's request, with the customer's own credential. The gateway leaves the
-// refused field out of the body, or refuses a request that names a message other than a tool
-// result, whose name the model would otherwise not see.
+// refused field out of the body. The name of a message goes on, because only its writer can say what
+// the message means without it.
 func TestAzureMistralRequestsLeaveOutWhatAzureRefused(t *testing.T) {
 	recorded := providerCapture(t, "azure/other-model-formats-request-fields")
 	for deployment, model := range map[string]string{"azure-mistral-large-2512-v1": "mistral-large-3", "azure-mistral-large-4-v1": "mistral-large-4"} {
-		names := []string{"safety_identifier", "store", "user", "name", "developer message", "assistant reasoning_content", "assistant reasoning"}
+		names := []string{"safety_identifier", "store", "user", "developer message", "assistant reasoning_content", "assistant reasoning"}
 		if model == "mistral-large-3" {
 			names = append(names, "max_completion_tokens")
 		}

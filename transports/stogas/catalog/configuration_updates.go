@@ -374,7 +374,7 @@ func (u *configurationUpdates) stay(selection routingSelection, raw map[string]j
 	}
 	deployment, stay := *selection.deployment, u.changed
 	switch {
-	case deployment.servesOpenAIModel(selection.provider, RouteResponses, schemas.OpenAI, schemas.Azure):
+	case deployment.servesOpenAIModel(selection.provider, RouteResponses):
 		if !deployment.Capabilities.ExplicitPromptCaching || len(deployment.ReasoningEfforts) == 0 ||
 			deployment.Upstream.ReasoningMode != "" || rawStringValue(raw["truncation"]) == "auto" {
 			return updatedSettings{}
@@ -433,8 +433,7 @@ func (u *configurationUpdates) filter(selections []routingSelection, raw map[str
 	if u == nil {
 		return selections, nil, nil
 	}
-	compacts, _ := OpenAICompaction(raw["context_management"], nil)
-	u.continued = compacts != "" || state.Keeps
+	u.continued = compactsAtThreshold(raw) || state.Keeps
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {

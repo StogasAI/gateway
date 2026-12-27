@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -429,7 +430,7 @@ func TestBedrockResponsesSendsWhatAWSDocuments(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			sent := awsCustomerBody(t, test.path, `{"model":"deployment:`+test.deployment+`",`+test.client+`}`)
-			if !sameJSON(t, sent, json.RawMessage(`{`+test.want+`}`)) {
+			if !reflect.DeepEqual(withoutNulls(parsedJSON(t, string(sent))), parsedJSON(t, `{`+test.want+`}`)) {
 				t.Fatalf("sent %s, want {%s}", sent, test.want)
 			}
 		})
@@ -449,7 +450,6 @@ func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 		{"a custom tool", ask + `"tools":[{"type":"custom","name":"run"}]`, "does not take custom tools"},
 		{"web search", ask + `"tools":[{"type":"web_search"}]`, "web_search"},
 		{"a remote MCP server", ask + `"tools":[{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com"}]`, "mcp"},
-		{"a compaction", `"input":[{"role":"user","content":"hi"},{"type":"compaction_trigger"}]`, "OpenAI's compaction is supported only for OpenAI's models on OpenAI, Azure, AWS and Google Cloud"},
 		{"a stored reply", ask + `"store":true`, "store needs one of OpenAI's models"},
 		{"an earlier reply", ask + `"previous_response_id":"resp_1"`, "previous_response_id needs one of OpenAI's models"},
 		{"a conversation", ask + `"conversation":"conv_1"`, "conversation needs one of OpenAI's models"},

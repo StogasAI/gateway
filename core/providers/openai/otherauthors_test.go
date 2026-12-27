@@ -41,15 +41,15 @@ const otherAuthorsHistory = `[{"role":"developer","content":"Be brief.","name":"
 			{"id":"Ab3dE6gH9","type":"function","function":{"name":"look","arguments":"{}"}}]},
 	{"role":"tool","tool_call_id":"functions.look:0","content":"Seen."},{"role":"tool","tool_call_id":"Ab3dE6gH9","content":"Seen."}]`
 
-// Mistral's servers take only their own forms of the output limit, a call's ID, a message's name and the
-// developer role, in every family of Mistral's models.
+// Mistral's servers take only their own forms of the output limit and a call's ID, and no developer role. The
+// name of a message goes on as written, for Mistral to refuse.
 func TestMistralGetsTheFormsThatItTakes(t *testing.T) {
-	for _, model := range []string{"mistral-large-3", "ministral-3-8b", "devstral-2512", "magistral-small", "pixtral-large", "voxtral-small"} {
+	for _, model := range []string{"mistral-large-3", "mistral.ministral-3-8b-instruct"} {
 		body := openAIBody(t, schemas.Azure, model, otherAuthorsHistory, `{"max_completion_tokens":9}`)
 		assert.Equal(t, `9`, gjson.Get(body, "max_tokens").Raw, body)
 		assert.False(t, gjson.Get(body, "max_completion_tokens").Exists(), body)
 		assert.Equal(t, `["system","user","assistant","tool","tool"]`, gjson.Get(body, "messages.#.role").Raw)
-		assert.Equal(t, `[]`, gjson.Get(body, "messages.#.name").Raw)
+		assert.Equal(t, `["ops","ada"]`, gjson.Get(body, "messages.#.name").Raw)
 		mapped := gjson.Get(body, "messages.2.tool_calls.0.id").String()
 		assert.Regexp(t, `^[0-9A-Za-z]{9}$`, mapped)
 		assert.Equal(t, mapped, gjson.Get(body, "messages.3.tool_call_id").String())
@@ -81,8 +81,8 @@ func TestOtherAuthorsKeepTheRestOfTheFormat(t *testing.T) {
 	}
 }
 
-// Only OpenAI's models read a function without parameters as one without arguments, and a list of allowed
-// tools. The others get an empty object, and the allowed tools alone with the list's mode.
+// Only OpenAI's models take a list of allowed tools. The others get the allowed tools alone, with the list's
+// mode, and a function without parameters goes to all of them as written.
 func TestOtherAuthorsGetToolsThatTheyRead(t *testing.T) {
 	const hello = `[{"role":"user","content":"Hi."}]`
 	const tools = `"tools":[{"type":"function","function":{"name":"a"}},{"type":"function","function":{"name":"b","parameters":{"type":"object","properties":{"x":{"type":"string"}}}}}]`
@@ -91,10 +91,10 @@ func TestOtherAuthorsGetToolsThatTheyRead(t *testing.T) {
 	const itemChoice = `"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"function","name":"a"}]}`
 
 	body := openAIBody(t, schemas.Azure, "kimi-k3.1-pro", hello, `{`+tools+`,`+chatChoice+`}`)
-	assert.JSONEq(t, `[{"type":"function","function":{"name":"a","parameters":{"type":"object","properties":{}}}}]`, gjson.Get(body, "tools").Raw)
+	assert.JSONEq(t, `[{"type":"function","function":{"name":"a"}}]`, gjson.Get(body, "tools").Raw)
 	assert.Equal(t, `"required"`, gjson.Get(body, "tool_choice").Raw)
 	body = responsesBody(t, schemas.Azure, "kimi-k3.1-pro", hello, `{`+itemTools+`,`+itemChoice+`}`)
-	assert.JSONEq(t, `[{"type":"function","name":"a","parameters":{"type":"object","properties":{}}}]`, gjson.Get(body, "tools").Raw)
+	assert.JSONEq(t, `[{"type":"function","name":"a"}]`, gjson.Get(body, "tools").Raw)
 	assert.Equal(t, `"required"`, gjson.Get(body, "tool_choice").Raw)
 
 	body = openAIBody(t, schemas.Azure, "gpt-5.4-mini", hello, `{`+tools+`,`+chatChoice+`}`)
@@ -176,15 +176,15 @@ func TestSamplingFollowsTheLastEffort(t *testing.T) {
 	}
 }
 
-// Bedrock documents an effort and a summary by their values alone, and takes an earlier reasoning item only
-// with an ID, which a client such as Codex drops.
+// Bedrock takes an earlier reasoning item only with an ID, which a client such as Codex drops, and Grok there
+// takes each kind of summary.
 func TestReasoningOnBedrock(t *testing.T) {
 	const history = `[{"type":"reasoning","summary":[],"encrypted_content":"abc"},{"role":"user","content":"Hi."}]`
 	body := responsesBody(t, schemas.BedrockMantle, "xai.grok-4.6", history, `{"reasoning":{"effort":"low"}}`)
-	assert.JSONEq(t, `{"effort":"low"}`, gjson.Get(body, "reasoning").Raw)
+	assert.JSONEq(t, `{"effort":"low","summary":null}`, gjson.Get(body, "reasoning").Raw)
 	assert.NotEmpty(t, gjson.Get(body, "input.0.id").String(), body)
 	body = responsesBody(t, schemas.BedrockMantle, "xai.grok-4.6", history, `{"reasoning":{"summary":"concise"}}`)
-	assert.JSONEq(t, `{"summary":"concise"}`, gjson.Get(body, "reasoning").Raw)
+	assert.JSONEq(t, `{"effort":null,"summary":"concise"}`, gjson.Get(body, "reasoning").Raw)
 	body = responsesBody(t, schemas.OpenAI, "gpt-5.4-mini", history, `{"reasoning":{"effort":"low","summary":"updates"}}`)
 	assert.JSONEq(t, `{"effort":"low","summary":null}`, gjson.Get(body, "reasoning").Raw)
 	assert.False(t, gjson.Get(body, "input.0.id").Exists(), body)

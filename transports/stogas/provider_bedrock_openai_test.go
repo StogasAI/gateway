@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -97,7 +98,7 @@ func TestBedrockSendsOpenAIModelsAResponsesRequest(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			sent := awsCustomerBody(t, test.path, `{"model":"deployment:`+test.deployment+`",`+test.client+`}`)
-			if !sameJSON(t, sent, json.RawMessage(`{`+test.want+`}`)) {
+			if !reflect.DeepEqual(withoutNulls(parsedJSON(t, string(sent))), parsedJSON(t, `{`+test.want+`}`)) {
 				t.Fatalf("sent %s, want {%s}", sent, test.want)
 			}
 		})
@@ -118,7 +119,6 @@ func TestBedrockRefusesWhatItLacksForOpenAIModels(t *testing.T) {
 		{"code interpreter", ask + `"tools":[{"type":"code_interpreter","container":{"type":"auto"}}]`, "No deployment for this request runs code_interpreter. Remove the tool or choose another model."},
 		{"image generation", ask + `"tools":[{"type":"image_generation"}]`, "No deployment for this request runs image_generation. Remove the tool or choose another model."},
 		{"a remote MCP server", ask + `"tools":[{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com"}]`, "No deployment for this request runs mcp. Remove the tool or choose another model."},
-		{"compaction at a threshold", ask + `"context_management":[{"type":"compaction"}]`, "OpenAI's compaction in context_management is supported only for OpenAI's models on OpenAI, Azure and Google Cloud"},
 		{"pro mode", ask + `"reasoning":{"mode":"pro"}`, "Your key can use the model only with reasoning.mode standard."},
 		{"Flex", ask + `"service_tier":"flex"`, "Your key can use the model only at service_tier standard."},
 		{"background work", ask + `"background":true`, "background is not supported"},

@@ -308,7 +308,7 @@ var changedFields = map[string][]changedField{
 			"only Responses takes back what it says about an earlier item"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "input.message.content.output_text.annotations messages.assistant.annotations",
 			"a citation of a file holds only at the provider that wrote it, and Chat Completions and Gemini read none"},
-		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI + "|azure-mistral-large-4-v1", "messages.system.name messages.developer.name messages.user.name messages.assistant.name messages.tool.name",
+		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI, "messages.system.name messages.developer.name messages.user.name messages.assistant.name messages.tool.name",
 			"only OpenAI's Chat Completions takes a message's name"},
 		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "messages.tool.name",
 			"the call says which function it is"},
