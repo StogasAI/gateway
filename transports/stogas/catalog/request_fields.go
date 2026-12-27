@@ -218,7 +218,7 @@ var (
 
 		"web_search_call": itemFields.and(leaves("call_id"), fields{"tool_caller": hostedCaller, "error": exact{each(stringValue, "type", "code")},
 			"action": exact{leaves("type", "query", "queries", "url", "pattern").and(fields{
-				"sources": listShape{leaves("type", "url", "title", "encrypted_content", "page_age")}})},
+				"sources": listShape{leaves("type", "url", "name", "title", "encrypted_content", "page_age")}})},
 			"results": listShape{leaves("type", "url", "title", "snippet", "image_url", "thumbnail_url", "source_website_url",
 				"caption", "image_width", "image_height", "thumbnail_width", "thumbnail_height")}}),
 		"web_fetch_call": itemFields.and(leaves("call_id", "web_fetch_result_type", "web_fetch_result_url", "web_fetch_retrieved_at", "web_fetch_error_code"),
@@ -344,7 +344,7 @@ var (
 		"conversation":         leaves("id"),
 		"access_programs":      leaves("cyber"),
 		"image":                leaves("context_compression"),
-		"prompt_cache_options": leaves("mode", "ttl", "prewarm"),
+		"prompt_cache_options": leaves("mode", "ttl", "prewarm", "comparison_response_id"),
 		"stream_options":       leaves("include_obfuscation"),
 		"include":              listShape{included},
 		"task_budget":          leaves("type", "total", "remaining"),

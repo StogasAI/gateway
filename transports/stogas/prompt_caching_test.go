@@ -95,6 +95,35 @@ func TestPolicyLongPromptCacheReachesOpenAIResponses(t *testing.T) {
 	}
 }
 
+// OpenAI alone says why a request missed the prompt cache of an earlier reply (captures openai/prompt-cache-diagnostics
+// and azure/prompt-cache-diagnostics). It refuses the ID of another provider's reply, which a client sends when its
+// conversation moves between models, so that request goes without the question, as on every other provider, and says so.
+func TestAPromptCacheComparisonReachesOnlyOpenAI(t *testing.T) {
+	const ask = `"input":"hi","max_output_tokens":16,"prompt_cache_options":`
+	for _, tc := range []struct{ name, mode, provider, model, options, want string }{
+		{"OpenAI", "off", "openai", "openai-gpt-5.6-luna", `{"comparison_response_id":"resp_1"}`, `{"comparison_response_id":"resp_1"}`},
+		{"a policy's 12 hours", "12h", "openai", "openai-gpt-5.6-luna", `{"comparison_response_id":"resp_1"}`, `{"comparison_response_id":"resp_1","ttl":"12h"}`},
+		{"a reply of Claude's", "off", "openai", "openai-gpt-5.6-luna", `{"comparison_response_id":"msg_1"}`, ""},
+		{"a reply of Claude's beside a lifetime", "off", "openai", "openai-gpt-5.6-luna", `{"ttl":"12h","comparison_response_id":"msg_1"}`, `{"ttl":"12h"}`},
+		{"Azure", "off", "azure", "azure-gpt-5.6-luna", `{"mode":"explicit","comparison_response_id":"resp_1"}`, `{"mode":"explicit"}`},
+		{"Claude", "off", "anthropic", "anthropic-claude-sonnet-4-6", `{"comparison_response_id":"resp_1"}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state, sent := underPromptCaching(t, tc.mode, tc.provider, "/v1/responses", `{"model":"deployment:`+tc.model+`",`+ask+tc.options+`}`)
+			if got := string(sent["prompt_cache_options"]); got != tc.want {
+				t.Errorf("provider got prompt_cache_options %s, want %s", got, tc.want)
+			}
+			dropped := slices.Contains(state.Resolution.DroppedSettings(), "prompt_cache_options")
+			if kept := strings.Contains(tc.want, "comparison_response_id"); dropped == kept {
+				t.Errorf("the reply names the comparison as left out = %t", dropped)
+			}
+		})
+	}
+	if err := requestCheckError(t, "/v1/chat/completions", `{"model":"deployment:openai-gpt-5.6-luna","messages":[{"role":"user","content":"hi"}],"prompt_cache_options":{"comparison_response_id":"resp_1"}}`); err == nil || err.Error() != "Unknown parameter: 'prompt_cache_options.comparison_response_id'." {
+		t.Errorf("Chat Completions takes a comparison, which OpenAI refuses there: %v", err)
+	}
+}
+
 // A policy's off adds nothing to a request, so each provider caches what it caches by itself, and the
 // hold prices those writes. A request turns them off, in OpenAI's words on every provider that has a
 // switch.

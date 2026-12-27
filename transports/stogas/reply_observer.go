@@ -421,7 +421,8 @@ type requestEcho struct {
 // echoRequest writes the settings that a reply repeats as the client sent them, because the provider got some
 // of them in another form: a redacted text, the hash of an identifier, or a tool's credentials. A setting that
 // the client left out, or that the deployment serves the request without, keeps what the provider says it ran
-// with, except where the gateway sent one of its own.
+// with, except where the gateway sent one of its own, and so does one that lets the model choose: OpenAI
+// answers the context auto and the summary auto with what it chose.
 func echoRequest(state *State, response *schemas.BifrostResponsesResponse) error {
 	sent, body := requestEcho{}, state.Resolution.WireView().RawBody()
 	encoded, err := json.Marshal(body)
@@ -435,8 +436,8 @@ func echoRequest(state *State, response *schemas.BifrostResponsesResponse) error
 		return ErrProviderResponseMalformed
 	}
 	if own, ran := sent.Reasoning, response.Reasoning; own != nil && ran != nil {
-		own.Effort, own.Summary = cmp.Or(own.Effort, ran.Effort), cmp.Or(own.Summary, ran.Summary)
-		own.Context, own.Mode = cmp.Or(own.Context, ran.Context), cmp.Or(own.Mode, ran.Mode)
+		own.Effort, own.Mode = cmp.Or(own.Effort, ran.Effort), cmp.Or(own.Mode, ran.Mode)
+		own.Context, own.Summary = cmp.Or(ran.Context, own.Context), cmp.Or(ran.Summary, own.Summary)
 	}
 	if own, ran := sent.Text, response.Text; own != nil && ran != nil {
 		own.Format, own.Verbosity = cmp.Or(own.Format, ran.Format), cmp.Or(own.Verbosity, ran.Verbosity)

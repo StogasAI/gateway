@@ -1,0 +1,1209 @@
+{
+	"shows": "With prompt_cache_options comparison_response_id, OpenAI's Responses API says in prompt_cache_diagnostics how a request's cached prefix compares with an earlier reply's, also of one that it did not store: cache_hit, cache_miss with a reason where a tool changed, comparison_response_not_found for an ID that it does not know, and unavailable for a model before GPT-5.6. Chat Completions and an ID that does not start with resp get 400.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "first",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 32,
+					"input": [
+						{
+							"role": "developer",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Run 42425785-8bca-4adf-8d0a-7305ed0417e2. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_time",
+							"parameters": {
+								"type": "object",
+								"properties": {},
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798343654,
+					"created_at": 1798343654,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0d3de4504faab082016b308be5ed3c87d28f2f29e3dca1c9c3",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 32,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0d3de4504faab082016b308be6cfb887d2b43dd13952f3bb91",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": null,
+							"name": "get_time",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {},
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1343,
+						"input_tokens_details": {
+							"cache_write_tokens": 1340,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 1340
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 1349
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "the same prompt",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 32,
+					"input": [
+						{
+							"role": "developer",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Run 42425785-8bca-4adf-8d0a-7305ed0417e2. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_time",
+							"parameters": {
+								"type": "object",
+								"properties": {},
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"prompt_cache_options": {
+						"comparison_response_id": "resp_0d3de4504faab082016b308be5ed3c87d28f2f29e3dca1c9c3"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798343655,
+					"created_at": 1798343655,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_09e33393ec6e9dad016b308be712a487d2960373f71b1530bb",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 32,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_09e33393ec6e9dad016b308be7c68c87d2a8fb7ce514fc6256",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_diagnostics": {
+						"type": "cache_hit"
+					},
+					"prompt_cache_key": null,
+					"prompt_cache_options": {
+						"comparison_response_id": "resp_0d3de4504faab082016b308be5ed3c87d28f2f29e3dca1c9c3",
+						"mode": "implicit",
+						"ttl": "30m"
+					},
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": null,
+							"name": "get_time",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {},
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1343,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 1340
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 1348
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "another tool, streamed",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 32,
+					"input": [
+						{
+							"role": "developer",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Run 42425785-8bca-4adf-8d0a-7305ed0417e2. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_date",
+							"parameters": {
+								"type": "object",
+								"properties": {},
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"prompt_cache_options": {
+						"comparison_response_id": "resp_0d3de4504faab082016b308be5ed3c87d28f2f29e3dca1c9c3"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"sequence_number": 0,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_01b030665a911b90016b308be7fec487d28fe4bc6eeee49a9c",
+							"object": "response",
+							"created_at": 1798343656,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [
+								{
+									"type": "function",
+									"name": "get_date",
+									"description": null,
+									"parameters": {
+										"type": "object",
+										"properties": {},
+										"additionalProperties": false
+									},
+									"output_schema": null,
+									"strict": true
+								}
+							],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"prompt_cache_options": {
+								"ttl": "30m",
+								"mode": "implicit",
+								"comparison_response_id": "resp_0d3de4504faab082016b308be5ed3c87d28f2f29e3dca1c9c3"
+							},
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "none",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 32,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					},
+					{
+						"type": "response.in_progress",
+						"sequence_number": 1,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_01b030665a911b90016b308be7fec487d28fe4bc6eeee49a9c",
+							"object": "response",
+							"created_at": 1798343656,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [
+								{
+									"type": "function",
+									"name": "get_date",
+									"description": null,
+									"parameters": {
+										"type": "object",
+										"properties": {},
+										"additionalProperties": false
+									},
+									"output_schema": null,
+									"strict": true
+								}
+							],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"prompt_cache_options": {
+								"ttl": "30m",
+								"mode": "implicit",
+								"comparison_response_id": "resp_0d3de4504faab082016b308be5ed3c87d28f2f29e3dca1c9c3"
+							},
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "none",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 32,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					},
+					{
+						"type": "response.output_item.added",
+						"sequence_number": 2,
+						"output_index": 0,
+						"item": {
+							"type": "message",
+							"id": "msg_01b030665a911b90016b308be842a887d2ac171f6864030e85",
+							"role": "assistant",
+							"status": "in_progress",
+							"content": [],
+							"phase": "final_answer"
+						}
+					},
+					{
+						"type": "response.content_part.added",
+						"sequence_number": 3,
+						"item_id": "msg_01b030665a911b90016b308be842a887d2ac171f6864030e85",
+						"output_index": 0,
+						"content_index": 0,
+						"part": {
+							"type": "output_text",
+							"text": "",
+							"annotations": [],
+							"logprobs": []
+						}
+					},
+					{
+						"type": "response.output_text.delta",
+						"sequence_number": 4,
+						"item_id": "msg_01b030665a911b90016b308be842a887d2ac171f6864030e85",
+						"output_index": 0,
+						"content_index": 0,
+						"delta": "OK",
+						"logprobs": [],
+						"obfuscation": "kZTNmGvhkSDrtQ"
+					},
+					{
+						"type": "response.output_text.done",
+						"sequence_number": 5,
+						"item_id": "msg_01b030665a911b90016b308be842a887d2ac171f6864030e85",
+						"output_index": 0,
+						"content_index": 0,
+						"text": "OK",
+						"logprobs": []
+					},
+					{
+						"type": "response.content_part.done",
+						"sequence_number": 6,
+						"item_id": "msg_01b030665a911b90016b308be842a887d2ac171f6864030e85",
+						"output_index": 0,
+						"content_index": 0,
+						"part": {
+							"type": "output_text",
+							"text": "OK",
+							"annotations": [],
+							"logprobs": []
+						}
+					},
+					{
+						"type": "response.output_item.done",
+						"sequence_number": 7,
+						"output_index": 0,
+						"item": {
+							"type": "message",
+							"id": "msg_01b030665a911b90016b308be842a887d2ac171f6864030e85",
+							"role": "assistant",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"text": "OK",
+									"annotations": [],
+									"logprobs": []
+								}
+							],
+							"phase": "final_answer"
+						}
+					},
+					{
+						"type": "response.completed",
+						"sequence_number": 8,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_01b030665a911b90016b308be7fec487d28fe4bc6eeee49a9c",
+							"object": "response",
+							"created_at": 1798343656,
+							"completed_at": 1798343656,
+							"status": "completed",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [
+								{
+									"type": "message",
+									"id": "msg_01b030665a911b90016b308be842a887d2ac171f6864030e85",
+									"role": "assistant",
+									"status": "completed",
+									"content": [
+										{
+											"type": "output_text",
+											"text": "OK",
+											"annotations": [],
+											"logprobs": []
+										}
+									],
+									"phase": "final_answer"
+								}
+							],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [
+								{
+									"type": "function",
+									"name": "get_date",
+									"description": null,
+									"parameters": {
+										"type": "object",
+										"properties": {},
+										"additionalProperties": false
+									},
+									"output_schema": null,
+									"strict": true
+								}
+							],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"prompt_cache_options": {
+								"ttl": "30m",
+								"mode": "implicit",
+								"comparison_response_id": "resp_0d3de4504faab082016b308be5ed3c87d28f2f29e3dca1c9c3"
+							},
+							"prompt_cache_diagnostics": {
+								"type": "cache_miss",
+								"reason": "tools_changed",
+								"cache_missed_tokens": 1869,
+								"comparison_reusable_tokens": 1869
+							},
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "none",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": {
+								"input_tokens": 1343,
+								"input_tokens_details": {
+									"cached_tokens": 0,
+									"cache_write_tokens": 1340,
+									"cache_write_tokens_details": {
+										"ttl_30m_tokens": 1340,
+										"ttl_12h_tokens": 0
+									}
+								},
+								"output_tokens": 5,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 1348
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 32,
+							"max_tool_calls": null,
+							"service_tier": "default",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "an unknown reply",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 32,
+					"input": [
+						{
+							"role": "developer",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Run 42425785-8bca-4adf-8d0a-7305ed0417e2. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_time",
+							"parameters": {
+								"type": "object",
+								"properties": {},
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"prompt_cache_options": {
+						"comparison_response_id": "resp_00000000000000000000000000000000000000000000000000"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798343657,
+					"created_at": 1798343656,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0fc61a46d658c381016b308be8644c87d29d565941e122b755",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 32,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0fc61a46d658c381016b308be8ef3c87d28591d3dfceb0b95e",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_diagnostics": {
+						"type": "comparison_response_not_found"
+					},
+					"prompt_cache_key": null,
+					"prompt_cache_options": {
+						"comparison_response_id": "resp_00000000000000000000000000000000000000000000000000",
+						"mode": "implicit",
+						"ttl": "30m"
+					},
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": null,
+							"name": "get_time",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {},
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1343,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 1340
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 1349
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "an older model",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 32,
+					"input": [
+						{
+							"role": "developer",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Run 42425785-8bca-4adf-8d0a-7305ed0417e2. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_time",
+							"parameters": {
+								"type": "object",
+								"properties": {},
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"prompt_cache_options": {
+						"comparison_response_id": "resp_0d3de4504faab082016b308be5ed3c87d28f2f29e3dca1c9c3"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798343657,
+					"created_at": 1798343657,
+					"error": null,
+					"frequency_penalty": 0,
+					"id": "resp_0d21e919d29c416e016b308be9255487d2b9c42af59b639790",
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 32,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"moderation": null,
+					"object": "response",
+					"output": [
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_0d21e919d29c416e016b308be941b087d2bba2be985e6a7391",
+							"phase": "final_answer",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_diagnostics": {
+						"type": "unavailable"
+					},
+					"prompt_cache_key": null,
+					"prompt_cache_options": {
+						"comparison_response_id": "resp_0d3de4504faab082016b308be5ed3c87d28f2f29e3dca1c9c3",
+						"mode": "implicit",
+						"ttl": "30m"
+					},
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"status": "completed",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"description": null,
+							"name": "get_time",
+							"output_schema": null,
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {},
+								"type": "object"
+							},
+							"strict": true,
+							"type": "function"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1343,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 1348
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "an ID of another kind",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 32,
+					"input": [
+						{
+							"role": "developer",
+							"content": [
+								{
+									"type": "input_text",
+									"text": "Run 42425785-8bca-4adf-8d0a-7305ed0417e2. item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57 item58 item59 item60 item61 item62 item63 item64 item65 item66 item67 item68 item69 item70 item71 item72 item73 item74 item75 item76 item77 item78 item79 item80 item81 item82 item83 item84 item85 item86 item87 item88 item89 item90 item91 item92 item93 item94 item95 item96 item0 item1 item2 item3 item4 item5 item6 item7 item8 item9 item10 item11 item12 item13 item14 item15 item16 item17 item18 item19 item20 item21 item22 item23 item24 item25 item26 item27 item28 item29 item30 item31 item32 item33 item34 item35 item36 item37 item38 item39 item40 item41 item42 item43 item44 item45 item46 item47 item48 item49 item50 item51 item52 item53 item54 item55 item56 item57"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_time",
+							"parameters": {
+								"type": "object",
+								"properties": {},
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"prompt_cache_options": {
+						"comparison_response_id": "msg_011CgPEgnh8qz3rwSosq5ZMJ"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'prompt_cache_options.comparison_response_id': 'msg_011CgPEgnh8qz3rwSosq5ZMJ'. Expected an ID that begins with 'resp'.",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_options.comparison_response_id",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "chat",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-6-luna",
+					"max_completion_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"prompt_cache_options": {
+						"comparison_response_id": "resp_0d3de4504faab082016b308be5ed3c87d28f2f29e3dca1c9c3"
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'prompt_cache_options.comparison_response_id'.",
+						"type": "invalid_request_error",
+						"param": "prompt_cache_options.comparison_response_id",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		}
+	]
+}

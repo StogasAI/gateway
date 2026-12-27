@@ -344,6 +344,7 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"azure/tool-search: hosted search stream":                       {2, 2, 2},
 		"azure/provisioned: responses stream":                           {4, 4, 4},
 		"openai/image-context-compression: gpt-6-luna enabled streamed": {4, 4, 4},
+		"openai/prompt-cache-diagnostics: another tool, streamed":       {4, 4, 4},
 		// A prewarm generates nothing.
 		"openai/prompt-cache-prewarm: prewarm streamed for 12 hours": {never, never, never},
 		// A compaction is encrypted content, which counts from the event that ends its item, as a

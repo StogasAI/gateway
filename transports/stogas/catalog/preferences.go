@@ -89,7 +89,8 @@ var preferences = map[string]preference{
 		return (r.RunsOpenAIModel() && !r.runsOpenAIOnBedrock() || r.RunsMetaModel()) && r.Deployment.Capabilities.ImplicitPromptCaching
 	}, chat: func(p *schemas.ChatParameters) { p.PromptCacheRetention = nil }, responses: func(p *schemas.ResponsesParameters) { p.PromptCacheRetention = nil }},
 	"prompt_cache_options": {carried: (*ResolvedRequest).takesPromptCacheOptions, lost: func(r *ResolvedRequest) bool {
-		return !r.takesPromptCacheOptions() || r.settings.cacheOption("ttl") == PromptCacheTTL12h && !r.WritesLongPromptCache()
+		return !r.takesPromptCacheOptions() || r.settings.cacheOption("ttl") == PromptCacheTTL12h && !r.WritesLongPromptCache() ||
+			r.settings.cacheOption("comparison_response_id") != "" && !r.comparesPromptCache()
 	}, chat: func(p *schemas.ChatParameters) { p.PromptCacheOptions = nil }, responses: func(p *schemas.ResponsesParameters) { p.PromptCacheOptions = nil }},
 	// How OpenAI's models compress the images of a request, which changes no price. Only OpenAI's
 	// own Responses API takes it: Azure and Chat Completions refuse the field by name (capture
@@ -392,26 +393,40 @@ func (r *ResolvedRequest) WritesLongPromptCache() bool {
 		len(r.Deployment.Pricing[billing.MeterCacheWrite12hInputTokens]) > 0
 }
 
-// keepCarriedPromptCacheTTL leaves out the request's 12-hour prompt cache lifetime where the
-// deployment does not write it.
-func (r *ResolvedRequest) keepCarriedPromptCacheTTL(raw map[string]json.RawMessage) {
-	if r.WritesLongPromptCache() {
-		return
-	}
+// comparesPromptCache reports whether the deployment says why the request missed the prompt cache of an earlier
+// reply. Only OpenAI's own Responses API does (captures openai/prompt-cache-diagnostics and
+// azure/prompt-cache-diagnostics), and it refuses a request that names a reply of another provider, which
+// answered an earlier turn of the same conversation.
+func (r *ResolvedRequest) comparesPromptCache() bool {
+	return r.Provider == schemas.OpenAI && r.WireRoute() == RouteResponses &&
+		strings.HasPrefix(r.settings.cacheOption("comparison_response_id"), "resp_")
+}
+
+// keepCarriedPromptCacheOptions leaves out the members of the request's prompt_cache_options that the
+// deployment has no control for: the 12-hour lifetime and the reply to compare with.
+func (r *ResolvedRequest) keepCarriedPromptCacheOptions(raw map[string]json.RawMessage) {
+	long, compares := r.settings.cacheOption("ttl") == PromptCacheTTL12h && !r.WritesLongPromptCache(), r.comparesPromptCache()
 	without := func(options *schemas.PromptCacheOptions) *schemas.PromptCacheOptions {
-		if options == nil || options.TTL == nil || *options.TTL != PromptCacheTTL12h {
-			return options
-		}
-		if options.Mode == nil {
+		if options == nil {
 			return nil
 		}
-		return &schemas.PromptCacheOptions{Mode: options.Mode}
+		kept := *options
+		if long {
+			kept.TTL = nil
+		}
+		if !compares {
+			kept.ComparisonResponseID = nil
+		}
+		if kept == (schemas.PromptCacheOptions{}) {
+			return nil
+		}
+		return &kept
 	}
-	var options struct {
-		TTL string `json:"ttl"`
-	}
-	if sonic.Unmarshal(raw["prompt_cache_options"], &options) == nil && options.TTL == PromptCacheTTL12h {
+	if long {
 		dropRawMember(raw, "prompt_cache_options", "ttl")
+	}
+	if !compares {
+		dropRawMember(raw, "prompt_cache_options", "comparison_response_id")
 	}
 	r.clearParameters(func(p *schemas.ChatParameters) { p.PromptCacheOptions = without(p.PromptCacheOptions) },
 		func(p *schemas.ResponsesParameters) { p.PromptCacheOptions = without(p.PromptCacheOptions) })
@@ -450,7 +465,7 @@ func (r *ResolvedRequest) KeepCarriedPreferences() {
 			r.chat.MaxTokens = nil
 		}
 	}
-	r.keepCarriedPromptCacheTTL(r.pricing.RawBody)
+	r.keepCarriedPromptCacheOptions(r.pricing.RawBody)
 	r.keepCarriedContent()
 }
 
@@ -557,7 +572,7 @@ func (r *ResolvedRequest) carryChatMessage(message *openaiprovider.OpenAIMessage
 // OpenAI, Azure and Bedrock refuse (captures openai/prompt-cache-lifetimes and
 // aws/chat-completions-prompt-caching), and Responses takes 12 hours only where the deployment writes
 // them. A breakpoint without its ttl lasts as long as the request's lifetime, which
-// keepCarriedPromptCacheTTL leaves at 12 hours only where it is taken.
+// keepCarriedPromptCacheOptions leaves at 12 hours only where it is taken.
 func (r *ResolvedRequest) carriedCacheMarks(control *schemas.CacheControl, breakpoint *schemas.PromptCacheBreakpoint, taken takenCacheMarks) (*schemas.CacheControl, *schemas.PromptCacheBreakpoint) {
 	if !taken.cacheControl {
 		control = nil

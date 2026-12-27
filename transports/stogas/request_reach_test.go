@@ -254,7 +254,7 @@ var changedFields = map[string][]changedField{
 			noControl},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "verbosity text.verbosity truncation reasoning.context",
 			noControl},
-		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-gpt-5.6-sol|" + cloudOpenAI, "image.context_compression",
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-gpt-5.6-sol|" + cloudOpenAI, "image.context_compression prompt_cache_options.comparison_response_id",
 			noControl},
 		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|aws-kimi-k3|google-cloud-grok-4.7", "frequency_penalty presence_penalty",
 			noControl},

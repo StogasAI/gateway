@@ -551,7 +551,7 @@ func TestProviderResponsesEchoesAreRebuiltFromTheValidatedRequest(t *testing.T) 
 }
 
 // TestAReplyStatesTheSettingsThatItsClientLeftOut keeps what the provider says of each setting that the client left
-// out, beside those that the client sent, also within one object.
+// out, beside those that the client sent, also within one object, and what the provider chose where the client let it.
 func TestAReplyStatesTheSettingsThatItsClientLeftOut(t *testing.T) {
 	const ran = `"reasoning":{"context":"all_turns","effort":"medium","mode":"standard","summary":"detailed"},` +
 		`"text":{"format":{"type":"text"},"verbosity":"medium"},"prompt_cache_options":{"mode":"implicit","ttl":"30m"}`
@@ -560,8 +560,8 @@ func TestAReplyStatesTheSettingsThatItsClientLeftOut(t *testing.T) {
 		{`,"reasoning":{"effort":"low"},"text":{"verbosity":"low"},"prompt_cache_options":{"ttl":"30m"}`,
 			`"reasoning":{"context":"all_turns","effort":"low","mode":"standard","summary":"detailed"},` +
 				`"text":{"format":{"type":"text"},"verbosity":"low"},"prompt_cache_options":{"mode":"implicit","ttl":"30m"}`},
-		{`,"reasoning":{"summary":"concise"},"text":{"format":{"type":"json_object"}},"prompt_cache_options":{"mode":"explicit"}`,
-			`"reasoning":{"context":"all_turns","effort":"medium","mode":"standard","summary":"concise"},` +
+		{`,"reasoning":{"summary":"auto","context":"auto"},"text":{"format":{"type":"json_object"}},"prompt_cache_options":{"mode":"explicit"}`,
+			`"reasoning":{"context":"all_turns","effort":"medium","mode":"standard","summary":"detailed"},` +
 				`"text":{"format":{"type":"json_object"},"verbosity":"medium"},"prompt_cache_options":{"mode":"explicit","ttl":"30m"}`},
 	} {
 		state := resolvedResponseValidationState(t, `{"model":"provider:openai gpt-5.6-sol","input":"Reply in JSON."`+test.sent+`}`)

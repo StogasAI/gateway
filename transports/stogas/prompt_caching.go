@@ -62,7 +62,7 @@ func setGatewayPromptCache(body []byte, lifetime string) ([]byte, error) {
 // setLongPromptCache has an OpenAI Responses body that sets nothing about caching write its cache
 // entries for 12 hours. The default implicit mode stays, which caches the end of the prompt.
 func setLongPromptCache(body []byte) ([]byte, error) {
-	return providerutils.SetJSONField(body, "prompt_cache_options", map[string]string{"ttl": promptCacheTTL12h})
+	return providerutils.SetJSONField(body, "prompt_cache_options.ttl", promptCacheTTL12h)
 }
 
 // keepPrewarm has a prewarm's body say so. Core leaves prompt_cache_options out for a model whose

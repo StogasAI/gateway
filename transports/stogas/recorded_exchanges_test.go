@@ -101,6 +101,7 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"", `(chat|responses) request \.(frequency_penalty|presence_penalty|repetition_penalty|seed|top_p|top_k): <nil>, not \S+`, "the catalog says that the model has no control for it"},
 	{"", `chat request \.max_completion_tokens: <nil>, not \S+`, "a limit above the deployment's own limits nothing"},
 	{"azure/prompt-cache-key-other-models", `chat request \.prompt_cache_key: <nil>, not .*`, "Azure refuses the key on models without a prompt cache"},
+	{"azure/prompt-cache-diagnostics", `responses request \.prompt_cache_options\.comparison_response_id: <nil>, not .*`, "Azure compares nothing"},
 	{"openai/prompt-cache-prewarm", `responses request \.prompt_cache_options\.prewarm: <nil>, not false`, "a prewarm that is off is the default"},
 	{"anthropic/tool-choice", `messages request \.tool_choice\.type: <nil>, not (auto|none)`, "a choice without tools chooses nothing"},
 	{"anthropic/tool-choice", `messages request \.tool_choice\.disable_parallel_tool_use: <nil>, not false`, "calls side by side are the default"},
