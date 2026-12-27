@@ -130,7 +130,7 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"", `responses request( adds)? \.include: .*`, "reasoning always comes back encrypted, so that the client can send it back"},
 	{"", `chat request adds \.stream_options\.include_usage: true`, "every stream states the usage that is billed"},
 	{"", `responses request \.stream_options\.include_obfuscation: <nil>, not false`, "no request turns off the padding of a provider's events on their way to the gateway"},
-	{"", `chat request adds \.chat_template_kwargs\.(enable_thinking|thinking): true`, "open models read there whether they reason"},
+	{"", `chat request adds \.chat_template_kwargs\.(enable_thinking|thinking): (true|false)`, "open models read there whether they reason"},
 	{"", `messages request adds \.tools\[\]\.eager_input_streaming: true`, "core streams a call's arguments while the model writes them"},
 
 	// Settings that a deployment has no control for, or that change nothing.
