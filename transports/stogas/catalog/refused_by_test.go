@@ -164,7 +164,7 @@ func refusingSettings() []refusingSetting {
 	}
 }
 
-// refusedRequest is a request of a workload that a setting can refuse under the policies.
+// request is a request of a workload that a setting can refuse under the policies.
 func (s refusingSetting) request(value RequestPolicy) RequestInput {
 	if s.path == "" {
 		s.path = "/v1/chat/completions"

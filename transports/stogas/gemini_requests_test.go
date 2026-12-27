@@ -269,7 +269,7 @@ func TestGeminiGetsMessagesAsGoogleTookThem(t *testing.T) {
 				if provider == "google-cloud" && (strings.HasPrefix(capture, "google-ai-studio") && name == "docx") ||
 					provider == "google-ai-studio" && (strings.Contains(string(recorded.Request.Body), "gs://") || strings.HasSuffix(name, " first")) {
 					// Agent Platform reads no Word document, and the Developer API nothing in Cloud Storage and no
-					// conversation that starts with a call (TestAConversationStartsWithACall).
+					// conversation that starts with a call.
 					continue
 				}
 				for _, at := range []string{geminiChatPath, geminiResponsesPath} {

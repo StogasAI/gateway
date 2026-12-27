@@ -337,7 +337,7 @@ type compiledDeployment struct {
 	// PromptCacheMinimumTokens is the fewest prompt tokens that the provider caches, and
 	// ReasoningDefault what a request that sets no reasoning gets. Policies read both, and the
 	// gateway sends nothing because of either: the default only tells it whether one of OpenAI's
-	// models reasons (ResolvedRequest.openAIRefusesSampling).
+	// models reasons (ResolvedRequest.reasonsWithoutSampling).
 	PromptCacheMinimumTokens *int                `json:"promptCacheMinimumTokens"`
 	Reasoning                string              `json:"reasoning"`
 	ReasoningDefault         *string             `json:"reasoningDefault"`

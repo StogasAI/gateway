@@ -158,8 +158,8 @@ var (
 	// A server's tools as the connector lists them and as a toolset pins them.
 	messagesMCPListedTools = listShape{fields{"name": stringValue, "description": stringValue,
 		"input_schema": anyValue, "annotations": anyValue}}
-	// The Responses checks decide which version takes allowed_callers, use_cache and
-	// response_inclusion (validateClaudeWebToolVersion).
+	// Anthropic decides which version takes use_cache and response_inclusion. The gateway holds
+	// allowed_callers to the versions whose code it can bill (checkPlaces).
 	messagesWebSearchTool = fields{"type": stringValue, "name": stringValue, "max_uses": integerValue,
 		"allowed_domains": stringValues, "blocked_domains": stringValues, "cache_control": messagesCacheControl,
 		"allowed_callers": stringValues, "response_inclusion": stringValue,

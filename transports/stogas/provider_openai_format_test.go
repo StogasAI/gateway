@@ -776,7 +776,7 @@ func TestAWSChatInRegionServesWhatBedrockApplies(t *testing.T) {
 // its refusal, except DeepSeek V3.2's, which keeps the 128K that DeepSeek states, and the gateway
 // sends a limit above the deployment's as no limit. One of 0, which Bedrock refuses, and one that
 // leaves the prompt no room, which it refuses for all but gpt-oss-120b, reach it as the client
-// wrote them (TestRecordedProviderRefusalsKeepTheirMeaning).
+// wrote them.
 func TestAWSChatInRegionStatesTheLimitsThatBedrockTakes(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "aws/chat-completions-in-region-limits")

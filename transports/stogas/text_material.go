@@ -201,7 +201,7 @@ func (s *State) observeChatTextMaterial(response *schemas.BifrostChatResponse) {
 			details, reasoning = assistant.ReasoningDetails, assistant.Reasoning
 		}
 		// The reasoning string repeats the text of its details, then holds Claude's thinking
-		// that has no detail (validateProviderChatMessage), so the longer of the two counts.
+		// that has no detail, so the longer of the two counts.
 		detailText := 0
 		for _, detail := range details {
 			switch detail.Type {
