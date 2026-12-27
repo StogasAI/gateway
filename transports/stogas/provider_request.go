@@ -544,10 +544,12 @@ func responsesProviderBody(ctx *schemas.BifrostContext, resolution *catalog.Reso
 	case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
 		setCloudClaudeBase(ctx)
 		return prepareAnthropicResponsesBody(ctx, request, cloudClaudeBuildConfig(request.Model, resolution.Deployment.Hosting, streaming))
-	case schemas.OpenAI, catalog.CoreProviderGoogleCloudMetaResponses, catalog.CoreProviderGoogleCloudOpenAIResponses:
+	case schemas.OpenAI, catalog.CoreProviderGoogleCloudMetaResponses:
 		return prepareOpenAIResponsesBody(ctx, request, streaming)
+	case catalog.CoreProviderGoogleCloudOpenAIResponses:
+		return prepareResponsesBodyAs(ctx, schemas.Vertex, request, streaming)
 	case catalog.CoreProviderAWSResponses, catalog.CoreProviderAWSOpenAIResponses:
-		return prepareBedrockResponsesBody(ctx, request, streaming)
+		return prepareResponsesBodyAs(ctx, schemas.BedrockMantle, request, streaming)
 	case schemas.Azure:
 		if resolution.UsesClaudeWire() {
 			claude := *request
@@ -656,9 +658,10 @@ func prepareOpenAIResponsesBody(ctx *schemas.BifrostContext, request *schemas.Bi
 	})
 }
 
-// prepareBedrockResponsesBody writes the body for Bedrock's Responses API by core's rules for it.
-func prepareBedrockResponsesBody(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	ctx.SetValue(schemas.BifrostContextKeyBaseProviderType, schemas.BedrockMantle)
+// prepareResponsesBodyAs writes the body for OpenAI's models on a cloud, or for others behind the same API, by
+// core's rules for that cloud, which core knows as base.
+func prepareResponsesBodyAs(ctx *schemas.BifrostContext, base schemas.ModelProvider, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
+	ctx.SetValue(schemas.BifrostContextKeyBaseProviderType, base)
 	// As in prepareOpenAIChatBody.
 	defer ctx.ClearValue(schemas.BifrostContextKeyBaseProviderType)
 	return prepareOpenAIResponsesBody(ctx, request, streaming)

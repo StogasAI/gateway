@@ -97,6 +97,12 @@ func TestGoogleCloudSendsOpenAIModelsAResponsesRequest(t *testing.T) {
 		t.Errorf("tools = %s (%v)", sent["tools"], err)
 	}
 
+	// OpenAI's models refuse a temperature while they reason, which core leaves out here as it does for OpenAI.
+	sent, _ = gptOnGoogleBody(t, "/v1/responses", `{"model":"deployment:google-cloud-gpt-6.2-sol","input":"hi","reasoning":{"effort":"high"},"temperature":0.2,"top_p":0.9}`)
+	if sent["temperature"] != nil || sent["top_p"] != nil {
+		t.Errorf("a model that reasons gets temperature %s and top_p %s", sent["temperature"], sent["top_p"])
+	}
+
 	// A Chat Completions request reaches the same API.
 	sent, state := gptOnGoogleBody(t, "/v1/chat/completions", `{
 		"model":"deployment:google-cloud-gpt-6.2-sol",

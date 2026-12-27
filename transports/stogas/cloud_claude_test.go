@@ -854,9 +854,8 @@ func TestCloudClaudeAdapterSendsGeographyOnlyToAnthropic(t *testing.T) {
 
 // Every hosting gets the output format natively and keeps the client's strict
 // tools, although core's tables drop strict where AWS or Google runs Claude.
-// Every hosting gets fine-grained tool streaming on each function tool of a
-// streamed request, which core would add on some hostings and models only, with
-// a beta header. The edge-cases note describes both; update it when they change.
+// Every hosting also gets fine-grained tool streaming on each function tool,
+// which core would add on some hostings and models only, with a beta header.
 func TestCloudClaudeKeepsStrictToolsOnEveryHosting(t *testing.T) {
 	format := `"type":"json_schema","strict":true,"schema":{"type":"object","properties":{"a":{"type":"string"}},"required":["a"],"additionalProperties":false}`
 	parameters := `"parameters":{"type":"object","properties":{"q":{"type":"string"}},"required":["q"],"additionalProperties":false}`

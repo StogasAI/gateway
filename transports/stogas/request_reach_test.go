@@ -18,7 +18,9 @@ import (
 
 // The deployments that get every request of testdata/request_fields.json: one for each form that providers read.
 const (
-	openAIFields = "openai-gpt-6-luna|azure-gpt-5.6-sol|aws-gpt-6-luna"
+	openAIFields = "openai-gpt-6-luna|azure-gpt-5.6-sol|" + cloudOpenAI
+	// OpenAI's models on other clouds, which serve them on Responses alone.
+	cloudOpenAI = "aws-gpt-6-luna|google-cloud-gpt-6-luna"
 	// Other authors' models on OpenAI's Responses.
 	responsesFields = "aws-grok-4.7|google-cloud-muse-ember-1.1"
 	// Other authors' models on Chat Completions.
@@ -179,13 +181,13 @@ var changedFields = map[string][]changedField{
 	"in another form": {
 		{"azure-mistral-large-4-v1", "input.*.call_id messages.assistant.tool_calls.function.id messages.tool.tool_call_id",
 			"Mistral takes only IDs of nine letters and digits"},
-		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-grok-4.7|chutes-glm-5.2", "*.prompt_cache_breakpoint.mode",
+		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-gpt-6-luna|google-cloud-grok-4.7|chutes-glm-5.2", "*.prompt_cache_breakpoint.mode",
 			"Claude gets a cache mark in its own form, and a model that caches by itself gets none"},
-		{responsesFields + "|aws-gpt-6-luna", "logprobs",
+		{responsesFields + "|" + cloudOpenAI, "logprobs",
 			"Responses asks for log probabilities in include"},
 		{chatFields + "|" + geminiFields, "include",
 			"Chat Completions and Gemini have settings of their own for log probabilities"},
-		{responsesFields + "|aws-gpt-6-luna", "messages.assistant.annotations",
+		{responsesFields + "|" + cloudOpenAI, "messages.assistant.annotations",
 			"Responses writes a citation without an inner object"},
 		{claudeFields, "input.message.content.output_text.annotations",
 			"Claude writes a web citation in its own form"},
@@ -219,25 +221,25 @@ var changedFields = map[string][]changedField{
 	"left out": {
 		{noClaude + "|every provider", "cache_control.ephemeral.ttl *.cache_control.ephemeral.ttl",
 			"only Claude has lifetimes for these marks"},
-		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|aws-gpt-6-luna|every provider", "*.prompt_cache_breakpoint.ttl",
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI + "|every provider", "*.prompt_cache_breakpoint.ttl",
 			"only OpenAI's and Azure's Responses take the lifetime of a mark"},
-		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-grok-4.7|chutes-glm-5.2", "prompt_cache_options.mode prompt_cache_options.ttl",
+		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-gpt-6-luna|google-cloud-grok-4.7|chutes-glm-5.2", "prompt_cache_options.mode prompt_cache_options.ttl",
 			"a request does not decide what the model caches"},
 		{claudeFields + "|" + geminiFields + "|aws-grok-4.7|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7|chutes-glm-5.2", "prompt_cache_key",
 			"the provider has no key for its cache"},
 		{chatFields + "|" + claudeFields + "|" + geminiFields + "|aws-gpt-6-luna|aws-grok-4.7", "prompt_cache_retention",
 			"only OpenAI's models on OpenAI and Azure, and Muse, have retentions to choose from"},
-		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|aws-gpt-6-luna", "prediction.content.content.text.text",
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI, "prediction.content.content.text.text",
 			noControl},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "verbosity text.verbosity truncation reasoning.context",
 			noControl},
-		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-gpt-5.6-sol|aws-gpt-6-luna", "image.context_compression",
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-gpt-5.6-sol|" + cloudOpenAI, "image.context_compression",
 			noControl},
 		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|aws-kimi-k3|google-cloud-grok-4.7", "frequency_penalty presence_penalty",
 			noControl},
 		{openAIFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7", "repetition_penalty",
 			noControl},
-		{responsesFields + "|" + claudeFields + "|aws-gpt-6-luna|aws-kimi-k3|google-cloud-grok-4.7", "seed",
+		{responsesFields + "|" + claudeFields + "|" + cloudOpenAI + "|aws-kimi-k3|google-cloud-grok-4.7", "seed",
 			noControl},
 		{geminiFields + "|anthropic-claude-sonnet-5-5", "temperature",
 			noControl},
@@ -281,7 +283,7 @@ var changedFields = map[string][]changedField{
 			"only Responses takes back what it says about an earlier item"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "input.message.content.output_text.annotations messages.assistant.annotations",
 			"a citation of a file holds only at the provider that wrote it, and Chat Completions and Gemini read none"},
-		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|aws-gpt-6-luna|azure-mistral-large-4-v1", "messages.system.name messages.developer.name messages.user.name messages.assistant.name messages.tool.name",
+		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI + "|azure-mistral-large-4-v1", "messages.system.name messages.developer.name messages.user.name messages.assistant.name messages.tool.name",
 			"only OpenAI's Chat Completions takes a message's name"},
 		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "messages.tool.name",
 			"the call says which function it is"},

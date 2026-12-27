@@ -172,10 +172,13 @@ var (
 	hostedCaller   = leaves("type", "tool_id")
 	computerAction = leaves("type", "x", "y", "button", "keys", "scroll_x", "scroll_y", "text").and(fields{"path": listShape{leaves("x", "y")}})
 	mcpError       = textOrObject{object: leaves("type", "code", "message", "content")}
-	safetyChecks   = listShape{leaves("id", "code", "message")}
-	itemFields     = leaves("type", "id", "status")
-	clientOutput   = itemFields.and(cacheControlFields, leaves("call_id", "name"), fields{"output": responsesOutput})
-	clientCall     = itemFields.and(cacheControlFields, leaves("call_id", "name", "namespace"))
+	// Claude's result of more than one text comes back as a list.
+	mcpOutput = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: map[string]fields{
+		"output_text": leaves("type", "text"), "input_text": leaves("type", "text")}}}
+	safetyChecks = listShape{leaves("id", "code", "message")}
+	itemFields   = leaves("type", "id", "status")
+	clientOutput = itemFields.and(cacheControlFields, leaves("call_id", "name"), fields{"output": responsesOutput})
+	clientCall   = itemFields.and(cacheControlFields, leaves("call_id", "name", "namespace"))
 
 	// responsesItems are the items of an input. Replies hold most of them, and a client sends them back.
 	responsesItems = map[string]fields{
@@ -209,7 +212,7 @@ var (
 		"tool_search_output": itemFields.and(leaves("call_id", "execution"), fields{"tools": responsesLoadedTools}),
 
 		"mcp_list_tools":        leaves("type", "id", "server_label", "tools").and(fields{"error": mcpError}),
-		"mcp_call":              itemFields.and(leaves("server_label", "name", "arguments", "output", "approval_request_id"), fields{"error": mcpError}),
+		"mcp_call":              itemFields.and(leaves("server_label", "name", "arguments", "approval_request_id"), fields{"output": mcpOutput, "error": mcpError}),
 		"mcp_approval_request":  leaves("type", "id", "server_label", "name", "arguments"),
 		"mcp_approval_response": leaves("type", "id", "approval_request_id", "approve", "reason"),
 
@@ -330,8 +333,9 @@ var (
 		"web_search_options":    refusedShape{message: "web_search_options is a Chat Completions field; use a web_search tool"},
 
 		"context_management": eitherShape{list: listShape{leaves("type", "compact_threshold")}, object: contextEdits},
-		"input":              contentShape{text: true, taggedShape: taggedShape{tag: "type", untagged: "message", needs: map[string][]string{"custom_tool_call_output": {"call_id"}}, shapes: responsesItems}},
-		"tools":              responsesTools,
+		"input": contentShape{text: true, taggedShape: taggedShape{tag: "type", untagged: "message", shapes: responsesItems,
+			needs: map[string][]string{"custom_tool_call_output": {"call_id"}, "mcp_approval_response": {"approve"}}}},
+		"tools": responsesTools,
 		"tool_choice": textOrObject{choiceWords, taggedShape{needs: responsesNeeds, tag: "type", dated: datedSelectors,
 			shapes: joinShapes(responsesSelectors, map[string]fields{"allowed_tools": {"type": anyValue, "mode": listModes,
 				"tools": listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesSelectors, dated: datedSelectors}}}})}},
