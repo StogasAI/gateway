@@ -91,6 +91,7 @@ type ProviderAttemptInput struct {
 	Provider                 string
 	Byok                     string
 	AccountOptions           []string
+	DroppedSettings          []string
 	// DataHandling is the JSON of the attempt's data handling in the catalog's form, or nil.
 	DataHandling   json.RawMessage
 	StartedAt      time.Time
@@ -347,6 +348,7 @@ func requestProviderAttempts(input EventInput, startedAt time.Time, totalTimeMS 
 			ProviderModel:            NullableString(boundedTelemetryValue(observed.Upstream.Model, maxProviderModelBytes)),
 			ProviderAttestation:      providerAttestation(observed.Upstream.Attestation),
 			FinishReason:             NullableString(finishReason(observed.Response)),
+			DroppedSettings:          append([]string{}, observed.DroppedSettings...),
 			ReservedCapacity:         observed.ReservedCapacity,
 			Byok:                     loggedCredentialID(observed.Byok),
 			AccountOptions:           append([]string{}, observed.AccountOptions...),

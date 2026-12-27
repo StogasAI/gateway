@@ -106,6 +106,21 @@ func TestCELRejectsStringsThatFieldsCannotHold(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "deployment.dataHandling.processingLocation cannot be 'EU'; use 'eu'") {
 		t.Fatalf("error = %v", err)
 	}
+	// Some of a request's settings have another name on some interfaces, and a policy names each by one.
+	for source, want := range map[string]string{
+		`'max_tokens' in request.settings`:                             "request.settings cannot be 'max_tokens'; use 'max_output_tokens'",
+		`request.settings.exists(s, s == 'stop')`:                      "request.settings cannot be 'stop'; use 'stop_sequences'",
+		`request.settings.all(s, s in ['model', 'reasoning.effort'])`:  "request.settings cannot be 'reasoning.effort'; use 'reasoning_effort'",
+		`'messages' in request.settings`:                               "request.settings cannot be 'messages'; use the name of a setting, such as 'temperature' or 'max_output_tokens'",
+		`'text.verbosity' in request.droppedSettings`:                  "request.droppedSettings cannot be 'text.verbosity'; use 'verbosity'",
+		`request.droppedSettings.all(s, s in ['user', 'tool_choice'])`: "request.droppedSettings cannot be 'tool_choice'; use a setting that a deployment can lack, such as 'seed'",
+		`request.droppedSettings == ['stop']`:                          "request.droppedSettings cannot be 'stop'; use a setting that a deployment can lack, such as 'seed'",
+		`request.reasoningEffort == 'extreme'`:                         "request.reasoningEffort cannot be 'extreme'; use",
+	} {
+		if _, err := CompileCEL(source); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %s", source, err, want)
+		}
+	}
 	for path := range fieldDomains {
 		if fieldType, _ := FieldType(path); fieldType != "string" && fieldType != "string_list" {
 			t.Errorf("%s has a value domain but is a %q field", path, fieldType)

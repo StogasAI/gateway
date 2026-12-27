@@ -37,8 +37,11 @@ type ProviderAttempt struct {
 	ProviderModel            NullableString    `json:"provider_model"`
 	ProviderAttestation      map[string]string `json:"provider_attestation"`
 	FinishReason             NullableString    `json:"finish_reason"`
-	Byok                     *string           `json:"byok"`
-	ReservedCapacity         bool              `json:"reserved_capacity"`
+	// DroppedSettings names, in order, the settings of the request that the deployment served it
+	// without (policy.RequestSettings), and is an empty list when there were none.
+	DroppedSettings  []string `json:"dropped_settings"`
+	Byok             *string  `json:"byok"`
+	ReservedCapacity bool     `json:"reserved_capacity"`
 	// AccountOptions are the options of the credential's provider account that changed the facts
 	// of the call, and an empty list when none did.
 	AccountOptions []string `json:"account_options"`

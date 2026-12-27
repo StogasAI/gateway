@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"cmp"
 	"maps"
 	"regexp"
 	"slices"
@@ -25,13 +26,71 @@ var Certifications = []string{
 	"hipaa-eligible", "hipaa", "fedramp-moderate", "fedramp-high", "dod-il2", "dod-il4", "dod-il5",
 }
 
+// RequestSettings names what a request can set beside its prompt, in one name for every API, and says whether a
+// deployment that lacks the setting serves the request without it. A setting that the request record holds has its
+// name there (request_settings).
+var RequestSettings = map[string]bool{
+	"access_programs": false, "cache_control": true, "client_metadata": false, "context_management": false,
+	"conversation": false, "diagnostics": true, "encryption_keys": false, "frequency_penalty": true, "image": true,
+	"include": false, "labels": true, "logit_bias": false, "logprobs": false, "max_output_tokens": false,
+	"max_tool_calls": false, "metadata": false, "model": false, "parallel_tool_calls": true, "plugins": false,
+	"policy": false, "prediction": true, "presence_penalty": true, "previous_response_id": false,
+	"prompt_cache_key": true, "prompt_cache_options": true, "prompt_cache_retention": true, "provider": false,
+	"reasoning_context": true, "reasoning_effort": true, "reasoning_enabled": true, "reasoning_max_tokens": true,
+	"reasoning_mode": false, "reasoning_summary": true, "repetition_penalty": true, "request_country": false,
+	"response_format": false, "safeguards": false, "safety_identifier": true, "seed": true, "service_tier": true,
+	"session_id": false, "stop_sequences": false, "store": false, "stream": false, "stream_options": false,
+	"task_budget": true, "temperature": true, "tool_choice": false, "tools": false, "top_k": true,
+	"top_logprobs": false, "top_p": true, "truncation": true, "user": true, "verbosity": true,
+}
+
+// settingFields are the fields that write a setting under another name in one of the APIs. A dot stands before a
+// member of an object.
+var settingFields = map[string][]string{
+	"max_output_tokens":    {"max_completion_tokens", "max_tokens"},
+	"reasoning_context":    {"reasoning.context"},
+	"reasoning_effort":     {"reasoning.effort"},
+	"reasoning_enabled":    {"reasoning.enabled"},
+	"reasoning_max_tokens": {"reasoning.max_tokens"},
+	"reasoning_mode":       {"reasoning.mode"},
+	"reasoning_summary":    {"reasoning.summary", "reasoning.generate_summary", "reasoning.display", "reasoning_display"},
+	"response_format":      {"text.format"},
+	"stop_sequences":       {"stop"},
+	"tools":                {"web_search_options"},
+	"verbosity":            {"text.verbosity"},
+}
+
+var settingsByField = func() map[string]string {
+	settings := map[string]string{}
+	for setting, fields := range settingFields {
+		for _, field := range fields {
+			settings[field] = setting
+		}
+	}
+	return settings
+}()
+
+// SettingOf names the setting that a field of a request writes.
+func SettingOf(field string) string { return cmp.Or(settingsByField[field], field) }
+
+// SettingFields lists the fields that write a setting in one of the APIs.
+func SettingFields(setting string) []string {
+	return append([]string{setting}, settingFields[setting]...)
+}
+
+// settingDomain holds the settings, or only those that a deployment can lack.
+func settingDomain(droppable bool, hint string) fieldDomain {
+	valid := func(value string) bool { canLack, ok := RequestSettings[value]; return ok && (canLack || !droppable) }
+	return fieldDomain{valid, hint, func(value string) (string, bool) { return SettingOf(value), true }}
+}
+
 // fieldDomain describes the strings that a field, or an item of a list field, can hold when they
 // form a closed set or have a fixed form. A comparison with any other string could never match, so
 // it fails at save, and the catalog loader rejects a catalog value outside the domain.
 type fieldDomain struct {
 	valid func(string) bool
 	hint  string
-	// meant, when set, names the valid value that differs from a refused one only in case.
+	// meant, when set, names the valid value that a refused one stands for, such as the same in another case.
 	meant func(string) (string, bool)
 }
 
@@ -129,6 +188,8 @@ var (
 	reasoning  = oneOf("unsupported", "optional", "required")
 	modalities = oneOf("text", "image", "audio", "video")
 	efforts    = oneOf(ReasoningEfforts...)
+	// How much a model reasons: an effort, none, or enabled where the model has no efforts.
+	reasoningLevel = oneOf(append([]string{"none", "enabled"}, ReasoningEfforts...)...)
 )
 
 // mcpServerPattern matches the names that the gateway gives a remote MCP server
@@ -157,7 +218,7 @@ var fieldDomains = map[string]fieldDomain{
 	"deployment.outputModalities":                modalities,
 	"deployment.reasoning":                       reasoning,
 	"deployment.reasoningEfforts":                efforts,
-	"deployment.reasoningDefault":                oneOf(append([]string{"none", "enabled"}, ReasoningEfforts...)...),
+	"deployment.reasoningDefault":                reasoningLevel,
 	"deployment.retirementDate":                  catalogDate,
 	"deployment.weightPrecision":                 oneOf("fp32", "bf16", "fp16", "fp8", "fp6", "fp4", "nvfp4", "mxfp4", "int8", "int4", "unknown"),
 	"deployment.dataHandling.processingLocation": processingLocation,
@@ -186,12 +247,15 @@ var fieldDomains = map[string]fieldDomain{
 	"request.authentication":            oneOf(authentications...),
 	"request.clientCountry":             countryOrUnknown,
 	"request.clientWithin":              clientPlace,
+	"request.droppedSettings":           settingDomain(true, "a setting that a deployment can lack, such as 'seed'"),
 	"request.interface":                 interfaces,
 	"request.keyExchange":               oneOf(keyExchanges...),
 	"request.mcpServers":                mcpServer,
 	"request.mcpServersWithoutApproval": mcpServer,
 	"request.mcpTools":                  mcpTool,
 	"request.model":                     modelTerm,
+	"request.reasoningEffort":           reasoningLevel,
+	"request.settings":                  settingDomain(false, "the name of a setting, such as 'temperature' or 'max_output_tokens'"),
 	"request.transport":                 oneOf(transports...),
 }
 

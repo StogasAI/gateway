@@ -445,7 +445,7 @@ func (u *configurationUpdates) filter(selections []routingSelection, raw map[str
 		kept = append(kept, selection)
 	}
 	if len(kept) == 0 {
-		return nil, nil, removed[0].err
+		return nil, removed, removed[0].err
 	}
 	return kept, removed, nil
 }
@@ -509,7 +509,7 @@ func (u *configurationUpdates) place(r *ResolvedRequest, request *openaiprovider
 	if r.ownSettings, err = u.own(stay); err != nil {
 		return err
 	}
-	return normalizeResponsesReasoning(r.ownSettings.reasoning, r.Deployment, r.outputTokenLimit)
+	return normalizeResponsesReasoning(r.ownSettings.reasoning, false, r.Deployment, r.outputTokenLimit)
 }
 
 // configurationItem is an update as the pair's deployment takes it, with one of its own efforts:

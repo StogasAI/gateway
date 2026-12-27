@@ -161,8 +161,8 @@ func compileRouting(filter string, order []Sort, compiler *celCompiler) (*Query,
 			return nil, configError("random() must be the last sort criterion")
 		case expression.random && criterion.Direction != "":
 			return nil, configError("random() takes no sort direction")
-		case !expression.random && compiler.prepare && expression.reads&readsRecords == 0:
-			return nil, configError("routing.sort expressions must read author, model, deployment, route, provider or credential fields")
+		case !expression.random && compiler.prepare && expression.reads&^readsRequest == 0:
+			return nil, configError("routing.sort expressions must read what differs by deployment: %s", factsOfDeployments())
 		case !expression.random && criterion.Direction == "":
 			criterion.Direction = "asc"
 		}

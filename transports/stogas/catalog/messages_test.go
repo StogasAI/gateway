@@ -288,7 +288,7 @@ func TestNormalizeMessagesReasoning(t *testing.T) {
 			schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high")}},
 	} {
 		reasoning := schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high"), MaxTokens: schemas.Ptr(31999)}
-		if err := normalizeMessagesReasoning(&reasoning, test.deployment, 32000); err != nil || !reflect.DeepEqual(reasoning, test.want) {
+		if err := normalizeResponsesReasoning(&reasoning, true, test.deployment, 32000); err != nil || !reflect.DeepEqual(reasoning, test.want) {
 			t.Errorf("%s: %+v, err = %v, want %+v", test.name, reasoning, err, test.want)
 		}
 	}

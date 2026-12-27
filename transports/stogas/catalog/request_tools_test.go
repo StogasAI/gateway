@@ -215,13 +215,15 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 		})
 	}
 
-	// A simulation names no tool or server, and sends no system message and no text.
-	simulated := compile(`size(request.clientTools) == 0 && !request.systemMessages && request.estimatedTextTokens == 0`)
-	for _, tools := range [][]string{nil, {"function"}} {
-		simulation := SimulateRouting(RequestInput{AvailableCredentials: anthropic, Policy: simulated},
-			RouteResponses, "deployment:"+deployment, "", "", tools, nil)
+	// A simulation sends no prompt, and policies read its tools as those of a request.
+	for tool, filter := range map[string]string{
+		"":         `size(request.clientTools) == 0 && request.estimatedTextTokens == 0`,
+		"function": `request.clientTools == ['look']`,
+	} {
+		simulation := simulate(RequestInput{AvailableCredentials: anthropic, Policy: compile(`!request.systemMessages && ` + filter)},
+			RouteResponses, "deployment:"+deployment, toolsOf(strings.Fields(tool)...))
 		if simulation.Err != nil || len(simulation.Pairs) == 0 {
-			t.Fatalf("simulation with tools %v: %v with %d pairs", tools, simulation.Err, len(simulation.Pairs))
+			t.Fatalf("simulation with the tool %q: %v with %d pairs", tool, simulation.Err, len(simulation.Pairs))
 		}
 	}
 }

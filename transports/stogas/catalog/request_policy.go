@@ -91,6 +91,8 @@ type requestVariants struct {
 	ciphertexts []accountCiphertext
 	// updates are the configuration updates of a Responses request.
 	updates *configurationUpdates
+	// settings are what the request sets beside its prompt.
+	settings *requestSettings
 	// tier is the tier that the request's service_tier names (ResolvedRequest.RequestedTier).
 	tier string
 	// facts are what policies read about the request's tools and messages.
@@ -540,7 +542,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 			policyModel:  model, Provider: selection.provider, Deployment: *selection.deployment,
 			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: input.bodyBytes,
 			tools: variants.tools, policyFacts: variants.facts, policyArrival: &input.Arrival,
-			providerState: variants.providerState.on(*selection.deployment),
+			providerState: variants.providerState.on(*selection.deployment), requestedTier: variants.tier, settings: variants.settings,
 		}
 		pool := pools[selection.provider]
 		if pool == nil {
@@ -1021,7 +1023,9 @@ func (p *requestPlan) take(failure error, cause FailureCause) (resolved *Resolve
 		p.variants.selections = []routingSelection{selection}
 		resolved, err := p.resolve(selection, value)
 		if err == nil {
-			resolved.plan, resolved.accountOptions = p, candidate.accountOptions
+			resolved.plan, resolved.settings = p, p.variants.settings
+			resolved.credentialKind, resolved.accountOptions = candidate.credentialKind, candidate.accountOptions
+			resolved.dropped = resolved.droppedSettings()
 			return resolved, nil
 		}
 		if StopsPlan(err) {

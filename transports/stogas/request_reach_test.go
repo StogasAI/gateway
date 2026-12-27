@@ -14,6 +14,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // The deployments that get every request of testdata/request_fields.json: one for each form that providers read.
@@ -39,8 +40,9 @@ type changedField struct{ deployments, fields, reason string }
 // every name that the gateway takes, to each deployment above, or to the one that a request names. A field is left out
 // when the provider's body is the same without it, and arrives as written when the body holds its value. What a provider
 // gets in another form, or not at all, stands in changedFields with its reason, and so does a value of another type that
-// is neither refused nor sent. Any other change fails, and so does an entry that no request shows. A deployment may
-// refuse a request, because then the client knows. The same request always gives the same bytes, which prompt caches need.
+// is neither refused nor sent. Any other change fails, and so does an entry that no request shows. A setting that a
+// body lacks is one that policies and the record name as dropped. A deployment may refuse a request, because then the
+// client knows. The same request always gives the same bytes, which prompt caches need.
 func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 	data, err := os.ReadFile("testdata/request_fields.json")
 	if err != nil {
@@ -78,9 +80,13 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 				mu.Lock()
 				taken[api+name] = true
 				mu.Unlock()
+				arrives := map[string]bool{}
 				for _, field := range requestFields(request) {
 					without, _, err := fieldsSent(t, api, deployment, field.with(nil))
 					leftOut := err == nil && reflect.DeepEqual(without, whole)
+					if setting := settingAt(api, field.path); field.leaf && policy.RequestSettings[setting] {
+						arrives[setting] = arrives[setting] || !leftOut
+					}
 					switch {
 					case !field.leaf:
 					case leftOut:
@@ -101,6 +107,21 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 						if changed, _, err := fieldsSent(t, api, deployment, field.with(other)); err == nil && !holds(changed, other) {
 							add("lost as another type", field.path)
 						}
+					}
+				}
+				state, err := stateOf(t, api, deployment, request)
+				if err != nil {
+					t.Fatal(err)
+				}
+				dropped := state.Resolution.DroppedSettings()
+				for setting, arrives := range arrives {
+					if named := slices.Contains(dropped, setting); named == arrives {
+						add(map[bool]string{false: "left out without a word", true: "sent although it is named as dropped"}[named], "settings."+setting)
+					}
+				}
+				for _, setting := range dropped {
+					if _, sent := arrives[setting]; !sent {
+						add("named as dropped although the request lacks it", "settings."+setting)
 					}
 				}
 			}
@@ -338,6 +359,14 @@ var changedFields = map[string][]changedField{
 		{"every provider", "service_tier speed reasoning.mode",
 			"they choose the deployment"},
 	},
+	"left out without a word": {
+		{everyone, "settings.service_tier",
+			"it chose the deployment"},
+		{geminiFields + "|anthropic-claude-sonnet-5-5", "settings.reasoning_summary",
+			"the reply shows a summary anyway"},
+		{openAIFields + "|" + responsesFields, "settings.reasoning_summary",
+			"the reply shows no reasoning unless a request asks for a summary"},
+	},
 	"lost as another type": {
 		{"anthropic-claude-sonnet-5-5", "input.mcp_call.error.mcp_tool_execution_error.content.text input.mcp_call.error.mcp_tool_execution_error.content.text.text input.mcp_list_tools.error.http_error",
 			"the provider wrote the error, and its form is open"},
@@ -358,15 +387,40 @@ func decodeExactly(t *testing.T, data []byte, value any) {
 	}
 }
 
-// fieldsSent is the body that a deployment's provider gets for a request, also as text, or the gateway's refusal.
-func fieldsSent(t *testing.T, api, deployment string, request map[string]any) (fields any, body string, err error) {
+// settingAt names the setting that the value at a path of a request writes (policy.RequestSettings), or "".
+func settingAt(api, at string) string {
+	for _, field := range []struct{ path, setting string }{
+		{"metadata.user_id", "user"}, {"output_config.effort", "reasoning_effort"}, {"output_config.task_budget.*", "task_budget"},
+		{"messages.system.output_config.effort", "reasoning_effort"}, {"speed", "service_tier"}, {"thinking.*.budget_tokens", "reasoning_max_tokens"},
+		{"thinking.*.display", "reasoning_summary"}, {"thinking.*", "reasoning_enabled"}, {"tool_choice.*.disable_parallel_tool_use", "parallel_tool_calls"},
+	} {
+		if matches, _ := path.Match(field.path, at); matches && api == "/v1/messages" {
+			return field.setting
+		}
+	}
+	name, rest, _ := strings.Cut(at, ".")
+	member, _, _ := strings.Cut(rest, ".")
+	if setting := policy.SettingOf(name + "." + member); setting != name+"."+member {
+		return setting
+	}
+	return policy.SettingOf(name)
+}
+
+// stateOf is the state of a request to a deployment, or the gateway's refusal.
+func stateOf(t *testing.T, api, deployment string, request map[string]any) (*State, error) {
 	t.Helper()
 	raw := map[string]json.RawMessage{}
 	for name, value := range request {
 		raw[name] = json.RawMessage(encodeJSON(t, value))
 	}
 	raw["model"] = json.RawMessage(encodeJSON(t, "deployment:"+deployment))
-	state, err := recordedState(t, api, raw)
+	return recordedState(t, api, raw)
+}
+
+// fieldsSent is the body that a deployment's provider gets for a request, also as text, or the gateway's refusal.
+func fieldsSent(t *testing.T, api, deployment string, request map[string]any) (fields any, body string, err error) {
+	t.Helper()
+	state, err := stateOf(t, api, deployment, request)
 	if err != nil {
 		return nil, "", err
 	}

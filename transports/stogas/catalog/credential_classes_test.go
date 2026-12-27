@@ -345,7 +345,7 @@ func TestSimulationsCountTheCredentialsThatTheyDoNotList(t *testing.T) {
 		var simulations [2]*RoutingSimulation
 		for i := range simulations {
 			var planned []string
-			simulations[i] = SimulateRouting(key.input(i == 1, &planned), RouteResponses, "gpt-5.6-sol", "", "", nil, nil)
+			simulations[i] = simulate(key.input(i == 1, &planned), RouteResponses, "gpt-5.6-sol", "")
 		}
 		want, got := simulations[0], simulations[1]
 		if fmt.Sprint(got.Err) != fmt.Sprint(want.Err) || !slices.Equal(describePairs(got.Pairs), describePairs(want.Pairs)) ||

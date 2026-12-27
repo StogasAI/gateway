@@ -11,7 +11,7 @@ import (
 )
 
 // A setting that only tunes a reply never keeps a request from a deployment. The deployment that
-// has a control for the setting gets it, and every other deployment gets the request without it.
+// has a control for the setting gets it, and every other deployment gets the request without it and names it.
 func TestDeploymentsServeRequestsWithoutThePreferencesTheyLack(t *testing.T) {
 	const (
 		chat      = "/v1/chat/completions"
@@ -22,76 +22,85 @@ func TestDeploymentsServeRequestsWithoutThePreferencesTheyLack(t *testing.T) {
 		name, path, body string
 		// has and lacks are text that the provider's body must and must not hold.
 		has, lacks []string
+		// dropped are the settings that a policy, the request log and the reply's metadata name.
+		dropped string
 	}{
 		{"Claude on Chat Completions", chat,
 			`{"model":"deployment:anthropic-claude-sonnet-4-6",` + user + `,"temperature":0.5,"top_k":5,"seed":7,"frequency_penalty":0.1,` +
 				`"presence_penalty":0.1,"repetition_penalty":1.1,"prediction":{"type":"content","content":"x"},"verbosity":"low",` +
 				`"prompt_cache_retention":"24h","prompt_cache_options":{"mode":"explicit"}}`,
 			[]string{`"temperature":0.5`, `"top_k":5`},
-			[]string{"seed", "frequency_penalty", "presence_penalty", "repetition_penalty", "prediction", "verbosity", "prompt_cache"}},
+			[]string{"seed", "frequency_penalty", "presence_penalty", "repetition_penalty", "prediction", "verbosity", "prompt_cache"},
+			"frequency_penalty prediction presence_penalty prompt_cache_options prompt_cache_retention repetition_penalty seed verbosity"},
+		// A penalty that changes nothing stays out where the deployment has no field for it, and nothing is lost.
+		{"penalties that ask for nothing", chat,
+			`{"model":"deployment:anthropic-claude-sonnet-4-6",` + user + `,"frequency_penalty":0,"presence_penalty":0.0,"repetition_penalty":1}`,
+			nil, []string{"penalty"}, ""},
 		{"Claude on Responses", responses,
 			`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit"}}]}],` +
 				`"top_k":5,"frequency_penalty":0.1,"presence_penalty":0.1,"truncation":"auto","text":{"verbosity":"low"},` +
 				`"reasoning":{"context":"all_turns"},"prompt_cache_retention":"24h","prompt_cache_options":{"mode":"explicit"}}`,
 			[]string{`"top_k":5`},
-			[]string{"frequency_penalty", "presence_penalty", "truncation", "verbosity", "all_turns", "prompt_cache"}},
+			[]string{"frequency_penalty", "presence_penalty", "truncation", "verbosity", "all_turns", "prompt_cache"},
+			"frequency_penalty presence_penalty prompt_cache_options prompt_cache_retention reasoning_context truncation verbosity"},
 		{"a Claude model that refuses sampling settings", chat,
 			`{"model":"deployment:anthropic-claude-opus-4-7",` + user + `,"temperature":0.5,"top_p":0.9,"top_k":5}`,
-			nil, []string{"temperature", "top_p", "top_k"}},
+			nil, []string{"temperature", "top_p", "top_k"}, "temperature top_k top_p"},
 		{"Claude on Bedrock", responses,
 			`{"model":"deployment:aws-claude-fable-5-1","input":"hi","task_budget":{"type":"tokens","total":20000}}`,
-			nil, []string{"task_budget"}},
+			nil, []string{"task_budget"}, "task_budget"},
 		{"an OpenAI model on Chat Completions", chat,
 			`{"model":"provider:openai gpt-5.5","reasoning_effort":"none","messages":[{"role":"user","name":"ann","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],` +
 				`"temperature":0.5,"seed":7,"top_k":5,"repetition_penalty":1.1,"task_budget":{"type":"tokens","total":20000},"cache_control":{"type":"ephemeral"},` +
 				`"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}},"cache_control":{"type":"ephemeral"}}]}`,
 			[]string{`"temperature":0.5`, `"seed":7`, `"name":"ann"`},
-			[]string{"top_k", "repetition_penalty", "task_budget", "cache_control"}},
+			[]string{"top_k", "repetition_penalty", "task_budget", "cache_control"}, "cache_control repetition_penalty task_budget top_k"},
 		{"an OpenAI model on Responses", responses,
 			`{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral"}}]}],` +
 				`"top_k":5,"task_budget":{"type":"tokens","total":20000},"cache_control":{"type":"ephemeral"},` +
 				`"tools":[{"type":"function","name":"lookup","parameters":{"type":"object"},"cache_control":{"type":"ephemeral"}}]}`,
-			nil, []string{"top_k", "task_budget", "cache_control"}},
+			nil, []string{"top_k", "task_budget", "cache_control"}, "cache_control task_budget top_k"},
 		// OpenAI refuses temperature and top_p while one of its models reasons, which is the default.
 		{"an OpenAI model that reasons", chat,
 			`{"model":"provider:openai gpt-5.5",` + user + `,"temperature":0.5,"top_p":0.9,"frequency_penalty":0.1}`,
-			[]string{`"frequency_penalty":0.1`}, []string{"temperature", "top_p"}},
+			[]string{`"frequency_penalty":0.1`}, []string{"temperature", "top_p"}, "temperature top_p"},
 		{"an OpenAI model without explicit prompt caching", chat,
 			`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit"}}]}],` +
 				`"prompt_cache_options":{"mode":"explicit"}}`,
-			nil, []string{"prompt_cache_options", "prompt_cache_breakpoint"}},
+			nil, []string{"prompt_cache_options", "prompt_cache_breakpoint"}, "prompt_cache_options"},
 		{"an OpenAI model with explicit prompt caching", chat,
 			`{"model":"provider:openai gpt-5.6-luna","messages":[{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit"}}]}],` +
 				`"prompt_cache_options":{"mode":"explicit"}}`,
-			[]string{"prompt_cache_options", "prompt_cache_breakpoint"}, nil},
+			[]string{"prompt_cache_options", "prompt_cache_breakpoint"}, nil, ""},
 		// OpenAI takes the 12-hour lifetime only on Responses, and only a deployment that prices it
 		// writes it. Every other deployment writes for the default 30 minutes.
 		{"a 12-hour cache on Responses", responses,
 			`{"model":"provider:openai gpt-5.6-luna","input":[{"role":"user","content":[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"12h"}}]}],` +
 				`"prompt_cache_options":{"mode":"explicit","ttl":"12h"}}`,
-			[]string{`"prompt_cache_options":{"mode":"explicit","ttl":"12h"}`, `"prompt_cache_breakpoint":{"mode":"explicit","ttl":"12h"}`}, nil},
+			[]string{`"prompt_cache_options":{"mode":"explicit","ttl":"12h"}`, `"prompt_cache_breakpoint":{"mode":"explicit","ttl":"12h"}`}, nil, ""},
 		{"a 12-hour cache on Chat Completions", chat,
 			`{"model":"provider:openai gpt-5.6-luna","messages":[{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"12h"}}]}],` +
 				`"prompt_cache_options":{"mode":"explicit","ttl":"12h"}}`,
-			[]string{`"prompt_cache_options":{"mode":"explicit"}`, `"prompt_cache_breakpoint":{"mode":"explicit"}`}, []string{"12h"}},
+			[]string{`"prompt_cache_options":{"mode":"explicit"}`, `"prompt_cache_breakpoint":{"mode":"explicit"}`}, []string{"12h"}, "prompt_cache_options"},
 		{"a 12-hour cache that the catalog does not price", responses,
 			`{"model":"provider:openai gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"12h"}}]}],` +
 				`"prompt_cache_options":{"ttl":"12h"}}`,
-			[]string{`"prompt_cache_breakpoint":{"mode":"explicit"}`}, []string{"12h", "prompt_cache_options"}},
+			[]string{`"prompt_cache_breakpoint":{"mode":"explicit"}`}, []string{"12h", "prompt_cache_options"}, "prompt_cache_options"},
 		{"Chutes", chat,
 			chutesBody(`"top_k":5,"repetition_penalty":1.1,"prediction":{"type":"content","content":"x"},"verbosity":"low",` +
 				`"task_budget":{"type":"tokens","total":20000},"cache_control":{"type":"ephemeral"},"prompt_cache_retention":"24h","stop_sequences":["END"]`),
 			[]string{`"top_k":5`, `"repetition_penalty":1.1`, `"stop":["END"]`},
-			[]string{"prediction", "verbosity", "task_budget", "cache_control", "prompt_cache_retention", "stop_sequences"}},
+			[]string{"prediction", "verbosity", "task_budget", "cache_control", "prompt_cache_retention", "stop_sequences"},
+			"cache_control prediction prompt_cache_retention task_budget verbosity"},
 		{"Chat Completions through Responses", chat,
 			`{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","name":"ann","content":"hi"}],"seed":7,"prediction":{"type":"content","content":"x"},"top_k":5}`,
-			nil, []string{"seed", "prediction", "top_k", `"name"`}},
+			nil, []string{"seed", "prediction", "top_k", `"name"`}, "prediction seed top_k"},
 		{"Responses through Chat Completions", responses,
 			`{"model":"deployment:chutes-glm-5.2","input":"hi","truncation":"auto","text":{"verbosity":"low"}}`,
-			nil, []string{"truncation", "verbosity"}},
+			nil, []string{"truncation", "verbosity"}, "truncation verbosity"},
 		{"stop sequences under Claude's name", chat,
 			`{"model":"provider:openai gpt-5.5",` + user + `,"stop_sequences":["END"]}`,
-			[]string{`"stop":["END"]`}, []string{"stop_sequences"}},
+			[]string{`"stop":["END"]`}, []string{"stop_sequences"}, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			body, _, state := providerBody(t, test.path, test.body)
@@ -112,6 +121,9 @@ func TestDeploymentsServeRequestsWithoutThePreferencesTheyLack(t *testing.T) {
 				if settings := encodeJSON(t, state.RequestSettings); strings.Contains(settings, `"`+unwanted+`"`) {
 					t.Errorf("the request log holds %s: %s", unwanted, settings)
 				}
+			}
+			if dropped := strings.Join(state.Resolution.DroppedSettings(), " "); dropped != test.dropped {
+				t.Errorf("the deployment goes without %q, want %q", dropped, test.dropped)
 			}
 		})
 	}

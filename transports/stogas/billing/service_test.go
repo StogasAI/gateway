@@ -682,6 +682,13 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A request can send every setting that a deployment can lack.
+	var droppedSettings []string
+	for _, setting := range slices.Sorted(maps.Keys(policy.RequestSettings)) {
+		if policy.RequestSettings[setting] {
+			droppedSettings = append(droppedSettings, setting)
+		}
+	}
 	for range 12 {
 		status := 599
 		event.ProviderAttempts = append(event.ProviderAttempts, ProviderAttempt{
@@ -696,7 +703,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 				strings.Repeat("a", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes), strings.Repeat("b", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes),
 				strings.Repeat("c", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes),
 			},
-			Byok: new(uuid.NewString()), ReservedCapacity: true, AccountOptions: accountOptions, DataHandling: dataHandling,
+			DroppedSettings: droppedSettings, Byok: new(uuid.NewString()), ReservedCapacity: true, AccountOptions: accountOptions, DataHandling: dataHandling,
 		})
 	}
 	for i := range MaxEventMeters {

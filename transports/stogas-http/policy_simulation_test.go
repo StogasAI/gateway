@@ -24,22 +24,23 @@ func simulationTaken(t *testing.T, body string) bool {
 	return testResponse(ctx).Code != http.StatusBadRequest
 }
 
-func TestPolicySimulationTakesToolTypesAlone(t *testing.T) {
+func TestPolicySimulationTakesARequestWithoutItsPrompt(t *testing.T) {
 	for _, test := range []struct {
 		name, body string
 		valid      bool
 	}{
-		{"types and an allowed_tools choice", `{"interface":"responses","tools":["function","web_search_20250305"],"toolChoice":{"type":"allowed_tools","tools":[{"type":"function"}]}}`, true},
-		{"allowed_tools with its mode", `{"interface":"responses","tools":["function"],"toolChoice":{"type":"allowed_tools","mode":"required","tools":[{"type":"function"}]}}`, true},
-		{"a mode", `{"interface":"responses","tools":["mcp"],"toolChoice":"none"}`, true},
-		{"Chat Completions", `{"interface":"chat_completions","tools":["web_search"]}`, false},
-		{"an empty type", `{"interface":"responses","tools":[""]}`, false},
-		{"a tool definition", `{"interface":"responses","tools":[{"type":"web_search"}]}`, false},
-		{"a function name", `{"interface":"responses","toolChoice":{"type":"function","name":"lookup"}}`, false},
-		{"tools outside allowed_tools", `{"interface":"responses","toolChoice":{"type":"auto","tools":[]}}`, false},
-		{"a mode outside allowed_tools", `{"interface":"responses","toolChoice":{"type":"function","mode":"required"}}`, false},
-		{"a mode that is no text", `{"interface":"responses","toolChoice":{"type":"allowed_tools","mode":["auto"],"tools":[{"type":"function"}]}}`, false},
-		{"null", `{"interface":"responses","toolChoice":null}`, false},
+		{"no request", `{"interface":"responses"}`, true},
+		{"a null request", `{"interface":"messages","request":null}`, true},
+		{"settings and tools", `{"interface":"responses","request":{"model":"gpt-5.6-sol","temperature":0.2,"tools":[{"type":"web_search"}]}}`, true},
+		{"input", `{"interface":"responses","request":{"input":"hi"}}`, false},
+		{"instructions", `{"interface":"responses","request":{"instructions":"Be brief."}}`, false},
+		{"messages of Chat Completions", `{"interface":"chat_completions","request":{"messages":[]}}`, false},
+		{"messages of Messages", `{"interface":"messages","request":{"messages":[]}}`, false},
+		{"a system prompt", `{"interface":"messages","request":{"system":"Be brief."}}`, false},
+		{"encryption keys", `{"interface":"responses","request":{"encryption_keys":{}}}`, false},
+		{"a request that is no object", `{"interface":"responses","request":"hi"}`, false},
+		{"a setting beside the request", `{"interface":"responses","model":"gpt-5.6-sol"}`, false},
+		{"another interface", `{"interface":"embeddings","request":{}}`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if valid := simulationTaken(t, test.body); valid != test.valid {

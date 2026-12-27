@@ -709,7 +709,7 @@ func TestGroupOfSeveralPublishers(t *testing.T) {
 				Policy:               composedPolicy(t, `{"routing":{"fallbacks":2,`+test.routing+`}}`),
 				AvailableCredentials: map[string][]int{"chutes": {0}},
 			}
-			simulation := SimulateRouting(input, RouteChat, test.model, "", "", nil, nil)
+			simulation := simulate(input, RouteChat, test.model, "")
 			if got := describePairs(simulation.Pairs); !slices.Equal(got, test.want) {
 				t.Fatalf("pairs %v, want %v (error %v)", got, test.want, simulation.Err)
 			}
@@ -1679,20 +1679,31 @@ func TestReasoningEffortSelectsABudgetWhereADeploymentHasNoLevels(t *testing.T) 
 		{"a manual budget", schemas.ResponsesParametersReasoning{MaxTokens: schemas.Ptr(2048)}, schemas.ResponsesParametersReasoning{MaxTokens: schemas.Ptr(2048)}},
 	} {
 		reasoning := test.reasoning
-		if err := normalizeResponsesReasoning(&reasoning, budgeted, 64000); err != nil || !reflect.DeepEqual(reasoning, test.want) {
+		if err := normalizeResponsesReasoning(&reasoning, false, budgeted, 64000); err != nil || !reflect.DeepEqual(reasoning, test.want) {
 			t.Fatalf("Responses with %s = %#v, err=%v, want %#v", test.name, reasoning, err, test.want)
 		}
 	}
 	both := schemas.ResponsesParametersReasoning{Effort: effort("low"), MaxTokens: schemas.Ptr(2048)}
-	if err := normalizeResponsesReasoning(&both, budgeted, 64000); err == nil {
+	if err := normalizeResponsesReasoning(&both, false, budgeted, 64000); err == nil {
 		t.Fatal("Responses accepted an effort together with a manual budget")
 	}
-	// Responses have no reasoning switch, so a deployment that only turns reasoning on and off gets
-	// the effort none for off and no effort for on.
-	for requested, want := range map[string]*string{"low": nil, "max": nil, "none": effort("none")} {
-		reasoning := schemas.ResponsesParametersReasoning{Effort: effort(requested)}
-		if err := normalizeResponsesReasoning(&reasoning, Deployment{Reasoning: "optional"}, 64000); err != nil || !reflect.DeepEqual(reasoning.Effort, want) {
-			t.Fatalf("Responses with the effort %s for a deployment with only a switch = %#v, err=%v", requested, reasoning, err)
+	// Responses have no reasoning switch, so a deployment that only turns reasoning on and off gets the effort none
+	// for off, and for on nothing where the model reasons by default and otherwise high.
+	for _, test := range []struct{ byDefault, asked, want string }{
+		{"enabled", "low", ""}, {"enabled", "none", "none"}, {"none", "max", "high"}, {"none", "none", "none"},
+		{"", "low", "high"}, {"", "none", "none"},
+	} {
+		deployment := Deployment{Reasoning: "optional"}
+		if test.byDefault != "" {
+			deployment.ReasoningDefault = &test.byDefault
+		}
+		reasoning, got := schemas.ResponsesParametersReasoning{Effort: &test.asked}, ""
+		err := normalizeResponsesReasoning(&reasoning, false, deployment, 64000)
+		if reasoning.Effort != nil {
+			got = *reasoning.Effort
+		}
+		if err != nil || got != test.want {
+			t.Errorf("Responses with the effort %s where the default is %q = %q, err=%v, want %q", test.asked, test.byDefault, got, err, test.want)
 		}
 	}
 }

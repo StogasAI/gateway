@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -44,14 +45,15 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 	unsorted := compose(`{}`)
 	expired := APIError{StatusCode: 403, Type: ErrorTypeInvalidRequest, Code: "credential_expired", Message: "credential expired"}
 	for _, test := range []struct {
-		name              string
-		route             Route
-		model, tier, mode string
-		credentials       map[string][]int
-		base              *policy.Config
-		credential        func(index int) (RequestPolicy, error)
-		eligible          func(index int, deployment string) bool
-		pairs, reached    int
+		name  string
+		route Route
+		// settings are what the request sets beside its model, as members of its body.
+		model, settings string
+		credentials     map[string][]int
+		base            *policy.Config
+		credential      func(index int) (RequestPolicy, error)
+		eligible        func(index int, deployment string) bool
+		pairs, reached  int
 		// first is the pair that a request tries first, when the case is about it.
 		first              string
 		removed, ambiguous []string
@@ -86,18 +88,18 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		{name: "exact deployment without a credential", model: "deployment:azure-gpt-5.6-sol-us", credentials: map[string][]int{"openai": {0}},
 			removed: []string{"no_credential azure"}, code: "model_unavailable"},
 		// Fast ranks the deployments at Fast first, and a route without Fast serves at Standard.
-		{name: "service tier", model: "gpt-5.6-luna", tier: "fast", credentials: map[string][]int{"azure": {0}, "openai": {0}},
+		{name: "service tier", model: "gpt-5.6-luna", settings: `"service_tier":"fast"`, credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			pairs: 5, reached: 3, first: "openai-gpt-5.6-luna-fast#0"},
 		// Flex reaches only deployments at Flex.
-		{name: "Flex", model: "gpt-5.6-luna", tier: "flex", credentials: map[string][]int{"azure": {0}, "openai": {0}},
+		{name: "Flex", model: "gpt-5.6-luna", settings: `"service_tier":"flex"`, credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			pairs: 2, reached: 2, first: "azure-gpt-5.6-luna-flex#0"},
-		{name: "reasoning mode", route: RouteResponses, model: "gpt-5.5-2026-04-23", mode: "pro", credentials: map[string][]int{"azure": {0}, "openai": {0}},
+		{name: "reasoning mode", route: RouteResponses, model: "gpt-5.5-2026-04-23", settings: `"reasoning":{"mode":"pro"}`, credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			removed: []string{"reasoning_mode azure", "reasoning_mode openai"}, code: "reasoning_mode_unavailable"},
-		{name: "service tier in a reasoning mode", route: RouteResponses, model: "gpt-5.6-luna", tier: "fast", mode: "pro", credentials: map[string][]int{"azure": {0}, "openai": {0}},
+		{name: "service tier in a reasoning mode", route: RouteResponses, model: "gpt-5.6-luna", settings: `"service_tier":"fast","reasoning":{"mode":"pro"}`, credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			pairs: 5, reached: 3, first: "openai-gpt-5.6-luna-pro-fast#0"},
-		{name: "reasoning mode in every data zone", route: RouteResponses, model: "gpt-6-astra", mode: "pro", credentials: map[string][]int{"azure": {0}},
+		{name: "reasoning mode in every data zone", route: RouteResponses, model: "gpt-6-astra", settings: `"reasoning":{"mode":"pro"}`, credentials: map[string][]int{"azure": {0}},
 			removed: []string{"no_credential openai"}, pairs: 4, reached: 3},
-		{name: "any model in a reasoning mode", route: RouteResponses, mode: "pro", credentials: map[string][]int{"openai": {0}}, base: unsorted,
+		{name: "any model in a reasoning mode", route: RouteResponses, settings: `"reasoning":{"mode":"pro"}`, credentials: map[string][]int{"openai": {0}}, base: unsorted,
 			removed: []string{"no_credential azure"}, code: "model_ambiguous"},
 		// A group holds a deployment that requires an account option for the credentials that hold it.
 		{name: "a group without a required account option", route: RouteResponses, model: "group:gpt-5.6", credentials: map[string][]int{"openai": {0}}, base: unsorted,
@@ -218,6 +220,40 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				"filter openai/openai-gpt-5.6-sol#0 @0 provider.id == 'azure'",
 				"filter openai/openai-gpt-5.6-sol#1 @0 provider.id == 'azure'",
 			}, code: "model_unavailable"},
+		// The request's own fields rule deployments out, each with the reason that a request gets.
+		{name: "the request's providers", model: "gpt-5.6-sol", settings: `"provider":{"only":["openai"]}`, credentials: map[string][]int{"azure": {0}, "openai": {0}},
+			removed: []string{
+				"request azure/azure-gpt-5.6-sol The request's provider field does not list this provider",
+				"request azure/azure-gpt-5.6-sol-apac The request's provider field does not list this provider",
+				"request azure/azure-gpt-5.6-sol-eu The request's provider field does not list this provider",
+				"request azure/azure-gpt-5.6-sol-instant The request's provider field does not list this provider",
+				"request azure/azure-gpt-5.6-sol-us The request's provider field does not list this provider",
+			}, pairs: 1, reached: 1},
+		{name: "a setting that only some deployments apply", model: "group:gpt-5.6", settings: `"logit_bias":{"50256":-91}`, credentials: map[string][]int{"openai": {0}},
+			removed: []string{"no_credential azure",
+				"request openai/openai-gpt-5.6-cyber logit_bias is not supported on deployment openai-gpt-5.6-cyber. Remove it or choose another deployment.",
+			}, pairs: 3, reached: 3},
+		{name: "a setting that no deployment applies", model: "claude-opus-4-8", settings: `"logit_bias":{"50256":-91}`, credentials: map[string][]int{"anthropic": {0}},
+			removed: []string{"no_credential azure",
+				"request anthropic/anthropic-claude-opus-4-8 logit_bias is not supported on deployment anthropic-claude-opus-4-8. Remove it or choose another deployment.",
+				"request anthropic/anthropic-claude-opus-4-8-us logit_bias is not supported on deployment anthropic-claude-opus-4-8-us. Remove it or choose another deployment.",
+			}, message: "logit_bias is not supported on deployment anthropic-claude-opus-4-8. Remove it or choose another deployment."},
+		{name: "a conversation that one of several accounts holds", route: RouteResponses, model: "gpt-5.6-sol", settings: `"conversation":"conv_1"`,
+			credentials: map[string][]int{"azure": {0}, "openai": {0}}, code: "provider_state_unsupported"},
+		{name: "a Messages request", route: RouteMessages, model: "claude-opus-4-8", settings: `"max_tokens":100,"output_config":{"effort":"low"}`, credentials: map[string][]int{"anthropic": {0}},
+			removed: []string{"no_credential azure"}, pairs: 2, reached: 2},
+		{name: "a Messages request without its output limit", route: RouteMessages, model: "claude-opus-4-8", credentials: map[string][]int{"anthropic": {0}}, message: "max_tokens: Field required"},
+		{name: "the request's own policy", model: "gpt-5.6-sol", settings: `"policy":{"routing":{"filter":"provider.id == 'openai'"}}`, credentials: map[string][]int{"azure": {0}, "openai": {0}},
+			base: compose(`{"delegation":{"requests":{"allow":["routing"]}},"routing":{"sort":[{"by":"deployment.id"}]}}`),
+			removed: []string{
+				"filter azure/azure-gpt-5.6-sol#0 @2 provider.id == 'openai'",
+				"filter azure/azure-gpt-5.6-sol-apac#0 @2 provider.id == 'openai'",
+				"filter azure/azure-gpt-5.6-sol-eu#0 @2 provider.id == 'openai'",
+				"filter azure/azure-gpt-5.6-sol-instant#0 @2 provider.id == 'openai'",
+				"filter azure/azure-gpt-5.6-sol-us#0 @2 provider.id == 'openai'",
+			}, pairs: 1, reached: 1},
+		{name: "a request policy without its permission", model: "gpt-5.6-sol", settings: `"policy":{"routing":{"filter":"provider.id == 'openai'"}}`, credentials: map[string][]int{"azure": {0}, "openai": {0}},
+			message: "The policies of this API key do not allow request policies."},
 		{name: "any model", credentials: map[string][]int{"openai": {0}}, base: unsorted,
 			removed: []string{"no_credential anthropic", "no_credential aws", "no_credential azure", "no_credential chutes", "no_credential google-cloud"}, code: "model_ambiguous"},
 	} {
@@ -252,13 +288,13 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 					return "", test.eligible(index, deployment.ID)
 				}
 			}
-			simulation := SimulateRouting(input, route, test.model, test.tier, test.mode, nil, nil)
+			simulation := simulate(input, route, test.model, test.settings)
 			got := describeRemovals(simulation.Removed)
 			if !reflect.DeepEqual(got, test.removed) && (len(got) > 0 || len(test.removed) > 0) {
 				t.Errorf("removed:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(test.removed, "\n"))
 			}
-			if code := PublicError(simulation.Err).Code; simulation.Err != nil && code != test.code || simulation.Err == nil && test.code != "" {
-				t.Fatalf("error %v, want %s", simulation.Err, test.code)
+			if code := PublicError(simulation.Err).Code; simulation.Err != nil && code != test.code || (simulation.Err != nil) != (test.code != "" || test.message != "") {
+				t.Fatalf("error %s %v, want %s", code, simulation.Err, test.code)
 			}
 			if test.message != "" && PublicError(simulation.Err).Message != test.message {
 				t.Errorf("error %v, want %q", simulation.Err, test.message)
@@ -283,7 +319,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			if test.client != "" {
 				input.Arrival.Client = policy.Client{Address: netip.MustParseAddr(test.client)}
 			}
-			checkRequestPaths(t, simulation, input, route, test.model, test.tier, test.mode, test.code)
+			checkRequestPaths(t, simulation, input, route, test.model, test.settings, test.code)
 		})
 	}
 }
@@ -299,7 +335,7 @@ func TestRoutingSimulationLocatesOrderAndFallbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := RequestInput{Policy: config, AvailableCredentials: map[string][]int{"azure": {0}}}
-	simulation := SimulateRouting(input, RouteChat, "gpt-5.6-sol", "", "", nil, nil)
+	simulation := simulate(input, RouteChat, "gpt-5.6-sol", "")
 	if simulation.Err != nil || len(reachedPairs(simulation)) != 2 || simulation.Fallbacks != 1 ||
 		simulation.Order == nil || *simulation.Order != (policy.Origin{Rule: "newest"}) ||
 		len(simulation.Sort) != 1 || simulation.Sort[0].Sort.By != "deployment.id" || simulation.Sort[0].Origin != (policy.Origin{Rule: "newest"}) ||
@@ -310,7 +346,7 @@ func TestRoutingSimulationLocatesOrderAndFallbacks(t *testing.T) {
 	if got := describePairs(simulation.Pairs); !reflect.DeepEqual(got, want) {
 		t.Fatalf("pairs %v", got)
 	}
-	checkRequestPaths(t, simulation, input, RouteChat, "gpt-5.6-sol", "", "", "")
+	checkRequestPaths(t, simulation, input, RouteChat, "gpt-5.6-sol", "", "")
 	if simulation.FallbackOrder != policy.FallbackOrderFailure || simulation.FallbackOrderOrigin != nil {
 		t.Fatalf("no policy sets a fallback order, and the simulation gives %q from %+v", simulation.FallbackOrder, simulation.FallbackOrderOrigin)
 	}
@@ -329,14 +365,14 @@ func TestRoutingSimulationLocatesOrderAndFallbacks(t *testing.T) {
 			t.Fatal(err)
 		}
 		input := RequestInput{Policy: config, AvailableCredentials: map[string][]int{"azure": {0, 1}}}
-		simulation := SimulateRouting(input, RouteChat, "gpt-5.6-sol", "", "", nil, nil)
+		simulation := simulate(input, RouteChat, "gpt-5.6-sol", "")
 		if got := reachedPairs(simulation); simulation.Err != nil || !reflect.DeepEqual(got, want) ||
 			simulation.FallbackOrder != order || simulation.FallbackOrderOrigin == nil || *simulation.FallbackOrderOrigin != (policy.Origin{Source: 1}) {
 			t.Fatalf("%s: reached %v, order %q from %+v, error %v", order, got, simulation.FallbackOrder, simulation.FallbackOrderOrigin, simulation.Err)
 		}
-		checkRequestPaths(t, simulation, input, RouteChat, "gpt-5.6-sol", "", "", "")
+		checkRequestPaths(t, simulation, input, RouteChat, "gpt-5.6-sol", "", "")
 	}
-	if simulation := SimulateRouting(RequestInput{Policy: policyConfig(3), AvailableCredentials: input.AvailableCredentials}, RouteChat, "gpt-5.6-sol", "", "", nil, nil); simulation.Order != nil || simulation.FallbacksOrigin != nil {
+	if simulation := simulate(RequestInput{Policy: policyConfig(3), AvailableCredentials: input.AvailableCredentials}, RouteChat, "gpt-5.6-sol", ""); simulation.Order != nil || simulation.FallbacksOrigin != nil {
 		t.Fatalf("default settings have origins: %+v", simulation)
 	}
 }
@@ -352,7 +388,7 @@ func TestRoutingSimulationGivesEachPairTheRetriesOfItsPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[schemas.ModelProvider]int{"azure": 0, "openai": 2}
-	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}}}, RouteChat, "gpt-5.6-sol", "", "", nil, nil)
+	simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}}}, RouteChat, "gpt-5.6-sol", "")
 	seen := map[schemas.ModelProvider]bool{}
 	for _, pair := range simulation.Pairs {
 		seen[pair.Provider] = true
@@ -393,7 +429,7 @@ func TestRoutingSimulationNamesTheDefaultsThatEachReachedPairReplaces(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}}}, RouteChat, "gpt-5.6-sol", "", "", nil, nil)
+	simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}}}, RouteChat, "gpt-5.6-sol", "")
 	if reached := reachedPairs(simulation); simulation.Err != nil || len(reached) != 2 || len(simulation.Pairs) <= len(reached) {
 		t.Fatalf("pairs %v reached %v: %v", describePairs(simulation.Pairs), reached, simulation.Err)
 	}
@@ -431,10 +467,42 @@ func TestRoutingSimulationBoundsItsRemovals(t *testing.T) {
 		indexes[index] = index
 	}
 	credentials := map[string][]int{"anthropic": indexes, "azure": indexes, "chutes": indexes, "openai": indexes}
-	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: credentials}, RouteChat, "", "", "", nil, nil)
+	simulation := simulate(RequestInput{Policy: config, AvailableCredentials: credentials}, RouteChat, "", "")
 	if len(simulation.Removed) != maxRemovedCandidates || simulation.Truncated == 0 || PublicError(simulation.Err).Code != "model_unavailable" {
 		t.Fatalf("removed %d, truncated %d, error %v", len(simulation.Removed), simulation.Truncated, simulation.Err)
 	}
+}
+
+// requestBody is the body of a request for model, where it names one, with settings, the members of a JSON object.
+func requestBody(model, settings string) []byte {
+	members := []string{}
+	if model != "" {
+		members = append(members, `"model":`+strconv.Quote(model))
+	}
+	if settings != "" {
+		members = append(members, settings)
+	}
+	return []byte("{" + strings.Join(members, ",") + "}")
+}
+
+// toolsOf are the tools of a Responses request by their types, or "" for none.
+func toolsOf(types ...string) string {
+	if len(types) == 0 {
+		return ""
+	}
+	tools := []string{}
+	for _, kind := range types {
+		if kind == "function" {
+			kind += `","name":"look`
+		}
+		tools = append(tools, `{"type":"`+kind+`"}`)
+	}
+	return `"tools":[` + strings.Join(tools, ",") + "]"
+}
+
+func simulate(input RequestInput, route Route, model, settings string) *RoutingSimulation {
+	input.Body = requestBody(model, settings)
+	return SimulateRouting(input, route)
 }
 
 func describeRemovals(removed []RemovedCandidate) []string {
@@ -450,7 +518,7 @@ func describeRemovals(removed []RemovedCandidate) []string {
 		if entry.Origin != nil {
 			text += fmt.Sprintf(" @%d%s", entry.Origin.Source, entry.Origin.Rule)
 		}
-		for _, detail := range []string{entry.Expression, map[bool]string{true: "unknown"}[entry.Unknown], entry.Code, strings.Join(entry.Options, ",")} {
+		for _, detail := range []string{entry.Expression, map[bool]string{true: "unknown"}[entry.Unknown], entry.Code, entry.Message, strings.Join(entry.Options, ",")} {
 			if detail != "" {
 				text += " " + detail
 			}
@@ -484,24 +552,16 @@ func reachedPairs(simulation *RoutingSimulation) []string {
 // failure causes, and fails each pair that it calls with the run's next cause. Together the runs
 // call every reached pair and no other, and the run whose every failure is the account's calls
 // the pairs in routing order. A simulation that fails, fails every request with code.
-func checkRequestPaths(t *testing.T, simulation *RoutingSimulation, input RequestInput, route Route, model, tier, mode, code string) {
+func checkRequestPaths(t *testing.T, simulation *RoutingSimulation, input RequestInput, route Route, model, settings, code string) {
 	t.Helper()
-	body := map[string]any{"messages": []map[string]string{{"role": "user", "content": "hello"}}}
-	input.Path = "/v1/chat/completions"
-	if route == RouteResponses {
-		body, input.Path = map[string]any{"input": "hello"}, "/v1/responses"
+	prompts := map[Route]string{RouteChat: "messages", RouteResponses: "input", RouteMessages: "messages"}
+	fields := map[string]json.RawMessage{}
+	if err := json.Unmarshal(requestBody(model, settings), &fields); err != nil {
+		t.Fatal(err)
 	}
-	if model != "" {
-		body["model"] = model
-	}
-	if tier != "" {
-		body["service_tier"] = tier
-	}
-	if mode != "" {
-		body["reasoning"] = map[string]string{"mode": mode}
-	}
-	input.Body, _ = json.Marshal(body)
-	input.Method = "POST"
+	fields[prompts[route]] = json.RawMessage(`[{"role":"user","content":"hello"}]`)
+	input.Body, _ = json.Marshal(fields)
+	input.Method, input.Path = "POST", map[Route]string{RouteChat: "/v1/chat/completions", RouteResponses: "/v1/responses", RouteMessages: "/v1/messages"}[route]
 	called := map[string]bool{}
 	for run := range 1 << simulation.Fallbacks {
 		var path []string

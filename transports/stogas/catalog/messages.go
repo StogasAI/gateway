@@ -539,6 +539,7 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	responses["input"] = input
 	ctx.SetValue(messagesPlacesKey{}, messagesPlaces(request.Messages, items))
 	ctx.SetValue(toolChangesKey{}, messagesToolChanges(request.Messages))
+	ctx.SetValue(messagesReasoningKey{}, messagesReasoningOf(request, converted.Input))
 	put := func(name string, value any) {
 		if err == nil {
 			responses[name], err = sonic.Marshal(value)

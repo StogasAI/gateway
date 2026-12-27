@@ -419,9 +419,9 @@ type requestEcho struct {
 }
 
 // echoRequest writes the settings that a reply repeats as the client sent them, because the provider got some
-// of them in another form or not at all: a redacted text, the hash of an identifier, a tool's credentials, or a
-// preference that the deployment goes without. A setting that the client left out keeps what the provider says
-// it ran with, except where the gateway sent one of its own.
+// of them in another form: a redacted text, the hash of an identifier, or a tool's credentials. A setting that
+// the client left out, or that the deployment serves the request without, keeps what the provider says it ran
+// with, except where the gateway sent one of its own.
 func echoRequest(state *State, response *schemas.BifrostResponsesResponse) error {
 	sent, body := requestEcho{}, state.Resolution.WireView().RawBody()
 	encoded, err := json.Marshal(body)

@@ -66,6 +66,7 @@ type policyCredentialData struct {
 	AccountOptions []string `json:"accountOptions"`
 }
 
+// policyRequestData are the facts of a request. A function finds its value when a policy asks.
 type policyRequestData struct {
 	Authentication string `json:"authentication"`
 	BodyBytes      int    `json:"bodyBytes"`
@@ -74,25 +75,31 @@ type policyRequestData struct {
 	ClientCountry string   `json:"clientCountry"`
 	ClientTools   []string `json:"clientTools"`
 	ClientWithin  []string `json:"clientWithin"`
-	// EstimatedTextTokens reads the request's text only when a policy asks.
-	EstimatedTextTokens func() int `json:"estimatedTextTokens"`
-	HostedTools         []string   `json:"hostedTools"`
-	Interface           string     `json:"interface"`
-	KeyExchange         string     `json:"keyExchange"`
-	MCPServers          []string   `json:"mcpServers"`
+	// DroppedSettings lists the settings that the deployment serves the request without.
+	DroppedSettings     func() []string `json:"droppedSettings"`
+	EstimatedTextTokens func() int      `json:"estimatedTextTokens"`
+	HostedTools         []string        `json:"hostedTools"`
+	Interface           string          `json:"interface"`
+	KeyExchange         string          `json:"keyExchange"`
+	// MaxOutputTokens is the most that the deployment writes for the request.
+	MaxOutputTokens func() int `json:"maxOutputTokens"`
+	MCPServers      []string   `json:"mcpServers"`
 	// MCPServersWithoutApproval lists the servers that can run a call without the client's approval.
 	MCPServersWithoutApproval []string `json:"mcpServersWithoutApproval"`
 	MCPTools                  []string `json:"mcpTools"`
 	// Model lists the terms that the request's model field names.
 	Model []string `json:"model"`
+	// ReasoningEffort is how much the model reasons for the request on the deployment.
+	ReasoningEffort func() string `json:"reasoningEffort"`
+	// Settings lists what the request sets beside its prompt.
+	Settings []string `json:"settings"`
 	// Store reports whether the request asks its provider to keep its content: store,
 	// conversation or a container.
 	Store bool `json:"store"`
 	// StoredInput reports whether the model reads input that the provider holds and the gateway
 	// never sees: previous_response_id, conversation, a file search's vector stores, or a
 	// container's files and skills.
-	StoredInput bool `json:"storedInput"`
-	// SystemMessages reads the request's messages only when a policy asks.
+	StoredInput    bool        `json:"storedInput"`
 	SystemMessages func() bool `json:"systemMessages"`
 	Transport      string      `json:"transport"`
 }
@@ -237,7 +244,7 @@ func (q routingQuery) routedOut() []billing.RefusedBy {
 
 // Strict provider choices are eligibility filters. Ordering is applied after
 // every candidate's credential policy has been intersected.
-func filterProviderSelections(snap *snapshot, selections []routingSelection, preference RoutingPreference) ([]routingSelection, error) {
+func filterProviderSelections(snap *snapshot, selections []routingSelection, preference RoutingPreference, trace *routingTrace) ([]routingSelection, error) {
 	only, err := snap.resolveProviderPreferences(preference.Only)
 	if err != nil {
 		return nil, err
@@ -252,6 +259,8 @@ func filterProviderSelections(snap *snapshot, selections []routingSelection, pre
 	for _, selection := range selections {
 		if providerInList(selection.provider, only) {
 			kept = append(kept, selection)
+		} else {
+			trace.ruleOut([]ruledOut{{selection, APIError{Message: "The request's provider field does not list this provider"}}})
 		}
 	}
 	if len(kept) == 0 {
@@ -844,6 +853,9 @@ func (r *ResolvedRequest) policyRequestData() policyRequestData {
 	if facts := r.policyFacts; facts != nil {
 		data.ClientTools, data.MCPServers, data.MCPTools, data.SystemMessages = facts.clientTools, facts.mcpServers, facts.mcpTools, facts.systemMessages
 		data.MCPServersWithoutApproval, data.EstimatedTextTokens = facts.mcpUnattended, facts.estimatedTextTokens
+	}
+	if r.settings != nil {
+		data.Settings, data.DroppedSettings, data.MaxOutputTokens, data.ReasoningEffort = r.settings.names, r.droppedSettings, r.maxOutputTokens, r.reasoningLevel
 	}
 	if arrival := r.policyArrival; arrival != nil {
 		data.ClientCountry, data.ClientWithin = arrival.Client.RecordedCountry(), arrival.Client.Within()

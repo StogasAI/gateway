@@ -46,7 +46,10 @@ type dryRunCall struct {
 	Byok       *string             `json:"byok"`
 	Body       json.RawMessage     `json:"body,omitempty"`
 	Headers    map[string][]string `json:"headers,omitempty"`
-	Error      any                 `json:"error,omitempty"`
+	// DroppedSettings names what the body lacks of the request's settings, as an attempt in the
+	// request log does.
+	DroppedSettings []string `json:"dropped_settings,omitzero"`
+	Error           any      `json:"error,omitempty"`
 }
 
 // dryRun answers with the body of each provider call that the request can make: every pair that
@@ -94,7 +97,7 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 			call = dryRunCall{Deployment: resolution.Deployment.ID, Provider: string(resolution.Provider)}
 		}
 		if err != nil {
-			call.Body, call.Headers, call.Error = nil, nil, localErrorResponse(err).payload["error"]
+			call.Body, call.Headers, call.DroppedSettings, call.Error = nil, nil, nil, localErrorResponse(err).payload["error"]
 		}
 		data, encodeErr := sonic.Marshal(call)
 		run.finishPreprocessing()
@@ -145,7 +148,7 @@ func (s *Server) dryRunCall(run *providerRun, resolution *catalog.ResolvedReques
 	}
 	body, _ := providerutils.PreparedRequestBody(pair.ctx)
 	// The spaces that pad it are no part of what the provider reads.
-	call.Body = bytes.TrimRight(body, " ")
+	call.Body, call.DroppedSettings = bytes.TrimRight(body, " "), resolution.DroppedSettings()
 	if headers, ok := pair.ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok && len(headers) > 0 {
 		call.Headers = headers
 	}

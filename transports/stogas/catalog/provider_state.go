@@ -297,7 +297,7 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 		removed = append(removed, ruledOut{selection, refusal})
 	}
 	if len(kept) == 0 {
-		return nil, nil, refusal
+		return nil, removed, refusal
 	}
 	return kept, removed, nil
 }

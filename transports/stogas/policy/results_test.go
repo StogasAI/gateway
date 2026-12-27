@@ -43,6 +43,7 @@ func resultFacts() ruleValues {
 		"provider.id": text("anthropic"), "credential.kind": text("stored"), "request.interface": text("responses"),
 		"deployment.contextWindowTokens": {Type: "integer", Integer: big.NewInt(200_000)},
 		"request.clientTools":            {Type: "string_list", Strings: tools}, "request.store": {Type: "boolean", Boolean: true},
+		"request.settings": {Type: "string_list", Strings: []string{"model", "seed"}}, "request.droppedSettings": {Type: "string_list", Strings: []string{"seed"}},
 	}
 }
 
@@ -76,6 +77,8 @@ func TestAnExpressionRunsOnceForTheRecordsThatItReads(t *testing.T) {
 		{`request.interface == 'responses' && deployment.id == 'claude-1'`, []string{"account", "deployment", "model", "route"}, true},
 		// A deployment that keeps nothing for a container reads request.store as false.
 		{`request.store`, []string{"account", "deployment", "model", "route"}, true},
+		{`'seed' in request.settings`, nil, true},
+		{`'seed' in request.droppedSettings`, []string{"account", "deployment", "model", "route"}, true},
 	} {
 		expression, err := CompileCEL(test.source)
 		if err != nil {

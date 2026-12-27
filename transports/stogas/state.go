@@ -190,6 +190,7 @@ type providerAttemptObservation struct {
 	Provider         string
 	Byok             string
 	AccountOptions   []string
+	DroppedSettings  []string
 	// DataHandling is the data handling of the request on the attempt's deployment and credential.
 	DataHandling *catalog.DataHandling
 	StartedAt    time.Time
@@ -355,7 +356,7 @@ func (s *State) beginProviderAttempt(startedAt time.Time) int {
 	if s.Resolution != nil {
 		attempt.Provider = string(s.Resolution.Provider)
 		attempt.Deployment, attempt.CatalogChainHash = s.Resolution.Deployment.ID, s.Resolution.Deployment.ChainHash
-		attempt.AccountOptions = s.Resolution.AccountOptions()
+		attempt.AccountOptions, attempt.DroppedSettings = s.Resolution.AccountOptions(), s.Resolution.DroppedSettings()
 		handling := s.Resolution.EffectiveDataHandling()
 		attempt.DataHandling = &handling
 	}
@@ -460,6 +461,7 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 			Provider:                 attempt.Provider,
 			Byok:                     attempt.Byok,
 			AccountOptions:           attempt.AccountOptions,
+			DroppedSettings:          attempt.DroppedSettings,
 			DataHandling:             loggedDataHandling(attempt.DataHandling),
 			Deployment:               attempt.Deployment,
 			CatalogChainHash:         attempt.CatalogChainHash,

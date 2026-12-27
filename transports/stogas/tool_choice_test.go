@@ -175,11 +175,8 @@ func TestRoutingPassesOverGeminiForAForcedToolOfItsOwn(t *testing.T) {
 				if err != nil || resolved.Deployment.ID != want {
 					t.Fatalf("got %+v, %v, want %s", resolved, err, want)
 				}
-				types := []string{"web_search"}
-				if strings.Contains(test.tools, function) {
-					types = append(types, "function")
-				}
-				simulation := catalog.SimulateRouting(catalog.RequestInput{Policy: config, AvailableCredentials: credentials}, catalog.RouteResponses, "", "", "", types, json.RawMessage(test.choice))
+				simulation := catalog.SimulateRouting(catalog.RequestInput{Policy: config, AvailableCredentials: credentials,
+					Body: []byte(`{"tools":[` + test.tools + `],"tool_choice":` + test.choice + `}`)}, catalog.RouteResponses)
 				if simulation.Err != nil || len(simulation.Pairs) == 0 || simulation.Pairs[0].Deployment.ID != want {
 					t.Fatalf("simulated %+v, %v, want %s first", simulation.Pairs, simulation.Err, want)
 				}

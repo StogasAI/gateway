@@ -228,13 +228,19 @@ func TestLargestMetadataFitsTheBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var droppedSettings []string
+	for setting, droppable := range policy.RequestSettings {
+		if droppable {
+			droppedSettings = append(droppedSettings, setting)
+		}
+	}
 	for range 12 {
 		metadata.ProviderAttempts = append(metadata.ProviderAttempts, proof.ProviderAttempt{
 			CatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("f", 128)), ResolvedCatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("e", 128)),
 			Provider: billing.NullableString(quotes(64)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: billing.NullableString(strings.Repeat("e", 48)),
 			StartMS: count, LatencyMS: count, OutputObserved: true, ProviderRequestID: billing.NullableString(quotes(128)), ProviderResponseID: billing.NullableString(quotes(256)),
 			ProviderModel: billing.NullableString(quotes(128)), ProviderAttestation: map[string]string{strings.Repeat("a", 24): strings.Repeat("f", 128), strings.Repeat("b", 24): strings.Repeat("f", 128), strings.Repeat("c", 24): strings.Repeat("f", 128)},
-			FinishReason: billing.NullableString(quotes(128)), DataHandling: dataHandling,
+			FinishReason: billing.NullableString(quotes(128)), DroppedSettings: droppedSettings, DataHandling: dataHandling,
 		})
 	}
 	// A meter's rate and amount stay under the settlement ceiling of 10^12 dollars.

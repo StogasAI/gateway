@@ -113,7 +113,7 @@ func TestASimulationPassesAccessListsAndReadsItsOwnArrival(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			input := RequestInput{Policy: compose(test.document), Arrival: own, AvailableCredentials: map[string][]int{"openai": {0}}}
-			simulation := SimulateRouting(input, RouteChat, "deployment:openai-gpt-5.6-sol", "", "", nil, nil)
+			simulation := simulate(input, RouteChat, "deployment:openai-gpt-5.6-sol", "")
 			if got := describeRemovals(simulation.Removed); !slices.Equal(got, test.removed) {
 				t.Errorf("removed:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(test.removed, "\n"))
 			}
@@ -121,7 +121,7 @@ func TestASimulationPassesAccessListsAndReadsItsOwnArrival(t *testing.T) {
 				t.Fatalf("error %v, want %q", simulation.Err, test.code)
 			}
 			if test.refused == "" {
-				checkRequestPaths(t, simulation, input, RouteChat, "deployment:openai-gpt-5.6-sol", "", "", test.code)
+				checkRequestPaths(t, simulation, input, RouteChat, "deployment:openai-gpt-5.6-sol", "", test.code)
 				return
 			}
 			input.Method, input.Path = "POST", "/v1/chat/completions"

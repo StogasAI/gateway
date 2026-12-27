@@ -154,9 +154,9 @@ func TestSortRanksCredentialsOfOneDeploymentBeforeTheirListOrder(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
+		simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 			CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string { return held[index] }},
-			RouteResponses, "deployment:openai-gpt-5.6-sol", "", "", nil, nil)
+			RouteResponses, "deployment:openai-gpt-5.6-sol", "")
 		if simulation.Err != nil {
 			t.Fatal(simulation.Err)
 		}
@@ -187,9 +187,9 @@ func TestASortReachesACredentialBehindThreeWithOtherOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2, 3}},
+	simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2, 3}},
 		CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string { return held[index] }},
-		RouteResponses, "deployment:openai-gpt-5.6-sol", "", "", nil, nil)
+		RouteResponses, "deployment:openai-gpt-5.6-sol", "")
 	if simulation.Err != nil {
 		t.Fatal(simulation.Err)
 	}
@@ -324,7 +324,7 @@ func TestRoutingAndPoliciesReadEachCredentialsAccountOptions(t *testing.T) {
 			tools: []string{"web_fetch"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			simulation := SimulateRouting(input(compile(test.filter)), RouteResponses, test.model, "", "", test.tools, nil)
+			simulation := simulate(input(compile(test.filter)), RouteResponses, test.model, toolsOf(test.tools...))
 			var got []int
 			for _, pair := range simulation.Pairs {
 				got = append(got, pair.Credential)

@@ -741,8 +741,8 @@ func refusedChatFields(t *testing.T, body []byte) []string {
 }
 
 // MiniMax M3 on Azure only turns reasoning on and off. The OpenAI format carries reasoning only as
-// reasoning_effort, so reasoning off is the effort "none", and reasoning on leaves the model's
-// default.
+// reasoning_effort, so reasoning off is the effort "none". Nobody states whether the model reasons by
+// default there, so reasoning on is the effort "high".
 func TestAzureBinaryReasoningReachesTheOpenAIWire(t *testing.T) {
 	for _, test := range []struct {
 		reasoning string
@@ -751,8 +751,8 @@ func TestAzureBinaryReasoningReachesTheOpenAIWire(t *testing.T) {
 		{`"reasoning":{"enabled":false}`, "none"},
 		{`"reasoning":{"effort":"none"}`, "none"},
 		{`"reasoning_effort":"none"`, "none"},
-		{`"reasoning":{"enabled":true}`, ""},
-		{`"reasoning":{"effort":"high"}`, ""},
+		{`"reasoning":{"enabled":true}`, "high"},
+		{`"reasoning":{"effort":"low"}`, "high"},
 		{`"max_completion_tokens":64`, ""},
 	} {
 		t.Run(test.reasoning, func(t *testing.T) {

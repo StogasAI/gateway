@@ -1,7 +1,6 @@
 package stogas
 
 import (
-	"cmp"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
@@ -111,7 +110,6 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		return droppedToolRefusal(state, dropped)
 	}
 	settings.ServiceTier = resolution.RequestedTier()
-	recordSentSampling(&settings, body)
 	if resolution.Prewarms() {
 		var err error
 		if body, err = keepPrewarm(body); err != nil {
@@ -159,23 +157,6 @@ func droppedToolRefusal(state *State, dropped []string) error {
 		}
 	}
 	return noPlace(state, "tools")
-}
-
-// recordSentSampling leaves the sampling settings out of the record that core left out of the body, because
-// the model refuses them while it reasons or beside each other.
-func recordSentSampling(settings *billing.RequestSettings, body []byte) {
-	sent := func(name, geminiName string) bool {
-		return providerutils.GetJSONField(body, name).Exists() || providerutils.GetJSONField(body, "generationConfig."+geminiName).Exists()
-	}
-	if settings.Temperature != nil && !sent("temperature", "temperature") {
-		settings.Temperature = nil
-	}
-	if settings.TopP != nil && !sent("top_p", "topP") {
-		settings.TopP = nil
-	}
-	if settings.TopK != nil && !sent("top_k", "topK") {
-		settings.TopK = nil
-	}
 }
 
 // bodyRefusal refuses a request whose provider body could not be built, in the words of the check that
@@ -309,9 +290,9 @@ func sanitizeChatProviderFields(resolution *catalog.ResolvedRequest, request *sc
 	if !store {
 		request.Params.Metadata = nil
 	}
-	request.Params.User, request.Params.SafetyIdentifier = providerEndUserIDs(resolution, customerAccount, request.Params.User, request.Params.SafetyIdentifier)
+	request.Params.User, request.Params.SafetyIdentifier = resolution.EndUserIDs(customerAccount, request.Params.User, request.Params.SafetyIdentifier)
 	request.Params.Store = nil
-	if resolution.Provider == schemas.OpenAI || resolution.Provider == schemas.Azure && !resolution.UsesClaudeWire() && !otherModelFormat(resolution) {
+	if resolution.Provider == schemas.OpenAI || resolution.Provider == schemas.Azure && !resolution.UsesClaudeWire() && !resolution.RunsOtherModelFormat() {
 		request.Params.Store = schemas.Ptr(store)
 	}
 }
@@ -326,7 +307,7 @@ func sanitizeResponsesProviderFields(resolution *catalog.ResolvedRequest, reques
 	if !store {
 		request.Params.Metadata = nil
 	}
-	request.Params.User, request.Params.SafetyIdentifier = providerEndUserIDs(resolution, customerAccount, request.Params.User, request.Params.SafetyIdentifier)
+	request.Params.User, request.Params.SafetyIdentifier = resolution.EndUserIDs(customerAccount, request.Params.User, request.Params.SafetyIdentifier)
 	request.Params.Store = nil
 	// The gateway keeps state only on OpenAI and Azure, so store is false elsewhere. Google takes
 	// that for Meta's models and refuses true (capture google-cloud/responses-fields).
@@ -335,72 +316,37 @@ func sanitizeResponsesProviderFields(resolution *catalog.ResolvedRequest, reques
 	}
 }
 
-// providerEndUserIDs returns the client's user and safety_identifier that the
-// provider receives. They let a provider act on one of the customer's users
-// instead of the whole account, so only the customer's own account receives
-// them: on our managed accounts, a client could name another customer's users.
-// Anthropic's one field, metadata.user_id, is filled by core from user, so
-// safety_identifier takes it when both are set. Meta documents both for its Muse models, Google
-// serves OpenAI's Responses API for OpenAI's models, and Google AI Studio takes one as a label
-// (addGoogleLabels). Chutes documents no such field, Azure's other model formats refuse them, and
-// Bedrock documents neither on Chat Completions or Responses.
-func providerEndUserIDs(resolution *catalog.ResolvedRequest, customerAccount bool, user, safetyIdentifier *string) (*string, *string) {
-	switch provider := resolution.CoreProvider(); {
-	case !customerAccount:
-		return nil, nil
-	case resolution.UsesClaudeWire():
-		if safetyIdentifier != nil {
-			return safetyIdentifier, nil
-		}
-		return user, nil
-	case provider == schemas.OpenAI || provider == catalog.CoreProviderGoogleCloudMetaResponses ||
-		provider == catalog.CoreProviderGoogleCloudOpenAIResponses || provider == catalog.ProviderGoogleAIStudio ||
-		provider == schemas.Azure && !otherModelFormat(resolution):
-		return user, safetyIdentifier
-	default:
-		return nil, nil
-	}
-}
-
 // googleCloudLabelsHeader carries the labels of a request to a partner model, such as Claude, on
 // Google Cloud: base64 of a JSON object.
 const googleCloudLabelsHeader = "X-Vertex-AI-Labels"
 
-// endUserLabel is the label by which Google AI Studio takes a gateway's identifier of an end user,
-// so that Google can act on that user instead of the whole project.
-const endUserLabel = "safety_identifier"
-
 // addGoogleLabels gives a customer's own Google account the request's labels, which the billing
 // reports of Google Cloud show, and on Google AI Studio the client's end user as one more, unless the
-// request sets that label itself. Gemini takes them in its body and Claude in a header. Google
-// answers 400 to labels for a model that does not take them, and a managed account never receives
-// them, because a client must not store data on our account.
+// request sets that label itself. Gemini takes them in its body and Claude in a header.
 func addGoogleLabels(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, body []byte, chat *schemas.BifrostChatRequest, labels map[string]string, customerAccount bool) ([]byte, error) {
-	if !customerAccount || resolution.Provider != catalog.ProviderGoogleCloud && resolution.Provider != catalog.ProviderGoogleAIStudio ||
-		resolution.Deployment.Hosting != hostingGoogle {
+	if !resolution.TakesLabels(customerAccount) {
 		return body, nil
 	}
 	if resolution.Provider == catalog.ProviderGoogleAIStudio && chat != nil && chat.Params != nil {
-		// Anthropic's one field takes them in the same order (providerEndUserIDs).
-		if user := cmp.Or(chat.Params.SafetyIdentifier, chat.Params.User); user != nil && *user != "" {
-			withUser := map[string]string{endUserLabel: endUserLabelValue(*user)}
+		if user := chat.Params.User; user != nil && *user != "" {
+			withUser := map[string]string{catalog.EndUserLabel: endUserLabelValue(*user)}
 			maps.Copy(withUser, labels)
 			labels = withUser
 		}
 	}
 	switch {
 	case len(labels) == 0:
+		return body, nil
 	case resolution.RunsGeminiModel():
 		return providerutils.SetJSONField(body, "labels", labels)
-	case resolution.UsesClaudeWire():
-		encoded, err := json.Marshal(labels)
-		if err != nil {
-			return nil, err
-		}
-		editExtraHeaders(ctx, func(headers map[string][]string) {
-			headers[googleCloudLabelsHeader] = []string{base64.StdEncoding.EncodeToString(encoded)}
-		})
 	}
+	encoded, err := json.Marshal(labels)
+	if err != nil {
+		return nil, err
+	}
+	editExtraHeaders(ctx, func(headers map[string][]string) {
+		headers[googleCloudLabelsHeader] = []string{base64.StdEncoding.EncodeToString(encoded)}
+	})
 	return body, nil
 }
 
@@ -429,28 +375,6 @@ func editExtraHeaders(ctx *schemas.BifrostContext, edit func(headers map[string]
 	}
 	edit(headers)
 	ctx.SetValue(schemas.BifrostContextKeyExtraHeaders, headers)
-}
-
-// otherModelFormat reports a deployment that takes OpenAI's format for a model of another author,
-// such as Grok, Kimi or Mistral, on Azure or AWS, or an open model on Google Cloud. Azure checks a
-// request to such a model against the model's own fields (capture
-// azure/other-model-formats-request-fields): Grok, Kimi and Mistral refused safety_identifier, and
-// Mistral also refused store, user, a message's name, developer messages and, for Mistral Large 3,
-// max_completion_tokens.
-func otherModelFormat(resolution *catalog.ResolvedRequest) bool {
-	switch resolution.Provider {
-	case schemas.Azure:
-		switch resolution.Deployment.Upstream.ModelFormat {
-		case "Anthropic", "OpenAI", "OpenAI-OSS":
-			return false
-		}
-		return true
-	case catalog.ProviderAWS:
-		return resolution.CoreProvider() != catalog.ProviderAWS && !resolution.RunsOpenAIModel()
-	case catalog.ProviderGoogleCloud:
-		return resolution.CoreProvider() == catalog.CoreProviderGoogleCloudChatCompletions
-	}
-	return false
 }
 
 func prepareChatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostChatRequest, streaming bool) ([]byte, *schemas.BifrostError) {

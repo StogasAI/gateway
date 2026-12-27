@@ -139,6 +139,8 @@ func TestSortCriteriaTakeOneKind(t *testing.T) {
 		{`[{"by":"model.id"},{"by":"model.id","direction":"desc"}]`, "criteria must be unique"},
 		{`[{"order":["d"]},{"by":"model.id"},{"by":"provider.id"},{"by":"route.id"},{"by":"author.id"}]`, "no more than four"},
 		{`[{"by":"random()"},{"order":["a"]}]`, "must be the last"},
+		{`[{"by":"size(request.settings)"}]`, "routing.sort expressions must read what differs by deployment: author, model, deployment, route, provider or credential fields, or " +
+			"request.droppedSettings, request.maxOutputTokens, request.reasoningEffort or request.store"},
 	} {
 		raw := `{"routing":{"sort":` + test.raw + `}}`
 		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), test.err) {
@@ -148,6 +150,7 @@ func TestSortCriteriaTakeOneKind(t *testing.T) {
 	for _, raw := range []string{
 		`[{"order":["author:openai"]},{"order":["group:gpt"]},{"order":["openai-gpt-5.5"]},{"order":["route:openai"]}]`,
 		`[{"order":["a","b"]},{"order":["b","a"]},{"by":"blendedPrice(3, 1)"},{"by":"random()"}]`,
+		`[{"by":"size(request.droppedSettings)"},{"by":"request.maxOutputTokens","direction":"desc"},{"by":"request.store"}]`,
 	} {
 		if _, err := CompileSource([]byte(`{"routing":{"sort":` + raw + `}}`)); err != nil {
 			t.Errorf("%s: %v", raw, err)

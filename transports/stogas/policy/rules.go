@@ -119,7 +119,7 @@ func compileRules(documents map[string]ruleDocument, plugins map[[64]byte]*Plugi
 		// One fallback count, one total wait and one reply apply to every candidate, so only a
 		// condition on the request may set them.
 		if rule.When != nil && rule.When.reads&^readsRequest != 0 && rule.Value.settings&requestWidePermissions != 0 {
-			return nil, configError("rule %q cannot set routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.pacing because its condition reads author, model, deployment, route, provider or credential fields or request.store", name)
+			return nil, configError("rule %q cannot set routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.pacing because its condition reads what differs by deployment: %s", name, factsOfDeployments())
 		}
 		if document.source.Encrypted() {
 			// Its condition and readable settings can be evaluated without the

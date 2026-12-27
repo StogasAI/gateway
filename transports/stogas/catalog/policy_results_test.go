@@ -158,14 +158,14 @@ func TestARequestRoutesTheSameAfterOthers(t *testing.T) {
 	}
 	route := func(request request, results func() *policy.CatalogResults) string {
 		snap.policyResults = results
-		simulation := SimulateRouting(RequestInput{Policy: policies[request.policy], OrderSeed: func(bool) uint64 { return 1 },
+		simulation := simulate(RequestInput{Policy: policies[request.policy], OrderSeed: func(bool) uint64 { return 1 },
 			AvailableCredentials: map[string][]int{"anthropic": {0, 1}, "aws": {0}, "azure": {0}, "chutes": {0}, "google-cloud": {0}, "openai": {0, 1}},
 			CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string {
 				if index == 1 {
 					return nil
 				}
 				return request.options
-			}}, RouteResponses, request.model, "", "", request.tools, nil)
+			}}, RouteResponses, request.model, toolsOf(request.tools...))
 		var removed, pairs []string
 		for _, entry := range simulation.Removed {
 			removed = append(removed, fmt.Sprint(entry.Reason, entry.Provider, entry.Deployment, entry.Expression, entry.Unknown))
@@ -217,7 +217,7 @@ func TestEachCatalogStateFindsItsOwnResults(t *testing.T) {
 		{"after a release without it", plain, start, false},
 	} {
 		active.Store(step.release)
-		_, _, err := simulatedPlan(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}}}, RouteResponses, "deployment:"+sol, "", "", nil, nil, step.at)
+		_, _, err := simulatedPlan(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}}, Body: requestBody("deployment:"+sol, "")}, RouteResponses, step.at)
 		if (err == nil) != step.promoted {
 			t.Fatalf("%s the filter admits the deployment: %t, want %t (%v)", step.name, err == nil, step.promoted, err)
 		}

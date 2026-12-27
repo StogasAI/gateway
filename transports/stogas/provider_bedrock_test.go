@@ -175,7 +175,8 @@ func TestCredentialsRouteToTheRegionsThatTheyName(t *testing.T) {
 				AvailableCredentials: map[string][]int{"aws": available},
 				CredentialTarget:     CredentialTarget(&billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{"aws": selections}}),
 				Policy:               organizationPolicy(t, `{"routing":{"filter":`+string(filter)+`},`+order+`}`),
-			}, catalog.RouteChat, test.model, "", "", nil, nil)
+				Body:                 []byte(`{"model":"` + test.model + `"}`),
+			}, catalog.RouteChat)
 			var got []string
 			for _, pair := range simulation.Pairs {
 				got = append(got, pair.Deployment.ID+" "+test.regions[pair.Credential])

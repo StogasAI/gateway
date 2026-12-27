@@ -13,7 +13,7 @@ import (
 func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Capabilities) (Capabilities, error) {
 	// Neither a prompt cache setting nor parallel_tool_calls needs a capability. A cache setting
 	// only tunes how a provider caches the prompt, and a deployment that does not take one never
-	// receives it (ResolvedRequest.KeepCarriedPreferences, ResolvedRequest.ToBifrost).
+	// receives it (ResolvedRequest.KeepCarriedPreferences).
 	// parallel_tool_calls either allows parallel calls, the default that
 	// dropNoOpCompatibilityFields drops, or asks for one call per turn, which no model promises.
 	var required Capabilities

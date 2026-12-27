@@ -9,15 +9,23 @@ import (
 	"strings"
 
 	"github.com/bytedance/sonic"
+	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
+// normalizedReasoning is a reasoning control as a deployment gets it. It is empty where the deployment has no
+// setting for what the control asks.
 type normalizedReasoning struct {
 	Effort    *string
 	Enabled   *bool
 	MaxTokens *int
+}
+
+// off reports whether the control turns reasoning off.
+func (n normalizedReasoning) off() bool {
+	return n.Enabled != nil && !*n.Enabled || n.Effort != nil && *n.Effort == "none"
 }
 
 // A reasoning control only tunes how much the model thinks, so every deployment serves every
@@ -134,40 +142,40 @@ func normalizeReasoningEnabled(enabled bool, deployment Deployment, outputTokenL
 	return normalizeReasoningEffort("medium", deployment, outputTokenLimit)
 }
 
+// normalizeChatReasoning gives a Chat Completions reasoning control the settings of a deployment.
 func normalizeChatReasoning(reasoning *schemas.ChatReasoning, deployment Deployment, outputTokenLimit int) error {
-	if reasoning == nil {
-		return nil
-	}
-	if reasoning.Effort != nil && reasoning.Enabled != nil {
-		if (*reasoning.Effort == "none") == *reasoning.Enabled {
-			return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning.enabled conflicts with reasoning.effort"}
-		}
-		reasoning.Enabled = nil
-	}
-	if err := validateReasoningMaxTokens(reasoning.Effort, reasoning.Enabled, reasoning.MaxTokens); err != nil {
+	given, err := givenChatReasoning(reasoning, deployment, outputTokenLimit)
+	if reasoning == nil || err != nil {
 		return err
 	}
-	var (
-		selection normalizedReasoning
-		err       error
-	)
-	switch {
-	case reasoning.MaxTokens != nil:
-		selection, err = normalizeReasoningMaxTokens(*reasoning.MaxTokens, deployment, outputTokenLimit)
-	case reasoning.Effort != nil:
-		selection, err = normalizeReasoningEffort(*reasoning.Effort, deployment, outputTokenLimit)
-	case reasoning.Enabled != nil:
-		selection, err = normalizeReasoningEnabled(*reasoning.Enabled, deployment, outputTokenLimit)
-	default:
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	reasoning.Effort = selection.Effort
-	reasoning.Enabled = selection.Enabled
-	reasoning.MaxTokens = selection.MaxTokens
+	reasoning.Effort, reasoning.Enabled, reasoning.MaxTokens = given.Effort, given.Enabled, given.MaxTokens
 	return nil
+}
+
+// givenChatReasoning is a Chat Completions reasoning control as a deployment gets it.
+func givenChatReasoning(reasoning *schemas.ChatReasoning, deployment Deployment, outputTokenLimit int) (normalizedReasoning, error) {
+	if reasoning == nil {
+		return normalizedReasoning{}, nil
+	}
+	effort, enabled, maxTokens := reasoning.Effort, reasoning.Enabled, reasoning.MaxTokens
+	if effort != nil && enabled != nil {
+		if (*effort == "none") == *enabled {
+			return normalizedReasoning{}, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning.enabled conflicts with reasoning.effort"}
+		}
+		enabled = nil
+	}
+	if err := validateReasoningMaxTokens(effort, enabled, maxTokens); err != nil {
+		return normalizedReasoning{}, err
+	}
+	switch {
+	case maxTokens != nil:
+		return normalizeReasoningMaxTokens(*maxTokens, deployment, outputTokenLimit)
+	case effort != nil:
+		return normalizeReasoningEffort(*effort, deployment, outputTokenLimit)
+	case enabled != nil:
+		return normalizeReasoningEnabled(*enabled, deployment, outputTokenLimit)
+	}
+	return normalizedReasoning{}, nil
 }
 
 // withoutChatReasoningMode is a copy of a Chat Completions reasoning control without its mode, which
@@ -204,72 +212,65 @@ func deploymentReasoning(reasoning *schemas.ResponsesParametersReasoning, deploy
 	return &copied
 }
 
-// normalizeMessagesReasoning checks the reasoning of a Messages request. Claude takes an effort
-// beside a thinking budget, which Claude Code sends Claude Opus 4.5, so a deployment with both
-// controls keeps both, and a deployment with one keeps the one that it has.
-func normalizeMessagesReasoning(reasoning *schemas.ResponsesParametersReasoning, deployment Deployment, outputTokenLimit int) error {
-	if reasoning == nil || reasoning.Effort == nil || reasoning.MaxTokens == nil {
-		return normalizeResponsesReasoning(reasoning, deployment, outputTokenLimit)
-	}
-	effort := *reasoning.Effort
-	if deployment.ReasoningMaxTokens == nil {
-		reasoning.MaxTokens = nil
-		return normalizeResponsesReasoning(reasoning, deployment, outputTokenLimit)
-	}
-	reasoning.Effort = nil
-	if err := normalizeResponsesReasoning(reasoning, deployment, outputTokenLimit); err != nil || reasoning.MaxTokens == nil {
+// normalizeResponsesReasoning gives a Responses reasoning control the settings of a deployment. messages marks the
+// Responses form of a Messages request.
+func normalizeResponsesReasoning(reasoning *schemas.ResponsesParametersReasoning, messages bool, deployment Deployment, outputTokenLimit int) error {
+	given, err := givenResponsesReasoning(reasoning, messages, deployment, outputTokenLimit)
+	if reasoning == nil || err != nil {
 		return err
 	}
-	selected, err := normalizeReasoningEffort(effort, deployment, outputTokenLimit)
-	if err != nil {
-		return err
+	if given.Enabled != nil {
+		given.Effort = deployment.switchEffort(*given.Enabled)
 	}
-	reasoning.Effort = selected.Effort
+	reasoning.Effort, reasoning.MaxTokens = given.Effort, given.MaxTokens
 	return nil
 }
 
-func normalizeResponsesReasoning(reasoning *schemas.ResponsesParametersReasoning, deployment Deployment, outputTokenLimit int) error {
+// givenResponsesReasoning is a Responses reasoning control as a deployment gets it. A Messages request can set
+// an effort beside a thinking budget, as Claude Code does for Claude Opus 4.5, so a deployment with both
+// controls gets both, and a deployment with one gets the one that it has.
+func givenResponsesReasoning(reasoning *schemas.ResponsesParametersReasoning, messages bool, deployment Deployment, outputTokenLimit int) (normalizedReasoning, error) {
 	if reasoning == nil {
-		return nil
+		return normalizedReasoning{}, nil
 	}
-	if err := validateReasoningMaxTokens(reasoning.Effort, nil, reasoning.MaxTokens); err != nil {
-		return err
-	}
-	var (
-		normalized normalizedReasoning
-		err        error
-	)
+	effort, maxTokens := reasoning.Effort, reasoning.MaxTokens
+	both := messages && effort != nil && maxTokens != nil
 	switch {
-	case reasoning.MaxTokens != nil:
-		normalized, err = normalizeReasoningMaxTokens(*reasoning.MaxTokens, deployment, outputTokenLimit)
-	case reasoning.Effort != nil:
-		normalized, err = normalizeReasoningEffort(*reasoning.Effort, deployment, outputTokenLimit)
-	default:
-		return nil
+	case both && deployment.ReasoningMaxTokens == nil:
+		maxTokens = nil
+	case both:
+		effort = nil
 	}
-	if err != nil {
-		return err
+	if err := validateReasoningMaxTokens(effort, nil, maxTokens); err != nil {
+		return normalizedReasoning{}, err
 	}
-	if normalized.Enabled != nil {
-		normalized.Effort = deployment.switchEffort(*normalized.Enabled)
+	switch {
+	case maxTokens != nil:
+		given, err := normalizeReasoningMaxTokens(*maxTokens, deployment, outputTokenLimit)
+		if err != nil || !both || given.MaxTokens == nil {
+			return given, err
+		}
+		beside, err := normalizeReasoningEffort(*reasoning.Effort, deployment, outputTokenLimit)
+		given.Effort = beside.Effort
+		return given, err
+	case effort != nil:
+		return normalizeReasoningEffort(*effort, deployment, outputTokenLimit)
 	}
-	reasoning.Effort = normalized.Effort
-	reasoning.MaxTokens = normalized.MaxTokens
-	return nil
+	return normalizedReasoning{}, nil
 }
 
 // switchEffort is the effort that turns reasoning on or off on a wire that carries it only as an
-// effort: none for off, and for on nothing, which leaves the model's default. A model that does not
-// reason by default starts at high, because Bedrock's models with only a switch reason at high and
-// at no other effort (capture aws/chat-completions-in-region-reasoning).
+// effort: none for off, and for on nothing where the model reasons by default. Another one starts at
+// high, because Bedrock's models with only a switch reason at high and at no other effort (capture
+// aws/chat-completions-in-region-reasoning).
 func (d Deployment) switchEffort(on bool) *string {
 	switch {
 	case !on:
 		return schemas.Ptr("none")
-	case d.ReasoningDefault != nil && *d.ReasoningDefault == "none":
-		return schemas.Ptr("high")
+	case d.ReasonsByDefault():
+		return nil
 	}
-	return nil
+	return schemas.Ptr("high")
 }
 
 // NearestReasoningEffort is the effort of the deployment that serves a request for effort: the one as
@@ -402,52 +403,91 @@ func chatRawReasoning(raw map[string]json.RawMessage) (*schemas.ChatReasoning, e
 	return parameters.Reasoning, nil
 }
 
-// requestReasoningValidation checks the reasoning controls against each candidate deployment and
-// its output token limit. messages marks the Responses form of a Messages request.
-func requestReasoningValidation(raw map[string]json.RawMessage, route Route, messages bool) (func(Deployment, int) error, error) {
+// messagesReasoning is what a Messages request says about its reasoning that its Responses form does not hold.
+type messagesReasoning struct {
+	// names are the settings that the request sends (policy.RequestSettings).
+	names []string
+	// thinks reports thinking that the request turns on, and off thinking that it turns off.
+	thinks, off bool
+	// effort is the effort that a system message sets for the reply, or "".
+	effort string
+}
+
+type messagesReasoningKey struct{}
+
+// messagesReasoningOf reads what the Responses form of a Messages request does not hold of its reasoning. Neither
+// thinking that is off nor the effort none on a message lets a message change the effort.
+func messagesReasoningOf(request *anthropicprovider.AnthropicMessageRequest, input []schemas.ResponsesMessage) messagesReasoning {
+	own, effort := messagesReasoning{}, schemas.PerMessageEffortInEffect(input)
+	if effort != "" || request.OutputConfig != nil && request.OutputConfig.Effort != nil {
+		own.names = append(own.names, "reasoning_effort")
+	}
+	if thinking := request.Thinking; thinking != nil {
+		own.names = append(own.names, "reasoning_enabled")
+		if thinking.BudgetTokens != nil {
+			own.names = append(own.names, "reasoning_max_tokens")
+		}
+		if thinking.Display != nil {
+			own.names = append(own.names, "reasoning_summary")
+		}
+		own.off = thinking.Type == "disabled"
+		own.thinks = !own.off
+	}
+	if !own.off && effort != "none" {
+		own.effort = effort
+	}
+	return own
+}
+
+// requestReasoning returns the request's reasoning control as each deployment gets it under its output token
+// limit, or nil for a request without one. messages marks the Responses form of a Messages request, and own is
+// what that form does not hold.
+func requestReasoning(raw map[string]json.RawMessage, route Route, messages bool, own messagesReasoning) (func(Deployment, int) (normalizedReasoning, error), error) {
 	if route == RouteChat {
 		parsed, err := chatRawReasoning(raw)
 		if parsed == nil || err != nil {
 			return nil, err
 		}
-		return func(deployment Deployment, outputLimit int) error {
-			reasoning := *parsed
-			return normalizeChatReasoning(&reasoning, deployment, outputLimit)
+		return func(deployment Deployment, outputLimit int) (normalizedReasoning, error) {
+			return givenChatReasoning(parsed, deployment, outputLimit)
 		}, nil
 	}
 	data, fields, err := rawReasoningFields(raw)
-	if data == nil || err != nil {
+	if err != nil {
 		return nil, err
 	}
 	var parameters schemas.ResponsesParameters
-	if err := sonic.Unmarshal(data, &parameters); err != nil {
-		return nil, invalidTypedField(fields, len(data), func(part map[string]json.RawMessage) bool {
-			encoded, err := sonic.Marshal(part)
-			return err == nil && sonic.Unmarshal(encoded, new(schemas.ResponsesParameters)) == nil
-		})
+	if data != nil {
+		if err := sonic.Unmarshal(data, &parameters); err != nil {
+			return nil, invalidTypedField(fields, len(data), func(part map[string]json.RawMessage) bool {
+				encoded, err := sonic.Marshal(part)
+				return err == nil && sonic.Unmarshal(encoded, new(schemas.ResponsesParameters)) == nil
+			})
+		}
+	}
+	reasoning := parameters.Reasoning
+	if reasoning == nil {
+		reasoning = &schemas.ResponsesParametersReasoning{}
 	}
 	if value, ok := fields["reasoning.effort"]; ok {
-		var effort string
-		if err := sonic.Unmarshal(value, &effort); err != nil {
+		if err := sonic.Unmarshal(value, &reasoning.Effort); err != nil {
 			return nil, invalidField("reasoning.effort")
 		}
-		if parameters.Reasoning == nil {
-			parameters.Reasoning = &schemas.ResponsesParametersReasoning{}
-		}
-		parameters.Reasoning.Effort = &effort
 	}
-	return func(deployment Deployment, outputLimit int) error {
+	if own.effort != "" {
+		reasoning.Effort = &own.effort
+	}
+	if reasoning.Effort == nil && reasoning.MaxTokens == nil && !own.thinks {
+		return nil, nil
+	}
+	return func(deployment Deployment, outputLimit int) (normalizedReasoning, error) {
 		switch {
-		case parameters.Reasoning == nil:
-			return nil
 		case deployment.bridges(RouteResponses):
 			// Translate gives the deployment the controls as Chat Completions take them.
-			return normalizeChatReasoning(chatReasoning(parameters.Reasoning), deployment, outputLimit)
+			return givenChatReasoning(chatReasoning(reasoning), deployment, outputLimit)
+		case reasoning.Effort == nil && reasoning.MaxTokens == nil && deployment.Reasoning != "unsupported":
+			return normalizedReasoning{Enabled: &own.thinks}, nil
 		}
-		reasoning := *parameters.Reasoning
-		if messages {
-			return normalizeMessagesReasoning(&reasoning, deployment, outputLimit)
-		}
-		return normalizeResponsesReasoning(&reasoning, deployment, outputLimit)
+		return givenResponsesReasoning(reasoning, messages, deployment, outputLimit)
 	}, nil
 }

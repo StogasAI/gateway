@@ -3,7 +3,6 @@ package catalog
 import (
 	"cmp"
 	"encoding/json"
-	"maps"
 	"slices"
 	"time"
 
@@ -49,6 +48,8 @@ const (
 	// The deployment's route does not run every hosted tool that the request lists. Tools names
 	// the missing ones.
 	RemovedHostedTool = "hosted_tool"
+	// The deployment cannot do what another field of the request asks. Message says what.
+	RemovedRequest = "request"
 )
 
 // RemovedCandidate is a provider, a deployment, or a deployment and credential
@@ -66,6 +67,7 @@ type RemovedCandidate struct {
 	Expression string
 	Unknown    bool
 	Code       string
+	Message    string
 	Labels     []string
 	Tools      []string
 	Options    []string
@@ -94,8 +96,7 @@ type SimulatedCriterion struct {
 	Origin policy.Origin
 }
 
-// RoutingSimulation shows how routing treats a request that names only a
-// model, a service tier, a reasoning mode and its tools. A request calls up to
+// RoutingSimulation shows how routing treats a request. A request calls up to
 // 1 + Fallbacks of the reached pairs. FallbackOrder says which: "" or failure
 // for the next in routing order after a failure of the account and the next of
 // another deployment after any other failure, credentials for always the
@@ -120,14 +121,12 @@ type RoutingSimulation struct {
 	Err       error
 }
 
-// SimulateRouting runs request routing up to its pair plan. It prepares no
-// credential, opens no encrypted content and calls no provider. Conditions read
-// the input's arrival, and no access list checks it. Tools are the
-// types of a Responses request's tools, and toolChoice its tool_choice, which
-// routing reads for the hosted tools that the request lists and lets the model
-// call.
-func SimulateRouting(input RequestInput, route Route, model, tier, mode string, tools []string, toolChoice json.RawMessage) *RoutingSimulation {
-	plan, trace, err := simulatedPlan(input, route, model, tier, mode, tools, toolChoice, time.Now().UTC())
+// SimulateRouting runs request routing up to its pair plan for a request whose
+// Body holds no prompt (PromptFields). It prepares no credential, opens no
+// encrypted content and calls no provider. Conditions read the input's
+// arrival, and no access list checks it.
+func SimulateRouting(input RequestInput, route Route) *RoutingSimulation {
+	plan, trace, err := simulatedPlan(input, route, time.Now().UTC())
 	result := &RoutingSimulation{Removed: trace.removed, Truncated: trace.truncated, Ambiguous: trace.ambiguous, Err: err, FallbackOrder: policy.FallbackOrderFailure}
 	// Credential policies and conditional rules set no criteria, so the key's
 	// policy holds the ones that every pair uses.
@@ -164,49 +163,36 @@ func SimulateRouting(input RequestInput, route Route, model, tier, mode string, 
 	return result
 }
 
-// simulatedPlan plans, at now, a request that names only a model, a service tier, a reasoning mode
-// and its tools, and returns the trace of what routing removed.
-func simulatedPlan(input RequestInput, route Route, model, tier, mode string, tools []string, toolChoice json.RawMessage, now time.Time) (*requestPlan, *routingTrace, error) {
-	// A Messages request plans in its Responses form.
-	if route == RouteMessages {
-		input.messages, route = true, RouteResponses
-	}
+// promptFields hold the prompt of a request on each interface. Every request has the first one.
+var promptFields = map[Route][]string{
+	RouteChat: {"messages"}, RouteResponses: {"input", "instructions"}, RouteMessages: {"messages", "system"},
+}
+
+// PromptFields lists the fields that hold the prompt of a request on the interface.
+func (r Route) PromptFields() []string { return slices.Clone(promptFields[r]) }
+
+// simulatedPlan plans, at now, a request whose body holds no prompt, and returns the trace of what routing
+// removed.
+func simulatedPlan(input RequestInput, route Route, now time.Time) (*requestPlan, *routingTrace, error) {
 	trace := &routingTrace{}
 	input.now, input.state, input.trace = now, stateAt(now), trace
 	if input.policyBudget == nil {
 		input.policyBudget = policy.NewCELBudget()
 	}
-	fields := map[string]json.RawMessage{}
-	if model != "" {
-		fields["model"], _ = json.Marshal(model)
+	fields, err := DecodeRequestBody(input.Body, nil)
+	if err != nil {
+		return nil, trace, err
 	}
-	if tier != "" {
-		fields["service_tier"], _ = json.Marshal(tier)
-	}
-	if mode != "" {
-		fields["reasoning"], _ = json.Marshal(map[string]string{"mode": mode})
-	}
-	if len(tools) > 0 || len(toolChoice) > 0 {
-		declared := make([]map[string]string, len(tools))
-		for i, tool := range tools {
-			declared[i] = map[string]string{"type": tool}
+	// Every interface takes this list, whose empty text stands in for the prompt.
+	fields[promptFields[route][0]] = json.RawMessage(`[{"role":"user","content":""}]`)
+	input.Fields = fields
+	if route == RouteMessages {
+		if input, err = input.inResponsesForm(); err != nil {
+			return nil, trace, err
 		}
-		body := map[string]json.RawMessage{"tool_choice": toolChoice}
-		body["tools"], _ = json.Marshal(declared)
-		if len(toolChoice) == 0 {
-			delete(body, "tool_choice")
-		}
-		// The types name no tool or server, so the simulated request lists no client tool or MCP
-		// server for policies, as it sends no system message and no text.
-		// Routing reads the tools that only OpenAI's own API takes, and whether the model must call
-		// one, from the body's fields.
-		maps.Copy(fields, body)
-		tools := readRequestTools(route, body)
-		tools.facts = &requestFacts{clientTools: []string{}, mcpServers: []string{}, mcpTools: []string{}, mcpUnattended: []string{},
-			systemMessages: func() bool { return false }, estimatedTextTokens: func() int { return 0 }}
-		input.tools = &tools
+		route = RouteResponses
 	}
-	plan, err := planRoutes(input, route, fields)
+	plan, err := planInputRoutes(input, route)
 	return plan, trace, err
 }
 
@@ -257,6 +243,17 @@ func (t *routingTrace) removeProvider(provider schemas.ModelProvider, reason str
 
 func (t *routingTrace) removeSelection(selection routingSelection, reason string, origin *policy.Origin) {
 	t.remove(RemovedCandidate{Reason: reason, Provider: selection.provider, Deployment: selection.deployment.ID, Model: selection.deployment.ModelID, Origin: origin})
+}
+
+// ruleOut records the deployments that the request's own content rules out.
+func (t *routingTrace) ruleOut(removed []ruledOut) {
+	if t == nil {
+		return
+	}
+	for _, out := range removed {
+		t.remove(RemovedCandidate{Reason: RemovedRequest, Provider: out.selection.provider, Deployment: out.selection.deployment.ID,
+			Model: out.selection.deployment.ModelID, Message: PublicError(out.err).Message})
+	}
 }
 
 // removePath records a deployment that the query's policy leaves out whatever credential calls it.

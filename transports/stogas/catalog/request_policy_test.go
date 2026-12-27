@@ -864,7 +864,7 @@ func TestPairsWithoutTheirRootsLeaveThePlan(t *testing.T) {
 				t.Fatalf("plan check covered %v, want %v", planned, test.planned)
 			}
 			input.CheckCandidate = nil
-			simulation := SimulateRouting(input, RouteChat, "deployment:openai-gpt-5.6-sol", "", "", nil, nil)
+			simulation := simulate(input, RouteChat, "deployment:openai-gpt-5.6-sol", "")
 			var removed []int
 			for _, entry := range simulation.Removed {
 				if entry.Reason == RemovedEncryptionKey {
@@ -972,7 +972,7 @@ func TestPoliciesCanFailRequestsWithoutTheirKeys(t *testing.T) {
 				t.Fatalf("resolved %v after preparing %d pairs, %v; want labels %v", resolved, prepared, err, test.labels)
 			}
 			input.CheckCandidate = nil
-			simulation := SimulateRouting(input, RouteChat, "deployment:openai-gpt-5.6-sol", "", "", nil, nil)
+			simulation := simulate(input, RouteChat, "deployment:openai-gpt-5.6-sol", "")
 			failure := (*MissingKeysError)(nil)
 			if found := errors.As(simulation.Err, &failure); found != (test.want < 0) {
 				t.Fatalf("simulation error %v", simulation.Err)
@@ -1242,7 +1242,7 @@ func TestPoliciesReadEachCredentialsKind(t *testing.T) {
 		{"customer encrypted", "credential.kind == 'encrypted'", []int{2}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			simulation := SimulateRouting(input(`{"routing":{"filter":"`+test.filter+`"}}`, 0, 1, 2), RouteChat, "deployment:chutes-kimi-k3", "", "", nil, nil)
+			simulation := simulate(input(`{"routing":{"filter":"`+test.filter+`"}}`, 0, 1, 2), RouteChat, "deployment:chutes-kimi-k3", "")
 			var got []int
 			for _, pair := range simulation.Pairs {
 				got = append(got, pair.Credential)
@@ -1297,14 +1297,14 @@ func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
 		t.Fatal(err)
 	}
 	asked := 0
-	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
+	simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, _ func() uint64) []int {
 			if provider != schemas.OpenAI || !slices.Equal(indexes, []int{0, 1, 2}) {
 				t.Fatalf("drew %s %v", provider, indexes)
 			}
 			asked++
 			return []int{2, 0, 1}
-		}}, RouteResponses, "deployment:openai-gpt-5.6-sol", "", "", nil, nil)
+		}}, RouteResponses, "deployment:openai-gpt-5.6-sol", "")
 	if simulation.Err != nil {
 		t.Fatal(simulation.Err)
 	}

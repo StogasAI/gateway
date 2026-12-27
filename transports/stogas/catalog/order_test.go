@@ -702,9 +702,9 @@ func TestSortCriteriaCombineDeploymentAndCredentialFacts(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", test.name, err)
 		}
-		simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0, 1}},
+		simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0, 1}},
 			CredentialKind: func(provider schemas.ModelProvider, index int) string { return kinds[provider][index] }},
-			RouteResponses, "gpt-5.6-sol", "", "", nil, nil)
+			RouteResponses, "gpt-5.6-sol", "")
 		var got []string
 		for _, pair := range simulation.Pairs {
 			got = append(got, string(pair.Provider)+" "+kinds[pair.Provider][pair.Credential])
@@ -732,8 +732,8 @@ func TestASortExpressionThatReadsTheRequestOrdersEachRequestItsOwnWay(t *testing
 		RouteResponses: {schemas.OpenAI, schemas.Azure},
 		RouteChat:      {schemas.Azure, schemas.OpenAI},
 	} {
-		simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}, "azure": {0}}},
-			route, "gpt-5.6-sol", "", "", nil, nil)
+		simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}, "azure": {0}}},
+			route, "gpt-5.6-sol", "")
 		var got []schemas.ModelProvider
 		for _, pair := range simulation.Pairs {
 			got = append(got, pair.Provider)

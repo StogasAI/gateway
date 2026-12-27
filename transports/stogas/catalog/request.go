@@ -215,9 +215,6 @@ type RequestInput struct {
 	// clock adds up the time that the request's plugins take, for every pair.
 	clock *plugins.Clock
 	trace *routingTrace
-	// tools, set by a simulation, are the tools that its request lists. A simulated request has
-	// no body to read them from.
-	tools *requestTools
 	// messages marks a request on Anthropic's Messages API, which planning reads in its Responses
 	// form, and messagesContext holds what core's conversion of it keeps on its context
 	// (messagesToResponses).
@@ -448,6 +445,10 @@ type ResolvedRequest struct {
 	// leaves the tier to the model. Fast and Ultrafast run lower where a route lacks them
 	// (servingTiers), so the deployment can name another tier.
 	requestedTier string
+	// settings are what the request sets beside its prompt, or nil where no request is served, and dropped those
+	// that the deployment serves it without.
+	settings *requestSettings
+	dropped  []string
 
 	chat               *openaiprovider.OpenAIChatRequest
 	inputTokenLimit    int
@@ -719,22 +720,29 @@ func ResolveRequest(input RequestInput) (*ResolvedRequest, error) {
 // resolveMessagesRequests plans a Messages request in its Responses form, on the deployments whose
 // routes list the messages interface.
 func resolveMessagesRequests(input RequestInput) (*ResolvedRequest, error) {
-	fields := input.Fields
-	if fields == nil {
-		var err error
-		if fields, err = DecodeRequestBody(input.Body, nil); err != nil {
+	var err error
+	if input.Fields == nil {
+		if input.Fields, err = DecodeRequestBody(input.Body, nil); err != nil {
 			return nil, err
 		}
 	}
-	responses, values, err := messagesToResponses(fields)
-	if err != nil {
+	if input, err = input.inResponsesForm(); err != nil {
 		return nil, err
 	}
+	return resolveResponsesRequests(input, RouteResponses)
+}
+
+// inResponsesForm is the input of a Messages request with its fields in their Responses form.
+func (input RequestInput) inResponsesForm() (RequestInput, error) {
+	responses, values, err := messagesToResponses(input.Fields)
+	if err != nil {
+		return input, err
+	}
+	input.standardOnly = rawStringValue(input.Fields["service_tier"]) == "standard_only"
 	// Nothing reads the client's form again, so the plan keeps one copy of the request.
 	input.Body, input.Fields = nil, responses
 	input.messages, input.messagesContext = true, values
-	input.standardOnly = rawStringValue(fields["service_tier"]) == "standard_only"
-	return resolveResponsesRequests(input, RouteResponses)
+	return input, nil
 }
 
 // Interface is the interface that the client called, as policies and records name it.
@@ -777,9 +785,6 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 		body.Model = r.Model
 		body.Fallbacks = nil
 		body.Params = new(*body.Params) // Not the typed request's own, which a second conversion reads.
-		if !r.takesPromptCacheKey() {
-			body.Params.PromptCacheKey = nil
-		}
 		return &schemas.BifrostRequest{RequestType: r.WireRequestType(), ChatRequest: body}, nil
 	case r.responses != nil:
 		body := r.readableResponses(ctx, r.responses.ToBifrostResponsesRequest(ctx))
@@ -797,9 +802,6 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 		body.Fallbacks = nil
 		body.Params = new(*body.Params) // As for Chat Completions.
 		body.Params.Reasoning, body.Params.Text = r.ownSettings.replace(body.Params.Reasoning, body.Params.Text)
-		if !r.takesPromptCacheKey() {
-			body.Params.PromptCacheKey = nil
-		}
 		if r.WireRoute() == RouteResponses && !r.UsesClaudeWire() && !r.RunsMetaModel() {
 			joinToolOutputs(body.Input)
 		}
@@ -1219,7 +1221,7 @@ func (r *ResolvedRequest) ReleaseInput() {
 	if r == nil {
 		return
 	}
-	r.chat, r.responses, r.ownSettings = nil, nil, nil
+	r.chat, r.responses, r.ownSettings, r.settings = nil, nil, nil, nil
 	r.pricing, r.updates = r.pricing.withoutInput(), r.updates.withoutItems()
 	// Only a reply of Claude's holds the results of calls that the input left waiting. The first
 	// call reads them and lets go of the input.
@@ -1606,7 +1608,6 @@ func planInputRoutes(input RequestInput, route Route) (*requestPlan, error) {
 			return nil, err
 		}
 	}
-	delete(rawData, "encryption_keys")
 	if !input.messages {
 		if err := checkRequestFields(rawData, route); err != nil {
 			return nil, err
@@ -1620,6 +1621,8 @@ func planInputRoutes(input RequestInput, route Route) (*requestPlan, error) {
 func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMessage) (plan *requestPlan, err error) {
 	var taken settingItems
 	defer func() { err = taken.clientError(err, rawData) }()
+	own := sentFields(rawData, ownFields)
+	delete(rawData, "encryption_keys")
 	requestPolicy, err := compileRequestPolicy(rawData, input)
 	if err != nil {
 		return nil, err
@@ -1646,7 +1649,6 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err := inputfiles.FoldVideos(rawData, route == RouteResponses); err != nil {
 		return nil, partRefusal(err)
 	}
-	tokenFields := []string{"max_output_tokens"}
 	if route == RouteChat {
 		if err := foldStopSequences(rawData); err != nil {
 			return nil, err
@@ -1660,7 +1662,6 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		if err := validateChatRawAliases(rawData); err != nil {
 			return nil, err
 		}
-		tokenFields = []string{"max_completion_tokens", "max_tokens"}
 	}
 	updates, err := applyConfigurationUpdates(rawData, updateItems)
 	if err != nil {
@@ -1718,16 +1719,13 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		}
 		return nil, query.interfaceRefusal()
 	}
-	selections, err = filterProviderSelections(input.state, selections, providerPreference)
+	selections, err = filterProviderSelections(input.state, selections, providerPreference, input.trace)
 	if err != nil {
 		return nil, err
 	}
 	// A hosted tool that only some providers run decides before the provider state that it reads,
 	// such as file search's vector stores, so that a refusal names the tool.
 	tools := readRequestTools(route, rawData)
-	if input.tools != nil {
-		tools = *input.tools
-	}
 	if tools.facts.longName() {
 		return nil, APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest,
 			Message: "A tool or MCP server name is longer than " + strconv.Itoa(MaxRequestNameBytes) + " bytes"}
@@ -1739,19 +1737,27 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	}
 	providerState := readProviderState(route, rawData)
 	selections, withoutState, err := filterProviderState(selections, providerState, route)
+	input.trace.ruleOut(withoutState)
 	if err != nil {
 		return nil, err
 	}
-	selections, ruledOut, err := filterRequestParameters(selections, rawData, route, input.messages, bridgeGap, tokenFields...)
+	settings, err := readRequestSettings(rawData, route, input, own, updates)
+	if err != nil {
+		return nil, err
+	}
+	selections, ruledOut, err := filterRequestParameters(selections, rawData, route, input.messages, bridgeGap, settings)
+	input.trace.ruleOut(ruledOut)
 	if err != nil {
 		return nil, err
 	}
 	selections, withoutUpdates, err := updates.filter(selections, rawData, providerState)
+	input.trace.ruleOut(withoutUpdates)
 	if err != nil {
 		return nil, err
 	}
 	changes, _ := input.messagesContext[toolChangesKey{}].(toolChanges)
 	selections, withoutChanges, err := changes.filter(selections)
+	input.trace.ruleOut(withoutChanges)
 	if err != nil {
 		return nil, err
 	}
@@ -1763,7 +1769,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		base: RequestPolicy{Config: input.Policy, Versions: input.PolicyVersions, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
 		load: input.CredentialPolicy, requestPolicy: requestPolicy, names: input.state.policyNames(), fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
-		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, settingItems: taken, ciphertexts: ciphertexts, updates: updates,
+		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, settingItems: taken, ciphertexts: ciphertexts, updates: updates, settings: settings,
 		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates, withoutChanges), routedOut: query.routedOut, tier: base.variant.tier,
 	}
 	return planRequest(input, route, requested.Terms(), providerPreference, variants)
@@ -1893,14 +1899,13 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		)
 		// A bridged request takes Chat Completions' reasoning controls, which Translate applies
 		// once the request's checks have passed.
-		switch {
-		case err != nil || resolution.Bridged():
-		case input.messages:
-			if err = resolution.carryMessageEfforts(&request); err == nil {
-				err = normalizeMessagesReasoning(request.ResponsesParameters.Reasoning, resolution.Deployment, resolution.outputTokenLimit)
+		if err == nil && !resolution.Bridged() {
+			if input.messages {
+				err = resolution.carryMessageEfforts(&request)
 			}
-		default:
-			err = normalizeResponsesReasoning(request.ResponsesParameters.Reasoning, resolution.Deployment, resolution.outputTokenLimit)
+			if err == nil {
+				err = normalizeResponsesReasoning(request.ResponsesParameters.Reasoning, input.messages, resolution.Deployment, resolution.outputTokenLimit)
+			}
 		}
 		if err == nil && variants.updates != nil {
 			err = variants.updates.place(resolution, &request, variant.stay)
@@ -1956,22 +1961,7 @@ type ruledOut struct {
 
 // Apply catalog-known parameter constraints before credential checks, redaction,
 // typed message decoding or tokenization.
-func filterRequestParameters(selections []routingSelection, raw map[string]json.RawMessage, route Route, messages bool, bridgeGap func() string, fields ...string) ([]routingSelection, []ruledOut, error) {
-	var requested *int
-	for _, name := range fields {
-		if value, ok := raw[name]; ok {
-			limit, err := readOutputLimit(value, outputLimitName(name, messages))
-			if err != nil {
-				return nil, nil, err
-			}
-			requested = &limit
-			break
-		}
-	}
-	validateReasoning, err := requestReasoningValidation(raw, route, messages)
-	if err != nil {
-		return nil, nil, err
-	}
+func filterRequestParameters(selections []routingSelection, raw map[string]json.RawMessage, route Route, messages bool, bridgeGap func() string, settings *requestSettings) ([]routingSelection, []ruledOut, error) {
 	// logit_bias decides which tokens the reply holds, so only a deployment that applies it serves
 	// the request. Others refuse it or answer without it.
 	_, biased := raw["logit_bias"]
@@ -2004,9 +1994,9 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
-		outputLimit, err := effectiveOutputTokenLimit(requested, selection.deployment.MaxOutputTokens)
-		if err == nil && validateReasoning != nil {
-			err = validateReasoning(*selection.deployment, outputLimit)
+		outputLimit, err := effectiveOutputTokenLimit(settings.outputLimit, selection.deployment.MaxOutputTokens)
+		if err == nil && settings.reasoning != nil {
+			_, err = settings.reasoning(*selection.deployment, outputLimit)
 		}
 		if err == nil && biased && !selection.deployment.Sampling.LogitBias {
 			err = selection.deployment.NoPlace("logit_bias")
@@ -2033,7 +2023,7 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		kept = append(kept, selection)
 	}
 	if len(kept) == 0 {
-		return nil, nil, removed[0].err
+		return nil, removed, removed[0].err
 	}
 	// Small numeric/reasoning controls can remove every candidate without
 	// traversing messages or schemas for broad feature selectors.
@@ -2080,7 +2070,7 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		kept = append(kept, selection)
 	}
 	if len(kept) == 0 {
-		return nil, nil, removed[limited].err
+		return nil, removed, removed[limited].err
 	}
 	return kept, removed, nil
 }
@@ -2583,6 +2573,11 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 		dropRawFieldIf(rawData, "truncation", func(raw json.RawMessage) bool {
 			return rawStringValue(raw) == "disabled"
 		})
+		// A provider without the field refuses prewarm by name, also its default (capture
+		// azure/prompt-cache-prewarm).
+		if options, _ := rawObjectValue(rawData["prompt_cache_options"]); rawJSONFalse(options["prewarm"]) {
+			dropRawMember(rawData, "prompt_cache_options", "prewarm")
+		}
 		dropCodeImageOutputs(rawData)
 		keepImageCallIDs(rawData)
 	}

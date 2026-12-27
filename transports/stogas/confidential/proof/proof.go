@@ -53,6 +53,7 @@ type ProviderAttempt struct {
 	ProviderModel            billing.NullableString `json:"provider_model"`
 	ProviderAttestation      map[string]string      `json:"provider_attestation"`
 	FinishReason             billing.NullableString `json:"finish_reason"`
+	DroppedSettings          []string               `json:"dropped_settings"`
 	DataHandling             json.RawMessage        `json:"data_handling"`
 }
 
@@ -87,7 +88,7 @@ func Select(event *billing.RequestEvent) Metadata {
 			StartMS: attempt.StartMS, LatencyMS: attempt.LatencyMS, OutputObserved: attempt.OutputObserved,
 			ProviderRequestID: attempt.ProviderRequestID, ProviderResponseID: attempt.ProviderResponseID,
 			ProviderModel: attempt.ProviderModel, ProviderAttestation: attempt.ProviderAttestation,
-			FinishReason: attempt.FinishReason, DataHandling: attempt.DataHandling,
+			FinishReason: attempt.FinishReason, DroppedSettings: attempt.DroppedSettings, DataHandling: attempt.DataHandling,
 		}
 	}
 	return metadata

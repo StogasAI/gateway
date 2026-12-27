@@ -820,7 +820,7 @@ func TestWorkLimitRefusalsNameThePolicyToSimplify(t *testing.T) {
 			for credential := range configs {
 				configs[credential], indexes[credential] = test.config(credential), credential
 			}
-			variants := &requestVariants{selections: selections, load: func(_ schemas.ModelProvider, credential int) (RequestPolicy, error) {
+			variants := &requestVariants{selections: selections, settings: &requestSettings{}, load: func(_ schemas.ModelProvider, credential int) (RequestPolicy, error) {
 				return RequestPolicy{Config: configs[credential]}, nil
 			}}
 			input := RequestInput{now: time.Now(), policyBudget: policy.NewCELBudget(), AvailableCredentials: map[string][]int{"openai": indexes}}

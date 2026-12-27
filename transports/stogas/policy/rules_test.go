@@ -803,8 +803,13 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 		`{"rules":{"r":{"when":"'claude-opus' in model.groupIds","timeouts":{"totalSeconds":60}}}}`,
 		`{"rules":{"r":{"when":"credential.kind == 'managed'","routing":{"fallbacks":0}}}}`,
 		`{"rules":{"r":{"when":"provider.id == 'azure'","routing":{"fallbackOrder":"credentials"}}}}`,
+		`{"rules":{"r":{"when":"request.store","routing":{"fallbacks":0}}}}`,
+		`{"rules":{"r":{"when":"'seed' in request.droppedSettings","routing":{"fallbacks":0}}}}`,
+		`{"rules":{"r":{"when":"request.maxOutputTokens > 8192","timeouts":{"totalSeconds":600}}}}`,
+		`{"rules":{"r":{"when":"request.reasoningEffort == 'max' && 'tools' in request.settings","plugins":{"pacing":{"intervalMilliseconds":100}}}}}`,
 	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "author, model, deployment, route, provider or credential fields") {
+		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "its condition reads what differs by deployment: author, model, deployment, route, provider or credential fields, or "+
+			"request.droppedSettings, request.maxOutputTokens, request.reasoningEffort or request.store") {
 			t.Fatalf("candidate-dependent fallbacks or total timeout accepted: %s: %v", raw, err)
 		}
 	}
@@ -816,6 +821,8 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 	}
 	for _, raw := range []string{
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
+		`{"rules":{"r":{"when":"'tools' in request.settings","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
+		`{"rules":{"r":{"when":"request.maxOutputTokens > 8192","timeouts":{"outputIdleSeconds":60}}}}`,
 		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","deployments":{"allow":["provider:openai"]},"retries":2},"timeouts":{"outputIdleSeconds":60}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err != nil {

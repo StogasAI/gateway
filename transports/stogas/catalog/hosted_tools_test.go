@@ -210,8 +210,7 @@ func TestEffectiveDataHandlingOnlyWorsens(t *testing.T) {
 func TestRoutingKeepsDeploymentsThatRunListedHostedTools(t *testing.T) {
 	loadTestCatalog(t)
 	aws := map[string][]int{"aws": {0}}
-	simulation := SimulateRouting(RequestInput{AvailableCredentials: aws}, RouteResponses, "claude-fable-5-1", "", "",
-		[]string{"function", "web_fetch_20250910"}, nil)
+	simulation := simulate(RequestInput{AvailableCredentials: aws}, RouteResponses, "claude-fable-5-1", toolsOf("function", "web_fetch_20250910"))
 	if simulation.Err != nil {
 		t.Fatal(simulation.Err)
 	}
@@ -235,8 +234,8 @@ func TestRoutingKeepsDeploymentsThatRunListedHostedTools(t *testing.T) {
 
 	// Bedrock runs no hosted tool, and a request that lists them says which, even when
 	// tool_choice lets the model call none, since the deployment refuses their declarations.
-	simulation = SimulateRouting(RequestInput{AvailableCredentials: aws}, RouteResponses, "deployment:aws-claude-fable-5-1", "", "",
-		[]string{"web_fetch", "web_search"}, json.RawMessage(`"none"`))
+	simulation = simulate(RequestInput{AvailableCredentials: aws}, RouteResponses, "deployment:aws-claude-fable-5-1",
+		toolsOf("web_fetch", "web_search")+`,"tool_choice":"none"`)
 	var apiErr APIError
 	if !errors.As(simulation.Err, &apiErr) || apiErr.Code != "unsupported_tool" || apiErr.Param != "tools" ||
 		apiErr.Message != "No deployment for this request runs all of web_search, web_fetch. Remove a tool or choose another model." {
@@ -244,7 +243,7 @@ func TestRoutingKeepsDeploymentsThatRunListedHostedTools(t *testing.T) {
 	}
 
 	// Chat Completions takes no hosted tool, so its routing reads none.
-	if simulation := SimulateRouting(RequestInput{AvailableCredentials: aws}, RouteChat, "deployment:aws-claude-fable-5-1", "", "", nil, nil); simulation.Err != nil {
+	if simulation := simulate(RequestInput{AvailableCredentials: aws}, RouteChat, "deployment:aws-claude-fable-5-1", ""); simulation.Err != nil {
 		t.Fatal(simulation.Err)
 	}
 }
@@ -315,8 +314,7 @@ func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testin
 		{"a credential that reaches no deployment of the model", nothing, ErrByokTargetUnavailable.Message},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			simulation := SimulateRouting(RequestInput{AvailableCredentials: aws, CredentialTarget: test.eligible},
-				RouteResponses, "claude-fable-5-1", "", "", []string{"web_fetch"}, nil)
+			simulation := simulate(RequestInput{AvailableCredentials: aws, CredentialTarget: test.eligible}, RouteResponses, "claude-fable-5-1", toolsOf("web_fetch"))
 			if simulation.Err == nil || PublicError(simulation.Err).Message != test.want {
 				t.Fatalf("error %v, want %q", simulation.Err, test.want)
 			}
@@ -497,7 +495,7 @@ func TestSimulationsRouteOpenAIOnlyToolsAsRequestsDo(t *testing.T) {
 	}
 	input := RequestInput{Policy: azureFirst, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}}}
 	for tool, want := range map[string]schemas.ModelProvider{"function": schemas.Azure, "apply_patch": schemas.OpenAI} {
-		simulation := SimulateRouting(input, RouteResponses, "gpt-5.6-sol", "", "", []string{tool}, nil)
+		simulation := simulate(input, RouteResponses, "gpt-5.6-sol", toolsOf(tool))
 		if simulation.Err != nil || len(simulation.Pairs) == 0 || simulation.Pairs[0].Provider != want {
 			t.Errorf("%s: pairs %+v, error %v, want %s first", tool, simulation.Pairs, simulation.Err, want)
 		}
@@ -510,12 +508,12 @@ func TestSimulationsRouteAForcedToolAsRequestsDo(t *testing.T) {
 	loadTestCatalog(t)
 	input := RequestInput{AvailableCredentials: map[string][]int{"anthropic": {0}}}
 	for choice, takes := range map[string]bool{
-		``: true, `"auto"`: true, `"none"`: true, `"required"`: false, `{"type":"function"}`: false,
-		`{"type":"allowed_tools","mode":"auto","tools":[{"type":"function"}]}`:     true,
-		`{"type":"allowed_tools","mode":"required","tools":[{"type":"function"}]}`: false,
+		`null`: true, `"auto"`: true, `"none"`: true, `"required"`: false, `{"type":"function","name":"look"}`: false,
+		`{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"look"}]}`:     true,
+		`{"type":"allowed_tools","mode":"required","tools":[{"type":"function","name":"look"}]}`: false,
 	} {
 		for model, forced := range map[string]bool{"anthropic-claude-opus-5-5": false, "anthropic-claude-haiku-5-5": true} {
-			simulation := SimulateRouting(input, RouteResponses, "deployment:"+model, "", "", []string{"function"}, json.RawMessage(choice))
+			simulation := simulate(input, RouteResponses, "deployment:"+model, toolsOf("function")+`,"tool_choice":`+choice)
 			if (simulation.Err == nil) != (takes || forced) {
 				t.Errorf("%s with tool_choice %s: %v", model, choice, simulation.Err)
 			}
@@ -537,23 +535,14 @@ func TestSimulationsReadHostedToolsAsRequestsDo(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := RequestInput{Policy: usOnly, AvailableCredentials: map[string][]int{"anthropic": {0}}}
-	for _, test := range []struct {
-		name       string
-		tools      []string
-		toolChoice string
-		want       string
-	}{
-		{"a search the model may call", []string{"function", "web_search_20250305"}, "", "model_unavailable"},
-		{"a search that tool_choice leaves out", []string{"function", "web_search_20250305"},
-			`{"type":"allowed_tools","mode":"auto","tools":[{"type":"function"}]}`, "anthropic-claude-fable-5-1-us"},
-		{"function tools alone", []string{"function"}, `"auto"`, "anthropic-claude-fable-5-1-us"},
+	for _, test := range []struct{ name, settings, want string }{
+		{"a search the model may call", toolsOf("function", "web_search_20250305"), "model_unavailable"},
+		{"a search that tool_choice leaves out", toolsOf("function", "web_search_20250305") +
+			`,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"look"}]}`, "anthropic-claude-fable-5-1-us"},
+		{"function tools alone", toolsOf("function") + `,"tool_choice":"auto"`, "anthropic-claude-fable-5-1-us"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			var choice json.RawMessage
-			if test.toolChoice != "" {
-				choice = json.RawMessage(test.toolChoice)
-			}
-			simulation := SimulateRouting(input, RouteResponses, "claude-fable-5-1", "", "", test.tools, choice)
+			simulation := simulate(input, RouteResponses, "claude-fable-5-1", test.settings)
 			got := ""
 			if simulation.Err != nil {
 				got = PublicError(simulation.Err).Code
