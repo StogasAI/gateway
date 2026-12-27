@@ -29,7 +29,8 @@ func chatBody(t *testing.T, model, input, params string) (string, error) {
 }
 
 // A model that reads media in a function response gets the images and files of a tool's result there, with
-// the text beside them as one text, and every other model gets a note in their place.
+// the text beside them as one text, and every other model gets a note in their place. A result that failed
+// says so.
 func TestToolResultKeepsItsTextAndMedia(t *testing.T) {
 	const input = `[{"role":"user","content":"Plot it."},
 		{"role":"assistant","tool_calls":[{"id":"c1","type":"function","function":{"name":"plot","arguments":"{}"}}]},
@@ -49,9 +50,16 @@ func TestToolResultKeepsItsTextAndMedia(t *testing.T) {
 	assert.False(t, response.Get("parts").Exists())
 	assert.Contains(t, response.Get("response.content").String(), "[image/png")
 
-	body, err = chatBody(t, "gemini-3.8-flash", `[{"role":"tool","tool_call_id":"c1","content":""}]`, `{}`)
-	require.NoError(t, err)
-	assert.Equal(t, `{}`, gjson.Get(body, "contents.0.parts.0.functionResponse.response").Raw)
+	for result, want := range map[string]string{
+		`"content":""`:                              `{}`,
+		`"content":"Rain.","is_error":false`:        `{"content":"Rain."}`,
+		`"content":"No such city.","is_error":true`: `{"error":"No such city."}`,
+		`"content":"","is_error":true`:              `{"error":""}`,
+	} {
+		body, err = chatBody(t, "gemini-3.8-flash", `[{"role":"tool","tool_call_id":"c1",`+result+`}]`, `{}`)
+		require.NoError(t, err)
+		assert.Equal(t, want, gjson.Get(body, "contents.0.parts.0.functionResponse.response").Raw)
+	}
 }
 
 // The detail of an image or a file is the resolution at which Gemini reads its part.

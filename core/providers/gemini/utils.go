@@ -2573,7 +2573,8 @@ func convertBifrostMessagesToGemini(messages []schemas.ChatMessage, allowedImage
 		// According to Gemini parallel function calling docs, multiple function responses
 		// must be sent in a single message with only functionResponse parts (no text parts)
 		if isToolResponse {
-			responseData, responseParts, err := functionOutput(message.Content, allowedImageURLSchemes)
+			failed := message.ChatToolMessage.IsError != nil && *message.ChatToolMessage.IsError
+			responseData, responseParts, err := functionOutput(message.Content, failed, allowedImageURLSchemes)
 			if err != nil {
 				return nil, nil, err
 			}

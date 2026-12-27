@@ -3229,6 +3229,9 @@ func TestResponsesInlineAudio(t *testing.T) {
 		{"file_id only", ResponsesMessageContentBlock{Type: ResponsesInputMessageContentBlockTypeAudio, FileID: Ptr("file-abc123")}, "", "", false},
 		{"https audio_url", ResponsesMessageContentBlock{Type: ResponsesInputMessageContentBlockTypeAudio, AudioURL: Ptr("https://example.com/a.wav")}, "", "", false},
 		{"non-audio data URL", ResponsesMessageContentBlock{Type: ResponsesInputMessageContentBlockTypeAudio, AudioURL: Ptr("data:image/png;base64,AAAA")}, "", "", false},
+		{"audio_url with its format", ResponsesMessageContentBlock{Type: ResponsesInputMessageContentBlockTypeAudio, AudioURL: Ptr("data:audio/wav;base64,UklGRg=="), AudioFormat: &ResponsesInputAudioFormat{Type: "audio/wav"}}, "UklGRg==", "wav", true},
+		{"format names the type", ResponsesMessageContentBlock{Type: ResponsesInputMessageContentBlockTypeAudio, AudioURL: Ptr("data:application/octet-stream;base64,SUQz"), AudioFormat: &ResponsesInputAudioFormat{Type: "audio/mpeg"}}, "SUQz", "mp3", true},
+		{"https audio_url with a format", ResponsesMessageContentBlock{Type: ResponsesInputMessageContentBlockTypeAudio, AudioURL: Ptr("https://example.com/a.wav"), AudioFormat: &ResponsesInputAudioFormat{Type: "audio/wav"}}, "", "", false},
 		{"raw pcm with format", ResponsesMessageContentBlock{Type: ResponsesInputMessageContentBlockTypeAudio, AudioURL: Ptr("data:audio/pcm;base64,AAAA"), AudioFormat: &ResponsesInputAudioFormat{Type: "audio/pcm", SampleRate: Ptr(24000)}}, "", "", false},
 		{"raw pcm data URL without format", ResponsesMessageContentBlock{Type: ResponsesInputMessageContentBlockTypeAudio, AudioURL: Ptr("data:audio/pcm;base64,AAAA")}, "", "", false},
 	}

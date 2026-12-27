@@ -12,12 +12,12 @@ import (
 
 // This file holds what convertBifrostMessagesToGemini needs to give Gemini all of a Chat request.
 
-// functionOutput returns what Gemini reads of a tool's result: its text in an object, and its images, files
-// and audio as parts of the function response. A JSON object goes as text too, because Gemini reads one that
-// is sent as an object with its names sorted and its numbers rounded to 15 digits, which changes a long ID,
-// and counts more tokens, and Google refuses one whose names repeat, that nests deeper than 30 levels or that
-// holds a number beyond a double.
-func functionOutput(content *schemas.ChatMessageContent, allowedImageURLSchemes []string) (json.RawMessage, []*Part, error) {
+// functionOutput returns what Gemini reads of a tool's result: its text in an object, under error for a call
+// that failed, as Google documents, and its images, files and audio as parts of the function response. A JSON
+// object goes as text too, because Gemini reads one that is sent as an object with its names sorted and its
+// numbers rounded to 15 digits, which changes a long ID, and counts more tokens, and Google refuses one whose
+// names repeat, that nests deeper than 30 levels or that holds a number beyond a double.
+func functionOutput(content *schemas.ChatMessageContent, failed bool, allowedImageURLSchemes []string) (json.RawMessage, []*Part, error) {
 	var texts []string
 	var media []schemas.ChatContentBlock
 	if content != nil {
@@ -33,10 +33,13 @@ func functionOutput(content *schemas.ChatMessageContent, allowedImageURLSchemes 
 			}
 		}
 	}
-	output := json.RawMessage(`{}`)
-	if len(texts) > 0 {
+	output, name := json.RawMessage(`{}`), "content"
+	if failed {
+		name = "error"
+	}
+	if len(texts) > 0 || failed {
 		var err error
-		if output, err = providerUtils.MarshalSorted(map[string]any{"content": strings.Join(texts, "\n")}); err != nil {
+		if output, err = providerUtils.MarshalSorted(map[string]any{name: strings.Join(texts, "\n")}); err != nil {
 			return nil, nil, err
 		}
 	}

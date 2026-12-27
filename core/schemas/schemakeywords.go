@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 // schemaKeywords are the keywords of a JSON Schema object that the fields of the struct holding
@@ -91,6 +93,36 @@ func mapSchemaKeywords(schema map[string]interface{}, keys []string, fields map[
 		keywords = append(keywords, schemaKeyword{name: name, key: string(key), value: raw})
 	}
 	return keywords
+}
+
+// takeInexact takes the values out of the JSON Schema object data that their fields would change: a choice that holds
+// more than texts, and a number that a float would change.
+func takeInexact(data []byte) ([]byte, schemaKeywords) {
+	var taken schemaKeywords
+	rest := data
+	gjson.ParseBytes(data).ForEach(func(key, value gjson.Result) bool {
+		name, inexact := key.String(), value.Type == gjson.Number && !floatKeeps(value.Raw)
+		if name == "enum" {
+			value.ForEach(func(_, member gjson.Result) bool {
+				inexact = member.Type != gjson.String
+				return !inexact
+			})
+		}
+		if _, named := responsesJSONSchemaFields[strings.ToLower(name)]; !inexact || !named {
+			return true
+		}
+		if without, err := sjson.DeleteBytes(rest, name); err == nil {
+			rest, taken = without, append(taken, schemaKeyword{name: name, key: key.Raw, value: json.RawMessage(value.Raw)})
+		}
+		return true
+	})
+	return rest, taken
+}
+
+// floatKeeps reports whether a number of a JSON text is written again as it was after a float held it.
+func floatKeeps(number string) bool {
+	value, err := strconv.ParseFloat(number, 64)
+	return err == nil && strconv.FormatFloat(value, 'f', -1, 64) == number
 }
 
 // appendTo adds the keywords to the end of the encoded JSON object raw.

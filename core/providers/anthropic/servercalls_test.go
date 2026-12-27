@@ -20,7 +20,7 @@ const (
 	searchNone   = `{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01search","content":[]}`
 	searchError  = `{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01search","content":{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}}`
 	codeCall     = `{"type":"server_tool_use","id":"srvtoolu_01code","name":"code_execution","input":{"code":"print(1)"}}`
-	codeResult   = `{"type":"code_execution_tool_result","tool_use_id":"srvtoolu_01code","content":{"type":"code_execution_result","stdout":"1\n","stderr":"","return_code":0,"content":[]}}`
+	codeResult   = `{"type":"code_execution_tool_result","tool_use_id":"srvtoolu_01code","content":{"type":"code_execution_result","stdout":"1\n","stderr":"","return_code":0,"abort_reason":"timeout","content":[]}}`
 	codeFetch    = `{"type":"server_tool_use","id":"srvtoolu_01fetch","name":"web_fetch","input":{"url":"https://example.com"},"caller":{"type":"code_execution_20260120","tool_id":"srvtoolu_01code"}}`
 	codeFetched  = `{"type":"web_fetch_tool_result","tool_use_id":"srvtoolu_01fetch","content":{"type":"web_fetch_tool_result_error","error_code":"url_not_allowed"},"caller":{"type":"code_execution_20260120","tool_id":"srvtoolu_01code"}}`
 	mcpCall      = `{"type":"mcp_tool_use","id":"mcptoolu_01","name":"ask","server_name":"wiki","input":{"q":"pods"}}`

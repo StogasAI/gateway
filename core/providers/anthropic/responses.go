@@ -10213,6 +10213,7 @@ func attachAnthropicCodeExecutionResult(msgs []schemas.ResponsesMessage, toolUse
 			carry.Stderr = inner.Stderr
 			carry.ReturnCode = inner.ReturnCode
 			carry.EncryptedStdout = inner.EncryptedStdout
+			carry.AbortReason = inner.AbortReason
 			carry.FileType = inner.FileType
 			carry.StartLine = inner.StartLine
 			carry.NumLines = inner.NumLines
@@ -10357,6 +10358,7 @@ func convertBifrostCodeExecCallToAnthropicBlocks(msg *schemas.ResponsesMessage) 
 		Stderr:          stderr,
 		ReturnCode:      returnCode,
 		EncryptedStdout: cec.EncryptedStdout,
+		AbortReason:     cec.AbortReason,
 		FileType:        cec.FileType,
 		StartLine:       cec.StartLine,
 		NumLines:        cec.NumLines,

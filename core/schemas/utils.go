@@ -1372,6 +1372,8 @@ func deepCopySchemaValue(original interface{}) interface{} {
 			copied[i] = deepCopySchemaValue(value)
 		}
 		return copied
+	case json.Number: // Stogas: decodeOrderedValue
+		return v
 	default:
 		return DeepCopy(v)
 	}
@@ -1868,6 +1870,10 @@ func DeepCopyResponsesMessage(original ResponsesMessage) ResponsesMessage {
 			if original.ResponsesToolMessage.ResponsesCodeExecutionCall.EncryptedStdout != nil {
 				copyEncryptedStdout := *original.ResponsesToolMessage.ResponsesCodeExecutionCall.EncryptedStdout
 				copyCodeExecutionCall.EncryptedStdout = &copyEncryptedStdout
+			}
+			if original.ResponsesToolMessage.ResponsesCodeExecutionCall.AbortReason != nil {
+				copyAbortReason := *original.ResponsesToolMessage.ResponsesCodeExecutionCall.AbortReason
+				copyCodeExecutionCall.AbortReason = &copyAbortReason
 			}
 			if original.ResponsesToolMessage.ResponsesCodeExecutionCall.FileType != nil {
 				copyFileType := *original.ResponsesToolMessage.ResponsesCodeExecutionCall.FileType

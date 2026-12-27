@@ -370,6 +370,7 @@ func (om *OrderedMap) UnmarshalJSON(data []byte) error {
 	}
 
 	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber() // Stogas: decodeOrderedValue
 
 	// Read opening brace
 	t, err := dec.Token()
@@ -736,11 +737,12 @@ func decodeOrderedValue(dec *json.Decoder) (interface{}, error) {
 	case nil:
 		return nil, nil
 	case json.Number:
-		f, err := v.Float64()
-		if err != nil {
-			return v.String(), nil
+		// Stogas: a number that a float would change stays as written, such as the largest 64-bit integer, which
+		// many generated schemas name.
+		if !floatKeeps(v.String()) {
+			return v, nil
 		}
-		return f, nil
+		return v.Float64()
 	default:
 		return v, nil
 	}

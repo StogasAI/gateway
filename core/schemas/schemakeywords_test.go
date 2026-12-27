@@ -2,7 +2,6 @@ package schemas
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 )
 
@@ -54,15 +53,13 @@ func TestResponsesSchemasKeepEveryKeyword(t *testing.T) {
 		t.Fatalf("response_format = %s", got)
 	}
 
-	// A Chat Completions request served through Responses keeps it too, decoded through a map, so
-	// its numbers keep their values but not their spelling.
-	decoded := strings.Replace(keywordSchema, "2.50", "2.5", 1)
+	// A Chat Completions request served through Responses keeps it too.
 	format := ResponsesTextConfigFormatFromChatResponseFormat(chat)
-	if encoded, err := MarshalSorted(format.JSONSchema); err != nil || string(encoded) != decoded {
+	if encoded, err := MarshalSorted(format.JSONSchema); err != nil || string(encoded) != keywordSchema {
 		t.Fatalf("converted schema = %s, %v", encoded, err)
 	}
 	schema, err := MarshalSorted(format.JSONSchema.ToMap())
-	if err != nil || string(schema) != decoded {
+	if err != nil || string(schema) != keywordSchema {
 		t.Fatalf("schema map = %s, %v", schema, err)
 	}
 
@@ -70,6 +67,54 @@ func TestResponsesSchemasKeepEveryKeyword(t *testing.T) {
 	fromMap := JSONSchemaFromMap(map[string]interface{}{"type": "object", "x-b": true, "x-a": "a"})
 	if encoded, err := MarshalSorted(fromMap); err != nil || string(encoded) != `{"type":"object","x-a":"a","x-b":true}` {
 		t.Fatalf("map schema = %s, %v", encoded, err)
+	}
+}
+
+// A float would round the limits of a 64-bit integer, which generators write into schemas, and a large ID.
+func TestSchemasKeepTheirNumbers(t *testing.T) {
+	const numbers = `{"type":"object","properties":{"id":{"type":"integer","minimum":-9223372036854775808,"maximum":18446744073709551615,` +
+		`"enum":[9007199254740993,1e3]},"share":{"type":"number","multipleOf":0.10,"maximum":100}}}`
+	var tool ChatTool
+	if err := Unmarshal([]byte(`{"type":"function","function":{"name":"f","parameters":`+numbers+`}}`), &tool); err != nil {
+		t.Fatal(err)
+	}
+	for name, parameters := range map[string]*ToolFunctionParameters{
+		"decoded": tool.Function.Parameters, "copied": DeepCopyToolFunctionParameters(tool.Function.Parameters),
+	} {
+		if encoded, err := MarshalSorted(parameters); err != nil || string(encoded) != numbers {
+			t.Errorf("%s parameters = %s, %v", name, encoded, err)
+		}
+	}
+}
+
+// The fields for the root of a schema hold no choice of numbers and no number that a float would change.
+func TestSchemasKeepInexactValuesAtTheirRoot(t *testing.T) {
+	for _, written := range []string{
+		`{"enum":[1,"two",null],"description":"One of them."}`,
+		`{"type":"integer","minimum":-9223372036854775808,"maximum":9223372036854775807,"default":1.0}`,
+		`{"type":"array","minItems":1.0,"maxItems":1e2,"items":{"type":"string"}}`,
+		`{"type":"string","minLength":2.0,"maxLength":2E1,"title":"A name"}`,
+	} {
+		var schema ResponsesTextConfigFormatJSONSchema
+		if err := Unmarshal([]byte(written), &schema); err != nil {
+			t.Fatal(err)
+		}
+		for name, schema := range map[string]*ResponsesTextConfigFormatJSONSchema{"decoded": &schema, "from a map": JSONSchemaFromMap([]byte(written))} {
+			if encoded, err := MarshalSorted(schema); err != nil || string(encoded) != written {
+				t.Errorf("%s schema = %s, %v", name, encoded, err)
+			}
+		}
+	}
+}
+
+// A tool can answer with an object, which goes on as the text that the client wrote.
+func TestAnObjectAsAToolsOutputStaysAsWritten(t *testing.T) {
+	var output ResponsesToolMessageOutputStruct
+	if err := Unmarshal([]byte(`{"open": true, "id": 1234567890123456789, "at": 1.10}`), &output); err != nil {
+		t.Fatal(err)
+	}
+	if text := output.ResponsesToolCallOutputStr; text == nil || *text != `{"open":true,"id":1234567890123456789,"at":1.10}` {
+		t.Fatalf("output = %v", text)
 	}
 }
 

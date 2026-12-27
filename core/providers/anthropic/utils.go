@@ -4710,14 +4710,18 @@ func filterEnumValuesByType(enumValues []interface{}, schemaType string) []inter
 	for _, val := range enumValues {
 		// Determine the actual type of the enum value
 		var actualType string
-		switch val.(type) {
+		kind := val
+		if number, ok := val.(json.Number); ok { // Stogas: a number that a float would change
+			kind, _ = number.Float64()
+		}
+		switch kind.(type) {
 		case string:
 			actualType = "string"
 		case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 			actualType = "integer"
 		case float32, float64:
 			// Check if it's actually an integer value in float form
-			if fv, ok := val.(float64); ok && fv == float64(int64(fv)) {
+			if fv, ok := kind.(float64); ok && fv == float64(int64(fv)) {
 				actualType = "integer"
 			} else {
 				actualType = "number"
@@ -5238,38 +5242,13 @@ func convertResponsesTextConfigToAnthropicOutputFormat(textConfig *schemas.Respo
 	}
 
 	if format.JSONSchema != nil {
-		// Convert the schema structure
-		schema := map[string]interface{}{}
-
-		if format.JSONSchema.Type != nil {
-			schema["type"] = *format.JSONSchema.Type
+		// Stogas: the whole schema, as on Chat Completions. Upstream copies some of its keywords, so a choice, a
+		// reference or a list at its root left the reply without a form, and a map became an empty object.
+		schema := format.JSONSchema.RawSchemaJSON()
+		if gjson.GetBytes(schema, "type").String() == "object" && !gjson.GetBytes(schema, "additionalProperties").Exists() {
+			schema, _ = sjson.SetBytes(schema, "additionalProperties", false)
 		}
-
-		if format.JSONSchema.Properties != nil {
-			schema["properties"] = *format.JSONSchema.Properties
-		}
-
-		if len(format.JSONSchema.Required) > 0 {
-			schema["required"] = format.JSONSchema.Required
-		}
-
-		if format.JSONSchema.Defs != nil {
-			schema["$defs"] = *format.JSONSchema.Defs
-		}
-
-		if format.JSONSchema.Definitions != nil {
-			schema["definitions"] = *format.JSONSchema.Definitions
-		}
-
-		if format.JSONSchema.Type != nil && *format.JSONSchema.Type == "object" {
-			schema["additionalProperties"] = false
-		} else if format.JSONSchema.AdditionalProperties != nil {
-			schema["additionalProperties"] = *format.JSONSchema.AdditionalProperties
-		}
-
-		// Normalize the schema to handle type arrays like ["string", "null"]
-		normalizedSchema := normalizeSchemaForAnthropic(schema)
-		outputFormat["schema"] = normalizedSchema
+		outputFormat["schema"] = NormalizeSchemaForAnthropicRaw(schema)
 	}
 
 	result, err := providerUtils.MarshalSorted(outputFormat)
@@ -5333,176 +5312,7 @@ func convertAnthropicOutputFormatToResponsesTextConfig(outputFormat json.RawMess
 
 	// Extract schema if present (an *OrderedMap after the ordered decode)
 	if schemaOrdered, ok := schemas.SafeExtractOrderedMap(formatMap["schema"]); ok {
-		schemaMap := schemaOrdered.ToMap() // shallow: nested values stay ordered
-		jsonSchema := &schemas.ResponsesTextConfigFormatJSONSchema{}
-
-		if schemaType, ok := schemaMap["type"].(string); ok {
-			jsonSchema.Type = &schemaType
-		}
-
-		if properties, ok := schemas.SafeExtractOrderedMap(schemaMap["properties"]); ok {
-			jsonSchema.Properties = properties
-		}
-
-		if required, ok := schemaMap["required"].([]interface{}); ok {
-			requiredStrs := make([]string, 0, len(required))
-			for _, r := range required {
-				if rStr, ok := r.(string); ok {
-					requiredStrs = append(requiredStrs, rStr)
-				}
-			}
-			if len(requiredStrs) > 0 {
-				jsonSchema.Required = requiredStrs
-			}
-		}
-
-		if additionalProps, ok := schemaMap["additionalProperties"].(bool); ok {
-			jsonSchema.AdditionalProperties = &schemas.AdditionalPropertiesStruct{
-				AdditionalPropertiesBool: &additionalProps,
-			}
-		}
-
-		if additionalProps, ok := schemas.SafeExtractOrderedMap(schemaMap["additionalProperties"]); ok {
-			jsonSchema.AdditionalProperties = &schemas.AdditionalPropertiesStruct{
-				AdditionalPropertiesMap: additionalProps,
-			}
-		}
-
-		// Extract description
-		if description, ok := schemaMap["description"].(string); ok {
-			jsonSchema.Description = &description
-		}
-
-		// Extract $defs (JSON Schema draft 2019-09+)
-		if defs, ok := schemas.SafeExtractOrderedMap(schemaMap["$defs"]); ok {
-			jsonSchema.Defs = defs
-		}
-
-		// Extract definitions (legacy JSON Schema draft-07)
-		if definitions, ok := schemas.SafeExtractOrderedMap(schemaMap["definitions"]); ok {
-			jsonSchema.Definitions = definitions
-		}
-
-		// Extract $ref
-		if ref, ok := schemaMap["$ref"].(string); ok {
-			jsonSchema.Ref = &ref
-		}
-
-		// Extract items (array element schema)
-		if items, ok := schemas.SafeExtractOrderedMap(schemaMap["items"]); ok {
-			jsonSchema.Items = items
-		}
-
-		// Extract minItems
-		if minItems, ok := anthropicExtractInt64(schemaMap["minItems"]); ok {
-			jsonSchema.MinItems = &minItems
-		}
-
-		// Extract maxItems
-		if maxItems, ok := anthropicExtractInt64(schemaMap["maxItems"]); ok {
-			jsonSchema.MaxItems = &maxItems
-		}
-
-		// Extract anyOf
-		if anyOf, ok := schemaMap["anyOf"].([]interface{}); ok {
-			anyOfMaps := make([]schemas.OrderedMap, 0, len(anyOf))
-			for _, item := range anyOf {
-				if om, ok := schemas.SafeExtractOrderedMap(item); ok {
-					anyOfMaps = append(anyOfMaps, *om)
-				}
-			}
-			if len(anyOfMaps) > 0 {
-				jsonSchema.AnyOf = anyOfMaps
-			}
-		}
-
-		// Extract oneOf
-		if oneOf, ok := schemaMap["oneOf"].([]interface{}); ok {
-			oneOfMaps := make([]schemas.OrderedMap, 0, len(oneOf))
-			for _, item := range oneOf {
-				if om, ok := schemas.SafeExtractOrderedMap(item); ok {
-					oneOfMaps = append(oneOfMaps, *om)
-				}
-			}
-			if len(oneOfMaps) > 0 {
-				jsonSchema.OneOf = oneOfMaps
-			}
-		}
-
-		// Extract allOf
-		if allOf, ok := schemaMap["allOf"].([]interface{}); ok {
-			allOfMaps := make([]schemas.OrderedMap, 0, len(allOf))
-			for _, item := range allOf {
-				if om, ok := schemas.SafeExtractOrderedMap(item); ok {
-					allOfMaps = append(allOfMaps, *om)
-				}
-			}
-			if len(allOfMaps) > 0 {
-				jsonSchema.AllOf = allOfMaps
-			}
-		}
-
-		// Extract format
-		if formatVal, ok := schemaMap["format"].(string); ok {
-			jsonSchema.Format = &formatVal
-		}
-
-		// Extract pattern
-		if pattern, ok := schemaMap["pattern"].(string); ok {
-			jsonSchema.Pattern = &pattern
-		}
-
-		// Extract minLength
-		if minLength, ok := anthropicExtractInt64(schemaMap["minLength"]); ok {
-			jsonSchema.MinLength = &minLength
-		}
-
-		// Extract maxLength
-		if maxLength, ok := anthropicExtractInt64(schemaMap["maxLength"]); ok {
-			jsonSchema.MaxLength = &maxLength
-		}
-
-		// Extract minimum
-		if minimum, ok := anthropicExtractFloat64(schemaMap["minimum"]); ok {
-			jsonSchema.Minimum = &minimum
-		}
-
-		// Extract maximum
-		if maximum, ok := anthropicExtractFloat64(schemaMap["maximum"]); ok {
-			jsonSchema.Maximum = &maximum
-		}
-
-		// Extract title
-		if title, ok := schemaMap["title"].(string); ok {
-			jsonSchema.Title = &title
-		}
-
-		// Extract default
-		if defaultVal, exists := schemaMap["default"]; exists {
-			jsonSchema.Default = defaultVal
-		}
-
-		// Extract nullable
-		if nullable, ok := schemaMap["nullable"].(bool); ok {
-			jsonSchema.Nullable = &nullable
-		}
-
-		// Extract enum
-		if enum, ok := schemaMap["enum"].([]interface{}); ok {
-			enumStrs := make([]string, 0, len(enum))
-			for _, e := range enum {
-				if str, ok := e.(string); ok {
-					enumStrs = append(enumStrs, str)
-				}
-			}
-			if len(enumStrs) > 0 {
-				jsonSchema.Enum = enumStrs
-			}
-		} else if enumStrs, ok := schemaMap["enum"].([]string); ok && len(enumStrs) > 0 {
-			jsonSchema.Enum = enumStrs
-		}
-
-		format.JSONSchema = jsonSchema
+		format.JSONSchema = schemas.JSONSchemaFromMap(schemaOrdered) // Stogas: with every keyword
 	}
 
 	return &schemas.ResponsesTextConfig{

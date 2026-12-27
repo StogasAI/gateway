@@ -1455,6 +1455,7 @@ type AnthropicContentBlock struct {
 	Stderr          *string `json:"stderr,omitempty"`
 	ReturnCode      *int    `json:"return_code,omitempty"`
 	EncryptedStdout *string `json:"encrypted_stdout,omitempty"`
+	AbortReason     *string `json:"abort_reason,omitempty"`
 
 	// text_editor_code_execution_tool_result variants
 	FileType     *string  `json:"file_type,omitempty"`      // view_result: "text"|"image"|"pdf"

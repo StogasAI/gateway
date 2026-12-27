@@ -756,12 +756,13 @@ type ResponsesTextConfigFormatJSONSchema struct {
 func (s *ResponsesTextConfigFormatJSONSchema) UnmarshalJSON(data []byte) error {
 	type Alias ResponsesTextConfigFormatJSONSchema
 	var aux Alias
-	if err := Unmarshal(data, &aux); err != nil {
+	rest, inexact := takeInexact(data)
+	if err := Unmarshal(rest, &aux); err != nil {
 		return err
 	}
 	*s = ResponsesTextConfigFormatJSONSchema(aux)
 	s.keyOrder = jsonObjectKeyOrder(data)
-	s.keywords = readSchemaKeywords(data, responsesJSONSchemaFields)
+	s.keywords = append(readSchemaKeywords(rest, responsesJSONSchemaFields), inexact...)
 	return nil
 }
 
@@ -1043,7 +1044,14 @@ func JSONSchemaFromMap(v interface{}) *ResponsesTextConfigFormatJSONSchema {
 				strs = append(strs, str)
 			}
 		}
-		s.Enum = strs
+		if s.Enum = strs; len(strs) < len(enums) {
+			s.Enum, s.keywords = nil, append(s.keywords, mapSchemaKeywords(m, []string{"enum"}, nil)...) // Stogas: takeInexact
+		}
+	}
+	for _, name := range []string{"minItems", "maxItems", "minimum", "maximum", "minLength", "maxLength"} {
+		if _, inexact := m[name].(json.Number); inexact { // Stogas: takeInexact
+			s.keywords = append(s.keywords, mapSchemaKeywords(m, []string{name}, nil)...)
+		}
 	}
 	if n, ok := m["nullable"].(bool); ok {
 		s.Nullable = Ptr(n)
@@ -2438,7 +2446,8 @@ type ResponsesMessageContentBlock struct {
 	*ResponsesInputMessageContentBlockFile
 	Audio *ResponsesInputMessageContentBlockAudio `json:"input_audio,omitempty"`
 	// AudioURL and AudioFormat are the flat input_audio shape (OpenAI gpt-6.3-astra): a data URL,
-	// or file_id, instead of the nested input_audio object. AudioFormat is set for raw PCM only.
+	// or file_id, instead of the nested input_audio object. Raw PCM needs an AudioFormat, and any
+	// other audio may name its own.
 	AudioURL    *string                    `json:"audio_url,omitempty"`
 	AudioFormat *ResponsesInputAudioFormat `json:"format,omitempty"`
 	// VideoID and Execution belong to input_video_reference: a server-run video_read takes the
@@ -2542,8 +2551,9 @@ type ResponsesInputMessageContentBlockAudio struct {
 	Data   string `json:"data"`   // base64 encoded audio data
 }
 
-// ResponsesInputAudioFormat describes raw PCM sent as a flat input_audio block's audio_url
-// ("audio/pcm", mono signed 16-bit little-endian at SampleRate Hz, 8000-48000).
+// ResponsesInputAudioFormat describes the audio of a flat input_audio block: a container
+// ("audio/wav", "audio/mpeg", ...), or raw PCM ("audio/pcm", mono signed 16-bit little-endian at
+// SampleRate Hz, 8000-48000).
 type ResponsesInputAudioFormat struct {
 	Type       string `json:"type"`
 	SampleRate *int   `json:"sample_rate,omitempty"`
@@ -2559,19 +2569,23 @@ func (b *ResponsesMessageContentBlock) HasFlatAudio() bool {
 }
 
 // InlineAudio returns the block's audio as base64 data plus a short format ("wav", "mp3",
-// "pcm", ...), from either the nested input_audio object or a base64 audio_url data URL.
+// "ogg", ...), from either the nested input_audio object or a base64 audio_url data URL, whose
+// format object names the type where the block has one.
 // ok is true whenever the nested object is present (its data is returned as is), and false for
-// a file_id-only block, an audio_url that is not a base64 audio data URL, and raw PCM (a format
-// object or an audio/pcm data URL): the first two carry no bytes a provider without file
+// a file_id-only block, an audio_url that is not a base64 audio data URL, and raw PCM (in the
+// format object or the data URL): the first two carry no bytes a provider without file
 // references can take, and PCM bytes mean nothing without the sample rate an inline form drops.
 func (b *ResponsesMessageContentBlock) InlineAudio() (data, format string, ok bool) {
 	if b.Audio != nil {
 		return b.Audio.Data, b.Audio.Format, true
 	}
-	if b.AudioURL == nil || b.AudioFormat != nil {
+	if b.AudioURL == nil {
 		return "", "", false
 	}
 	mediaType, isBase64, payload, parsed := ParseDataURL(*b.AudioURL)
+	if b.AudioFormat != nil {
+		mediaType = strings.ToLower(b.AudioFormat.Type)
+	}
 	if !parsed || !isBase64 || payload == "" || !strings.HasPrefix(mediaType, "audio/") || mediaType == "audio/pcm" {
 		return "", "", false
 	}
@@ -3079,6 +3093,7 @@ type ResponsesCodeExecutionCall struct {
 	Stderr          *string `json:"code_execution_stderr,omitempty"`
 	ReturnCode      *int    `json:"code_execution_return_code,omitempty"`
 	EncryptedStdout *string `json:"code_execution_encrypted_stdout,omitempty"`
+	AbortReason     *string `json:"code_execution_abort_reason,omitempty"`
 
 	// File-operation result fields (text_editor variant).
 	FileType     *string  `json:"code_execution_file_type,omitempty"`      // view: "text" | "image" | "pdf"
@@ -3285,13 +3300,10 @@ func (output *ResponsesToolMessageOutputStruct) UnmarshalJSON(data []byte) error
 			return nil
 		}
 	}
-	var object map[string]interface{}
-	if err := Unmarshal(data, &object); err == nil && object != nil {
-		encoded, err := MarshalSorted(object)
-		if err != nil {
-			return fmt.Errorf("responses tool message output object could not be re-encoded: %w", err)
-		}
-		str := string(encoded)
+	// Stogas: the text holds the object as the client wrote it. Decoded numbers would round a large ID.
+	var object bytes.Buffer
+	if err := json.Compact(&object, data); err == nil && bytes.HasPrefix(object.Bytes(), []byte("{")) {
+		str := object.String()
 		output.ResponsesToolCallOutputStr = &str
 		return nil
 	}
