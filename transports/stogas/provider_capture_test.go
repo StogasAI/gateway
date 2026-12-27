@@ -295,20 +295,20 @@ func TestRecordedReasoningStreamKeepsEachEventsEncryptedReasoning(t *testing.T) 
 	}
 }
 
-// TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt replays the recorded questions that
+// TestTheCatalogKnowsWhichModelsKeepToToolChoiceNone replays the recorded questions that
 // need get_weather under tool_choice none, fresh and after an earlier call (captures
 // aws/chat-completions-tool-choice-none, azure/other-model-formats-tool-choice-none,
 // chutes/tool-choice-none, google-ai-studio/generate-content-tool-choice-none,
 // google-cloud/generate-content-tool-choice-none, google-cloud/chat-completions-tool-choice-none,
 // google-cloud/chat-completions-grok, google-cloud/chat-completions-grok-4 and
-// google-cloud/responses-tools). The gateway sends tool_choice none with tools to each deployment of
-// a model that answered thirty questions in text, fifteen of them after an earlier call, and refuses
-// it before it holds funds for each one of a model that called the tool, wrote the call or answered
-// fewer questions. Google holds no Gemini model to none on either of its APIs, nor an open model on
-// Agent Platform, and Chutes does not hold most of its models to it, a different few in each run, so
-// the gateway refuses it on these routes. Of the partner models on Agent Platform, Muse Spark 1.3,
+// google-cloud/responses-tools). The catalog states toolChoiceNone for each deployment of a model that
+// answered thirty questions in text, fifteen of them after an earlier call, and for none of a model
+// that called the tool, wrote the call or answered fewer questions. Google holds no Gemini model to
+// none on either of its APIs, nor an open model on Agent Platform, and Chutes does not hold most of its
+// models to it, a different few in each run. Of the partner models on Agent Platform, Muse Spark 1.3,
 // both Grok 4.20 models and Grok 4.7 answered every question in text, and Grok 4.6 called the tool.
-func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) {
+// Every deployment gets the choice as the client wrote it.
+func TestTheCatalogKnowsWhichModelsKeepToToolChoiceNone(t *testing.T) {
 	catalogtest.UseFallback(t)
 	// The catalog deployments of each recorded model on Bedrock and Azure: the profiles of every
 	// geography, and the deployment types of the Azure deployment that the recording named, in its
@@ -400,39 +400,36 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 	if chutes := "chutes/tool-choice-none"; 2*leaked[chutes] <= models[chutes] {
 		t.Fatalf("%d of %d Chutes models called the tool under none", leaked[chutes], models[chutes])
 	}
-	// GLM-5.2 answered in text in the recording and called the tool in another run.
-	refused := []string{"google-cloud-gemini-3.8-flash", "google-cloud-gemini-3.8-flash-eu", "google-cloud-gemini-4-hydrogen",
-		"google-ai-studio-gemini-3.1-flash-lite", "google-ai-studio-gemini-3.8-flash", "google-ai-studio-gemini-helium"}
-	// A deployment that Stogas does not serve is refused before its tool choice is read.
+	keeps := map[string]bool{}
+	for _, id := range []string{"google-cloud-gemini-3.8-flash", "google-cloud-gemini-3.8-flash-eu", "google-cloud-gemini-4-hydrogen",
+		"google-ai-studio-gemini-3.1-flash-lite", "google-ai-studio-gemini-3.8-flash", "google-ai-studio-gemini-helium"} {
+		keeps[id] = false
+	}
+	// GLM-5.2 answered in text in the recording and called the tool in another run. A catalog whose offer
+	// leaves Chutes out has no deployment of it to ask.
 	if catalogtest.FallbackServes(t, string(catalog.ProviderChutes)) {
-		refused = append(refused, "chutes-glm-5.2", "chutes-glm-5.2-unknown-hosted")
+		keeps["chutes-glm-5.2"], keeps["chutes-glm-5.2-unknown-hosted"] = false, false
 	}
 	for model, ids := range deployments {
 		holds, recorded := held[model]
 		if !recorded {
 			t.Fatalf("no recorded question to %s", model)
 		}
-		if !holds {
-			refused = append(refused, ids...)
-			continue
-		}
 		for _, id := range ids {
-			t.Run(id, func(t *testing.T) {
-				resolution, err := catalog.ResolveRequest(toolChoiceNoneRequest(id))
-				if err != nil || resolution.Deployment.ID != id {
-					t.Fatalf("%s answered every question in text, and the gateway answered %v", model, err)
-				}
-				if choice := string(resolution.RawBody()["tool_choice"]); choice != `"none"` {
-					t.Fatalf("the gateway sends tool_choice %s", choice)
-				}
-			})
+			keeps[id] = holds
 		}
 	}
-	for _, id := range refused {
+	for id, holds := range keeps {
 		t.Run(id, func(t *testing.T) {
-			if _, err := catalog.ResolveRequest(toolChoiceNoneRequest(id)); err == nil ||
-				err.Error() != "Deployment "+id+" can call a tool even when `tool_choice` is `none`. Leave out the tools, or choose another model." {
+			resolution, err := catalog.ResolveRequest(toolChoiceNoneRequest(id))
+			if err != nil || resolution.Deployment.ID != id {
 				t.Fatalf("the gateway answered %v", err)
+			}
+			if resolution.Deployment.Capabilities.ToolChoiceNone != holds {
+				t.Fatalf("toolChoiceNone is %v, and in the recording it was %v", !holds, holds)
+			}
+			if choice := string(resolution.RawBody()["tool_choice"]); choice != `"none"` {
+				t.Fatalf("the gateway sends tool_choice %s", choice)
 			}
 		})
 	}

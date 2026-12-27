@@ -61,7 +61,7 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 	}
 	// auto works wherever function calling does. Many providers parse no call under none but leave
 	// the model free to write one, and many models do after an earlier call, so none with tools
-	// needs a deployment that holds its model to it.
+	// prefers a deployment that holds its model to it.
 	listed := func(name string) bool {
 		value := bytes.TrimSpace(raw[name])
 		return len(value) > 0 && !rawJSONNullOrEmptyArray(value)

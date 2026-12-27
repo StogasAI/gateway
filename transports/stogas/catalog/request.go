@@ -2044,6 +2044,11 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	if err != nil {
 		return nil, nil, err
 	}
+	// Every provider takes tool_choice none, so the request reaches a deployment whose model can break it when no
+	// candidate's model keeps to it.
+	required.ToolChoiceNone = required.ToolChoiceNone && slices.ContainsFunc(selections, func(selection routingSelection) bool {
+		return selection.deployment.Capabilities.ToolChoiceNone
+	})
 	kept = selections[:0]
 	limited := len(removed)
 	for _, selection := range selections {

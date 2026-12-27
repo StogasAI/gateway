@@ -153,6 +153,7 @@ func TestGeminiGetsOnlyTheToolsThatItMayCall(t *testing.T) {
 		mode string
 	}{
 		{"auto", all, `,"tool_choice":"auto"`, []string{"googleSearch", "urlContext", "codeExecution"}, "VALIDATED"},
+		{"none", all, `,"tool_choice":"none"`, nil, "NONE"},
 		{"a function", all, `,"tool_choice":` + function, nil, "ANY"},
 		{"required", all, `,"tool_choice":"required"`, []string{"googleSearch", "urlContext", "codeExecution"}, "ANY"},
 		{"functions alone", all, allow("auto", function), nil, "AUTO"},

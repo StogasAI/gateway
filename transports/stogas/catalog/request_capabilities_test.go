@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -21,7 +22,6 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 			{"functions", `"tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}]`, `"tools":[{"type":"function","name":"test","parameters":{"type":"object"}}]`, func(c *Capabilities) { c.FunctionCalling = false }, map[Route]string{RouteChat: "tools", RouteResponses: "tools"}},
 			{"custom tools", `"tools":[{"type":"custom","custom":{"name":"test"}}]`, `"tools":[{"type":"custom","name":"test"}]`, func(c *Capabilities) { c.CustomTools = false }, map[Route]string{RouteChat: "tools", RouteResponses: "tools"}},
 			{"tool choice", `"tool_choice":"required"`, `"tool_choice":"required"`, func(c *Capabilities) { c.ToolChoice = false }, map[Route]string{RouteChat: "tool_choice", RouteResponses: "tool_choice"}},
-			{"tool choice none", `"tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}],"tool_choice":"none"`, `"tools":[{"type":"function","name":"test","parameters":{"type":"object"}}],"tool_choice":"none"`, func(c *Capabilities) { c.ToolChoiceNone = false }, map[Route]string{RouteChat: "tool_choice", RouteResponses: "tool_choice"}},
 			{"structured output", `"response_format":{"type":"json_schema","json_schema":{"name":"test","schema":{"type":"object"}}}`, `"text":{"format":{"type":"json_schema","name":"test","schema":{"type":"object"}}}`, func(c *Capabilities) { c.StructuredOutputs = false }, map[Route]string{RouteChat: "response_format", RouteResponses: "text"}},
 			{"system message", `"messages":[{"role":"developer","content":"hello"}]`, `"instructions":"hello"`, func(c *Capabilities) { c.SystemMessages = false }, map[Route]string{RouteChat: "messages", RouteResponses: "instructions"}},
 		} {
@@ -72,6 +72,44 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// tool_choice none with tools goes to a deployment that holds its model to it, whatever the policy's order, and
+// where none of the candidates does, to the first one of them.
+func TestToolChoiceNonePrefersADeploymentThatKeepsToIt(t *testing.T) {
+	order := []string{"openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6"}
+	for _, tc := range []struct {
+		name, choice string
+		// keeps says which of the two deployments hold their model to none.
+		keeps [2]bool
+		want  string
+	}{
+		{"auto", "auto", [2]bool{false, true}, order[0]},
+		{"none where the second keeps to it", "none", [2]bool{false, true}, order[1]},
+		{"none where both keep to it", "none", [2]bool{true, true}, order[0]},
+		{"none where neither keeps to it", "none", [2]bool{false, false}, order[0]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snap := loadTestCatalog(t)
+			for i, id := range order {
+				capabilities := snap.graph.Deployments[order[0]].Routes["openai-responses"].Capabilities
+				capabilities.ToolChoiceNone = tc.keeps[i]
+				setTestCapabilities(snap.graph.Deployments[id], capabilities)
+			}
+			config := policyConfig(1)
+			config.Routing.Deployments = allowDeployments(order...)
+			config.Routing.Query = orderedQuery(t, "", order...)
+			resolved, err := ResolveRequest(RequestInput{
+				Body: []byte(`{"messages":[{"role":"user","content":"hello"}],"tool_choice":"` + tc.choice +
+					`","tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}]}`),
+				Method: "POST", Path: "/v1/chat/completions", Policy: config,
+				CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { return nil },
+			})
+			if err != nil || resolved.Deployment.ID != tc.want || string(resolved.RawBody()["tool_choice"]) != strconv.Quote(tc.choice) {
+				t.Fatalf("want %s: %v, %v", tc.want, resolved, err)
+			}
+		})
 	}
 }
 

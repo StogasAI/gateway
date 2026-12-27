@@ -450,7 +450,6 @@ func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 		{"web search", ask + `"tools":[{"type":"web_search"}]`, "web_search"},
 		{"a remote MCP server", ask + `"tools":[{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com"}]`, "mcp"},
 		{"a compaction", `"input":[{"role":"user","content":"hi"},{"type":"compaction_trigger"}]`, "OpenAI's compaction is supported only for OpenAI's models on OpenAI, Azure, AWS and Google Cloud"},
-		{"no tool call although tools are listed", ask + `"tool_choice":"none","tools":[` + bedrockWeatherTool + `]`, "can call a tool even when `tool_choice` is `none`"},
 		{"a stored reply", ask + `"store":true`, "store needs one of OpenAI's models"},
 		{"an earlier reply", ask + `"previous_response_id":"resp_1"`, "previous_response_id needs one of OpenAI's models"},
 		{"a conversation", ask + `"conversation":"conv_1"`, "conversation needs one of OpenAI's models"},
