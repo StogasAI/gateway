@@ -161,3 +161,50 @@ func TestFinishReasonsTakeOpenAIsWords(t *testing.T) {
 	assert.Equal(t, "PROHIBITED_CONTENT", *reader.Refusal("content_filter").Category)
 	assert.False(t, reader.Finished())
 }
+
+// A reply that Gemini could not finish gives the client what it holds, whole and streamed: a call of a function that
+// the request does not declare stands complete in it (recorded with gemini-3-flash-preview, February 2026). One that
+// holds nothing, or thoughts alone, is an error.
+func TestUnfinishedReplyKeepsWhatItHolds(t *testing.T) {
+	const (
+		thought = `{"text":"Let me see.","thought":true}`
+		word    = `{"text":"Hi."}`
+		call    = `{"functionCall":{"id":"call_1","name":"list_files","args":{}}}`
+	)
+	event := func(reason, parts string) string {
+		if reason != "" {
+			reason = `,"finishReason":"` + reason + `","finishMessage":"Why."`
+		}
+		return `{"candidates":[{"content":{"role":"model","parts":[` + parts + `]}` + reason + `}],"usageMetadata":{"promptTokenCount":9,"candidatesTokenCount":3,"totalTokenCount":12}}`
+	}
+	for _, reason := range []string{"MALFORMED_FUNCTION_CALL", "MALFORMED_RESPONSE", "UNEXPECTED_TOOL_CALL", "TOO_MANY_TOOL_CALLS", "MISSING_THOUGHT_SIGNATURE"} {
+		for parts, want := range map[string][2]string{
+			word:              {"Hi.", reason},
+			call:              {"list_files", "tool_calls"},
+			word + "," + call: {"Hi.list_files", "tool_calls"},
+		} {
+			reply := readReply(t, NewChatReplies(ChatRepliesConfig{}), event(reason, thought+","+parts))
+			choice := gjson.Get(reply, "choices.0")
+			said := choice.Get("message.content").String() + choice.Get("message.tool_calls.0.function.name").String()
+			assert.Equal(t, want, [2]string{said, choice.Get("finish_reason").String()}, reply)
+
+			for _, events := range [][]string{{event(reason, thought+","+parts)}, {event("", thought), event("", parts), event(reason, "")}} {
+				streamed, ended := "", ""
+				for _, chunk := range readStream(t, NewChatReplies(ChatRepliesConfig{}), events...) {
+					choice := gjson.Get(chunk, "choices.0")
+					streamed += choice.Get("delta.content").String() + choice.Get("delta.tool_calls.0.function.name").String()
+					ended += choice.Get("finish_reason").String()
+				}
+				assert.Equal(t, want, [2]string{streamed, ended}, events)
+			}
+		}
+		for _, parts := range []string{"", thought, `{"functionCall":{}}`} {
+			var reply GenerateContentResponse
+			require.NoError(t, json.Unmarshal([]byte(event(reason, parts)), &reply))
+			assert.False(t, reply.hasOutput(), parts)
+			_, failure := (&chatStreamEnd{}).convert(&reply, NewGeminiStreamState(), &schemas.BifrostLLMUsage{})
+			require.NotNil(t, failure, parts)
+			assert.Equal(t, 12, failure.ExtraFields.BilledUsage.TotalTokens)
+		}
+	}
+}

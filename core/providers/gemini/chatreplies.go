@@ -80,7 +80,6 @@ func (r *ChatReplies) ReadReply(reply *schemas.BifrostChatResponse) error {
 	}
 	for index := range reply.Choices {
 		choice := &reply.Choices[index]
-		choice.FinishReason = chatFinishReason(choice.FinishReason)
 		whole := choice.ChatNonStreamResponseChoice
 		if whole == nil || whole.Message == nil {
 			continue
@@ -90,12 +89,13 @@ func (r *ChatReplies) ReadReply(reply *schemas.BifrostChatResponse) error {
 			assistant = &schemas.ChatAssistantMessage{}
 			message.ChatAssistantMessage = assistant
 		}
+		r.take(assistant.ToolCalls)
+		choice.FinishReason = r.finishReason(choice.FinishReason)
 		if content := message.Content; content != nil && content.ContentStr == nil && len(content.ContentBlocks)+len(assistant.ToolCalls) == 0 &&
 			choice.FinishReason != nil && *choice.FinishReason == string(schemas.BifrostFinishReasonStop) {
 			// The conversion ends a reply without a candidate as a finished one, although nothing says why it ended.
 			choice.FinishReason = nil
 		}
-		r.take(assistant.ToolCalls)
 		// As in OpenAI's replies, only calls stand without content.
 		message.Content = &schemas.ChatMessageContent{}
 		if text := r.text; text != "" || len(assistant.ToolCalls) == 0 {
@@ -121,7 +121,6 @@ func (r *ChatReplies) ReadChunk(chunk *schemas.BifrostChatResponse) error {
 	}
 	for index := range chunk.Choices {
 		choice := &chunk.Choices[index]
-		choice.FinishReason = chatFinishReason(choice.FinishReason)
 		stream := choice.ChatStreamResponseChoice
 		if stream == nil || stream.Delta == nil {
 			continue
@@ -129,6 +128,7 @@ func (r *ChatReplies) ReadChunk(chunk *schemas.BifrostChatResponse) error {
 		delta := stream.Delta
 		r.join(delta, last)
 		r.take(delta.ToolCalls)
+		choice.FinishReason = r.finishReason(choice.FinishReason)
 		if choice.FinishReason != nil {
 			r.calls.close()
 			r.nameSources()
@@ -327,13 +327,20 @@ const (
 	finishReasonUnspecified    FinishReason = "FINISH_REASON_UNSPECIFIED"
 )
 
-// chatFinishReason gives those reasons, and the end of an output segment, OpenAI's words. A segment holds fewer
+// finishReason gives those reasons, and the end of an output segment, OpenAI's words. A segment holds fewer
 // tokens without streaming than with it, and Google continues such a reply only for a request that repeats the
 // whole prompt with the reply's token, which no field of OpenAI's formats carries, so the reply ended at an
-// output limit.
-func chatFinishReason(reason *string) *string {
+// output limit. A reply that Gemini could not finish ends with the calls that it holds, and with Google's reason
+// where it holds none: after "stop", an agent would take the turn for finished.
+func (r *ChatReplies) finishReason(reason *string) *string {
 	if reason == nil {
 		return nil
+	}
+	if r.finish.unfinished() {
+		if r.called {
+			return schemas.Ptr(string(schemas.BifrostFinishReasonToolCalls))
+		}
+		return schemas.Ptr(string(r.finish))
 	}
 	switch *reason {
 	case ConvertGeminiFinishReasonToBifrost(FinishReasonContinuation):

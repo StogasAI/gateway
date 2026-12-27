@@ -168,7 +168,7 @@ func (response *GenerateContentResponse) ToBifrostChatResponse() *schemas.Bifros
 	candidate := response.Candidates[0]
 
 	// Check for filtered finish reasons that indicate errors
-	if isErrorFinishReason(candidate.FinishReason) {
+	if response.withheld() {
 		finishReason := ConvertGeminiFinishReasonToBifrost(candidate.FinishReason)
 		return createErrorResponse(response, finishReason, false)
 	}
@@ -472,7 +472,7 @@ func (response *GenerateContentResponse) ToBifrostChatCompletionStream(state *Ge
 func (response *GenerateContentResponse) splitInlineMediaParts() []*GenerateContentResponse {
 	if len(response.Candidates) == 0 || response.Candidates[0] == nil ||
 		response.Candidates[0].Content == nil || len(response.Candidates[0].Content.Parts) < 2 ||
-		isErrorFinishReason(response.Candidates[0].FinishReason) {
+		response.withheld() {
 		return []*GenerateContentResponse{response}
 	}
 	candidate := response.Candidates[0]
@@ -567,7 +567,7 @@ func (response *GenerateContentResponse) toBifrostChatCompletionStreamDelta(stat
 	candidate := response.Candidates[0]
 
 	// Check for filtered finish reasons that indicate errors
-	if isErrorFinishReason(candidate.FinishReason) {
+	if response.withheld() {
 		finishReason := ConvertGeminiFinishReasonToBifrost(candidate.FinishReason)
 		return createErrorResponse(response, finishReason, true), nil, true
 	}

@@ -438,23 +438,29 @@ func TestGeminiRepliesEndAsGoogleSays(t *testing.T) {
 		{"a reason that Google adds later", ended("ANOTHER_LIMIT", word), "Hi | ANOTHER_LIMIT | 9+4", "Hi | incomplete: ANOTHER_LIMIT | 9+4"},
 		{"a filter after a call", ended("MODEL_ARMOR", call), `look{"at":"sky"} | ` + filtered + " | 9+4", `look{"at":"sky"} | incomplete: ` + filtered + " | 9+4"},
 
-		// Gemini gives no reply that a client could use.
+		// A reply that Gemini could not finish is an error only where it holds nothing for the client.
 		{"a call that cannot be read", ended("MALFORMED_FUNCTION_CALL"), failed + " | 9+4", failed + " | 9+4"},
 		{"a reply that cannot be read", ended("MALFORMED_RESPONSE"), failed + " | 9+4", failed + " | 9+4"},
 		{"a call of no tool", ended("UNEXPECTED_TOOL_CALL"), failed + " | 9+4", failed + " | 9+4"},
 		{"too many calls in a row", ended("TOO_MANY_TOOL_CALLS"), failed + " | 9+4", failed + " | 9+4"},
 		{"a missing signature", ended("MISSING_THOUGHT_SIGNATURE"), failed + " | 9+4", failed + " | 9+4"},
+		{"calls without a name", ended("MALFORMED_FUNCTION_CALL", `{"functionCall":{}}`), failed + " | 9+4", failed + " | 9+4"},
+		{"a call that cannot be read after thoughts", ended("MALFORMED_FUNCTION_CALL", `{"text":"Let me look.","thought":true}`), failed + " | 9+4", failed + " | 9+4"},
 		{"a call that cannot be read after text", []string{
 			geminiEvent(geminiCandidate("", word)),
 			geminiEvent(`"candidates":[{"finishReason":"MALFORMED_FUNCTION_CALL","finishMessage":"Malformed function call: look("}]`, geminiUsage),
-		}, "Hi | " + failed + " | 9+4", "Hi | " + failed + " | 9+4"},
-		{"calls without a name", ended("MALFORMED_FUNCTION_CALL", `{"functionCall":{}}`), failed + " | 9+4", failed + " | 9+4"},
-
-		{"a call beside one that cannot be read", ended("MALFORMED_FUNCTION_CALL", word, call), failed + " | 9+4", failed + " | 9+4"},
+		}, "Hi | MALFORMED_FUNCTION_CALL | 9+4", "Hi | incomplete: MALFORMED_FUNCTION_CALL | 9+4"},
+		{"a reply that cannot be read to its end", ended("MALFORMED_RESPONSE", word), "Hi | MALFORMED_RESPONSE | 9+4", "Hi | incomplete: MALFORMED_RESPONSE | 9+4"},
+		{"a call beside one that cannot be read", ended("MALFORMED_FUNCTION_CALL", word, call), `Hi | look{"at":"sky"} | tool_calls | 9+4`, `Hi | look{"at":"sky"} | completed | 9+4`},
 		{"a call before one that cannot be read", []string{
 			geminiEvent(geminiCandidate("", call)),
 			geminiEvent(`"candidates":[{"finishReason":"MALFORMED_FUNCTION_CALL","finishMessage":"Malformed function call: look("}]`, geminiUsage),
-		}, `look{"at":"sky"} | ` + failed + " | 9+4", failed + " | 9+4"}, // Responses ends no call of a reply that fails.
+		}, `look{"at":"sky"} | tool_calls | 9+4`, `look{"at":"sky"} | completed | 9+4`},
+		{"a call of a function that the request lacks", ended("UNEXPECTED_TOOL_CALL", `{"functionCall":{"name":"list_files","args":{}}}`), "list_files{} | tool_calls | 9+4", "list_files{} | completed | 9+4"},
+		{"such a call before the end", []string{
+			geminiEvent(geminiCandidate("", `{"functionCall":{"name":"list_files","args":{}}}`)),
+			geminiEvent(`"candidates":[{"finishReason":"UNEXPECTED_TOOL_CALL","finishMessage":"Unexpected tool call: Model tried to call an undeclared function: list_files"}]`, geminiUsage),
+		}, "list_files{} | tool_calls | 9+4", "list_files{} | completed | 9+4"},
 		{"a call before a filter", []string{geminiEvent(geminiCandidate("", call)), geminiEvent(geminiCandidate("SAFETY"), geminiUsage)},
 			`look{"at":"sky"} | ` + filtered + " | 9+4", `look{"at":"sky"} | incomplete: ` + filtered + " | 9+4"},
 

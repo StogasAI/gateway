@@ -403,7 +403,7 @@ func (provider *GeminiProvider) ChatCompletion(ctx *schemas.BifrostContext, key 
 		}, nil
 	}
 
-	if malformedErr := geminiResponse.MalformedOutputError(); malformedErr != nil {
+	if malformedErr := geminiResponse.MalformedOutputError(); malformedErr != nil && !geminiResponse.hasOutput() {
 		return nil, provider.enrichMalformedOutputError(ctx, malformedErr, jsonData, rawResponse, latency)
 	}
 
