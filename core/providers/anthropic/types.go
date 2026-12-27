@@ -115,6 +115,9 @@ const (
 	// change from that point on without invalidating the cached prefix. Claude API direct;
 	// Fable/Mythos, Opus 5+, Sonnet 5.5. Other models 400 on the field.
 	AnthropicMidConversationOutputConfigBetaHeader = "mid-conversation-output-config-2026-07-01"
+	// Stogas: AnthropicTurnScopedSystemBetaHeader enables clear_at on a role:"system" message inside
+	// messages, on the models and platforms that take such messages.
+	AnthropicTurnScopedSystemBetaHeader = "mid-conversation-system-clear-at-2026-08-21"
 	// AnthropicThinkingDisplayUpdatesBetaHeader gates thinking.display:"updates": reasoning blocks
 	// come back empty (as with "omitted") while the short progress updates written between tool
 	// calls come back as text. Without it the value is rejected like an unknown display value.
@@ -156,6 +159,7 @@ const (
 	// Mid-conversation tool changes (Opus 5).
 	AnthropicMidConversationToolChangesBetaHeaderPrefix  = "mid-conversation-tool-changes-"
 	AnthropicMidConversationOutputConfigBetaHeaderPrefix = "mid-conversation-output-config-"
+	AnthropicTurnScopedSystemBetaHeaderPrefix            = "mid-conversation-system-clear-at-" // Stogas
 	AnthropicInlineToolsBetaHeaderPrefix                 = "inline-tools-"
 	AnthropicThinkingDisplayUpdatesBetaHeaderPrefix      = "thinking-display-updates-"
 	AnthropicThinkingBindingControlsBetaHeaderPrefix     = "thinking-binding-controls-"
@@ -1262,6 +1266,7 @@ type AnthropicMessage struct {
 	Role         AnthropicMessageRole          `json:"role"`                    // "user", "assistant", "system"
 	Content      AnthropicContent              `json:"content"`                 // Array of content blocks
 	OutputConfig *AnthropicMessageOutputConfig `json:"output_config,omitempty"` // per-message effort on role:"system" (beta mid-conversation-output-config)
+	ClearAt      *string                       `json:"clear_at,omitempty"`      // Stogas: when Claude stops reading a role:"system" message (beta mid-conversation-system-clear-at)
 }
 
 // AnthropicMessageOutputConfig is the per-message output_config Anthropic accepts on a

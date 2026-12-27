@@ -2,10 +2,12 @@ package anthropic
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 
 	"github.com/maximhq/bifrost/core/schemas"
 )
@@ -95,4 +97,54 @@ func TestToAnthropicResponsesRequest_MidConversationSystem_BeforeReasoningAndToo
 			assert.Equal(t, []AnthropicMessageRole{AnthropicMessageRoleUser, AnthropicMessageRoleSystem, AnthropicMessageRoleAssistant, AnthropicMessageRoleUser}, roles)
 		})
 	}
+}
+
+// A system message for one turn goes back as Claude's client wrote it, with the beta that it needs. A model
+// that takes no system message inside a conversation reads it in the user's turn, and like any other Claude
+// no longer once a user message follows it. So does a model that takes one, where the client put it in a
+// place that Anthropic refuses.
+func TestRoundTrip_SystemMessagesForOneTurn(t *testing.T) {
+	const (
+		call    = `{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"read","input":{}}]}`
+		result  = `{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"r"}]}`
+		turns   = `{"role":"user","content":"go"},{"role":"system","clear_at":"next_user_message","content":[{"type":"text","text":"Be brief."},{"type":"text","text":"Read."}]},` + call + `,` + result
+		oldTurn = `{"role":"user","content":[{"type":"text","text":"go"}]},` + call
+	)
+	for name, test := range map[string]struct{ model, messages, want string }{
+		"kept": {"claude-opus-5-5", turns + `,{"role":"system","clear_at":"next_user_message","content":"Be kind."}`,
+			`[{"role":"user","content":[{"type":"text","text":"go"}]},
+				{"role":"system","clear_at":"next_user_message","content":[{"type":"text","text":"Be brief."}]},
+				{"role":"system","clear_at":"next_user_message","content":[{"type":"text","text":"Read."}]},` + call + `,` + result + `,
+				{"role":"system","clear_at":"next_user_message","content":"Be kind."}]`},
+		"cleared for an older model": {"claude-haiku-4-5", turns, `[` + oldTurn + `,` + result + `]`},
+		"read by an older model": {"claude-haiku-4-5", turns + `,{"role":"system","clear_at":"next_user_message","content":"Be kind."}`,
+			`[` + oldTurn + `,{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"r"},
+				{"type":"text","text":"<system-reminder>\nBe kind.\n</system-reminder>"}]}]`},
+		"read by an older model in every turn": {"claude-haiku-4-5", `{"role":"user","content":"go"},{"role":"system","clear_at":"never","content":"Be brief."},{"role":"user","content":"on"}`,
+			`[{"role":"user","content":[{"type":"text","text":"go"},{"type":"text","text":"<system-reminder>\nBe brief.\n</system-reminder>"}]},
+				{"role":"user","content":[{"type":"text","text":"on"}]}]`},
+		"cleared where Claude refuses its place": {"claude-opus-5-5", `{"role":"user","content":"go"},{"role":"system","clear_at":"next_user_message","content":"Be brief."},{"role":"user","content":"on"}`,
+			`[{"role":"user","content":[{"type":"text","text":"go"}]},{"role":"user","content":[{"type":"text","text":"on"}]}]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := requestRoundTrip(t, `{"model":"anthropic/`+test.model+`","max_tokens":16,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[`+test.messages+`]}`)
+			assert.JSONEq(t, test.want, gjson.GetBytes(body, "messages").Raw)
+			for _, provider := range []schemas.ModelProvider{schemas.Anthropic, schemas.Azure, schemas.Bedrock, schemas.Vertex} {
+				ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
+				require.NoError(t, AddMissingBetaHeadersToContextFromRawBody(ctx, body, provider))
+				assert.Equal(t, gjson.GetBytes(body, "messages.#.clear_at").Get("#").Int() > 0,
+					slices.Contains(FilterBetaHeadersForProvider(MergeBetaHeaders(ctx, nil), provider), AnthropicTurnScopedSystemBetaHeader), provider)
+			}
+		})
+	}
+}
+
+// A change of tools goes out where the client wrote it, also in a place that Anthropic refuses: no user turn
+// can carry it, and without it the model would answer with other tools.
+func TestRoundTrip_MisplacedToolChangeStays(t *testing.T) {
+	const messages = `[{"role":"user","content":[{"type":"text","text":"go"}]},
+		{"role":"system","content":[{"type":"text","text":"No reading."},{"type":"tool_removal","tool":{"type":"tool_reference","name":"read"}}]},
+		{"role":"user","content":[{"type":"text","text":"on"}]}]`
+	body := requestRoundTrip(t, `{"model":"anthropic/claude-opus-5-5","max_tokens":16,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":`+messages+`}`)
+	assert.JSONEq(t, messages, gjson.GetBytes(body, "messages").Raw)
 }

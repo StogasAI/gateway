@@ -389,6 +389,26 @@ func TestReplyRestoresAndRedacts(t *testing.T) {
 	}
 }
 
+// Claude's review of its tool calls can quote a call, so a redaction of replies reads what it says, whole and in a
+// stream, and leaves the IDs of the calls.
+func TestReplyRedactsAReviewOfToolCalls(t *testing.T) {
+	t.Parallel()
+	policy := partsPolicy(t, Options{Patterns: emails, Parts: PartsOf(PartResponse)})
+	const results = `"safeguard_results":[{"type":"dangerous_tool_use","status":{"type":"available","tool_uses":{"toolu_1":{"type":"evaluated","outcome":"flagged","explanation":"Mails a@corp.io."}}}}]`
+	for name, test := range map[string]struct {
+		source string
+		shape  ReplyShape
+	}{
+		"whole":     {`{"type":"message","role":"assistant","content":[],"stop_reason":"tool_use",` + results + `}`, ReplyMessages},
+		"in an end": {`{"type":"message_delta","delta":{"stop_reason":"tool_use",` + results + `},"usage":{"output_tokens":7}}`, ReplyMessagesEvent},
+	} {
+		out, err := NewReply(policy, nil).RedactReply([]byte(test.source), test.shape, nil)
+		if want := strings.Replace(test.source, "a@corp.io", "<EMAIL_ADDRESS>", 1); err != nil || string(out) != want {
+			t.Errorf("%s: %s, %v", name, out, err)
+		}
+	}
+}
+
 // A request that asks for JSON output gets a JSON document as its text, so a value that goes
 // back into it must stay inside its JSON string.
 func TestReplyRestoresIntoJSONOutput(t *testing.T) {

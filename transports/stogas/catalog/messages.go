@@ -55,6 +55,25 @@ var (
 	}}}
 	messagesSystemContent = contentShape{text: true, taggedShape: taggedShape{tag: "type", plain: true,
 		shapes: map[string]fields{"text": messagesText}}}
+	// A system message after the conversation's start can also offer the model a tool or withdraw one, by
+	// the name of a tool that the request declares. An offer can define a function instead, which holds,
+	// policies and redaction read as one of the request's tools (ResponsesLoadedTools).
+	messagesToolReferences = map[string]fields{
+		"tool_reference":        {"type": stringValue, "name": stringValue},
+		"mcp_tool_reference":    {"type": stringValue, "server_name": stringValue, "name": stringValue},
+		"mcp_toolset_reference": {"type": stringValue, "server_name": stringValue},
+	}
+	messagesTurnContent = contentShape{text: true, taggedShape: taggedShape{tag: "type",
+		needs: map[string][]string{"tool_addition": {"tool"}, "tool_removal": {"tool"}}, shapes: map[string]fields{
+			"text": messagesText,
+			"tool_addition": {"type": stringValue, "cache_control": messagesCacheControl,
+				"tool": taggedShape{tag: "type", shapes: joinShapes(messagesToolReferences, map[string]fields{
+					"tool_definition": {"type": stringValue, "definition": taggedShape{tag: "type", untagged: "custom", plain: true,
+						needs: map[string][]string{"custom": {"name"}}, shapes: map[string]fields{"custom": messagesFunction}}},
+				})}},
+			"tool_removal": {"type": stringValue, "cache_control": messagesCacheControl,
+				"tool": taggedShape{tag: "type", shapes: messagesToolReferences}},
+		}}}
 	// Claude names who made each tool call, which the client sends back with its message. The route
 	// takes no tool that code execution calls, so Claude makes every call itself.
 	messagesCaller = taggedShape{tag: "type", shapes: map[string]fields{"direct": {"type": stringValue}}}
@@ -149,11 +168,11 @@ var (
 	messagesWebFetchTool = fields{"type": stringValue, "name": stringValue, "max_uses": integerValue,
 		"allowed_domains": stringValues, "blocked_domains": stringValues, "max_content_tokens": integerValue,
 		"cache_control": messagesCacheControl, "allowed_callers": stringValues, "use_cache": boolValue,
-		"response_inclusion": stringValue}
+		"response_inclusion": stringValue, "citations": fields{"enabled": boolValue}}
+	messagesFunction = fields{"type": stringValue, "name": stringValue, "description": stringValue, "input_schema": anyValue,
+		"cache_control": messagesCacheControl, "defer_loading": boolValue, "strict": boolValue, "eager_input_streaming": boolValue}
 	messagesTools = listShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}}, shapes: map[string]fields{
-		"custom": {"type": stringValue, "name": stringValue, "description": stringValue, "input_schema": anyValue,
-			"cache_control": messagesCacheControl, "defer_loading": boolValue, "strict": boolValue,
-			"eager_input_streaming": boolValue},
+		"custom":                    messagesFunction,
 		AnthropicBashToolType:       {"type": stringValue, "name": stringValue, "cache_control": messagesCacheControl},
 		AnthropicTextEditorToolType: {"type": stringValue, "name": stringValue, "max_characters": integerValue, "cache_control": messagesCacheControl},
 		"mcp_toolset": {"type": stringValue, "mcp_server_name": stringValue, "cache_control": messagesCacheControl,
@@ -166,7 +185,7 @@ var (
 		"messages": listShape{taggedShape{tag: "role", plain: true, shapes: map[string]fields{
 			"user":      {"role": stringValue, "content": messagesBlocks},
 			"assistant": {"role": stringValue, "content": messagesAssistantBlocks},
-			"system": {"role": stringValue, "content": messagesSystemContent,
+			"system": {"role": stringValue, "content": messagesTurnContent, "clear_at": stringValue,
 				"output_config": fields{"effort": messagesEffort}},
 		}}},
 		"max_tokens":     integerValue,
@@ -194,11 +213,15 @@ var (
 			"format": taggedShape{tag: "type", plain: true, shapes: map[string]fields{"json_schema": {"type": stringValue, "schema": objectValue}}}},
 		"context_management": contextEdits,
 		"cache_control":      messagesCacheControl,
-		"service_tier":       stringValue,
-		"speed":              stringValue,
-		"container":          refusedEverywhere["container"],
-		"fallbacks":          refusedEverywhere["fallbacks"],
-		"inference_geo":      refusedEverywhere["inference_geo"],
+		"diagnostics":        fields{"previous_message_id": stringValue},
+		"safeguards": listShape{taggedShape{tag: "type", plain: true, shapes: map[string]fields{
+			"dangerous_tool_use": {"type": stringValue, "classifier_context": objectValue},
+		}}},
+		"service_tier":  stringValue,
+		"speed":         stringValue,
+		"container":     refusedEverywhere["container"],
+		"fallbacks":     refusedEverywhere["fallbacks"],
+		"inference_geo": refusedEverywhere["inference_geo"],
 		"mcp_servers": listShape{taggedShape{tag: "type", plain: true, needs: map[string][]string{"url": {"url", "name"}}, shapes: map[string]fields{
 			"url": {"type": stringValue, "url": stringValue, "name": stringValue, "authorization_token": stringValue},
 		}}},
@@ -213,7 +236,7 @@ var (
 // messagesPassedFields keep their name in the Responses form, whose checks read them.
 var messagesPassedFields = []string{
 	"model", "stream", "temperature", "top_p", "top_k", "stop_sequences", "context_management", "cache_control",
-	"policy", "encryption_keys", "labels", "provider", "session_id",
+	"diagnostics", "safeguards", "policy", "encryption_keys", "labels", "provider", "session_id",
 }
 
 // rawJSONValueSet reports a value that names something: present and not null.
@@ -227,20 +250,29 @@ func rawJSONValueSet(raw json.RawMessage) bool {
 // set on every request, whether or not the request holds the fields. The route takes each value
 // that core sends for a field that the route takes, as Anthropic's SDKs send it with that field.
 var messagesBetas = map[string]bool{
-	"context-management-2025-06-27":             false,
-	"advanced-tool-use-2025-11-20":              false,
-	"tool-search-tool-2025-10-19":               false,
-	"fine-grained-tool-streaming-2025-05-14":    false,
-	"structured-outputs-2025-11-13":             false,
-	"effort-2025-11-24":                         false,
-	"task-budgets-2026-03-13":                   false,
-	"fast-mode-2026-02-01":                      false,
-	"extended-cache-ttl-2025-04-11":             false,
-	"files-api-2025-04-14":                      false,
-	"thinking-display-updates-2026-08-18":       false,
-	"mid-conversation-output-config-2026-07-01": false,
-	"mid-conversation-tool-changes-2026-07-01":  false,
-	"mcp-client-2025-11-20":                     false,
+	"context-management-2025-06-27":               false,
+	"advanced-tool-use-2025-11-20":                false,
+	"tool-search-tool-2025-10-19":                 false,
+	"fine-grained-tool-streaming-2025-05-14":      false,
+	"structured-outputs-2025-11-13":               false,
+	"effort-2025-11-24":                           false,
+	"task-budgets-2026-03-13":                     false,
+	"fast-mode-2026-02-01":                        false,
+	"extended-cache-ttl-2025-04-11":               false,
+	"files-api-2025-04-14":                        false,
+	"thinking-display-updates-2026-08-18":         false,
+	"mid-conversation-system-2026-04-07":          false,
+	"mid-conversation-output-config-2026-07-01":   false,
+	"mid-conversation-tool-changes-2026-07-01":    false,
+	"inline-tools-2026-09-15":                     false,
+	"mcp-client-2025-11-20":                       false,
+	"cache-diagnosis-2026-04-07":                  false,
+	"structured-outputs-2025-12-15":               false,
+	"mid-conversation-system-clear-at-2026-08-21": false,
+	// Claude Code's own value for the effort of one message, on every request to a model that takes one.
+	"per-turn-control-2026-07-01": false,
+	// The review of a reply's tool calls that Claude Code's auto mode asks for in safeguards.
+	"dangerous-tool-use-2026-09-03": false,
 	// The connector version that writes each server's tools in a reply and takes them back. Core
 	// sends the older value for a body with MCP servers unless the request carries this one.
 	ClaudeMCPToolListingVersion: true,
@@ -506,6 +538,7 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	}
 	responses["input"] = input
 	ctx.SetValue(messagesPlacesKey{}, messagesPlaces(request.Messages, items))
+	ctx.SetValue(toolChangesKey{}, messagesToolChanges(request.Messages))
 	put := func(name string, value any) {
 		if err == nil {
 			responses[name], err = sonic.Marshal(value)

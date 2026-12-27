@@ -139,3 +139,23 @@ anthropic-beta interleaved-thinking-2025-05-14,fine-grained-tool-streaming-2025-
 messages.3.content.0.is_error: left out false
 model: added "claude-opus-5-5"
 tools.*.eager_input_streaming: added true (21 times)
+== per-turn-effort on anthropic-claude-opus-5-5
+anthropic-beta claude-code-20250219,interleaved-thinking-2025-05-14,thinking-token-count-2026-05-13,fine-grained-tool-streaming-2025-05-14,tool-search-tool-2025-10-19,context-management-2025-06-27,mid-conversation-output-config-2026-07-01
+inference_geo: added "global"
+messages.0.content: "Say hi" became [{"text":"Say hi","type":"text"}]
+messages.3.content.0.is_error: left out false
+model: added "claude-opus-5-5"
+service_tier: added "auto"
+tools.*.eager_input_streaming: added true (8 times)
+== per-turn-effort on azure-claude-opus-5-5-v2
+anthropic-beta interleaved-thinking-2025-05-14,fine-grained-tool-streaming-2025-05-14,tool-search-tool-2025-10-19,context-management-2025-06-27,mid-conversation-output-config-2026-07-01
+messages.0.content: "Say hi" became [{"text":"Say hi","type":"text"}]
+messages.3.content.0.is_error: left out false
+model: added "claude-opus-5-5"
+tools.*.eager_input_streaming: added true (8 times)
+== per-turn-effort on azure-claude-opus-5-5-v1-anthropic-hosted
+anthropic-beta interleaved-thinking-2025-05-14,fine-grained-tool-streaming-2025-05-14,tool-search-tool-2025-10-19,context-management-2025-06-27,mid-conversation-output-config-2026-07-01
+messages.0.content: "Say hi" became [{"text":"Say hi","type":"text"}]
+messages.3.content.0.is_error: left out false
+model: added "claude-opus-5-5"
+tools.*.eager_input_streaming: added true (8 times)

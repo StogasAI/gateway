@@ -256,7 +256,7 @@ var (
 	openAISearch   = searchPreview.and(leaves("external_web_access", "search_content_types"), fields{"filters": domainFilters, "image_settings": leaves("max_results", "caption")})
 	claudeWeb      = leaves("type", "max_uses", "allowed_callers", "response_inclusion").and(each(stringValue, "name"), cacheControlFields, fields{"filters": domainFilters})
 	claudeSearch   = claudeWeb.and(webSearch)
-	webFetchFields = claudeWeb.and(leaves("max_content_tokens", "use_cache"))
+	webFetchFields = claudeWeb.and(leaves("max_content_tokens", "use_cache"), fields{"citations": fields{"enabled": boolValue}})
 	mcpFilter      = leaves("tool_names", "read_only")
 
 	responsesToolShapes = map[string]fields{

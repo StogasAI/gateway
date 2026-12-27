@@ -4985,6 +4985,7 @@ func betaHeaderCorpus() map[string]string {
 		// empty content array and a string-content system message may carry it too.
 		"per-message output_config.effort on an effort-only system message":   `{"model":"claude-opus-5-5","output_config":{"effort":"high"},"messages":[{"role":"user","content":"hi"},{"role":"system","content":[],"output_config":{"effort":"low"}}]}`,
 		"per-message output_config.effort on a string-content system message": `{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"},{"role":"system","content":"be brief","output_config":{"effort":"low"}}]}`,
+		"clear_at on a system message":                                        `{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"},{"role":"system","content":"be brief","clear_at":"next_user_message"}]}`,
 		// Mid-conversation tool changes (#8207): a by-reference block needs the tool-changes
 		// beta; a by-value tool_definition (on the block, or recorded in a compaction block's
 		// tool_changes) additionally needs inline-tools.

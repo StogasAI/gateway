@@ -23,6 +23,7 @@ func TestMessagesBetas(t *testing.T) {
 		"claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,advanced-tool-use-2025-11-20",
 		" effort-2025-11-24 , claude-code-20250219,thinking-token-count-2026-05-13",
 		"fast-mode-2026-02-01,compact-2026-01-12",
+		"per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,dangerous-tool-use-2026-09-03",
 		"",
 	})
 	want := []string{"claude-code-20250219", "interleaved-thinking-2025-05-14", "thinking-token-count-2026-05-13", "compact-2026-01-12"}

@@ -233,8 +233,12 @@ type DataHandling struct {
 // and billing of other providers.
 const CompanyAnthropic = "anthropic"
 
-// CompanyAmazon is Amazon's company, which runs Claude itself in Amazon Bedrock.
-const CompanyAmazon = "amazon"
+// CompanyAmazon is Amazon's company, which runs Claude itself in Amazon Bedrock, and CompanyGoogle is Google's, which
+// runs Gemini and some of the Claude deployments of Agent Platform.
+const (
+	CompanyAmazon = "amazon"
+	CompanyGoogle = "google"
+)
 
 // HostingUnknown stands for a company that a provider does not name, as a hosting or as one that
 // requests are shared with.

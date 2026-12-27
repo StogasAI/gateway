@@ -6264,6 +6264,10 @@ func convertAnthropicMessagesToBifrostMessages(ctx *schemas.BifrostContext, anth
 		} else {
 			convertedMessages = convertSingleAnthropicMessageToBifrostMessages(ctx, &msg, isOutputMessage, structuredOutputToolName, preserveThinkingOrder)
 		}
+		// Stogas: a system message of several texts is several items, which Claude stops reading at once.
+		for i := range convertedMessages {
+			convertedMessages[i].ClearAt = msg.ClearAt
+		}
 		bifrostMessages = append(bifrostMessages, convertedMessages...)
 	}
 
@@ -6554,6 +6558,7 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 		}
 	}
 
+	lastUser := lastUserItem(bifrostMessages)
 	for i, msg := range bifrostMessages {
 		// Handle nil Type as regular message
 		msgType := schemas.ResponsesMessageTypeMessage
@@ -6636,7 +6641,8 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 						})
 					}
 				}
-				if content == nil {
+				// Stogas: a system message for one turn leaves the conversation once Claude would stop reading it.
+				if content == nil || !(seenConversation && midConvSystemSupported) && clearedBy(msg.ClearAt, i, lastUser) {
 					appendEffortOnly()
 					continue
 				}
@@ -6650,6 +6656,7 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 						Role:         AnthropicMessageRoleSystem,
 						Content:      *content,
 						OutputConfig: perMessageOutputConfig,
+						ClearAt:      msg.ClearAt,
 					})
 				case seenConversation && inlineMidConvSystem:
 					// Native form unavailable (unsupported model, or a placement Anthropic
@@ -7814,12 +7821,14 @@ func endsInServerToolResult(content AnthropicContent) bool {
 //
 // An inlined member takes exactly the form the converter's inline branch gives it: the user
 // text it joins is trimmed when trimJoin is set, an output_config override goes out first as an
-// effort-only system message, and the text is wrapped by inlineMidConversationSystem
-// (tool_addition / tool_removal blocks cannot ride a user turn and are dropped, as there).
+// effort-only system message, and the text is wrapped by inlineMidConversationSystem.
+// Stogas: a run with tool_addition / tool_removal blocks, which cannot ride a user turn, stays as
+// it is, and a member for one turn is left out once a user message follows it.
 // Effort-only members are exempt from placement and stay as they are. Returns msgs itself,
 // without allocating, when every run is placed legally.
 func enforceMidConversationSystemPlacement(msgs []AnthropicMessage, trimJoin bool) []AnthropicMessage {
 	var out []AnthropicMessage // nil until the first run that must be inlined
+	lastUser := -1             // Stogas: the last user message, found with the first such run
 	for i := 0; i < len(msgs); {
 		if msgs[i].Role != AnthropicMessageRoleSystem {
 			if out != nil {
@@ -7832,7 +7841,7 @@ func enforceMidConversationSystemPlacement(msgs []AnthropicMessage, trimJoin boo
 		for end < len(msgs) && msgs[end].Role == AnthropicMessageRoleSystem {
 			end++
 		}
-		if midConvSystemRunPlaced(msgs, i, end) || !systemRunHasContent(msgs[i:end]) {
+		if midConvSystemRunPlaced(msgs, i, end) || !systemRunHasContent(msgs[i:end]) || systemRunChangesTools(msgs[i:end]) {
 			if out != nil {
 				out = append(out, msgs[i:end]...)
 			}
@@ -7842,10 +7851,14 @@ func enforceMidConversationSystemPlacement(msgs []AnthropicMessage, trimJoin boo
 		if out == nil {
 			out = make([]AnthropicMessage, i, len(msgs)+end-i)
 			copy(out, msgs[:i])
+			lastUser = lastUserMessage(msgs)
 		}
 		for _, m := range msgs[i:end] {
 			if isEffortOnlySystemMessage(&m) {
 				out = append(out, m)
+				continue
+			}
+			if m.OutputConfig == nil && clearedBy(m.ClearAt, i, lastUser) {
 				continue
 			}
 			if trimJoin {
@@ -10628,6 +10641,9 @@ func convertAnthropicToolToBifrost(tool *AnthropicTool) *schemas.ResponsesTool {
 				webFetch.MaxContentTokens = source.MaxContentTokens
 				webFetch.UseCache = source.UseCache
 				webFetch.ResponseInclusion = source.ResponseInclusion
+				if source.Citations != nil { // Stogas: as the client set them
+					webFetch.Citations = source.Citations.Config
+				}
 				if len(source.AllowedDomains) > 0 || len(source.BlockedDomains) > 0 {
 					webFetch.Filters = &schemas.ResponsesToolWebSearchFilters{
 						AllowedDomains: source.AllowedDomains,
@@ -11175,6 +11191,9 @@ func convertBifrostToolToAnthropic(caps schemas.ModelCaps, tool *schemas.Respons
 			anthropicTool.AnthropicToolWebFetch.MaxContentTokens = tool.ResponsesToolWebFetch.MaxContentTokens
 			anthropicTool.AnthropicToolWebFetch.UseCache = tool.ResponsesToolWebFetch.UseCache
 			anthropicTool.AnthropicToolWebFetch.ResponseInclusion = tool.ResponsesToolWebFetch.ResponseInclusion
+			if tool.ResponsesToolWebFetch.Citations != nil { // Stogas: as the client set them
+				anthropicTool.AnthropicToolWebFetch.Citations = &AnthropicCitations{Config: tool.ResponsesToolWebFetch.Citations}
+			}
 			if tool.ResponsesToolWebFetch.Filters != nil {
 				anthropicTool.AnthropicToolWebFetch.AllowedDomains = tool.ResponsesToolWebFetch.Filters.AllowedDomains
 				anthropicTool.AnthropicToolWebFetch.BlockedDomains = tool.ResponsesToolWebFetch.Filters.BlockedDomains

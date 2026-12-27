@@ -2557,6 +2557,8 @@ type anthropicMessageBetaSignals struct {
 
 	// midConversationOutputConfig: some message carries output_config.effort (per-message effort).
 	midConversationOutputConfig bool
+	// Stogas: turnScopedSystem: some system message carries clear_at.
+	turnScopedSystem bool
 }
 
 // The scans never stop early: every tool defined by value has to be collected, because each
@@ -2643,6 +2645,7 @@ func scanMessagesForBetaSignals(messages []AnthropicMessage) anthropicMessageBet
 		if message.OutputConfig != nil && message.OutputConfig.Effort != nil {
 			signals.midConversationOutputConfig = true
 		}
+		signals.turnScopedSystem = signals.turnScopedSystem || message.ClearAt != nil
 		if message.Content.ContentBlocks == nil {
 			continue
 		}
@@ -2678,6 +2681,7 @@ func scanRawMessagesForBetaSignals(jsonBody []byte) anthropicMessageBetaSignals 
 		if effort := message.Get("output_config.effort"); effort.Type == gjson.String {
 			signals.midConversationOutputConfig = true
 		}
+		signals.turnScopedSystem = signals.turnScopedSystem || message.Get("clear_at").Type == gjson.String
 		content := message.Get("content")
 		if !content.Exists() || !content.IsArray() {
 			return true
@@ -3058,6 +3062,11 @@ func addMissingBetaHeadersToContext(ctx *schemas.BifrostContext, req *AnthropicM
 			headers = appendUniqueHeader(headers, AnthropicMidConversationOutputConfigBetaHeader)
 		}
 	}
+	// Stogas: the platforms that take tool changes inside a conversation take a system message for one
+	// turn too.
+	if signals.turnScopedSystem && (!hasProvider || features.MidConvToolChanges) {
+		headers = appendUniqueHeader(headers, AnthropicTurnScopedSystemBetaHeader)
+	}
 	// Mid-conversation tool changes: tool_addition / tool_removal blocks on a role:"system"
 	// message need the beta, and a by-value tool_definition additionally needs inline-tools
 	// (which also covers the by-reference blocks). Both gate on the same provider feature;
@@ -3135,6 +3144,7 @@ var betaHeaderPrefixKnown = []string{
 	AnthropicFallbackCreditBetaHeaderPrefix,
 	AnthropicMidConversationToolChangesBetaHeaderPrefix,
 	AnthropicMidConversationOutputConfigBetaHeaderPrefix,
+	AnthropicTurnScopedSystemBetaHeaderPrefix,
 	AnthropicInlineToolsBetaHeaderPrefix,
 	AnthropicThinkingDisplayUpdatesBetaHeaderPrefix,
 	AnthropicThinkingBindingControlsBetaHeaderPrefix,
@@ -3755,6 +3765,7 @@ var betaHeaderPrefixToFeature = map[string]func(ProviderFeatureSupport) bool{
 	// Long key kept in its own group so gofmt doesn't realign the block above.
 	AnthropicMidConversationToolChangesBetaHeaderPrefix:  func(f ProviderFeatureSupport) bool { return f.MidConvToolChanges },
 	AnthropicMidConversationOutputConfigBetaHeaderPrefix: func(f ProviderFeatureSupport) bool { return f.MidConvOutputConfig },
+	AnthropicTurnScopedSystemBetaHeaderPrefix:            func(f ProviderFeatureSupport) bool { return f.MidConvToolChanges },
 	AnthropicInlineToolsBetaHeaderPrefix:                 func(f ProviderFeatureSupport) bool { return f.MidConvToolChanges },
 	AnthropicThinkingDisplayUpdatesBetaHeaderPrefix:      func(f ProviderFeatureSupport) bool { return f.ThinkingDisplayUpdates },
 	AnthropicThinkingBindingControlsBetaHeaderPrefix:     func(f ProviderFeatureSupport) bool { return f.ThinkingBinding },

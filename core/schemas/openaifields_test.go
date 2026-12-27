@@ -54,16 +54,22 @@ func TestOpenAIFieldsSurvive(t *testing.T) {
 }
 
 // Azure states what its content filters found in the input and the output of a Responses reply, as it does on Chat
-// Completions, and null before it has looked.
-func TestAzuresContentFiltersSurviveAResponsesReply(t *testing.T) {
-	for _, filters := range []string{`[{"blocked":false,"source_type":"prompt","content_filter_results":{"jailbreak":{"detected":false}}}]`, `null`} {
-		reply := decodedAs[BifrostResponsesResponse](t, `{"id":"resp_1","object":"response","output":[],"content_filters":`+filters+`}`)
-		if got := gjson.Get(encodedJSON(t, reply.WithDefaults()), "content_filters").Raw; got != filters {
-			t.Errorf("content_filters %s came out as %s", filters, got)
+// Completions, and null before it has looked. OpenAI states why the prompt cache held no more of a prompt than it did.
+func TestWhatAProviderStatesOfAResponsesReplySurvives(t *testing.T) {
+	const bare = `{"id":"resp_1","object":"response","output":[]}`
+	for field, values := range map[string][]string{
+		"content_filters":          {`[{"blocked":false,"source_type":"prompt","content_filter_results":{"jailbreak":{"detected":false}}}]`, `null`},
+		"prompt_cache_diagnostics": {`{"type":"cache_miss","reason":"tools_changed","cache_missed_tokens":1869,"comparison_reusable_tokens":1869}`, `null`},
+	} {
+		for _, value := range values {
+			reply := decodedAs[BifrostResponsesResponse](t, `{"id":"resp_1","object":"response","output":[],"`+field+`":`+value+`}`)
+			if got := gjson.Get(encodedJSON(t, reply.WithDefaults()), field).Raw; got != value {
+				t.Errorf("%s %s came out as %s", field, value, got)
+			}
 		}
-	}
-	if got := encodedJSON(t, decodedAs[BifrostResponsesResponse](t, `{"id":"resp_1","object":"response","output":[]}`)); gjson.Get(got, "content_filters").Exists() {
-		t.Errorf("a reply without content_filters came out as %s", got)
+		if got := encodedJSON(t, decodedAs[BifrostResponsesResponse](t, bare)); gjson.Get(got, field).Exists() {
+			t.Errorf("a reply without %s came out as %s", field, got)
+		}
 	}
 }
 

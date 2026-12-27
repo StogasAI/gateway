@@ -367,6 +367,10 @@ func collectContent(raw json.RawMessage, stats *inputHoldStats) {
 				case EncryptedPart:
 					collectReasoningObject(object, "encrypted_content", stats)
 					continue
+				case string(schemas.ResponsesInputMessageContentBlockTypeToolAddition):
+					// A tool that a system message defines reaches the model as one of the request's own does.
+					appendToolDefinitions(definedTool(object), stats)
+					continue
 				}
 				collectTextObject(object, stats)
 				continue

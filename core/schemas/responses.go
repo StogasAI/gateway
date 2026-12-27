@@ -297,6 +297,9 @@ type BifrostResponsesResponse struct {
 	SearchResults []SearchResult `json:"search_results,omitempty"`
 	Videos        []VideoResult  `json:"videos,omitempty"`
 	Citations     []string       `json:"citations,omitempty"`
+
+	// Stogas: OpenAI's answer to prompt_cache_options.comparison_response_id, passed through untouched
+	PromptCacheDiagnostics json.RawMessage `json:"prompt_cache_diagnostics,omitempty"`
 }
 
 // CacheDiagnostics is the Anthropic cache-diagnosis response payload
@@ -424,6 +427,7 @@ func (resp *BifrostResponsesResponse) WithDefaults() *BifrostResponsesResponse {
 	result.SafetyIdentifier = resp.SafetyIdentifier
 	result.AccessPrograms = resp.AccessPrograms
 	result.ContentFilters = resp.ContentFilters
+	result.PromptCacheDiagnostics = resp.PromptCacheDiagnostics
 	result.MaxToolCalls = resp.MaxToolCalls
 	result.Instructions = resp.Instructions
 	result.Error = resp.Error
@@ -1760,6 +1764,9 @@ type ResponsesMessage struct {
 	// OutputConfig carries a per-message effort override on a system item (Anthropic's
 	// mid-conversation output_config); providers without the concept drop it.
 	OutputConfig *ResponsesMessageOutputConfig `json:"output_config,omitempty"`
+	// Stogas: ClearAt says when Claude stops reading a system item (Anthropic's clear_at): "never", the
+	// default, or "next_user_message". No other provider has it.
+	ClearAt *string `json:"clear_at,omitempty"`
 
 	// Author and Recipient are required on multi-agent collab_tool_call items.
 	// Preserved as raw JSON to survive bifrost round-trip without schema coupling.
@@ -5160,6 +5167,7 @@ type ResponsesToolWebFetch struct {
 	MaxContentTokens  *int                           `json:"max_content_tokens,omitempty"`
 	UseCache          *bool                          `json:"use_cache,omitempty"`
 	ResponseInclusion *string                        `json:"response_inclusion,omitempty"` // "full" | "excluded" (web_fetch_20260318+)
+	Citations         *Citations                     `json:"citations,omitempty"`          // Stogas: whether Claude cites the pages that it fetches
 }
 
 // ResponsesToolAdvisorCaching toggles advisor-side prompt caching.

@@ -21,14 +21,15 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite the golden files that tests compare against")
 
-// claudeCodeRequest is a request that Claude Code 2.1.330 sent to a local endpoint that refuses the
-// anthropic-beta values that the route refuses, as the last request of a conversation that ran to
-// its end, so each is one that Claude Code sends after its recovery. Claude Code's own texts, the
-// machine's paths and the account are replaced.
+// claudeCodeRequest is a request that Claude Code 2.1.330, or 2.1.358 for per-turn-effort, sent to a
+// local endpoint that refuses the anthropic-beta values that the route refuses, as the last request of
+// a conversation that ran to its end, so each is one that Claude Code sends after its recovery. Claude
+// Code's own texts, the machine's paths and the account are replaced.
 type claudeCodeRequest struct {
 	Name          string          `json:"name"`
 	AnthropicBeta string          `json:"anthropic_beta"`
@@ -144,6 +145,26 @@ func TestMessagesErrorsNameTheClientsPlaces(t *testing.T) {
 		err := requestCheckError(t, "/v1/messages", `{"model":"deployment:`+deployment+`","max_tokens":1000,`+test.fields+`}`)
 		if err == nil || !strings.HasPrefix(err.Error(), test.want) {
 			t.Errorf("%s: %v, want %q", name, err, test.want)
+		}
+	}
+}
+
+// Claude Code's auto mode asks for a review of the reply's calls with a context that only it and Anthropic know. Every
+// hosting gets it as Claude Code wrote it, with its numbers and the order of its names, and a redaction reads its texts.
+func TestAReviewOfToolCallsReachesClaudeAsWritten(t *testing.T) {
+	catalogtest.UseFallback(t)
+	emails, err := redaction.CompilePolicy(redaction.Options{Patterns: []redaction.Pattern{redaction.PatternEmailAddress}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const review = `[{"type":"dangerous_tool_use","classifier_context":{"mode":"auto","allow":["ls *"],"about":"The repository of owner@corp.io","limits":{"z":9007199254740993,"a":1.0,"none":null}}}]`
+	for _, deployment := range []string{"anthropic-claude-haiku-4-5", "azure-claude-haiku-5-5-v1-anthropic-hosted", "aws-claude-sonnet-4-6", "google-cloud-claude-haiku-4-5"} {
+		for want, policy := range map[string]*redaction.Policy{review: nil, strings.Replace(review, "owner@corp.io", "<EMAIL_ADDRESS>", 1): emails} {
+			body, _, _ := providerBodyOf(t, catalog.RequestInput{Method: "POST", Path: "/v1/messages", RedactionPolicy: policy,
+				Body: []byte(`{"model":"deployment:` + deployment + `","max_tokens":512,"messages":[{"role":"user","content":"List the files."}],"tools":[{"type":"bash_20250124","name":"bash"}],"safeguards":` + review + `}`)})
+			if got := string(body["safeguards"]); got != want {
+				t.Errorf("%s got %s, want %s", deployment, got, want)
+			}
 		}
 	}
 }

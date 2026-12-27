@@ -1750,6 +1750,11 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err != nil {
 		return nil, err
 	}
+	changes, _ := input.messagesContext[toolChangesKey{}].(toolChanges)
+	selections, withoutChanges, err := changes.filter(selections)
+	if err != nil {
+		return nil, err
+	}
 	var ciphertexts []accountCiphertext
 	if route == RouteResponses {
 		ciphertexts = boundCiphertexts(rawData["input"])
@@ -1759,7 +1764,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		load: input.CredentialPolicy, requestPolicy: requestPolicy, names: input.state.policyNames(), fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
 		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, settingItems: taken, ciphertexts: ciphertexts, updates: updates,
-		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates), routedOut: query.routedOut, tier: base.variant.tier,
+		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates, withoutChanges), routedOut: query.routedOut, tier: base.variant.tier,
 	}
 	return planRequest(input, route, requested.Terms(), providerPreference, variants)
 }
@@ -2545,11 +2550,15 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 	dropRawFieldIf(rawData, "tools", rawJSONNullOrEmptyArray)
 	dropRawFieldIf(rawData, "parallel_tool_calls", rawJSONTrue)
 	if _, ok := rawData["tools"]; !ok {
+		// The input can bring tools that the request does not declare, which none keeps the model from calling.
+		loaded := len(ResponsesLoadedTools(rawData["input"])) > 0
 		dropRawFieldIf(rawData, "tool_choice", func(raw json.RawMessage) bool {
 			choice := rawStringValue(raw)
-			return choice == "auto" || choice == "none"
+			return choice == "auto" || choice == "none" && !loaded
 		})
-		dropRawFieldIf(rawData, "parallel_tool_calls", rawJSONFalse)
+		if !loaded {
+			dropRawFieldIf(rawData, "parallel_tool_calls", rawJSONFalse)
+		}
 	}
 	// Every stream is padded whatever a client asks for: by the gateway on its way to the client, and
 	// by OpenAI on its way to the gateway, as long as no request turns that off.
@@ -2695,6 +2704,11 @@ func extractExtraParams(rawData map[string]json.RawMessage, knownFields map[stri
 	extraParams := make(map[string]interface{})
 	for key, value := range rawData {
 		if knownFields[key] {
+			continue
+		}
+		// The context of a review is Claude Code's own, which Anthropic gets as it was written.
+		if key == "safeguards" {
+			extraParams[key] = value
 			continue
 		}
 		var decoded any

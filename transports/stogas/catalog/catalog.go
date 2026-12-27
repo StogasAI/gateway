@@ -190,7 +190,7 @@ func allowedClientExtraParams(provider schemas.ModelProvider, route Route) map[s
 		return map[string]bool{"repetition_penalty": true}
 	case route == RouteResponses && (provider == schemas.Anthropic || provider == schemas.Azure ||
 		provider == ProviderAWS || provider == ProviderGoogleCloud):
-		return map[string]bool{"cache_control": true, "context_management": true, "task_budget": true}
+		return map[string]bool{"cache_control": true, "context_management": true, "task_budget": true, "diagnostics": true, "safeguards": true}
 	}
 	return nil
 }

@@ -1,0 +1,1008 @@
+{
+	"shows": "Claude Haiku 5.5 calls a deferred tool from the system message on that offers it with tool_addition, and a tool that such a message defines by value, and no longer calls a tool that a tool_removal withdraws. It takes both blocks beside text, and a definition that it has already. It refuses the blocks without their beta, for a tool that the request does not declare, and after a turn of the assistant. Claude Haiku 4.5 refuses them.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "a deferred tool that a message offers",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns a city's local time.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Oslo? Use a tool."
+						},
+						{
+							"role": "system",
+							"content": [
+								{
+									"type": "text",
+									"text": "The weather tool works again."
+								},
+								{
+									"type": "tool_addition",
+									"tool": {
+										"type": "tool_reference",
+										"name": "get_weather"
+									}
+								}
+							]
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-tool-changes-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiRcf8k6LNQ8GyEHs6uoo",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "I'll check the weather in Oslo for you."
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01PpcwaSdVP3d49jktzy2h43",
+							"name": "get_weather",
+							"input": {
+								"city": "Oslo"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 595,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 67,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a tool that a message withdraws",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns a city's local time.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Oslo? Use a tool if you have one."
+						},
+						{
+							"role": "system",
+							"content": [
+								{
+									"type": "tool_removal",
+									"tool": {
+										"type": "tool_reference",
+										"name": "get_time"
+									}
+								}
+							]
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-tool-changes-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiRcfBkfGZTNkjv5x8cpf",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "I'm sorry, but I can't check the current time in Oslo. The time-lookup tool I'd use for that is no longer available to me. You can find it quickly by searching \"time in Oslo\" in a search engine, or by checking your device's world clock."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 501,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 80,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a tool that a message defines",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns a city's local time.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many orders came in on Monday? Use a tool."
+						},
+						{
+							"role": "system",
+							"content": [
+								{
+									"type": "tool_addition",
+									"tool": {
+										"type": "tool_definition",
+										"definition": {
+											"name": "count_orders",
+											"description": "Counts the orders of a day.",
+											"input_schema": {
+												"type": "object",
+												"properties": {
+													"day": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"day"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "inline-tools-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiRcfFac1W3YUNCUrkc4p",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "I'll count the orders for Monday."
+						},
+						{
+							"type": "tool_use",
+							"id": "toolu_01LgAVHKyMpquhoM3doFa34t",
+							"name": "count_orders",
+							"input": {
+								"day": "Monday"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 587,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 63,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "the same definition again",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns a city's local time.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "system",
+							"content": [
+								{
+									"type": "tool_addition",
+									"tool": {
+										"type": "tool_definition",
+										"definition": {
+											"name": "count_orders",
+											"description": "Counts the orders of a day.",
+											"input_schema": {
+												"type": "object",
+												"properties": {
+													"day": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"day"
+												]
+											}
+										}
+									}
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "user",
+							"content": "How many orders came in on Monday? Use a tool."
+						},
+						{
+							"role": "system",
+							"content": [
+								{
+									"type": "tool_addition",
+									"tool": {
+										"type": "tool_definition",
+										"definition": {
+											"name": "count_orders",
+											"description": "Counts the orders of a day.",
+											"input_schema": {
+												"type": "object",
+												"properties": {
+													"day": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"day"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "inline-tools-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiRcfJh8NMGEiyg4ahdLT",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01DKN1An8BUc3EAZBz5hTkWA",
+							"name": "count_orders",
+							"input": {
+								"day": "Monday"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 601,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 50,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "without the beta",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns a city's local time.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "system",
+							"content": [
+								{
+									"type": "tool_addition",
+									"tool": {
+										"type": "tool_reference",
+										"name": "get_weather"
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0: `tool_addition` blocks require anthropic-beta: inline-tools-2026-09-15"
+					},
+					"request_id": "req_011CiRcfMCBtqPmuEztVC13d"
+				}
+			}
+		},
+		{
+			"name": "a tool that the request does not declare",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns a city's local time.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "system",
+							"content": [
+								{
+									"type": "tool_addition",
+									"tool": {
+										"type": "tool_reference",
+										"name": "missing"
+									}
+								}
+							]
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-tool-changes-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0: tool_addition/tool_removal references unknown tool 'missing'",
+						"details": {
+							"error_code": "tool_reference_unresolved"
+						}
+					},
+					"request_id": "req_011CiRcfMZ2Sq3zt6GHjoZKC"
+				}
+			}
+		},
+		{
+			"name": "after the assistant's turn",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns a city's local time.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "assistant",
+							"content": "OK."
+						},
+						{
+							"role": "system",
+							"content": [
+								{
+									"type": "tool_addition",
+									"tool": {
+										"type": "tool_reference",
+										"name": "get_weather"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-tool-changes-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2: role 'system' must follow a 'user' message or an 'assistant' message ending in a server tool result; the directive-only form (content: [] with output_config) is accepted at any position"
+					},
+					"request_id": "req_011CiRcfMwasXPHhYxi3pEup"
+				}
+			}
+		},
+		{
+			"name": "an older model",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 16,
+					"tools": [
+						{
+							"name": "get_time",
+							"description": "Returns a city's local time.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						},
+						{
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							},
+							"defer_loading": true
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						},
+						{
+							"role": "system",
+							"content": [
+								{
+									"type": "tool_addition",
+									"tool": {
+										"type": "tool_reference",
+										"name": "get_weather"
+									}
+								}
+							]
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mid-conversation-tool-changes-2026-07-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tool_addition/tool_removal requires a model that supports mid-conversation system content; this model does not"
+					},
+					"request_id": "req_011CiRcfNKANmE65VXxAFiT6"
+				}
+			}
+		},
+		{
+			"name": "a choice of the tool that a message defines",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tool_choice": {
+						"type": "tool",
+						"name": "get_time"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Oslo? Use a tool."
+						},
+						{
+							"role": "system",
+							"content": [
+								{
+									"type": "tool_addition",
+									"tool": {
+										"type": "tool_definition",
+										"definition": {
+											"name": "get_time",
+											"description": "Returns the time.",
+											"input_schema": {
+												"type": "object",
+												"properties": {
+													"city": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"city"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "inline-tools-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiRcfNovpg69yP2mASWXa",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_014ow8npUcLhyCJfZdPLVDUu",
+							"name": "get_time",
+							"input": {
+								"city": "Oslo"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 533,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 35,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "no call of the tool that a message defines",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tool_choice": {
+						"type": "none"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What time is it in Oslo? Use a tool."
+						},
+						{
+							"role": "system",
+							"content": [
+								{
+									"type": "tool_addition",
+									"tool": {
+										"type": "tool_definition",
+										"definition": {
+											"name": "get_time",
+											"description": "Returns the time.",
+											"input_schema": {
+												"type": "object",
+												"properties": {
+													"city": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"city"
+												]
+											}
+										}
+									}
+								}
+							]
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "inline-tools-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiRcfQvRngDiasdFi9ebm",
+					"type": "message",
+					"role": "assistant",
+					"content": [],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 408,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 1,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

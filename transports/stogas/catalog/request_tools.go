@@ -284,11 +284,11 @@ func ResponsesToolList(tools []map[string]json.RawMessage) []NamespacedTool {
 	return list
 }
 
-// ResponsesLoadedTools returns the tools that the tool_search_output items of a Responses input
-// load. The model calls them as it calls the request's own tools, and a search that the client
-// runs can load tools that the request does not declare.
+// ResponsesLoadedTools returns the tools that the items of a Responses input bring: those that a
+// tool_search_output loads, and those that a system message of a Messages request defines. The model
+// calls them as it calls the request's own tools, and the request need not declare them.
 func ResponsesLoadedTools(input json.RawMessage) []map[string]json.RawMessage {
-	if !bytes.Contains(input, []byte("tool_search_output")) {
+	if !bytes.Contains(input, []byte("tool_search_output")) && !bytes.Contains(input, []byte("tool_definition")) {
 		return nil
 	}
 	items, err := rawjson.Array(input)
@@ -296,19 +296,37 @@ func ResponsesLoadedTools(input json.RawMessage) []map[string]json.RawMessage {
 		return nil
 	}
 	var loaded []map[string]json.RawMessage
+	add := func(raw json.RawMessage) {
+		if tool, ok := rawObjectValue(raw); ok {
+			loaded = append(loaded, tool)
+		}
+	}
 	for _, raw := range items {
 		item, err := rawjson.Object(raw)
-		if err != nil || rawStringValue(item["type"]) != "tool_search_output" {
+		if err != nil {
 			continue
 		}
-		tools, _ := rawjson.Array(item["tools"])
-		for _, rawTool := range tools {
-			if tool, err := rawjson.Object(rawTool); err == nil {
-				loaded = append(loaded, tool)
+		if rawStringValue(item["type"]) == "tool_search_output" {
+			tools, _ := rawjson.Array(item["tools"])
+			for _, tool := range tools {
+				add(tool)
+			}
+		} else if rawStringValue(item["role"]) == "system" {
+			blocks, _ := rawjson.Array(item["content"])
+			for _, block := range blocks {
+				if block, ok := rawObjectValue(block); ok {
+					add(definedTool(block))
+				}
 			}
 		}
 	}
 	return loaded
+}
+
+// definedTool is the tool that a content block of a system message defines, or nil.
+func definedTool(block map[string]json.RawMessage) json.RawMessage {
+	tool, _ := rawObjectValue(block["tool"])
+	return tool["definition"]
 }
 
 // addMCPServer adds an MCP tool's servers and the tools that it allows on them.

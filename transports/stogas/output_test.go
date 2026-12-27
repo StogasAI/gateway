@@ -162,6 +162,9 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"anthropic/server-tool-results: code run, streamed":                               {1, 1, 1},
 		"anthropic/server-tool-results: web fetch result sent back, streamed":             {3, 3, 3},
 		"anthropic/service-tiers: auto streamed":                                          {3, 3, 3},
+		"anthropic/cache-diagnostics: streamed":                                           {3, 3, 3},
+		"anthropic/safeguards: streamed":                                                  {1, 1, 1},
+		"azure/claude-safeguards: streamed":                                               {1, 1, 1},
 		"anthropic/tool-choice: a client tool beside another, streamed":                   {1, 1, 1},
 		"anthropic/tool-choice: web fetch before a client tool, streamed":                 {1, 1, 1},
 		"anthropic/tool-search: a reference to the deferred tool, streamed":               {1, 1, 1},
@@ -606,7 +609,7 @@ func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 			return responsesItemOutput(item)
 		}, kinds[0], kinds[1], "",
 			`ID Type Status Phase Role OutputConfig Author Recipient ToolSearchOutputTools WebSearchResults
-			AdditionalTools ProviderNativeParts ResponsesToolMessage CacheControl`)
+			AdditionalTools ProviderNativeParts ResponsesToolMessage CacheControl ClearAt`)
 	}
 	checkFields(t, func(reasoning *schemas.ResponsesReasoning) outputKind {
 		return responsesItemOutput(&schemas.ResponsesMessage{Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: reasoning})

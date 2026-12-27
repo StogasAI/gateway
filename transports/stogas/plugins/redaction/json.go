@@ -35,7 +35,7 @@ const (
 // request.
 var (
 	chatTextFields      = [...]string{"tools", "functions", "response_format", "web_search_options", "context_management", "stop", "stop_sequences", "messages", "prediction"}
-	responsesTextFields = [...]string{"instructions", "tools", "text", "context_management", "stop", "stop_sequences", "input"}
+	responsesTextFields = [...]string{"instructions", "tools", "text", "context_management", "stop", "stop_sequences", "input", "safeguards"}
 )
 
 // jsonSpan is the source range of one value and what its walk measured of its text.
@@ -479,6 +479,9 @@ func (r *Redactor) member(context jsonValueContext, key jsonKeyKind, source []by
 	case jsonContextReplyExtraFields:
 		return jsonContextSearchSuggestions, key == jsonKeySearchSuggestions
 	case jsonContextReplyMessages:
+		if key == jsonKeyCitations {
+			return jsonContextProviderResults, true
+		}
 		return jsonContextMessagesContent, key == jsonKeyContent || key == jsonKeyStopSequence
 	case jsonContextReplyMessagesDelta:
 		return jsonContextProviderResults, key == jsonKeyCitations || key == jsonKeyStopSequence
@@ -1104,7 +1107,7 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 		return jsonKeyMessage
 	case "delta":
 		return jsonKeyDelta
-	case "annotations", "citations", "citation", "search_results", "videos", "context":
+	case "annotations", "citations", "citation", "search_results", "videos", "context", "safeguard_results":
 		return jsonKeyCitations
 	case "item":
 		return jsonKeyItem
@@ -1172,7 +1175,7 @@ func requestFieldPart(field string, value []byte) Part {
 			return PartUser
 		}
 		return partUnknown
-	case "instructions", "context_management":
+	case "instructions", "context_management", "safeguards":
 		return PartSystem
 	case "prediction":
 		return PartUser

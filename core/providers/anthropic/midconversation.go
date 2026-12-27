@@ -1,6 +1,11 @@
 package anthropic
 
-import "github.com/maximhq/bifrost/core/schemas"
+import (
+	"slices"
+	"strings"
+
+	"github.com/maximhq/bifrost/core/schemas"
+)
 
 // chatMidConvPlacementOK reports whether the system message at index i sits where Anthropic
 // accepts role:"system". Tool messages become the user message that carries their results,
@@ -22,4 +27,48 @@ func chatMidConvPlacementOK(messages []schemas.ChatMessage, i int) bool {
 		next++
 	}
 	return next == len(messages) || messages[next].Role == schemas.ChatMessageRoleAssistant
+}
+
+// clearAtNextUserMessage is the clear_at of a system message for one turn. Claude reads it until a
+// user message follows it, and a turn of tool results counts as one.
+const clearAtNextUserMessage = "next_user_message"
+
+// clearedBy reports whether Claude no longer reads the system message at index i, where lastUser is the
+// index of the last user message.
+func clearedBy(clearAt *string, i, lastUser int) bool {
+	return clearAt != nil && *clearAt == clearAtNextUserMessage && i < lastUser
+}
+
+// lastUserItem returns the index of the last item that goes out in a user message, or -1: the user's own
+// or a result of the client's tools.
+func lastUserItem(items []schemas.ResponsesMessage) int {
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].Role != nil && *items[i].Role == schemas.ResponsesInputMessageRoleUser ||
+			items[i].Type != nil && strings.HasSuffix(string(*items[i].Type), "_output") {
+			return i
+		}
+	}
+	return -1
+}
+
+// lastUserMessage returns the index of the last user message, or -1.
+func lastUserMessage(messages []AnthropicMessage) int {
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Role == AnthropicMessageRoleUser {
+			return i
+		}
+	}
+	return -1
+}
+
+// systemRunChangesTools reports whether a run of system messages adds or withdraws a tool. A misplaced one
+// goes out as the caller wrote it, because without the change the model would answer with other tools and
+// nothing would say so, while Anthropic's refusal names what is wrong with it.
+func systemRunChangesTools(run []AnthropicMessage) bool {
+	for i := range run {
+		if slices.ContainsFunc(run[i].Content.ContentBlocks, func(block AnthropicContentBlock) bool { return isToolChangeBlock(block.Type) }) {
+			return true
+		}
+	}
+	return false
 }

@@ -655,6 +655,20 @@ func TestRoundTrip_UserTurnMergeKeepsTurnsAndToolResults(t *testing.T) {
 	}
 }
 
+// Stogas: a web fetch cites the pages that it reads only where the client asks for it.
+func TestRoundTrip_WebFetchCitations(t *testing.T) {
+	for _, citations := range []string{`{"enabled":true}`, `{"enabled":false}`, ""} {
+		tool := `{"type":"web_fetch_20260309","name":"web_fetch","max_uses":2`
+		if citations != "" {
+			tool += `,"citations":` + citations
+		}
+		body := requestRoundTrip(t, `{"model":"anthropic/claude-haiku-5-5","max_tokens":16,"messages":[{"role":"user","content":"Read https://example.com."}],"tools":[`+tool+`}]}`)
+		if got := gjson.GetBytes(body, "tools.0.citations").Raw; got != citations {
+			t.Errorf("citations %q became %q in %s", citations, got, body)
+		}
+	}
+}
+
 // BenchmarkRoundTrip_UserTurnDocuments measures the /v1/messages request path (decode, lower to
 // Responses, raise back to Messages) for a single-text turn, the common case the user-turn merge
 // must leave untouched, and for the multi-document #8849 turn it now merges.

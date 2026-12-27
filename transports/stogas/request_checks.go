@@ -128,7 +128,7 @@ var carriedToolSettings = struct {
 	},
 	claude: map[catalog.HostedTool][]string{
 		catalog.HostedToolWebSearch: {"max_uses", "filters", "user_location", "allowed_callers", "response_inclusion", "external_web_access"},
-		catalog.HostedToolWebFetch:  {"max_uses", "max_content_tokens", "filters", "allowed_callers", "use_cache", "response_inclusion"},
+		catalog.HostedToolWebFetch:  {"max_uses", "max_content_tokens", "filters", "allowed_callers", "use_cache", "response_inclusion", "citations"},
 		// A Messages request keeps the settings of its own toolset.
 		catalog.HostedToolMCP: {"server_label", "server_url", "authorization", "allowed_tools", "require_approval", "default_config", "tool_configs", "pinned_tools"},
 	},

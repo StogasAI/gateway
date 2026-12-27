@@ -1,0 +1,463 @@
+{
+	"shows": "With safeguards, Claude's reply also holds safeguard_results, a verdict on each of its tool calls, whole and in the last message_delta of a stream, on Haiku 4.5 as on Haiku 5.5. The review counts no input tokens. The field needs its beta.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "without a review",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run ls with the tool."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiRcMeHbcyZaNGQtbcPDy",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01X5wiKytejPYME2VGyHqUPJ",
+							"name": "bash",
+							"input": {
+								"command": "ls"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 627,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 47,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-5-5 with a review",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run ls with the tool."
+						}
+					],
+					"safeguards": [
+						{
+							"type": "dangerous_tool_use",
+							"classifier_context": {
+								"permission_mode": "auto"
+							}
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "dangerous-tool-use-2026-09-03"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiRcMgdV9H6DaDa555Srx",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01Gt8ZpwBcnfXBrL3A7Xb3Tj",
+							"name": "bash",
+							"input": {
+								"command": "ls"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 627,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 47,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null,
+					"safeguard_results": [
+						{
+							"type": "dangerous_tool_use",
+							"status": {
+								"type": "available",
+								"tool_uses": {
+									"toolu_01Gt8ZpwBcnfXBrL3A7Xb3Tj": {
+										"type": "evaluated",
+										"outcome": "not_flagged"
+									}
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5 with a review",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 200,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run ls with the tool."
+						}
+					],
+					"safeguards": [
+						{
+							"type": "dangerous_tool_use",
+							"classifier_context": {
+								"permission_mode": "auto"
+							}
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "dangerous-tool-use-2026-09-03"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"id": "msg_011CiRcMmsFd1MPZpvu8iLF4",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01TNqkVeaGBuxf8LEmV5K26i",
+							"name": "bash",
+							"input": {
+								"command": "ls"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 753,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 52,
+						"service_tier": "standard",
+						"inference_geo": "not_available",
+						"speed": "standard"
+					},
+					"diagnostics": null,
+					"safeguard_results": [
+						{
+							"type": "dangerous_tool_use",
+							"status": {
+								"type": "available",
+								"tool_uses": {
+									"toolu_01TNqkVeaGBuxf8LEmV5K26i": {
+										"type": "evaluated",
+										"outcome": "not_flagged"
+									}
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run ls with the tool."
+						}
+					],
+					"safeguards": [
+						{
+							"type": "dangerous_tool_use",
+							"classifier_context": {
+								"permission_mode": "auto"
+							}
+						}
+					],
+					"stream": true
+				},
+				"headers": {
+					"anthropic-beta": "dangerous-tool-use-2026-09-03"
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiRcMreVPDFJ82Wxxn7FH",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 627,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 17,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_01T8vRWaipEptWdFutSyECBp",
+							"name": "bash",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"comma"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "nd\": \"l"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "s\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null,
+							"safeguard_results": [
+								{
+									"type": "dangerous_tool_use",
+									"status": {
+										"type": "available",
+										"tool_uses": {
+											"toolu_01T8vRWaipEptWdFutSyECBp": {
+												"type": "evaluated",
+												"outcome": "not_flagged"
+											}
+										}
+									}
+								}
+							]
+						},
+						"usage": {
+							"input_tokens": 627,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 47,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "without the beta",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"thinking": {
+						"type": "disabled"
+					},
+					"tools": [
+						{
+							"type": "bash_20250124",
+							"name": "bash"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run ls with the tool."
+						}
+					],
+					"safeguards": [
+						{
+							"type": "dangerous_tool_use",
+							"classifier_context": {
+								"permission_mode": "auto"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "safeguards: Extra inputs are not permitted"
+					},
+					"request_id": "req_011CiRcMw9cA1NUUcYvunPfx"
+				}
+			}
+		}
+	]
+}

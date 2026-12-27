@@ -40,6 +40,9 @@ var modelCapabilities = schemas.ModelCapabilities{
 	SupportsForcedToolChoice: schemas.Ptr(true),
 	// Core keeps a task budget from Claude on Google Cloud and Azure, where Anthropic documents it.
 	SupportsTaskBudgets: schemas.Ptr(true),
+	// Core asks only the newest Claude models to review their own tool calls, and Claude Haiku 4.5 does it
+	// too (capture anthropic/safeguards).
+	SupportsSafeguards: schemas.Ptr(true),
 	// Audio in a Responses message goes only to a deployment that takes it.
 	SupportsResponsesAudioInput: schemas.Ptr(true),
 	// A deployment without OpenAI's prompt cache marks gets neither the marks nor the options.
