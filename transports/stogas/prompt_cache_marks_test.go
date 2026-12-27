@@ -99,7 +99,7 @@ func TestPromptCacheMarksWorkOnEveryModelThatTakesMarks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// A policy's own caching leaves a request alone that marks something.
-			state, body := underPromptCaching(t, "5m", tc.provider, tc.path, `{"model":"`+tc.deployment+`",`+tc.body+`}`)
+			state, body := underPromptCaching(t, "5m", tc.provider, tc.path, `{"model":"deployment:`+tc.deployment+`",`+tc.body+`}`)
 			if state.Resolution.Deployment.ID != tc.deployment {
 				t.Fatalf("resolved %s", state.Resolution.Deployment.ID)
 			}
@@ -135,7 +135,7 @@ func TestPromptCacheMarksWorkOnEveryModelThatTakesMarks(t *testing.T) {
 func TestMessagesKeepsTheMarksOfHostedCalls(t *testing.T) {
 	for name, recorded := range providerCapture(t, "anthropic/hosted-call-cache-marks") {
 		request := decodedJSON(t, recorded.Request.Body)
-		request["model"] = "anthropic-claude-haiku-5-5"
+		request["model"] = "deployment:anthropic-claude-haiku-5-5"
 		blocks := request["messages"].([]any)[1].(map[string]any)["content"].([]any)
 		for _, marked := range []string{"both", "call", "result"} {
 			call, result := maps.Clone(blocks[0].(map[string]any)), maps.Clone(blocks[1].(map[string]any))

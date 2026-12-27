@@ -255,7 +255,7 @@ func TestDefaultNetworksYieldOnlyToRequiredNetworks(t *testing.T) {
 }
 
 func TestAccessSettingsAreDelegatedApart(t *testing.T) {
-	parent := json.RawMessage(`{"delegation":{"keys":["access.schedule"]}}`)
+	parent := json.RawMessage(`{"delegation":{"keys":{"allow":["access.schedule"]}}}`)
 	edit := &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)}
 	for key, allowed := range map[string]bool{
 		`{"access":{"schedule":{"deny":[{"days":["sun"],"start":"00:00","end":"01:00","timeZone":"UTC"}]}}}`: true,
@@ -272,10 +272,10 @@ func TestAccessSettingsAreDelegatedApart(t *testing.T) {
 	}
 	// The whole section still names every setting.
 	var permission Permission
-	if err := json.Unmarshal([]byte(`["access"]`), &permission); err != nil || permission != permissionSchedule|permissionNetworks|permissionCountries|permissionTransports|permissionKeyExchanges|permissionAuthentication|permissionWorkloadIssuers {
+	if err := json.Unmarshal([]byte(`{"allow":["access"]}`), &permission); err != nil || permission != permissionSchedule|permissionNetworks|permissionCountries|permissionTransports|permissionKeyExchanges|permissionAuthentication|permissionWorkloadIssuers {
 		t.Fatalf("access section %b %v", permission, err)
 	}
-	if raw, _ := json.Marshal(permission | permissionASCIIOnly | permissionMediaTypes); string(raw) != `["access.authentication","access.countries","access.keyExchanges","access.networks","access.schedule","access.transports","access.workloadIssuers","input.asciiOnly","input.mediaTypes"]` {
+	if raw, _ := json.Marshal(permission | permissionASCIIOnly | permissionMediaTypes); string(raw) != `{"allow":["access.authentication","access.countries","access.keyExchanges","access.networks","access.schedule","access.transports","access.workloadIssuers","input.asciiOnly","input.mediaTypes"]}` {
 		t.Fatalf("access permission names %s", raw)
 	}
 }

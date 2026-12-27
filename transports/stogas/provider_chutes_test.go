@@ -522,8 +522,8 @@ func TestChutesServesStandardServiceTierWithoutSendingIt(t *testing.T) {
 	for _, tier := range []string{"auto", "default", "standard", "priority", "fast", "ultrafast"} {
 		field := fmt.Sprintf(`"service_tier":%q`, tier)
 		for path, body := range map[string]string{
-			"/v1/chat/completions": chutesBodyForModel("chutes-glm-5.2", field),
-			"/v1/responses":        `{"model":"chutes-glm-5.2","input":"hi",` + field + `}`,
+			"/v1/chat/completions": chutesBodyForModel("deployment:chutes-glm-5.2", field),
+			"/v1/responses":        `{"model":"deployment:chutes-glm-5.2","input":"hi",` + field + `}`,
 		} {
 			t.Run(tier+" "+path, func(t *testing.T) {
 				sent, _, _ := providerBody(t, path, body)
@@ -535,13 +535,13 @@ func TestChutesServesStandardServiceTierWithoutSendingIt(t *testing.T) {
 	}
 	// Chutes has no Flex, and a Flex request runs only at Flex, so routing refuses it.
 	var refusal catalog.APIError
-	if err := validateResolvedChat(t, chutesBodyForModel("chutes-glm-5.2", `"service_tier":"flex"`)); !errors.As(err, &refusal) || refusal.Code != "service_tier_unavailable" {
+	if err := validateResolvedChat(t, chutesBodyForModel("deployment:chutes-glm-5.2", `"service_tier":"flex"`)); !errors.As(err, &refusal) || refusal.Code != "service_tier_unavailable" {
 		t.Fatalf("Flex on Chutes = %v, want service_tier_unavailable", err)
 	}
 }
 
 func TestChutesRequestMetadataIsConsumedBeforeProviderValidation(t *testing.T) {
-	source, err := policy.CompileSource([]byte(`{"delegation":{"requests":["routing.filter"]}}`))
+	source, err := policy.CompileSource([]byte(`{"delegation":{"requests":{"allow":["routing.filter"]}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}

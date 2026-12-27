@@ -150,7 +150,7 @@ func BenchmarkRequestThreeMillionContext(b *testing.B) {
 				}
 			}
 			document := map[string]any{
-				"model": "openai-gpt-5.6-sol", "max_completion_tokens": 16, "messages": messages,
+				"model": "deployment:openai-gpt-5.6-sol", "max_completion_tokens": 16, "messages": messages,
 				"policy": map[string]any{"routing": map[string]any{"filter": "provider.id == 'openai'"}},
 			}
 			if tools != nil {
@@ -222,7 +222,7 @@ func BenchmarkRequestMessageShape(b *testing.B) {
 		b.Fatal(err)
 	}
 	for _, count := range []int{10_000, maxRequestMessages, 3_000_000} {
-		body := []byte(`{"model":"openai-gpt-5.6-sol","messages":[` + strings.Repeat(`{"role":"user","content":"a"},`, count-1) + `{"role":"user","content":"a"}]}`)
+		body := []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[` + strings.Repeat(`{"role":"user","content":"a"},`, count-1) + `{"role":"user","content":"a"}]}`)
 		b.Run(fmt.Sprintf("%d/validate", count), func(b *testing.B) {
 			b.ReportAllocs()
 			b.SetBytes(int64(len(body)))

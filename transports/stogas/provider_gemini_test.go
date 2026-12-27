@@ -34,7 +34,7 @@ const (
 	// geminiWeather is the client's form of the function that the recorded tool requests declare.
 	geminiWeather = `"tools":[{"type":"function","function":{"name":"get_weather","description":"Returns a city's weather.","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}}]`
 	// geminiAsk is the client's form of the recorded tool requests without a tool choice.
-	geminiAsk = `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is the weather in Paris and in Rome? Look up each city."}],"max_completion_tokens":2000,"reasoning_effort":"low",` + geminiWeather
+	geminiAsk = `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is the weather in Paris and in Rome? Look up each city."}],"max_completion_tokens":2000,"reasoning_effort":"low",` + geminiWeather
 )
 
 // resolveGoogleState resolves a client's request for a deployment of Google Cloud or Google AI Studio,
@@ -77,7 +77,7 @@ func googleBody(t *testing.T, path, body string) []byte {
 // the API does not have: Gemini 3.5 Flash, two of the hosted tools and the objects of Cloud Storage.
 func sameOnGoogleAIStudio(t *testing.T, path, body string, sent []byte) {
 	t.Helper()
-	studio := strings.Replace(body, `"model":"google-cloud-gemini-`, `"model":"google-ai-studio-gemini-`, 1)
+	studio := strings.Replace(body, `"model":"deployment:google-cloud-gemini-`, `"model":"deployment:google-ai-studio-gemini-`, 1)
 	if studio == body || slices.ContainsFunc([]string{`-gemini-3.5-flash"`, "enterprise_web_search", "vertex_ai_search", "gs://"}, func(absent string) bool {
 		return strings.Contains(body, absent)
 	}) {
@@ -482,7 +482,7 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 	jsonMode := providerCapture(t, "google-cloud/generate-content-json-mode")
 	invent := geminiRecordedText(t, exchange(t, fields, "gemini-3.1-flash-lite: seed 7, run 1"))
 	file := func(name, question string) string {
-		return `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":[` + geminiRecordedPart(t, exchange(t, files, name)) +
+		return `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":[` + geminiRecordedPart(t, exchange(t, files, name)) +
 			`,{"type":"text","text":` + question + `}]}],"max_completion_tokens":2000,"reasoning_effort":"low"}`
 	}
 	linked := func(name string) string { return file(name, geminiRecordedText(t, exchange(t, files, name))) }
@@ -506,7 +506,7 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 		}
 		maps.Copy(input, part.File)
 		encoded, _ := json.Marshal(input)
-		return `{"model":"google-cloud-gemini-3.8-flash","input":[{"role":"user","content":[` + string(encoded) +
+		return `{"model":"deployment:google-cloud-gemini-3.8-flash","input":[{"role":"user","content":[` + string(encoded) +
 			`,{"type":"input_text","text":` + geminiRecordedText(t, exchange(t, files, name)) + `}]}],"max_output_tokens":2000,"reasoning":{"effort":"low"}}`
 	}
 	arithmetic := `"messages":[{"role":"user","content":"What is 17*23? Answer with the number only."}],"max_completion_tokens":4000`
@@ -517,22 +517,22 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 		client string
 	}{
 		{exchange(t, fields, "gemini-3.8-flash: a system instruction and stop sequences"), geminiChatPath,
-			`{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"developer","content":"Answer in one word."},{"role":"user","content":"Say OK."}],"max_completion_tokens":2000,"reasoning_effort":"low","stop":["END"],"temperature":0.2,"top_p":0.5,"top_k":5,"user":"user-1","safety_identifier":"user-hash","store":false,"metadata":{"run":"1"}}`},
+			`{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"developer","content":"Answer in one word."},{"role":"user","content":"Say OK."}],"max_completion_tokens":2000,"reasoning_effort":"low","stop":["END"],"temperature":0.2,"top_p":0.5,"top_k":5,"user":"user-1","safety_identifier":"user-hash","store":false,"metadata":{"run":"1"}}`},
 		{exchange(t, fields, "gemini-3.5-flash: frequencyPenalty and presencePenalty 0.5"), geminiChatPath,
-			`{"model":"google-cloud-gemini-3.5-flash","messages":[{"role":"user","content":"Say OK."}],"max_tokens":2000,"reasoning_effort":"minimal","frequency_penalty":0.5,"presence_penalty":0.5}`},
+			`{"model":"deployment:google-cloud-gemini-3.5-flash","messages":[{"role":"user","content":"Say OK."}],"max_tokens":2000,"reasoning_effort":"minimal","frequency_penalty":0.5,"presence_penalty":0.5}`},
 		{exchange(t, fields, "gemini-3.1-flash-lite: seed 7, run 1"), geminiChatPath,
-			`{"model":"google-cloud-gemini-3.1-flash-lite","messages":[{"role":"user","content":` + invent + `}],"max_completion_tokens":2000,"reasoning_effort":"minimal","seed":7}`},
+			`{"model":"deployment:google-cloud-gemini-3.1-flash-lite","messages":[{"role":"user","content":` + invent + `}],"max_completion_tokens":2000,"reasoning_effort":"minimal","seed":7}`},
 		{exchange(t, fields, "gemini-3.5-flash-lite: thinkingLevel MEDIUM"), geminiResponsesPath,
-			`{"model":"google-cloud-gemini-3.5-flash-lite","input":"Say OK.","max_output_tokens":2000,"reasoning":{"effort":"medium","summary":"auto"},"store":false}`},
+			`{"model":"deployment:google-cloud-gemini-3.5-flash-lite","input":"Say OK.","max_output_tokens":2000,"reasoning":{"effort":"medium","summary":"auto"},"store":false}`},
 		{exchange(t, tools, "tools at mode AUTO"), geminiChatPath, geminiAsk + `}`},
 		{exchange(t, tools, "mode ANY"), geminiChatPath, geminiAsk + `,"tool_choice":"required"}`},
 		{exchange(t, tools, "mode ANY with allowedFunctionNames"), geminiChatPath, geminiAsk + `,"tool_choice":{"type":"function","function":{"name":"get_weather"}}}`},
 		{exchange(t, tools, "responseJsonSchema"), geminiChatPath,
-			`{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Name the capital of France."}],"max_completion_tokens":2000,"reasoning_effort":"low","response_format":{"type":"json_schema","json_schema":{"name":"capital","strict":true,"schema":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}}}`},
+			`{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Name the capital of France."}],"max_completion_tokens":2000,"reasoning_effort":"low","response_format":{"type":"json_schema","json_schema":{"name":"capital","strict":true,"schema":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}}}`},
 		{exchange(t, jsonMode, "gemini-3.8-flash: JSON mode"), geminiChatPath,
-			`{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Name the capitals of France and Italy as JSON."}],"max_completion_tokens":2000,"reasoning_effort":"low","response_format":{"type":"json_object"}}`},
+			`{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Name the capitals of France and Italy as JSON."}],"max_completion_tokens":2000,"reasoning_effort":"low","response_format":{"type":"json_object"}}`},
 		{exchange(t, jsonMode, "gemini-3.1-flash-lite: JSON mode"), geminiResponsesPath,
-			`{"model":"google-cloud-gemini-3.1-flash-lite","input":"Name the capitals of France and Italy as JSON.","max_output_tokens":2000,"reasoning":{"effort":"low","summary":"auto"},"text":{"format":{"type":"json_object"}}}`},
+			`{"model":"deployment:google-cloud-gemini-3.1-flash-lite","input":"Name the capitals of France and Italy as JSON.","max_output_tokens":2000,"reasoning":{"effort":"low","summary":"auto"},"text":{"format":{"type":"json_object"}}}`},
 		{exchange(t, files, "png"), geminiChatPath, file("png", `"What color is this image? Answer with one word."`)},
 		{exchange(t, files, "pdf"), geminiChatPath, file("pdf", `"What is the code? Answer with it only."`)},
 		{exchange(t, files, "txt"), geminiChatPath, file("txt", `"What is the code? Answer with it only."`)},
@@ -549,17 +549,17 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 		{exchange(t, files, "pdf url"), geminiResponsesPath, linkedOnResponses("pdf url")},
 		{exchange(t, files, "pdf url without an extension"), geminiResponsesPath, linkedOnResponses("pdf url without an extension")},
 		{exchange(t, stream, "stream with thought summaries"), geminiChatPath,
-			`{"model":"google-cloud-gemini-3.8-flash",` + arithmetic + `,"reasoning_effort":"medium","stream":true,"stream_options":{"include_usage":true}}`},
+			`{"model":"deployment:google-cloud-gemini-3.8-flash",` + arithmetic + `,"reasoning_effort":"medium","stream":true,"stream_options":{"include_usage":true}}`},
 		{exchange(t, stream, "reply without thoughts"), geminiChatPath,
-			`{"model":"google-cloud-gemini-3.8-flash",` + arithmetic + `,"reasoning":{"effort":"medium","display":"omitted"}}`},
+			`{"model":"deployment:google-cloud-gemini-3.8-flash",` + arithmetic + `,"reasoning":{"effort":"medium","display":"omitted"}}`},
 		{exchange(t, trailing, "gemini-3.5-flash: a trailing model turn"), geminiChatPath,
-			`{"model":"google-cloud-gemini-3.5-flash","messages":[{"role":"user","content":"Name one primary color. Answer with one short sentence."},{"role":"assistant","content":"The primary color I name is"}],"max_completion_tokens":500,"reasoning_effort":"minimal"}`},
+			`{"model":"deployment:google-cloud-gemini-3.5-flash","messages":[{"role":"user","content":"Name one primary color. Answer with one short sentence."},{"role":"assistant","content":"The primary color I name is"}],"max_completion_tokens":500,"reasoning_effort":"minimal"}`},
 		{exchange(t, caching, "first request"), geminiChatPath,
-			`{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":` + geminiRecordedText(t, exchange(t, caching, "first request")) + `}],"max_completion_tokens":2000,"reasoning_effort":"low"}`},
+			`{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":` + geminiRecordedText(t, exchange(t, caching, "first request")) + `}],"max_completion_tokens":2000,"reasoning_effort":"low"}`},
 		{exchange(t, cacheControl, "gemini-3.8-flash: cache writes off"), geminiChatPath,
-			`{"model":"google-cloud-gemini-3.8-flash",` + ok + `,"prompt_cache_options":{"mode":"explicit"}}`},
+			`{"model":"deployment:google-cloud-gemini-3.8-flash",` + ok + `,"prompt_cache_options":{"mode":"explicit"}}`},
 		{exchange(t, cacheControl, "gemini-3.8-flash: cache writes off"), geminiResponsesPath,
-			`{"model":"google-cloud-gemini-3.8-flash","input":"Reply with OK.","max_output_tokens":64,"reasoning":{"effort":"low"},"prompt_cache_options":{"mode":"explicit","ttl":"12h"}}`},
+			`{"model":"deployment:google-cloud-gemini-3.8-flash","input":"Reply with OK.","max_output_tokens":64,"reasoning":{"effort":"low"},"prompt_cache_options":{"mode":"explicit","ttl":"12h"}}`},
 	} {
 		t.Run(test.took.Name, func(t *testing.T) {
 			if test.took.Response.Status != http.StatusOK {
@@ -586,14 +586,14 @@ func TestGeminiGetsNothingThatItHasNoPlaceFor(t *testing.T) {
 	}
 	for name, client := range map[string]string{
 		"tool_choice none": geminiAsk + `,"tool_choice":"none"}`,
-		"a Word document": `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":[` +
+		"a Word document": `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":[` +
 			geminiRecordedPart(t, exchange(t, files, "docx")) + `,{"type":"text","text":"Summarize."}]}]}`,
-		"a function tool on Responses that Claude defines": `{"model":"google-cloud-gemini-3.8-flash","input":"Hi","tools":[{"type":"bash_20250124","name":"bash"}]}`,
-		"a hosted tool that Gemini lacks on Responses":     `{"model":"google-cloud-gemini-3.8-flash","input":"Hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]}`,
+		"a function tool on Responses that Claude defines": `{"model":"deployment:google-cloud-gemini-3.8-flash","input":"Hi","tools":[{"type":"bash_20250124","name":"bash"}]}`,
+		"a hosted tool that Gemini lacks on Responses":     `{"model":"deployment:google-cloud-gemini-3.8-flash","input":"Hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]}`,
 		// Hosted tools arrive as Responses tools; core would ground a reply with Google Search for this field.
-		"web_search_options":              `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"web_search_options":{}}`,
-		"web_search_options on Responses": `{"model":"google-cloud-gemini-3.8-flash","input":"Hi","web_search_options":{}}`,
-		"the Flex tier":                   `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"service_tier":"flex"}`,
+		"web_search_options":              `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"web_search_options":{}}`,
+		"web_search_options on Responses": `{"model":"deployment:google-cloud-gemini-3.8-flash","input":"Hi","web_search_options":{}}`,
+		"the Flex tier":                   `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"service_tier":"flex"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := geminiChatPath
@@ -606,7 +606,7 @@ func TestGeminiGetsNothingThatItHasNoPlaceFor(t *testing.T) {
 		})
 	}
 	// The deployments run at Standard only, so a body names no tier.
-	if body := googleBody(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"service_tier":"default"}`); strings.Contains(string(body), "serviceTier") {
+	if body := googleBody(t, geminiChatPath, `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"service_tier":"default"}`); strings.Contains(string(body), "serviceTier") {
 		t.Fatalf("sent %s", body)
 	}
 	for _, test := range []struct{ refused, client string }{
@@ -622,7 +622,7 @@ func TestGeminiGetsNothingThatItHasNoPlaceFor(t *testing.T) {
 			var sent struct {
 				GenerationConfig map[string]json.RawMessage `json:"generationConfig"`
 			}
-			body := googleBody(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],`+test.client+`}`)
+			body := googleBody(t, geminiChatPath, `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],`+test.client+`}`)
 			if err := json.Unmarshal(body, &sent); err != nil {
 				t.Fatal(err)
 			}
@@ -642,8 +642,8 @@ func TestGeminiGetsNothingThatItHasNoPlaceFor(t *testing.T) {
 func TestGeminiGetsAnEarlierRefusalAsText(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for path, client := range map[string]string{
-		geminiChatPath: `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Hi."},{"role":"assistant","refusal":"I can't help with that."},{"role":"user","content":"Why?"}]}`,
-		geminiResponsesPath: `{"model":"google-cloud-gemini-3.8-flash","input":[{"role":"user","content":"Hi."},` +
+		geminiChatPath: `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Hi."},{"role":"assistant","refusal":"I can't help with that."},{"role":"user","content":"Why?"}]}`,
+		geminiResponsesPath: `{"model":"deployment:google-cloud-gemini-3.8-flash","input":[{"role":"user","content":"Hi."},` +
 			`{"type":"message","role":"assistant","content":[{"type":"refusal","refusal":"I can't help with that."}]},{"role":"user","content":"Why?"}]}`,
 	} {
 		var sent struct {
@@ -688,7 +688,7 @@ func TestGeminiShowsThoughtSummariesAsAsked(t *testing.T) {
 				} `json:"thinkingConfig"`
 			} `json:"generationConfig"`
 		}
-		body := googleBody(t, test.path, `{"model":"google-cloud-gemini-3.8-flash",`+test.client+`}`)
+		body := googleBody(t, test.path, `{"model":"deployment:google-cloud-gemini-3.8-flash",`+test.client+`}`)
 		if err := json.Unmarshal(body, &sent); err != nil || sent.GenerationConfig.ThinkingConfig.IncludeThoughts != test.shown {
 			t.Errorf("%s: sent %s", test.client, body)
 		}
@@ -755,7 +755,7 @@ func TestGeminiStatesWhatGoogleTook(t *testing.T) {
 		for _, suffix := range []string{"", "-us", "-eu"} {
 			deploymentID := "google-cloud-" + model + suffix
 			t.Run(deploymentID, func(t *testing.T) {
-				state, err := resolveGoogleState(t, geminiChatPath, `{"model":"`+deploymentID+`","messages":[{"role":"user","content":"Say OK."}]}`)
+				state, err := resolveGoogleState(t, geminiChatPath, `{"model":"deployment:`+deploymentID+`","messages":[{"role":"user","content":"Say OK."}]}`)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -840,7 +840,7 @@ func TestGeminiTakesCallsOfOtherProviders(t *testing.T) {
 		if took.Response.Status != http.StatusOK {
 			t.Fatalf("%s: Agent Platform answered %d", label, took.Response.Status)
 		}
-		client := `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is the weather in Paris? Look it up."},` +
+		client := `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is the weather in Paris? Look it up."},` +
 			`{"role":"assistant","tool_calls":[{"type":"function","id":` + strconv.Quote(id) + `,"function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"}}]},` +
 			`{"role":"tool","tool_call_id":` + strconv.Quote(id) + `,"content":"Sunny, 21 C"}],"max_completion_tokens":2000,"reasoning_effort":"low",` + geminiWeather + `}`
 		if sent := googleBody(t, geminiChatPath, client); !sameJSON(t, sent, took.Request.Body) {
@@ -853,7 +853,7 @@ func TestGeminiTakesCallsOfOtherProviders(t *testing.T) {
 // as the client got it, each with its result.
 func geminiCallsBack(t *testing.T, model string, message *schemas.ChatMessage) string {
 	t.Helper()
-	return `{"model":"google-cloud-` + model + `","messages":` + geminiCallsBackMessages(t, message) + `,"max_completion_tokens":2000,"reasoning_effort":"low",` + geminiWeather + `}`
+	return `{"model":"deployment:google-cloud-` + model + `","messages":` + geminiCallsBackMessages(t, message) + `,"max_completion_tokens":2000,"reasoning_effort":"low",` + geminiWeather + `}`
 }
 
 // geminiCallsBackMessages are the messages of geminiCallsBack.
@@ -888,13 +888,13 @@ func TestGeminiSendsSignaturesBackAsGoogleTookThem(t *testing.T) {
 		}
 	}
 	question := `{"role":"user","content":"Name a color of the French flag. Answer with one word."}`
-	answer := geminiClientReply(t, `{"model":"google-cloud-gemini-3.8-flash","messages":[`+question+`],"max_completion_tokens":2000,"reasoning_effort":"low"}`,
+	answer := geminiClientReply(t, `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[`+question+`],"max_completion_tokens":2000,"reasoning_effort":"low"}`,
 		exchange(t, signatures, "gemini-3.8-flash: an answer")).Choices[0].Message
 	encoded, err := json.Marshal(answer)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := `{"model":"google-cloud-gemini-3.8-flash","messages":[` + question + `,` + string(encoded) + `,{"role":"user","content":"Name another one."}],"max_completion_tokens":2000,"reasoning_effort":"low"}`
+	client := `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[` + question + `,` + string(encoded) + `,{"role":"user","content":"Name another one."}],"max_completion_tokens":2000,"reasoning_effort":"low"}`
 	took := exchange(t, signatures, "gemini-3.8-flash: the answer back with its signature")
 	if sent := googleBody(t, geminiChatPath, client); !sameJSON(t, sent, took.Request.Body) {
 		t.Fatalf("sent %s, Agent Platform took %s", sent, took.Request.Body)
@@ -938,7 +938,7 @@ func TestGeminiStreamGivesSignaturesBack(t *testing.T) {
 			signature = part.ThoughtSignature
 		}
 	}
-	ask := `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is 17*23? Answer with the number only."}],` +
+	ask := `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is 17*23? Answer with the number only."}],` +
 		`"max_completion_tokens":4000,"reasoning_effort":"medium","stream":true,"stream_options":{"include_usage":true}}`
 	var content, reasoning strings.Builder
 	details := map[int]schemas.ChatReasoningDetails{}
@@ -977,7 +977,7 @@ func TestGeminiStreamGivesSignaturesBack(t *testing.T) {
 			Parts []map[string]json.RawMessage `json:"parts"`
 		} `json:"contents"`
 	}
-	body := googleBody(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is 17*23? Answer with the number only."},`+string(message)+`,{"role":"user","content":"And 17*24?"}],"max_completion_tokens":4000,"reasoning_effort":"medium"}`)
+	body := googleBody(t, geminiChatPath, `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is 17*23? Answer with the number only."},`+string(message)+`,{"role":"user","content":"And 17*24?"}],"max_completion_tokens":4000,"reasoning_effort":"medium"}`)
 	if err := json.Unmarshal(body, &sent); err != nil || len(sent.Contents) != 3 || len(sent.Contents[1].Parts) != 1 ||
 		string(sent.Contents[1].Parts[0]["text"]) != strconv.Quote(content.String()) || string(sent.Contents[1].Parts[0]["thoughtSignature"]) != strconv.Quote(signature) {
 		t.Fatalf("sent %s", body)
@@ -993,7 +993,7 @@ func TestGeminiResponsesSendsCallsBackAsGoogleTookThem(t *testing.T) {
 	weather := `"tools":[{"type":"function","name":"get_weather","description":"Returns a city's weather.","strict":false,"parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}]`
 	ask := `{"role":"user","content":"What is the weather in Paris and in Rome? Look up each city."}`
 	request := func(input string) string {
-		return `{"model":"google-cloud-gemini-3.8-flash","input":[` + input + `],"max_output_tokens":2000,"reasoning":{"effort":"low","summary":"auto"},"store":false,` + weather + `}`
+		return `{"model":"deployment:google-cloud-gemini-3.8-flash","input":[` + input + `],"max_output_tokens":2000,"reasoning":{"effort":"low","summary":"auto"},"store":false,` + weather + `}`
 	}
 	state, err := resolveGoogleState(t, geminiResponsesPath, request(ask))
 	if err != nil {
@@ -1044,9 +1044,9 @@ func TestGeminiBillsWhatGoogleReports(t *testing.T) {
 		{"tool calls with thoughts", geminiAsk + `}`, func(t *testing.T) *schemas.BifrostLLMUsage {
 			return geminiChatReply(t, exchange(t, tools, "tools at mode AUTO")).Usage
 		}, string(exchange(t, tools, "tools at mode AUTO").Response.Body)},
-		{"a prompt read from the cache", `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":` + geminiRecordedText(t, cached) + `}],"max_completion_tokens":2000,"reasoning_effort":"low"}`,
+		{"a prompt read from the cache", `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":` + geminiRecordedText(t, cached) + `}],"max_completion_tokens":2000,"reasoning_effort":"low"}`,
 			func(t *testing.T) *schemas.BifrostLLMUsage { return geminiChatReply(t, cached).Usage }, string(cached.Response.Body)},
-		{"a reply cut at its limit", `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"How many prime numbers are there below 500? Check each candidate before you answer."}],"max_completion_tokens":64,"reasoning_effort":"high"}`,
+		{"a reply cut at its limit", `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"How many prime numbers are there below 500? Check each candidate before you answer."}],"max_completion_tokens":64,"reasoning_effort":"high"}`,
 			func(t *testing.T) *schemas.BifrostLLMUsage {
 				reply := geminiChatReply(t, cut)
 				if reply.Choices[0].FinishReason == nil || *reply.Choices[0].FinishReason != "length" {
@@ -1054,7 +1054,7 @@ func TestGeminiBillsWhatGoogleReports(t *testing.T) {
 				}
 				return reply.Usage
 			}, string(cut.Response.Body)},
-		{"a stream", `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is 17*23? Answer with the number only."}],"max_completion_tokens":4000,"reasoning_effort":"medium","stream":true,"stream_options":{"include_usage":true}}`,
+		{"a stream", `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"What is 17*23? Answer with the number only."}],"max_completion_tokens":4000,"reasoning_effort":"medium","stream":true,"stream_options":{"include_usage":true}}`,
 			func(t *testing.T) *schemas.BifrostLLMUsage {
 				state := geminiprovider.NewGeminiStreamState()
 				var usage *schemas.BifrostLLMUsage
@@ -1155,7 +1155,7 @@ func TestGeminiHoldsTheCacheWritesThatItCanMake(t *testing.T) {
 			`"input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"call_1","name":"read","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":` + responsesMark + `}]` + explicit, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			state, err := resolveGoogleState(t, test.path, `{"model":"google-cloud-gemini-3.8-flash",`+test.body+`}`)
+			state, err := resolveGoogleState(t, test.path, `{"model":"deployment:google-cloud-gemini-3.8-flash",`+test.body+`}`)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1229,7 +1229,7 @@ func TestGeminiSendsTheTierThatGoogleRan(t *testing.T) {
 				location, place = fields[2], "-"+fields[2]
 			}
 			client := func(tier string) string {
-				return `{"model":"google-cloud-` + model + suffixes[tier] + place + `","messages":[{"role":"user","content":"Reply with OK."}],"max_completion_tokens":64,"reasoning_effort":"low"}`
+				return `{"model":"deployment:google-cloud-` + model + suffixes[tier] + place + `","messages":[{"role":"user","content":"Reply with OK."}],"max_completion_tokens":64,"reasoning_effort":"low"}`
 			}
 			state, err := resolveGoogleState(t, geminiChatPath, client(tier))
 			if recorded.Response.Status != http.StatusOK {
@@ -1328,7 +1328,7 @@ func TestGeminiMarksProvisionedThroughput(t *testing.T) {
 		t.Fatal(err)
 	}
 	recorded.Response.Body = body
-	state, err := resolveGoogleState(t, geminiChatPath, `{"model":"google-cloud-gemini-3.5-flash-lite","messages":[{"role":"user","content":"Reply with OK."}],"max_completion_tokens":64,"reasoning_effort":"low"}`)
+	state, err := resolveGoogleState(t, geminiChatPath, `{"model":"deployment:google-cloud-gemini-3.5-flash-lite","messages":[{"role":"user","content":"Reply with OK."}],"max_completion_tokens":64,"reasoning_effort":"low"}`)
 	if err != nil {
 		t.Fatal(err)
 	}

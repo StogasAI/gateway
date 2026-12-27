@@ -23,7 +23,7 @@ func compactionExchange(t *testing.T, provider, name string) (providerExchange, 
 	}
 	body["model"] = json.RawMessage(`"provider:openai gpt-5.6-luna"`)
 	if provider == "azure" {
-		body["model"] = json.RawMessage(`"azure-gpt-5.6-luna"`)
+		body["model"] = json.RawMessage(`"deployment:azure-gpt-5.6-luna"`)
 	}
 	// A client sends a compaction back as the gateway returned it: bound to the account.
 	var input []map[string]any
@@ -161,13 +161,13 @@ func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 	}{
 		{name: "OpenAI", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`},
 		{name: "OpenAI without a threshold", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction"}]`},
-		{name: "Azure", model: "azure-gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`},
+		{name: "Azure", model: "deployment:azure-gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`},
 		{name: "a trigger", model: "provider:openai gpt-5.6-luna", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`},
-		{name: "a compaction item alone", model: "azure-gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"}]`},
+		{name: "a compaction item alone", model: "deployment:azure-gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"}]`},
 		{name: "skips other providers for OpenAI", model: "gpt-5.6-luna", fields: `"provider":{"only":["openai"]},"input":[{"type":"compaction","id":"cmp_1","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`},
-		{name: "Claude refuses the field", model: "anthropic-claude-opus-4-8", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`, err: refusedField},
-		{name: "Claude refuses a trigger", model: "anthropic-claude-opus-4-8", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`, err: refusedItem},
-		{name: "Claude refuses an item", model: "anthropic-claude-opus-4-8", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`, err: refusedItem},
+		{name: "Claude refuses the field", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`, err: refusedField},
+		{name: "Claude refuses a trigger", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`, err: refusedItem},
+		{name: "Claude refuses an item", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`, err: refusedItem},
 		{name: "Claude's edits on OpenAI", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":{"edits":[{"type":"compact_20260112"}]}`, err: "context_management is not supported on deployment openai-gpt-5.6-luna. Remove it or choose another deployment."},
 		{name: "another member", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction","keep":1}]`, err: "Unknown parameter: 'context_management[0].keep'."},
 		{name: "another account's item", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"openai:other:abc"},{"role":"user","content":"hi"}]`, err: otherAccount},

@@ -38,7 +38,7 @@ func googleChatRequest(t *testing.T, recorded providerExchange) string {
 	if !ok {
 		t.Fatalf("no catalog deployment for %q", model)
 	}
-	request["model"], _ = json.Marshal(deployment)
+	request["model"], _ = json.Marshal("deployment:" + deployment)
 	if template, set := request["chat_template_kwargs"]; set {
 		if !sameJSON(t, template, []byte(`{"enable_thinking":false,"thinking":false}`)) {
 			t.Fatalf("%s turns reasoning on through the template, which no client field does", recorded.Name)
@@ -88,7 +88,7 @@ func TestGoogleChatReasonsAsTheRequestAsks(t *testing.T) {
 	for model, deployment := range googleOpenModels {
 		for _, effort := range []string{"unset", "none", "minimal", "low", "medium", "high", "xhigh", "max"} {
 			t.Run(model+" "+effort, func(t *testing.T) {
-				client := `{"model":"` + deployment + `","messages":[{"role":"user","content":"Is 391 a prime number? Answer yes or no."}],"max_tokens":8000`
+				client := `{"model":"deployment:` + deployment + `","messages":[{"role":"user","content":"Is 391 a prime number? Answer yes or no."}],"max_tokens":8000`
 				if effort != "unset" {
 					client += `,"reasoning_effort":"` + effort + `"`
 				}
@@ -120,7 +120,7 @@ func TestGoogleChatReasonsAsTheRequestAsks(t *testing.T) {
 			})
 		}
 		t.Run(model+" history", func(t *testing.T) {
-			replayReasoningHistory(t, exchange(t, recorded, model+" answer after both turns sent back with their reasoning"), deployment)
+			replayReasoningHistory(t, exchange(t, recorded, model+" answer after both turns sent back with their reasoning"), "deployment:"+deployment)
 		})
 	}
 }
@@ -134,7 +134,7 @@ func TestGoogleChatStreamsReasoningApartFromTheAnswer(t *testing.T) {
 	for model, deployment := range googleOpenModels {
 		t.Run(model, func(t *testing.T) {
 			stream := exchange(t, recorded, model+" stream")
-			state, err := resolveGoogleState(t, geminiChatPath, `{"model":"`+deployment+`","messages":[{"role":"user","content":"Is 391 a prime number? Answer yes or no."}],"max_tokens":8000,"reasoning_effort":"high","stream":true}`)
+			state, err := resolveGoogleState(t, geminiChatPath, `{"model":"deployment:`+deployment+`","messages":[{"role":"user","content":"Is 391 a prime number? Answer yes or no."}],"max_tokens":8000,"reasoning_effort":"high","stream":true}`)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -205,7 +205,7 @@ func TestGoogleChatStatesTheLimitsThatGoogleTakes(t *testing.T) {
 	stated := regexp.MustCompile(`(?:exceeds the maximum output tokens limit: |supports at most )(\d+)`)
 	for model, deployment := range googleOpenModels {
 		t.Run(model, func(t *testing.T) {
-			state, err := resolveGoogleState(t, geminiChatPath, `{"model":"`+deployment+`","messages":[{"role":"user","content":"Say OK."}]}`)
+			state, err := resolveGoogleState(t, geminiChatPath, `{"model":"deployment:`+deployment+`","messages":[{"role":"user","content":"Say OK."}]}`)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -232,7 +232,7 @@ func TestGoogleChatStatesTheLimitsThatGoogleTakes(t *testing.T) {
 				MaxTokens           *int `json:"max_tokens"`
 				MaxCompletionTokens *int `json:"max_completion_tokens"`
 			}
-			if err := json.Unmarshal(googleBody(t, geminiChatPath, `{"model":"`+deployment+`","messages":[{"role":"user","content":"Say OK."}]}`), &sent); err != nil {
+			if err := json.Unmarshal(googleBody(t, geminiChatPath, `{"model":"deployment:`+deployment+`","messages":[{"role":"user","content":"Say OK."}]}`), &sent); err != nil {
 				t.Fatal(err)
 			}
 			if sent.MaxTokens != nil || sent.MaxCompletionTokens != nil {
@@ -392,7 +392,7 @@ func TestGoogleGrokSendsTheEffortsThatGoogleTakesAndHoldsWhatItGenerates(t *test
 		}
 		for _, effort := range append([]string{"unset"}, efforts...) {
 			t.Run(model+" effort "+effort, func(t *testing.T) {
-				client := `{"model":"` + deployment + `",` + question + `,"max_tokens":2000`
+				client := `{"model":"deployment:` + deployment + `",` + question + `,"max_tokens":2000`
 				if effort != "unset" {
 					client += `,"reasoning_effort":"` + effort + `"`
 				}
@@ -416,7 +416,7 @@ func TestGoogleGrokSendsTheEffortsThatGoogleTakesAndHoldsWhatItGenerates(t *test
 			}
 			usage := reply.Usage
 			generated := usage.TotalTokens - usage.PromptTokens
-			state, err := resolveGoogleState(t, geminiChatPath, `{"model":"`+deployment+`",`+question+`,"max_tokens":16}`)
+			state, err := resolveGoogleState(t, geminiChatPath, `{"model":"deployment:`+deployment+`",`+question+`,"max_tokens":16}`)
 			if err != nil {
 				t.Fatal(err)
 			}

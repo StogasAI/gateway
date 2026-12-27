@@ -97,9 +97,9 @@ func TestEveryDeploymentTakesEveryOutputLimit(t *testing.T) {
 	catalogtest.UseFallback(t)
 	deployments := embeddedDeployments(t)
 	paths := map[string]struct{ path, body, field string }{
-		"chat_completions": {"/v1/chat/completions", `{"model":%q,"messages":[{"role":"user","content":"Say OK."}],%q:%s}`, "max_completion_tokens"},
-		"responses":        {"/v1/responses", `{"model":%q,"input":"Say OK.",%q:%s}`, "max_output_tokens"},
-		"messages":         {"/v1/messages", `{"model":%q,"messages":[{"role":"user","content":"Say OK."}],%q:%s}`, "max_tokens"},
+		"chat_completions": {"/v1/chat/completions", `{"model":"deployment:%s","messages":[{"role":"user","content":"Say OK."}],%q:%s}`, "max_completion_tokens"},
+		"responses":        {"/v1/responses", `{"model":"deployment:%s","input":"Say OK.",%q:%s}`, "max_output_tokens"},
+		"messages":         {"/v1/messages", `{"model":"deployment:%s","messages":[{"role":"user","content":"Say OK."}],%q:%s}`, "max_tokens"},
 	}
 	served := map[string]int{}
 	for _, id := range slices.Sorted(maps.Keys(deployments)) {

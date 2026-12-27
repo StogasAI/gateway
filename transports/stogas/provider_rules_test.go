@@ -118,7 +118,7 @@ func TestProvidersAnswerForTheirOwnRules(t *testing.T) {
 		"the model's own turn at the end":     {chat, `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"answer:"}]`, `"messages":[{"role":"user"},{"role":"assistant","content":[{"type":"text","text":"answer:"}]}]`},
 	} {
 		t.Run("Claude/"+name, func(t *testing.T) {
-			sent := sentTo(t, "anthropic-claude-sonnet-4-6", test.path, test.fields)
+			sent := sentTo(t, "deployment:anthropic-claude-sonnet-4-6", test.path, test.fields)
 			if missing := lost("", parsedJSON(t, `{`+test.sent+`}`), sent); len(missing) > 0 {
 				t.Errorf("Claude gets %v\nwhich lacks %v", sent, missing)
 			}

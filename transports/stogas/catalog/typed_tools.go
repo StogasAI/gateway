@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -50,7 +51,7 @@ func OnlyForOpenAIModels(subject string, providers []schemas.ModelProvider) stri
 	for index, provider := range providers {
 		places[index] = openAIPlaces[provider]
 	}
-	return subject + " is supported only for OpenAI's models on " + enumerated(places, "and")
+	return subject + " is supported only for OpenAI's models on " + policy.Enumerated(places, "and")
 }
 
 // UnsupportedTypedTool is the message for a part of a request that needs a typed tool, on a deployment

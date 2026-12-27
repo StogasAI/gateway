@@ -415,7 +415,7 @@ func TestGPT56ProDeploymentsUseFixedResponsesModeWithoutChangingTheUpstreamModel
 				resolution, err := ResolveRequest(RequestInput{
 					Method: "POST",
 					Path:   "/v1/responses",
-					Body:   []byte(`{"model":"` + deploymentID + `","input":"hello"}`),
+					Body:   []byte(`{"model":"deployment:` + deploymentID + `","input":"hello"}`),
 				})
 				if err != nil {
 					t.Fatalf("resolve Pro deployment: %v", err)
@@ -439,7 +439,7 @@ func TestGPT56ProDeploymentsUseFixedResponsesModeWithoutChangingTheUpstreamModel
 				chat, err := ResolveRequest(RequestInput{
 					Method: "POST",
 					Path:   "/v1/chat/completions",
-					Body:   []byte(`{"model":"` + deploymentID + `","messages":[{"role":"user","content":"hello"}]}`),
+					Body:   []byte(`{"model":"deployment:` + deploymentID + `","messages":[{"role":"user","content":"hello"}]}`),
 				})
 				if err != nil {
 					t.Fatalf("resolve Pro deployment for Chat Completions: %v", err)
@@ -462,7 +462,7 @@ func TestGPT56ProDeploymentsUseFixedResponsesModeWithoutChangingTheUpstreamModel
 	if standard.Deployment.Upstream.ReasoningMode != "" {
 		t.Fatalf("standard deployment unexpectedly enabled Pro mode: %#v", standard.Deployment)
 	}
-	flex, ok := testDeploymentForRoute(schemas.OpenAI, "openai-gpt-5.6-sol-pro-flex", RouteResponses)
+	flex, ok := testDeploymentForRoute(schemas.OpenAI, "deployment:openai-gpt-5.6-sol-pro-flex", RouteResponses)
 	if !ok {
 		t.Fatal("GPT-5.6 Sol Pro Flex is missing")
 	}
@@ -473,7 +473,7 @@ func TestGPT56ProDeploymentsUseFixedResponsesModeWithoutChangingTheUpstreamModel
 	if _, err := ResolveRequest(RequestInput{
 		Method: "POST",
 		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"openai-gpt-5.6-sol-pro","input":"hello","service_tier":"flex"}`),
+		Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol-pro","input":"hello","service_tier":"flex"}`),
 	}); err == nil {
 		t.Fatal("a conflicting service tier changed an exact Pro deployment selector")
 	}
@@ -511,22 +511,22 @@ func TestRequestReachesABoundedNumberOfDeployments(t *testing.T) {
 	}
 	for fields, routing := range map[string]string{
 		`,"model":"gpt-5.6-sol"`:     ``,
-		``:                           `,"models":{"allow":["gpt-5.6-sol"]}`,
-		`,"service_tier":"flex"`:     `,"models":{"allow":["provider:openai"],"deny":["group:openai-more"]}`,
-		`,"model":"provider:openai"`: `,"models":{"allow":["openai-gpt-5.6-sol"]}`,
+		``:                           `,"deployments":{"allow":["gpt-5.6-sol"]}`,
+		`,"service_tier":"flex"`:     `,"deployments":{"allow":["provider:openai"],"deny":["group:openai-more"]}`,
+		`,"model":"provider:openai"`: `,"deployments":{"allow":["deployment:openai-gpt-5.6-sol"]}`,
 		`,"model":"group:gpt-5.6 provider:openai"`: ``,
-		` `:                        `,"filter":"model.id == 'gpt-5.6-sol' && deployment.contextWindowTokens > 1000"`,
-		`,"model":"author:openai"`: `,"filter":"author.id == 'openai' && !('openai-more' in model.groupIds)"`,
-		`,"model":"openai-more-7"`: ``,
+		` `:                                   `,"filter":"model.id == 'gpt-5.6-sol' && deployment.contextWindowTokens > 1000"`,
+		`,"model":"author:openai"`:            `,"filter":"author.id == 'openai' && !('openai-more' in model.groupIds)"`,
+		`,"model":"deployment:openai-more-7"`: ``,
 	} {
 		if _, err := resolve(fields, routing); err != nil {
 			t.Fatalf("%q with %q: %v", fields, routing, err)
 		}
 	}
-	if _, err := resolve(`,"model":"author:openai provider:openai","service_tier":"flex"`, `,"models":{"allow":["openai-more"]}`); PublicError(err).Code != ErrServiceTierUnavailable.Code {
+	if _, err := resolve(`,"model":"author:openai provider:openai","service_tier":"flex"`, `,"deployments":{"allow":["openai-more"]}`); PublicError(err).Code != ErrServiceTierUnavailable.Code {
 		t.Fatalf("a tier that the model lacks: %v", err)
 	}
-	for _, routing := range []string{`,"models":{"allow":["no-such-model"]}`, `,"filter":"model.id == 'no-such-model' && deployment.contextWindowTokens > 1000"`} {
+	for _, routing := range []string{`,"deployments":{"allow":["no-such-model"]}`, `,"filter":"model.id == 'no-such-model' && deployment.contextWindowTokens > 1000"`} {
 		if _, err := resolve(``, routing); PublicError(err).Message != "The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy." {
 			t.Fatalf("%q admits nothing: %v", routing, err)
 		}
@@ -579,7 +579,7 @@ func TestFiltersRuleOutModelsOnlyWithTheirDeployments(t *testing.T) {
 	}
 }
 
-// The model field names what serves a request by a bare ID, OpenRouter's author/model form or
+// The model field names what serves a request by a model's ID, OpenRouter's author/model form or
 // typed terms, and matches IDs whatever their case, dots or underscores.
 func TestModelFieldTerms(t *testing.T) {
 	loadTestCatalog(t)
@@ -624,7 +624,7 @@ func TestModelFieldTerms(t *testing.T) {
 	// A dot or an underscore matches a hyphen, so the dotted ID and the deployment ID with a dot
 	// name the same nodes as the aliases: Anthropic's dated ID and the version-first spelling.
 	for _, field := range []string{
-		"claude-haiku-4-5", "claude-haiku-4.5", "anthropic/claude-haiku-4.5", "anthropic-claude-haiku-4.5",
+		"claude-haiku-4-5", "claude-haiku-4.5", "anthropic/claude-haiku-4.5", "deployment:anthropic-claude-haiku-4.5",
 		"claude-haiku-4-5-20251001", "claude-4.5-haiku", "model:Claude_4.5_Haiku",
 	} {
 		deployment, ok := testDeploymentForRoute(schemas.Anthropic, field, RouteChat)
@@ -633,32 +633,41 @@ func TestModelFieldTerms(t *testing.T) {
 		}
 	}
 	for field, want := range map[string]string{
-		"anthropic/gpt-5.5-2026-04-23":             "gpt-5.5-2026-04-23 is a model by openai, not by anthropic.",
-		"openai/openai/gpt-5.5-2026-04-23":         `Write "openai/openai/gpt-5.5-2026-04-23" as author/model`,
-		"chutes/glm-5.2":                           "chutes is not an author. To choose a provider, write provider:chutes glm-5.2.",
-		"azure":                                    "azure is a provider. Write provider:azure",
-		"anthropic":                                "anthropic is an author and a provider. Write author:anthropic to select among its models, or provider:anthropic to select among its deployments.",
-		"gpt-5.5-latest":                           "The catalog has no model or deployment gpt-5.5-latest.",
-		"glm-5.3-flash-uncensored":                 "glm-5.3-flash-uncensored is a group. Write group:glm-5.3-flash-uncensored to select among its models.",
-		"dealignai/deepseek-v4.1-flash-uncensored": "deepseek-v4.1-flash-uncensored is a group. Write author:dealignai group:deepseek-v4.1-flash-uncensored to select among its models.",
-		// The author of the original published none of these.
-		"z-ai/glm-5.3-flash-uncensored":       "glm-5.3-flash-uncensored is a group. Write group:glm-5.3-flash-uncensored to select among its models.",
+		"anthropic/gpt-5.5-2026-04-23":     "gpt-5.5-2026-04-23 is a model by openai, not by anthropic.",
+		"openai/openai/gpt-5.5-2026-04-23": `Write "openai/openai/gpt-5.5-2026-04-23" as author/model`,
+		"provider:openai anthropic":        "anthropic is an author and a provider, not a model. Write author:anthropic or provider:anthropic.",
+		"anthropic":                        "anthropic is an author and a provider, not a model. Write author:anthropic or provider:anthropic.",
+		"azure":                            "azure is a provider, not a model. Write provider:azure.",
+		"model:azure":                      "azure is a provider, not a model. Write provider:azure.",
+		"openai-responses":                 "openai-responses is a route, not a model. Write route:openai-responses.",
+		"claude":                           "claude is a group, not a model. Write group:claude.",
+		"provider:openai gpt-6":            "gpt-6 is a group, not a model. Write group:gpt-6.",
+		"glm-5.3-flash-uncensored":         "glm-5.3-flash-uncensored is a group, not a model. Write group:glm-5.3-flash-uncensored.",
+		"openai-gpt-5.6-sol":               "openai-gpt-5.6-sol is a deployment, not a model. Write deployment:openai-gpt-5.6-sol.",
+		"openai/openai-gpt-5.6-sol":        "openai-gpt-5.6-sol is a deployment, not a model. Write deployment:openai-gpt-5.6-sol.",
+		"group:gpt-5.6-sol":                "gpt-5.6-sol is a model, not a group. Write gpt-5.6-sol.",
+		"deployment:gpt-5.6-sol":           "gpt-5.6-sol is a model, not a deployment. Write gpt-5.6-sol.",
+		// Beside a provider's name, as LiteLLM writes it, the model stays.
+		"chutes/glm-5.2":           "chutes is a provider, not an author. Write provider:chutes glm-5.2.",
+		"openai-responses/glm-5.2": "openai-responses is a route, not an author. Write route:openai-responses glm-5.2.",
+		"claude/claude-haiku-4-5":  "The catalog has no author claude.",
+		// A group can hold the weights of several publishers, so the one that the field names stays.
+		"dealignai/deepseek-v4.1-flash-uncensored": "deepseek-v4.1-flash-uncensored is a group, not a model. Write author:dealignai group:deepseek-v4.1-flash-uncensored.",
+		"openai/azure":                        "azure is a provider, not a model. Write author:openai provider:azure.",
+		"openai/anthropic":                    "anthropic is a provider, not a model. Write author:openai provider:anthropic.",
 		"vendor:openai":                       `Unknown term "vendor:openai"`,
 		"provider:":                           `Write "provider:" as kind:ID`,
 		":gpt-5.6-sol":                        `Write ":gpt-5.6-sol" as kind:ID`,
 		"provider:azure provider:openai":      "names more than one provider",
 		"gpt-5.5-2026-04-23 claude-haiku-4-5": "names more than one model, group or deployment",
-		"model:claude":                        "claude is a group. Write group:claude to select among its models.",
-		"claude":                              "claude is a group. Write group:claude to select among its models.",
-		"provider:openai gpt-6":               "gpt-6 is a group. Write group:gpt-6",
-		"group:gpt-5.6-sol":                   "gpt-5.6-sol is a model. Write gpt-5.6-sol alone.",
-		"model:openai-gpt-5.6-sol":            "openai-gpt-5.6-sol is a deployment. Write openai-gpt-5.6-sol alone.",
+		"gpt-5.6 group:gpt-6":                 "names more than one model, group or deployment",
 		"model:openai/gpt-5.6-sol":            `Write "model:openai/gpt-5.6-sol" as kind:ID, such as provider:azure, or author/model alone.`,
 		"group:gpt-5.7":                       "The catalog has no group gpt-5.7.",
-		"gpt-5.6 group:gpt-6":                 "names more than one model, group or deployment",
-		"anthropic-claude-opus-4-8-us-fast":   "The catalog has no model or deployment",
+		"deployment:openai-gpt-5.7":           "The catalog has no deployment openai-gpt-5.7.",
+		"gpt-5.5-latest":                      "The catalog has no model gpt-5.5-latest. GET /v1/models lists the IDs.",
+		"anthropic-claude-opus-4-8-us-fast":   "The catalog has no model anthropic-claude-opus-4-8-us-fast.",
 		"auto provider:azure":                 "Write auto alone, or leave it out beside other terms.",
-		"model:auto":                          "The catalog has no model auto.",
+		"model:auto":                          "Write auto alone, or leave it out beside other terms.",
 		strings.Repeat("a", 1025):             "at most 1024 bytes",
 	} {
 		_, err := snap.parseModelSelection(field)
@@ -667,7 +676,7 @@ func TestModelFieldTerms(t *testing.T) {
 		}
 	}
 	// A term with the author also names a model that has retired without the end of its ID.
-	snap.index.retired["glm-4-9-uncensored-dealignai"] = "2026-01-15"
+	snap.index.retired["model:glm-4-9-uncensored-dealignai"] = "2026-01-15"
 	if _, err := snap.parseModelSelection("dealignai/GLM-4.9-Uncensored"); err != modelRetired("2026-01-15") {
 		t.Errorf("a retired model by its author and name: %v", err)
 	}
@@ -725,7 +734,7 @@ func TestModelSelectionReadsAsCanonicalTerms(t *testing.T) {
 		"provider:Azure openai/gpt_5.5": {"author:openai", "provider:azure", "model:gpt-5.5-2026-04-23"},
 		"claude-4.5-haiku":              {"model:claude-haiku-4-5"},
 		"Group:GPT-5.6 provider:openai": {"provider:openai", "group:gpt-5.6"},
-		"openai-gpt-5.6-sol":            {"deployment:openai-gpt-5.6-sol"},
+		"deployment:openai-gpt-5.6-sol": {"deployment:openai-gpt-5.6-sol"},
 		"route:openai-responses author:anthropic": {"author:anthropic", "route:openai-responses"},
 	} {
 		selection, err := snap.parseModelSelection(field)
@@ -762,8 +771,8 @@ func TestResolveRequestSupportsModelProviderAndDeploymentSelectors(t *testing.T)
 		selector   string
 	}{
 		{selector: "provider:openai gpt-5.6-sol", provider: schemas.OpenAI, deployment: "openai-gpt-5.6-sol"},
-		{selector: "provider:azure azure-gpt-5.6-sol", provider: schemas.Azure, deployment: "azure-gpt-5.6-sol"},
-		{selector: "openai-gpt-5.6-sol", provider: schemas.OpenAI, deployment: "openai-gpt-5.6-sol"},
+		{selector: "provider:azure deployment:azure-gpt-5.6-sol", provider: schemas.Azure, deployment: "azure-gpt-5.6-sol"},
+		{selector: "deployment:openai-gpt-5.6-sol", provider: schemas.OpenAI, deployment: "openai-gpt-5.6-sol"},
 	}
 	for _, route := range []struct {
 		body string
@@ -938,7 +947,7 @@ func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 	loadTestCatalog(t)
 	// Claude runs in several regions, so the request must choose one.
 	multiRegion := `"policy":{"routing":{"filter":"deployment.upstream.inferenceGeo == 'global'"}}`
-	source, err := policy.CompileSource([]byte(`{"delegation":{"requests":["routing.filter"]},"routing":{"sort":[{"by":"model.releaseDate","direction":"desc"},{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]}}`))
+	source, err := policy.CompileSource([]byte(`{"delegation":{"requests":{"allow":["routing.filter"]}},"routing":{"sort":[{"by":"model.releaseDate","direction":"desc"},{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -970,9 +979,9 @@ func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 		// A route without the requested Fast or Ultrafast runs the model at the next tier down.
 		{fields: `"model":"provider:openai gpt-5.6-sol","service_tier":"ultrafast"`, deployment: "openai-gpt-5.6-sol-fast", wire: "fast", requested: "ultrafast"},
 		{fields: `"model":"provider:openai gpt-5.5","service_tier":"ultrafast"`, deployment: "openai-gpt-5.5-2026-04-23-fast", wire: "fast", requested: "ultrafast"},
-		{fields: `"model":"openai-gpt-5.5-2026-04-23","service_tier":"fast"`, deployment: "openai-gpt-5.5-2026-04-23", wire: "default", requested: "fast"},
+		{fields: `"model":"deployment:openai-gpt-5.5-2026-04-23","service_tier":"fast"`, deployment: "openai-gpt-5.5-2026-04-23", wire: "default", requested: "fast"},
 		{fields: `"model":"provider:anthropic claude-opus-4-8","service_tier":"flex"`, err: onlyAtTier("standard")},
-		{fields: `"model":"openai-gpt-5.5-2026-04-23-flex","service_tier":"fast"`, err: onlyAtTier("flex")},
+		{fields: `"model":"deployment:openai-gpt-5.5-2026-04-23-flex","service_tier":"fast"`, err: onlyAtTier("flex")},
 		{fields: `"model":"provider:openai gpt-5.5","service_tier":"scale"`, err: ErrUnsupportedServiceTier},
 		{fields: `"model":"provider:anthropic claude-opus-4-8","service_tier":"standard_only"`, err: ErrUnsupportedServiceTier},
 	} {
@@ -1013,7 +1022,7 @@ func TestReasoningModeSelectsDeployments(t *testing.T) {
 	loadTestCatalog(t)
 	allowing := func(deployments ...string) *policy.Config {
 		config := policyConfig(2)
-		config.Routing.Models = allowModels(deployments...)
+		config.Routing.Deployments = allowDeployments(deployments...)
 		return config
 	}
 	for _, test := range []struct {
@@ -1028,11 +1037,11 @@ func TestReasoningModeSelectsDeployments(t *testing.T) {
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":null}`, deployment: "openai-gpt-5.6-sol"},
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, deployment: "openai-gpt-5.6-sol-pro-flex"},
 		{fields: `"model":"provider:azure gpt-6-astra","reasoning":{"mode":"pro"}`, deployment: "azure-gpt-6-astra-pro"},
-		{fields: `"model":"openai-gpt-5.6-sol-pro","reasoning":{"mode":"pro"}`, deployment: "openai-gpt-5.6-sol-pro"},
+		{fields: `"model":"deployment:openai-gpt-5.6-sol-pro","reasoning":{"mode":"pro"}`, deployment: "openai-gpt-5.6-sol-pro"},
 		// A group selects its newest model in the mode.
 		{fields: `"model":"provider:openai group:gpt-6","reasoning":{"mode":"pro"}`, deployment: "openai-gpt-6.1-sol-pro"},
-		{fields: `"model":"openai-gpt-5.6-sol-pro","reasoning":{"mode":"standard"}`, err: onlyInMode(ModePro)},
-		{fields: `"model":"openai-gpt-5.6-sol","reasoning":{"mode":"pro"}`, err: onlyInMode(ModeStandard)},
+		{fields: `"model":"deployment:openai-gpt-5.6-sol-pro","reasoning":{"mode":"standard"}`, err: onlyInMode(ModePro)},
+		{fields: `"model":"deployment:openai-gpt-5.6-sol","reasoning":{"mode":"pro"}`, err: onlyInMode(ModeStandard)},
 		{fields: `"model":"provider:openai gpt-5.5","reasoning":{"mode":"pro"}`, err: onlyInMode(ModeStandard)},
 		{fields: `"model":"group:claude","reasoning":{"mode":"pro"}`, err: onlyInMode(ModeStandard)},
 		// The mode applies before the tier.
@@ -1041,16 +1050,16 @@ func TestReasoningModeSelectsDeployments(t *testing.T) {
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"turbo"}`, err: ErrUnsupportedReasoningMode},
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":1}`, err: invalidField("reasoning.mode")},
 		// A key that allows only some deployments names the field that its allowed nodes exclude.
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("openai-gpt-5.6-sol-pro"), err: onlyAtTier("standard")},
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("openai-gpt-5.6-sol-flex"), err: onlyInMode(ModeStandard)},
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"standard"}`, config: allowing("openai-gpt-5.6-sol-pro"), err: onlyInMode(ModePro)},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("deployment:openai-gpt-5.6-sol-pro"), err: onlyAtTier("standard")},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("deployment:openai-gpt-5.6-sol-flex"), err: onlyInMode(ModeStandard)},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"standard"}`, config: allowing("deployment:openai-gpt-5.6-sol-pro"), err: onlyInMode(ModePro)},
 		// A field that the request leaves out selects standard mode and the Standard tier, so the refusal
 		// says what to write in it.
-		{fields: `"model":"provider:openai gpt-5.6-sol"`, config: allowing("openai-gpt-5.6-sol-pro"), err: onlyInMode(ModePro)},
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"}`, config: allowing("openai-gpt-5.6-sol-pro-flex"), err: onlyAtTier("flex")},
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"fast"`, config: allowing("openai-gpt-5.6-sol-pro-flex"), err: onlyAtTier("flex")},
+		{fields: `"model":"provider:openai gpt-5.6-sol"`, config: allowing("deployment:openai-gpt-5.6-sol-pro"), err: onlyInMode(ModePro)},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"}`, config: allowing("deployment:openai-gpt-5.6-sol-pro-flex"), err: onlyAtTier("flex")},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"fast"`, config: allowing("deployment:openai-gpt-5.6-sol-pro-flex"), err: onlyAtTier("flex")},
 		// A key that can use no Claude model gets no mode named.
-		{fields: `"model":"group:claude","reasoning":{"mode":"pro"}`, config: allowing("openai-gpt-5.6-sol"), err: ErrModelUnavailable},
+		{fields: `"model":"group:claude","reasoning":{"mode":"pro"}`, config: allowing("deployment:openai-gpt-5.6-sol"), err: ErrModelUnavailable},
 	} {
 		config := test.config
 		if config == nil {
@@ -1143,7 +1152,7 @@ func TestAzureGPT56PriorityAndProAreIndependentDeploymentAxes(t *testing.T) {
 		resolution, err := ResolveRequest(RequestInput{
 			Method: "POST",
 			Path:   "/v1/responses",
-			Body:   []byte(`{"model":"azure-` + model + `-pro-fast","input":"hello"}`),
+			Body:   []byte(`{"model":"deployment:azure-` + model + `-pro-fast","input":"hello"}`),
 		})
 		if err != nil {
 			t.Fatalf("resolve Azure Pro Priority deployment: %v", err)
@@ -1177,7 +1186,7 @@ func TestAzureGPT56PriorityAndProAreIndependentDeploymentAxes(t *testing.T) {
 		resolution, err := ResolveRequest(RequestInput{
 			Method: "POST",
 			Path:   "/v1/responses",
-			Body:   []byte(`{"model":"` + model + `","input":"hello","service_tier":"priority"}`),
+			Body:   []byte(`{"model":"deployment:` + model + `","input":"hello","service_tier":"priority"}`),
 		})
 		if err != nil || resolution.Deployment.ID != model || resolution.responses.ResponsesParameters.ServiceTier == nil ||
 			*resolution.responses.ResponsesParameters.ServiceTier != "default" {
@@ -1217,8 +1226,8 @@ func TestGPT56ReasoningEffortsFollowTheSelectedRoute(t *testing.T) {
 		provider schemas.ModelProvider
 		model    string
 	}{
-		{provider: schemas.OpenAI, model: "openai-gpt-5.6-sol"},
-		{provider: schemas.Azure, model: "azure-gpt-5.6-sol"},
+		{provider: schemas.OpenAI, model: "deployment:openai-gpt-5.6-sol"},
+		{provider: schemas.Azure, model: "deployment:azure-gpt-5.6-sol"},
 	} {
 		chat, ok := testDeploymentForRoute(test.provider, test.model, RouteChat)
 		if !ok || !slices.Equal(chat.ReasoningEfforts, []string{"low", "medium", "high", "xhigh"}) {
@@ -1236,7 +1245,7 @@ func TestGPT56ReasoningEffortsFollowTheSelectedRoute(t *testing.T) {
 		resolution, err := ResolveRequest(RequestInput{
 			Method: "POST",
 			Path:   "/v1/chat/completions",
-			Body:   []byte(`{"model":"azure-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"reasoning":{"effort":"max"}` + fields + `}`),
+			Body:   []byte(`{"model":"deployment:azure-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"reasoning":{"effort":"max"}` + fields + `}`),
 		})
 		if err != nil {
 			t.Fatalf("resolve Azure GPT-5.6 Chat request: %v", err)
@@ -1249,7 +1258,7 @@ func TestGPT56ReasoningEffortsFollowTheSelectedRoute(t *testing.T) {
 	resolution, err := ResolveRequest(RequestInput{
 		Method: "POST",
 		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"azure-gpt-5.6-sol","input":"hello","reasoning":{"effort":"max"}}`),
+		Body:   []byte(`{"model":"deployment:azure-gpt-5.6-sol","input":"hello","reasoning":{"effort":"max"}}`),
 	})
 	if err != nil {
 		t.Fatalf("resolve Azure GPT-5.6 Responses request: %v", err)
@@ -1312,12 +1321,12 @@ func TestRequestedTierMovesOnlyModelSelectors(t *testing.T) {
 			t.Fatalf("%s request selected %#v, want %s", tier, deployment, want)
 		}
 	}
-	for _, selector := range []string{"openai-gpt-5.5-2026-04-23", "openai-gpt-5.5-2026-04-23-fast"} {
+	for _, selector := range []string{"deployment:openai-gpt-5.5-2026-04-23", "deployment:openai-gpt-5.5-2026-04-23-fast"} {
 		if deployment, ok := testDeploymentAt(schemas.OpenAI, selector, RouteResponses, variant{tier: TierFlex}); ok {
 			t.Fatalf("a requested tier retargeted the exact selector %s to %s", selector, deployment.ID)
 		}
 	}
-	fastUS, ok := testDeploymentForRoute(schemas.Anthropic, "anthropic-claude-opus-5-fast-us", RouteResponses)
+	fastUS, ok := testDeploymentForRoute(schemas.Anthropic, "deployment:anthropic-claude-opus-5-fast-us", RouteResponses)
 	if !ok {
 		t.Fatal("Claude Opus 5 Fast US is missing")
 	}
@@ -1325,7 +1334,7 @@ func TestRequestedTierMovesOnlyModelSelectors(t *testing.T) {
 		t.Fatalf("Standard sibling of %s = %#v, want anthropic-claude-opus-5-us", fastUS.ID, standardUS)
 	}
 	// Azure's Claude Fast model has its own name but is the same deployment at another tier.
-	azureFastUS, ok := testDeploymentForRoute(schemas.Azure, "azure-claude-opus-5-5-v2-fast-us", RouteResponses)
+	azureFastUS, ok := testDeploymentForRoute(schemas.Azure, "deployment:azure-claude-opus-5-5-v2-fast-us", RouteResponses)
 	if !ok {
 		t.Fatal("Azure Claude Opus 5.5 Fast US is missing")
 	}
@@ -1432,6 +1441,8 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 	for selector, want := range map[string]bool{
 		"gpt-5.5": true, "group:gpt-5.5": true, "group:gpt-6": true, "gpt-6": false, "gpt-5.6": true,
 		"group:gpt-5.6": true, "group:claude-mythos": true, "claude-4.5-haiku": true,
+		// A deployment is listed in the one form that the model field takes.
+		"deployment:openai-gpt-5.6-sol": true, "openai-gpt-5.6-sol": false,
 	} {
 		if listed[selector] != want {
 			t.Fatalf("/v1/models lists %s: %t, want %t", selector, listed[selector], want)
@@ -1769,7 +1780,7 @@ func TestChutesTEEStatusIsMaterializedPerDeployment(t *testing.T) {
 	loadTestCatalog(t)
 	standard, ok := testDeploymentForRoute(
 		ProviderChutes,
-		"chutes-qwen3.6-27b",
+		"deployment:chutes-qwen3.6-27b",
 		RouteChat,
 	)
 	if !ok || !standard.DataHandling.TEE || standard.DataHandling.TEEVerified {
@@ -2029,29 +2040,26 @@ func TestSnapshotValidationBoundsExplicitAliases(t *testing.T) {
 	}
 }
 
-// One spelling names one node: IDs and aliases that match under the model field's normalization
-// must belong to the same node, while a model's own dot alias stays allowed.
-func TestSnapshotValidationRefusesSelectorsThatCollideWhenNormalized(t *testing.T) {
+// One spelling names one record of a kind: IDs and aliases that match under the model field's
+// normalization must be of one record, while a model's own dot alias stays allowed, and so does a
+// name that a record of another kind has.
+func TestSnapshotValidationRefusesNamesOfTwoRecords(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		edit func(graph map[string]any)
-		// The owners of the colliding spellings, which the error names in either order.
-		owners []string
+		// The records that share the name, which the error names in either order.
+		records []string
 	}{
 		{"a model alias spells another model", func(graph map[string]any) {
 			graph["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"claude-opus-4.8"}
-		}, []string{"model:claude-haiku-4-5", "model:claude-opus-4-8"}},
-		{"a model alias spells a deployment", func(graph map[string]any) {
-			graph["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"openai_gpt-5.6-sol"}
-		}, []string{"model:claude-haiku-4-5", "deployment:openai-gpt-5.6-sol"}},
+		}, []string{"claude-haiku-4-5", "claude-opus-4-8"}},
 		{"a model alias spells auto, which names no model", func(graph map[string]any) {
 			graph["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"Auto"}
-		}, []string{"model:claude-haiku-4-5", "any model"}},
-		// Groups are a namespace apart, where the same rule holds.
+		}, []string{"claude-haiku-4-5", "any model"}},
 		{"a group spells another group", func(graph map[string]any) {
 			model := graph["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)
 			model["groupIds"] = append(model["groupIds"].([]any), "claude.haiku")
-		}, []string{"group:claude.haiku", "group:claude-haiku"}},
+		}, []string{"claude.haiku", "claude-haiku"}},
 		{"a provider alias spells another provider", func(graph map[string]any) {
 			graph["providers"].(map[string]any)["openai"].(map[string]any)["aliases"] = []any{"Google_Cloud"}
 		}, []string{"openai", "google-cloud"}},
@@ -2068,8 +2076,8 @@ func TestSnapshotValidationRefusesSelectorsThatCollideWhenNormalized(t *testing.
 			}
 			_, err = snapshotFromCatalogBytes(broken)
 			if err == nil || !strings.Contains(err.Error(), "is shared by") ||
-				!strings.Contains(err.Error(), test.owners[0]) || !strings.Contains(err.Error(), test.owners[1]) {
-				t.Fatalf("got %v, want a selector shared by %v", err, test.owners)
+				!strings.Contains(err.Error(), test.records[0]) || !strings.Contains(err.Error(), test.records[1]) {
+				t.Fatalf("got %v, want a name shared by %v", err, test.records)
 			}
 		})
 	}
@@ -2077,13 +2085,13 @@ func TestSnapshotValidationRefusesSelectorsThatCollideWhenNormalized(t *testing.
 	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
 		t.Fatal(err)
 	}
-	whole["graph"].(map[string]any)["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"claude-haiku-4.5"}
+	whole["graph"].(map[string]any)["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"claude-haiku-4.5", "claude-opus", "openai_gpt-5.6-sol"}
 	own, err := json.Marshal(whole)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := snapshotFromCatalogBytes(own); err != nil {
-		t.Fatalf("a model's own spellings were refused: %v", err)
+		t.Fatalf("a model's own spelling and the names of a group and a deployment were refused: %v", err)
 	}
 }
 

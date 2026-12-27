@@ -192,7 +192,7 @@ func TestSuppressedEncryptedDefaultPluginNeedsNoRoot(t *testing.T) {
 	export := sealTestEnvelope(t, roots["exports"], keys["exports"].ID(), org, "plugins/export", `{"destinations":[{"url":"https://collector.example/v1/traces"}]}`)
 	redaction := sealTestEnvelope(t, roots["redactions"], keys["redactions"].ID(), org, "plugins/redaction", `{"literals":[{"values":["CUSTOMER_PRIVATE_VALUE"]}]}`)
 	organization, _ := json.Marshal(map[string]any{
-		"delegation": map[string]any{"keys": []string{"plugins.redaction"}},
+		"delegation": map[string]any{"keys": map[string]any{"allow": []string{"plugins.redaction"}}},
 		"rules": map[string]any{"defaults": map[string]any{"mode": "default", "plugins": map[string]any{
 			"export":    map[string]any{"encrypted": json.RawMessage(export)},
 			"redaction": map[string]any{"encrypted": json.RawMessage(redaction)},

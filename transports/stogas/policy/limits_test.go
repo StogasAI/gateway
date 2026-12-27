@@ -16,9 +16,9 @@ func TestOnlyLimitsForSomeRequestsWaitForTheRequest(t *testing.T) {
 		"chat":{"requests":5,"when":"request.interface == 'chat_completions'"},
 		"openai":{"usd":"10","when":"provider.id == 'openai'"},
 		"plain":{"tokens":100},
-		"plain_each":{"tokens":100,"each":"key","exceptions":{"`+otherKey+`":50}},
-		"team":{"usd":"100","include":{"folders":["`+excludedFolder+`"]}},
-		"others":{"usd":"100","exclude":{"folders":["`+excludedFolder+`"]}}}}`)
+		"plain_each":{"tokens":100,"each":"key","exceptions":{"key:`+otherKey+`":50}},
+		"team":{"usd":"100","include":["folder:`+excludedFolder+`"]},
+		"others":{"usd":"100","exclude":["folder:`+excludedFolder+`"]}}}`)
 	var names []string
 	for _, limit := range source.Limits {
 		names = append(names, limit.Name)
@@ -78,11 +78,11 @@ func TestALimitsConditionHasOneDigestInEverySpelling(t *testing.T) {
 		t.Fatal("a condition's digest follows its spelling or misses its meaning")
 	}
 	// Whom a limit covers is no part of its counts, so its lists change no digest.
-	listed := ruleSource(t, `{"limits":{"spend":{"usd":"10","include":{"keys":["service"]}}}}`)
+	listed := ruleSource(t, `{"limits":{"spend":{"usd":"10","include":["key:service"]}}}`)
 	if listed.Limits[0].ConditionDigest() != "" {
 		t.Fatal("a limit without a condition has a digest")
 	}
-	inspection, err := InspectSource([]byte(`{"limits":{"a":{"usd":"1"},"b":{"usd":"1","when":"provider.id == 'openai'"},"c":{"usd":"1","exclude":{"keys":["member"]}}}}`))
+	inspection, err := InspectSource([]byte(`{"limits":{"a":{"usd":"1"},"b":{"usd":"1","when":"provider.id == 'openai'"},"c":{"usd":"1","exclude":["key:member"]}}}`))
 	if err != nil || len(inspection.Conditions) != 1 || inspection.Conditions["b"] != first {
 		t.Fatalf("conditions %v: %v", inspection.Conditions, err)
 	}
@@ -90,19 +90,20 @@ func TestALimitsConditionHasOneDigestInEverySpelling(t *testing.T) {
 
 func TestLimitsTakeTheConditionsAndListsOfRules(t *testing.T) {
 	for limit, want := range map[string]string{
-		`{"usd":"1","when":""}`:                                                     `limit "l" when requires a CEL condition`,
-		`{"usd":"1","when":true}`:                                                   `limit "l" when requires a CEL condition`,
-		`{"usd":"1","when":"provider.id"}`:                                          "",
-		`{"usd":"1","when":"request.tier == 'gold'"}`:                               "",
-		`{"usd":"1","include":{}}`:                                                  `limit "l" include requires lists of folders, roles, members or keys`,
-		`{"usd":"1","include":{"credentials":["` + otherKey + `"]}}`:                `limit "l" include requires lists of folders, roles, members or keys`,
-		`{"usd":"1","exclude":{"roles":["` + otherKey + `"]}}`:                      `limit "l" exclude requires lists of folders, members or keys`,
-		`{"usd":"1","exclude":{"keys":["every"]}}`:                                  `limit "l" exclude requires distinct lowercase UUIDv7 IDs, or "member" or "service" for every key of that kind`,
-		`{"usd":"1","exclude":{"members":["member"]}}`:                              `limit "l" exclude requires distinct lowercase UUIDv7 IDs`,
-		`{"usd":"1","include":{"keys":["service"]},"exclude":{"keys":["service"]}}`: `limit "l" cannot list key service in both include and exclude`,
-		`{"usd":"1","each":"role"}`:                                                 `limit "l" each must be folder, member or key`,
-		`{"usd":"1","each":7}`:                                                      `limit "l" each must be folder, member or key`,
-		`{"usd":"1","each":null}`:                                                   "cannot be null",
+		`{"usd":"1","when":""}`:                                           `limit "l" when requires a CEL condition`,
+		`{"usd":"1","when":true}`:                                         `limit "l" when requires a CEL condition`,
+		`{"usd":"1","when":"provider.id"}`:                                "",
+		`{"usd":"1","when":"request.tier == 'gold'"}`:                     "",
+		`{"usd":"1","include":{}}`:                                        `limit "l" include requires a list of folder:<ID>, role:<ID>, member:<ID>, key:<ID>, key:member or key:service`,
+		`{"usd":"1","exclude":[]}`:                                        `limit "l" exclude requires a list of folder:<ID>, member:<ID>, key:<ID>, key:member or key:service`,
+		`{"usd":"1","include":["credential:` + otherKey + `"]}`:           `limit "l" include has "credential:` + otherKey + `", but it takes folder:<ID>, role:<ID>, member:<ID>, key:<ID>, key:member or key:service, each with a lowercase UUIDv7`,
+		`{"usd":"1","exclude":["role:` + otherKey + `"]}`:                 `limit "l" exclude has "role:` + otherKey + `", but it takes folder:<ID>, member:<ID>, key:<ID>, key:member or key:service, each with a lowercase UUIDv7`,
+		`{"usd":"1","exclude":["key:every"]}`:                             `limit "l" exclude has "key:every", but it takes`,
+		`{"usd":"1","exclude":["member:member"]}`:                         `limit "l" exclude has "member:member", but it takes`,
+		`{"usd":"1","include":["key:service"],"exclude":["key:service"]}`: `limit "l" cannot list key:service in both include and exclude`,
+		`{"usd":"1","each":"role"}`:                                       `limit "l" each must be folder, member or key`,
+		`{"usd":"1","each":7}`:                                            `limit "l" each must be folder, member or key`,
+		`{"usd":"1","each":null}`:                                         "cannot be null",
 	} {
 		_, err := CompileSource([]byte(`{"limits":{"l":` + limit + `}}`))
 		if !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), want) {
@@ -150,11 +151,11 @@ func TestALimitCountsEachOfAUnitBelowItsScope(t *testing.T) {
 func TestTheCombinedViewShowsLimitsAsTheyCountTheChain(t *testing.T) {
 	const top, inner, member, key, elsewhere = excludedFolder, excludedChild, excludedMember, otherKey, "018f6f3d-0000-7000-8000-000000000009"
 	limits := `{"limits":{
-		"folders":{"usd":"10","each":"folder","exceptions":{"` + top + `":"20","` + inner + `":"30"}},
-		"members":{"requests":10,"each":"member","per":{"count":1,"unit":"day"},"exceptions":{"` + member + `":20}},
-		"keys":{"tokens":10,"each":"key","when":"provider.id == 'openai'","exceptions":{"` + key + `":20}},
-		"services":{"usd":"1","include":{"keys":["service"]}},
-		"team":{"usd":"2","exclude":{"folders":["` + inner + `"]}},
+		"folders":{"usd":"10","each":"folder","exceptions":{"folder:` + top + `":"20","folder:` + inner + `":"30"}},
+		"members":{"requests":10,"each":"member","per":{"count":1,"unit":"day"},"exceptions":{"member:` + member + `":20}},
+		"keys":{"tokens":10,"each":"key","when":"provider.id == 'openai'","exceptions":{"key:` + key + `":20}},
+		"services":{"usd":"1","include":["key:service"]},
+		"team":{"usd":"2","exclude":["folder:` + inner + `"]},
 		"total":{"usd":"3"}}}`
 	empty := `{}`
 	type source = InspectionSource
@@ -168,7 +169,7 @@ func TestTheCombinedViewShowsLimitsAsTheyCountTheChain(t *testing.T) {
 	}{
 		{"a member key in the inner folder", []source{at(OrganizationScope, "org", limits), at(FolderScope, top, empty), at(FolderScope, inner, empty), at(MemberScope, member, empty), at(KeyScope, key, empty)}, []string{
 			`folders {"each":"folder","usd":"20"}`, `keys {"each":"key","tokens":20,"when":"provider.id == 'openai'"}`,
-			`members {"each":"member","per":{"count":1,"unit":"day"},"requests":20}`, `team {"usd":"2"} skipped by folder ` + inner, `total {"usd":"3"}`}},
+			`members {"each":"member","per":{"count":1,"unit":"day"},"requests":20}`, `team {"usd":"2"} skipped by folder:` + inner, `total {"usd":"3"}`}},
 		{"a service key in no folder", []source{at(OrganizationScope, "org", limits), at(KeyScope, elsewhere, empty)}, []string{
 			`keys {"each":"key","tokens":10,"when":"provider.id == 'openai'"}`, `services {"usd":"1"}`, `team {"usd":"2"}`, `total {"usd":"3"}`}},
 		// A folder's page speaks for each key in it.
@@ -190,7 +191,7 @@ func TestTheCombinedViewShowsLimitsAsTheyCountTheChain(t *testing.T) {
 		// A folder's limit counts the folders inside it, so the inner one is its folder, and a key that
 		// lies in the folder itself is in none of them.
 		{"a folder's limits and a key inside", []source{at(OrganizationScope, "org", empty), at(FolderScope, top, limits), at(FolderScope, inner, empty), at(KeyScope, key, empty)}, []string{
-			`folders {"each":"folder","usd":"30"}`, `keys {"each":"key","tokens":20,"when":"provider.id == 'openai'"}`, `services {"usd":"1"}`, `team {"usd":"2"} skipped by folder ` + inner, `total {"usd":"3"}`}},
+			`folders {"each":"folder","usd":"30"}`, `keys {"each":"key","tokens":20,"when":"provider.id == 'openai'"}`, `services {"usd":"1"}`, `team {"usd":"2"} skipped by folder:` + inner, `total {"usd":"3"}`}},
 		{"a folder's limits and its own key", []source{at(OrganizationScope, "org", empty), at(FolderScope, top, limits), at(KeyScope, elsewhere, empty)}, []string{
 			`keys {"each":"key","tokens":10,"when":"provider.id == 'openai'"}`, `services {"usd":"1"}`, `team {"usd":"2"}`, `total {"usd":"3"}`}},
 	} {
@@ -202,8 +203,8 @@ func TestTheCombinedViewShowsLimitsAsTheyCountTheChain(t *testing.T) {
 		items, _ := inspection.Effective["limits"].([]map[string]any)
 		for _, item := range items {
 			line := fmt.Sprint(item["name"], " ", encode(item["config"]))
-			if skipped, ok := item["skipped"].(map[string]any); ok {
-				line += fmt.Sprint(" skipped by ", skipped["scope"], " ", skipped["id"])
+			if skipped := item["skipped"]; skipped != nil {
+				line += fmt.Sprint(" skipped by ", skipped)
 			}
 			got = append(got, line)
 		}
@@ -224,14 +225,14 @@ func TestListsNameEveryKeyOfAKind(t *testing.T) {
 		lists                                   string
 		member, service, memberPage, folderPage bool
 	}{
-		{`"include":{"keys":["member"]}`, true, false, true, false},
-		{`"include":{"keys":["service"]}`, false, true, false, false},
-		{`"exclude":{"keys":["member"]}`, false, true, false, true},
-		{`"exclude":{"keys":["service"]}`, true, false, true, true},
-		{`"include":{"keys":["member","service"]}`, true, true, true, false},
-		{`"include":{"keys":["service"],"members":["` + excludedMember + `"]}`, true, true, true, false},
-		{`"include":{"keys":["member"]},"exclude":{"keys":["` + excludedKey + `"]}`, false, false, true, false},
-		{`"include":{"folders":["` + excludedChild + `"]},"exclude":{"keys":["service"]}`, false, false, false, true},
+		{`"include":["key:member"]`, true, false, true, false},
+		{`"include":["key:service"]`, false, true, false, false},
+		{`"exclude":["key:member"]`, false, true, false, true},
+		{`"exclude":["key:service"]`, true, false, true, true},
+		{`"include":["key:member","key:service"]`, true, true, true, false},
+		{`"include":["key:service","member:` + excludedMember + `"]`, true, true, true, false},
+		{`"include":["key:member"],"exclude":["key:` + excludedKey + `"]`, false, false, true, false},
+		{`"include":["folder:` + excludedChild + `"],"exclude":["key:service"]`, false, false, false, true},
 	} {
 		for _, kind := range []string{"rule", "limit"} {
 			document := `{"rules":{"r":{` + test.lists + `,"input":{"asciiOnly":true}}}}`

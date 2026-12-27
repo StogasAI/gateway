@@ -55,7 +55,7 @@ func awsChatRequest(t *testing.T, recorded providerExchange) string {
 	if !ok {
 		t.Fatalf("no catalog deployment for %q", profile)
 	}
-	request["model"], _ = json.Marshal(deployment)
+	request["model"], _ = json.Marshal("deployment:" + deployment)
 	body, _ := json.Marshal(request)
 	return string(body)
 }
@@ -130,7 +130,7 @@ func TestAWSChatSendsWhatBedrockTook(t *testing.T) {
 			if took.Response.Status != http.StatusOK {
 				t.Fatalf("Bedrock answered %d in the recording", took.Response.Status)
 			}
-			if sent := awsCustomerChatBody(t, `{"model":"aws-kimi-k3",`+test.client+`}`); !sameChatJSON(t, sent, took.Request.Body) {
+			if sent := awsCustomerChatBody(t, `{"model":"deployment:aws-kimi-k3",`+test.client+`}`); !sameChatJSON(t, sent, took.Request.Body) {
 				t.Fatalf("sent %s, Bedrock took %s", sent, took.Request.Body)
 			}
 		})
@@ -224,7 +224,7 @@ func TestAWSChatStatesWhatBedrockTook(t *testing.T) {
 		}
 		for _, deploymentID := range model.deployments {
 			t.Run(deploymentID, func(t *testing.T) {
-				state, err := resolveAWSChatState(t, `{"model":"`+deploymentID+`","messages":[{"role":"user","content":"Say OK."}]}`)
+				state, err := resolveAWSChatState(t, `{"model":"deployment:`+deploymentID+`","messages":[{"role":"user","content":"Say OK."}]}`)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -279,7 +279,7 @@ func TestAWSChatSendsOnlyEffortsThatBedrockTook(t *testing.T) {
 			}
 		})
 	}
-	state, err := resolveAWSChatState(t, `{"model":"aws-kimi-k3","messages":[{"role":"user","content":"Say OK."}]}`)
+	state, err := resolveAWSChatState(t, `{"model":"deployment:aws-kimi-k3","messages":[{"role":"user","content":"Say OK."}]}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +336,7 @@ func TestAWSChatHoldsWhatKimiGenerates(t *testing.T) {
 	if sent := decodedJSON(t, json.RawMessage(awsCustomerChatBody(t, awsChatRequest(t, above)))); sent["max_tokens"] != nil || sent["max_completion_tokens"] != nil {
 		t.Fatalf("max_tokens of 1048577 went out with a limit: %v", sent)
 	}
-	state, err := resolveAWSChatState(t, `{"model":"aws-kimi-k3","messages":[{"role":"user","content":"Say OK."}]}`)
+	state, err := resolveAWSChatState(t, `{"model":"deployment:aws-kimi-k3","messages":[{"role":"user","content":"Say OK."}]}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +499,7 @@ func TestAWSChatTakesTheFilesThatBedrockReads(t *testing.T) {
 	tool["type"] = json.RawMessage(`"function"`)
 	tools, _ := json.Marshal([]map[string]json.RawMessage{tool})
 	request, _ := json.Marshal(map[string]any{
-		"model": "aws-kimi-k3",
+		"model": "deployment:aws-kimi-k3",
 		"input": []any{
 			map[string]any{"role": "user", "content": took.Messages[0].Content},
 			map[string]any{"type": "function_call", "call_id": call.ID, "name": call.Function.Name, "arguments": call.Function.Arguments},
@@ -535,8 +535,8 @@ func TestAWSChatLeavesFilesInS3ToBedrock(t *testing.T) {
 	for _, file := range []string{`"file_id":"s3://reports/q3.pdf"`, `"file_id":"s3://reports/q3","filename":"q3.pdf"`} {
 		want := `[{"role":"user","content":[{"type":"file","file":{` + file + `}}]}]`
 		for path, body := range map[string]string{
-			"/v1/chat/completions": `{"model":"aws-kimi-k3","messages":` + want + `}`,
-			"/v1/responses":        `{"model":"aws-kimi-k3","input":[{"role":"user","content":[{"type":"input_file",` + file + `}]}]}`,
+			"/v1/chat/completions": `{"model":"deployment:aws-kimi-k3","messages":` + want + `}`,
+			"/v1/responses":        `{"model":"deployment:aws-kimi-k3","input":[{"role":"user","content":[{"type":"input_file",` + file + `}]}]}`,
 		} {
 			if sent := gjson.GetBytes(awsCustomerBody(t, path, body), "messages").Raw; !sameChatJSON(t, []byte(sent), []byte(want)) {
 				t.Errorf("%s sends %s, want %s", path, sent, want)
@@ -562,7 +562,7 @@ func TestAWSChatLeavesFilesInS3ToBedrock(t *testing.T) {
 		{"aws-mistral-large-2512-us", `{"type":"input_file","file_id":"s3://reports/q3.pdf"}`, "documents are not supported"},
 		{"aws-claude-fable-5-1", `{"type":"input_file","file_id":"s3://reports/q3.pdf"}`, "file IDs are not supported"},
 	} {
-		body := `{"model":"` + test.deployment + `","input":[{"role":"user","content":[` + test.part + `]}]}`
+		body := `{"model":"deployment:` + test.deployment + `","input":[{"role":"user","content":[` + test.part + `]}]}`
 		if _, err := resolveAWSState(t, "/v1/responses", body); err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s with %s gives %v, want %q", test.deployment, test.part, err, test.want)
 		}
@@ -651,7 +651,7 @@ func TestAWSChatStreamCountsReasoningAsBedrockReports(t *testing.T) {
 func TestAWSChatSendsReasoningBackAsBedrockTookIt(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "aws/chat-completions-reasoning-history")
-	replayReasoningHistory(t, exchange(t, recorded, "global.moonshotai.kimi-k3 answer after both turns sent back with their reasoning"), "aws-kimi-k3")
+	replayReasoningHistory(t, exchange(t, recorded, "global.moonshotai.kimi-k3 answer after both turns sent back with their reasoning"), "deployment:aws-kimi-k3")
 }
 
 // recordedChatText returns the text of a recorded Chat Completions reply, the deltas of a stream
@@ -792,7 +792,7 @@ func TestAWSChatInRegionStatesTheLimitsThatBedrockTakes(t *testing.T) {
 			if model == "deepseek.v3.2" {
 				want = 131072
 			}
-			state, err := resolveAWSChatState(t, `{"model":"`+awsChatDeployments[model]+`","messages":[{"role":"user","content":"Say OK."}]}`)
+			state, err := resolveAWSChatState(t, `{"model":"deployment:`+awsChatDeployments[model]+`","messages":[{"role":"user","content":"Say OK."}]}`)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -854,7 +854,7 @@ func TestAWSChatInRegionReasonsAsTheRequestAsks(t *testing.T) {
 		}
 		if reasons {
 			t.Run(model+" history", func(t *testing.T) {
-				replayReasoningHistory(t, exchange(t, recorded, model+" answer after both turns sent back with their reasoning"), awsChatDeployments[model])
+				replayReasoningHistory(t, exchange(t, recorded, model+" answer after both turns sent back with their reasoning"), "deployment:"+awsChatDeployments[model])
 			})
 		}
 	}
@@ -1041,7 +1041,7 @@ func TestMistralGetsToolCallIDsThatItTakes(t *testing.T) {
 				if err := json.Unmarshal(recorded.Request.Body, &request); err != nil {
 					t.Fatal(err)
 				}
-				request["model"], _ = json.Marshal(test.deployment)
+				request["model"], _ = json.Marshal("deployment:" + test.deployment)
 				body, _ := json.Marshal(request)
 				took, _ := ids(recorded.Request.Body)
 				calls, results := ids(test.body(t, string(body)))
@@ -1059,7 +1059,7 @@ func TestMistralGetsToolCallIDsThatItTakes(t *testing.T) {
 	}
 	tools := `"tools":[{"type":"function","function":{"name":"get_weather","parameters":{"type":"object"}}}]`
 	t.Run("Kimi's calls of one turn", func(t *testing.T) {
-		calls, results := ids(awsCustomerChatBody(t, `{"model":"aws-mistral-large-2512-us","max_tokens":20,`+tools+`,"messages":[`+
+		calls, results := ids(awsCustomerChatBody(t, `{"model":"deployment:aws-mistral-large-2512-us","max_tokens":20,`+tools+`,"messages":[`+
 			`{"role":"user","content":"Weather in Paris and Rome?"},`+
 			`{"role":"assistant","content":null,"tool_calls":[`+
 			`{"id":"functions.get_weather:0","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"}},`+
@@ -1071,7 +1071,7 @@ func TestMistralGetsToolCallIDsThatItTakes(t *testing.T) {
 		}
 	})
 	t.Run("Responses", func(t *testing.T) {
-		calls, results := ids(awsCustomerBody(t, "/v1/responses", `{"model":"aws-mistral-large-2512-us","max_output_tokens":20,`+
+		calls, results := ids(awsCustomerBody(t, "/v1/responses", `{"model":"deployment:aws-mistral-large-2512-us","max_output_tokens":20,`+
 			`"tools":[{"type":"function","name":"get_weather","parameters":{"type":"object"}}],"input":[`+
 			`{"role":"user","content":"Weather in Paris?"},`+
 			`{"type":"function_call","call_id":"functions.get_weather:0","name":"get_weather","arguments":"{\"city\":\"Paris\"}"},`+

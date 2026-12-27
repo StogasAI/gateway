@@ -139,7 +139,7 @@ func claudeMessagesProviderCall(t *testing.T, record claudeCodeRequest, deployme
 	if err := json.Unmarshal(record.Body, &fields); err != nil {
 		t.Fatal(err)
 	}
-	fields["model"] = json.RawMessage(strconv.Quote(deploymentID))
+	fields["model"] = json.RawMessage(strconv.Quote("deployment:" + deploymentID))
 	body, err := json.Marshal(fields)
 	if err != nil {
 		t.Fatal(err)

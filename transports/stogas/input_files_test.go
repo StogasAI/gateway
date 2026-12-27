@@ -95,8 +95,8 @@ func TestEveryModelGetsAnImageUnderTheTypeOfItsBytes(t *testing.T) {
 			{"a result", "/v1/messages", `"max_tokens":100,"messages":[{"role":"user","content":"Look."},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"look","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":[` + claude + `]}]}],"tools":[{"name":"look","input_schema":{"type":"object"}}]`},
 		} {
 			for _, deployment := range []string{
-				"provider:openai gpt-5.5", "azure-gpt-5.6-sol", "anthropic-claude-haiku-5-5", "aws-claude-haiku-5-5",
-				"google-ai-studio-gemini-4-hydrogen", "google-cloud-gemini-3.1-flash-lite",
+				"provider:openai gpt-5.5", "deployment:azure-gpt-5.6-sol", "deployment:anthropic-claude-haiku-5-5", "deployment:aws-claude-haiku-5-5",
+				"deployment:google-ai-studio-gemini-4-hydrogen", "deployment:google-cloud-gemini-3.1-flash-lite",
 			} {
 				if request.path == "/v1/messages" && !strings.Contains(deployment, "claude") {
 					continue
@@ -154,7 +154,7 @@ func TestMalformedAttachmentsAreRefused(t *testing.T) {
 				body, place = `"input":[{"role":"user","content":[`+part+`]}]}`, "input[0].content[0]"
 			}
 			for _, model := range []string{"openai-gpt-6-luna", "anthropic-claude-haiku-5-5", "google-cloud-gemini-3.8-flash"} {
-				err := requestCheckError(t, path, `{"model":"`+model+`",`+body)
+				err := requestCheckError(t, path, `{"model":"deployment:`+model+`",`+body)
 				words := place + want
 				if member, ok := strings.CutPrefix(want, unknown); ok {
 					words = unknown + place + member
@@ -337,7 +337,7 @@ func TestProviderFileIDsWithPreparedBYOK(t *testing.T) {
 }
 
 func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
-	for _, model := range []string{"provider:anthropic anthropic-claude-opus-5-fast-us", "provider:azure azure-claude-opus-4-8-v2"} {
+	for _, model := range []string{"provider:anthropic deployment:anthropic-claude-opus-5-fast-us", "provider:azure deployment:azure-claude-opus-4-8-v2"} {
 		for _, tool := range []string{"web_search_20250305", "web_fetch_20250910"} {
 			for _, tc := range []struct {
 				name, cap, cache string
@@ -430,7 +430,7 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 }
 
 func TestNativeDocumentsPreserveProviderContent(t *testing.T) {
-	for _, model := range []string{"provider:openai gpt-5.5", "provider:anthropic anthropic-claude-opus-5-fast-us"} {
+	for _, model := range []string{"provider:openai gpt-5.5", "provider:anthropic deployment:anthropic-claude-opus-5-fast-us"} {
 		for _, route := range []string{"chat/completions", "responses"} {
 			for _, file := range []struct{ name, fields, expected string }{
 				{"PDF", `"file_data":"data:application/pdf;base64,JVBERi0xLjcK","filename":"note.pdf"`, "JVBERi0xLjcK"},
@@ -497,24 +497,24 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 		// refusal is the error of a file that the model's one deployment cannot read.
 		refusal string
 	}{
-		{"OpenAI Chat PDF", "openai-gpt-5.6-luna", "chat/completions", "application/pdf", "note.pdf", binary, "", false, ""},
-		{"OpenAI Chat CSV", "openai-gpt-5.6-luna", "chat/completions", "text/csv", "note.csv", text, "", false, chatPart + " is text/csv, which is not supported by" + subject + hint},
-		{"OpenAI Chat CSV where needed", "openai-gpt-5.6-luna", "chat/completions", "text/csv", "note.csv", text, "auto", false, ""},
-		{"OpenAI Chat untyped source file", "openai-gpt-5.6-luna", "chat/completions", "", "main.rs", text, "off", true, chatPart + " has no media type, and its filename extension is not supported by" + subject + hint},
-		{"OpenAI Chat extracted CSV", "openai-gpt-5.6-luna", "chat/completions", "text/csv", "note.csv", text, "always", false, ""},
-		{"OpenAI Responses CSV", "openai-gpt-5.6-luna", "responses", "text/csv", "note.csv", text, "", false, ""},
-		{"OpenAI Responses DOCX", "openai-gpt-5.6-luna", "responses", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "note.docx", binary, "", false, ""},
-		{"OpenAI Responses unknown binary", "openai-gpt-5.6-luna", "responses", "application/x-unknown", "note.pdf", binary, "", false, responsesPart + " is application/x-unknown, which is not supported by" + subject},
-		{"OpenAI raw PDF filename", "openai-gpt-5.6-luna", "chat/completions", "", "note.PDF", binary, "", true, ""},
-		{"OpenAI unknown filename", "openai-gpt-5.6-luna", "responses", "", "note.unknown", binary, "", true, responsesPart + " has no media type, and its filename extension is not supported by" + subject},
-		{"OpenAI octet-stream PDF filename", "openai-gpt-5.6-luna", "responses", "application/octet-stream", "note.pdf", binary, "", false, ""},
-		{"Anthropic plain text", "anthropic-claude-opus-4-8", "responses", "text/plain", "note.txt", text, "", false, ""},
-		{"Anthropic untyped raw binary", "anthropic-claude-opus-4-8", "responses", "", "note.txt", binary, "", true, responsesPart + " needs a base64 data URL that names its media type, such as application/pdf, for" + subject},
-		{"Anthropic extracted CSV", "anthropic-claude-opus-4-8", "responses", "text/csv", "note.csv", text, "always", false, ""},
-		{"Azure Responses PDF", "azure-gpt-5.6-luna", "responses", "application/pdf", "note.pdf", binary, "", false, ""},
-		{"Azure PDF that only Responses read", "azure-gpt-5.6-luna", "chat/completions", "application/pdf", "note.pdf", binary, "", false, ""},
-		{"Azure Chat PDF", "azure-gpt-5.6-luna route:azure-chat-completions", "chat/completions", "application/pdf", "note.pdf", binary, "", false, chatPart + " documents are not supported by" + subject},
-		{"Azure extracted text", "azure-gpt-5.6-luna", "chat/completions", "text/plain", "note.txt", text, "always", false, ""},
+		{"OpenAI Chat PDF", "deployment:openai-gpt-5.6-luna", "chat/completions", "application/pdf", "note.pdf", binary, "", false, ""},
+		{"OpenAI Chat CSV", "deployment:openai-gpt-5.6-luna", "chat/completions", "text/csv", "note.csv", text, "", false, chatPart + " is text/csv, which is not supported by" + subject + hint},
+		{"OpenAI Chat CSV where needed", "deployment:openai-gpt-5.6-luna", "chat/completions", "text/csv", "note.csv", text, "auto", false, ""},
+		{"OpenAI Chat untyped source file", "deployment:openai-gpt-5.6-luna", "chat/completions", "", "main.rs", text, "off", true, chatPart + " has no media type, and its filename extension is not supported by" + subject + hint},
+		{"OpenAI Chat extracted CSV", "deployment:openai-gpt-5.6-luna", "chat/completions", "text/csv", "note.csv", text, "always", false, ""},
+		{"OpenAI Responses CSV", "deployment:openai-gpt-5.6-luna", "responses", "text/csv", "note.csv", text, "", false, ""},
+		{"OpenAI Responses DOCX", "deployment:openai-gpt-5.6-luna", "responses", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "note.docx", binary, "", false, ""},
+		{"OpenAI Responses unknown binary", "deployment:openai-gpt-5.6-luna", "responses", "application/x-unknown", "note.pdf", binary, "", false, responsesPart + " is application/x-unknown, which is not supported by" + subject},
+		{"OpenAI raw PDF filename", "deployment:openai-gpt-5.6-luna", "chat/completions", "", "note.PDF", binary, "", true, ""},
+		{"OpenAI unknown filename", "deployment:openai-gpt-5.6-luna", "responses", "", "note.unknown", binary, "", true, responsesPart + " has no media type, and its filename extension is not supported by" + subject},
+		{"OpenAI octet-stream PDF filename", "deployment:openai-gpt-5.6-luna", "responses", "application/octet-stream", "note.pdf", binary, "", false, ""},
+		{"Anthropic plain text", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", "note.txt", text, "", false, ""},
+		{"Anthropic untyped raw binary", "deployment:anthropic-claude-opus-4-8", "responses", "", "note.txt", binary, "", true, responsesPart + " needs a base64 data URL that names its media type, such as application/pdf, for" + subject},
+		{"Anthropic extracted CSV", "deployment:anthropic-claude-opus-4-8", "responses", "text/csv", "note.csv", text, "always", false, ""},
+		{"Azure Responses PDF", "deployment:azure-gpt-5.6-luna", "responses", "application/pdf", "note.pdf", binary, "", false, ""},
+		{"Azure PDF that only Responses read", "deployment:azure-gpt-5.6-luna", "chat/completions", "application/pdf", "note.pdf", binary, "", false, ""},
+		{"Azure Chat PDF", "deployment:azure-gpt-5.6-luna route:azure-chat-completions", "chat/completions", "application/pdf", "note.pdf", binary, "", false, chatPart + " documents are not supported by" + subject},
+		{"Azure extracted text", "deployment:azure-gpt-5.6-luna", "chat/completions", "text/plain", "note.txt", text, "always", false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var config *policy.Config
@@ -562,8 +562,8 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 // type, and providers list few text types. Elsewhere it needs text extraction.
 func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 	const (
-		claude = "anthropic-claude-opus-4-8"
-		openai = "openai-gpt-5.6-luna"
+		claude = "deployment:anthropic-claude-opus-4-8"
+		openai = "deployment:openai-gpt-5.6-luna"
 	)
 	// claudeText is how Claude reads a text file: the source that Claude took for a CSV file in the
 	// capture, which also shows that it refuses the file's own type and text in base64.
@@ -660,17 +660,17 @@ func TestAutoTextExtractionFollowsTheDeployment(t *testing.T) {
 		name, model, route, mime, policy string
 		extracted                        bool
 	}{
-		{"Anthropic reads plain text", "anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"auto"}}}`, false},
-		{"Anthropic reads CSV as plain text", "anthropic-claude-opus-4-8", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}}}`, false},
-		{"OpenAI Responses reads CSV", "openai-gpt-5.6-luna", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}}}`, false},
-		{"OpenAI Chat does not read CSV", "openai-gpt-5.6-luna", "chat/completions", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}}}`, true},
-		{"input checks read the text", "openai-gpt-5.6-luna", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}},"input":{"asciiOnly":true}}`, true},
-		{"redaction reads the text", "anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"auto"},"redaction":{"presets":["email_address"]}}}`, true},
-		{"always", "anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"always"}}}`, true},
-		{"a media type that is always extracted", "anthropic-claude-opus-4-8", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto","text/csv":"always"}}}`, true},
-		{"another media type of the same policy", "anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"auto","text/csv":"always"}}}`, false},
-		{"a media type alone", "openai-gpt-5.6-luna", "chat/completions", "text/csv", `{"plugins":{"textExtraction":{"text/csv":"auto"}}}`, true},
-		{"a media type that stays a file in an extracted family", "openai-gpt-5.6-luna", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"always","text/csv":"auto"}}}`, false},
+		{"Anthropic reads plain text", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"auto"}}}`, false},
+		{"Anthropic reads CSV as plain text", "deployment:anthropic-claude-opus-4-8", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}}}`, false},
+		{"OpenAI Responses reads CSV", "deployment:openai-gpt-5.6-luna", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}}}`, false},
+		{"OpenAI Chat does not read CSV", "deployment:openai-gpt-5.6-luna", "chat/completions", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}}}`, true},
+		{"input checks read the text", "deployment:openai-gpt-5.6-luna", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}},"input":{"asciiOnly":true}}`, true},
+		{"redaction reads the text", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"auto"},"redaction":{"presets":["email_address"]}}}`, true},
+		{"always", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"always"}}}`, true},
+		{"a media type that is always extracted", "deployment:anthropic-claude-opus-4-8", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto","text/csv":"always"}}}`, true},
+		{"another media type of the same policy", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"auto","text/csv":"always"}}}`, false},
+		{"a media type alone", "deployment:openai-gpt-5.6-luna", "chat/completions", "text/csv", `{"plugins":{"textExtraction":{"text/csv":"auto"}}}`, true},
+		{"a media type that stays a file in an extracted family", "deployment:openai-gpt-5.6-luna", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"always","text/csv":"auto"}}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config := organizationPolicy(t, tc.policy)
@@ -744,13 +744,13 @@ func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 		return ValidateRequest(state)
 	}
 	for _, name := range []string{"text", "one second", "six seconds", "two clips"} {
-		if err := validate(name, "openai-gpt-6.3-astra"); err != nil {
+		if err := validate(name, "deployment:openai-gpt-6.3-astra"); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	// OpenAI's Chat Completions take no audio for the model, so a client of theirs goes through
 	// Responses, unless its request names the route that takes none.
-	chat := `{"model":"openai-gpt-6.3-astra","messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}},{"type":"text","text":"What is this?"}]}]}`
+	chat := `{"model":"deployment:openai-gpt-6.3-astra","messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}},{"type":"text","text":"What is this?"}]}]}`
 	const heard = `[{"type":"message","role":"user","content":[{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"},{"type":"input_text","text":"What is this?"}]}]`
 	if sent, _, _ := providerBody(t, "/v1/chat/completions", chat); !sameJSON(t, sent["input"], []byte(heard)) {
 		t.Errorf("Chat Completions audio became %s, want %s", sent["input"], heard)
@@ -760,8 +760,8 @@ func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 		t.Errorf("audio on the Chat Completions route: %v", err)
 	}
 	for name, refusal := range map[string]struct{ model, words string }{
-		"Chat Completions' audio object": {"openai-gpt-6.3-astra", "Unknown parameter: 'input[0].content[0].input_audio'."},
-		"another model":                  {"openai-gpt-6-luna", "audio input is not supported"},
+		"Chat Completions' audio object": {"deployment:openai-gpt-6.3-astra", "Unknown parameter: 'input[0].content[0].input_audio'."},
+		"another model":                  {"deployment:openai-gpt-6-luna", "audio input is not supported"},
 	} {
 		if err := validate(name, refusal.model); err == nil || !strings.Contains(err.Error(), refusal.words) {
 			t.Errorf("%s: %v", name, err)

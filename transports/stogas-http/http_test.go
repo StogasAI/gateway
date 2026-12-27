@@ -1971,7 +1971,7 @@ func TestWriteSSEStreamLeavesOutAChunkThatSaysNothing(t *testing.T) {
 	ctx := newTestRequest(t)
 	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	stream := make(chan *schemas.BifrostStreamChunk)
-	state := preparedState(t, "/v1/chat/completions", `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],"stream":true}`)
+	state := preparedState(t, "/v1/chat/completions", `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],"stream":true}`)
 	reader := startTestStream(&Server{}, ctx, bifrostCtx, state, stream, cancel, nil)
 	defer reader.Close()
 	go func() {

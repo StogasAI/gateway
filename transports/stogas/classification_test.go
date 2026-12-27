@@ -49,7 +49,7 @@ func classificationJSON(t *testing.T, state *State) string {
 // deltas, and the request record holds the input's and the output's results.
 func TestClassificationOfAChatStream(t *testing.T) {
 	state := classifiedState(t, "/v1/chat/completions", `["hidden_characters","language"]`,
-		`{"model":"openai-gpt-5.6-sol","stream":true,"messages":[{"role":"user","content":"Please translate this email into a more formal tone and keep it short. Thank you for the help.​​"}]}`)
+		`{"model":"deployment:openai-gpt-5.6-sol","stream":true,"messages":[{"role":"user","content":"Please translate this email into a more formal tone and keep it short. Thank you for the help.​​"}]}`)
 	adapter := DefaultAdapter{}
 	for i, text := range []string{germanReply[:40], germanReply[40:] + "​", "​"} {
 		chunk := validChatProviderChunk("chat_stream", false)
@@ -70,7 +70,7 @@ func TestClassificationOfAChatStream(t *testing.T) {
 // same request, as after a pricing failure, does not classify again.
 func TestClassificationTimesTheOutput(t *testing.T) {
 	state := classifiedState(t, "/v1/chat/completions", `["language"]`,
-		`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"Please translate this email into a more formal tone."}]}`)
+		`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"Please translate this email into a more formal tone."}]}`)
 	clock := state.Resolution.PluginClock()
 	input := clock.Took(plugins.Classification)
 	if input <= 0 {
@@ -98,7 +98,7 @@ func TestClassificationTimesTheOutput(t *testing.T) {
 // starts a run of its own.
 func TestClassificationReadsEachOutputText(t *testing.T) {
 	state := classifiedState(t, "/v1/chat/completions", `["hidden_characters","language"]`,
-		`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"Hallo"}]}`)
+		`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"Hallo"}]}`)
 	var response schemas.BifrostChatResponse
 	if err := json.Unmarshal([]byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"`+germanReply+`​","tool_calls":[{"type":"function","function":{"name":"lookup","arguments":"​{\"q\":\"Please translate this email into a more formal tone and keep it short.`+"\U000E0041"+`\"}"}}]}}]}`), &response); err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestClassificationReadsEachOutputText(t *testing.T) {
 }
 
 func TestClassificationOfResponses(t *testing.T) {
-	body := `{"model":"openai-gpt-5.6-sol","input":"` + germanReply + `"}`
+	body := `{"model":"deployment:openai-gpt-5.6-sol","input":"` + germanReply + `"}`
 	index, part := 0, 0
 	delta := func(eventType schemas.ResponsesStreamResponseType, text string) *schemas.BifrostResponsesStreamResponse {
 		return &schemas.BifrostResponsesStreamResponse{Type: eventType, OutputIndex: &index, ContentIndex: &part, Delta: &text}
@@ -172,7 +172,7 @@ func TestClassificationOfResponses(t *testing.T) {
 }
 
 func TestNoClassifiersLeaveNoSection(t *testing.T) {
-	state := classifiedState(t, "/v1/responses", `[]`, `{"model":"openai-gpt-5.6-sol","input":"`+germanReply+`"}`)
+	state := classifiedState(t, "/v1/responses", `[]`, `{"model":"deployment:openai-gpt-5.6-sol","input":"`+germanReply+`"}`)
 	state.classifyResponsesOutput(&schemas.BifrostResponsesResponse{Output: []schemas.ResponsesMessage{{
 		Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage),
 		Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{{

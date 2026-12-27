@@ -480,7 +480,7 @@ func TestOpenAIExplicitCacheWriteUsageIsOnePromptPartition(t *testing.T) {
 func TestRecordedCacheLifetimesSettleAtTheirPrices(t *testing.T) {
 	for capture, model := range map[string]string{
 		"openai/prompt-cache-lifetimes": "provider:openai gpt-5.6-luna",
-		"azure/prompt-cache-lifetimes":  "azure-gpt-5.6-luna",
+		"azure/prompt-cache-lifetimes":  "deployment:azure-gpt-5.6-luna",
 	} {
 		exchanges := providerCapture(t, capture)
 		for _, name := range []string{"responses ttl 12h", "responses ttl 12h again", "responses breakpoint ttl 12h", "responses breakpoint ttl 30m under ttl 12h"} {

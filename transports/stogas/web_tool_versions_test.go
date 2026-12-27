@@ -148,7 +148,7 @@ func TestClaudeTakesWebSearchAndWebFetchInOneResponsesRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _, _ := providerBody(t, "/v1/responses", encodeJSON(t, map[string]any{
-		"model": "anthropic-claude-haiku-5-5", "input": took.Messages[0].Content, "tools": took.Tools,
+		"model": "deployment:anthropic-claude-haiku-5-5", "input": took.Messages[0].Content, "tools": took.Tools,
 	}))
 	var sent []any
 	if err := json.Unmarshal(body["tools"], &sent); err != nil {
@@ -175,34 +175,34 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 		refusal string
 		tools   []string
 	}{
-		{name: "basic version", deployment: "anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20250910"`, tools: []string{"web_fetch"}},
-		{name: "newer version", deployment: "anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20260209"`,
+		{name: "basic version", deployment: "deployment:anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20250910"`, tools: []string{"web_fetch"}},
+		{name: "newer version", deployment: "deployment:anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20260209"`,
 			tools: []string{"code_interpreter", "web_fetch"}},
-		{name: "newer version called directly", deployment: "anthropic-claude-haiku-5-5",
+		{name: "newer version called directly", deployment: "deployment:anthropic-claude-haiku-5-5",
 			fields: `,"type":"web_fetch_20260318","allowed_callers":["direct"]`, tools: []string{"web_fetch"}},
-		{name: "newer version called by either", deployment: "anthropic-claude-haiku-5-5",
+		{name: "newer version called by either", deployment: "deployment:anthropic-claude-haiku-5-5",
 			fields: `,"type":"web_fetch_20260318","allowed_callers":["direct","code_execution_20260120"]`,
 			tools:  []string{"code_interpreter", "web_fetch"}},
-		{name: "basic version with a code caller", deployment: "anthropic-claude-haiku-5-5",
+		{name: "basic version with a code caller", deployment: "deployment:anthropic-claude-haiku-5-5",
 			fields:  `,"type":"web_fetch_20250910","allowed_callers":["code_execution_20260120"]`,
 			refusal: "web_fetch_20260209"},
 		// A version newer than this build goes on with the customer's own credential, and like every
 		// version since February 2026 it lets code call the tool unless it says otherwise.
-		{name: "version that this build does not know", deployment: "anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20270101"`,
+		{name: "version that this build does not know", deployment: "deployment:anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20270101"`,
 			tools: []string{"code_interpreter", "web_fetch"}},
-		{name: "model whose code calls no tools", deployment: "anthropic-claude-haiku-4-5", fields: `,"type":"web_fetch_20260318"`,
+		{name: "model whose code calls no tools", deployment: "deployment:anthropic-claude-haiku-4-5", fields: `,"type":"web_fetch_20260318"`,
 			refusal: "No deployment for this request runs all of web_fetch_20260318, code_interpreter."},
-		{name: "model whose code calls no tools, called directly", deployment: "anthropic-claude-haiku-4-5",
+		{name: "model whose code calls no tools, called directly", deployment: "deployment:anthropic-claude-haiku-4-5",
 			fields: `,"type":"web_fetch_20260318","allowed_callers":["direct"]`, tools: []string{"web_fetch"}},
-		{name: "hosting without code execution", deployment: "azure-claude-haiku-5-5-v2", fields: `,"type":"web_fetch_20260318"`,
+		{name: "hosting without code execution", deployment: "deployment:azure-claude-haiku-5-5-v2", fields: `,"type":"web_fetch_20260318"`,
 			refusal: "No deployment for this request runs all of web_fetch_20260318, code_interpreter."},
-		{name: "hosting without code execution, basic version", deployment: "azure-claude-haiku-5-5-v2",
+		{name: "hosting without code execution, basic version", deployment: "deployment:azure-claude-haiku-5-5-v2",
 			fields: `,"type":"web_fetch_20250910"`, tools: []string{"web_fetch"}},
 		// Microsoft's own hosting runs the basic version alone, whoever may call the tool.
-		{name: "hosting that runs the basic version alone", deployment: "azure-claude-haiku-5-5-v2",
+		{name: "hosting that runs the basic version alone", deployment: "deployment:azure-claude-haiku-5-5-v2",
 			fields:  `,"type":"web_fetch_20260318","allowed_callers":["direct"]`,
 			refusal: "No deployment for this request runs web_fetch_20260318."},
-		{name: "hosting that runs the basic version alone, version that this build does not know", deployment: "azure-claude-haiku-5-5-v2",
+		{name: "hosting that runs the basic version alone, version that this build does not know", deployment: "deployment:azure-claude-haiku-5-5-v2",
 			fields:  `,"type":"web_fetch_20270101","allowed_callers":["direct"]`,
 			refusal: "No deployment for this request runs web_fetch_20270101."},
 	} {
@@ -239,7 +239,7 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 // execution tool would use.
 func TestResponsesRouteTakesClaudeWebToolVersions(t *testing.T) {
 	request := func(tool string, extra string) string {
-		return `{"model":"anthropic-claude-haiku-5-5","input":"hi","tools":[` + tool + `]` + extra + `}`
+		return `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[` + tool + `]` + extra + `}`
 	}
 	for tool, want := range map[string]string{
 		`{"type":"web_search_20260318","response_inclusion":"excluded","allowed_callers":["direct"]}`: `{"type":"web_search_20260318","name":"web_search","response_inclusion":"excluded","allowed_callers":["direct"]}`,
@@ -277,7 +277,7 @@ func TestResponsesRouteTakesClaudeWebToolVersions(t *testing.T) {
 // input tokens in each sampling pass, which Anthropic adds to the request.
 func TestClaudeCodeExecutionHoldCoversItsToolTokens(t *testing.T) {
 	hold := func(fields string) int {
-		body := `{"model":"anthropic-claude-haiku-5-5","max_tokens":64,"messages":[{"role":"user","content":"hi"}],` +
+		body := `{"model":"deployment:anthropic-claude-haiku-5-5","max_tokens":64,"messages":[{"role":"user","content":"hi"}],` +
 			`"tools":[{"name":"web_fetch","max_uses":1,"max_content_tokens":1000` + fields + `}]}`
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: []byte(body)})
 		if err != nil {

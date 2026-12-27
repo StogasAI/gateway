@@ -40,7 +40,7 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"unknown text block field", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","future":true}]}]}`, "Unknown parameter: 'messages[0].content[0].future'."},
 		{"tool call unknown field", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","future":true,"function":{"name":"lookup","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"done"}]}`, "Unknown parameter: 'messages[1].tool_calls[0].future'."},
 		{"tool call non-string arguments", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":{}}}]},{"role":"tool","tool_call_id":"call_1","content":"done"}]}`, "messages[1].tool_calls[0].function.arguments has an invalid type or value"},
-		{"Anthropic reasoning detail unknown field", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"assistant","content":"answer","reasoning_details":[{"index":0,"type":"reasoning.encrypted","data":"opaque","future":true}]},{"role":"user","content":"continue"}]}`, "Unknown parameter: 'messages[0].reasoning_details[0].future'."},
+		{"Anthropic reasoning detail unknown field", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"assistant","content":"answer","reasoning_details":[{"index":0,"type":"reasoning.encrypted","data":"opaque","future":true}]},{"role":"user","content":"continue"}]}`, "Unknown parameter: 'messages[0].reasoning_details[0].future'."},
 		{"message image url", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi","image_url":"https://example.com/x.png"}]}`, "Unknown parameter: 'messages[0].image_url'."},
 		{"input file content block", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"input_file","file_data":"data:text/plain;base64,aGk="}]}]}`, "Invalid value: 'input_file'."},
 		{"text block input audio", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hi","input_audio":{"data":"abc","format":"mp3"}}]}]}`, "Unknown parameter: 'messages[0].content[0].input_audio'."},
@@ -63,32 +63,32 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"function strict string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","strict":"true"}}]}`, "tools[0].function.strict has an invalid type or value"},
 		{"tool choice shorthand", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":{"type":"function","name":"lookup"}}`, "Unknown parameter: 'tool_choice.name'."},
 		{"tool choice unknown field", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":{"type":"function","function":{"name":"lookup","future":true}}}`, "Unknown parameter: 'tool_choice.function.future'."},
-		{"anthropic hosted tool", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "Invalid value: 'web_search'. Supported values are: 'custom', 'function'."},
-		{"anthropic custom tool", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","custom":{"name":"custom_tool"}}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
+		{"anthropic hosted tool", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "Invalid value: 'web_search'. Supported values are: 'custom', 'function'."},
+		{"anthropic custom tool", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","custom":{"name":"custom_tool"}}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
 		{"metadata non-string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"a":1}}`, "metadata.a must be a string"},
 		{"metadata control character", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"team":"a\nb"}}`, "metadata.team must be a valid string up to 512 bytes without control characters"},
 		{"metadata NUL key", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"a\u0000":"b"}}`, "metadata keys must be valid strings up to 64 bytes without control characters"},
-		{"anthropic cache control bad ttl", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"24h"}}`, "cache_control.ttl must be 5m or 1h"},
-		{"anthropic cache control bad type", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"persisted","ttl":"1h"}}`, "cache_control.type must be ephemeral"},
+		{"anthropic cache control bad ttl", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"24h"}}`, "cache_control.ttl must be 5m or 1h"},
+		{"anthropic cache control bad type", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"persisted","ttl":"1h"}}`, "cache_control.type must be ephemeral"},
 		{"openai context management", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"context_management":{"edits":[{"type":"compact_20260112"}]}}`, "context_management is not supported on deployment openai-gpt-5.5-2026-04-23. Remove it or choose another deployment."},
-		{"anthropic logit bias", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"logit_bias":{"123":1}}`, "logit_bias is not supported for the selected deployment"},
-		{"anthropic logprobs", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"logprobs":true}`, "logprobs is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
+		{"anthropic logit bias", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"logit_bias":{"123":1}}`, "logit_bias is not supported for the selected deployment"},
+		{"anthropic logprobs", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"logprobs":true}`, "logprobs is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"prompt cache isolation key", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"prompt_cache_isolation_key":"tenant-a"}`, "prompt_cache_isolation_key is not supported"},
 		{"moderation", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"moderation":{"model":"omni-moderation-latest","policy":{"input":{"mode":"block"}}}}`, "moderation is not supported; no request or response is moderated"},
-		{"speed", `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"speed":"fast"}`, `speed is not supported; use service_tier "fast"`},
-		{"inference geo", `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"inference_geo":"us"}`, "inference_geo is not supported; use a regional deployment ID or a routing filter"},
-		{"anthropic top logprobs", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"top_logprobs":1}`, "top_logprobs is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
-		{"anthropic web search options", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"web_search_options":{"search_context_size":"low"}}`, "web_search_options is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
+		{"speed", `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"speed":"fast"}`, `speed is not supported; use service_tier "fast"`},
+		{"inference geo", `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"inference_geo":"us"}`, "inference_geo is not supported; use a regional deployment ID or a routing filter"},
+		{"anthropic top logprobs", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"top_logprobs":1}`, "top_logprobs is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
+		{"anthropic web search options", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"web_search_options":{"search_context_size":"low"}}`, "web_search_options is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"prediction unknown field", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"prediction":{"type":"content","content":"answer","future":true}}`, "Unknown parameter: 'prediction.future'."},
 		{"response format unknown field", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_object","future":true}}`, "Unknown parameter: 'response_format.future'."},
 		{"openai reasoning display", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning_display":"brief"}`, "Invalid value: 'brief'. Supported values are: 'omitted', 'summarized', 'updates'."},
-		{"anthropic json object response format", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_object"}}`, "response_format.type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
-		{"anthropic stop conflicts with stop sequences", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"stop":["DONE"],"stop_sequences":["END"]}`, "stop conflicts with stop_sequences"},
+		{"anthropic json object response format", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_object"}}`, "response_format.type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
+		{"anthropic stop conflicts with stop sequences", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"stop":["DONE"],"stop_sequences":["END"]}`, "stop conflicts with stop_sequences"},
 		{"conflicting reasoning alias", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"effort":"minimal"},"reasoning_effort":"minimal"}`, "conflicts"},
 		{"bad reasoning object", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":"low"}`, "reasoning has an invalid type or value"},
 		{"bad reasoning max tokens", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning_max_tokens":0}`, "reasoning.max_tokens must be at least 1; turn reasoning off with the effort none"},
 		{"bad nested reasoning max tokens", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"max_tokens":"many"}}`, "reasoning.max_tokens has an invalid type or value"},
-		{"conflicting reasoning controls", `{"model":"anthropic-claude-opus-4-6","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":4096,"reasoning":{"effort":"high","max_tokens":1024}}`, "reasoning effort conflicts"},
+		{"conflicting reasoning controls", `{"model":"deployment:anthropic-claude-opus-4-6","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":4096,"reasoning":{"effort":"high","max_tokens":1024}}`, "reasoning effort conflicts"},
 		{"bad reasoning enabled type", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"enabled":"yes"}}`, "reasoning.enabled has an invalid type or value"},
 		{"unknown reasoning effort", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"ultra"}`, "must be one of"},
 		{"chat reasoning summary", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"summary":"auto"}}`, "Unknown parameter: 'reasoning.summary'."},
@@ -97,7 +97,7 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"store string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"store":"false"}`, "store has an invalid type or value"},
 		{"stream options unknown key", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"unknown":true}}`, "Unknown parameter: 'stream_options.unknown'."},
 		{"stream obfuscation string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_obfuscation":"yes"}}`, "stream_options.include_obfuscation has an invalid type or value"},
-		{"anthropic mcp toolset", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"remote"}]}`, "Invalid value: 'mcp_toolset'. Supported values are: 'custom', 'function'."},
+		{"anthropic mcp toolset", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"remote"}]}`, "Invalid value: 'mcp_toolset'. Supported values are: 'custom', 'function'."},
 		{"openai mcp toolset", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"remote"}]}`, "Invalid value: 'mcp_toolset'. Supported values are: 'custom', 'function'."},
 	}
 
@@ -122,12 +122,12 @@ func TestSDKDefaultsAreAcceptedAcrossProvidersAndInterfaces(t *testing.T) {
 		model     string
 	}{
 		{"OpenAI Chat", false, "provider:openai gpt-5.5"},
-		{"Azure Chat", false, "azure-gpt-5.6-sol"},
-		{"Anthropic Chat", false, "anthropic-claude-sonnet-4-6"},
-		{"Chutes Chat", false, "chutes-glm-5.2"},
+		{"Azure Chat", false, "deployment:azure-gpt-5.6-sol"},
+		{"Anthropic Chat", false, "deployment:anthropic-claude-sonnet-4-6"},
+		{"Chutes Chat", false, "deployment:chutes-glm-5.2"},
 		{"OpenAI Responses", true, "provider:openai gpt-5.5"},
-		{"Azure Responses", true, "azure-gpt-5.6-sol"},
-		{"Anthropic Responses", true, "anthropic-claude-sonnet-4-6"},
+		{"Azure Responses", true, "deployment:azure-gpt-5.6-sol"},
+		{"Anthropic Responses", true, "deployment:anthropic-claude-sonnet-4-6"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Every stream is padded, so every deployment takes a client's word on it.
@@ -149,7 +149,7 @@ func TestSDKDefaultsAreAcceptedAcrossProvidersAndInterfaces(t *testing.T) {
 func TestAnthropicCarriesParallelToolCallsFalse(t *testing.T) {
 	chatTools := `"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]`
 	responsesTools := `"input":"hi","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]`
-	for _, model := range []string{"anthropic-claude-sonnet-4-6", "azure-claude-opus-4-8-v1-anthropic-hosted"} {
+	for _, model := range []string{"deployment:anthropic-claude-sonnet-4-6", "deployment:azure-claude-opus-4-8-v1-anthropic-hosted"} {
 		for _, tc := range []struct {
 			path       string
 			tools      string
@@ -239,7 +239,7 @@ func TestOpenAIProviderOwnedScalarsReachTheWireUnchanged(t *testing.T) {
 
 func TestChatPolicyAllowsAnthropicSpecificFieldsForAnthropicDeployments(t *testing.T) {
 	err := validateResolvedChat(t, `{
-		"model":"anthropic-claude-sonnet-4-6",
+		"model":"deployment:anthropic-claude-sonnet-4-6",
 		"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],
 		"cache_control":{"type":"ephemeral","ttl":"1h"},
 		"top_p":0.9,
@@ -260,12 +260,12 @@ func TestChatPolicyAllowsAnthropicSpecificFieldsForAnthropicDeployments(t *testi
 // A task budget reaches Claude as the client wrote it, whatever its values are. Only a name or a JSON type that
 // none of its fields has is refused.
 func TestAnthropicTaskBudgetValidation(t *testing.T) {
-	const opus = "anthropic-claude-opus-4-7"
+	const opus = "deployment:anthropic-claude-opus-4-7"
 	for name, tc := range map[string]struct{ model, taskBudget, want string }{
 		"a budget":                     {opus, `{"type":"tokens","total":20000}`, ""},
-		"a small one on another model": {"anthropic-claude-sonnet-4-6", `{"type":"tokens","total":1000,"remaining":2000}`, ""},
-		"nothing remaining":            {"anthropic-claude-opus-4-8", `{"type":"tokens","total":20000,"remaining":0}`, ""},
-		"most of it remaining":         {"anthropic-claude-fable-5", `{"type":"tokens","total":20000,"remaining":19000}`, ""},
+		"a small one on another model": {"deployment:anthropic-claude-sonnet-4-6", `{"type":"tokens","total":1000,"remaining":2000}`, ""},
+		"nothing remaining":            {"deployment:anthropic-claude-opus-4-8", `{"type":"tokens","total":20000,"remaining":0}`, ""},
+		"most of it remaining":         {"deployment:anthropic-claude-fable-5", `{"type":"tokens","total":20000,"remaining":19000}`, ""},
 		"no type":                      {opus, `{"total":20000}`, ""},
 		"another type":                 {opus, `{"type":"future","total":20000}`, ""},
 		"no total":                     {opus, `{"type":"tokens"}`, ""},
@@ -299,7 +299,7 @@ func TestAnthropicTaskBudgetValidation(t *testing.T) {
 // compaction on Chat Completions, whose reply has no place for its summary.
 func TestAnthropicContextManagementValidation(t *testing.T) {
 	const (
-		opus, sonnet = "anthropic-claude-opus-5", "anthropic-claude-sonnet-4-6"
+		opus, sonnet = "deployment:anthropic-claude-opus-5", "deployment:anthropic-claude-sonnet-4-6"
 		chat         = "/v1/chat/completions"
 		tools        = `{"type":"clear_tool_uses_20250919"`
 		thinking     = `{"type":"clear_thinking_20251015"`
@@ -307,7 +307,7 @@ func TestAnthropicContextManagementValidation(t *testing.T) {
 	)
 	prompts := map[string]string{chat: `"messages":[{"role":"user","content":"hi"}]`, "/v1/responses": `"input":"hi"`, "/v1/messages": `"max_tokens":16,"messages":[{"role":"user","content":"hi"}]`}
 	for name, tc := range map[string]struct{ model, edits, sent string }{
-		"tools by default": {"anthropic-claude-haiku-4-5", tools + `}`, ""},
+		"tools by default": {"deployment:anthropic-claude-haiku-4-5", tools + `}`, ""},
 		"tools with every option": {opus, tools + `,"clear_at_least":{"type":"input_tokens","value":0},"clear_tool_inputs":["lookup"],"exclude_tools":["preserve"],` +
 			`"keep":{"type":"tool_uses","value":0},"trigger":{"type":"input_tokens","value":30000}}`, ""},
 		"thinking kept by a word":      {sonnet, thinking + `,"keep":"all"}`, ""},
@@ -320,7 +320,7 @@ func TestAnthropicContextManagementValidation(t *testing.T) {
 		"an amount without its value":  {opus, tools + `,"clear_at_least":{"type":"input_tokens"}}`, ""},
 		"compaction by default":        {opus, compact + `}`, ""},
 		"compaction with every option": {sonnet, compact + `,"trigger":{"type":"input_tokens","value":50000},"pause_after_compaction":true,"instructions":"Preserve decisions"}`, ""},
-		"compaction with null options": {"azure-claude-opus-4-8-v2", compact + `,"trigger":null,"instructions":null,"pause_after_compaction":null}`, compact + `}`},
+		"compaction with null options": {"deployment:azure-claude-opus-4-8-v2", compact + `,"trigger":null,"instructions":null,"pause_after_compaction":null}`, compact + `}`},
 		"compaction by tool uses":      {opus, compact + `,"trigger":{"type":"tool_uses","value":50000}}`, ""},
 	} {
 		for path, prompt := range prompts {
@@ -372,11 +372,11 @@ func TestChatPolicyAllowsDeclaredFunctionToolChoice(t *testing.T) {
 		`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tool_choice":"auto"}`,
 		`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tool_choice":"none"}`,
 		`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":"required"}`,
-		`{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":"required"}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":"required"}`,
 		`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":{"type":"function","function":{"name":"lookup"}}}`,
 		`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"parallel_tool_calls":false,"tool_choice":{"type":"function","function":{"name":"lookup"}}}`,
 		`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object","properties":{"cache_control":{"type":"string"}}}}}],"tool_choice":{"type":"function","function":{"name":"lookup"}}}`,
-		`{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object","properties":{"cache_control":{"type":"string"}}}}}],"tool_choice":{"type":"function","function":{"name":"lookup"}}}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object","properties":{"cache_control":{"type":"string"}}}}}],"tool_choice":{"type":"function","function":{"name":"lookup"}}}`,
 	} {
 		if err := validateResolvedChat(t, body); err != nil {
 			t.Fatalf("expected declared tool choice to pass, got %v\nbody=%s", err, body)
@@ -393,10 +393,10 @@ func TestChatClientToolContinuationReachesEveryProviderWireLosslessly(t *testing
 		// The route keeps Chat Completions, which the deployment leaves for Responses when a request
 		// declares tools.
 		{name: "OpenAI", model: "route:openai-chat-completions gpt-5.5"},
-		{name: "Azure OpenAI", model: "azure-gpt-5.6-sol route:azure-chat-completions"},
-		{name: "Anthropic", model: "anthropic-claude-sonnet-4-6", anthropicWire: true},
-		{name: "Azure Claude", model: "azure-claude-opus-4-8-v1-anthropic-hosted", anthropicWire: true},
-		{name: "Chutes", model: "chutes-glm-5.2"},
+		{name: "Azure OpenAI", model: "deployment:azure-gpt-5.6-sol route:azure-chat-completions"},
+		{name: "Anthropic", model: "deployment:anthropic-claude-sonnet-4-6", anthropicWire: true},
+		{name: "Azure Claude", model: "deployment:azure-claude-opus-4-8-v1-anthropic-hosted", anthropicWire: true},
+		{name: "Chutes", model: "deployment:chutes-glm-5.2"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -487,8 +487,8 @@ func TestChatSignedReasoningHistoryReachesAnthropicFamilyWireLosslessly(t *testi
 		model string
 		name  string
 	}{
-		{name: "Anthropic", model: "anthropic-claude-sonnet-4-6"},
-		{name: "Azure Claude", model: "azure-claude-opus-4-8-v1-anthropic-hosted"},
+		{name: "Anthropic", model: "deployment:anthropic-claude-sonnet-4-6"},
+		{name: "Azure Claude", model: "deployment:azure-claude-opus-4-8-v1-anthropic-hosted"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"first"},{"role":"assistant","content":"answer","reasoning":"visible thought\n","reasoning_details":[{"index":0,"type":"reasoning.text","text":"visible thought","signature":"signed-thought"},{"index":1,"type":"reasoning.encrypted","data":"opaque-redacted"}]},{"role":"user","content":"continue"}],"reasoning":{"effort":"high"}}`, tc.model)
@@ -554,7 +554,7 @@ func TestChatResponseFormatReachesProviderWireRequest(t *testing.T) {
 		},
 		{
 			name: "anthropic json schema",
-			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_schema","json_schema":{"name":"answer","schema":{"type":"object","properties":{"ok":{"type":"boolean"}}}}}}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_schema","json_schema":{"name":"answer","schema":{"type":"object","properties":{"ok":{"type":"boolean"}}}}}}`,
 		},
 	}
 	for _, tc := range cases {
@@ -617,7 +617,7 @@ func TestChatResponseFormatReachesProviderWireRequest(t *testing.T) {
 
 // A cache mark on a message of Chat Completions stands on its content for Claude, which marks blocks alone.
 func TestAMessagesCacheMarkReachesClaude(t *testing.T) {
-	sent := sentTo(t, "anthropic-claude-sonnet-4-6", "/v1/chat/completions", `"messages":[{"role":"user","cache_control":{"type":"ephemeral"},"content":"hi"}]`)
+	sent := sentTo(t, "deployment:anthropic-claude-sonnet-4-6", "/v1/chat/completions", `"messages":[{"role":"user","cache_control":{"type":"ephemeral"},"content":"hi"}]`)
 	if missing := lost("", parsedJSON(t, `{"messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}]}`), sent); len(missing) > 0 {
 		t.Fatalf("Claude gets %v, which lacks %v", sent, missing)
 	}
@@ -627,7 +627,7 @@ func TestAnthropicCacheControlRejectsUnknownKeys(t *testing.T) {
 	for path, prompt := range map[string]string{
 		"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}]`, "/v1/responses": `"input":"hi"`,
 	} {
-		err := requestCheckError(t, path, `{"model":"anthropic-claude-sonnet-4-6",`+prompt+`,"cache_control":{"type":"ephemeral","ttl":"1h","scope":"future-provider-owned"}}`)
+		err := requestCheckError(t, path, `{"model":"deployment:anthropic-claude-sonnet-4-6",`+prompt+`,"cache_control":{"type":"ephemeral","ttl":"1h","scope":"future-provider-owned"}}`)
 		if err == nil || err.Error() != "Unknown parameter: 'cache_control.scope'." {
 			t.Errorf("%s: %v", path, err)
 		}
@@ -638,7 +638,7 @@ func TestAnthropicCacheControlRejectsUnknownKeys(t *testing.T) {
 // passes it through and holds the requested write TTL.
 func TestAnthropicResponsesCacheControlOnImageAndFileReachesTheWire(t *testing.T) {
 	cacheControl := `"cache_control":{"type":"ephemeral","ttl":"1h"}`
-	body := `{"model":"anthropic-claude-sonnet-4-6","max_output_tokens":16,"input":[{"role":"user","content":[` +
+	body := `{"model":"deployment:anthropic-claude-sonnet-4-6","max_output_tokens":16,"input":[{"role":"user","content":[` +
 		`{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8=",` + cacheControl + `},` +
 		`{"type":"input_file","filename":"a.pdf","file_data":"data:application/pdf;base64,aGVsbG8=",` + cacheControl + `},` +
 		`{"type":"input_text","text":"Say ok"}]}]}`
@@ -704,22 +704,22 @@ func TestAnthropicCachePrewarmAllowsZeroOutputTokens(t *testing.T) {
 		{
 			name: "chat top-level cache_control",
 			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"5m"},"max_completion_tokens":0}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"5m"},"max_completion_tokens":0}`,
 		},
 		{
 			name: "chat content cache_control max_tokens alias",
 			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral","ttl":"1h"}}]}],"max_tokens":0}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral","ttl":"1h"}}]}],"max_tokens":0}`,
 		},
 		{
 			name: "responses top-level cache_control",
 			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","cache_control":{"type":"ephemeral","ttl":"5m"},"max_output_tokens":0}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","cache_control":{"type":"ephemeral","ttl":"5m"},"max_output_tokens":0}`,
 		},
 		{
 			name: "responses input cache_control",
 			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral","ttl":"1h"}}]}],"max_output_tokens":0}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral","ttl":"1h"}}]}],"max_output_tokens":0}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -758,8 +758,8 @@ func TestAnthropicCachePrewarmAllowsZeroOutputTokens(t *testing.T) {
 
 func TestAnthropicFastDeploymentUsesModelSlugAndStandardTier(t *testing.T) {
 	for _, body := range []string{
-		`{"model":"provider:anthropic anthropic-claude-opus-5-fast","messages":[{"role":"user","content":"hi"}]}`,
-		`{"model":"provider:anthropic anthropic-claude-opus-5-fast","messages":[{"role":"user","content":"hi"}],"service_tier":"fast"}`,
+		`{"model":"provider:anthropic deployment:anthropic-claude-opus-5-fast","messages":[{"role":"user","content":"hi"}]}`,
+		`{"model":"provider:anthropic deployment:anthropic-claude-opus-5-fast","messages":[{"role":"user","content":"hi"}],"service_tier":"fast"}`,
 	} {
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 			Method: "POST",
@@ -796,7 +796,7 @@ func TestAnthropicUSDeploymentSetsInferenceGeoInternally(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"provider:anthropic anthropic-claude-opus-5-fast-us","messages":[{"role":"user","content":"hi"}]}`),
+		Body:   []byte(`{"model":"provider:anthropic deployment:anthropic-claude-opus-5-fast-us","messages":[{"role":"user","content":"hi"}]}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -839,14 +839,14 @@ func TestNoOpCompatibilityFieldsDoNotReachProvider(t *testing.T) {
 			deployment: "anthropic-claude-opus-4-8",
 			outputCap:  "max_tokens",
 			path:       "/v1/chat/completions",
-			body:       `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi","audio":null,"image_url":null,"sdk_extension":null}],"max_completion_tokens":16,"sdk_trace":null,"user":"caller","safety_identifier":"caller","audio":null,"function_call":null,"functions":[],"fallbacks":[],"container":null,"modalities":["text"],"n":1,"response_format":{"type":"text"},"tools":[],"tool_choice":"none","parallel_tool_calls":false,"prompt_cache_isolation_key":"","store":null,"stream_options":null}`,
+			body:       `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi","audio":null,"image_url":null,"sdk_extension":null}],"max_completion_tokens":16,"sdk_trace":null,"user":"caller","safety_identifier":"caller","audio":null,"function_call":null,"functions":[],"fallbacks":[],"container":null,"modalities":["text"],"n":1,"response_format":{"type":"text"},"tools":[],"tool_choice":"none","parallel_tool_calls":false,"prompt_cache_isolation_key":"","store":null,"stream_options":null}`,
 		},
 		{
 			name:       "anthropic responses",
 			deployment: "anthropic-claude-opus-4-8",
 			outputCap:  "max_tokens",
 			path:       "/v1/responses",
-			body:       `{"model":"anthropic-claude-opus-4-8","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi","image_url":null,"sdk_extension":null}],"sdk_extension":null}],"max_output_tokens":16,"sdk_trace":null,"user":"caller","safety_identifier":"caller","background":false,"conversation":null,"previous_response_id":"","fallbacks":[],"container":null,"store":null,"stream_options":null,"truncation":"disabled","text":{"format":{"type":"text"}},"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"client_metadata":{"x-codex-turn":"1","trace":null},"request_country":"US"}`,
+			body:       `{"model":"deployment:anthropic-claude-opus-4-8","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi","image_url":null,"sdk_extension":null}],"sdk_extension":null}],"max_output_tokens":16,"sdk_trace":null,"user":"caller","safety_identifier":"caller","background":false,"conversation":null,"previous_response_id":"","fallbacks":[],"container":null,"store":null,"stream_options":null,"truncation":"disabled","text":{"format":{"type":"text"}},"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"client_metadata":{"x-codex-turn":"1","trace":null},"request_country":"US"}`,
 		},
 		{
 			name:       "openai chat SDK defaults",
@@ -936,7 +936,7 @@ func TestUnknownTopLevelFieldsAreRefusedBeforeRouting(t *testing.T) {
 		{
 			name:  "first unknown field in byte order",
 			path:  "/v1/responses",
-			body:  `{"model":"anthropic-claude-opus-4-8","input":"hi","zz_extension":1,"include_server_side_tool_invocations":true,"sdk_trace":{"id":"trace_1"}}`,
+			body:  `{"model":"deployment:anthropic-claude-opus-4-8","input":"hi","zz_extension":1,"include_server_side_tool_invocations":true,"sdk_trace":{"id":"trace_1"}}`,
 			param: "include_server_side_tool_invocations",
 		},
 		{
@@ -993,43 +993,43 @@ func TestAnthropicOutboundServiceTierMapping(t *testing.T) {
 		{
 			name: "chat omitted",
 			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}]}`,
+			body: `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}]}`,
 			want: "auto",
 		},
 		{
 			name: "chat default",
 			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"service_tier":"default"}`,
+			body: `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"service_tier":"default"}`,
 			want: "auto",
 		},
 		{
 			name: "responses omitted",
 			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":16}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":16}`,
 			want: "auto",
 		},
 		{
 			name: "responses fast",
 			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-opus-5-5-fast","input":"hi","max_output_tokens":16}`,
+			body: `{"model":"deployment:anthropic-claude-opus-5-5-fast","input":"hi","max_output_tokens":16}`,
 			want: "standard_only",
 		},
 		{
 			name: "messages omitted",
 			path: "/v1/messages",
-			body: `{"model":"anthropic-claude-sonnet-4-6","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`,
 			want: "auto",
 		},
 		{
 			name: "messages standard_only",
 			path: "/v1/messages",
-			body: `{"model":"anthropic-claude-sonnet-4-6","max_tokens":16,"messages":[{"role":"user","content":"hi"}],"service_tier":"standard_only"}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","max_tokens":16,"messages":[{"role":"user","content":"hi"}],"service_tier":"standard_only"}`,
 			want: "standard_only",
 		},
 		{
 			name: "messages fast",
 			path: "/v1/messages",
-			body: `{"model":"anthropic-claude-opus-5-5-fast","max_tokens":16,"messages":[{"role":"user","content":"hi"}],"speed":"fast","service_tier":"auto"}`,
+			body: `{"model":"deployment:anthropic-claude-opus-5-5-fast","max_tokens":16,"messages":[{"role":"user","content":"hi"}],"speed":"fast","service_tier":"auto"}`,
 			want: "standard_only",
 		},
 	}
@@ -1404,8 +1404,8 @@ func TestSessionIDNeverReachesProviders(t *testing.T) {
 		{"/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],` + session + `}`},
 		{"/v1/chat/completions", `{"model":"provider:chutes qwen3.6-27b","messages":[{"role":"user","content":"hi"}],` + session + `}`},
 		{"/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi",` + session + `}`},
-		{"/v1/chat/completions", `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],` + session + `}`},
-		{"/v1/responses", `{"model":"google-cloud-gemini-3.8-flash","input":"hi",` + session + `}`},
+		{"/v1/chat/completions", `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],` + session + `}`},
+		{"/v1/responses", `{"model":"deployment:google-cloud-gemini-3.8-flash","input":"hi",` + session + `}`},
 	} {
 		if sent, _, _ := providerBody(t, tc.path, tc.body); sent["session_id"] != nil {
 			t.Errorf("the provider got session_id for %s: %v", tc.body, sent)
@@ -1466,16 +1466,16 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"stored prompt", `{"model":"provider:openai gpt-5.5","input":"hi","prompt":{"id":"pmpt_123"}}`, "prompt is not supported; send the prompt text in instructions and input"},
 		{"chat output limit", `{"model":"provider:openai gpt-5.5","input":"hi","max_tokens":16}`, "max_tokens is a Chat Completions field; use max_output_tokens"},
 		{"chat response format", `{"model":"provider:openai gpt-5.5","input":"hi","response_format":{"type":"json_object"}}`, "response_format is a Chat Completions field; use text.format"},
-		{"speed", `{"model":"anthropic-claude-opus-4-8","input":"hi","speed":"fast"}`, `speed is not supported; use service_tier "fast"`},
-		{"inference geo", `{"model":"anthropic-claude-opus-4-8","input":"hi","inference_geo":"us"}`, "inference_geo is not supported; use a regional deployment ID or a routing filter"},
+		{"speed", `{"model":"deployment:anthropic-claude-opus-4-8","input":"hi","speed":"fast"}`, `speed is not supported; use service_tier "fast"`},
+		{"inference geo", `{"model":"deployment:anthropic-claude-opus-4-8","input":"hi","inference_geo":"us"}`, "inference_geo is not supported; use a regional deployment ID or a routing filter"},
 		{"moderation", `{"model":"provider:openai gpt-5.5","input":"hi","moderation":{"model":"omni-moderation-latest","policy":{"output":{"mode":"block"}}}}`, "moderation is not supported; no request or response is moderated"},
-		{"anthropic cache control bad ttl", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","cache_control":{"type":"ephemeral","ttl":"24h"}}`, "cache_control.ttl must be 5m or 1h"},
-		{"anthropic message cache control unsupported", `{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","cache_control":{"type":"ephemeral"},"content":"hi"}]}`, "Unknown parameter: 'input[0].cache_control'."},
+		{"anthropic cache control bad ttl", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","cache_control":{"type":"ephemeral","ttl":"24h"}}`, "cache_control.ttl must be 5m or 1h"},
+		{"anthropic message cache control unsupported", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","cache_control":{"type":"ephemeral"},"content":"hi"}]}`, "Unknown parameter: 'input[0].cache_control'."},
 		{"responses text unknown field", `{"model":"provider:openai gpt-5.5","input":"hi","text":{"future":true}}`, "Unknown parameter: 'text.future'."},
 		{"responses text format unknown field", `{"model":"provider:openai gpt-5.5","input":"hi","text":{"format":{"type":"text","future":true}}}`, "Unknown parameter: 'text.format.future'."},
-		{"anthropic responses json object format", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","text":{"format":{"type":"json_object"}}}`, "text.format.type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
-		{"stream obfuscation string", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","stream":true,"stream_options":{"include_obfuscation":"yes"}}`, "stream_options.include_obfuscation has an invalid type or value"},
-		{"responses stop unsupported before stop sequences conflict", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","stop":["DONE"],"stop_sequences":["END"]}`, "stop is a Chat Completions field, which the Responses API does not have"},
+		{"anthropic responses json object format", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","text":{"format":{"type":"json_object"}}}`, "text.format.type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
+		{"stream obfuscation string", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","stream":true,"stream_options":{"include_obfuscation":"yes"}}`, "stream_options.include_obfuscation has an invalid type or value"},
+		{"responses stop unsupported before stop sequences conflict", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","stop":["DONE"],"stop_sequences":["END"]}`, "stop is a Chat Completions field, which the Responses API does not have"},
 		{"openai context management", `{"model":"provider:openai gpt-5.5","input":"hi","context_management":{"edits":[{"type":"compact_20260112"}]}}`, "context_management is not supported on deployment openai-gpt-5.5-2026-04-23. Remove it or choose another deployment."},
 		{"reasoning effort bad type", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning.effort":3}`, "reasoning.effort has an invalid type or value"},
 		{"responses bad reasoning object", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning":"low"}`, "reasoning has an invalid type or value"},
@@ -1499,26 +1499,26 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"openai hosted shell skill", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"local","skills":[{"skill_id":"skill_1"}]}}]}`, "Unknown parameter: 'tools[0].environment.skills[0].skill_id'."},
 		{"openai local shell", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"local_shell"}]}`, "Invalid value: 'local_shell'."},
 		{"openai apply patch unknown fields name the first in order", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"apply_patch","zone":"a","name":"patch","strict":true}]}`, "Unknown parameter: 'tools[0].zone'."},
-		{"anthropic shell", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"shell"}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
-		{"anthropic apply patch", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"apply_patch"}]}`, "The tool apply_patch is supported only for OpenAI's models on OpenAI"},
-		{"anthropic shell call", `{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
+		{"anthropic shell", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"shell"}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
+		{"anthropic apply patch", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"apply_patch"}]}`, "The tool apply_patch is supported only for OpenAI's models on OpenAI"},
+		{"anthropic shell call", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
 		{"shell call commands as text", `{"model":"provider:openai gpt-5.5","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":"ls"}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "input[0].action.commands has an invalid type or value"},
 		{"shell call unknown action field", `{"model":"provider:openai gpt-5.5","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"],"user":"root"}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "Unknown parameter: 'input[0].action.user'."},
 		{"openai computer", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"computer_use_preview"}]}`, "Invalid value: 'computer_use_preview'."},
 		{"namespace without name", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","description":"CRM","tools":[{"type":"function","name":"find"}]}]}`, "Missing required parameter: 'tools[0].name'."},
 		{"namespace unknown field", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","defer_loading":true,"tools":[{"type":"function","name":"find"}]}]}`, "Unknown parameter: 'tools[0].defer_loading'."},
 		{"namespace hosted tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"web_search"}]}]}`, "Invalid value: 'web_search'. Supported values are: 'custom', 'function'."},
-		{"namespace tool cache control", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"function","name":"find","cache_control":{"type":"ephemeral"}}]}]}`, "Unknown parameter: 'tools[0].tools[0].cache_control'."},
-		{"anthropic namespace custom tool", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"custom","name":"note"}]}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
+		{"namespace tool cache control", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"function","name":"find","cache_control":{"type":"ephemeral"}}]}]}`, "Unknown parameter: 'tools[0].tools[0].cache_control'."},
+		{"anthropic namespace custom tool", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"custom","name":"note"}]}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
 		{"openai memory", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"memory"}]}`, "Invalid value: 'memory'."},
 		{"openai programmatic tool calling", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"programmatic_tool_calling"}]}`, "Invalid value: 'programmatic_tool_calling'."},
-		{"bedrock remote mcp", `{"model":"aws-claude-haiku-5-5","input":"hi","tools":[{"type":"mcp","server_label":"remote","server_url":"https://example.com/mcp","allowed_tools":["search"],"require_approval":"never"}]}`, "No deployment for this request runs mcp. Remove the tool or choose another model."},
-		{"anthropic custom", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"custom","name":"shell"}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
-		{"anthropic local shell", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"local_shell"}]}`, "Invalid value: 'local_shell'."},
-		{"anthropic unknown fetch caller", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_fetch_20250910","name":"web_fetch","allowed_callers":["code_execution_20250825"]}]}`, "tools[0].allowed_callers lets code call the tool, which needs web_fetch_20260209 or later"},
-		{"anthropic max tool calls beside both web tools", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","max_tool_calls":2,"tools":[{"type":"web_search_20250305","name":"web_search"},{"type":"web_fetch_20250910","name":"web_fetch"}]}`, "max_tool_calls is not supported beside both web_search and web_fetch on Claude"},
-		{"anthropic code execution", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"code_execution_20250825","name":"code_execution"}],"max_tool_calls":1}`, "Invalid value: 'code_execution_20250825'."},
-		{"anthropic computer use", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"computer_20251124","name":"computer"}],"max_tool_calls":1}`, "Invalid value: 'computer_20251124'."},
+		{"bedrock remote mcp", `{"model":"deployment:aws-claude-haiku-5-5","input":"hi","tools":[{"type":"mcp","server_label":"remote","server_url":"https://example.com/mcp","allowed_tools":["search"],"require_approval":"never"}]}`, "No deployment for this request runs mcp. Remove the tool or choose another model."},
+		{"anthropic custom", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"custom","name":"shell"}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
+		{"anthropic local shell", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"local_shell"}]}`, "Invalid value: 'local_shell'."},
+		{"anthropic unknown fetch caller", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_fetch_20250910","name":"web_fetch","allowed_callers":["code_execution_20250825"]}]}`, "tools[0].allowed_callers lets code call the tool, which needs web_fetch_20260209 or later"},
+		{"anthropic max tool calls beside both web tools", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","max_tool_calls":2,"tools":[{"type":"web_search_20250305","name":"web_search"},{"type":"web_fetch_20250910","name":"web_fetch"}]}`, "max_tool_calls is not supported beside both web_search and web_fetch on Claude"},
+		{"anthropic code execution", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"code_execution_20250825","name":"code_execution"}],"max_tool_calls":1}`, "Invalid value: 'code_execution_20250825'."},
+		{"anthropic computer use", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"computer_20251124","name":"computer"}],"max_tool_calls":1}`, "Invalid value: 'computer_20251124'."},
 		{"openai web fetch", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_fetch_20250910"}],"max_tool_calls":1}`, "No deployment for this request runs web_fetch_20250910."},
 		{"openai code execution version", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"code_execution_20250825"}],"max_tool_calls":1}`, "Invalid value: 'code_execution_20250825'."},
 		{"openai empty web search suffix", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_"}],"max_tool_calls":1}`, "Invalid value: 'web_search_'."},
@@ -1633,37 +1633,37 @@ func TestReasoningEffortAdmissionAcrossCatalogModels(t *testing.T) {
 		{
 			name: "Anthropic accepted max effort",
 			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"reasoning":{"effort":"max"}}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"reasoning":{"effort":"max"}}`,
 			want: "max",
 		},
 		{
 			name: "Anthropic Opus preserves xhigh",
 			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-opus-4-8","input":"hi","reasoning":{"effort":"xhigh"}}`,
+			body: `{"model":"deployment:anthropic-claude-opus-4-8","input":"hi","reasoning":{"effort":"xhigh"}}`,
 			want: "xhigh",
 		},
 		{
 			name: "Azure maps minimal to nearest low effort",
 			path: "/v1/responses",
-			body: `{"model":"azure-gpt-5.6-sol","input":"hi","reasoning":{"effort":"minimal"}}`,
+			body: `{"model":"deployment:azure-gpt-5.6-sol","input":"hi","reasoning":{"effort":"minimal"}}`,
 			want: "low",
 		},
 		{
 			name: "Claude 4.6 runs xhigh as high, as Claude Code does",
 			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","reasoning":{"effort":"xhigh"}}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","reasoning":{"effort":"xhigh"}}`,
 			want: "high",
 		},
 		{
 			name: "Kimi maps xhigh upward to max on a tie",
 			path: "/v1/chat/completions",
-			body: `{"model":"chutes-kimi-k3","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"xhigh"}`,
+			body: `{"model":"deployment:chutes-kimi-k3","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"xhigh"}`,
 			want: "max",
 		},
 		{
 			name: "GLM-5.2 stops reasoning at minimal, as at Z.ai",
 			path: "/v1/chat/completions",
-			body: `{"model":"chutes-glm-5.2","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"minimal"}`,
+			body: `{"model":"deployment:chutes-glm-5.2","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"minimal"}`,
 			want: "none",
 		},
 	}
@@ -1841,7 +1841,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 						name += "/" + effort
 					}
 					t.Run(name, func(t *testing.T) {
-						requestBody := map[string]any{"model": deploymentID}
+						requestBody := map[string]any{"model": "deployment:" + deploymentID}
 						switch interfaceName {
 						case "chat_completions":
 							requestBody["messages"] = []map[string]any{{"content": "hi", "role": "user"}}
@@ -2104,7 +2104,7 @@ func TestEveryAdvertisedManualReasoningBudgetReachesAnthropicWireFormat(t *testi
 				t.Run(deploymentID+"/"+interfaceName, func(t *testing.T) {
 					minimum := resolved.ReasoningMaxTokens.Minimum
 					requestBody := map[string]any{
-						"model":     deploymentID,
+						"model":     "deployment:" + deploymentID,
 						"reasoning": map[string]any{"max_tokens": minimum},
 					}
 					path := "/v1/responses"
@@ -2190,7 +2190,7 @@ func TestChatReasoningMaxTokensAliasUsesTheSameManualBudgetContract(t *testing.T
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"anthropic-claude-opus-4-6","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":2048,"reasoning_max_tokens":1024}`),
+		Body:   []byte(`{"model":"deployment:anthropic-claude-opus-4-6","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":2048,"reasoning_max_tokens":1024}`),
 	})
 	if err != nil {
 		t.Fatalf("resolve reasoning_max_tokens alias: %v", err)
@@ -2262,14 +2262,14 @@ func TestResponsesPolicyAllowsTextFunctionAndPricedWebSearch(t *testing.T) {
 	for _, body := range []string{
 		`{"model":"provider:openai gpt-5.5","input":"hi","stream":false,"instructions":"be brief","temperature":2.01,"top_p":1.01,"text":{"format":{"type":"json_schema","name":"answer","schema":{"type":"object"},"strict":true},"verbosity":"future-verbosity"},"truncation":"future","prompt_cache_key":"tenant-cache"}`,
 		`{"model":"provider:openai gpt-5.5","input":[{"type":"message","id":"msg_1","status":"completed","role":"assistant","content":[{"type":"output_text","text":"answer https://example.com","annotations":[{"type":"url_citation","start_index":7,"end_index":26,"title":"source","url":"https://example.com"}],"logprobs":[]}]},{"role":"user","content":"continue"}]}`,
-		`{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"answer https://example.com","annotations":[{"type":"url_citation","start_index":7,"end_index":26,"title":"source","url":"https://example.com","text":"source","encrypted_index":"opaque"}],"logprobs":[]}]},{"role":"user","content":"continue"}]}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"answer https://example.com","annotations":[{"type":"url_citation","start_index":7,"end_index":26,"title":"source","url":"https://example.com","text":"source","encrypted_index":"opaque"}],"logprobs":[]}]},{"role":"user","content":"continue"}]}`,
 		`{"model":"provider:openai gpt-5.5","input":"hi","reasoning":{"summary":"future-summary"}}`,
 		`{"model":"provider:openai gpt-5.5","input":"hi","reasoning":{"generate_summary":"future-summary"}}`,
 		`{"model":"provider:openai gpt-5.5","input":"hi","include":["web_search_call.action.sources","web_search_call.results","message.output_text.logprobs","reasoning.encrypted_content"],"top_logprobs":3}`,
 		`{"model":"provider:openai gpt-5.5","input":"hi","stream":true,"stream_options":{"include_obfuscation":false}}`,
 		`{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}],"tools":[{"type":"function","name":"lookup"}],"tool_choice":{"type":"function","name":"lookup"},"parallel_tool_calls":false}`,
 		`{"model":"provider:openai gpt-5.5","input":[{"type":"function_call","id":"fc_1","status":"completed","call_id":"call_1","name":"lookup","arguments":"{\"key\":\"value\"}"},{"type":"function_call_output","id":"fco_1","status":"completed","call_id":"call_1","output":"done"}],"tools":[{"type":"function","name":"lookup"}]}`,
-		`{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"function_call","call_id":"call_1","name":"lookup","arguments":"{\"key\":\"value\"}"},{"type":"function_call_output","call_id":"call_1","output":"done"}],"tools":[{"type":"function","name":"lookup"}]}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"type":"function_call","call_id":"call_1","name":"lookup","arguments":"{\"key\":\"value\"}"},{"type":"function_call_output","call_id":"call_1","output":"done"}],"tools":[{"type":"function","name":"lookup"}]}`,
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"custom","name":"lookup"}],"tool_choice":{"type":"custom","name":"lookup"}}`,
 		`{"model":"provider:openai gpt-5.5","input":[{"type":"custom_tool_call","call_id":"call_1","name":"lookup","input":"query"},{"type":"custom_tool_call_output","call_id":"call_1","output":"done"}],"tools":[{"type":"custom","name":"lookup"}]}`,
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell"},{"type":"apply_patch"}]}`,
@@ -2291,16 +2291,16 @@ func TestResponsesPolicyAllowsTextFunctionAndPricedWebSearch(t *testing.T) {
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview_2025_03_11"}],"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"web_search_preview_2025_03_11"}]},"max_tool_calls":2}`,
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview"}],"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search_preview"}]},"max_tool_calls":2}`,
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview"}],"tool_choice":"auto","max_tool_calls":128}`,
-		`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto","max_tool_calls":2}`,
-		`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`,
-		`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search","filters":{"allowed_domains":["example.com"],"blocked_domains":["blocked.example.com"]},"user_location":{"type":"approximate","country":"US","timezone":"America/New_York"}}],"tool_choice":"required","max_tool_calls":2}`,
-		`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search","name":"web_search"}],"tool_choice":"auto","max_tool_calls":2}`,
-		`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_fetch_20250910","name":"web_fetch","max_content_tokens":1000}],"tool_choice":"required"}`,
-		`{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],"cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"type":"function","name":"lookup","cache_control":{"type":"ephemeral"}}]}`,
-		`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"cache_control":{"type":"string"}}}}]}`,
-		`{"model":"anthropic-claude-sonnet-4-6","input":"hi","top_p":0.9,"top_k":40,"stop_sequences":["END"]}`,
-		`{"model":"anthropic-claude-sonnet-4-6","input":"hi","context_management":{"edits":[{"type":"compact_20260112","trigger":{"type":"input_tokens","value":50000},"pause_after_compaction":false,"instructions":null}]}}`,
-		`{"model":"anthropic-claude-opus-4-7","input":"hi","max_output_tokens":16,"task_budget":{"type":"tokens","total":20000,"remaining":19000}}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto","max_tool_calls":2}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search","filters":{"allowed_domains":["example.com"],"blocked_domains":["blocked.example.com"]},"user_location":{"type":"approximate","country":"US","timezone":"America/New_York"}}],"tool_choice":"required","max_tool_calls":2}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search","name":"web_search"}],"tool_choice":"auto","max_tool_calls":2}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_fetch_20250910","name":"web_fetch","max_content_tokens":1000}],"tool_choice":"required"}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],"cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"type":"function","name":"lookup","cache_control":{"type":"ephemeral"}}]}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"cache_control":{"type":"string"}}}}]}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","top_p":0.9,"top_k":40,"stop_sequences":["END"]}`,
+		`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","context_management":{"edits":[{"type":"compact_20260112","trigger":{"type":"input_tokens","value":50000},"pause_after_compaction":false,"instructions":null}]}}`,
+		`{"model":"deployment:anthropic-claude-opus-4-7","input":"hi","max_output_tokens":16,"task_budget":{"type":"tokens","total":20000,"remaining":19000}}`,
 	} {
 		if err := validateResolvedResponses(t, body); err != nil {
 			t.Fatalf("expected Responses request to pass: %v\nbody=%s", err, body)
@@ -2315,8 +2315,8 @@ func TestResponsesClientToolContinuationReachesProviderWireLosslessly(t *testing
 		anthropicWire bool
 	}{
 		{name: "OpenAI", model: "provider:openai gpt-5.5"},
-		{name: "Azure OpenAI", model: "azure-gpt-5.6-sol"},
-		{name: "Anthropic", model: "anthropic-claude-sonnet-4-6", anthropicWire: true},
+		{name: "Azure OpenAI", model: "deployment:azure-gpt-5.6-sol"},
+		{name: "Anthropic", model: "deployment:anthropic-claude-sonnet-4-6", anthropicWire: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2420,7 +2420,7 @@ func TestResponsesAssistantOutputHistoryReachesProviderWireLosslessly(t *testing
 		},
 		{
 			name:     "Anthropic citation",
-			body:     `{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"answer https://example.com","annotations":[{"type":"url_citation","start_index":7,"end_index":26,"title":"source","url":"https://example.com","text":"source","encrypted_index":"opaque"}],"logprobs":[]}]},{"role":"user","content":"continue"}]}`,
+			body:     `{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"answer https://example.com","annotations":[{"type":"url_citation","start_index":7,"end_index":26,"title":"source","url":"https://example.com","text":"source","encrypted_index":"opaque"}],"logprobs":[]}]},{"role":"user","content":"continue"}]}`,
 			wantWire: []string{`"encrypted_index":"opaque"`},
 		},
 	}
@@ -2796,7 +2796,7 @@ func TestIncludeTakesWhatOpenAIDocuments(t *testing.T) {
 		{"anthropic-claude-sonnet-5-5", "", "", "include[1] is not supported on deployment anthropic-claude-sonnet-5-5.", "include[1] is not supported on deployment anthropic-claude-sonnet-5-5."},
 	} {
 		ask := func(include, rest string) string {
-			return `{"model":"` + test.deployment + `","input":"hi",` + test.fields + `"include":[` + include + `]` + rest + `}`
+			return `{"model":"deployment:` + test.deployment + `","input":"hi",` + test.fields + `"include":[` + include + `]` + rest + `}`
 		}
 		every := `"web_search_call.action.sources",` + results + `,"file_search_call.results","code_interpreter_call.outputs",` +
 			`"computer_call_output.output.image_url","message.input_image.image_url","reasoning.encrypted_content"`
@@ -2838,12 +2838,12 @@ func TestIncludeTakesWhatOpenAIDocuments(t *testing.T) {
 			}
 		}
 	}
-	sent, _, _ := providerBody(t, "/v1/responses", `{"model":"openai-gpt-6-luna","input":"hi","reasoning":{"effort":"none"},"include":[`+logprobs+`],"top_logprobs":21}`)
+	sent, _, _ := providerBody(t, "/v1/responses", `{"model":"deployment:openai-gpt-6-luna","input":"hi","reasoning":{"effort":"none"},"include":[`+logprobs+`],"top_logprobs":21}`)
 	if string(sent["include"]) != `[`+logprobs+`,"reasoning.encrypted_content"]` || string(sent["top_logprobs"]) != "21" {
 		t.Errorf("OpenAI got the include %s and top_logprobs %s", sent["include"], sent["top_logprobs"])
 	}
 	// A Chat Completions deployment gets Chat's own switch for them.
-	if sent, _, _ := providerBody(t, "/v1/responses", `{"model":"aws-kimi-k3","input":"hi","include":[`+logprobs+`],"top_logprobs":2}`); string(sent["logprobs"]) != "true" || string(sent["top_logprobs"]) != "2" {
+	if sent, _, _ := providerBody(t, "/v1/responses", `{"model":"deployment:aws-kimi-k3","input":"hi","include":[`+logprobs+`],"top_logprobs":2}`); string(sent["logprobs"]) != "true" || string(sent["top_logprobs"]) != "2" {
 		t.Errorf("Kimi got logprobs %s and top_logprobs %s", sent["logprobs"], sent["top_logprobs"])
 	}
 }
@@ -2862,7 +2862,7 @@ func TestOpenAIResponsesEncryptedReasoningSharesInputEstimate(t *testing.T) {
 		},
 		{
 			name:        "Fast deployment context cap",
-			body:        `{"model":"openai-gpt-5.5-2026-04-23-fast","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"continue"}]},{"type":"reasoning","encrypted_content":"openai:acct-test:opaque-ciphertext"}],"max_output_tokens":16}`,
+			body:        `{"model":"deployment:openai-gpt-5.5-2026-04-23-fast","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"continue"}]},{"type":"reasoning","encrypted_content":"openai:acct-test:opaque-ciphertext"}],"max_output_tokens":16}`,
 			wantContext: 272000,
 		},
 		{
@@ -2961,7 +2961,7 @@ func TestResponsesTextFormatReachesProviderWireRequest(t *testing.T) {
 		},
 		{
 			name: "anthropic json schema",
-			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","text":{"format":{"type":"json_schema","name":"answer","schema":{"type":"object","properties":{"ok":{"type":"boolean"}}}}}}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","text":{"format":{"type":"json_schema","name":"answer","schema":{"type":"object","properties":{"ok":{"type":"boolean"}}}}}}`,
 		},
 	}
 	for _, tc := range cases {
@@ -3049,13 +3049,13 @@ func TestOpenAIPromptCacheOptionsAndBreakpointsReachWireRequest(t *testing.T) {
 		{
 			name:      "azure chat",
 			path:      "/v1/chat/completions",
-			body:      `{"model":"azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":[{"type":"text","text":"hi",` + breakpoint + `}]}],` + options + `,"prompt_cache_retention":"in_memory"}`,
+			body:      `{"model":"deployment:azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":[{"type":"text","text":"hi",` + breakpoint + `}]}],` + options + `,"prompt_cache_retention":"in_memory"}`,
 			retention: "in_memory",
 		},
 		{
 			name:      "azure responses",
 			path:      "/v1/responses",
-			body:      `{"model":"azure-gpt-5.6-sol","provider":"azure","input":[{"role":"user","content":[` + strings.TrimSuffix(textBlocks, ",") + `]}],` + options + `,"prompt_cache_retention":"in_memory"}`,
+			body:      `{"model":"deployment:azure-gpt-5.6-sol","provider":"azure","input":[{"role":"user","content":[` + strings.TrimSuffix(textBlocks, ",") + `]}],` + options + `,"prompt_cache_retention":"in_memory"}`,
 			retention: "in_memory",
 		},
 	}
@@ -3168,7 +3168,7 @@ func TestOpenAIPromptCacheFieldsReachTheWire(t *testing.T) {
 // a write's price follows its lifetime.
 func TestOpenAIPromptCachingRejectsUnrepresentableShapes(t *testing.T) {
 	const chat, responses = "/v1/chat/completions", "/v1/responses"
-	const luna, claude = "provider:openai gpt-5.6-luna", "anthropic-claude-sonnet-5"
+	const luna, claude = "provider:openai gpt-5.6-luna", "deployment:anthropic-claude-sonnet-5"
 	for _, tc := range []struct{ path, model, fields, want string }{
 		{responses, luna, `"input":"hi","prompt_cache_options":{"mode":1}`, "prompt_cache_options.mode has an invalid type or value"},
 		{chat, luna, `"messages":[{"role":"user","content":"hi"}],"prompt_cache_options":{"ttl":30}`, "prompt_cache_options.ttl has an invalid type or value"},
@@ -3198,13 +3198,13 @@ func TestCodexCacheKeyAndParallelCallsWorkOnEveryDeployment(t *testing.T) {
 		keyed bool
 	}{
 		{"provider:openai gpt-5.5", true},
-		{"azure-gpt-5.6-sol", true},
-		{"azure-deepseek-v4-pro", true},
-		{"azure-minimax-m3-v1-fireworks-hosted-us", false},
-		{"azure-gpt-oss-120b-v1", false},
-		{"anthropic-claude-sonnet-4-6", false},
-		{"azure-claude-opus-4-8-v1-anthropic-hosted", false},
-		{"chutes-glm-5.2", false},
+		{"deployment:azure-gpt-5.6-sol", true},
+		{"deployment:azure-deepseek-v4-pro", true},
+		{"deployment:azure-minimax-m3-v1-fireworks-hosted-us", false},
+		{"deployment:azure-gpt-oss-120b-v1", false},
+		{"deployment:anthropic-claude-sonnet-4-6", false},
+		{"deployment:azure-claude-opus-4-8-v1-anthropic-hosted", false},
+		{"deployment:chutes-glm-5.2", false},
 	} {
 		for _, request := range []struct{ path, body string }{
 			{"/v1/responses", `{"model":"` + tc.model + `","input":"hi","tools":[` + tool + `],"parallel_tool_calls":true,"prompt_cache_key":"tenant-a","max_output_tokens":64}`},
@@ -3228,7 +3228,7 @@ func TestCodexCacheKeyAndParallelCallsWorkOnEveryDeployment(t *testing.T) {
 // web, so it takes the tool only with live access.
 func TestClaudeWebSearchTakesOnlyLiveAccess(t *testing.T) {
 	body := func(access string) string {
-		return `{"model":"anthropic-claude-sonnet-5","input":"hi","tools":[{"type":"web_search","external_web_access":` + access + `}],"max_output_tokens":64}`
+		return `{"model":"deployment:anthropic-claude-sonnet-5","input":"hi","tools":[{"type":"web_search","external_web_access":` + access + `}],"max_output_tokens":64}`
 	}
 	fields, _, _ := providerBody(t, "/v1/responses", body("true"))
 	var tools []map[string]json.RawMessage
@@ -3253,12 +3253,12 @@ func TestClaudesOwnParametersReachTheProviderRequest(t *testing.T) {
 		{
 			name: "chat",
 			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"temperature":1.1,"top_k":0,"stop_sequences":["END"],"context_management":{"edits":[{"type":"clear_tool_uses_20250919","exclude_tools":["preserve"]}]}}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"temperature":1.1,"top_k":0,"stop_sequences":["END"],"context_management":{"edits":[{"type":"clear_tool_uses_20250919","exclude_tools":["preserve"]}]}}`,
 		},
 		{
 			name: "responses",
 			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-sonnet-4-6","input":"hi","temperature":1.1,"top_k":0,"stop_sequences":["END"],"context_management":{"edits":[{"type":"compact_20260112","instructions":"keep a compact summary"}]}}`,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","temperature":1.1,"top_k":0,"stop_sequences":["END"],"context_management":{"edits":[{"type":"compact_20260112","instructions":"keep a compact summary"}]}}`,
 		},
 	}
 	for _, tc := range tests {
@@ -3359,12 +3359,12 @@ func TestAnthropicTaskBudgetReachesProviderRequest(t *testing.T) {
 		{
 			name: "chat",
 			path: "/v1/chat/completions",
-			body: `{"model":"anthropic-claude-opus-4-7","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16,"task_budget":{"type":"tokens","total":20000,"remaining":19000}}`,
+			body: `{"model":"deployment:anthropic-claude-opus-4-7","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16,"task_budget":{"type":"tokens","total":20000,"remaining":19000}}`,
 		},
 		{
 			name: "responses",
 			path: "/v1/responses",
-			body: `{"model":"anthropic-claude-opus-4-7","input":"hi","max_output_tokens":16,"task_budget":{"type":"tokens","total":20000,"remaining":19000}}`,
+			body: `{"model":"deployment:anthropic-claude-opus-4-7","input":"hi","max_output_tokens":16,"task_budget":{"type":"tokens","total":20000,"remaining":19000}}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -3469,19 +3469,19 @@ func TestResponsesHostedToolsWithoutACapSendNone(t *testing.T) {
 		},
 		{
 			name:     "anthropic per-tool max_uses",
-			body:     `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`,
+			body:     `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`,
 			provider: schemas.Anthropic,
 			meterKey: meterAnthropicWebSearchCalls,
 		},
 		{
 			name:     "anthropic required hosted tool",
-			body:     `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"required"}`,
+			body:     `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"required"}`,
 			provider: schemas.Anthropic,
 			meterKey: meterAnthropicWebSearchCalls,
 		},
 		{
 			name:     "azure claude hosted tool",
-			body:     `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`,
+			body:     `{"model":"deployment:azure-claude-opus-4-8-v1-anthropic-hosted","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`,
 			provider: schemas.Azure,
 			meterKey: meterAnthropicWebSearchCalls,
 		},
@@ -3544,7 +3544,7 @@ func TestResponsesHostedToolsWithoutACapSendNone(t *testing.T) {
 }
 
 func TestAnthropicResponsesExplicitMaxToolCallsBecomesMaxUses(t *testing.T) {
-	for _, model := range []string{"anthropic-claude-sonnet-4-6", "azure-claude-opus-4-8-v1-anthropic-hosted"} {
+	for _, model := range []string{"deployment:anthropic-claude-sonnet-4-6", "deployment:azure-claude-opus-4-8-v1-anthropic-hosted"} {
 		t.Run(model, func(t *testing.T) { testExplicitMaxToolCallsBecomesMaxUses(t, model) })
 	}
 }
@@ -3588,7 +3588,7 @@ func TestAnthropicResponsesWebFetchOmittedCapSendsNoCap(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"anthropic-claude-sonnet-4-6","input":"Fetch https://example.com and summarize it.","cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"type":"web_fetch_20250910","name":"web_fetch","max_content_tokens":1000}],"max_output_tokens":64}`),
+		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"Fetch https://example.com and summarize it.","cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"type":"web_fetch_20250910","name":"web_fetch","max_content_tokens":1000}],"max_output_tokens":64}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3666,7 +3666,7 @@ func TestResponsesHostedToolsDoNotInjectCapWhenToolChoicePrecludesHostedCalls(t 
 		},
 		{
 			name:     "anthropic",
-			body:     `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"none"}`,
+			body:     `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"none"}`,
 			provider: schemas.Anthropic,
 			meterKey: meterAnthropicWebSearchCalls,
 		},
@@ -3678,7 +3678,7 @@ func TestResponsesHostedToolsDoNotInjectCapWhenToolChoicePrecludesHostedCalls(t 
 		},
 		{
 			name:     "anthropic selected function",
-			body:     `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"},{"type":"function","name":"lookup"}],"tool_choice":{"type":"function","name":"lookup"}}`,
+			body:     `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"},{"type":"function","name":"lookup"}],"tool_choice":{"type":"function","name":"lookup"}}`,
 			provider: schemas.Anthropic,
 			meterKey: meterAnthropicWebSearchCalls,
 		},
@@ -3742,7 +3742,7 @@ func TestAnthropicResponsesWebFetchToolChoiceNoneDoesNotReserveContentHeadroom(t
 		Method: "POST",
 		Path:   "/v1/responses",
 		Body: []byte(`{
-			"model":"anthropic-claude-sonnet-4-6",
+			"model":"deployment:anthropic-claude-sonnet-4-6",
 			"input":"Summarize https://example.com/article.",
 			"tools":[{"type":"web_fetch_20250910","name":"web_fetch","max_content_tokens":1000}],
 			"tool_choice":"none",
@@ -3786,7 +3786,7 @@ func TestToolChoicesNameTheirTool(t *testing.T) {
 		{responses, `{"type":"allowed_tools","mode":"auto","tools":[{"type":"web_search"},{"type":"function"}]}`, "tool_choice.tools[1].name"},
 		{responses, `{"type":"allowed_tools","mode":"auto","tools":[{"type":"custom"}]}`, "tool_choice.tools[0].name"},
 	} {
-		for _, model := range []string{"provider:openai gpt-5.5", "anthropic-claude-sonnet-4-6", "aws-kimi-k3"} {
+		for _, model := range []string{"provider:openai gpt-5.5", "deployment:anthropic-claude-sonnet-4-6", "deployment:aws-kimi-k3"} {
 			err := requestCheckError(t, tc.path, `{"model":"`+model+`",`+prompts[tc.path]+`,"tool_choice":`+tc.choice+`}`)
 			if want := "Missing required parameter: '" + tc.missing + "'."; err == nil || err.Error() != want {
 				t.Errorf("%s on %s: %v, want %q", tc.choice, model, err, want)
@@ -3813,12 +3813,12 @@ func TestResponsesWithoutAHostedToolCapHoldTenCallsAndSettleAll(t *testing.T) {
 		},
 		{
 			name:     "anthropic",
-			body:     `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`,
+			body:     `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`,
 			meterKey: meterAnthropicWebSearchCalls,
 		},
 		{
 			name:     "anthropic required",
-			body:     `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"required"}`,
+			body:     `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"required"}`,
 			meterKey: meterAnthropicWebSearchCalls,
 		},
 	}
@@ -3880,7 +3880,7 @@ func TestResponsesPolicyForwardsAnthropicCacheControl(t *testing.T) {
 		Method: "POST",
 		Path:   "/v1/responses",
 		Body: []byte(`{
-			"model":"anthropic-claude-sonnet-4-6",
+			"model":"deployment:anthropic-claude-sonnet-4-6",
 			"input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],
 			"cache_control":{"type":"ephemeral","ttl":"1h"},
 			"tools":[{"type":"function","name":"lookup","cache_control":{"type":"ephemeral"}}]
@@ -4247,7 +4247,7 @@ func TestAnthropicResponsesWebSearchPricingUsesObservedCalls(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"anthropic-claude-sonnet-4-6","input":"hi","cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":3}`),
+		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":3}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -4316,7 +4316,7 @@ func TestAnthropicResponsesWebFetchIsCappedAndTokenPriced(t *testing.T) {
 		Method: "POST",
 		Path:   "/v1/responses",
 		Body: []byte(`{
-			"model":"anthropic-claude-sonnet-4-6",
+			"model":"deployment:anthropic-claude-sonnet-4-6",
 			"input":"Summarize https://example.com/article in one sentence.",
 			"tools":[{
 				"type":"web_fetch_20250910",
@@ -4405,23 +4405,23 @@ func TestAnthropicCompactionHoldOnlyWhenTheTriggerIsReachable(t *testing.T) {
 	}{
 		{
 			name:           "clear-only context editing does not add sampling",
-			body:           `{"model":"anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":64,"context_management":{"edits":[{"type":"clear_tool_uses_20250919"}]}}`,
+			body:           `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":64,"context_management":{"edits":[{"type":"clear_tool_uses_20250919"}]}}`,
 			wantIterations: 1,
 		},
 		{
 			name:           "a short input stays below the default trigger",
-			body:           `{"model":"anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":64,"context_management":{"edits":[{"type":"compact_20260112"}]}}`,
+			body:           `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":64,"context_management":{"edits":[{"type":"compact_20260112"}]}}`,
 			wantIterations: 1,
 		},
 		{
 			name:            "two searches stay below the lowest trigger",
-			body:            `{"model":"anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":64,"context_management":{"edits":[{"type":"compact_20260112","trigger":{"type":"input_tokens","value":50000}}]},"tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":2}`,
+			body:            `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":64,"context_management":{"edits":[{"type":"compact_20260112","trigger":{"type":"input_tokens","value":50000}}]},"tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":2}`,
 			wantIterations:  3,
 			wantHostedCalls: "2",
 		},
 		{
 			name:            "ten searches can reach the lowest trigger",
-			body:            `{"model":"anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":64,"context_management":{"edits":[{"type":"compact_20260112","trigger":{"type":"input_tokens","value":50000}}]},"tools":[{"type":"web_search_20250305","name":"web_search"}]}`,
+			body:            `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","max_output_tokens":64,"context_management":{"edits":[{"type":"compact_20260112","trigger":{"type":"input_tokens","value":50000}}]},"tools":[{"type":"web_search_20250305","name":"web_search"}]}`,
 			wantIterations:  10,
 			wantCompaction:  true,
 			wantHostedCalls: "10",
@@ -4483,7 +4483,7 @@ func TestAnthropicResponsesPricesActualHostedToolUsageAboveHold(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":1}`),
+		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":1}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -4519,7 +4519,7 @@ func TestAnthropicStackedPricingModifiersHoldCoversUpstreamCost(t *testing.T) {
 		Method: "POST",
 		Path:   "/v1/responses",
 		Body: []byte(`{
-			"model":"provider:anthropic anthropic-claude-opus-5-fast-us",
+			"model":"provider:anthropic deployment:anthropic-claude-opus-5-fast-us",
 			"input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral","ttl":"1h"}}]}],
 			"cache_control":{"type":"ephemeral","ttl":"1h"},
 			"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":2}],
@@ -4763,7 +4763,7 @@ func TestSavedSelectionReachesProviderValidationWithoutRequestModel(t *testing.T
 			}
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 				Method: "POST", Path: path, Body: body,
-				Policy: organizationPolicy(t, `{"routing":{"models":{"allow":["`+explicit.Deployment.ID+`"]}}}`),
+				Policy: organizationPolicy(t, `{"routing":{"deployments":{"allow":["deployment:`+explicit.Deployment.ID+`"]}}}`),
 			})
 			if err != nil {
 				t.Fatal(err)

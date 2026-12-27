@@ -30,7 +30,7 @@ func TestCodexLiteToolsReachEveryProviderAsTopLevelTools(t *testing.T) {
 		{"OpenAI wire", codexLiteRequest("provider:openai gpt-5.5", codexFunctionTools+`,{"type":"custom","name":"apply_patch","description":"Patch files.","format":{"type":"grammar","syntax":"lark","definition":"start: \"x\""}}`)},
 		// Claude has no reasoning context setting, so a client that sends tools this way to Claude
 		// leaves it out.
-		{"Anthropic wire", strings.Replace(codexLiteRequest("anthropic-claude-sonnet-4-6", codexFunctionTools), `,"context":"all_turns"`, "", 1)},
+		{"Anthropic wire", strings.Replace(codexLiteRequest("deployment:anthropic-claude-sonnet-4-6", codexFunctionTools), `,"context":"all_turns"`, "", 1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body, _, _ := providerBody(t, "/v1/responses", tc.request)
@@ -54,7 +54,7 @@ func TestCodexLiteToolsReachEveryProviderAsTopLevelTools(t *testing.T) {
 		t.Fatalf("OpenAI reasoning = %s, want the context", got)
 	}
 	// Claude has no such setting, so it serves the request without it.
-	body, _, _ = providerBody(t, "/v1/responses", codexLiteRequest("anthropic-claude-sonnet-4-6", codexFunctionTools))
+	body, _, _ = providerBody(t, "/v1/responses", codexLiteRequest("deployment:anthropic-claude-sonnet-4-6", codexFunctionTools))
 	if encoded, _ := json.Marshal(body); strings.Contains(string(encoded), "all_turns") {
 		t.Fatalf("Claude got reasoning.context: %s", encoded)
 	}
@@ -86,12 +86,12 @@ func TestRefusalsCountTheClientsItems(t *testing.T) {
 		{"side by side", openAI, hi + tools + update + tools + other, "input[4].role"},
 		{"only after", openAI, hi + other + "," + tools + update + `{"role":"user","content":"hi"}`, "input[1].role"},
 		{"a value of another type", openAI, tools + hi + `{"role":"user","content":[{"type":"input_text","text":1}]}`, "input[2].content[0].text"},
-		{"a part that Chat Completions lacks", "chutes-glm-5.2", tools + hi + `{"role":"user","content":[{"type":"input_file","file_id":"file-1"}]}`, "input[2].content[0]"},
-		{"a call of an image that OpenAI keeps", "azure-gpt-5.6-sol", tools + hi + `{"type":"image_generation_call","id":"ig_1","status":"completed"}`, "input[2]"},
+		{"a part that Chat Completions lacks", "deployment:chutes-glm-5.2", tools + hi + `{"role":"user","content":[{"type":"input_file","file_id":"file-1"}]}`, "input[2].content[0]"},
+		{"a call of an image that OpenAI keeps", "deployment:azure-gpt-5.6-sol", tools + hi + `{"type":"image_generation_call","id":"ig_1","status":"completed"}`, "input[2]"},
 		{"an update's format of another type", openAI, tools + hi + `{"type":"configuration_update","text":{"format":{"type":"json_schema","name":"a","schema":1}}},` + hi[:len(hi)-1], "input[2].text.format.schema"},
 		{"an update's format without a type", openAI, tools + hi + `{"type":"configuration_update","text":{"format":{"schema":{}}}},` + hi[:len(hi)-1], "input[2].text.format.type"},
 		{"a format that a later update replaces", openAI, tools + `{"type":"configuration_update","text":{"format":{"schema":{}}}},` + hi + `{"type":"configuration_update","text":{"format":{"type":"text"}}},` + hi[:len(hi)-1], "input[1].text.format.type"},
-		{"an update's format that Claude lacks", "anthropic-claude-sonnet-4-6", tools + hi + `{"type":"configuration_update","text":{"format":{"type":"json_object"}}},` + hi[:len(hi)-1], "input[2].text.format.type"},
+		{"an update's format that Claude lacks", "deployment:anthropic-claude-sonnet-4-6", tools + hi + `{"type":"configuration_update","text":{"format":{"type":"json_object"}}},` + hi[:len(hi)-1], "input[2].text.format.type"},
 		{"the update itself", openAI, tools + hi + `{"type":"configuration_update","reasoning":{"effort":"huge"}},` + hi[:len(hi)-1], "input[2].reasoning.effort"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -108,7 +108,7 @@ func TestRefusalsCountTheClientsItems(t *testing.T) {
 func TestRefusalsNameTheToolThatTheClientWrote(t *testing.T) {
 	const (
 		openAI  = "provider:openai gpt-5.6-luna"
-		claude  = "anthropic-claude-sonnet-4-6"
+		claude  = "deployment:anthropic-claude-sonnet-4-6"
 		hi      = `{"role":"user","content":"hi"}`
 		read    = `{"type":"function","name":"read"}`
 		refused = `{"type":"programmatic_tool_calling"}`
@@ -140,7 +140,7 @@ func TestRefusalsNameTheToolThatTheClientWrote(t *testing.T) {
 		{"a setting of the request's own", claude, sized, declare(read) + hi, "tools[0]" + size},
 		{"a setting after a tool that a later item replaced", claude, "", declare(read+","+sized) + declare(read) + hi, "input[0].tools[1]" + size},
 		{"a setting after a namespace whose members all replaced others", claude, read, declare(namespace("functions", read)+","+sized) + hi, "input[0].tools[1]" + size},
-		{"one on Chat Completions' wire", "chutes-glm-5.2", "", declare(read+","+refused) + hi, "input[0].tools[1].type"},
+		{"one on Chat Completions' wire", "deployment:chutes-glm-5.2", "", declare(read+","+refused) + hi, "input[0].tools[1].type"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			tools := ""

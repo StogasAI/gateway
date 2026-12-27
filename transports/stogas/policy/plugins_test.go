@@ -124,7 +124,7 @@ func TestTextExtractionRequiresItsOwnRequestPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, section := range []string{"plugins.redaction", "plugins.textExtraction", "plugins"} {
-		source := ruleSource(t, `{"delegation":{"requests":["`+section+`"]}}`)
+		source := ruleSource(t, `{"delegation":{"requests":{"allow":["`+section+`"]}}}`)
 		base, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: source}})
 		if err != nil {
 			t.Fatal(err)
@@ -241,7 +241,7 @@ func TestInputCheckNamesTheSettingThatReadsAllInputText(t *testing.T) {
 		{"empty redaction", `{"plugins":{"redaction":{}}}`, ""},
 		{"ASCII input", `{"input":{"asciiOnly":true}}`, "input.asciiOnly"},
 		{"redaction", `{"plugins":{"redaction":{"presets":["email_address"]}}}`, "plugins.redaction"},
-		{"redaction of one request part", `{"plugins":{"redaction":{"presets":["email_address"],"parts":["toolResults"],"action":"refuse"}}}`, "plugins.redaction"},
+		{"redaction of one request part", `{"plugins":{"redaction":{"presets":["email_address"],"parts":["tool_results"],"action":"refuse"}}}`, "plugins.redaction"},
 		{"redaction of responses", `{"plugins":{"redaction":{"presets":["email_address"],"parts":["response"]}}}`, ""},
 		{"encrypted redaction", `{` + encrypted + `}`, "plugins.redaction"},
 		{"encrypted redaction of a matched rule", `{"rules":{"private":{"when":"provider.id == 'openai'",` + encrypted + `}}}`, "plugins.redaction"},
@@ -322,12 +322,12 @@ func TestASharedPluginSectionNamesTheFirstPolicy(t *testing.T) {
 // stay apart when the policies of a request combine.
 func TestRedactionPartsAndActions(t *testing.T) {
 	for source, want := range map[string]string{
-		`{"presets":["email_address"]}`:                                                             `{"presets":["email_address"]}`,
-		`{"presets":["email_address"],"parts":["request"],"action":"replace"}`:                      `{"presets":["email_address"]}`,
-		`{"presets":["email_address"],"parts":["tools","user","system","toolResults","assistant"]}`: `{"presets":["email_address"]}`,
-		`{"presets":["email_address"],"parts":["response","request"]}`:                              `{"presets":["email_address"],"parts":["request","response"]}`,
-		`{"presets":["email_address"],"parts":["response","user","system"],"action":"refuse"}`:      `{"presets":["email_address"],"parts":["system","user","response"],"action":"refuse"}`,
-		`{"customPattern":"x+","parts":["toolResults"],"action":"restore"}`:                         `{"customPatterns":["x+"],"presets":[],"parts":["toolResults"],"action":"restore"}`,
+		`{"presets":["email_address"]}`:                                                              `{"presets":["email_address"]}`,
+		`{"presets":["email_address"],"parts":["request"],"action":"replace"}`:                       `{"presets":["email_address"]}`,
+		`{"presets":["email_address"],"parts":["tools","user","system","tool_results","assistant"]}`: `{"presets":["email_address"]}`,
+		`{"presets":["email_address"],"parts":["response","request"]}`:                               `{"presets":["email_address"],"parts":["request","response"]}`,
+		`{"presets":["email_address"],"parts":["response","user","system"],"action":"refuse"}`:       `{"presets":["email_address"],"parts":["system","user","response"],"action":"refuse"}`,
+		`{"customPattern":"x+","parts":["tool_results"],"action":"restore"}`:                         `{"customPatterns":["x+"],"presets":[],"parts":["tool_results"],"action":"restore"}`,
 	} {
 		compiled, err := compileSourcePlugins([]byte(`{"redaction":` + source + `}`))
 		if err != nil {
@@ -353,7 +353,7 @@ func TestRedactionPartsAndActions(t *testing.T) {
 		}
 	}
 
-	org := ruleSource(t, `{"plugins":{"redaction":{"presets":["email_address"],"action":"restore"}},"rules":{"tools":{"plugins":{"redaction":{"presets":["credit_card_number"],"parts":["toolResults"],"action":"refuse"}}}}}`)
+	org := ruleSource(t, `{"plugins":{"redaction":{"presets":["email_address"],"action":"restore"}},"rules":{"tools":{"plugins":{"redaction":{"presets":["credit_card_number"],"parts":["tool_results"],"action":"refuse"}}}}}`)
 	key := ruleSource(t, `{"plugins":{"redaction":{"presets":["phone_number"],"action":"restore"}},"rules":{"replies":{"plugins":{"redaction":{"literals":[{"values":["Project Kestrel"]}],"parts":["response"]}}}}}`)
 	combined, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: KeyScope, Value: key}})
 	if err != nil {
@@ -378,7 +378,7 @@ func TestRedactionPartsAndActions(t *testing.T) {
 	want := `{"redactions":[` +
 		`{"presets":["email_address","phone_number"],"action":"restore"},` +
 		`{"presets":[],"literals":[{"text":"Project Kestrel","ignoreCase":false,"wholeWord":true,"fuzzy":false}],"parts":["response"]},` +
-		`{"presets":["credit_card_number"],"parts":["toolResults"],"action":"refuse"}]}`
+		`{"presets":["credit_card_number"],"parts":["tool_results"],"action":"refuse"}]}`
 	if string(got) != want {
 		t.Fatalf("effective plugins\n got %s\nwant %s", got, want)
 	}

@@ -569,7 +569,7 @@ func TestPDFWithoutAReaderRefusesItsRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	source, err := policy.CompileSource([]byte(`{"plugins":{"textExtraction":{"pdf":"always"}},
-		"routing":{"fallbacks":2,"sort":[{"models":["openai-gpt-5.6-sol","azure-gpt-5.6-sol"]},{"by":"random()"}]}}`))
+		"routing":{"fallbacks":2,"sort":[{"order":["deployment:openai-gpt-5.6-sol","deployment:azure-gpt-5.6-sol"]},{"by":"random()"}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}

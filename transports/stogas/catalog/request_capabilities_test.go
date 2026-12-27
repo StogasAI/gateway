@@ -35,7 +35,7 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 					setTestCapabilities(snap.graph.Deployments["openai-gpt-5.6-sol"], lacking)
 					setTestCapabilities(snap.graph.Deployments["anthropic-claude-sonnet-4-6"], capable)
 					config := policyConfig(1)
-					config.Routing.Models = allowModels("openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6")
+					config.Routing.Deployments = allowDeployments("openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6")
 					fields := map[string]json.RawMessage{}
 					extra, path := tc.chat, "/v1/chat/completions"
 					fields["messages"] = json.RawMessage(`[{"role":"user","content":"hello"}]`)
@@ -48,7 +48,7 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 						t.Fatal(err)
 					}
 					if pinned {
-						fields["model"] = json.RawMessage(`"openai-gpt-5.6-sol"`)
+						fields["model"] = json.RawMessage(`"deployment:openai-gpt-5.6-sol"`)
 					}
 					body, _ := json.Marshal(fields)
 					checks := 0
@@ -83,7 +83,7 @@ func TestRoutingLeavesOutDeploymentsWithoutLogitBias(t *testing.T) {
 	for _, tc := range []struct{ name, model, fields, want string }{
 		{name: "without logit_bias", model: "glm-5.2", want: order[0]},
 		{name: "with logit_bias", model: "glm-5.2", fields: `,"logit_bias":{"42":1}`, want: order[1]},
-		{name: "pinned to a deployment without it", model: order[0], fields: `,"logit_bias":{"42":1}`},
+		{name: "pinned to a deployment without it", model: "deployment:" + order[0], fields: `,"logit_bias":{"42":1}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			snap := loadTestCatalog(t)
@@ -93,7 +93,7 @@ func TestRoutingLeavesOutDeploymentsWithoutLogitBias(t *testing.T) {
 			}
 			config := policyConfig(1)
 			if tc.want != "" {
-				config.Routing.Models = allowModels(order...)
+				config.Routing.Deployments = allowDeployments(order...)
 				config.Routing.Query = orderedQuery(t, "", order...)
 			}
 			checks := 0

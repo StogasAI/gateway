@@ -3,7 +3,9 @@ package policy
 import (
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -21,7 +23,7 @@ const (
 	permissionEncryptedPlugins
 	permissionFilter
 	permissionSort
-	permissionModels
+	permissionDeployments
 	permissionRetries
 	permissionFallbacks
 	permissionDelegation
@@ -80,11 +82,11 @@ var permissionSections = map[string]Permission{
 	"plugins.redaction":             permissionRedaction,
 	"plugins.screening":             permissionScreening,
 	"plugins.encrypted":             permissionEncryptedPlugins,
-	"routing":                       permissionModels | permissionFilter | permissionSort | permissionAffinity | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys,
+	"routing":                       permissionDeployments | permissionFilter | permissionSort | permissionAffinity | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys,
 	"routing.filter":                permissionFilter,
 	"routing.sort":                  permissionSort,
 	"routing.affinity":              permissionAffinity,
-	"routing.models":                permissionModels,
+	"routing.deployments":           permissionDeployments,
 	"routing.retries":               permissionRetries,
 	"routing.fallbacks":             permissionFallbacks,
 	"routing.fallbackOrder":         permissionFallbackOrder,
@@ -130,49 +132,76 @@ func eachSetting(name string, raw json.RawMessage, visit func(name string, value
 
 var policyEntityID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
-func (p *Permission) UnmarshalJSON(raw []byte) error {
-	raw = bytes.TrimSpace(raw)
-	if bytes.Equal(raw, []byte("true")) {
-		*p = allPermissions
-		return nil
+// resourceKinds are the kinds of resource below the organization that hold a policy.
+var resourceKinds = []Scope{FolderScope, RoleScope, MemberScope, CredentialScope, KeyScope}
+
+// resourceNamed reads the name of one resource, its kind and its ID as in folder:<ID>, which is how a
+// selector names a catalog record too.
+func resourceNamed(name string) (Resource, bool) {
+	kind, id, _ := strings.Cut(name, ":")
+	return Resource{Scope(kind), id}, slices.Contains(resourceKinds, Scope(kind)) && policyEntityID.MatchString(id)
+}
+
+// String names the resource as policies do.
+func (r Resource) String() string { return string(r.Scope) + ":" + r.ID }
+
+// readPermission reads true for all, false for none, or allow and deny lists of sections, which hold as
+// every other pair of lists does. Without allow, a permission holds all but the denied sections, so it
+// includes sections that later releases add, which a list of the allowed ones would leave out.
+func readPermission(raw []byte, all Permission) (Permission, error) {
+	switch string(bytes.TrimSpace(raw)) {
+	case "true":
+		return all, nil
+	case "false":
+		return 0, nil
 	}
-	if bytes.Equal(raw, []byte("false")) {
-		*p = 0
-		return nil
+	var lists struct {
+		Allow *[]string `json:"allow"`
+		Deny  *[]string `json:"deny"`
 	}
-	// {"deny": [...]} is every section but the listed ones, so it includes sections that later
-	// releases add, which a list of the allowed ones would leave out.
-	denied := len(raw) != 0 && raw[0] == '{'
-	if denied {
-		var object struct {
-			Deny json.RawMessage `json:"deny"`
+	if decodeStrict(raw, &lists) != nil || lists.Allow == nil && lists.Deny == nil {
+		return 0, configError("a policy permission must be true, false, or an object with allow or deny lists of sections")
+	}
+	held, denied := all, Permission(0)
+	if lists.Allow != nil {
+		allowed, err := sectionsNamed(*lists.Allow)
+		switch {
+		case err != nil:
+			return 0, err
+		case allowed == 0:
+			return 0, configError("a policy permission's allow requires at least one section; use false to allow none")
+		case allowed&^all != 0:
+			return 0, configError("request permissions cannot allow limits or delegation")
 		}
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(&object) != nil || len(object.Deny) == 0 {
-			return configError("policy permissions must be a boolean, a list of sections or a deny list")
+		held = allowed
+	}
+	if lists.Deny != nil {
+		var err error
+		if denied, err = sectionsNamed(*lists.Deny); err != nil {
+			return 0, err
 		}
-		raw = bytes.TrimSpace(object.Deny)
 	}
-	var sections []string
-	if len(raw) == 0 || raw[0] != '[' || json.Unmarshal(raw, &sections) != nil || denied && len(sections) == 0 {
-		return configError("policy permissions must be a boolean, a list of sections or a deny list")
+	if held &^= denied; held == 0 {
+		return 0, configError("a policy permission's deny holds every section that it allows; use false to allow none")
 	}
-	var result Permission
-	seen := make(map[string]bool, len(sections))
-	for _, section := range sections {
-		value, ok := permissionSections[section]
-		if !ok || seen[section] {
-			return configError("invalid or repeated policy section %q", section)
+	return held, nil
+}
+
+func sectionsNamed(names []string) (Permission, error) {
+	var sections Permission
+	for index, name := range names {
+		section, ok := permissionSections[name]
+		if !ok || slices.Contains(names[:index], name) {
+			return 0, configError("invalid or repeated policy section %q", name)
 		}
-		seen[section] = true
-		result |= value
+		sections |= section
 	}
-	if denied {
-		result = allPermissions &^ result
-	}
-	*p = result
-	return nil
+	return sections, nil
+}
+
+func (p *Permission) UnmarshalJSON(raw []byte) (err error) {
+	*p, err = readPermission(raw, allPermissions)
+	return err
 }
 
 func (p Permission) MarshalJSON() ([]byte, error) {
@@ -180,7 +209,7 @@ func (p Permission) MarshalJSON() ([]byte, error) {
 }
 
 // shortest writes a permission out of all that it could hold as true, as false, or as the list of
-// the sections that it holds or the deny list of those that it leaves out, whichever names fewer.
+// the sections that it allows or of those that it denies, whichever names fewer.
 func (p Permission) shortest(all Permission) ([]byte, error) {
 	if p == 0 {
 		return []byte("false"), nil
@@ -190,9 +219,9 @@ func (p Permission) shortest(all Permission) ([]byte, error) {
 	}
 	held, denied := p.sectionNames(), (all &^ p).sectionNames()
 	if len(denied) < len(held) {
-		return json.Marshal(map[string][]string{"deny": denied})
+		return json.Marshal(&Lists{Deny: denied})
 	}
-	return json.Marshal(held)
+	return json.Marshal(&Lists{Allow: held})
 }
 
 func (p Permission) sectionNames() []string {
@@ -206,100 +235,62 @@ func (p Permission) sectionNames() []string {
 	return sections
 }
 
-type DelegationRule struct {
-	Default    Permission            `json:"default"`
-	Exceptions map[string]Permission `json:"exceptions"`
-	// Deny names the key of a permission written as a deny list for the source's field check.
-	// The decoder reads such a rule into Default and never sets this field.
-	Deny []string `json:"deny,omitempty"`
-}
-
-func (r *DelegationRule) UnmarshalJSON(raw []byte) error {
-	raw = bytes.TrimSpace(raw)
-	if len(raw) == 0 {
-		return configError("invalid policy delegation")
-	}
-	var deny struct {
-		Deny json.RawMessage `json:"deny"`
-	}
-	if raw[0] != '{' || json.Unmarshal(raw, &deny) == nil && deny.Deny != nil {
-		return json.Unmarshal(raw, &r.Default)
-	}
-	var rule struct {
-		Default    *Permission           `json:"default"`
-		Exceptions map[string]Permission `json:"exceptions"`
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&rule) != nil || len(rule.Exceptions) == 0 {
-		return configError("delegation rules require named ID exceptions")
-	}
-	for id := range rule.Exceptions {
-		if !policyEntityID.MatchString(id) {
-			return configError("delegation exceptions require lowercase UUIDv7 IDs")
-		}
-	}
-	// Without a default, the kind's other resources get what delegation.resources allows.
-	r.Default, r.Exceptions = allPermissions, rule.Exceptions
-	if rule.Default != nil {
-		r.Default = *rule.Default
-	}
-	return nil
-}
-
+// RequestPermission is the sections that the policy of a request may set.
 type RequestPermission Permission
-
-func (p *RequestPermission) UnmarshalJSON(raw []byte) error {
-	var value Permission
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return err
-	}
-	// true and a deny list name every section that a request may set.
-	if trimmed := bytes.TrimSpace(raw); bytes.Equal(trimmed, []byte("true")) || trimmed[0] == '{' {
-		value &= requestPermissions
-	}
-	if value&^requestPermissions != 0 {
-		return configError("request permissions cannot allow limits or delegation")
-	}
-	*p = RequestPermission(value)
-	return nil
-}
 
 func (p RequestPermission) MarshalJSON() ([]byte, error) {
 	return Permission(p).shortest(requestPermissions)
 }
 
+// Delegation says which sections the policies below a policy may set. Its names are those that the
+// policy writes: resources for every resource below, a kind such as folders for all of that kind,
+// one resource such as folder:<ID>, and requests for the policies that requests bring.
+//
 // Saved-policy delegation follows resource ownership. Membership and credential
 // assignments determine which restrictions apply, but never transfer ownership
 // of policies belonging to resources elsewhere in the organization.
-type Delegation struct {
-	// Resources applies to every resource below the policy, beside the rule for its kind.
-	Resources   *Permission        `json:"resources"`
-	Folders     *DelegationRule    `json:"folders"`
-	Roles       *DelegationRule    `json:"roles"`
-	Members     *DelegationRule    `json:"members"`
-	Credentials *DelegationRule    `json:"credentials"`
-	Keys        *DelegationRule    `json:"keys"`
-	Requests    *RequestPermission `json:"requests"`
+type Delegation map[string]Permission
+
+const (
+	everyResource   = "resources"
+	requestPolicies = "requests"
+)
+
+// delegated returns the kind of resource that a name in delegation covers, all of it or one resource.
+func delegated(name string) (Scope, bool) {
+	if resource, ok := resourceNamed(name); ok {
+		return resource.Scope, true
+	}
+	kind, plural := strings.CutSuffix(name, "s")
+	return Scope(kind), plural && slices.Contains(resourceKinds, Scope(kind))
 }
 
-// delegatedScopes are the kinds of resource whose policies a parent's delegation governs.
-var delegatedScopes = []Scope{FolderScope, RoleScope, MemberScope, CredentialScope, KeyScope}
-
-func (d *Delegation) rule(scope Scope) *DelegationRule {
-	switch scope {
-	case FolderScope:
-		return d.Folders
-	case RoleScope:
-		return d.Roles
-	case MemberScope:
-		return d.Members
-	case CredentialScope:
-		return d.Credentials
-	case KeyScope:
-		return d.Keys
+func (d *Delegation) UnmarshalJSON(raw []byte) error {
+	var entries map[string]json.RawMessage
+	if jsonv2.Unmarshal(raw, &entries) != nil || len(entries) == 0 {
+		return configError("delegation requires an object with at least one permission")
+	}
+	*d = make(Delegation, len(entries))
+	for name, entry := range entries {
+		all := allPermissions
+		if name == requestPolicies {
+			all = requestPermissions
+		} else if _, ok := delegated(name); !ok && name != everyResource {
+			return configError("unknown delegation entry %q; use resources, requests, folders, roles, members, credentials, keys, or one resource such as key:<ID>", name)
+		}
+		permission, err := readPermission(entry, all)
+		if err != nil {
+			return err
+		}
+		(*d)[name] = permission
 	}
 	return nil
+}
+
+// requests returns what the policy lets requests set, and whether it says so.
+func (d Delegation) requests() (Permission, bool) {
+	permission, set := d[requestPolicies]
+	return permission, set
 }
 
 // holds reports whether the resource of a policy at owner holds resources of the target kind.
@@ -310,58 +301,53 @@ func holds(owner Scope, target Scope) bool {
 }
 
 // Permission returns the sections that the delegation of a policy at owner lets the policy of
-// one resource of the target kind save: the exception that the rule for the kind names, or else
-// what both delegation.resources and that rule's default allow. Every section is allowed for a
-// resource that owner does not hold. An empty ID asks for the resources that no exception names.
-func (d *Delegation) Permission(owner Scope, target Scope, id string) Permission {
-	if d == nil || !holds(owner, target) {
+// one resource of the target kind save: those of the entry that names the resource, or else those
+// that both resources and the entry for its kind allow. Every section is allowed for a resource
+// that owner does not hold. An empty ID asks for the resources that no entry names.
+func (d Delegation) Permission(owner Scope, target Scope, id string) Permission {
+	if len(d) == 0 || !holds(owner, target) {
 		return allPermissions
 	}
-	rule := d.rule(target)
-	if value, ok := rule.exception(id); ok {
-		return value
+	if permission, named := d[Resource{target, id}.String()]; named {
+		return permission
 	}
 	permission := allPermissions
-	if d.Resources != nil {
-		permission = *d.Resources
-	}
-	if rule != nil {
-		permission &= rule.Default
+	for _, name := range [2]string{everyResource, delegatedKind(target)} {
+		if own, set := d[name]; set {
+			permission &= own
+		}
 	}
 	return permission
 }
 
-// excepts reports whether the delegation makes an exception for one resource.
-func (d *Delegation) excepts(scope Scope, id string) bool {
-	if d == nil {
-		return false
-	}
-	_, found := d.rule(scope).exception(id)
-	return found
-}
+// delegatedKind names all resources of a kind.
+func delegatedKind(kind Scope) string { return string(kind) + "s" }
 
-func (r *DelegationRule) exception(id string) (Permission, bool) {
-	if r == nil || id == "" {
-		return 0, false
-	}
-	value, ok := r.Exceptions[id]
-	return value, ok
+// names reports whether an entry of its own decides for one resource.
+func (d Delegation) names(scope Scope, id string) bool {
+	_, named := d[Resource{scope, id}.String()]
+	return named
 }
 
 // validateScope refuses a delegation of resources that the policy's resource does not hold.
-func (d *Delegation) validateScope(scope Scope) error {
-	if d == nil || scope == OrganizationScope {
+func (d Delegation) validateScope(scope Scope) error {
+	if scope == OrganizationScope {
 		return nil
 	}
-	if d.Resources != nil && scope != FolderScope {
-		return configError("%s policies cannot delegate policy edits of resources", scope)
-	}
-	for _, target := range delegatedScopes {
-		if d.rule(target) != nil && !holds(scope, target) {
-			return configError("%s policies cannot delegate %s policy edits", scope, target)
+	var refused error
+	for name := range d {
+		target, ok := delegated(name)
+		switch {
+		case name == everyResource && scope != FolderScope:
+			return configError("%s policies cannot delegate policy edits of resources", scope)
+		// Several refusals give the first kind by name, so that one policy always gets one message.
+		case ok && !holds(scope, target):
+			if err := configError("%s policies cannot delegate %s policy edits", scope, target); refused == nil || err.Error() < refused.Error() {
+				refused = err
+			}
 		}
 	}
-	return nil
+	return refused
 }
 
 func (d *SourceDocument) sections() Permission {

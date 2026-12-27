@@ -150,9 +150,9 @@ func TestCredentialsRouteToTheRegionsThatTheyName(t *testing.T) {
 			want: []string{"aws-claude-opus-5-eu-west-1 eu-west-1"}},
 		{name: "only one Region of the US", model: "claude-opus-5", filter: "deployment.dataHandling.processingLocation == 'aws-us-east-1'", regions: []string{"us-west-2", "us-east-1"},
 			want: []string{"aws-claude-opus-5-us-east-1 us-east-1"}},
-		{name: "a deployment by its ID", model: "aws-claude-opus-5-5-eu-west-2", regions: []string{"eu-west-1", "eu-west-2"},
+		{name: "a deployment by its ID", model: "deployment:aws-claude-opus-5-5-eu-west-2", regions: []string{"eu-west-1", "eu-west-2"},
 			want: []string{"aws-claude-opus-5-5-eu-west-2 eu-west-2"}},
-		{name: "a deployment by its ID, without a credential there", model: "aws-claude-opus-5-5-eu-west-2", regions: []string{"eu-west-1"}, code: "byok_target_unavailable"},
+		{name: "a deployment by its ID, without a credential there", model: "deployment:aws-claude-opus-5-5-eu-west-2", regions: []string{"eu-west-1"}, code: "byok_target_unavailable"},
 		{name: "only bedrock-mantle", model: "route:aws-bedrock-mantle-messages claude-opus-5", regions: []string{"eu-west-2", "eu-north-1", "us-east-1"},
 			want: []string{"aws-claude-opus-5-eu-north-1 eu-north-1", "aws-claude-opus-5-us-east-1 us-east-1"}},
 		{name: "never bedrock-mantle", model: "claude-opus-5", filter: "route.id != 'aws-bedrock-mantle-messages'", regions: []string{"eu-west-1"},
@@ -232,7 +232,7 @@ func TestBedrockRepliesNameTheModelThatRan(t *testing.T) {
 			[]string{"xai.grok-4.6", "us.xai.grok-4.7", "grok-4.7"},
 		},
 	} {
-		state, err := resolveAWSState(t, "/v1/chat/completions", `{"model":"`+deployment+`","messages":[{"role":"user","content":"hi"}]}`)
+		state, err := resolveAWSState(t, "/v1/chat/completions", `{"model":"deployment:`+deployment+`","messages":[{"role":"user","content":"hi"}]}`)
 		if err != nil {
 			t.Errorf("%s: %v", deployment, err)
 			continue

@@ -141,7 +141,7 @@ func (s *snapshot) resolveProviderPreferences(preferences []string) ([]schemas.M
 // providerForPreference finds a provider by its ID or an alias, matched as the model field
 // matches IDs.
 func (s *snapshot) providerForPreference(preference string) (schemas.ModelProvider, bool) {
-	providerID, ok := s.index.providers[normalizedID(strings.TrimSpace(preference))]
+	providerID, ok := s.index.recordID("provider", strings.TrimSpace(preference))
 	return schemas.ModelProvider(providerID), ok
 }
 

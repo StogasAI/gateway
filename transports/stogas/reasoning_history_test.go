@@ -29,10 +29,10 @@ func boundReasoning(content string) string {
 
 // historyDeployments are a deployment of each kind that takes back different reasoning: Claude,
 // OpenAI's models on OpenAI and Azure, Gemini on Google Cloud, and open models on Azure and Chutes.
-var historyDeployments = []string{"anthropic-claude-sonnet-4-6", "provider:openai gpt-5.5", "azure-gpt-5.6-sol", "google-cloud-gemini-3.8-flash", "azure-deepseek-v4-flash-0423", "chutes-glm-5.2"}
+var historyDeployments = []string{"deployment:anthropic-claude-sonnet-4-6", "provider:openai gpt-5.5", "deployment:azure-gpt-5.6-sol", "deployment:google-cloud-gemini-3.8-flash", "deployment:azure-deepseek-v4-flash-0423", "deployment:chutes-glm-5.2"}
 
 // openModels are the deployments of historyDeployments that take back plain reasoning.
-var openModels = []string{"azure-deepseek-v4-flash-0423", "chutes-glm-5.2"}
+var openModels = []string{"deployment:azure-deepseek-v4-flash-0423", "deployment:chutes-glm-5.2"}
 
 // providerHistory is the conversation of a provider's body: OpenAI's input or messages, or Gemini's
 // contents.
@@ -201,7 +201,7 @@ var claudeToolTurnStream = []string{
 // that start the turn back to Anthropic exactly as Claude returned them, with the text and the tool
 // call, and leaves out the progress update after the text, which Anthropic allows.
 func TestClaudeReasoningRoundTripsThroughResponses(t *testing.T) {
-	request := `{"model":"anthropic-claude-sonnet-4-6","reasoning":{"effort":"medium"},"include":["reasoning.encrypted_content"],` +
+	request := `{"model":"deployment:anthropic-claude-sonnet-4-6","reasoning":{"effort":"medium"},"include":["reasoning.encrypted_content"],` +
 		`"max_output_tokens":2048,"stream":true,` + weatherTool + `,"input":[{"role":"user","content":"Weather in Paris?"}]}`
 	body, ctx, state := providerBody(t, "/v1/responses", request)
 	if _, ok := body["include"]; ok {
@@ -241,7 +241,7 @@ func TestClaudeReasoningRoundTripsThroughResponses(t *testing.T) {
 		}
 		items = append(items, string(encoded))
 	}
-	next := `{"model":"anthropic-claude-sonnet-4-6","reasoning":{"effort":"medium"},"include":["reasoning.encrypted_content"],"max_output_tokens":2048,` +
+	next := `{"model":"deployment:anthropic-claude-sonnet-4-6","reasoning":{"effort":"medium"},"include":["reasoning.encrypted_content"],"max_output_tokens":2048,` +
 		weatherTool + `,"input":[{"role":"user","content":"Weather in Paris?"},` + strings.Join(items, ",") +
 		`,{"type":"function_call_output","call_id":"toolu_01","output":"18 C and sunny"}]}`
 	nextBody, _, _ := providerBody(t, "/v1/responses", next)
@@ -271,11 +271,11 @@ func TestResponsesDeploymentsGetOnlyReasoningTheyTakeBack(t *testing.T) {
 		`{"type":"reasoning","id":"rs_plain","summary":[],"content":[{"type":"reasoning_text","text":"Thinking."}]},` +
 		`{"role":"assistant","content":[{"type":"output_text","text":"Hello."}]},{"role":"user","content":"again"}]`
 
-	body, _, _ := providerBody(t, "/v1/responses", `{"model":"anthropic-claude-sonnet-4-6",`+input+`}`)
+	body, _, _ := providerBody(t, "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6",`+input+`}`)
 	if got := blockFields(assistantBlocks(t, body)[0], "type", "thinking", "signature", "text"); got != `type="thinking" thinking="Plan." signature="sig-Plan."`+"\n"+`type="text" text="Hello."` {
 		t.Fatalf("Claude's assistant blocks =\n%s", got)
 	}
-	for _, model := range []string{"provider:openai gpt-5.5", "azure-gpt-5.6-sol"} {
+	for _, model := range []string{"provider:openai gpt-5.5", "deployment:azure-gpt-5.6-sol"} {
 		body, _, _ := providerBody(t, "/v1/responses", `{"model":"`+model+`",`+input+`}`)
 		var items []map[string]json.RawMessage
 		if err := json.Unmarshal(body["input"], &items); err != nil {
@@ -303,7 +303,7 @@ func TestResponsesAskForEncryptedReasoningBesideTheClientsInclude(t *testing.T) 
 		{`,"include":["message.output_text.logprobs"]`, `["message.output_text.logprobs","reasoning.encrypted_content"]`},
 		{`,"include":["reasoning.encrypted_content","web_search_call.action.sources"]`, `["reasoning.encrypted_content","web_search_call.action.sources"]`},
 	} {
-		for _, model := range []string{"provider:openai gpt-5.5", "azure-gpt-5.6-sol"} {
+		for _, model := range []string{"provider:openai gpt-5.5", "deployment:azure-gpt-5.6-sol"} {
 			body, _, _ := providerBody(t, "/v1/responses", `{"model":"`+model+`","input":"hi"`+test.include+`}`)
 			if got := string(body["include"]); got != test.want {
 				t.Errorf("%s with %q: include = %s, want %s", model, test.include, got, test.want)
@@ -325,7 +325,7 @@ func TestChatDeploymentsGetOnlyReasoningTheyTakeBack(t *testing.T) {
 		`{"role":"assistant","reasoning":"Plain thought."},` +
 		`{"role":"user","content":"Done?"}]`
 
-	body, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"anthropic-claude-sonnet-4-6",`+messages+`}`)
+	body, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"deployment:anthropic-claude-sonnet-4-6",`+messages+`}`)
 	turns := assistantBlocks(t, body)
 	got := make([]string, 0, len(turns))
 	for _, turn := range turns {
@@ -424,7 +424,7 @@ func TestAssistantMessagesWithoutTextGoOnlyToOpenAIResponses(t *testing.T) {
 	const input = `[{"role":"user","content":"Draw a red circle."},{"id":"msg_1","type":"message","status":"completed",` +
 		`"content":[{"type":"output_text","annotations":[],"logprobs":[],"text":""}],"phase":"final_answer","role":"assistant"},` +
 		`{"role":"assistant","content":" "},{"role":"user","content":"Make it blue."}]`
-	keeps := map[string]bool{"provider:openai gpt-5.5": true, "azure-gpt-5.6-sol": true}
+	keeps := map[string]bool{"provider:openai gpt-5.5": true, "deployment:azure-gpt-5.6-sol": true}
 	for _, model := range historyDeployments {
 		body, _, _ := providerBody(t, "/v1/responses", `{"model":"`+model+`","input":`+input+`}`)
 		history := providerHistory(body)
@@ -538,7 +538,7 @@ func TestOpenRouterReasoningDetailsAreAccepted(t *testing.T) {
 		if plain := strings.Contains(history, "Thought it through."); plain != slices.Contains(openModels, model) {
 			t.Fatalf("%s plain reasoning sent = %v: %s", model, plain, history)
 		}
-		claude := model == "anthropic-claude-sonnet-4-6"
+		claude := model == "deployment:anthropic-claude-sonnet-4-6"
 		if claude {
 			if got := blockFields(assistantBlocks(t, body)[2], "type", "data", "text"); got != `type="redacted_thinking" data="claude-redacted"`+"\n"+`type="text" text="Last."` {
 				t.Fatalf("Claude's last assistant blocks =\n%s", got)
@@ -567,7 +567,7 @@ func TestOpenRouterReasoningItemsAreAccepted(t *testing.T) {
 		`{"role":"assistant","content":[{"type":"output_text","text":"Hello."}]},{"role":"user","content":"again"}]`
 	for _, model := range historyDeployments {
 		body, _, _ := providerBody(t, "/v1/responses", `{"model":"`+model+`",`+input+`}`)
-		claude := model == "anthropic-claude-sonnet-4-6"
+		claude := model == "deployment:anthropic-claude-sonnet-4-6"
 		if claude {
 			if got := blockFields(assistantBlocks(t, body)[0], "type", "thinking", "signature", "data", "text"); got != `type="thinking" thinking="Thought it through." signature="sig-openrouter"`+"\n"+
 				`type="redacted_thinking" data="claude-redacted"`+"\n"+`type="text" text="Hello."` {
@@ -603,7 +603,7 @@ func TestGeminiReasoningGoesBackOnlyToItsAccount(t *testing.T) {
 	}
 	signature := strings.TrimPrefix(*details[1].Data, "gemini:"+testAccount+":")
 	weather := `"tools":[{"type":"function","name":"get_weather","description":"Returns a city's weather.","strict":false,"parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}]`
-	state, err := resolveGoogleState(t, "/v1/responses", `{"model":"google-cloud-gemini-3.8-flash","input":"What is the weather in Paris and in Rome? Look up each city.",`+weather+`}`)
+	state, err := resolveGoogleState(t, "/v1/responses", `{"model":"deployment:google-cloud-gemini-3.8-flash","input":"What is the weather in Paris and in Rome? Look up each city.",`+weather+`}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -620,7 +620,7 @@ func TestGeminiReasoningGoesBackOnlyToItsAccount(t *testing.T) {
 		}
 	}
 	for _, model := range historyDeployments {
-		gemini := strings.HasPrefix(model, "google-cloud-gemini")
+		gemini := strings.HasPrefix(model, "deployment:google-cloud-gemini")
 		for path, request := range map[string]string{
 			"/v1/chat/completions": `{"model":"` + model + `","messages":` + geminiCallsBackMessages(t, message) + `,` + geminiWeather + `}`,
 			"/v1/responses":        `{"model":"` + model + `","input":[` + strings.Join(input, ",") + `],` + weather + `}`,
@@ -639,7 +639,7 @@ func TestGeminiReasoningGoesBackOnlyToItsAccount(t *testing.T) {
 		ToolCalls:        message.ChatAssistantMessage.ToolCalls,
 	}
 	other.ChatAssistantMessage.ReasoningDetails[1].Data = schemas.Ptr("gemini:acct-other:" + signature)
-	body, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"google-cloud-gemini-3.8-flash","messages":`+geminiCallsBackMessages(t, &other)+`,`+geminiWeather+`}`)
+	body, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":`+geminiCallsBackMessages(t, &other)+`,`+geminiWeather+`}`)
 	if history := providerHistory(body); strings.Contains(history, signature) || strings.Count(history, `"thoughtSignature":"skip_thought_signature_validator"`) != 2 {
 		t.Fatalf("another account's calls reached Gemini as %s", history)
 	}
@@ -650,7 +650,7 @@ func TestGeminiReasoningGoesBackOnlyToItsAccount(t *testing.T) {
 // client's copy of the item goes back as the provider took it with an empty summary.
 func TestEncryptedReasoningGoesBackWithoutItsSummary(t *testing.T) {
 	exchanges := providerCapture(t, "openai/encrypted-reasoning-summary")
-	for provider, model := range map[string]string{"openai": "provider:openai gpt-6-luna", "azure": "azure-gpt-5.6-sol"} {
+	for provider, model := range map[string]string{"openai": "provider:openai gpt-6-luna", "azure": "deployment:azure-gpt-5.6-sol"} {
 		var billed []json.RawMessage
 		for _, name := range []string{"replay with its summary", "replay with an empty summary", "replay with another summary"} {
 			recorded := exchange(t, exchanges, provider+" "+name)
@@ -689,19 +689,19 @@ func TestEncryptedReasoningGoesBackWithoutItsSummary(t *testing.T) {
 func TestRecordedOpenModelReasoningGoesBackAsTheProviderTookIt(t *testing.T) {
 	const history = " answer after both turns sent back with their reasoning"
 	for _, replay := range []struct{ capture, exchange, model string }{
-		{"azure/open-model-reasoning-tool-loop", "deepseek-v4-flash reasoning sent back", "azure-deepseek-v4-flash-0423"},
-		{"azure/open-model-reasoning-tool-loop", "gpt-oss-120b reasoning sent back", "azure-gpt-oss-120b-v1"},
-		{"azure/open-model-reasoning-history", "deepseek-v4-flash" + history, "azure-deepseek-v4-flash-0423"},
-		{"azure/open-model-reasoning-history", "deepseek-v4-pro" + history, "azure-deepseek-v4-pro"},
-		{"azure/open-model-reasoning-history", "gpt-oss-120b" + history, "azure-gpt-oss-120b-v1"},
-		{"chutes/reasoning-history", "tencent/Hy4" + history, "chutes-glm-5.2"},
-		{"chutes/reasoning-history", "deepseek-ai/DeepSeek-V4.1-Flash-1017" + history, "chutes-glm-5.2"},
-		{"chutes/reasoning-history", "deepseek-ai/DeepSeek-V4-Pro-0813" + history, "chutes-glm-5.2"},
-		{"chutes/reasoning-history", "zai-org/GLM-5.2-Fast" + history, "chutes-glm-5.2"},
-		{"chutes/reasoning-history", "zai-org/GLM-5.3" + history, "chutes-glm-5.2"},
-		{"chutes/reasoning-history", "moonshotai/Kimi-K2.7-Code" + history, "chutes-kimi-k3"},
-		{"chutes/reasoning-history", "Qwen/Qwen3.8-2.4T-A95B" + history, "chutes-qwen3.8-27b"},
-		{"chutes/reasoning-history", "Qwen/Qwen3.8-Max-0902" + history, "chutes-qwen3.8-27b"},
+		{"azure/open-model-reasoning-tool-loop", "deepseek-v4-flash reasoning sent back", "deployment:azure-deepseek-v4-flash-0423"},
+		{"azure/open-model-reasoning-tool-loop", "gpt-oss-120b reasoning sent back", "deployment:azure-gpt-oss-120b-v1"},
+		{"azure/open-model-reasoning-history", "deepseek-v4-flash" + history, "deployment:azure-deepseek-v4-flash-0423"},
+		{"azure/open-model-reasoning-history", "deepseek-v4-pro" + history, "deployment:azure-deepseek-v4-pro"},
+		{"azure/open-model-reasoning-history", "gpt-oss-120b" + history, "deployment:azure-gpt-oss-120b-v1"},
+		{"chutes/reasoning-history", "tencent/Hy4" + history, "deployment:chutes-glm-5.2"},
+		{"chutes/reasoning-history", "deepseek-ai/DeepSeek-V4.1-Flash-1017" + history, "deployment:chutes-glm-5.2"},
+		{"chutes/reasoning-history", "deepseek-ai/DeepSeek-V4-Pro-0813" + history, "deployment:chutes-glm-5.2"},
+		{"chutes/reasoning-history", "zai-org/GLM-5.2-Fast" + history, "deployment:chutes-glm-5.2"},
+		{"chutes/reasoning-history", "zai-org/GLM-5.3" + history, "deployment:chutes-glm-5.2"},
+		{"chutes/reasoning-history", "moonshotai/Kimi-K2.7-Code" + history, "deployment:chutes-kimi-k3"},
+		{"chutes/reasoning-history", "Qwen/Qwen3.8-2.4T-A95B" + history, "deployment:chutes-qwen3.8-27b"},
+		{"chutes/reasoning-history", "Qwen/Qwen3.8-Max-0902" + history, "deployment:chutes-qwen3.8-27b"},
 	} {
 		replayReasoningHistory(t, exchange(t, providerCapture(t, replay.capture), replay.exchange), replay.model)
 	}
@@ -793,7 +793,7 @@ func forGateway(t *testing.T, body json.RawMessage, model, encrypted string) str
 func TestRecordedEncryptedReasoningGoesBackAsTheProviderTookIt(t *testing.T) {
 	for _, test := range []struct{ capture, model string }{
 		{"openai/encrypted-reasoning-replay", "provider:openai gpt-6-luna"},
-		{"azure/encrypted-reasoning-replay", "azure-gpt-5.6-sol"},
+		{"azure/encrypted-reasoning-replay", "deployment:azure-gpt-5.6-sol"},
 	} {
 		t.Run(test.capture, func(t *testing.T) {
 			exchanges := providerCapture(t, test.capture)
@@ -889,7 +889,7 @@ func TestItemsWithoutTheirReasoningGoAsTheProviderTookThem(t *testing.T) {
 	}
 	for _, test := range []struct{ mint, took, model string }{
 		{"openai mint", "openai call with its id, without its reasoning", "provider:openai gpt-6-luna"},
-		{"openai mint", "openai call with its id, sent to azure", "azure-gpt-5.6-sol"},
+		{"openai mint", "openai call with its id, sent to azure", "deployment:azure-gpt-5.6-sol"},
 		{"azure mint", "azure call with its id, sent to openai", "provider:openai gpt-6-luna"},
 	} {
 		t.Run(test.took, func(t *testing.T) {
@@ -930,7 +930,7 @@ func TestItemsWithoutTheirReasoningGoAsTheProviderTookThem(t *testing.T) {
 // its own reasoning and searches, and of the other's turns only the text and the calls.
 func TestRecordedConversationBetweenGPTAndClaude(t *testing.T) {
 	capture := providerCapture(t, "anthropic/conversation-with-gpt")
-	const gpt, claude = "provider:openai gpt-5.6-luna", "anthropic-claude-haiku-5-5"
+	const gpt, claude = "provider:openai gpt-5.6-luna", "deployment:anthropic-claude-haiku-5-5"
 	for _, chat := range []bool{false, true} {
 		prefix, path := "", "/v1/responses"
 		if chat {
@@ -1112,13 +1112,13 @@ func TestStreamedReasoningPartsJoinBeforeTheHistoryIsRead(t *testing.T) {
 	if got := claudeHistoryAfter(t, parts); got != claudeProgressUpdateHistory {
 		t.Fatalf("Claude gets\n%s\nwant\n%s", got, claudeProgressUpdateHistory)
 	}
-	body, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"chutes-glm-5.2",`+claudeProgressUpdateTool+`,"messages":[{"role":"user","content":"hi"},`+parts+
+	body, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"deployment:chutes-glm-5.2",`+claudeProgressUpdateTool+`,"messages":[{"role":"user","content":"hi"},`+parts+
 		`,{"role":"tool","tool_call_id":"toolu_01","content":"a"},{"role":"tool","tool_call_id":"toolu_02","content":"b"}]}`)
 	if sent := string(body["messages"]); strings.Contains(sent, "config") {
 		t.Fatalf("an open model got Claude's thinking: %s", sent)
 	}
 
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"chutes-glm-5.2","messages":[` +
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:chutes-glm-5.2","messages":[` +
 		`{"role":"user","content":"hi"},{"role":"assistant","content":"ok","reasoning_details":[` +
 		`{"type":"reasoning.text","index":0,"text":"A","signature":"s0"},{"type":"reasoning.text","index":0,"text":"B"},` +
 		`{"type":"reasoning.text","index":1,"text":"C","format":"anthropic-claude-v1"},{"type":"reasoning.text","index":1,"text":"D"},` +
@@ -1154,7 +1154,7 @@ func TestRedactionScansOnlyReasoningHistoryWithoutASignature(t *testing.T) {
 			`{"role":"user","content":"Who owns the repository?"},` + assistant + `,{"role":"user","content":"Thanks."}]}`)}
 	}
 
-	body, _, _ := providerBodyOf(t, request("anthropic-claude-sonnet-5", `{"role":"assistant","content":"The owner.",`+
+	body, _, _ := providerBodyOf(t, request("deployment:anthropic-claude-sonnet-5", `{"role":"assistant","content":"The owner.",`+
 		`"reasoning":"Mail owner@corp.io.","reasoning_content":"Mail owner@corp.io.",`+
 		`"reasoning_details":[{"index":0,"type":"reasoning.text","text":"Mail owner@corp.io.","signature":"sig"}]}`))
 	if thinking := rawString(assistantBlocks(t, body)[0][0]["thinking"]); thinking != "Mail owner@corp.io." {
@@ -1163,14 +1163,14 @@ func TestRedactionScansOnlyReasoningHistoryWithoutASignature(t *testing.T) {
 
 	// The parts of a streamed detail that a client sends back as they came join before redaction,
 	// so the signature covers the whole text again.
-	body, _, _ = providerBodyOf(t, request("anthropic-claude-sonnet-5", `{"role":"assistant","content":"The owner.","reasoning_details":[`+
+	body, _, _ = providerBodyOf(t, request("deployment:anthropic-claude-sonnet-5", `{"role":"assistant","content":"The owner.","reasoning_details":[`+
 		`{"index":0,"type":"reasoning.text","text":"Mail owner@"},{"index":0,"type":"reasoning.text","text":"corp.io."},`+
 		`{"index":0,"type":"reasoning.text","signature":"sig"}]}`))
 	if blocks := assistantBlocks(t, body)[0]; len(blocks) != 2 || rawString(blocks[0]["thinking"]) != "Mail owner@corp.io." || rawString(blocks[0]["signature"]) != "sig" {
 		t.Fatalf("streamed thinking reached Claude as %v", blocks)
 	}
 
-	body, _, _ = providerBodyOf(t, request("chutes-glm-5.2", `{"role":"assistant","content":"The owner.",`+
+	body, _, _ = providerBodyOf(t, request("deployment:chutes-glm-5.2", `{"role":"assistant","content":"The owner.",`+
 		`"reasoning":"Mail owner@corp.io.","reasoning_content":"Mail owner@corp.io.",`+
 		`"reasoning_details":[{"index":0,"type":"reasoning.text","text":"Mail owner@corp.io."}]}`))
 	if messages := string(body["messages"]); strings.Contains(messages, "owner@corp.io") || !strings.Contains(messages, "Mail <EMAIL_ADDRESS>.") {
@@ -1183,7 +1183,7 @@ func TestRedactionScansOnlyReasoningHistoryWithoutASignature(t *testing.T) {
 		return catalog.RequestInput{Method: "POST", Path: "/v1/responses", RedactionPolicy: policy, Body: []byte(`{"model":"` + model + `","input":[` +
 			`{"role":"user","content":"Who owns the repository?"},` + item + `,{"role":"assistant","content":"The owner."},{"role":"user","content":"Thanks."}]}`)}
 	}
-	body, _, _ = providerBodyOf(t, responses("anthropic-claude-sonnet-5", `{"type":"reasoning","id":"rs_1","signature":"sig","summary":[],`+
+	body, _, _ = providerBodyOf(t, responses("deployment:anthropic-claude-sonnet-5", `{"type":"reasoning","id":"rs_1","signature":"sig","summary":[],`+
 		`"content":[{"type":"reasoning_text","text":"Mail owner@corp.io."}]}`))
 	if thinking := rawString(assistantBlocks(t, body)[0][0]["thinking"]); thinking != "Mail owner@corp.io." {
 		t.Fatalf("signed thinking = %q", thinking)

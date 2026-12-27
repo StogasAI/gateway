@@ -33,29 +33,29 @@ func TestInputClassification(t *testing.T) {
 	}{
 		{
 			"the newest user message, whatever came before", "/v1/chat/completions", both,
-			`{"model":"openai-gpt-5.6-sol","messages":[{"role":"system","content":"` + smuggled + `"},{"role":"user","content":"Please translate this email into a more formal tone and keep it short."},{"role":"assistant","content":"Sure."},{"role":"user","content":[{"type":"text","text":"` + german + `​​"}]}]}`,
+			`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"system","content":"` + smuggled + `"},{"role":"user","content":"Please translate this email into a more formal tone and keep it short."},{"role":"assistant","content":"Sure."},{"role":"user","content":[{"type":"text","text":"` + german + `​​"}]}]}`,
 			2, "de", 8,
 		},
 		{
 			"code in a fence is not prose", "/v1/chat/completions", both,
-			"{\"model\":\"openai-gpt-5.6-sol\",\"messages\":[{\"role\":\"user\",\"content\":\"" + german + "\\n```python\\nfor item in sorted(items, key=lambda item: item.name):\\n    print(item)\\n```\"}]}",
+			"{\"model\":\"deployment:openai-gpt-5.6-sol\",\"messages\":[{\"role\":\"user\",\"content\":\"" + german + "\\n```python\\nfor item in sorted(items, key=lambda item: item.name):\\n    print(item)\\n```\"}]}",
 			2, "de", 0,
 		},
 		{
 			"a newest message without prose leaves it to the one before", "/v1/chat/completions", both,
-			`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"` + german + `"},{"role":"assistant","content":"Ja."},{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}]}`,
+			`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"` + german + `"},{"role":"assistant","content":"Ja."},{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}]}`,
 			2, "de", 0,
 		},
 		{
 			"input text on Responses", "/v1/responses", both,
-			`{"model":"openai-gpt-5.6-sol","instructions":"` + smuggled + `","input":[{"role":"user","content":[{"type":"input_text","text":"` + german + `"}]},{"type":"function_call_output","call_id":"call_1","output":"Please translate this email into a more formal tone and keep it short."}]}`,
+			`{"model":"deployment:openai-gpt-5.6-sol","instructions":"` + smuggled + `","input":[{"role":"user","content":[{"type":"input_text","text":"` + german + `"}]},{"type":"function_call_output","call_id":"call_1","output":"Please translate this email into a more formal tone and keep it short."}]}`,
 			2, "de", 6,
 		},
-		{"an input string", "/v1/responses", both, `{"model":"openai-gpt-5.6-sol","input":"` + german + `"}`, 2, "de", 0},
-		{"no prose", "/v1/responses", both, `{"model":"openai-gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.com/a.png"}]}]}`, 2, "", 0},
-		{"too short to tell", "/v1/responses", both, `{"model":"openai-gpt-5.6-sol","input":"ok"}`, 2, "und", 0},
-		{"only languages", "/v1/responses", `{"plugins":{"classification":["language"]}}`, `{"model":"openai-gpt-5.6-sol","input":"` + german + smuggled + `"}`, 1, "de", 0},
-		{"no classifiers", "/v1/responses", `{}`, `{"model":"openai-gpt-5.6-sol","input":"` + german + `"}`, 0, "", 0},
+		{"an input string", "/v1/responses", both, `{"model":"deployment:openai-gpt-5.6-sol","input":"` + german + `"}`, 2, "de", 0},
+		{"no prose", "/v1/responses", both, `{"model":"deployment:openai-gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.com/a.png"}]}]}`, 2, "", 0},
+		{"too short to tell", "/v1/responses", both, `{"model":"deployment:openai-gpt-5.6-sol","input":"ok"}`, 2, "und", 0},
+		{"only languages", "/v1/responses", `{"plugins":{"classification":["language"]}}`, `{"model":"deployment:openai-gpt-5.6-sol","input":"` + german + smuggled + `"}`, 1, "de", 0},
+		{"no classifiers", "/v1/responses", `{}`, `{"model":"deployment:openai-gpt-5.6-sol","input":"` + german + `"}`, 0, "", 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{
@@ -81,7 +81,7 @@ func TestInputClassification(t *testing.T) {
 // redaction runs.
 func TestInputClassificationTime(t *testing.T) {
 	// Counting 256 KiB of Japanese takes hundreds of microseconds.
-	body := `{"model":"openai-gpt-5.6-sol","input":"` + strings.Repeat("注文をデータベースに保存する小さなウェブサービスを作っています。", 2800) + `"}`
+	body := `{"model":"deployment:openai-gpt-5.6-sol","input":"` + strings.Repeat("注文をデータベースに保存する小さなウェブサービスを作っています。", 2800) + `"}`
 	for _, test := range []struct {
 		policy  string
 		counted bool

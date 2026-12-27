@@ -23,11 +23,11 @@ func TestPromptCachePrewarmReachesOnlyOpenAIResponses(t *testing.T) {
 		{name: "OpenAI for 12 hours", model: "provider:openai gpt-5.6-luna", options: `{"ttl":"12h","prewarm":true}`, want: `{"ttl":"12h","prewarm":true}`},
 		// Routing passes over the provider that the request ranks first, which cannot serve it.
 		{name: "skips Azure for OpenAI", model: "gpt-5.6-luna", options: `{"prewarm":true}`, extra: `,"provider":{"order":["azure","openai"]}`, want: `{"prewarm":true}`},
-		{name: "Azure refuses", model: "azure-gpt-5.6-luna", options: `{"prewarm":true}`, err: refused},
-		{name: "Claude refuses", model: "anthropic-claude-opus-4-8", options: `{"prewarm":true}`, err: refused},
+		{name: "Azure refuses", model: "deployment:azure-gpt-5.6-luna", options: `{"prewarm":true}`, err: refused},
+		{name: "Claude refuses", model: "deployment:anthropic-claude-opus-4-8", options: `{"prewarm":true}`, err: refused},
 		// Off is the default, and Azure refuses the field by name.
-		{name: "Azure without an off prewarm", model: "azure-gpt-5.6-luna", options: `{"prewarm":false}`},
-		{name: "Azure keeps the other options", model: "azure-gpt-5.6-luna", options: `{"mode":"explicit","prewarm":false}`, want: `{"mode":"explicit"}`},
+		{name: "Azure without an off prewarm", model: "deployment:azure-gpt-5.6-luna", options: `{"prewarm":false}`},
+		{name: "Azure keeps the other options", model: "deployment:azure-gpt-5.6-luna", options: `{"mode":"explicit","prewarm":false}`, want: `{"mode":"explicit"}`},
 		{name: "OpenAI without an off prewarm", model: "provider:openai gpt-5.6-luna", options: `{"prewarm":false}`},
 		{name: "not a boolean", model: "provider:openai gpt-5.6-luna", options: `{"prewarm":"yes"}`, err: "prompt_cache_options.prewarm has an invalid type or value"},
 		{name: "another member", model: "provider:openai gpt-5.6-luna", options: `{"comparison_response_id":"resp_1"}`, err: "Unknown parameter: 'prompt_cache_options.comparison_response_id'."},

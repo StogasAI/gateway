@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -270,7 +269,7 @@ func TestRulesDefaultsAndRequirementsAreOrderIndependent(t *testing.T) {
 }
 
 func TestRulesRequestOverridesOnlyDefaults(t *testing.T) {
-	org := ruleSource(t, `{"delegation":{"requests":["routing.sort"]},"routing":{"filter":"provider.id == 'openai'"},"rules":{"default_sort":{"mode":"default","routing":{"sort":[{"by":"provider.id","direction":"asc"}]}}}}`)
+	org := ruleSource(t, `{"delegation":{"requests":{"allow":["routing.sort"]}},"routing":{"filter":"provider.id == 'openai'"},"rules":{"default_sort":{"mode":"default","routing":{"sort":[{"by":"provider.id","direction":"asc"}]}}}}`)
 	base, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}})
 	if err != nil {
 		t.Fatal(err)
@@ -294,7 +293,7 @@ func TestRulesRequestOverridesOnlyDefaults(t *testing.T) {
 	if combined, err = ApplyRequest(base, preferred); err != nil || combined.Routing.Query.OrderBy[0].By != "model.id" {
 		t.Fatalf("request default did not replace the saved default: %+v, %v", combined, err)
 	}
-	strict := ruleSource(t, `{"delegation":{"requests":["routing.sort"]},"routing":{"sort":[{"by":"provider.id"}]}}`)
+	strict := ruleSource(t, `{"delegation":{"requests":{"allow":["routing.sort"]}},"routing":{"sort":[{"by":"provider.id"}]}}`)
 	required, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: strict}})
 	if err != nil {
 		t.Fatal(err)
@@ -312,7 +311,7 @@ func TestRulesRequestOverridesOnlyDefaults(t *testing.T) {
 }
 
 func TestTimeoutRulesComposeIndependentlyWithoutMutatingSavedPolicies(t *testing.T) {
-	org := ruleSource(t, `{"delegation":{"requests":["timeouts.outputIdleSeconds"]},"timeouts":{"totalSeconds":900},"rules":{"baseline":{"mode":"default","timeouts":{"outputIdleSeconds":90}},"openai":{"when":"provider.id == 'openai'","timeouts":{"outputIdleSeconds":60}}}}`)
+	org := ruleSource(t, `{"delegation":{"requests":{"allow":["timeouts.outputIdleSeconds"]}},"timeouts":{"totalSeconds":900},"rules":{"baseline":{"mode":"default","timeouts":{"outputIdleSeconds":90}},"openai":{"when":"provider.id == 'openai'","timeouts":{"outputIdleSeconds":60}}}}`)
 	key := ruleSource(t, `{"timeouts":{"totalSeconds":1200}}`)
 	base, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: KeyScope, Value: key}})
 	if err != nil {
@@ -356,9 +355,9 @@ func TestTimeoutRulesComposeIndependentlyWithoutMutatingSavedPolicies(t *testing
 }
 
 func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t *testing.T) {
-	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"plugins":{"classification":["language"],"redaction":{"presets":["email_address"]},"promptCaching":"1h"},"routing":{"models":{"allow":["provider:openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0}`
+	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"plugins":{"classification":["language"],"redaction":{"presets":["email_address"]},"promptCaching":"1h"},"routing":{"deployments":{"allow":["provider:openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0}`
 	org := ruleSource(t, `{"rules":{"baseline":{"mode":"default",`+settings+`}}}`)
-	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"plugins":{"classification":[],"redaction":{},"promptCaching":"off"},"routing":{"models":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2}}`)
+	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"plugins":{"classification":[],"redaction":{},"promptCaching":"off"},"routing":{"deployments":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2}}`)
 	required := ruleSource(t, `{`+settings+`}`)
 	for _, withRequired := range []bool{false, true} {
 		for _, reverse := range []bool{false, true} {
@@ -471,14 +470,14 @@ func TestRoutingOrderingsStack(t *testing.T) {
 			}
 		})
 	}
-	org := ruleSource(t, `{"routing":{"sort":[{"models":["deployment:deployment-b"]},{"by":"provider.id"}]}}`)
-	key := ruleSource(t, `{"routing":{"sort":[{"models":["deployment:deployment-a"]}]}}`)
+	org := ruleSource(t, `{"routing":{"sort":[{"order":["deployment:deployment-b"]},{"by":"provider.id"}]}}`)
+	key := ruleSource(t, `{"routing":{"sort":[{"order":["deployment:deployment-a"]}]}}`)
 	combined, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: KeyScope, Value: key}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sorts := combined.Routing.Query.OrderBy
-	if len(sorts) != 3 || !slices.Equal(sorts[0].Models.entries, []string{"deployment:deployment-b"}) || sorts[1].By != "provider.id" || !slices.Equal(sorts[2].Models.entries, []string{"deployment:deployment-a"}) {
+	if len(sorts) != 3 || !slices.Equal(sorts[0].Order.entries, []string{"deployment:deployment-b"}) || sorts[1].By != "provider.id" || !slices.Equal(sorts[2].Order.entries, []string{"deployment:deployment-a"}) {
 		t.Fatalf("ordering mixed policies: %+v", sorts)
 	}
 }
@@ -529,7 +528,7 @@ func TestRuleOrderingsAreUnconditionalDefaults(t *testing.T) {
 	sort := `"sort":[{"by":"provider.id","direction":"asc"}]`
 	for _, raw := range []string{
 		`{"rules":{"r":{"routing":{` + sort + `}}}}`,
-		`{"rules":{"r":{"mode":"required","routing":{"sort":[{"models":["deployment:deployment-a"]}]}}}}`,
+		`{"rules":{"r":{"mode":"required","routing":{"sort":[{"order":["deployment:deployment-a"]}]}}}}`,
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","mode":"default","routing":{` + sort + `}}}}`,
 		`{"rules":{"r":{"when":"provider.id == 'openai'","mode":"default","routing":{"sort":[]}}}}`,
 		`{"rules":{"r":{"when":"[1].exists(deployment, deployment == 1)","routing":{"sort":[{"by":"random()"}]}}}}`,
@@ -540,14 +539,14 @@ func TestRuleOrderingsAreUnconditionalDefaults(t *testing.T) {
 	}
 	// A policy may require one ordering and prefer another, but it prefers
 	// at most one.
-	if _, err := CompileSource([]byte(`{"routing":{` + sort + `},"rules":{"r":{"mode":"default","routing":{"sort":[{"models":["deployment:deployment-a"]}]}}}}`)); err != nil {
+	if _, err := CompileSource([]byte(`{"routing":{` + sort + `},"rules":{"r":{"mode":"default","routing":{"sort":[{"order":["deployment:deployment-a"]}]}}}}`)); err != nil {
 		t.Fatalf("required and default ordering rejected: %v", err)
 	}
-	raw := `{"rules":{"a":{"mode":"default","routing":{` + sort + `}},"b":{"mode":"default","routing":{"sort":[{"models":["deployment:deployment-a"]}]}}}}`
+	raw := `{"rules":{"a":{"mode":"default","routing":{` + sort + `}},"b":{"mode":"default","routing":{"sort":[{"order":["deployment:deployment-a"]}]}}}}`
 	if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "set routing.sort in one rule at most") {
 		t.Fatalf("second default ordering accepted: %s: %v", raw, err)
 	}
-	source := ruleSource(t, `{"rules":{"r":{"mode":"default","routing":{"filter":"provider.id != 'x'","sort":[{"models":["deployment:deployment-a"]},{"by":"provider.id","direction":"asc"}]}}}}`)
+	source := ruleSource(t, `{"rules":{"r":{"mode":"default","routing":{"filter":"provider.id != 'x'","sort":[{"order":["deployment:deployment-a"]},{"by":"provider.id","direction":"asc"}]}}}}`)
 	if source.defaultOrdering == nil || len(source.defaultOrdering.sorts) != 2 || source.Rules[0].Value.orders() || len(source.Rules[0].Value.Config.Routing.Query.Filters) != 1 {
 		t.Fatalf("default ordering did not move to its policy: %+v", source)
 	}
@@ -614,7 +613,7 @@ func TestRoutingAffinityTakesTheBroadestRequirementElseTheClosestDefault(t *test
 		`{"routing":{"affinity":""}}`,
 		`{"rules":{"r":{"routing":{"affinity":"none"}}}}`,
 		`{"rules":{"r":{"mode":"default","when":"request.interface == 'chat_completions'","routing":{"affinity":"none"}}}}`,
-		`{"rules":{"r":{"mode":"default","exclude":{"keys":["01900000-0000-7000-8000-000000000001"]},"routing":{"affinity":"none"}}}}`,
+		`{"rules":{"r":{"mode":"default","exclude":["key:01900000-0000-7000-8000-000000000001"],"routing":{"affinity":"none"}}}}`,
 		`{"rules":{"a":{"mode":"default","routing":{"affinity":"none"}},"b":{"mode":"default","routing":{"affinity":"conversation"}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "routing.affinity") {
@@ -630,9 +629,9 @@ func TestRoutingAffinityTakesTheBroadestRequirementElseTheClosestDefault(t *test
 
 // A routing simulation names the policy, and the rule, behind each decision.
 func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
-	org := ruleSource(t, `{"routing":{"models":{"allow":["provider:openai","provider:anthropic"]},"filter":"provider.id != 'blocked'","fallbacks":2},"rules":{"order":{"mode":"default","routing":{"sort":[{"by":"provider.id"}]}}}}`)
-	folder := ruleSource(t, `{"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"routing":{"models":{"deny":["deployment:openai-c"]},"fallbacks":1},"rules":{"loose":{"mode":"default","routing":{"filter":"provider.id == 'never'"}}}}`)
-	key := ruleSource(t, `{"rules":{"chat":{"when":"request.interface == 'chat_completions'","access":{"schedule":{"deny":[{"days":["tue"],"start":"00:00","end":"23:59","timeZone":"UTC"}]}},"routing":{"models":{"allow":["deployment:openai-a"]},"filter":"deployment.id != 'openai-b'"}}}}`)
+	org := ruleSource(t, `{"routing":{"deployments":{"allow":["provider:openai","provider:anthropic"]},"filter":"provider.id != 'blocked'","fallbacks":2},"rules":{"order":{"mode":"default","routing":{"sort":[{"by":"provider.id"}]}}}}`)
+	folder := ruleSource(t, `{"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"routing":{"deployments":{"deny":["deployment:openai-c"]},"fallbacks":1},"rules":{"loose":{"mode":"default","routing":{"filter":"provider.id == 'never'"}}}}`)
+	key := ruleSource(t, `{"rules":{"chat":{"when":"request.interface == 'chat_completions'","access":{"schedule":{"deny":[{"days":["tue"],"start":"00:00","end":"23:59","timeZone":"UTC"}]}},"routing":{"deployments":{"allow":["deployment:openai-a"]},"filter":"deployment.id != 'openai-b'"}}}}`)
 	base, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: FolderScope, Value: folder}, {Scope: KeyScope, Value: key}})
 	if err != nil {
 		t.Fatal(err)
@@ -650,7 +649,7 @@ func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
 		return fmt.Sprintf("%d%s %v", origin.Source, origin.Rule, found)
 	}
 	lists := func(provider, deployment string) string {
-		return located(active.ModelsOrigin(anyNames, &Path{Selection: Selection{ProviderKind: provider, DeploymentKind: deployment}}))
+		return located(active.DeploymentsOrigin(anyNames, &Path{Selection: Selection{ProviderKind: provider, DeploymentKind: deployment}}))
 	}
 	monday, tuesday := time.Date(2026, 10, 12, 10, 0, 0, 0, time.UTC), time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)
 	for _, test := range []struct {
@@ -677,7 +676,7 @@ func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
 	if len(active.Routing.Query.Filters) != 2 || active.Routing.Fallbacks != 1 {
 		t.Fatalf("composition changed: %+v", active.Routing)
 	}
-	required, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{}`)}, {Scope: KeyScope, Value: ruleSource(t, `{"routing":{"sort":[{"models":["deployment:a"]}]}}`)}})
+	required, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{}`)}, {Scope: KeyScope, Value: ruleSource(t, `{"routing":{"sort":[{"order":["deployment:a"]}]}}`)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -788,8 +787,8 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		"access.authentication", "access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports",
 		"access.workloadIssuers", "input.asciiOnly", "input.mediaTypes",
 		"plugins.classification", "plugins.export", "plugins.padding", "plugins.promptCaching", "plugins.redaction", "plugins.screening", "plugins.textExtraction.office",
-		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.fallbackOrder", "routing.fallbacks",
-		"routing.filter", "routing.missingEncryptionKeys", "routing.models", "routing.retries",
+		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.deployments", "routing.fallbackOrder", "routing.fallbacks",
+		"routing.filter", "routing.missingEncryptionKeys", "routing.retries",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
 	}; !slices.Equal(names, want) {
 		t.Fatalf("names %q", names)
@@ -817,7 +816,7 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 	}
 	for _, raw := range []string{
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
-		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","models":{"allow":["provider:openai"]},"retries":2},"timeouts":{"outputIdleSeconds":60}}}}`,
+		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","deployments":{"allow":["provider:openai"]},"retries":2},"timeouts":{"outputIdleSeconds":60}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err != nil {
 			t.Fatalf("stable setting rejected: %s: %v", raw, err)
@@ -833,7 +832,7 @@ func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
 	for _, raw := range []string{
 		`{"routing":{"sort":[{"by":"provider.id","direction":"asc"}]}}`,
 		`{"routing":{"sort":[]}}`,
-		`{"routing":{"sort":[{"models":["deployment:deployment-a"]}]}}`,
+		`{"routing":{"sort":[{"order":["deployment:deployment-a"]}]}}`,
 		`{"rules":{"r":{"mode":"default","routing":{"sort":[{"by":"random()"}]}}}}`,
 		`{"routing":{"affinity":"none"}}`,
 		// Two roles of one member have no order, so neither could decide between two orders.
@@ -862,7 +861,7 @@ func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
 			t.Fatalf("credential request-wide setting accepted: %s: %v", raw, err)
 		}
 	}
-	allowed := ruleSource(t, `{"routing":{"filter":"provider.id == 'openai'","retries":2},"timeouts":{"outputIdleSeconds":60},"rules":{"r":{"when":"provider.id == 'openai'","routing":{"models":{"allow":["provider:openai"]}}}}}`)
+	allowed := ruleSource(t, `{"routing":{"filter":"provider.id == 'openai'","retries":2},"timeouts":{"outputIdleSeconds":60},"rules":{"r":{"when":"provider.id == 'openai'","routing":{"deployments":{"allow":["provider:openai"]}}}}}`)
 	if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: CredentialScope, Value: allowed}}); err != nil {
 		t.Fatalf("credential restriction rejected: %v", err)
 	}
@@ -920,9 +919,9 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 	for _, body := range []string{
 		`{"access":{"transports":{"allow":["e2ee"]}}}`,
 		`{"when":"provider.id == 'azure'","access":{"countries":{"deny":["US"]},"schedule":{"deny":[{"days":["mon"],"start":"00:00","end":"24:00","timeZone":"UTC"}]}}}`,
-		`{"routing":{"filter":"provider.id == 'azure'","models":{"allow":["gpt-5.6-sol"],"deny":["provider:openai"]}}}`,
+		`{"routing":{"filter":"provider.id == 'azure'","deployments":{"allow":["gpt-5.6-sol"],"deny":["provider:openai"]}}}`,
 	} {
-		source, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"reportOnly",` + body[1:] + `}}`))
+		source, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"report_only",` + body[1:] + `}}`))
 		if err != nil {
 			t.Fatalf("%s: %v", body, err)
 		}
@@ -934,7 +933,7 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if active.Access != nil || active.Routing.Query != nil || active.Routing.Models != nil {
+		if active.Access != nil || active.Routing.Query != nil || active.Routing.Deployments != nil {
 			t.Fatalf("%s: a report-only rule changed the settings: %+v", body, active)
 		}
 		if len(active.ReportOnlyRules) != 1 || active.ReportOnlyRules[0].Origin != (Origin{Rule: "trial"}) {
@@ -946,7 +945,7 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 		`{"plugins":{"promptCaching":"5m"}}`, `{"routing":{"retries":1}}`, `{"routing":{"fallbacks":1}}`,
 		`{"access":{"transports":{"allow":["e2ee"]}},"routing":{"fallbacks":0}}`,
 	} {
-		_, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"reportOnly",` + body[1:] + `}}`))
+		_, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"report_only",` + body[1:] + `}}`))
 		if err == nil || !strings.Contains(err.Error(), "mode report") {
 			t.Fatalf("%s: %v", body, err)
 		}
@@ -964,11 +963,11 @@ const (
 )
 
 func TestRulesSkipTheKeysThatTheyExclude(t *testing.T) {
-	org := ruleSource(t, `{"limits":{"daily":{"requests":5,"exclude":{"keys":["`+excludedKey+`"],"folders":["`+excludedChild+`"]}},"total":{"requests":9}},"rules":{
-		"ascii":{"exclude":{"keys":["`+excludedKey+`"],"folders":["`+excludedChild+`"]},"input":{"asciiOnly":true}},
-		"members":{"exclude":{"members":["`+excludedMember+`"]},"when":"request.interface == 'chat_completions'","timeouts":{"outputIdleSeconds":30}},
+	org := ruleSource(t, `{"limits":{"daily":{"requests":5,"exclude":["key:`+excludedKey+`","folder:`+excludedChild+`"]},"total":{"requests":9}},"rules":{
+		"ascii":{"exclude":["key:`+excludedKey+`","folder:`+excludedChild+`"],"input":{"asciiOnly":true}},
+		"members":{"exclude":["member:`+excludedMember+`"],"when":"request.interface == 'chat_completions'","timeouts":{"outputIdleSeconds":30}},
 		"always":{"routing":{"retries":0}}}}`)
-	folder := ruleSource(t, `{"rules":{"fallback":{"mode":"default","input":{"asciiOnly":false}},"folder":{"exclude":{"keys":["`+excludedKey+`"],"folders":["`+excludedChild+`"],"members":["`+excludedMember+`"]},"routing":{"fallbacks":0}}}}`)
+	folder := ruleSource(t, `{"rules":{"fallback":{"mode":"default","input":{"asciiOnly":false}},"folder":{"exclude":["key:`+excludedKey+`","folder:`+excludedChild+`","member:`+excludedMember+`"],"routing":{"fallbacks":0}}}}`)
 	key := ruleSource(t, `{}`)
 	chain := func(child, member, id string) []ScopedSource {
 		return []ScopedSource{{Scope: OrganizationScope, ID: "org", Value: org}, {Scope: FolderScope, ID: excludedFolder, Value: folder},
@@ -1051,12 +1050,12 @@ func TestIncludeAndExcludeNameOnlyResourcesUnderTheirPolicy(t *testing.T) {
 		t.Run(field, func(t *testing.T) { testListsNameOnlyResourcesUnderTheirPolicy(t, field) })
 	}
 	// A resource cannot be both a target and an exception.
-	both := `{"rules":{"r":{"include":{"keys":["` + excludedKey + `"]},"exclude":{"keys":["` + otherKey + `","` + excludedKey + `"]},"input":{"asciiOnly":true}}}}`
+	both := `{"rules":{"r":{"include":["key:` + excludedKey + `"],"exclude":["key:` + otherKey + `","key:` + excludedKey + `"],"input":{"asciiOnly":true}}}}`
 	if _, err := CompileSource([]byte(both)); !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("a rule listed one key in both lists: %v", err)
 	}
 	// An ID of one kind in each list is two resources.
-	if _, err := CompileSource([]byte(`{"rules":{"r":{"include":{"keys":["` + excludedKey + `"]},"exclude":{"members":["` + excludedKey + `"]},"input":{"asciiOnly":true}}}}`)); err != nil {
+	if _, err := CompileSource([]byte(`{"rules":{"r":{"include":["key:` + excludedKey + `"],"exclude":["member:` + excludedKey + `"],"input":{"asciiOnly":true}}}}`)); err != nil {
 		t.Fatalf("a key and a member with one ID: %v", err)
 	}
 }
@@ -1066,9 +1065,10 @@ func testListsNameOnlyResourcesUnderTheirPolicy(t *testing.T, field string) {
 		return `{"rules":{"r":{"` + field + `":` + exclude + `,"input":{"asciiOnly":true}}}}`
 	}
 	for _, exclude := range []string{
-		`{}`, `[]`, `["` + excludedKey + `"]`, `null`, `{"keys":[]}`, `{"keys":null}`, `{"keys":"` + excludedKey + `"}`,
-		`{"credentials":["` + excludedKey + `"]}`, `{"Keys":["` + excludedKey + `"]}`,
-		`{"keys":["key"]}`, `{"keys":["` + strings.ToUpper(excludedKey) + `"]}`, `{"keys":["` + excludedKey + `","` + excludedKey + `"]}`,
+		`{}`, `[]`, `null`, `"key:` + excludedKey + `"`, `[null]`, `[7]`, `{"keys":["` + excludedKey + `"]}`,
+		`["` + excludedKey + `"]`, `["key"]`, `["key:"]`, `["key:every"]`, `["keys:` + excludedKey + `"]`, `["Key:` + excludedKey + `"]`, `["key: ` + excludedKey + `"]`,
+		`["credential:` + excludedKey + `"]`, `["organization:` + excludedKey + `"]`, `["request:` + excludedKey + `"]`, `["member:service"]`,
+		`["key:` + strings.ToUpper(excludedKey) + `"]`, `["key:` + excludedKey + `","key:` + excludedKey + `"]`,
 	} {
 		if _, err := CompileSource([]byte(rule(exclude))); !errors.Is(err, ErrInvalidConfig) {
 			t.Errorf("exclude %s compiled: %v", exclude, err)
@@ -1077,24 +1077,24 @@ func testListsNameOnlyResourcesUnderTheirPolicy(t *testing.T, field string) {
 	// Every default ordering of a chain applies, so none can leave a key out, and the affinity
 	// is set where the ordering is.
 	for _, settings := range []string{`"routing":{"sort":[{"by":"provider.id"}]}`, `"routing":{"affinity":"none"}`} {
-		if _, err := CompileSource([]byte(`{"rules":{"r":{"mode":"default","` + field + `":{"keys":["` + excludedKey + `"]},` + settings + `}}}`)); !errors.Is(err, ErrInvalidConfig) {
+		if _, err := CompileSource([]byte(`{"rules":{"r":{"mode":"default","` + field + `":["key:` + excludedKey + `"],` + settings + `}}}`)); !errors.Is(err, ErrInvalidConfig) {
 			t.Errorf("a default ordering took %s: %v", field, err)
 		}
 	}
 	// The last scope is a folder that three folders hold, which excludes as every folder does.
 	const deepFolder Scope = "folder at level 4"
-	kinds := map[Scope][]string{OrganizationScope: {"folders", "roles", "members", "keys"}, FolderScope: {"folders", "roles", "members", "keys"}, deepFolder: {"folders", "roles", "members", "keys"}}
+	above := []Scope{OrganizationScope, FolderScope, deepFolder}
 	empty := ruleSource(t, `{}`)
 	for _, scope := range []Scope{OrganizationScope, FolderScope, deepFolder, RoleScope, MemberScope, CredentialScope, KeyScope} {
-		for kind := range targetKinds {
-			if kind == "roles" && field != "include" {
+		for _, name := range []string{"folder:" + excludedKey, "role:" + excludedKey, "member:" + excludedKey, "key:" + excludedKey, "key:member", "key:service"} {
+			if strings.HasPrefix(name, "role:") && field != "include" {
 				// Only include lists roles, which the compiler refuses before any scope is known.
-				if _, err := CompileSource([]byte(rule(`{"roles":["` + excludedKey + `"]}`))); !errors.Is(err, ErrInvalidConfig) {
+				if _, err := CompileSource([]byte(rule(`["` + name + `"]`))); !errors.Is(err, ErrInvalidConfig) {
 					t.Errorf("%s listed a role: %v", field, err)
 				}
 				continue
 			}
-			source := ruleSource(t, rule(`{"`+kind+`":["`+excludedKey+`"]}`))
+			source := ruleSource(t, rule(`["`+name+`"]`))
 			sources := []ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: scope, Value: source}, {Scope: KeyScope, Value: empty}}
 			if scope == deepFolder {
 				sources = []ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: FolderScope, Value: empty}, {Scope: FolderScope, Value: empty}, {Scope: FolderScope, Value: empty}, {Scope: FolderScope, Value: source}, {Scope: KeyScope, Value: empty}}
@@ -1104,13 +1104,13 @@ func testListsNameOnlyResourcesUnderTheirPolicy(t *testing.T, field string) {
 				sources[map[Scope]int{OrganizationScope: 0, KeyScope: 1}[scope]].Value = source
 			}
 			_, err := ComposeSources(sources)
-			if allowed := slices.Contains(kinds[scope], kind); allowed != (err == nil) || err != nil && !errors.Is(err, ErrInvalidConfig) {
-				t.Errorf("%s policy with %s %s: allowed=%v err=%v", scope, field, kind, allowed, err)
+			if allowed := slices.Contains(above, scope); allowed != (err == nil) || err != nil && !errors.Is(err, ErrInvalidConfig) {
+				t.Errorf("%s policy with %s %s: allowed=%v err=%v", scope, field, name, allowed, err)
 			}
 		}
 	}
 	// A key cannot leave itself out of its own rule, and a request cannot leave its key out.
-	own := ruleSource(t, rule(`{"keys":["`+excludedKey+`"]}`))
+	own := ruleSource(t, rule(`["key:`+excludedKey+`"]`))
 	if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: KeyScope, ID: excludedKey, Value: own}}); !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("a key policy listed its own key in %s: %v", field, err)
 	}
@@ -1118,7 +1118,7 @@ func testListsNameOnlyResourcesUnderTheirPolicy(t *testing.T, field string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request, err := CompileRequest([]byte(rule(`{"keys":["`+excludedKey+`"]}`)), "org", nil)
+	request, err := CompileRequest([]byte(rule(`["key:`+excludedKey+`"]`)), "org", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1133,9 +1133,9 @@ func testListsNameOnlyResourcesUnderTheirPolicy(t *testing.T, field string) {
 // the policy's own preview, applies it.
 func TestRulesApplyOnlyToTheKeysThatTheyInclude(t *testing.T) {
 	org := ruleSource(t, `{"rules":{
-		"team":{"include":{"folders":["`+excludedChild+`"]},"exclude":{"keys":["`+excludedKey+`"]},"input":{"asciiOnly":true}},
-		"person":{"include":{"members":["`+excludedMember+`"],"keys":["`+otherKey+`"]},"timeouts":{"outputIdleSeconds":30}}},
-		"limits":{"monthly":{"usd":"500","include":{"folders":["`+excludedChild+`"]},"exclude":{"keys":["`+excludedKey+`"]}}}}`)
+		"team":{"include":["folder:`+excludedChild+`"],"exclude":["key:`+excludedKey+`"],"input":{"asciiOnly":true}},
+		"person":{"include":["member:`+excludedMember+`","key:`+otherKey+`"],"timeouts":{"outputIdleSeconds":30}}},
+		"limits":{"monthly":{"usd":"500","include":["folder:`+excludedChild+`"],"exclude":["key:`+excludedKey+`"]}}}`)
 	empty := ruleSource(t, `{}`)
 	chain := func(child, member, key string) []ScopedSource {
 		return []ScopedSource{{Scope: OrganizationScope, ID: "org", Value: org}, {Scope: FolderScope, ID: excludedFolder, Value: empty},
@@ -1209,7 +1209,7 @@ func TestRulesApplyOnlyToTheKeysThatTheyInclude(t *testing.T) {
 // member holds no role. An organization and a folder list roles alike.
 func TestRulesIncludeTheRolesOfAKeysMember(t *testing.T) {
 	const includedRole, otherRole, otherMember = "018f6f3d-0000-7000-8000-00000000000a", "018f6f3d-0000-7000-8000-00000000000c", "018f6f3d-0000-7000-8000-00000000000d"
-	listing := ruleSource(t, `{"rules":{"contractors":{"include":{"roles":["`+includedRole+`"]},"exclude":{"members":["`+excludedMember+`"]},"input":{"asciiOnly":true}}}}`)
+	listing := ruleSource(t, `{"rules":{"contractors":{"include":["role:`+includedRole+`"],"exclude":["member:`+excludedMember+`"],"input":{"asciiOnly":true}}}}`)
 	empty := ruleSource(t, `{}`)
 	for _, scope := range []Scope{OrganizationScope, FolderScope} {
 		above := []ScopedSource{{Scope: OrganizationScope, ID: "org", Value: listing}, {Scope: FolderScope, ID: excludedFolder, Value: empty}}
@@ -1251,7 +1251,7 @@ func TestRulesIncludeTheRolesOfAKeysMember(t *testing.T) {
 }
 
 func TestInspectionMarksSkippedRulesWithoutTheirLists(t *testing.T) {
-	org := `{"rules":{"ascii":{"exclude":{"keys":["` + excludedKey + `","` + otherKey + `"]},"input":{"asciiOnly":true}},"kept":{"plugins":{"promptCaching":"off"}}}}`
+	org := `{"rules":{"ascii":{"exclude":["key:` + excludedKey + `","key:` + otherKey + `"],"input":{"asciiOnly":true}},"kept":{"plugins":{"promptCaching":"off"}}}}`
 	folder := `{"rules":{"fallback":{"mode":"default","input":{"asciiOnly":false}}}}`
 	inspect := func(key string) []any {
 		inspection, err := InspectSources([]InspectionSource{{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(org)},
@@ -1267,9 +1267,8 @@ func TestInspectionMarksSkippedRulesWithoutTheirLists(t *testing.T) {
 		return rules
 	}
 	skipped, applied := inspect(excludedKey), inspect("018f6f3d-0000-7000-8000-000000000009")
-	want := map[string]any{"scope": "key", "id": excludedKey}
 	ascii, fallback := skipped[0].(map[string]any), skipped[2].(map[string]any)
-	if !reflect.DeepEqual(ascii["skipped"], want) || ascii["config"].(map[string]any)["exclude"] != nil || fallback["replaced"] != nil || skipped[1].(map[string]any)["skipped"] != nil {
+	if ascii["skipped"] != "key:"+excludedKey || ascii["config"].(map[string]any)["exclude"] != nil || fallback["replaced"] != nil || skipped[1].(map[string]any)["skipped"] != nil {
 		t.Fatalf("skipped rule: %v, default: %v", ascii, fallback)
 	}
 	ascii, fallback = applied[0].(map[string]any), applied[2].(map[string]any)
@@ -1281,7 +1280,7 @@ func TestInspectionMarksSkippedRulesWithoutTheirLists(t *testing.T) {
 // A rule for other keys is no part of a key's combined policy, and its list of the keys that it
 // applies to stays out of the one of a key that it holds.
 func TestInspectionLeavesOutRulesForOtherKeys(t *testing.T) {
-	org := `{"rules":{"team":{"include":{"keys":["` + excludedKey + `","` + otherKey + `"]},"input":{"asciiOnly":true}},"kept":{"plugins":{"promptCaching":"off"}}}}`
+	org := `{"rules":{"team":{"include":["key:` + excludedKey + `","key:` + otherKey + `"],"input":{"asciiOnly":true}},"kept":{"plugins":{"promptCaching":"off"}}}}`
 	inspect := func(key string) []map[string]any {
 		inspection, err := InspectSources([]InspectionSource{{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(org)},
 			{Scope: KeyScope, ID: key, Config: json.RawMessage(`{}`)}}, nil)
@@ -1309,7 +1308,7 @@ func TestInspectionLeavesOutRulesForOtherKeys(t *testing.T) {
 func TestChangingARulesListsNeedsTheRuleSectionsPermission(t *testing.T) {
 	for _, field := range []string{"include", "exclude"} {
 		folder := func(keys string) string {
-			return `{"rules":{"ascii":{"` + field + `":{"keys":[` + keys + `]},"input":{"asciiOnly":true}}}}`
+			return `{"rules":{"ascii":{"` + field + `":[` + keys + `],"input":{"asciiOnly":true}}}}`
 		}
 		inspect := func(delegation, proposal, previous string) error {
 			_, err := InspectSources([]InspectionSource{
@@ -1319,15 +1318,15 @@ func TestChangingARulesListsNeedsTheRuleSectionsPermission(t *testing.T) {
 			}, &InspectionEdit{Scope: FolderScope, ID: excludedFolder, Previous: json.RawMessage(previous)})
 			return err
 		}
-		one, two := `"`+excludedKey+`"`, `"`+excludedKey+`","`+otherKey+`"`
-		if err := inspect(`["limits"]`, folder(one), folder(one)); err != nil {
+		one, two := `"key:`+excludedKey+`"`, `"key:`+excludedKey+`","key:`+otherKey+`"`
+		if err := inspect(`{"allow":["limits"]}`, folder(one), folder(one)); err != nil {
 			t.Fatalf("%s: an unchanged kept rule failed: %v", field, err)
 		}
 		for _, change := range [][2]string{{one, two}, {two, one}} {
-			if err := inspect(`["limits"]`, folder(change[1]), folder(change[0])); !errors.Is(err, ErrPolicyEditForbidden) {
+			if err := inspect(`{"allow":["limits"]}`, folder(change[1]), folder(change[0])); !errors.Is(err, ErrPolicyEditForbidden) {
 				t.Fatalf("%s of a kept rule changed from %s to %s: %v", field, change[0], change[1], err)
 			}
-			if err := inspect(`["input"]`, folder(change[1]), folder(change[0])); err != nil {
+			if err := inspect(`{"allow":["input"]}`, folder(change[1]), folder(change[0])); err != nil {
 				t.Fatalf("%s of a permitted section could not change: %v", field, err)
 			}
 		}
@@ -1344,7 +1343,7 @@ func TestAnyPolicyOfAPairCanFailRequestsWithoutItsKeys(t *testing.T) {
 		}
 		return ruleSource(t, `{"routing":{"missingEncryptionKeys":"`+value+`"}}`)
 	}
-	skip, fail := MissingEncryptionKeysSkip, MissingEncryptionKeysFail
+	skip, fail := MissingEncryptionKeysSkip, MissingEncryptionKeysRefuse
 	for _, test := range []struct {
 		organization, credential, key string
 		want                          string
@@ -1366,35 +1365,35 @@ func TestAnyPolicyOfAPairCanFailRequestsWithoutItsKeys(t *testing.T) {
 			t.Fatal(err)
 		}
 		origin, set := config.MissingEncryptionKeysOrigin()
-		if config.Routing.MissingEncryptionKeys != test.want || config.Routing.FailsMissingKeys() != (test.want == fail) || set != (test.origin >= 0) || set && origin.Source != test.origin {
+		if config.Routing.MissingEncryptionKeys != test.want || config.Routing.RefusesMissingKeys() != (test.want == fail) || set != (test.origin >= 0) || set && origin.Source != test.origin {
 			t.Fatalf("%+v: composed %q, origin %+v %v", test, config.Routing.MissingEncryptionKeys, origin, set)
 		}
 	}
-	if _, err := CompileSource([]byte(`{"routing":{"missingEncryptionKeys":"warn"}}`)); err == nil || !strings.Contains(err.Error(), "routing.missingEncryptionKeys must be skip or fail") {
+	if _, err := CompileSource([]byte(`{"routing":{"missingEncryptionKeys":"warn"}}`)); err == nil || !strings.Contains(err.Error(), "routing.missingEncryptionKeys must be skip or refuse") {
 		t.Fatalf("an unknown choice compiled: %v", err)
 	}
 	// A rule's condition may read the candidate, because each pair decides for itself.
-	org := ruleSource(t, `{"rules":{"own":{"when":"credential.kind == 'encrypted'","routing":{"missingEncryptionKeys":"fail"}}}}`)
+	org := ruleSource(t, `{"rules":{"own":{"when":"credential.kind == 'encrypted'","routing":{"missingEncryptionKeys":"refuse"}}}}`)
 	config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for kind, want := range map[string]bool{"encrypted": true, "managed": false} {
 		active, err := config.Activate(ruleValues{"credential.kind": {Type: "string", String: kind}})
-		if err != nil || active.Routing.FailsMissingKeys() != want {
-			t.Fatalf("credential kind %s: fails %v, %v", kind, active.Routing.FailsMissingKeys(), err)
+		if err != nil || active.Routing.RefusesMissingKeys() != want {
+			t.Fatalf("credential kind %s: fails %v, %v", kind, active.Routing.RefusesMissingKeys(), err)
 		}
 	}
 	// A key's requirement replaces the organization's default.
-	defaults := ruleSource(t, `{"rules":{"strict":{"mode":"default","routing":{"missingEncryptionKeys":"fail"}}}}`)
+	defaults := ruleSource(t, `{"rules":{"strict":{"mode":"default","routing":{"missingEncryptionKeys":"refuse"}}}}`)
 	for key, want := range map[string]bool{`{}`: true, `{"routing":{"missingEncryptionKeys":"skip"}}`: false} {
 		config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: defaults}, {Scope: KeyScope, Value: ruleSource(t, key)}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		active, err := config.Activate(ruleValues{})
-		if err != nil || active.Routing.FailsMissingKeys() != want {
-			t.Fatalf("key %s: fails %v, %v", key, active.Routing.FailsMissingKeys(), err)
+		if err != nil || active.Routing.RefusesMissingKeys() != want {
+			t.Fatalf("key %s: fails %v, %v", key, active.Routing.RefusesMissingKeys(), err)
 		}
 	}
 }

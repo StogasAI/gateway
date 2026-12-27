@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// anyNames reads every name as the ID of a record, so a bare one names a model.
+// anyNames reads every name as the ID of a record.
 var anyNames = NewNames(func(_, name string) (string, bool) { return name, true })
 
 func testPath(author, provider, route, model, deployment string, groups ...string) Path {
@@ -45,15 +45,15 @@ var testCatalog = func() *Names {
 
 func TestParseSelector(t *testing.T) {
 	for text, want := range map[string][]Term{
-		"": {}, "  ": {}, "auto": {{ID: "auto"}},
+		"": {}, "  ": {}, "auto": {{Kind: "model", ID: "auto"}},
 		// The catalog says whether it lists an ID, whatever characters a client sends.
-		"openai/gpt-5.6*": {{Author: "openai", ID: "gpt-5.6*"}},
+		"openai/gpt-5.6*": {{Kind: "model", Author: "openai", ID: "gpt-5.6*"}},
 	} {
 		if terms, err := ParseSelector(text); err != nil || !slices.Equal(terms, want) {
 			t.Errorf("%q: %+v, %v", text, terms, err)
 		}
 	}
-	const kinds = "Terms are IDs, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID."
+	const kinds = "A term is a model, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID."
 	for text, want := range map[string]string{
 		"family:claude":                         `Unknown term "family:claude". ` + kinds,
 		"gemma4:27b":                            `Unknown term "gemma4:27b". ` + kinds,
@@ -90,7 +90,7 @@ func TestListsTakeSelectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, test := range cases {
-		config, err := json.Marshal(map[string]any{"routing": map[string]any{"models": map[string]any{"allow": []string{test.Entry}}}})
+		config, err := json.Marshal(map[string]any{"routing": map[string]any{"deployments": map[string]any{"allow": []string{test.Entry}}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestListsHoldEveryDeploymentUnderWhatTheyName(t *testing.T) {
 		"openai-gpt-5.6-sol", "azure-gpt-5.6-sol", "aws-nova-3", "azure-r1-deepseek"
 	everything := []string{opus, opusAWS, sonnet, sol, solAzure, nova, r1}
 	for _, test := range []struct {
-		// organization and key are the routing.models of two policies.
+		// organization and key are the routing.deployments of two policies.
 		organization, key string
 		admitted          []string
 	}{
@@ -123,7 +123,8 @@ func TestListsHoldEveryDeploymentUnderWhatTheyName(t *testing.T) {
 		{`{"allow":["claude-opus-5-5"]}`, "", []string{opus, opusAWS}},
 		{`{"allow":["model:claude-opus-5-5"]}`, "", []string{opus, opusAWS}},
 		{`{"allow":["anthropic/claude-opus-5-5"]}`, "", []string{opus, opusAWS}},
-		{`{"allow":["aws-claude-opus-5-5"]}`, "", []string{opusAWS}},
+		// A name without a kind is a model, so a deployment needs its kind.
+		{`{"allow":["aws-claude-opus-5-5"]}`, "", nil},
 		{`{"allow":["deployment:aws-claude-opus-5-5"]}`, "", []string{opusAWS}},
 		{`{"allow":["opus-latest","deepseek/r1"]}`, "", []string{opus, opusAWS, r1}},
 		// The terms of one entry narrow it, and the entries of a list join.
@@ -152,7 +153,7 @@ func TestListsHoldEveryDeploymentUnderWhatTheyName(t *testing.T) {
 			lists string
 		}{{OrganizationScope, test.organization}, {KeyScope, test.key}} {
 			if policy.lists != "" {
-				sources = append(sources, ScopedSource{Scope: policy.scope, Value: ruleSource(t, `{"routing":{"models":`+policy.lists+`}}`)})
+				sources = append(sources, ScopedSource{Scope: policy.scope, Value: ruleSource(t, `{"routing":{"deployments":`+policy.lists+`}}`)})
 			}
 		}
 		config, err := ComposeSources(sources)
@@ -167,7 +168,7 @@ func TestListsHoldEveryDeploymentUnderWhatTheyName(t *testing.T) {
 			}
 			// The first policy that leaves a deployment out is named.
 			first := slices.IndexFunc(sources, func(source ScopedSource) bool { return !source.Value.Config.Routing.Admits(testCatalog, &path) })
-			if origin, refused := config.ModelsOrigin(testCatalog, &path); refused == admits || refused && origin.Source != first {
+			if origin, refused := config.DeploymentsOrigin(testCatalog, &path); refused == admits || refused && origin.Source != first {
 				t.Errorf("%s with %s: %s left out by %+v, want policy %d", test.organization, test.key, path.Selection[DeploymentKind], origin, first)
 			}
 		}
@@ -179,7 +180,7 @@ func TestListsHoldEveryDeploymentUnderWhatTheyName(t *testing.T) {
 
 // A policy outlives a catalog, so each catalog reads the names of a list anew.
 func TestListsReadNamesByTheCatalogInUse(t *testing.T) {
-	config := ruleSource(t, `{"routing":{"models":{"allow":["opus-latest"]}}}`).Config
+	config := ruleSource(t, `{"routing":{"deployments":{"allow":["opus-latest"]}}}`).Config
 	next := testNames(map[string]string{"model:opus-latest": "claude-opus-6"})
 	current := testPaths[0]
 	later := testPath("anthropic", "anthropic", "anthropic-messages", "claude-opus-6", "anthropic-claude-opus-6", "claude", "claude-opus")
@@ -249,27 +250,27 @@ func TestListsFindTheFirstEntryThatSelects(t *testing.T) {
 	}
 }
 
-func TestModelListsValidate(t *testing.T) {
+func TestDeploymentListsValidate(t *testing.T) {
 	long := strings.Repeat("a", 129)
 	for lists, message := range map[string]string{
-		`{}`:                                        "routing.models requires allow or deny",
-		`{"allow":[]}`:                              "routing.models.allow requires at least one entry",
-		`{"allow":[""]}`:                            "routing.models.allow has an empty entry",
-		`{"deny":["  "]}`:                           "routing.models.deny has an empty entry",
-		`{"allow":["Auto"]}`:                        `routing.models.allow has "Auto", but auto names no model`,
-		`{"deny":["provider:aws auto"]}`:            `routing.models.deny has "provider:aws auto", but auto names no model`,
-		`{"allow":["openai/*"]}`:                    `routing.models.allow has "openai/*", but "*" is not a catalog ID. To take all of an author, a provider or a group, name it, such as author:openai`,
-		`{"allow":["*"]}`:                           `routing.models.allow has "*", but "*" is not a catalog ID`,
+		`{}`:                                        "routing.deployments requires allow or deny",
+		`{"allow":[]}`:                              "routing.deployments.allow requires at least one entry",
+		`{"allow":[""]}`:                            "routing.deployments.allow has an empty entry",
+		`{"deny":["  "]}`:                           "routing.deployments.deny has an empty entry",
+		`{"allow":["Auto"]}`:                        `routing.deployments.allow has "Auto", but auto names no model`,
+		`{"deny":["provider:aws auto"]}`:            `routing.deployments.deny has "provider:aws auto", but auto names no model`,
+		`{"allow":["openai/*"]}`:                    `routing.deployments.allow has "openai/*", but "*" is not a catalog ID. To take all of an author, a provider or a group, name it, such as author:openai`,
+		`{"allow":["*"]}`:                           `routing.deployments.allow has "*", but "*" is not a catalog ID`,
 		`{"deny":["` + long + `"]}`:                 "is not a catalog ID",
-		`{"deny":["claude,gpt"]}`:                   `routing.models.deny has "claude,gpt", but "claude,gpt" is not a catalog ID`,
-		`{"allow":["family:claude"]}`:               `routing.models.allow: Unknown term "family:claude". Terms are IDs, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID`,
-		`{"allow":["gpt-5.5 gpt-5.6"]}`:             `routing.models.allow: "gpt-5.5 gpt-5.6" names more than one model, group or deployment`,
-		`{"allow":["group:claude","group:claude"]}`: "routing.models.allow lists group:claude twice",
-		`{"allow":["group:claude","gpt-5.5"],"deny":["gpt-5.5","group:claude"]}`: "routing.models.deny holds every entry that allow lists",
+		`{"deny":["claude,gpt"]}`:                   `routing.deployments.deny has "claude,gpt", but "claude,gpt" is not a catalog ID`,
+		`{"allow":["family:claude"]}`:               `routing.deployments.allow: Unknown term "family:claude". A term is a model, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID`,
+		`{"allow":["gpt-5.5 gpt-5.6"]}`:             `routing.deployments.allow: "gpt-5.5 gpt-5.6" names more than one model, group or deployment`,
+		`{"allow":["group:claude","group:claude"]}`: "routing.deployments.allow lists group:claude twice",
+		`{"allow":["group:claude","gpt-5.5"],"deny":["gpt-5.5","group:claude"]}`: "routing.deployments.deny holds every entry that allow lists",
 		`{"allow":["gpt-5.5"],"except":["group:claude"]}`:                        "unknown field",
 		`{"allow":"group:claude"}`:                                               "string",
 	} {
-		if _, err := CompileSource([]byte(`{"routing":{"models":` + lists + `}}`)); err == nil || !strings.Contains(err.Error(), message) {
+		if _, err := CompileSource([]byte(`{"routing":{"deployments":` + lists + `}}`)); err == nil || !strings.Contains(err.Error(), message) {
 			t.Errorf("%s: %v, want %q", lists, err, message)
 		}
 	}
@@ -278,7 +279,7 @@ func TestModelListsValidate(t *testing.T) {
 		// Whether two names stand for one record is for the catalog of each request.
 		`{"allow":["gpt-5.5","GPT-5-5"]}`, `{"allow":["a-model-that-no-catalog-lists-yet"]}`,
 	} {
-		if _, err := CompileSource([]byte(`{"routing":{"models":` + lists + `}}`)); err != nil {
+		if _, err := CompileSource([]byte(`{"routing":{"deployments":` + lists + `}}`)); err != nil {
 			t.Errorf("%s: %v", lists, err)
 		}
 	}
@@ -286,7 +287,7 @@ func TestModelListsValidate(t *testing.T) {
 
 // The combined view keeps each policy's allow list, since a deployment must be in every one, and
 // joins what they deny.
-func TestEffectiveModels(t *testing.T) {
+func TestEffectiveDeployments(t *testing.T) {
 	for _, test := range []struct {
 		policies []string
 		want     string
@@ -298,20 +299,20 @@ func TestEffectiveModels(t *testing.T) {
 		// A list that holds all of another one says nothing more.
 		{[]string{`{"allow":["a","b","c"]}`, `{"allow":["b"]}`, `{"allow":["b"]}`}, `{"allow":[["b"]]}`},
 	} {
-		var lists []*ModelLists
+		var lists []*DeploymentLists
 		for _, policy := range test.policies {
-			lists = append(lists, ruleSource(t, `{"routing":{"models":`+policy+`}}`).Config.Routing.Models...)
+			lists = append(lists, ruleSource(t, `{"routing":{"deployments":`+policy+`}}`).Config.Routing.Deployments...)
 		}
-		if raw, err := json.Marshal(effectiveModels(lists)); err != nil || string(raw) != test.want {
+		if raw, err := json.Marshal(effectiveDeployments(lists)); err != nil || string(raw) != test.want {
 			t.Errorf("%q: %s, %v, want %s", test.policies, raw, err, test.want)
 		}
 	}
 }
 
 // A credential states its models as a policy does.
-func TestCredentialModelLists(t *testing.T) {
-	read := func(raw string) *ModelLists {
-		var lists *ModelLists
+func TestCredentialDeploymentLists(t *testing.T) {
+	read := func(raw string) *DeploymentLists {
+		var lists *DeploymentLists
 		if err := json.Unmarshal([]byte(raw), &lists); err != nil {
 			t.Fatalf("%s: %v", raw, err)
 		}

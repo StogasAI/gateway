@@ -115,7 +115,7 @@ func recordedRequest(t *testing.T, recorded recordedExchange, deployment string)
 	if err := json.Unmarshal(recorded.Request.Body, &body); err != nil {
 		t.Fatal(err)
 	}
-	body["model"], _ = json.Marshal(deployment)
+	body["model"], _ = json.Marshal("deployment:" + deployment)
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +146,7 @@ func TestAStreamTimesItsFirstOutputAndItsFirstToken(t *testing.T) {
 		},
 		"a Chat Completions reply to a Responses client": {
 			capture: "aws/chat-completions-in-region-reasoning", exchange: "qwen.qwen3-32b-v1:0 stream at high",
-			path: "/v1/responses", body: `{"model":"aws-qwen3-32b-us","input":"Is 391 a prime number?","stream":true}`,
+			path: "/v1/responses", body: `{"model":"deployment:aws-qwen3-32b-us","input":"Is 391 a prime number?","stream":true}`,
 			output: 3 * time.Second, token: second(3),
 		},
 		"thinking that Claude leaves out": {
@@ -160,7 +160,7 @@ func TestAStreamTimesItsFirstOutputAndItsFirstToken(t *testing.T) {
 		"a web search, to a Responses client": {
 			capture: "anthropic/web-search-call-replay", exchange: "search streamed",
 			path:   "/v1/responses",
-			body:   `{"model":"anthropic-claude-haiku-5-5","input":"Search the web once.","tools":[{"type":"web_search"}],"stream":true}`,
+			body:   `{"model":"deployment:anthropic-claude-haiku-5-5","input":"Search the web once.","tools":[{"type":"web_search"}],"stream":true}`,
 			output: 2 * time.Second, token: second(2),
 		},
 	} {

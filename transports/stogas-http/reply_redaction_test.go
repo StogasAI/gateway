@@ -34,7 +34,7 @@ func heldReplyState(t *testing.T, options ...redaction.Options) *stogas.State {
 
 func heldReplyStateTo(t *testing.T, text string, options ...redaction.Options) *stogas.State {
 	t.Helper()
-	return heldReplyStateFor(t, `{"model":"openai-gpt-5.6-sol","stream":true,"messages":[{"role":"user","content":"`+text+`"}]}`, options...)
+	return heldReplyStateFor(t, `{"model":"deployment:openai-gpt-5.6-sol","stream":true,"messages":[{"role":"user","content":"`+text+`"}]}`, options...)
 }
 
 // heldReplyStateFor is a streamed Chat Completions request with the body and the redactions.
@@ -370,7 +370,7 @@ func TestStreamRestoresIntoAJSONReply(t *testing.T) {
 	}
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: http.MethodPost, Path: mustCatalogPath(t, catalog.RouteChat), RedactionPolicy: policy,
-		Body: []byte(`{"model":"openai-gpt-5.6-sol","stream":true,"response_format":{"type":"json_object"},"messages":[{"role":"user","content":"Reply in JSON and call it \"draft\" for now"}]}`),
+		Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","stream":true,"response_format":{"type":"json_object"},"messages":[{"role":"user","content":"Reply in JSON and call it \"draft\" for now"}]}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -410,7 +410,7 @@ func TestARepairedReplyRestoresValuesAsJSON(t *testing.T) {
 	}
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: http.MethodPost, Path: mustCatalogPath(t, catalog.RouteChat), RedactionPolicy: policy,
-		Body: []byte(`{"model":"openai-gpt-5.6-sol","response_format":{"type":"json_object"},"plugins":[{"id":"response-healing"}],"messages":[{"role":"user","content":"Reply in JSON and call it \"draft\" for now"}]}`),
+		Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","response_format":{"type":"json_object"},"plugins":[{"id":"response-healing"}],"messages":[{"role":"user","content":"Reply in JSON and call it \"draft\" for now"}]}`),
 	})
 	if err != nil {
 		t.Fatal(err)

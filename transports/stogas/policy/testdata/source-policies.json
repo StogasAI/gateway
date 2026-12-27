@@ -46,17 +46,21 @@
     "sources": [
       {
         "delegation": {
-          "requests": [
-            "routing.models",
-            "routing.filter"
-          ]
+          "requests": {
+            "allow": [
+              "routing.deployments",
+              "routing.filter"
+            ]
+          }
         }
       },
       {
         "delegation": {
-          "requests": [
-            "routing"
-          ]
+          "requests": {
+            "allow": [
+              "routing"
+            ]
+          }
         }
       },
       {
@@ -65,7 +69,7 @@
         }
       }
     ],
-    "digest": "ae092547840d3a7acb64aa7338c0b25bc53fb000b9b6c408094e0c865a4fd4233459b7e77e78fe75a151e90433af5d4882b0aaa95d516f7cc699812ebc5f785c",
+    "digest": "6fc20dec5ce93e5b0d46416a74ad867be1ffd86a4709cf5b82f9fd80b26adeba368086f7240ac7052b85bc28be043af2f4de43a8e7c773247ee623aedbd14e55",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -80,10 +84,12 @@
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": [
-        "routing.filter",
-        "routing.models"
-      ],
+      "requestPermission": {
+        "allow": [
+          "routing.deployments",
+          "routing.filter"
+        ]
+      },
       "schema": "stogas.key-config.compiled.v1"
     }
   },
@@ -92,7 +98,7 @@
     "sources": [
       {
         "routing": {
-          "models": {
+          "deployments": {
             "allow": [
               "provider:openai",
               "provider:azure group:gpt"
@@ -106,7 +112,7 @@
       null,
       {
         "routing": {
-          "models": {
+          "deployments": {
             "allow": [
               "provider:chutes"
             ],
@@ -118,13 +124,13 @@
         }
       }
     ],
-    "digest": "e382545c90c43b4ce1d3ea79aa610e0b7ce263f1b84973bc1f8deeea070d91fd08e73890ed79524a1f2f025feef118a0f7b0e62f6a5fdfc4006be5f6521e1d03",
+    "digest": "325b3333250942ab816f0f857b4a4bc8aab752a9f56a10f72211b18a7da5220295edb30786e2739baf6c99b4824d4b52f3e99ad97ea6f1f223fda72eecb6bb6f",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
       "plugins": null,
       "routing": {
-        "models": [
+        "deployments": [
           {
             "allow": [
               "provider:azure group:gpt",
@@ -705,7 +711,7 @@
             "routing": {
               "sort": [
                 {
-                  "models": [
+                  "order": [
                     "deployment-a"
                   ]
                 }
@@ -716,7 +722,7 @@
       },
       {}
     ],
-    "digest": "5a900e7e4c37aef804113702ee9702479c34f46fcb44e22e5ccde29a8142d0d9c9e0eba773c272fc23599a57faa0f4b637da570e495fd379ef497bedcce17286",
+    "digest": "b49989e6aaea089b595266026b84ffd4e327c0785b8e26927eaa084b1a228386efaf442c9f78b50d5e98e4a64a294942ea4a13c694363b26daca85d009e604b6",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -725,7 +731,7 @@
         "query": {
           "orderBy": [
             {
-              "models": [
+              "order": [
                 "deployment-a"
               ]
             },
@@ -887,7 +893,7 @@
         "routing": {
           "sort": [
             {
-              "models": [
+              "order": [
                 "deployment-b",
                 "provider:azure deployment-a"
               ]
@@ -905,7 +911,7 @@
         "query": {
           "orderBy": [
             {
-              "models": [
+              "order": [
                 "deployment-b",
                 "provider:azure deployment-a"
               ]
@@ -922,7 +928,7 @@
       "requestPermission": false,
       "schema": "stogas.key-config.compiled.v1"
     },
-    "digest": "30d82f652d13198ae5de3269cd65551413af4030d8e219814331bc03e70a97a298b2bb10584ac35d21495a888fa2a7654ed838b04288c0dd1ce77bbc51f62f8c"
+    "digest": "a50f74d83dd1227c5363047fd6110f60f667643b2c35de589780e7e2ca04638f1d537d3bfd54c7f9914e0dde72399de4ef96467b2583a21d5384a3ed80c8125b"
   },
   {
     "name": "rules and limits skip a key by its folder, its own ID or its kind",
@@ -931,28 +937,22 @@
         "limits": {
           "elsewhere": {
             "tokens": 1000,
-            "exclude": {
-              "folders": [
-                "018f6f3d-0000-7000-8000-000000000001"
-              ]
-            }
+            "exclude": [
+              "folder:018f6f3d-0000-7000-8000-000000000001"
+            ]
           },
           "each_member": {
             "usd": "10",
             "each": "member",
-            "include": {
-              "keys": [
-                "member"
-              ]
-            }
+            "include": [
+              "key:member"
+            ]
           },
           "services": {
             "requests": 100,
-            "include": {
-              "keys": [
-                "service"
-              ]
-            }
+            "include": [
+              "key:service"
+            ]
           },
           "total": {
             "usd": "500"
@@ -960,31 +960,25 @@
         },
         "rules": {
           "ascii": {
-            "exclude": {
-              "folders": [
-                "018f6f3d-0000-7000-8000-000000000001"
-              ]
-            },
+            "exclude": [
+              "folder:018f6f3d-0000-7000-8000-000000000001"
+            ],
             "input": {
               "asciiOnly": true
             }
           },
           "mine": {
-            "exclude": {
-              "keys": [
-                "018f6f3d-0000-7000-8000-000000000003"
-              ]
-            },
+            "exclude": [
+              "key:018f6f3d-0000-7000-8000-000000000003"
+            ],
             "timeouts": {
               "outputIdleSeconds": 30
             }
           },
           "others": {
-            "exclude": {
-              "keys": [
-                "018f6f3d-0000-7000-8000-000000000004"
-              ]
-            },
+            "exclude": [
+              "key:018f6f3d-0000-7000-8000-000000000004"
+            ],
             "routing": {
               "retries": 0
             }
@@ -999,7 +993,7 @@
       "018f6f3d-0000-7000-8000-000000000001",
       "018f6f3d-0000-7000-8000-000000000003"
     ],
-    "digest": "3fc452c52584b41089976983206c0522788daa473d7c4837cdeaca8d1bf6e3cd4fa9e59abea770b8756eb03564f81c75dd5c36415e9d5c9373625a3825e66f89",
+    "digest": "25ca8c1f854c97183b5f60105bda304d51fd5cf4e38e4ab165de390ca7fd11f596cd1e86cedb42706a5bf27770600814e299247f27f9faf01eaf4f73c61abf9c",
     "compiled": {
       "access": null,
       "compilerVersion": 1,

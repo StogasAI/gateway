@@ -29,7 +29,7 @@ func TestGoogleAIStudioGetsEachCallInTheCustomersName(t *testing.T) {
 		{geminiResponsesPath, `"input":"hi"`, "/v1beta/models/gemini-3.8-flash:generateContent"},
 		{geminiResponsesPath, `"input":"hi","stream":true`, "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"},
 	} {
-		call, err := runGemini(t, test.path, `{"model":"google-ai-studio-gemini-3.8-flash","user":"ana@example.com","session_id":"conv-1","prompt_cache_key":"docs","metadata":{"plan":"pro"},`+test.client+`}`,
+		call, err := runGemini(t, test.path, `{"model":"deployment:google-ai-studio-gemini-3.8-flash","user":"ana@example.com","session_id":"conv-1","prompt_cache_key":"docs","metadata":{"plan":"pro"},`+test.client+`}`,
 			geminiEvents(geminiEvent(geminiCandidate("STOP", `{"text":"Hi."}`), geminiUsage)))
 		if err != nil || call.failure != nil {
 			t.Fatalf("%s %s: %v, %+v", test.path, test.client, err, call.failure)
@@ -48,7 +48,7 @@ func TestGoogleAIStudioGetsEachCallInTheCustomersName(t *testing.T) {
 			t.Errorf("%s %s: the body says something of the client: %s", test.path, test.client, sent)
 		}
 	}
-	call, err := runGemini(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}]}`, geminiEvents(geminiEvent(geminiCandidate("STOP", `{"text":"Hi."}`), geminiUsage)))
+	call, err := runGemini(t, geminiChatPath, `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}]}`, geminiEvents(geminiEvent(geminiCandidate("STOP", `{"text":"Hi."}`), geminiUsage)))
 	if name, seconds := call.headers.Values(googleClientHeader), call.headers.Get("X-Server-Timeout"); err != nil || name != nil || seconds != "3600" {
 		t.Errorf("Agent Platform, which does not ask for the name, got %q and %q seconds, %v", name, seconds, err)
 	}
@@ -62,14 +62,14 @@ func TestGoogleAIStudioSendsWhatGoogleCounted(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const question = "What is the weather in Paris and in Rome? Look up each city."
 	chat := func(rest string) string {
-		return `{"model":"google-ai-studio-gemini-4-hydrogen","messages":[{"role":"user","content":"` + question + `"}` + rest + `}`
+		return `{"model":"deployment:google-ai-studio-gemini-4-hydrogen","messages":[{"role":"user","content":"` + question + `"}` + rest + `}`
 	}
 	const low = `,"max_completion_tokens":2000,"reasoning_effort":"low"`
 	call := func(id, city string) string {
 		return `{"id":"` + id + `","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"` + city + `\"}"}}`
 	}
 	responses := func(deployment, tools, rest string) string {
-		return `{"model":"` + deployment + `","input":[{"role":"user","content":"` + question + `"}],"max_output_tokens":2000,"reasoning":{"effort":"low"},"tools":[` + tools + `]` + rest + `}`
+		return `{"model":"deployment:` + deployment + `","input":[{"role":"user","content":"` + question + `"}],"max_output_tokens":2000,"reasoning":{"effort":"low"},"tools":[` + tools + `]` + rest + `}`
 	}
 	const sunny = `"text":{"format":{"type":"json_schema","name":"weather","strict":true,"schema":{"type":"object","properties":{"sunny":{"type":"boolean"}},"required":["sunny"],"additionalProperties":false}}}`
 	clients := map[string][2]string{
@@ -96,7 +96,7 @@ func TestGoogleAIStudioSendsWhatGoogleCounted(t *testing.T) {
 		model, level, thinking := strings.Cut(name, ": thinkingLevel ")
 		client := clients[name]
 		if thinking {
-			client = [2]string{geminiChatPath, `{"model":"google-ai-studio-` + model + `","messages":[{"role":"user","content":"Say OK."}],"max_completion_tokens":2000,"reasoning_effort":"` + strings.ToLower(level) + `"}`}
+			client = [2]string{geminiChatPath, `{"model":"deployment:google-ai-studio-` + model + `","messages":[{"role":"user","content":"Say OK."}],"max_completion_tokens":2000,"reasoning_effort":"` + strings.ToLower(level) + `"}`}
 		}
 		if client[0] == "" {
 			if took && name != "gemini-4-hydrogen: every field without the calls of its own tools" {
@@ -228,7 +228,7 @@ func TestGoogleAIStudioSettlesAtTheTierThatRan(t *testing.T) {
 		for _, stream := range []bool{false, true} {
 			name := fmt.Sprintf("%s reported%s stream=%t", test.deployment, test.reported, stream)
 			usage := `"usageMetadata":{"promptTokenCount":1000000,"candidatesTokenCount":90000,"thoughtsTokenCount":10000,"totalTokenCount":1100000` + test.reported + `}`
-			client := `{"model":"` + test.deployment + `","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":65000`
+			client := `{"model":"deployment:` + test.deployment + `","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":65000`
 			if stream {
 				client += `,"stream":true`
 			}
@@ -287,7 +287,7 @@ func TestGoogleAIStudioGetsTheEndUserAsALabel(t *testing.T) {
 			var sent struct {
 				Labels json.RawMessage `json:"labels"`
 			}
-			body := googleBody(t, path, `{"model":"google-ai-studio-gemini-3.8-flash",`+client+`}`)
+			body := googleBody(t, path, `{"model":"deployment:google-ai-studio-gemini-3.8-flash",`+client+`}`)
 			if err := json.Unmarshal(body, &sent); err != nil || (len(sent.Labels) > 0) != (test.labels != "") ||
 				test.labels != "" && !sameJSON(t, sent.Labels, []byte(test.labels)) {
 				t.Errorf("%s %s: sent %s, want the labels %s", path, test.client, body, test.labels)
@@ -305,17 +305,17 @@ func TestGoogleAIStudioStoresNoReply(t *testing.T) {
 			var sent struct {
 				Store *bool `json:"store"`
 			}
-			body := googleBody(t, path, `{"model":"google-ai-studio-gemini-3.8-flash",`+input+store+`}`)
+			body := googleBody(t, path, `{"model":"deployment:google-ai-studio-gemini-3.8-flash",`+input+store+`}`)
 			if err := json.Unmarshal(body, &sent); err != nil || sent.Store == nil || *sent.Store {
 				t.Errorf("%s%s: sent %s", path, store, body)
 			}
 		}
-		if _, err := resolveGoogleState(t, path, `{"model":"google-ai-studio-gemini-3.8-flash",`+input+`,"store":true}`); err == nil || !strings.Contains(err.Error(), "store") {
+		if _, err := resolveGoogleState(t, path, `{"model":"deployment:google-ai-studio-gemini-3.8-flash",`+input+`,"store":true}`); err == nil || !strings.Contains(err.Error(), "store") {
 			t.Errorf("%s: a request to store its reply got %v", path, err)
 		}
 	}
 	// Agent Platform keeps no logs of a project and knows no such field.
-	if body := googleBody(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}]}`); strings.Contains(string(body), `"store"`) {
+	if body := googleBody(t, geminiChatPath, `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}]}`); strings.Contains(string(body), `"store"`) {
 		t.Errorf("Agent Platform gets %s", body)
 	}
 }
@@ -347,7 +347,7 @@ func TestGeminiIsBilledEachSearchThatItRuns(t *testing.T) {
 				if stream == "" && len(test.events) > 1 {
 					continue
 				}
-				call, err := runGemini(t, geminiResponsesPath, `{"model":"google-ai-studio-`+model+`","input":"hi","tools":[{"type":"web_search"}]`+stream+`}`, geminiEvents(test.events...))
+				call, err := runGemini(t, geminiResponsesPath, `{"model":"deployment:google-ai-studio-`+model+`","input":"hi","tools":[{"type":"web_search"}]`+stream+`}`, geminiEvents(test.events...))
 				if err != nil || call.failure != nil {
 					t.Fatalf("%s, %s%s: %v, %+v", model, name, stream, err, call.failure)
 				}

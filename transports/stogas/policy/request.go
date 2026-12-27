@@ -107,6 +107,22 @@ func ApplyRequest(parent *Config, request *Request) (*Config, error) {
 	return composeApplied(sources)
 }
 
+// CheckNames refuses the policy of a request when an entry of its lists names a record of another
+// kind as a model, because the list would not cover what the entry means. A save refuses such an
+// entry in the same way. ApplyRequest must have permitted the policy.
+func (r *Request) CheckNames(names *Names) error {
+	source, err := r.opened()
+	if err != nil {
+		return err
+	}
+	for list := range source.lists {
+		if correction := list.read(names).correction; correction != "" {
+			return configError("%s", correction)
+		}
+	}
+	return nil
+}
+
 // CompileRedaction compiles the request policy's redaction once ApplyRequest
 // has permitted it.
 func (r *Request) CompileRedaction() (*redaction.Policy, error) {

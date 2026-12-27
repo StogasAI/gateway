@@ -49,7 +49,7 @@ func gptOnGoogleBody(t *testing.T, path, body string) (map[string]json.RawMessag
 func TestGoogleCloudSendsOpenAIModelsAResponsesRequest(t *testing.T) {
 	catalogtest.UseFallback(t)
 	sent, _ := gptOnGoogleBody(t, "/v1/responses", `{
-		"model":"google-cloud-gpt-6.3-astra-us",
+		"model":"deployment:google-cloud-gpt-6.3-astra-us",
 		"input":"hi",
 		"reasoning":{"effort":"max"},
 		"text":{"verbosity":"low"},
@@ -99,7 +99,7 @@ func TestGoogleCloudSendsOpenAIModelsAResponsesRequest(t *testing.T) {
 
 	// A Chat Completions request reaches the same API.
 	sent, state := gptOnGoogleBody(t, "/v1/chat/completions", `{
-		"model":"google-cloud-gpt-6.2-sol",
+		"model":"deployment:google-cloud-gpt-6.2-sol",
 		"messages":[{"role":"system","content":"Be brief."},{"role":"user","content":"hi"}],
 		"reasoning_effort":"high",
 		"max_completion_tokens":2048
@@ -129,7 +129,7 @@ func TestGoogleCloudTakesOpenAIsClientToolsAndCompaction(t *testing.T) {
 		"a compaction at a threshold": {fields: `"context_management":[{"type":"compaction","compact_threshold":1000}],`, input: `[{"type":"message","role":"user","content":"hi"}]`},
 		"a compaction on request":     {input: `[{"type":"message","role":"user","content":"hi"},{"type":"compaction_trigger"}]`},
 	} {
-		client := `{"model":"google-cloud-gpt-6.3-astra",` + test.fields + `"input":` + test.input
+		client := `{"model":"deployment:google-cloud-gpt-6.3-astra",` + test.fields + `"input":` + test.input
 		if test.tools != "" {
 			client += `,"tools":` + test.tools
 		}
@@ -147,7 +147,7 @@ func TestGoogleCloudTakesOpenAIsClientToolsAndCompaction(t *testing.T) {
 // models.
 func TestGoogleCloudRefusesWhatItDoesNotServeForOpenAIModels(t *testing.T) {
 	catalogtest.UseFallback(t)
-	const model = `"model":"google-cloud-gpt-6.3-astra",`
+	const model = `"model":"deployment:google-cloud-gpt-6.3-astra",`
 	if _, err := resolveGoogleState(t, "/v1/responses", `{`+model+`"input":"hi"}`); err != nil {
 		t.Fatalf("the plain request: %v", err)
 	}
@@ -179,7 +179,7 @@ func TestGoogleCloudRefusesWhatItDoesNotServeForOpenAIModels(t *testing.T) {
 // is a mismatch, and OpenAI's own API never reports a publisher.
 func TestGoogleCloudReplyNamesTheOpenAIModel(t *testing.T) {
 	catalogtest.UseFallback(t)
-	state, err := resolveGoogleState(t, "/v1/responses", `{"model":"google-cloud-gpt-6.3-astra","input":"hi"}`)
+	state, err := resolveGoogleState(t, "/v1/responses", `{"model":"deployment:google-cloud-gpt-6.3-astra","input":"hi"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestGoogleCloudReplyNamesTheOpenAIModel(t *testing.T) {
 			t.Errorf("%s: %v, want %v", reported, got, want)
 		}
 	}
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"openai-gpt-6.3-astra","input":"hi"}`)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-6.3-astra","input":"hi"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -342,7 +342,7 @@ func TestMessagesTextDocumentsBecomeTextFiles(t *testing.T) {
 	loadTestCatalog(t)
 	text := strings.Repeat("Quarterly revenue rose 4% ✓ ", 400)
 	body := func(content string) string {
-		return `{"model":"azure-claude-haiku-5-5-v2","max_tokens":16,"messages":[{"role":"user","content":[` + content + `]},` +
+		return `{"model":"deployment:azure-claude-haiku-5-5-v2","max_tokens":16,"messages":[{"role":"user","content":[` + content + `]},` +
 			`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"read","input":{}}]},` +
 			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":[` + content + `]}]}]}`
 	}
@@ -405,10 +405,10 @@ func TestMessagesNamesWhatWouldServe(t *testing.T) {
 	for _, test := range []struct{ model, routing, want string }{
 		{"provider:openai", ``, others},
 		{"gpt-5.6-sol", ``, others},
-		{"gpt-5.6-sol", `,"models":{"allow":["provider:azure"]}`, others},
-		{"gpt-5.6-sol", `,"models":{"allow":["author:anthropic"]}`, ErrModelUnavailable.Message},
-		{"provider:anthropic", `,"models":{"allow":["anthropic-claude-opus-5-5-fast"]}`, "Your key can use the model only at speed fast."},
-		{"provider:anthropic", `,"models":{"allow":["author:openai"]}`,
+		{"gpt-5.6-sol", `,"deployments":{"allow":["provider:azure"]}`, others},
+		{"gpt-5.6-sol", `,"deployments":{"allow":["author:anthropic"]}`, ErrModelUnavailable.Message},
+		{"provider:anthropic", `,"deployments":{"allow":["deployment:anthropic-claude-opus-5-5-fast"]}`, "Your key can use the model only at speed fast."},
+		{"provider:anthropic", `,"deployments":{"allow":["author:openai"]}`,
 			"The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy."},
 	} {
 		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"` + test.model + `","max_tokens":16,"messages":[{"role":"user","content":"hello"}]}`),

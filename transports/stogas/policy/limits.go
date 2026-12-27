@@ -116,7 +116,7 @@ func inspectedLimits(raw json.RawMessage, chain []ScopedSource, position int) []
 				continue
 			}
 			if skipped {
-				item["skipped"] = map[string]any{"scope": by.Scope, "id": by.ID}
+				item["skipped"] = by.String()
 			}
 		}
 		var each Scope
@@ -126,8 +126,10 @@ func inspectedLimits(raw json.RawMessage, chain []ScopedSource, position int) []
 				continue
 			}
 			var exceptions map[string]json.RawMessage
-			if json.Unmarshal(config["exceptions"], &exceptions) == nil && exceptions[subject] != nil {
-				config[limitMeasure(config)] = exceptions[subject]
+			if json.Unmarshal(config["exceptions"], &exceptions) == nil {
+				if amount := exceptions[Resource{each, subject}.String()]; amount != nil {
+					config[limitMeasure(config)] = amount
+				}
 			}
 		}
 		for _, list := range []string{"include", "exclude", "exceptions"} {

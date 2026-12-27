@@ -9,7 +9,7 @@ import (
 
 // Keys whose chains have one digest share one composed configuration, so the digest holds
 // everything that the settings take from the resources: the folders, members and keys that rules
-// and limits list, and those that a delegation makes an exception for. The shared configuration
+// and limits list, and those that a delegation names. The shared configuration
 // names no resource, because it belongs to every key that shares it.
 func TestChainsWithOneDigestComposeToTheSameSettings(t *testing.T) {
 	const prefix = "018f6f3d-0000-7000-8000-00000000000"
@@ -28,15 +28,15 @@ func TestChainsWithOneDigestComposeToTheSameSettings(t *testing.T) {
 		if rng.IntN(4) == 0 {
 			return rng.IntN(2) == 0
 		}
-		return some("routing.retries", "input.asciiOnly", "routing.fallbacks")
+		return map[string]any{"allow": some("routing.retries", "input.asciiOnly", "routing.fallbacks")}
 	}
-	lists := func(document map[string]any, below map[string][]string) {
+	lists := func(document map[string]any, below map[Scope][]string) {
 		for _, list := range []string{"include", "exclude"} {
 			if rng.IntN(3) == 0 {
-				listed := map[string]any{}
+				listed := []string{}
 				for kind, ids := range below {
-					if list == "exclude" || kind != "folders" {
-						listed[kind] = []string{pick(ids)}
+					if list == "exclude" || kind != FolderScope {
+						listed = append(listed, Resource{kind, pick(ids)}.String())
 					}
 				}
 				document[list] = listed
@@ -47,7 +47,7 @@ func TestChainsWithOneDigestComposeToTheSameSettings(t *testing.T) {
 			delete(document, "exclude")
 		}
 	}
-	policyOf := func(below map[string][]string) map[string]any {
+	policyOf := func(below map[Scope][]string) map[string]any {
 		document, delegation := map[string]any{}, map[string]any{}
 		if rng.IntN(2) == 0 {
 			delegation["requests"] = sections()
@@ -59,7 +59,7 @@ func TestChainsWithOneDigestComposeToTheSameSettings(t *testing.T) {
 			document["rules"], document["limits"] = map[string]any{"text": rule}, map[string]any{"daily": limit}
 			for kind, ids := range below {
 				if rng.IntN(2) == 0 {
-					delegation[kind] = map[string]any{"default": sections(), "exceptions": map[string]any{pick(ids): sections()}}
+					delegation[delegatedKind(kind)], delegation[Resource{kind, pick(ids)}.String()] = sections(), sections()
 				}
 			}
 		}
@@ -68,7 +68,7 @@ func TestChainsWithOneDigestComposeToTheSameSettings(t *testing.T) {
 		}
 		return document
 	}
-	compiled := func(count int, below map[string][]string) []*Source {
+	compiled := func(count int, below map[Scope][]string) []*Source {
 		sources := make([]*Source, count)
 		for i := range sources {
 			raw, _ := json.Marshal(policyOf(below))
@@ -80,8 +80,8 @@ func TestChainsWithOneDigestComposeToTheSameSettings(t *testing.T) {
 		}
 		return sources
 	}
-	organization := compiled(24, map[string][]string{"folders": slices.Concat(folders, children), "members": members, "keys": keys})
-	folder, child := compiled(12, map[string][]string{"folders": children, "keys": keys}), compiled(6, map[string][]string{"keys": keys})
+	organization := compiled(24, map[Scope][]string{FolderScope: slices.Concat(folders, children), MemberScope: members, KeyScope: keys})
+	folder, child := compiled(12, map[Scope][]string{FolderScope: children, KeyScope: keys}), compiled(6, map[Scope][]string{KeyScope: keys})
 	key := compiled(4, nil)
 	settings, shared := map[string]string{}, 0
 	for range 40_000 {

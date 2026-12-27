@@ -58,12 +58,14 @@ type requestVariants struct {
 	base          RequestPolicy
 	load          func(schemas.ModelProvider, int) (RequestPolicy, error)
 	requestPolicy *policy.Request
-	policies      map[credentialCandidate]requestPolicyResult
-	applied       map[*policy.Config]requestPolicyResult
-	fields        map[string]json.RawMessage
-	route         Route
-	selections    []routingSelection
-	reserveBody   func(body, beside int) error
+	// names are the names of the catalog that the request reads.
+	names       *policy.Names
+	policies    map[credentialCandidate]requestPolicyResult
+	applied     map[*policy.Config]requestPolicyResult
+	fields      map[string]json.RawMessage
+	route       Route
+	selections  []routingSelection
+	reserveBody func(body, beside int) error
 	// pause and readPDF are RequestInput.Pause and RequestInput.ReadPDF.
 	pause   func() error
 	readPDF func(func(context.Context)) error
@@ -118,7 +120,7 @@ func (v *requestVariants) inputLanguage() (string, time.Duration) {
 func (v *requestVariants) ruledOutError(input RequestInput) error {
 	for _, out := range v.ruledOut {
 		for _, index := range input.credentials(out.selection.provider) {
-			if _, serves := input.credentialTarget(out.selection.provider, index, *out.selection.deployment); serves {
+			if _, removed := input.credentialTarget(out.selection.provider, index, *out.selection.deployment); removed == "" {
 				return out.err
 			}
 		}
@@ -134,30 +136,29 @@ func (input *RequestInput) credentials(provider schemas.ModelProvider) []int {
 	return input.AvailableCredentials[string(provider)]
 }
 
-// credentialTarget reports whether a credential's account offers a deployment: its target reaches
-// it and its model access names it. It also gives the place where the target keeps data at rest,
-// when the target states one.
-func (input *RequestInput) credentialTarget(provider schemas.ModelProvider, index int, deployment Deployment) (storage string, serves bool) {
-	serves = true
+// credentialTarget reports what keeps a credential's account from a deployment, or "" when it
+// offers it: its target does not reach it, or its model access leaves it out. It also gives the
+// place where the target keeps data at rest, when the target states one.
+func (input *RequestInput) credentialTarget(provider schemas.ModelProvider, index int, deployment Deployment) (storage, removed string) {
 	if input.CredentialTarget != nil {
+		var serves bool
 		if storage, serves = input.CredentialTarget(provider, index, deployment); !serves {
-			return "", false
+			return "", RemovedCredentialTarget
 		}
 	}
 	if input.CredentialAccess == nil {
-		return storage, true
+		return storage, ""
 	}
 	access := input.CredentialAccess(provider, index)
 	if access == nil {
-		return storage, true
-	}
-	state := input.state
-	if state == nil {
-		// Only a plan or a list of served deployments asks, and both set the state.
-		return "", false
+		return storage, ""
 	}
 	path := deployment.path()
-	return storage, access.Admits(state.policyNames(), &path)
+	// Only a plan or a list of served deployments asks, and both set the state.
+	if state := input.state; state == nil || !access.Admits(state.policyNames(), &path) {
+		return "", RemovedModelAccess
+	}
+	return storage, ""
 }
 
 // credentialReach is what a credential can do for a deployment before any policy reads the pair.
@@ -181,11 +182,8 @@ func (input *RequestInput) credentialReach(provider schemas.ModelProvider, index
 		return credentialReach{removed: RemovedCredentialKind}
 	}
 	reach := credentialReach{}
-	var serves bool
-	if reach.storage, serves = input.credentialTarget(provider, index, deployment); !serves {
-		return credentialReach{removed: RemovedCredentialTarget}
-	}
-	if input.CredentialOptions == nil {
+	reach.storage, reach.removed = input.credentialTarget(provider, index, deployment)
+	if reach.removed != "" || input.CredentialOptions == nil {
 		return reach
 	}
 	reach.options = deployment.AppliedOptions(input.CredentialOptions(provider, index, deployment))
@@ -480,7 +478,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 	// pair passes this check, a policy may be what removed the rest, so the
 	// request names the policies whose routing lists or filters removed a pair,
 	// and the simulator names each cause.
-	targetRemoved, targetPassed := false, false
+	targetRemoved, accessRemoved, targetPassed := false, false, false
 	// A deployment that its provider serves only to approved accounts leaves the credentials whose
 	// accounts hold none of the options that it requires. missingOptions names those options for
 	// a request that no credential is left for.
@@ -519,7 +517,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 		}
 		skipped = append(skipped, pair)
 		removed := RemovedCandidate{Reason: RemovedEncryptionKey, Labels: missing.Labels}
-		if config != nil && config.Routing.FailsMissingKeys() {
+		if config != nil && config.Routing.RefusesMissingKeys() {
 			origin, found := config.MissingEncryptionKeysOrigin()
 			if len(failing) == 0 {
 				failedBy = value.refusedBy(origin, found)
@@ -583,6 +581,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 			reach := input.credentialReach(selection.provider, index, kind, *selection.deployment)
 			if reach.removed != "" {
 				targetRemoved = targetRemoved || reach.removed == RemovedCredentialTarget
+				accessRemoved = accessRemoved || reach.removed == RemovedModelAccess
 				for _, name := range reach.missingNames {
 					if !slices.Contains(missingOptions, name) {
 						missingOptions = append(missingOptions, name)
@@ -693,7 +692,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				if values.admits(value.Config) {
 					return true
 				}
-				origin := values.modelsOrigin(value.Config)
+				origin := values.listsOrigin(value.Config)
 				routed(value, origin)
 				if trace != nil {
 					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedLists, Origin: origin})
@@ -856,9 +855,12 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 		refusal.Message = fmt.Sprintf(refusal.Message, strings.Join(missingOptions, " or "))
 		return nil, refusal
 	}
-	if len(candidates.filtered) == 0 && targetRemoved && !targetPassed {
+	if len(candidates.filtered) == 0 && (targetRemoved || accessRemoved) && !targetPassed {
 		if err := variants.ruledOutError(input); err != nil {
 			return nil, err
+		}
+		if !targetRemoved {
+			return nil, ErrByokModelAccess
 		}
 		return nil, ErrByokTargetUnavailable
 	}
@@ -1097,6 +1099,9 @@ func (v *requestVariants) applyRequest(value RequestPolicy) (RequestPolicy, erro
 		return value, applied.err
 	}
 	applied, err := policy.ApplyRequest(original, v.requestPolicy)
+	if err == nil {
+		err = v.requestPolicy.CheckNames(v.names)
+	}
 	switch {
 	case errors.Is(err, policy.ErrRequestPolicyDenied):
 		err = refusalBy(requestPolicyError(err), value.refusedBy(original.RequestOrigin(v.requestPolicy)))

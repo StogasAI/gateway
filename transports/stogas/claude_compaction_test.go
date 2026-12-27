@@ -115,7 +115,7 @@ func claudeStreamed(t *testing.T, recorded providerExchange) providerExchange {
 // A Responses client that sends Claude's reply back continues from the summary: Claude gets the
 // block as it wrote it, whole or streamed, with what Anthropic encrypted in it.
 func TestClaudesCompactionContinuesOnResponses(t *testing.T) {
-	const request = `{"model":"anthropic-claude-haiku-5-5","max_output_tokens":64,` + claudeCompacts + `,"input":[` + codeWord
+	const request = `{"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":64,` + claudeCompacts + `,"input":[` + codeWord
 	whole := compactedReply(t, "The user named a code word.", "end_turn")
 	for name, recorded := range map[string]providerExchange{"whole": whole, "streamed": claudeStreamed(t, whole)} {
 		t.Run(name, func(t *testing.T) {
@@ -145,7 +145,7 @@ func TestClaudesCompactionContinuesOnResponses(t *testing.T) {
 // With pause_after_compaction a reply ends after its summary, and Claude pauses without one when it
 // could write none. The reply holds nothing to send back then.
 func TestClaudePausesAfterACompaction(t *testing.T) {
-	const request = `{"model":"anthropic-claude-haiku-5-5","max_output_tokens":64,` +
+	const request = `{"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":64,` +
 		`"context_management":{"edits":[{"type":"compact_20260112","pause_after_compaction":true}]},"input":[` + codeWord + `]}`
 	for _, summary := range []any{"The user named a code word.", nil} {
 		whole := compactedReply(t, summary, "compaction")
@@ -177,11 +177,11 @@ func TestMalformedCompactionBlocksAreRefused(t *testing.T) {
 	for _, test := range []struct{ name, path, model, fields, want string }{
 		{"on OpenAI", "/v1/responses", "provider:openai gpt-5.6-luna", claudeCompacts + "," + block(`"summary":"S"`),
 			"context_management is not supported on deployment openai-gpt-5.6-luna. Remove it or choose another deployment."},
-		{"with another member", "/v1/responses", "anthropic-claude-haiku-5-5", claudeCompacts + "," + block(`"summary":"S","text":"T"`),
+		{"with another member", "/v1/responses", "deployment:anthropic-claude-haiku-5-5", claudeCompacts + "," + block(`"summary":"S","text":"T"`),
 			"Unknown parameter: 'input[0].content[0].text'."},
-		{"on Chat Completions", "/v1/chat/completions", "anthropic-claude-haiku-5-5", claudeCompacts + "," + chat,
+		{"on Chat Completions", "/v1/chat/completions", "deployment:anthropic-claude-haiku-5-5", claudeCompacts + "," + chat,
 			"context_management.edits[].type compact_20260112 requires the Responses or Messages API, because a Chat Completions reply cannot return the summary to send back"},
-		{"another edit on Chat Completions", "/v1/chat/completions", "anthropic-claude-haiku-5-5",
+		{"another edit on Chat Completions", "/v1/chat/completions", "deployment:anthropic-claude-haiku-5-5",
 			`"context_management":{"edits":[{"type":"clear_tool_uses_20250919"}]},` + chat, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -203,7 +203,7 @@ func TestRedactionsReadCompactionSummaries(t *testing.T) {
 		"/v1/messages":  `"max_tokens":64,"messages":[{"role":"assistant","content":[{"type":"compaction","content":"` + summary + `"}]},{"role":"user","content":"hi"}]`,
 	} {
 		sent, _, _ := providerBodyOf(t, catalog.RequestInput{Method: "POST", Path: path, Policy: hidden,
-			Body: []byte(`{"model":"anthropic-claude-haiku-5-5",` + claudeCompacts + `,` + body + `}`)})
+			Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5",` + claudeCompacts + `,` + body + `}`)})
 		if messages := string(sent["messages"]); strings.Contains(messages, "Nightjar") || !strings.Contains(messages, " is the code word.") {
 			t.Errorf("%s: Claude gets %s", path, messages)
 		}

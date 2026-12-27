@@ -285,7 +285,7 @@ func TestSourcesNearTheSizeBoundCombine(t *testing.T) {
 		for j := range ids {
 			ids[j] = fmt.Sprintf("model-%05d", j+index)
 		}
-		raw, _ := json.Marshal(map[string]any{"routing": map[string]any{"models": map[string]any{"allow": ids}}})
+		raw, _ := json.Marshal(map[string]any{"routing": map[string]any{"deployments": map[string]any{"allow": ids}}})
 		source, err := CompileSource(raw)
 		if err != nil {
 			t.Fatal(err)
@@ -299,7 +299,7 @@ func TestSourcesNearTheSizeBoundCombine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if allowed := result.Effective["routing"].(map[string]any)["models"].(*EffectiveModels).Allow; len(allowed) != 3 || len(allowed[2]) != 14_500 {
+	if allowed := result.Effective["routing"].(map[string]any)["deployments"].(*EffectiveDeployments).Allow; len(allowed) != 3 || len(allowed[2]) != 14_500 {
 		t.Fatalf("the combined view holds %d allow lists, want each policy's own", len(allowed))
 	}
 	if _, err := ComposeSources(sources); err != nil {
@@ -511,7 +511,7 @@ func TestInspectionShowsWhichRequirementsReplaceDefaults(t *testing.T) {
 	}
 
 	// Every ordering applies, so no requirement replaces a default one.
-	preferred := `{"rules":{"d":{"mode":"default","routing":{"sort":[{"models":["provider:openai"]},{"by":"provider.id"}]}}}}`
+	preferred := `{"rules":{"d":{"mode":"default","routing":{"sort":[{"order":["provider:openai"]},{"by":"provider.id"}]}}}}`
 	for _, test := range []struct{ org string }{
 		{`{"routing":{"sort":[{"by":"model.id"}]}}`},
 		{preferred},
@@ -684,8 +684,8 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 		{"timeouts", "outputIdleSeconds", "60"},
 		{"routing", "retries", "1"},
 		{"routing", "filter", `"provider.id != 'x'"`},
-		{"routing", "models", `{"allow":["provider:openai"]}`},
-		{"routing", "models", `{"deny":["group:gpt"]}`},
+		{"routing", "deployments", `{"allow":["provider:openai"]}`},
+		{"routing", "deployments", `{"deny":["group:gpt"]}`},
 		{"input", "mediaTypes", `{"deny":["image/svg+xml"]}`},
 		{"plugins", "textExtraction", `{"text":"off"}`},
 		{"plugins", "redaction", `{"presets":["email_address"]}`},
@@ -870,13 +870,13 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 func TestInspectSourceListsTheCatalogNamesThatItUses(t *testing.T) {
 	result, err := InspectSource([]byte(`{
 		"routing":{
-			"models":{"allow":["gpt-5.5","anthropic/claude-sonnet-5-5","provider:azure group:gpt-5"],"deny":["group:gpt-image"]},
+			"deployments":{"allow":["gpt-5.5","anthropic/claude-sonnet-5-5","provider:azure group:gpt-5"],"deny":["group:gpt-image"]},
 			"filter":"model.id != 'gpt-4o-mini' && 'frontier' in model.groupIds && !('model:gpt-5' in request.model) && request.interface != 'responses'",
-			"sort":[{"models":["provider:openai","gpt-5.5"]},{"by":"deployment.id == 'openai-gpt-5.5' ? 0 : 1"}]
+			"sort":[{"order":["provider:openai","gpt-5.5"]},{"by":"deployment.id == 'openai-gpt-5.5' ? 0 : 1"}]
 		},
 		"rules":{
-			"cheap":{"when":"author.id == 'openai'","routing":{"models":{"deny":["azure-gpt-5.5"]}}},
-			"order":{"mode":"default","routing":{"sort":[{"models":["group:claude"]}]}}
+			"cheap":{"when":"author.id == 'openai'","routing":{"deployments":{"deny":["azure-gpt-5.5"]}}},
+			"order":{"mode":"default","routing":{"sort":[{"order":["group:claude"]}]}}
 		}
 	}`))
 	if err != nil {

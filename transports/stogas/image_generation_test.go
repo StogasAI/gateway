@@ -134,7 +134,7 @@ func TestOpenAIImageGenerationCallsSentBack(t *testing.T) {
 	}
 
 	_, request := hostedToolExchange(t, "image-generation-replay", "the image sent back by its ID")
-	claude := changedRequest(t, request, func(body map[string]any) { body["model"] = "anthropic-claude-sonnet-4-6" })
+	claude := changedRequest(t, request, func(body map[string]any) { body["model"] = "deployment:anthropic-claude-sonnet-4-6" })
 	if err := customerRequestError(t, []byte(claude)); err == nil || !strings.Contains(err.Error(), "input[1] needs one of OpenAI's models") {
 		t.Fatalf("Claude with a call sent back got %v", err)
 	}
@@ -234,7 +234,7 @@ func TestOpenAIImageGenerationToolShapes(t *testing.T) {
 			}
 		})
 	}
-	err := customerRequestError(t, []byte(`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"image_generation"}]}`))
+	err := customerRequestError(t, []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"image_generation"}]}`))
 	if err == nil || !strings.Contains(err.Error(), "No deployment for this request runs") {
 		t.Fatalf("Claude with image generation got %v", err)
 	}

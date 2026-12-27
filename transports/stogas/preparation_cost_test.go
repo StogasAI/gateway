@@ -113,7 +113,9 @@ func TestPreparingARequestCostsWhatItsSizeDoes(t *testing.T) {
 					continue
 				}
 				t.Run(shape.path+" "+shape.name, func(t *testing.T) {
-					body := func(count int) string { return `{"model":"` + serves.deployment + `",` + shape.fields(count) + `}` }
+					body := func(count int) string {
+						return `{"model":"deployment:` + serves.deployment + `",` + shape.fields(count) + `}`
+					}
 					few, lots := allocated(t, shape.path, body(200)), allocated(t, shape.path, body(1600))
 					// A step that copied the whole body for each of them would allocate 1,600 times the body.
 					if lots > 1.5*few {

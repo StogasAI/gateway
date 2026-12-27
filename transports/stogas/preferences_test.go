@@ -24,22 +24,22 @@ func TestDeploymentsServeRequestsWithoutThePreferencesTheyLack(t *testing.T) {
 		has, lacks []string
 	}{
 		{"Claude on Chat Completions", chat,
-			`{"model":"anthropic-claude-sonnet-4-6",` + user + `,"temperature":0.5,"top_k":5,"seed":7,"frequency_penalty":0.1,` +
+			`{"model":"deployment:anthropic-claude-sonnet-4-6",` + user + `,"temperature":0.5,"top_k":5,"seed":7,"frequency_penalty":0.1,` +
 				`"presence_penalty":0.1,"repetition_penalty":1.1,"prediction":{"type":"content","content":"x"},"verbosity":"low",` +
 				`"prompt_cache_retention":"24h","prompt_cache_options":{"mode":"explicit"}}`,
 			[]string{`"temperature":0.5`, `"top_k":5`},
 			[]string{"seed", "frequency_penalty", "presence_penalty", "repetition_penalty", "prediction", "verbosity", "prompt_cache"}},
 		{"Claude on Responses", responses,
-			`{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","content":[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit"}}]}],` +
+			`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit"}}]}],` +
 				`"top_k":5,"frequency_penalty":0.1,"presence_penalty":0.1,"truncation":"auto","text":{"verbosity":"low"},` +
 				`"reasoning":{"context":"all_turns"},"prompt_cache_retention":"24h","prompt_cache_options":{"mode":"explicit"}}`,
 			[]string{`"top_k":5`},
 			[]string{"frequency_penalty", "presence_penalty", "truncation", "verbosity", "all_turns", "prompt_cache"}},
 		{"a Claude model that refuses sampling settings", chat,
-			`{"model":"anthropic-claude-opus-4-7",` + user + `,"temperature":0.5,"top_p":0.9,"top_k":5}`,
+			`{"model":"deployment:anthropic-claude-opus-4-7",` + user + `,"temperature":0.5,"top_p":0.9,"top_k":5}`,
 			nil, []string{"temperature", "top_p", "top_k"}},
 		{"Claude on Bedrock", responses,
-			`{"model":"aws-claude-fable-5-1","input":"hi","task_budget":{"type":"tokens","total":20000}}`,
+			`{"model":"deployment:aws-claude-fable-5-1","input":"hi","task_budget":{"type":"tokens","total":20000}}`,
 			nil, []string{"task_budget"}},
 		{"an OpenAI model on Chat Completions", chat,
 			`{"model":"provider:openai gpt-5.5","reasoning_effort":"none","messages":[{"role":"user","name":"ann","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],` +
@@ -84,10 +84,10 @@ func TestDeploymentsServeRequestsWithoutThePreferencesTheyLack(t *testing.T) {
 			[]string{`"top_k":5`, `"repetition_penalty":1.1`, `"stop":["END"]`},
 			[]string{"prediction", "verbosity", "task_budget", "cache_control", "prompt_cache_retention", "stop_sequences"}},
 		{"Chat Completions through Responses", chat,
-			`{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","name":"ann","content":"hi"}],"seed":7,"prediction":{"type":"content","content":"x"},"top_k":5}`,
+			`{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","name":"ann","content":"hi"}],"seed":7,"prediction":{"type":"content","content":"x"},"top_k":5}`,
 			nil, []string{"seed", "prediction", "top_k", `"name"`}},
 		{"Responses through Chat Completions", responses,
-			`{"model":"chutes-glm-5.2","input":"hi","truncation":"auto","text":{"verbosity":"low"}}`,
+			`{"model":"deployment:chutes-glm-5.2","input":"hi","truncation":"auto","text":{"verbosity":"low"}}`,
 			nil, []string{"truncation", "verbosity"}},
 		{"stop sequences under Claude's name", chat,
 			`{"model":"provider:openai gpt-5.5",` + user + `,"stop_sequences":["END"]}`,
@@ -123,11 +123,11 @@ func TestEveryDeploymentChecksTheFormOfAPreference(t *testing.T) {
 	for _, test := range []struct{ name, path, body, want string }{
 		{"a task budget for an OpenAI model", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","task_budget":{"type":"tokens","total":"5"}}`, "task_budget.total has an invalid type or value"},
 		{"a cache mark for an OpenAI model", "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"2h"}}`, "cache_control.ttl must be 5m or 1h"},
-		{"a cache mark in a message for Chutes", "/v1/chat/completions", `{"model":"chutes-glm-5.2","messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"forever"}}]}]}`, "cache_control.type must be ephemeral"},
-		{"a cache mark on a tool call", "/v1/chat/completions", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"a","type":"function","function":{"name":"look","arguments":"{}"},"cache_control":{"type":"ephemeral","ttl":"24h"}}]},{"role":"tool","tool_call_id":"a","content":"x"}]}`, "messages[].tool_calls[].cache_control.ttl must be 5m or 1h"},
-		{"a cache mark in a tool's result", "/v1/responses", `{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"a","name":"look","arguments":"{}"},{"type":"function_call_output","call_id":"a","output":[{"type":"input_text","text":"x","cache_control":{"type":"ephemeral","ttl":"24h"}}]}]}`, "input[].output[].cache_control.ttl must be 5m or 1h"},
-		{"a predicted output for Claude", "/v1/chat/completions", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"prediction":{"type":"content","future":7}}`, "Unknown parameter: 'prediction.future'."},
-		{"cache options for Claude", "/v1/responses", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","prompt_cache_options":{"ttl":"1h"}}`, "prompt_cache_options.ttl must be 30m or 12h"},
+		{"a cache mark in a message for Chutes", "/v1/chat/completions", `{"model":"deployment:chutes-glm-5.2","messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"forever"}}]}]}`, "cache_control.type must be ephemeral"},
+		{"a cache mark on a tool call", "/v1/chat/completions", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"a","type":"function","function":{"name":"look","arguments":"{}"},"cache_control":{"type":"ephemeral","ttl":"24h"}}]},{"role":"tool","tool_call_id":"a","content":"x"}]}`, "messages[].tool_calls[].cache_control.ttl must be 5m or 1h"},
+		{"a cache mark in a tool's result", "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"a","name":"look","arguments":"{}"},{"type":"function_call_output","call_id":"a","output":[{"type":"input_text","text":"x","cache_control":{"type":"ephemeral","ttl":"24h"}}]}]}`, "input[].output[].cache_control.ttl must be 5m or 1h"},
+		{"a predicted output for Claude", "/v1/chat/completions", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"prediction":{"type":"content","future":7}}`, "Unknown parameter: 'prediction.future'."},
+		{"cache options for Claude", "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","prompt_cache_options":{"ttl":"1h"}}`, "prompt_cache_options.ttl must be 30m or 12h"},
 		{"top_k for an OpenAI model", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","top_k":"many"}`, "top_k has an invalid type or value"},
 		{"both names of stop sequences", "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stop":["A"],"stop_sequences":["B"]}`, "stop conflicts with stop_sequences"},
 		{"a reasoning budget beside an effort", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning":{"effort":"low","max_tokens":2000}}`, "reasoning effort conflicts with a manual reasoning token limit"},
@@ -167,7 +167,7 @@ func TestClaudeTakesAConversationThatAnotherProviderStarted(t *testing.T) {
 		return got
 	}
 	t.Run("Chat Completions", func(t *testing.T) {
-		check(t, "/v1/chat/completions", `{"model":"anthropic-claude-sonnet-4-6","messages":[`+
+		check(t, "/v1/chat/completions", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[`+
 			`{"role":"user","name":"ann","content":"Find a1."},`+
 			`{"role":"assistant","content":null,"tool_calls":[{"id":"functions.lookup:0","type":"function","function":{"name":"lookup","arguments":"{\"id\":\"a1\"}"}}]},`+
 			`{"role":"tool","tool_call_id":"functions.lookup:0","content":"42"},`+
@@ -177,7 +177,7 @@ func TestClaudeTakesAConversationThatAnotherProviderStarted(t *testing.T) {
 			`"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`)
 	})
 	t.Run("Responses", func(t *testing.T) {
-		check(t, "/v1/responses", `{"model":"anthropic-claude-sonnet-4-6","input":[`+
+		check(t, "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":[`+
 			`{"role":"user","content":"Find a1."},`+
 			`{"type":"function_call","call_id":"functions.lookup:0","name":"lookup","arguments":"{\"id\":\"a1\"}"},`+
 			`{"type":"function_call_output","call_id":"functions.lookup:0","output":"42"},`+
@@ -192,7 +192,7 @@ func TestClaudeTakesAConversationThatAnotherProviderStarted(t *testing.T) {
 // claudeCallID is the ID under which Claude gets a tool call with a foreign ID.
 func claudeCallID(t *testing.T, id string) string {
 	t.Helper()
-	body, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"anthropic-claude-sonnet-4-6","messages":[`+
+	body, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[`+
 		`{"role":"user","content":"Find a1."},`+
 		`{"role":"assistant","content":null,"tool_calls":[{"id":"`+id+`","type":"function","function":{"name":"lookup","arguments":"{}"}}]},`+
 		`{"role":"tool","tool_call_id":"`+id+`","content":"42"}],`+
@@ -238,7 +238,7 @@ func TestOpenAIModelsKeepTheirOwnHistoryFields(t *testing.T) {
 // a client's sampling settings never fail a request and reach the model whenever it reads them.
 func TestGPTModelsGetSamplingSettingsOnlyWhileReasoningIsOff(t *testing.T) {
 	catalogtest.UseFallback(t)
-	selectors := map[string]string{"openai gpt-6-luna": "provider:openai gpt-6-luna", "openai gpt-5.4-mini": "provider:openai gpt-5.4-mini", "azure gpt-5.6-sol": "azure-gpt-5.6-sol"}
+	selectors := map[string]string{"openai gpt-6-luna": "provider:openai gpt-6-luna", "openai gpt-5.4-mini": "provider:openai gpt-5.4-mini", "azure gpt-5.6-sol": "deployment:azure-gpt-5.6-sol"}
 	for name, recorded := range providerCapture(t, "openai/reasoning-sampling") {
 		t.Run(name, func(t *testing.T) {
 			parts := strings.Split(name, " ")
@@ -287,7 +287,7 @@ func TestClaudeGetsTheClientsSampling(t *testing.T) {
 					"/v1/responses":        `"input":"hi"` + responses,
 					"/v1/messages":         `"max_tokens":8000,"messages":[{"role":"user","content":"hi"}]` + messages,
 				} {
-					fields, _, state := providerBody(t, path, `{"model":"`+model+`",`+sampling+`,`+request+`}`)
+					fields, _, state := providerBody(t, path, `{"model":"deployment:`+model+`",`+sampling+`,`+request+`}`)
 					got := samplingOf(decodedJSON(t, fields), fields["thinking"] != nil)
 					if want := samplingOf(decodedJSON(t, json.RawMessage(want)), thinks); got != want {
 						t.Errorf("%s on %s, %s: sent %s, want %s", path, model, sampling, got, want)

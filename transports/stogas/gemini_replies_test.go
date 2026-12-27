@@ -40,9 +40,9 @@ func geminiCandidate(finish string, parts ...string) string {
 
 // geminiRequestWithTool asks both interfaces the same, with a function that Gemini can call.
 func geminiRequestWithTool(deployment, path string, stream bool) string {
-	body := `{"model":"` + deployment + `","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"look","parameters":{"type":"object","properties":{"at":{"type":"string"}}}}}]`
+	body := `{"model":"deployment:` + deployment + `","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"look","parameters":{"type":"object","properties":{"at":{"type":"string"}}}}}]`
 	if path == geminiResponsesPath {
-		body = `{"model":"` + deployment + `","input":"hi","tools":[{"type":"function","name":"look","parameters":{"type":"object","properties":{"at":{"type":"string"}}}}]`
+		body = `{"model":"deployment:` + deployment + `","input":"hi","tools":[{"type":"function","name":"look","parameters":{"type":"object","properties":{"at":{"type":"string"}}}}]`
 	}
 	if stream {
 		body += `,"stream":true`
@@ -210,7 +210,7 @@ func geminiClient(t *testing.T, recorded providerExchange, path string) string {
 		turns = append(turns, `{"role":"`+cmp.Or(map[string]string{"model": "assistant"}[content.Role], content.Role)+`","content":[`+strings.Join(parts, ",")+`]}`)
 	}
 	fields := map[string]any{
-		"model": recorded.Provider + "-" + asked.Model + map[string]string{"flex": "-flex", "priority": "-fast"}[asked.ServiceTier],
+		"model": "deployment:" + recorded.Provider + "-" + asked.Model + map[string]string{"flex": "-flex", "priority": "-fast"}[asked.ServiceTier],
 		"input": json.RawMessage("[" + strings.Join(turns, ",") + "]"), "max_output_tokens": config.MaxOutputTokens, "store": false,
 	}
 	effort := strings.ToLower(config.ThinkingConfig.ThinkingLevel)
@@ -906,7 +906,7 @@ func TestGeminiNamesTheSourcesThatItQuotes(t *testing.T) {
 			}
 		}
 		quoted += len(want)
-		model := took.Provider + "-" + gjson.GetBytes(took.Request.Body, "model").String()
+		model := "deployment:" + took.Provider + "-" + gjson.GetBytes(took.Request.Body, "model").String()
 		for path, body := range map[string]string{
 			geminiChatPath:      `{"model":"` + model + `","messages":[{"role":"user","content":"hi"}]` + geminiStreamField(took) + `}`,
 			geminiResponsesPath: `{"model":"` + model + `","input":"hi"` + geminiStreamField(took) + `}`,

@@ -28,11 +28,11 @@ func TestAzureGPT56CacheFieldsReachBothReviewedWireFormats(t *testing.T) {
 	}{
 		{
 			path: "/v1/chat/completions",
-			body: `{"model":"azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":64,"prompt_cache_key":"tenant-a","prompt_cache_retention":"24h"}`,
+			body: `{"model":"deployment:azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":64,"prompt_cache_key":"tenant-a","prompt_cache_retention":"24h"}`,
 		},
 		{
 			path: "/v1/responses",
-			body: `{"model":"azure-gpt-5.6-sol","provider":"azure","input":"hi","max_output_tokens":64,"prompt_cache_key":"tenant-a","prompt_cache_retention":"24h"}`,
+			body: `{"model":"deployment:azure-gpt-5.6-sol","provider":"azure","input":"hi","max_output_tokens":64,"prompt_cache_key":"tenant-a","prompt_cache_retention":"24h"}`,
 		},
 	}
 	for _, tc := range tests {
@@ -72,7 +72,7 @@ func TestAzureGPT56CacheFieldsReachBothReviewedWireFormats(t *testing.T) {
 // A cache lifetime that no price covers is refused before funds are held, and so is a value of another type. Any
 // other value is Azure's to judge (TestProvidersAnswerForTheirOwnRules).
 func TestAzureCacheParametersThatNoPriceCoversAreRefused(t *testing.T) {
-	const request = `{"model":"azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":64`
+	const request = `{"model":"deployment:azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":64`
 	// The request passes without the field, so each refusal is the field's.
 	if err := validateResolvedChat(t, request+`}`); err != nil {
 		t.Fatalf("the Azure request without a cache field was refused: %v", err)
@@ -95,11 +95,11 @@ func TestAzureTakesOnlyClientExecutedTools(t *testing.T) {
 	}{
 		{
 			path: "/v1/chat/completions",
-			body: `{"model":"azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`,
+			body: `{"model":"deployment:azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`,
 		},
 		{
 			path: "/v1/responses",
-			body: `{"model":"azure-gpt-5.6-sol","provider":"azure","input":"hi","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]}`,
+			body: `{"model":"deployment:azure-gpt-5.6-sol","provider":"azure","input":"hi","tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]}`,
 		},
 	}
 	for _, tc := range valid {
@@ -114,11 +114,11 @@ func TestAzureTakesOnlyClientExecutedTools(t *testing.T) {
 	}{
 		{
 			path: "/v1/chat/completions",
-			body: `{"model":"azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","name":"shell","format":{"type":"text"}}]}`,
+			body: `{"model":"deployment:azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","name":"shell","format":{"type":"text"}}]}`,
 		},
 		{
 			path: "/v1/responses",
-			body: `{"model":"azure-gpt-5.6-sol","provider":"azure","input":"hi","tools":[{"type":"web_search"}]}`,
+			body: `{"model":"deployment:azure-gpt-5.6-sol","provider":"azure","input":"hi","tools":[{"type":"web_search"}]}`,
 		},
 	}
 	for _, tc := range invalid {
@@ -142,11 +142,11 @@ func TestAzureClaudeUsesAnthropicPolicyAndExactMessagesWireFormat(t *testing.T) 
 	}{
 		{
 			path: "/v1/chat/completions",
-			body: `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":{"type":"thinking_turns","value":2}},{"type":"clear_tool_uses_20250919","clear_at_least":{"type":"input_tokens","value":5000},"clear_tool_inputs":true,"exclude_tools":["preserve"],"keep":{"type":"tool_uses","value":3},"trigger":{"type":"tool_uses","value":4}}]},"max_completion_tokens":64,"stop_sequences":["END"],"top_k":40}`,
+			body: `{"model":"deployment:azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":{"type":"thinking_turns","value":2}},{"type":"clear_tool_uses_20250919","clear_at_least":{"type":"input_tokens","value":5000},"clear_tool_inputs":true,"exclude_tools":["preserve"],"keep":{"type":"tool_uses","value":3},"trigger":{"type":"tool_uses","value":4}}]},"max_completion_tokens":64,"stop_sequences":["END"],"top_k":40}`,
 		},
 		{
 			path: "/v1/responses",
-			body: `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","input":"hi","cache_control":{"type":"ephemeral","ttl":"1h"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":{"type":"thinking_turns","value":2}},{"type":"clear_tool_uses_20250919","clear_at_least":{"type":"input_tokens","value":5000},"clear_tool_inputs":true,"exclude_tools":["preserve"],"keep":{"type":"tool_uses","value":3},"trigger":{"type":"tool_uses","value":4}},{"type":"compact_20260112","instructions":"keep summary","pause_after_compaction":true,"trigger":{"type":"input_tokens","value":50000}}]},"max_output_tokens":64,"stop_sequences":["END"],"top_k":40}`,
+			body: `{"model":"deployment:azure-claude-opus-4-8-v1-anthropic-hosted","input":"hi","cache_control":{"type":"ephemeral","ttl":"1h"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":{"type":"thinking_turns","value":2}},{"type":"clear_tool_uses_20250919","clear_at_least":{"type":"input_tokens","value":5000},"clear_tool_inputs":true,"exclude_tools":["preserve"],"keep":{"type":"tool_uses","value":3},"trigger":{"type":"tool_uses","value":4}},{"type":"compact_20260112","instructions":"keep summary","pause_after_compaction":true,"trigger":{"type":"input_tokens","value":50000}}]},"max_output_tokens":64,"stop_sequences":["END"],"top_k":40}`,
 		},
 	}
 
@@ -211,10 +211,10 @@ func TestAzureClaudeSendsStructuredOutputsNatively(t *testing.T) {
 	const parameters = `{"type":"object","properties":{"q":{"type":"string"}},"required":["q"],"additionalProperties":false}`
 	for _, model := range []string{"azure-claude-opus-4-8-v2", "azure-claude-opus-4-8-v1-anthropic-hosted"} {
 		for path, body := range map[string]string{
-			"/v1/chat/completions": `{"model":"` + model + `","messages":[{"role":"user","content":"hi"}],"tool_choice":"auto",` +
+			"/v1/chat/completions": `{"model":"deployment:` + model + `","messages":[{"role":"user","content":"hi"}],"tool_choice":"auto",` +
 				`"tools":[{"type":"function","function":{"name":"lookup","parameters":` + parameters + `,"strict":true}}],` +
 				`"response_format":{"type":"json_schema","json_schema":{"name":"place","strict":true,"schema":` + schema + `}}}`,
-			"/v1/responses": `{"model":"` + model + `","input":"hi","tool_choice":"auto",` +
+			"/v1/responses": `{"model":"deployment:` + model + `","input":"hi","tool_choice":"auto",` +
 				`"tools":[{"type":"function","name":"lookup","parameters":` + parameters + `,"strict":true}],` +
 				`"text":{"format":{"type":"json_schema","name":"place","strict":true,"schema":` + schema + `}}}`,
 		} {
@@ -280,7 +280,7 @@ func TestAzureClaudeWithCustomDeploymentNameUsesAnthropicEndpoint(t *testing.T) 
 	}))
 	t.Cleanup(server.Close)
 
-	state := resolveAzureState(t, "/v1/chat/completions", `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":64}`)
+	state := resolveAzureState(t, "/v1/chat/completions", `{"model":"deployment:azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":64}`)
 	if err := state.Resolution.SetWireModel(deploymentName); err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +305,7 @@ func TestAzureClaudeHoldCoversAnthropicCacheWriteAndToolOverhead(t *testing.T) {
 	state := resolveAzureState(
 		t,
 		"/v1/chat/completions",
-		`{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"max_completion_tokens":64,"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`,
+		`{"model":"deployment:azure-claude-opus-4-8-v1-anthropic-hosted","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"max_completion_tokens":64,"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`,
 	)
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
@@ -334,7 +334,7 @@ func TestAzureClaudeHoldCoversAnthropicCacheWriteAndToolOverhead(t *testing.T) {
 // Claude on Azure runs Anthropic's web search, which Foundry bills per call, so Azure counts and
 // prices the calls as Anthropic's API does.
 func TestAzureClaudeBillsWebSearchCallsAsAnthropicDoes(t *testing.T) {
-	state := resolveAzureState(t, "/v1/responses", `{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","input":"Search the news.","tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":3,"max_output_tokens":64}`)
+	state := resolveAzureState(t, "/v1/responses", `{"model":"deployment:azure-claude-opus-4-8-v1-anthropic-hosted","input":"Search the news.","tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":3,"max_output_tokens":64}`)
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
@@ -372,7 +372,7 @@ func TestAzureOtherFormatsSendWhatAzureTook(t *testing.T) {
 	} {
 		t.Run(model, func(t *testing.T) {
 			took := exchange(t, recorded, model+" max_tokens and a system message")
-			body := azureCustomerChatBody(t, `{"model":"`+deployment+`","messages":[{"role":"developer","content":"Answer in one word."},{"role":"user","content":"Say OK."}],"max_completion_tokens":400,"user":"user-1","safety_identifier":"user-hash","store":false}`)
+			body := azureCustomerChatBody(t, `{"model":"deployment:`+deployment+`","messages":[{"role":"developer","content":"Answer in one word."},{"role":"user","content":"Say OK."}],"max_completion_tokens":400,"user":"user-1","safety_identifier":"user-hash","store":false}`)
 			if sent, accepted := withoutModel(t, body), withoutModel(t, took.Request.Body); !sameChatJSON(t, []byte(sent), []byte(accepted)) {
 				t.Fatalf("sent %s, Azure took %s", sent, accepted)
 			}
@@ -401,7 +401,7 @@ func TestAzureMistralRequestsLeaveOutWhatAzureRefused(t *testing.T) {
 				if err := json.Unmarshal(refused.Request.Body, &request); err != nil {
 					t.Fatal(err)
 				}
-				request["model"], _ = json.Marshal(deployment)
+				request["model"], _ = json.Marshal("deployment:" + deployment)
 				client, _ := json.Marshal(request)
 				if fields := refusedChatFields(t, azureCustomerChatBody(t, string(client))); len(fields) > 0 {
 					t.Fatalf("the body keeps %v", fields)
@@ -434,7 +434,7 @@ func TestAzureOtherFormatsHoldWhatTheyGenerate(t *testing.T) {
 				"grok-4.6": "azure-grok-4.6-v1", "grok-4.7": "azure-grok-4.7-v1",
 				"kimi-k3.1-pro": "azure-kimi-k3.1-pro", "mistral-large-4": "azure-mistral-large-4-v1",
 			}[model]
-			request["model"], _ = json.Marshal(deployment)
+			request["model"], _ = json.Marshal("deployment:" + deployment)
 			body, _ := json.Marshal(request)
 			state := resolveAzureState(t, "/v1/chat/completions", string(body))
 			if err := state.Adapter.EstimateHold(state); err != nil {
@@ -482,7 +482,7 @@ func resolveRecordedAzureRequest(t *testing.T, recorded providerExchange) (*cata
 	if !ok {
 		t.Fatalf("no catalog deployment for %q", model)
 	}
-	request["model"], _ = json.Marshal(deployment)
+	request["model"], _ = json.Marshal("deployment:" + deployment)
 	body, _ := json.Marshal(request)
 	return catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/chat/completions", Body: body})
 }
@@ -527,7 +527,7 @@ func TestMistralAnswersInParts(t *testing.T) {
 		}
 		request := gjson.ParseBytes(recorded.Request.Body)
 		question := request.Get("messages.0.content").Raw
-		start := `{"model":"` + azureOtherFormatDeployments[request.Get("model").Str] + `"` + streamed
+		start := `{"model":"deployment:` + azureOtherFormatDeployments[request.Get("model").Str] + `"` + streamed
 		for path, end := range map[string]string{"/v1/chat/completions": "stop", "/v1/responses": "completed"} {
 			t.Run(name+" "+path, func(t *testing.T) {
 				body := start + `,"messages":[{"role":"user","content":` + question + `}]}`
@@ -643,7 +643,7 @@ func TestAzureOtherFormatsSendOnlyEffortsThatAzureTook(t *testing.T) {
 			if err := json.Unmarshal(exchange.Request.Body, &request); err != nil {
 				t.Fatal(err)
 			}
-			request["model"], _ = json.Marshal(azureOtherFormatDeployments[model])
+			request["model"], _ = json.Marshal("deployment:" + azureOtherFormatDeployments[model])
 			body, _ := json.Marshal(request)
 			var sent struct {
 				ReasoningEffort string `json:"reasoning_effort"`
@@ -757,7 +757,7 @@ func TestAzureBinaryReasoningReachesTheOpenAIWire(t *testing.T) {
 	} {
 		t.Run(test.reasoning, func(t *testing.T) {
 			state := resolveAzureState(t, "/v1/chat/completions",
-				`{"model":"azure-minimax-m3-v1-fireworks-hosted-us","messages":[{"role":"user","content":"hi"}],`+test.reasoning+`}`)
+				`{"model":"deployment:azure-minimax-m3-v1-fireworks-hosted-us","messages":[{"role":"user","content":"hi"}],`+test.reasoning+`}`)
 			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 			ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.RequestType)
 			request, err := state.Resolution.ToBifrost(ctx)

@@ -33,11 +33,11 @@ func TestImagesHoldTheirModelsBound(t *testing.T) {
 		model    string
 		perImage int
 	}{
-		{"provider:anthropic anthropic-claude-sonnet-5-5", ImageHoldTokens},
-		{"provider:azure azure-claude-sonnet-5-5-v2", ImageHoldTokens},
-		{"provider:google-cloud google-cloud-gemini-3.5-flash", ImageHoldTokens},
+		{"provider:anthropic deployment:anthropic-claude-sonnet-5-5", ImageHoldTokens},
+		{"provider:azure deployment:azure-claude-sonnet-5-5-v2", ImageHoldTokens},
+		{"provider:google-cloud deployment:google-cloud-gemini-3.5-flash", ImageHoldTokens},
 		{"provider:openai gpt-5.5", openAIImageHoldTokens},
-		{"provider:azure azure-gpt-5.6-sol", openAIImageHoldTokens},
+		{"provider:azure deployment:azure-gpt-5.6-sol", openAIImageHoldTokens},
 	} {
 		t.Run(test.model, func(t *testing.T) {
 			// A content block's framing is the same for an image as for text.
@@ -49,7 +49,7 @@ func TestImagesHoldTheirModelsBound(t *testing.T) {
 			}
 		})
 	}
-	if held, limit := hold(t, "provider:anthropic anthropic-claude-sonnet-5-5", image, file); held != limit {
+	if held, limit := hold(t, "provider:anthropic deployment:anthropic-claude-sonnet-5-5", image, file); held != limit {
 		t.Fatalf("an image beside a file holds %d, want the input limit %d", held, limit)
 	}
 }
@@ -69,7 +69,7 @@ func TestToolResultMediaHoldsWhatAUserMessageHolds(t *testing.T) {
 	}
 	// OpenAI's Chat Completions takes only text in a tool message, so Claude serves that case.
 	chat := func(result string) string {
-		return `{"model":"provider:anthropic anthropic-claude-sonnet-5-5","messages":[{"role":"user","content":"Read the evidence."},` +
+		return `{"model":"provider:anthropic deployment:anthropic-claude-sonnet-5-5","messages":[{"role":"user","content":"Read the evidence."},` +
 			`{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"get_evidence","arguments":"{}"}}]},` +
 			`{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"It follows."}` + result + `]}]}`
 	}
@@ -119,7 +119,7 @@ func TestAudioHoldsItsLength(t *testing.T) {
 		}
 		return resolved.InputTokenLimit(), resolved.Deployment
 	}
-	const gemini, astra = "provider:google-cloud google-cloud-gemini-3.5-flash", "provider:openai gpt-5.6-sol"
+	const gemini, astra = "provider:google-cloud deployment:google-cloud-gemini-3.5-flash", "provider:openai gpt-5.6-sol"
 	// The catalog states the longest audio of a request for a model that reads audio on OpenAI's
 	// Responses route, 20 minutes.
 	sol, longestSeconds := loadTestCatalog(t).graph.Deployments["openai-gpt-5.6-sol"], 1200

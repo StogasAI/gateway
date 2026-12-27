@@ -88,10 +88,10 @@ func TestLaterSystemMessagesKeepTheirPlace(t *testing.T) {
 	const inPlace = "user: first | system: new policy | assistant: answer | user: continue"
 	const reminder = "user: first | user: reminder(new policy) | assistant: answer | user: continue"
 	newer := []string{
-		"anthropic-claude-opus-4-8", "azure-claude-opus-4-8-v1-anthropic-hosted", "aws-claude-fable-5-1", "aws-claude-fable-5-1-anthropic-hosted",
-		"google-cloud-claude-fable-5-1", "google-cloud-claude-fable-5-1-anthropic-hosted",
+		"deployment:anthropic-claude-opus-4-8", "deployment:azure-claude-opus-4-8-v1-anthropic-hosted", "deployment:aws-claude-fable-5-1", "deployment:aws-claude-fable-5-1-anthropic-hosted",
+		"deployment:google-cloud-claude-fable-5-1", "deployment:google-cloud-claude-fable-5-1-anthropic-hosted",
 	}
-	older := []string{"anthropic-claude-sonnet-4-6", "anthropic-claude-sonnet-5"}
+	older := []string{"deployment:anthropic-claude-sonnet-4-6", "deployment:anthropic-claude-sonnet-5"}
 	for _, test := range []struct {
 		name, path  string
 		deployments []string
@@ -119,9 +119,9 @@ func TestLaterSystemMessagesKeepTheirPlace(t *testing.T) {
 			"user: first | assistant: <server_tool_use> + <web_search_tool_result> | system: new policy"},
 		{"after a search that Claude never gets", "/v1/responses", newer[:1], input(chatFirst, answerItem, openAISearchCall, chatPolicy),
 			"user: first | assistant: answer | user: reminder(new policy)"},
-		{"on Gemini", "/v1/chat/completions", []string{"google-cloud-gemini-3.8-flash"}, chat(`{"role":"system","content":"Be brief."}`, chatFirst, chatPolicy, chatAnswer, chatNext),
+		{"on Gemini", "/v1/chat/completions", []string{"deployment:google-cloud-gemini-3.8-flash"}, chat(`{"role":"system","content":"Be brief."}`, chatFirst, chatPolicy, chatAnswer, chatNext),
 			"instructions: Be brief. | user: first | user: reminder(new policy) | model: answer | user: continue"},
-		{"on Gemini", "/v1/responses", []string{"google-cloud-gemini-3.8-flash"}, `"instructions":"Be brief.",` + input(chatFirst, chatPolicy, answerItem, chatNext),
+		{"on Gemini", "/v1/responses", []string{"deployment:google-cloud-gemini-3.8-flash"}, `"instructions":"Be brief.",` + input(chatFirst, chatPolicy, answerItem, chatNext),
 			"instructions: Be brief. | user: first | user: reminder(new policy) | model: answer | user: continue"},
 		{"on OpenAI", "/v1/chat/completions", []string{"provider:openai gpt-5.5"}, chat(chatFirst, chatPolicy, chatAnswer, chatNext), inPlace},
 		{"on OpenAI", "/v1/responses", []string{"provider:openai gpt-5.5"}, input(chatFirst, chatPolicy, answerItem, chatNext), inPlace},
@@ -141,7 +141,7 @@ func TestLaterSystemMessagesKeepTheirPlace(t *testing.T) {
 // a model that drops the whitespace at the end of a user turn gets the text before the envelope
 // without it, so that the cached prefix stays the same whatever follows.
 func TestLaterSystemMessageKeepsItsCacheMark(t *testing.T) {
-	body, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"anthropic-claude-sonnet-5","messages":[{"role":"user","content":"first \n"},`+
+	body, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"deployment:anthropic-claude-sonnet-5","messages":[{"role":"user","content":"first \n"},`+
 		`{"role":"developer","content":[{"type":"text","text":"one"},{"type":"text","text":"two","cache_control":{"type":"ephemeral","ttl":"1h"}}]},{"role":"user","content":"continue"}]}`)
 	const want = `[{"role":"user","content":[{"type":"text","text":"first"}]},{"role":"user","content":[{"type":"text","text":"<system-reminder>\none\n</system-reminder>"},` +
 		`{"type":"text","text":"<system-reminder>\ntwo\n</system-reminder>","cache_control":{"type":"ephemeral","ttl":"1h"}}]},{"role":"user","content":[{"type":"text","text":"continue"}]}]`
@@ -160,7 +160,7 @@ func TestMessagesKeepsLaterSystemMessages(t *testing.T) {
 		"anthropic-claude-haiku-4-5": "user: first + reminder(new policy)",
 		"anthropic-claude-sonnet-5":  "user: first + reminder(new policy)",
 	} {
-		body, _, _ := providerBody(t, "/v1/messages", `{"model":"`+model+`",`+messages+`}`)
+		body, _, _ := providerBody(t, "/v1/messages", `{"model":"deployment:`+model+`",`+messages+`}`)
 		if got := conversationOutline(t, body); got != want {
 			t.Errorf("%s gets %s, want %s", model, got, want)
 		}
@@ -182,7 +182,7 @@ func TestMessagesEffortOfOneMessage(t *testing.T) {
 		{"anthropic-claude-fable-5", `"output_config":{"effort":"high"},`, "low", "", "low"},
 		{"anthropic-claude-sonnet-4-6", ``, "xhigh", "", "high"},
 	} {
-		body, _, state := providerBody(t, "/v1/messages", `{"model":"`+test.deployment+`",`+test.fields+strings.Replace(messages, "%", test.effort, 1)+`}`)
+		body, _, state := providerBody(t, "/v1/messages", `{"model":"deployment:`+test.deployment+`",`+test.fields+strings.Replace(messages, "%", test.effort, 1)+`}`)
 		if recorded := state.RequestSettings.ReasoningEffort; recorded != cmp.Or(test.message, test.request) {
 			t.Errorf("%s: the record names the effort %q instead of the one in effect", test.deployment, recorded)
 		}
@@ -214,7 +214,7 @@ func TestMessagesEffortOfOneMessage(t *testing.T) {
 			t.Errorf("%s %q: the message sets %q and the request %q, want %q and %q: %s", test.deployment, test.effort, message, sent.OutputConfig.Effort, test.message, test.request, encoded)
 		}
 	}
-	if err := requestCheckError(t, "/v1/messages", `{"model":"anthropic-claude-opus-5-5",`+strings.Replace(messages, "%", "ultra", 1)+`}`); err == nil {
+	if err := requestCheckError(t, "/v1/messages", `{"model":"deployment:anthropic-claude-opus-5-5",`+strings.Replace(messages, "%", "ultra", 1)+`}`); err == nil {
 		t.Error("the route took an effort that no model has")
 	}
 }
@@ -261,7 +261,7 @@ func TestMessagesEffortIsTheDeploymentsNearest(t *testing.T) {
 		{"anthropic-claude-haiku-5-5", betweenTools, "max", off, "max"},
 		{"anthropic-claude-opus-5-5", betweenTools, "xhigh", adaptive, "low"},
 	} {
-		request := `{"model":"` + test.deployment + `","output_config":{"effort":"` + test.effort + `"},"max_tokens":4096,"messages":[{"role":"user","content":"first"}]`
+		request := `{"model":"deployment:` + test.deployment + `","output_config":{"effort":"` + test.effort + `"},"max_tokens":4096,"messages":[{"role":"user","content":"first"}]`
 		if test.asked != "" {
 			request += `,"thinking":` + test.asked
 		}

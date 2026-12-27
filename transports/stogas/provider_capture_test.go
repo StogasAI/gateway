@@ -441,7 +441,7 @@ func TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt(t *testing.T) 
 // toolChoiceNoneRequest is a Chat Completions request for a deployment with a tool under
 // tool_choice none.
 func toolChoiceNoneRequest(deployment string) catalog.RequestInput {
-	body := `{"model":"` + deployment + `","messages":[{"role":"user","content":"What is the weather in Paris?"}],` +
+	body := `{"model":"deployment:` + deployment + `","messages":[{"role":"user","content":"What is the weather in Paris?"}],` +
 		`"tools":[{"type":"function","function":{"name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}],"tool_choice":"none"}`
 	return catalog.RequestInput{Method: http.MethodPost, Path: "/v1/chat/completions", Body: []byte(body)}
 }

@@ -156,18 +156,18 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 		want   string
 	}{
 		{name: "a denied function", config: noShell,
-			body: `{"model":"` + deployment + `","input":"hi","tools":[{"type":"function","name":"run_shell","parameters":{}}]}`, want: "model_unavailable"},
+			body: `{"model":"deployment:` + deployment + `","input":"hi","tools":[{"type":"function","name":"run_shell","parameters":{}}]}`, want: "model_unavailable"},
 		{name: "another function", config: noShell,
-			body: `{"model":"` + deployment + `","input":"hi","tools":[{"type":"function","name":"lookup","parameters":{}}]}`, want: deployment},
+			body: `{"model":"deployment:` + deployment + `","input":"hi","tools":[{"type":"function","name":"lookup","parameters":{}}]}`, want: deployment},
 		{name: "a denied function the model cannot call", config: noClientTools,
-			body: `{"model":"` + deployment + `","input":"hi","tools":[{"type":"function","name":"run_shell","parameters":{}}],"tool_choice":"none"}`,
+			body: `{"model":"deployment:` + deployment + `","input":"hi","tools":[{"type":"function","name":"run_shell","parameters":{}}],"tool_choice":"none"}`,
 			want: deployment},
-		{name: "instructions", config: noSystem, body: `{"model":"` + deployment + `","input":"hi","instructions":"Be brief."}`, want: "model_unavailable"},
+		{name: "instructions", config: noSystem, body: `{"model":"deployment:` + deployment + `","input":"hi","instructions":"Be brief."}`, want: "model_unavailable"},
 		{name: "a system message", config: noSystem,
-			body: `{"model":"` + deployment + `","input":[{"role":"system","content":"Be brief."},{"role":"user","content":"hi"}]}`, want: "model_unavailable"},
-		{name: "user messages alone", config: noSystem, body: `{"model":"` + deployment + `","input":[{"role":"user","content":"hi"}]}`, want: deployment},
-		{name: "4,000 bytes of text", config: short, body: `{"model":"` + deployment + `","input":"` + strings.Repeat("abcd", 1000) + `"}`, want: deployment},
-		{name: "4,001 bytes of text", config: short, body: `{"model":"` + deployment + `","input":"` + strings.Repeat("abcd", 1000) + `e"}`, want: "model_unavailable"},
+			body: `{"model":"deployment:` + deployment + `","input":[{"role":"system","content":"Be brief."},{"role":"user","content":"hi"}]}`, want: "model_unavailable"},
+		{name: "user messages alone", config: noSystem, body: `{"model":"deployment:` + deployment + `","input":[{"role":"user","content":"hi"}]}`, want: deployment},
+		{name: "4,000 bytes of text", config: short, body: `{"model":"deployment:` + deployment + `","input":"` + strings.Repeat("abcd", 1000) + `"}`, want: deployment},
+		{name: "4,001 bytes of text", config: short, body: `{"model":"deployment:` + deployment + `","input":"` + strings.Repeat("abcd", 1000) + `e"}`, want: "model_unavailable"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{Body: []byte(test.body), Method: "POST", Path: "/v1/responses",
@@ -189,7 +189,7 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 	openai := map[string][]int{"openai": {0}}
 	const denyTool = `!request.mcpTools.exists(tool, tool in ['a.example/mcp#*', 'a.example/mcp#delete'])`
 	mcp := func(server, fields string) string {
-		return `{"model":"openai-gpt-5.6-sol","input":"hi","tools":[{"type":"mcp","server_label":"s","server_url":"https://` + server + `"` + fields + `}]}`
+		return `{"model":"deployment:openai-gpt-5.6-sol","input":"hi","tools":[{"type":"mcp","server_label":"s","server_url":"https://` + server + `"` + fields + `}]}`
 	}
 	for _, test := range []struct {
 		name, filter, body string
@@ -219,7 +219,7 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 	simulated := compile(`size(request.clientTools) == 0 && !request.systemMessages && request.estimatedTextTokens == 0`)
 	for _, tools := range [][]string{nil, {"function"}} {
 		simulation := SimulateRouting(RequestInput{AvailableCredentials: anthropic, Policy: simulated},
-			RouteResponses, deployment, "", "", tools, nil)
+			RouteResponses, "deployment:"+deployment, "", "", tools, nil)
 		if simulation.Err != nil || len(simulation.Pairs) == 0 {
 			t.Fatalf("simulation with tools %v: %v with %d pairs", tools, simulation.Err, len(simulation.Pairs))
 		}
@@ -415,7 +415,7 @@ func TestALongRequestNameIsRefused(t *testing.T) {
 		{"a longer tool of a server", "/v1/responses", `"input":"hi"`, mcp("mcp", name(MaxRequestNameBytes+1)), true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"anthropic-claude-fable-5-1",` + test.input + `,"tools":[` + test.tool + `]}`),
+			_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:anthropic-claude-fable-5-1",` + test.input + `,"tools":[` + test.tool + `]}`),
 				Method: "POST", Path: test.path, Policy: policyConfig(2), AvailableCredentials: map[string][]int{"anthropic": {0}}})
 			refused := err != nil && PublicError(err).Code == "invalid_request" && strings.Contains(PublicError(err).Message, "longer than 1024 bytes")
 			if refused != test.refused {
@@ -437,7 +437,7 @@ func TestToolListsChargeThePolicyAllowance(t *testing.T) {
 		for index := range tools {
 			tools[index] = `{"type":"function","name":"` + name(index) + `","parameters":{}}`
 		}
-		return `{"model":"` + deployment + `","input":"hi","tools":[` + strings.Join(tools, ",") + `]}`
+		return `{"model":"deployment:` + deployment + `","input":"hi","tools":[` + strings.Join(tools, ",") + `]}`
 	}
 	short := func(index int) string { return fmt.Sprintf("lookup_%05d", index) }
 	// The longest names that a request may send.

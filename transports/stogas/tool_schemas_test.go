@@ -25,9 +25,9 @@ func TestEveryModelGetsAFunctionsSchemaAsWritten(t *testing.T) {
 		t.Fatal("the capture holds no schema")
 	}
 	for _, model := range []string{
-		"openai-gpt-5.6-luna", "azure-gpt-5.6-sol", "azure-mistral-large-4-v1", "azure-kimi-k3.1-pro",
-		"anthropic-claude-haiku-5-5", "aws-claude-haiku-5-5", "aws-kimi-k3",
-		"google-cloud-gemini-3.8-flash", "google-ai-studio-gemini-3.8-flash", "google-cloud-gemma-4-26b-a4b", "google-cloud-grok-4.7", "google-cloud-muse-ember-1.1",
+		"deployment:openai-gpt-5.6-luna", "deployment:azure-gpt-5.6-sol", "deployment:azure-mistral-large-4-v1", "deployment:azure-kimi-k3.1-pro",
+		"deployment:anthropic-claude-haiku-5-5", "deployment:aws-claude-haiku-5-5", "deployment:aws-kimi-k3",
+		"deployment:google-cloud-gemini-3.8-flash", "deployment:google-ai-studio-gemini-3.8-flash", "deployment:google-cloud-gemma-4-26b-a4b", "deployment:google-cloud-grok-4.7", "deployment:google-cloud-muse-ember-1.1",
 	} {
 		for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
 			for form, schema := range schemas {

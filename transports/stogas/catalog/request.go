@@ -42,6 +42,8 @@ var (
 	ErrModelAmbiguous        = APIError{Code: "model_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Models %s tie in the routing order. Name one model, or add a routing.sort criterion that orders them."}
 	ErrDeploymentAmbiguous   = APIError{Code: "deployment_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Deployments %s tie in the routing order. Add a routing.sort criterion that orders them, such as {\"by\": \"random()\"}."}
 	ErrByokTargetUnavailable = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "No assigned BYOK credential provides a deployment of this model. Check each credential's Region, hostings, model access and Azure deployments."}
+	// ErrByokModelAccess is the refusal when nothing but the model access left out every credential.
+	ErrByokModelAccess = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "The model access of this key's BYOK credentials leaves this model out. Add the model there if the provider account can call it."}
 	// ErrByokAccountOption fills in the provider's names of the options.
 	ErrByokAccountOption        = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This model needs a BYOK credential whose provider account holds %s. Turn the option on in the credential's account options."}
 	ErrModelUnavailable         = APIError{Code: "model_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "No deployment is available for this request. Check the model, provider credentials and routing policies."}
@@ -267,7 +269,7 @@ type RequestInput struct {
 	// CredentialAccess gives the models that a credential's owner says its account can call, or
 	// nil for every model. A credential serves no deployment that its access leaves out, as it
 	// serves none outside its target. Nil means that no credential states an access.
-	CredentialAccess func(schemas.ModelProvider, int) *policy.ModelLists
+	CredentialAccess func(schemas.ModelProvider, int) *policy.DeploymentLists
 	// CredentialClass numbers the class of a credential. Credentials of one class have the same
 	// kind, account options, encryption key and policy, and the same target where the provider has
 	// no holders, so the first ones of a class show what the others could do. Nil puts each in a
@@ -1562,7 +1564,7 @@ func requestPolicyError(err error) error {
 	if errors.Is(err, policy.ErrRequestPolicyDenied) {
 		message := "The policies of this API key do not allow request policies."
 		if denied := (*policy.RequestDeniedError)(nil); errors.As(err, &denied) {
-			message = "The policies of this API key do not let a request policy set " + enumerated(denied.Sections, "and") + "."
+			message = "The policies of this API key do not let a request policy set " + policy.Enumerated(denied.Sections, "and") + "."
 		}
 		return APIError{StatusCode: http.StatusForbidden, Type: ErrorTypeInvalidRequest, Message: message, Param: "policy"}
 	}
@@ -1751,7 +1753,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	}
 	variants := &requestVariants{
 		base: RequestPolicy{Config: input.Policy, Versions: input.PolicyVersions, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
-		load: input.CredentialPolicy, requestPolicy: requestPolicy, fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
+		load: input.CredentialPolicy, requestPolicy: requestPolicy, names: input.state.policyNames(), fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
 		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, settingItems: taken, ciphertexts: ciphertexts, updates: updates,
 		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates), routedOut: query.routedOut, tier: base.variant.tier,

@@ -26,7 +26,7 @@ import (
 // geminiToolsRequest is a Responses request for Gemini 3.1 Flash-Lite with the given tools, as the
 // recorded built-in tool requests ask.
 func geminiToolsRequest(question, tools, rest string) string {
-	return `{"model":"google-cloud-` + geminiToolsModel + `","input":[{"role":"user","content":` + strconv.Quote(question) +
+	return `{"model":"deployment:google-cloud-` + geminiToolsModel + `","input":[{"role":"user","content":` + strconv.Quote(question) +
 		`}],"max_output_tokens":2000,"reasoning":{"effort":"low","summary":"auto"},"store":false,"tools":[` + tools + `]` + rest + `}`
 }
 
@@ -122,10 +122,10 @@ func TestGeminiCannotBeForcedToCallItsOwnTools(t *testing.T) {
 		"a call of the tools that it allows": {search + "," + maps + "," + geminiResponsesFunction, `{"type":"allowed_tools","mode":"required","tools":[` + maps + `]}`, "google_maps"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			for _, model := range []string{"google-cloud-gemini-3.8-flash", "google-ai-studio-gemini-3.8-flash"} {
+			for _, model := range []string{"deployment:google-cloud-gemini-3.8-flash", "deployment:google-ai-studio-gemini-3.8-flash"} {
 				tools := test.tools
 				_, err := resolveGoogleState(t, geminiResponsesPath, strings.Replace(
-					geminiToolsRequest(geminiSearchQuestion, tools, `,"tool_choice":`+test.choice), "google-cloud-gemini-3.1-flash-lite", model, 1))
+					geminiToolsRequest(geminiSearchQuestion, tools, `,"tool_choice":`+test.choice), "deployment:google-cloud-gemini-3.1-flash-lite", model, 1))
 				want := "Gemini cannot be forced to call " + test.forced + ". Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."
 				if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Param != "tool_choice" || refusal.Message != want {
 					t.Errorf("%s: %+v, want %q", model, refusal, want)
@@ -498,7 +498,7 @@ func TestGeminiGroundsWithADataStore(t *testing.T) {
 	}
 	// Chat Completions takes only function and custom tools, so no request reaches a data store
 	// through it.
-	chat := `{"model":"google-cloud-gemini-3.1-flash-lite","messages":[{"role":"user","content":"` + height + `"}],"tools":[` + harbor + `]}`
+	chat := `{"model":"deployment:google-cloud-gemini-3.1-flash-lite","messages":[{"role":"user","content":"` + height + `"}],"tools":[` + harbor + `]}`
 	if _, err := resolveGoogleState(t, geminiChatPath, chat); err == nil || !strings.Contains(err.Error(), "Invalid value: 'vertex_ai_search'. Supported values are: 'custom', 'function'.") {
 		t.Fatalf("Chat Completions took a data store: %v", err)
 	}
@@ -1021,7 +1021,7 @@ func TestOnlyAPairThatRunsGeminiKeepsTheReply(t *testing.T) {
 		deployment string
 		kept       bool
 	}{{"google-cloud-gemini-3.8-flash", true}, {"google-cloud-grok-4.7", false}, {"google-ai-studio-gemini-3.8-flash", true}} {
-		state, err := resolveGoogleState(t, geminiChatPath, `{"model":"`+test.deployment+`","messages":[{"role":"user","content":"hi"}]}`)
+		state, err := resolveGoogleState(t, geminiChatPath, `{"model":"deployment:`+test.deployment+`","messages":[{"role":"user","content":"hi"}]}`)
 		if err != nil {
 			t.Fatal(err)
 		}

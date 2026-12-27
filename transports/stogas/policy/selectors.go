@@ -13,19 +13,18 @@ import (
 // is one, and the lists of policies and credentials hold them, so that a name means the same
 // wherever it stands. It holds terms separated by spaces:
 //
-//   - an ID, which names a model by its ID or an alias, or a deployment, as the model field of an
-//     OpenAI or Anthropic client does;
-//   - author/ID, OpenRouter's form, which also names the author of the model;
-//   - kind:ID, where kind is one of SelectionKinds.
+//   - kind:ID, where kind is one of SelectionKinds;
+//   - an ID or an alias alone, which names a model, as in the model field of an OpenAI or Anthropic
+//     client: gpt-5.5 is model:gpt-5.5;
+//   - author/ID, OpenRouter's form, which names a model and its author.
 //
 // A record stands for every deployment under it: provider:azure for all that Azure serves, and
 // group:claude for the deployments of every Claude model at any provider. Each term narrows what
 // the selector names, each kind appears once, and a selector names at most one model, group or
-// deployment. Groups have a namespace of their own, so a group needs group:, and an alias may share
-// a group's ID: gpt-5.6 names GPT-5.6 Sol, as at OpenAI, and group:gpt-5.6 every GPT-5.6 model.
-// Kinds and IDs ignore case, and a dot or an underscore in an ID matches a hyphen, so
-// claude-opus-4.5 names claude-opus-4-5; the catalog keeps the IDs of each namespace distinct under
-// that rule.
+// deployment. Each kind has a namespace of its own, so an ID may name records of several: gpt-5.6
+// names GPT-5.6 Sol, as at OpenAI, and group:gpt-5.6 every GPT-5.6 model. Kinds and IDs ignore
+// case, and a dot or an underscore in an ID matches a hyphen, so claude-opus-4.5 names
+// claude-opus-4-5; the catalog keeps the IDs of each kind distinct under that rule.
 
 // SelectionKinds are the kinds of record that a term names, in the order in which request.model
 // lists them.
@@ -49,8 +48,8 @@ const maxSelectorBytes = 1024
 // It selects as an omitted field does, so the policies choose, and no catalog record takes the name.
 const AutoModel = "auto"
 
-// Term is one term of a selector, before a catalog has read its names. Kind is empty for a model or
-// a deployment that the term names by its ID alone, and Author is set where the term is author/ID.
+// Term is one term of a selector, before a catalog has read its names. Author is set where the term
+// is author/ID.
 type Term struct {
 	Kind, Author, ID string
 }
@@ -93,18 +92,18 @@ func parseTerm(word string) (Term, error) {
 			return Term{}, fmt.Errorf("Write %q as kind:ID, such as provider:azure, or author/model alone.", word)
 		}
 		if kind = strings.ToLower(kind); !slices.Contains(SelectionKinds[:], kind) {
-			return Term{}, fmt.Errorf("Unknown term %q. Terms are IDs, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID.", word)
+			return Term{}, fmt.Errorf("Unknown term %q. A term is a model, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID.", word)
 		}
 		return Term{Kind: kind, ID: id}, nil
 	}
 	author, id, slashed := strings.Cut(word, "/")
 	if !slashed {
-		return Term{ID: word}, nil
+		return Term{Kind: SelectionKinds[ModelKind], ID: word}, nil
 	}
 	if author == "" || id == "" || strings.Contains(id, "/") {
 		return Term{}, fmt.Errorf("Write %q as author/model, such as openai/gpt-5.5, or use terms such as provider:azure gpt-5.5.", word)
 	}
-	return Term{Author: author, ID: id}, nil
+	return Term{Kind: SelectionKinds[ModelKind], Author: author, ID: id}, nil
 }
 
 // Selection is what a selector names once a catalog has read its names: the ID of one record of a
@@ -155,6 +154,9 @@ type Selectors struct {
 type readSelectors struct {
 	names *Names
 	sets  []selectorSet
+	// correction says how to write the first entry that names a record of another kind as a model,
+	// which is what a name without a kind is (Names.Correction). It is empty where no entry does.
+	correction string
 }
 
 // selectorSet holds the entries that name one set of kinds.
@@ -170,11 +172,12 @@ func (s *Selectors) MarshalJSON() ([]byte, error) { return json.Marshal(s.entrie
 
 // read returns the list as names reads it. An entry with a name that the catalog does not list
 // selects nothing.
-func (s *Selectors) read(names *Names) []selectorSet {
+func (s *Selectors) read(names *Names) *readSelectors {
 	if current := s.current.Load(); current != nil && current.names == names {
-		return current.sets
+		return current
 	}
 	var sets []selectorSet
+	var correction string
 	for at, entry := range s.entries {
 		terms, err := ParseSelector(entry)
 		if err != nil {
@@ -182,6 +185,9 @@ func (s *Selectors) read(names *Names) []selectorSet {
 		}
 		selection, unknown := names.Selection(terms)
 		if unknown >= 0 {
+			if names != nil && correction == "" && terms[unknown].Kind == SelectionKinds[ModelKind] {
+				correction = names.Correction(terms[unknown])
+			}
 			continue
 		}
 		var kinds []int
@@ -199,8 +205,9 @@ func (s *Selectors) read(names *Names) []selectorSet {
 			sets[held].first[key] = at
 		}
 	}
-	s.current.Store(&readSelectors{names, sets})
-	return sets
+	read := &readSelectors{names, sets, correction}
+	s.current.Store(read)
+	return read
 }
 
 // appendKey writes the IDs that a selection names of the set's kinds, whose group is group.
@@ -234,7 +241,7 @@ func (s *selectorSet) find(path *Path) (first int, found bool) {
 
 // Find returns the place of the first entry that selects the path, and whether one does.
 func (s *Selectors) Find(names *Names, path *Path) (first int, found bool) {
-	for _, set := range s.read(names) {
+	for _, set := range s.read(names).sets {
 		if at, holds := set.find(path); holds && (!found || at < first) {
 			first, found = at, true
 		}
@@ -244,7 +251,7 @@ func (s *Selectors) Find(names *Names, path *Path) (first int, found bool) {
 
 // holds reports whether an entry selects the path.
 func (s *Selectors) holds(names *Names, path *Path) bool {
-	for _, set := range s.read(names) {
+	for _, set := range s.read(names).sets {
 		if _, holds := set.find(path); holds {
 			return true
 		}
@@ -266,7 +273,7 @@ func (s *Selectors) validate(setting string) error {
 			return configError("%s has an empty entry", setting)
 		}
 		for _, term := range terms {
-			if term.Kind == "" && term.Author == "" && strings.EqualFold(term.ID, AutoModel) {
+			if term.Kind == SelectionKinds[ModelKind] && term.Author == "" && strings.EqualFold(term.ID, AutoModel) {
 				return configError("%s has %q, but auto names no model", setting, entry)
 			}
 			for _, id := range []string{term.Author, term.ID} {
@@ -279,24 +286,24 @@ func (s *Selectors) validate(setting string) error {
 	return nil
 }
 
-// ModelLists limit the deployments that a request can use: to those that allow holds, when it is
+// DeploymentLists limit the deployments that a request can use: to those that allow holds, when it is
 // present, and to those that deny does not. The routing of policies and the model access of
 // credentials use them.
-type ModelLists struct {
+type DeploymentLists struct {
 	Allow *Selectors `json:"allow,omitempty"`
 	Deny  *Selectors `json:"deny,omitempty"`
 }
 
 // Admits reports whether the lists leave a path, reading each name as names reads it.
-func (l *ModelLists) Admits(names *Names, path *Path) bool {
+func (l *DeploymentLists) Admits(names *Names, path *Path) bool {
 	return l == nil || (l.Allow == nil || l.Allow.holds(names, path)) && (l.Deny == nil || !l.Deny.holds(names, path))
 }
 
 // Valid reports whether the lists that a credential states hold one at all.
-func (l *ModelLists) Valid() bool { return l == nil || l.Allow != nil || l.Deny != nil }
+func (l *DeploymentLists) Valid() bool { return l == nil || l.Allow != nil || l.Deny != nil }
 
 // Key identifies what the lists say, so that credentials with one key can use the same models.
-func (l *ModelLists) Key() string {
+func (l *DeploymentLists) Key() string {
 	if l == nil {
 		return ""
 	}
@@ -305,7 +312,7 @@ func (l *ModelLists) Key() string {
 }
 
 // validate checks the lists of a setting, and puts each in order.
-func (l *ModelLists) validate(setting string) error {
+func (l *DeploymentLists) validate(setting string) error {
 	if l == nil {
 		return nil
 	}
@@ -326,15 +333,15 @@ func (l *ModelLists) validate(setting string) error {
 	return lists.validate(setting, "entry", "", func(string) bool { return true })
 }
 
-// EffectiveModels shows the model lists of several policies: the allow lists that a deployment must
-// each be in, and what any policy denies.
-type EffectiveModels struct {
+// EffectiveDeployments shows the deployment lists of several policies: the allow lists that a
+// deployment must each be in, and what any policy denies.
+type EffectiveDeployments struct {
 	Allow [][]string `json:"allow,omitzero"`
 	Deny  []string   `json:"deny,omitzero"`
 }
 
-func effectiveModels(policies []*ModelLists) *EffectiveModels {
-	out := &EffectiveModels{}
+func effectiveDeployments(policies []*DeploymentLists) *EffectiveDeployments {
+	out := &EffectiveDeployments{}
 	var allowed [][]string
 	for _, lists := range policies {
 		if lists.Allow != nil {

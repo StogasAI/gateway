@@ -18,7 +18,7 @@ func resolvedWithPolicy(t *testing.T, source string) *catalog.ResolvedRequest {
 	config := organizationPolicy(t, source)
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 		AvailableCredentials: map[string][]int{"openai": {0}},
-		Body:                 []byte(`{"model":"openai-gpt-5.6-sol","input":"hello"}`),
+		Body:                 []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hello"}`),
 		Method:               "POST",
 		Path:                 "/v1/responses",
 		Policy:               config,
@@ -95,9 +95,9 @@ func TestProviderBodyPaddingKeepsTheDocument(t *testing.T) {
 // as the Docs say. The provider gets none of them.
 func TestARequestMayEndInSpaces(t *testing.T) {
 	for path, body := range map[string]string{
-		"/v1/chat/completions": `{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`,
-		"/v1/responses":        `{"model":"openai-gpt-5.6-sol","input":"hello"}`,
-		"/v1/messages":         `{"model":"anthropic-claude-sonnet-4-6","max_tokens":16,"messages":[{"role":"user","content":"hello"}]}`,
+		"/v1/chat/completions": `{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`,
+		"/v1/responses":        `{"model":"deployment:openai-gpt-5.6-sol","input":"hello"}`,
+		"/v1/messages":         `{"model":"deployment:anthropic-claude-sonnet-4-6","max_tokens":16,"messages":[{"role":"user","content":"hello"}]}`,
 	} {
 		plain, _, _ := providerBody(t, path, body)
 		padded, _, _ := providerBody(t, path, body+strings.Repeat(" ", 4096-len(body)))

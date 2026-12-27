@@ -13,7 +13,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
 )
 
-const bridgedStreamBody = `{"model":"chutes-glm-5.2","input":"hi","stream":true}`
+const bridgedStreamBody = `{"model":"deployment:chutes-glm-5.2","input":"hi","stream":true}`
 
 // preparedState prepares a request as a pair does before it calls the provider.
 func preparedState(t *testing.T, path, body string) *stogas.State {
@@ -248,7 +248,7 @@ func TestWriteSSEStreamRecordsTheOutputOfTheChunkThatEndsASignedStream(t *testin
 }
 
 func TestUnaryBridgedReplyReachesTheClientAsResponses(t *testing.T) {
-	state := bridgedTestState(t, "/v1/responses", `{"model":"chutes-glm-5.2","input":"hi"}`)
+	state := bridgedTestState(t, "/v1/responses", `{"model":"deployment:chutes-glm-5.2","input":"hi"}`)
 	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer cancel()
 	response := &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
@@ -289,7 +289,7 @@ func TestUnaryBridgedReplyReachesTheClientAsResponses(t *testing.T) {
 	}
 }
 
-const chatBridgeBody = `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"}]`
+const chatBridgeBody = `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"}]`
 
 // responsesReply is a Responses reply without output, as OpenAI gives it.
 func responsesReply(status string) *schemas.BifrostResponsesResponse {

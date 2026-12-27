@@ -173,11 +173,11 @@ var requirementChoices = []struct {
 	{"plugins.promptCaching", []any{"off", "5m", "1h", "12h"}},
 	{"plugins.classification", []any{[]string{"language"}}},
 	{"routing.filter", []any{"provider.id != 'x'", "model.id != 'y'", "deployment.id != 'z'"}},
-	{"routing.models.allow", []any{[]string{"provider:openai", "provider:azure"}, []string{"provider:azure", "group:claude"}, []string{"provider:azure"},
+	{"routing.deployments.allow", []any{[]string{"provider:openai", "provider:azure"}, []string{"provider:azure", "group:claude"}, []string{"provider:azure"},
 		[]string{"gpt-5.5", "group:gpt provider:azure", "author:openai route:openai-responses", "deployment:azure-gpt-5.6-sol"}}},
-	{"routing.models.deny", []any{[]string{"provider:aws"}, []string{"gpt-5.5", "group:claude-opus"}, []string{"author:xai", "gpt-5.5 provider:openai"},
+	{"routing.deployments.deny", []any{[]string{"provider:aws"}, []string{"gpt-5.5", "group:claude-opus"}, []string{"author:xai", "gpt-5.5 provider:openai"},
 		[]string{"route:openai-chat-completions", "deployment:azure-gpt-5.6-sol"}}},
-	{"routing.missingEncryptionKeys", []any{"skip", "fail"}},
+	{"routing.missingEncryptionKeys", []any{"skip", "refuse"}},
 	{"routing.retries", []any{0, 1, 2, 3}},
 	{"routing.fallbacks", []any{0, 1, 2}},
 	{"timeouts.totalSeconds", []any{30, 600, 3600}},
@@ -261,7 +261,7 @@ func normalize(value any) {
 	}
 }
 
-var modeRanks = map[string]int{"off": 0, "auto": 1, "always": 2, "5m": 1, "1h": 2, "12h": 3, "skip": 0, "fail": 1}
+var modeRanks = map[string]int{"off": 0, "auto": 1, "always": 2, "5m": 1, "1h": 2, "12h": 3, "skip": 0, "refuse": 1}
 
 // widened names the first setting that the later policy holds looser than the earlier one, or
 // nothing when every setting is as narrow or narrower.

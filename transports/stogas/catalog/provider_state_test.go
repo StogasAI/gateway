@@ -94,7 +94,7 @@ func TestRoutingSendsProviderStateOnlyThroughCustomerAccounts(t *testing.T) {
 				kind = customer
 			}
 			resolved, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"openai-gpt-5.6-sol","input":"hi",` + tc.body + `}`),
+				Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi",` + tc.body + `}`),
 				Method: "POST", Path: "/v1/responses", Policy: config, AvailableCredentials: credentials, CredentialKind: kind,
 				CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string {
 					if tc.zeroRetention && index == 0 {
@@ -134,9 +134,9 @@ func TestRoutingSendsProviderStateOnlyThroughCustomerAccounts(t *testing.T) {
 func TestRoutingRefusesProviderStateWhereNoDeploymentKeepsIt(t *testing.T) {
 	loadTestCatalog(t)
 	for _, tc := range []struct{ name, path, body, want string }{
-		{"Claude", "/v1/responses", `{"model":"anthropic-claude-sonnet-5-5","input":"hi","previous_response_id":"resp_1"}`,
+		{"Claude", "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-5-5","input":"hi","previous_response_id":"resp_1"}`,
 			"previous_response_id needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account. Send the whole conversation in input."},
-		{"Chutes", "/v1/chat/completions", `{"model":"chutes-glm-5.2","messages":[{"role":"user","content":"hi"}],"store":true}`,
+		{"Chutes", "/v1/chat/completions", `{"model":"deployment:chutes-glm-5.2","messages":[{"role":"user","content":"hi"}],"store":true}`,
 			"store needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account. Omit store or set it to false."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -237,7 +237,7 @@ func TestGeminiSearchesDataStoresOnlyThroughCustomerAccounts(t *testing.T) {
 		// Gemini keeps no reply, and the refusal names the field that it cannot take.
 		{name: "a stored reply", tools: store, more: `,"store":true`,
 			wantErr: "store needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account. Omit store or set it to false."},
-		{name: "another provider's model", model: "anthropic-claude-sonnet-5-5", tools: store,
+		{name: "another provider's model", model: "deployment:anthropic-claude-sonnet-5-5", tools: store,
 			wantErr: "No deployment for this request runs vertex_ai_search. Remove the tool or choose another model."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -288,7 +288,7 @@ func TestGeminiSearchesDataStoresOnlyThroughCustomerAccounts(t *testing.T) {
 // deployments to one account.
 func TestGeminiGoesOnFromARunInAContainer(t *testing.T) {
 	loadGeminiToolsCatalog(t)
-	const either = `{"routing":{"models":{"allow":["gemini-3.8-flash","gpt-5.6-sol"]},"sort":[{"by":"deployment.id"}]}}`
+	const either = `{"routing":{"deployments":{"allow":["gemini-3.8-flash","gpt-5.6-sol"]},"sort":[{"by":"deployment.id"}]}}`
 	for _, tc := range []struct {
 		name, model, tools, code, policy string
 		google, openai                   []int
@@ -365,9 +365,9 @@ func TestDataHandlingCountsContainersAndServersThatContentReaches(t *testing.T) 
 			body: `"tools":[` + server + `],"tool_choice":"none","input":[` + approval + `]`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			body := `{"model":"openai-gpt-5.6-sol",` + test.body + `}`
+			body := `{"model":"deployment:openai-gpt-5.6-sol",` + test.body + `}`
 			if !strings.Contains(test.body, `"input"`) {
-				body = `{"model":"openai-gpt-5.6-sol","input":"hi",` + test.body + `}`
+				body = `{"model":"deployment:openai-gpt-5.6-sol","input":"hi",` + test.body + `}`
 			}
 			resolved, err := ResolveRequest(RequestInput{
 				Body: []byte(body), Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, test.policy),
@@ -410,7 +410,7 @@ func TestInferenceDataHandlingLeavesOutHostedTools(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"openai-gpt-5.6-sol","input":"hi",` + test.body + `}`),
+				Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi",` + test.body + `}`),
 				Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, test.policy),
 				AvailableCredentials: map[string][]int{"openai": {0}},
 				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
@@ -471,16 +471,16 @@ func TestCalledDataHandlingCountsOnlyWhatTheReplyCalled(t *testing.T) {
 		{name: "a stored reply", body: `"tools":[` + server + `],"store":true`, callable: []HostedTool{mcp}, bare: true},
 		// Claude's code calls a web tool of February 2026 or later, so the reply may run code
 		// execution, the tool, or both.
-		{name: "a Claude web tool that code may call", model: "anthropic-claude-haiku-5-5", body: `"tools":[{"type":"web_fetch_20260209"}]`,
+		{name: "a Claude web tool that code may call", model: "deployment:anthropic-claude-haiku-5-5", body: `"tools":[{"type":"web_fetch_20260209"}]`,
 			callable: []HostedTool{fetch, code}, bare: true},
-		{name: "a Claude web tool for direct calls only", model: "anthropic-claude-haiku-5-5",
+		{name: "a Claude web tool for direct calls only", model: "deployment:anthropic-claude-haiku-5-5",
 			body: `"tools":[{"type":"web_fetch_20260209","allowed_callers":["direct"]}]`, callable: []HostedTool{fetch}, bare: true},
-		{name: "a paused Claude fetch under tool_choice none", model: "anthropic-claude-haiku-5-5",
+		{name: "a paused Claude fetch under tool_choice none", model: "deployment:anthropic-claude-haiku-5-5",
 			body:     `"tools":[{"type":"web_fetch_20250910"}],"tool_choice":"none","input":[{"role":"user","content":"hi"},` + paused + `]`,
 			callable: []HostedTool{fetch}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			model, provider := cmp.Or(test.model, "openai-gpt-5.6-sol"), "openai"
+			model, provider := cmp.Or(test.model, "deployment:openai-gpt-5.6-sol"), "openai"
 			if test.model != "" {
 				provider = "anthropic"
 			}

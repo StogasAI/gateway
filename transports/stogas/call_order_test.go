@@ -66,9 +66,9 @@ func TestEveryModelGetsResultsWhereItReadsThem(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			for provider, model := range map[string]string{"openai": "provider:openai gpt-5.5", "azure": "azure-gpt-5.6-sol", "muse on Agent Platform": "google-cloud-muse-ember-1.1"} {
+			for provider, model := range map[string]string{"openai": "provider:openai gpt-5.5", "azure": "deployment:azure-gpt-5.6-sol", "muse on Agent Platform": "deployment:google-cloud-muse-ember-1.1"} {
 				t.Run(provider, func(t *testing.T) {
-					if strings.HasPrefix(model, "google-cloud-") {
+					if strings.HasPrefix(model, "deployment:google-cloud-") {
 						catalogtest.UseFallback(t)
 					}
 					took, client := recordedInput(t, provider+": "+name, http.StatusOK)
@@ -78,7 +78,7 @@ func TestEveryModelGetsResultsWhereItReadsThem(t *testing.T) {
 				})
 			}
 			_, client := recordedInput(t, "openai: "+name, http.StatusOK)
-			for model, want := range map[string]string{"anthropic-claude-haiku-5-5": want.claude, "chutes-glm-5.2": want.chat, "google-cloud-gemini-3.8-flash": want.gemini} {
+			for model, want := range map[string]string{"deployment:anthropic-claude-haiku-5-5": want.claude, "deployment:chutes-glm-5.2": want.chat, "deployment:google-cloud-gemini-3.8-flash": want.gemini} {
 				body, _, _ := providerBody(t, "/v1/responses", client(model))
 				if got := conversationOutline(t, body); got != asked+want {
 					t.Errorf("%s got %s, want %s", model, got, asked+want)
@@ -89,13 +89,13 @@ func TestEveryModelGetsResultsWhereItReadsThem(t *testing.T) {
 	// The provider says that a call lacks its output.
 	t.Run("a call without its output", func(t *testing.T) {
 		_, client := recordedInput(t, "openai: a call without its output", http.StatusBadRequest)
-		for _, model := range []string{"provider:openai gpt-5.5", "anthropic-claude-haiku-5-5", "chutes-glm-5.2"} {
+		for _, model := range []string{"provider:openai gpt-5.5", "deployment:anthropic-claude-haiku-5-5", "deployment:chutes-glm-5.2"} {
 			body, _, _ := providerBody(t, "/v1/responses", client(model))
 			if calls, results := sentCalls(t, []byte(encodeJSON(t, body))); len(calls) <= len(results) {
 				t.Errorf("%s got the calls %v with the results %v", model, calls, results)
 			}
 		}
-		gemini, _, _ := providerBody(t, "/v1/responses", client("google-cloud-gemini-3.8-flash"))
+		gemini, _, _ := providerBody(t, "/v1/responses", client("deployment:google-cloud-gemini-3.8-flash"))
 		if got := conversationOutline(t, gemini); strings.Count(got, "model: ") != 1 || strings.Contains(got, "| user: <") {
 			t.Errorf("Gemini got %s", got)
 		}
@@ -247,8 +247,8 @@ func TestEveryModelReadsAnOutputThatNoCallAskedFor(t *testing.T) {
 		}
 	}
 	for request, want := range map[string]string{
-		client(t, openAIModels["openai"], "openai: a custom tool's output without a call", http.StatusBadRequest): "Missing required parameter: 'input[1].call_id'.",
-		`{"model":"openai-gpt-5.6-luna","input":[` + strings.Replace(mail, `"check_inbox"`, `7`, 1) + `]}`:        "input[0].name has an invalid type or value",
+		client(t, openAIModels["openai"], "openai: a custom tool's output without a call", http.StatusBadRequest):     "Missing required parameter: 'input[1].call_id'.",
+		`{"model":"deployment:openai-gpt-5.6-luna","input":[` + strings.Replace(mail, `"check_inbox"`, `7`, 1) + `]}`: "input[0].name has an invalid type or value",
 	} {
 		if err := requestCheckError(t, "/v1/responses", request); err == nil || err.Error() != want {
 			t.Errorf("%s: %v, want %q", request, err, want)

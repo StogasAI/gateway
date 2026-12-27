@@ -84,13 +84,13 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 		{name: "openai stores the reply", model: "provider:openai gpt-5.5", fields: identifiers + `,"store":true`, paths: []string{"/v1/chat/completions", "/v1/responses"},
 			want: map[string]any{"safety_identifier": "user-17", "metadata": map[string]any{"team": "search"}}, items: 3},
 		{name: "openai stores the reply without metadata", model: "provider:openai gpt-5.5", fields: `"metadata":{"owner":"ana@contoso.com"},"store":true`, paths: []string{"/v1/chat/completions", "/v1/responses"}, items: 1},
-		{name: "claude", model: "anthropic-claude-sonnet-5", fields: `"user":"ana@contoso.com"`, paths: []string{"/v1/chat/completions", "/v1/responses"},
+		{name: "claude", model: "deployment:anthropic-claude-sonnet-5", fields: `"user":"ana@contoso.com"`, paths: []string{"/v1/chat/completions", "/v1/responses"},
 			items: 1},
-		{name: "claude's own interface", model: "anthropic-claude-sonnet-5", fields: `"metadata":{"user_id":"ana@contoso.com"}`, paths: []string{"/v1/messages"},
+		{name: "claude's own interface", model: "deployment:anthropic-claude-sonnet-5", fields: `"metadata":{"user_id":"ana@contoso.com"}`, paths: []string{"/v1/messages"},
 			items: 1},
-		{name: "gemini", model: "google-cloud-gemini-3.8-flash", fields: `"user":"ana@contoso.com","labels":{"safety_identifier":"ana@contoso.com","team":"search"}`, paths: []string{"/v1/chat/completions", "/v1/responses"},
+		{name: "gemini", model: "deployment:google-cloud-gemini-3.8-flash", fields: `"user":"ana@contoso.com","labels":{"safety_identifier":"ana@contoso.com","team":"search"}`, paths: []string{"/v1/chat/completions", "/v1/responses"},
 			want: map[string]any{"labels": map[string]any{"team": "search"}}, items: 2},
-		{name: "gemini without labels", model: "google-cloud-gemini-3.8-flash", fields: `"labels":{"safety_identifier":"ana@contoso.com"}`, paths: []string{"/v1/chat/completions", "/v1/responses"}, items: 1},
+		{name: "gemini without labels", model: "deployment:google-cloud-gemini-3.8-flash", fields: `"labels":{"safety_identifier":"ana@contoso.com"}`, paths: []string{"/v1/chat/completions", "/v1/responses"}, items: 1},
 	} {
 		for _, path := range test.paths {
 			name := test.name + " " + path
@@ -135,7 +135,7 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 	}
 	// Claude on Google Cloud takes the labels in a header.
 	for labels, want := range map[string]string{`{"owner":"ana@contoso.com","team":"search"}`: `{"team":"search"}`, `{"owner":"ana@contoso.com"}`: ""} {
-		_, ctx, _, err := resolve("/v1/chat/completions", "google-cloud-claude-fable-5-1", `"labels":`+labels, redaction.ActionReplace)
+		_, ctx, _, err := resolve("/v1/chat/completions", "deployment:google-cloud-claude-fable-5-1", `"labels":`+labels, redaction.ActionReplace)
 		if err != nil {
 			t.Fatal(err)
 		}

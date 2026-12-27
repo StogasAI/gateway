@@ -68,26 +68,26 @@ func PublicModels() (Document, bool) {
 	return list.document, true
 }
 
-// publicModels lists the model fields that reach an available deployment: model IDs, aliases and
-// deployment IDs, groups as group:<id>, the form that selects them, and auto, because many clients
-// offer only what is listed. Each entry shows the release date and author of the model it names. A
-// group and auto show their newest model's date, because policies, not the list, decide which model
-// serves a request.
+// publicModels lists the model fields that reach an available deployment: models by ID and alias,
+// groups and deployments as terms such as group:claude, and auto, because many clients offer only
+// what is listed. Each entry shows the release date and author of the model it names. A group and
+// auto show their newest model's date, because policies, not the list, decide which model serves a
+// request.
 func (s *snapshot) publicModels(now time.Time) PublicModelsResponse {
 	modelIDsBySelector := make(map[string]string)
 	available := make(map[string]bool)
-	// newest maps auto and each group's selector to their newest model, the first by ID on a tie.
+	// newest maps auto and the term of each group to their newest model, the first by ID on a tie.
 	newest := make(map[string]string)
 	for deploymentID, deployment := range s.graph.Deployments {
 		if !deploymentAvailableAt(deployment, now) {
 			continue
 		}
-		modelIDsBySelector[deploymentID] = deployment.ModelID
+		modelIDsBySelector[recordKey("deployment", deploymentID)] = deployment.ModelID
 		available[deployment.ModelID] = true
 		model := s.graph.Models[deployment.ModelID]
 		selectors := []string{policy.AutoModel}
 		for _, groupID := range model.GroupIDs {
-			selectors = append(selectors, groupSelector(groupID))
+			selectors = append(selectors, recordKey("group", groupID))
 		}
 		for _, selector := range selectors {
 			other, listed := newest[selector]

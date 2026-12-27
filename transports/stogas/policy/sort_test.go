@@ -24,7 +24,7 @@ func sortCandidate(provider, model, deployment string) sortValues {
 // A list ranks candidates by the first entry that holds each, with unlisted ones last; later
 // criteria order the ties; ties that remain are reported.
 func TestSortListsRankByPositionAndReportTies(t *testing.T) {
-	query := ruleSource(t, `{"routing":{"sort":[{"models":["provider:azure","provider:openai"]},{"by":"model.id"}]}}`).Config.Routing.Query
+	query := ruleSource(t, `{"routing":{"sort":[{"order":["provider:azure","provider:openai"]},{"by":"model.id"}]}}`).Config.Routing.Query
 	candidates := []Values{
 		sortCandidate("openai", "m1", "d0"),
 		sortCandidate("aws", "m1", "d1"),
@@ -83,15 +83,15 @@ func TestSortListsTakeEveryKindOfRecord(t *testing.T) {
 		sort string
 		want []string
 	}{
-		{`[{"models":["gpt-5.6-sol","claude-sonnet-5-5"]},{"by":"deployment.id"}]`, []string{"azure-gpt-5.6-sol", "openai-gpt-5.6-sol", "aws-claude-sonnet-5-5",
+		{`[{"order":["gpt-5.6-sol","claude-sonnet-5-5"]},{"by":"deployment.id"}]`, []string{"azure-gpt-5.6-sol", "openai-gpt-5.6-sol", "aws-claude-sonnet-5-5",
 			"anthropic-claude-opus-5-5", "aws-claude-opus-5-5", "aws-nova-3", "azure-r1-deepseek"}},
 		// The first entry that holds a model decides, whatever the order of the model's groups.
-		{`[{"models":["group:opus","author:openai","group:claude"]},{"by":"deployment.id"}]`, []string{"anthropic-claude-opus-5-5", "aws-claude-opus-5-5",
+		{`[{"order":["group:opus","author:openai","group:claude"]},{"by":"deployment.id"}]`, []string{"anthropic-claude-opus-5-5", "aws-claude-opus-5-5",
 			"azure-gpt-5.6-sol", "openai-gpt-5.6-sol", "aws-claude-sonnet-5-5", "aws-nova-3", "azure-r1-deepseek"}},
-		{`[{"models":["group:claude provider:bedrock","aws-nova-3"]},{"models":["provider:azure"]},{"by":"deployment.id"}]`, []string{"aws-claude-opus-5-5",
+		{`[{"order":["group:claude provider:bedrock","deployment:aws-nova-3"]},{"order":["provider:azure"]},{"by":"deployment.id"}]`, []string{"aws-claude-opus-5-5",
 			"aws-claude-sonnet-5-5", "aws-nova-3", "azure-gpt-5.6-sol", "azure-r1-deepseek", "anthropic-claude-opus-5-5", "openai-gpt-5.6-sol"}},
 		// What the catalog does not list ranks nothing.
-		{`[{"models":["claude","gpt-9","provider:azure"]},{"by":"deployment.id"}]`, []string{"azure-gpt-5.6-sol", "azure-r1-deepseek",
+		{`[{"order":["claude","gpt-9","provider:azure"]},{"by":"deployment.id"}]`, []string{"azure-gpt-5.6-sol", "azure-r1-deepseek",
 			"anthropic-claude-opus-5-5", "aws-claude-opus-5-5", "aws-claude-sonnet-5-5", "aws-nova-3", "openai-gpt-5.6-sol"}},
 	} {
 		query := ruleSource(t, `{"routing":{"sort":`+test.sort+`}}`).Config.Routing.Query
@@ -123,21 +123,22 @@ func TestRequestOrdersRank(t *testing.T) {
 
 func TestSortCriteriaTakeOneKind(t *testing.T) {
 	for _, test := range []struct{ raw, err string }{
-		{`[{}]`, "takes by or models"},
-		{`[{"direction":"asc"}]`, "takes by or models"},
-		{`[{"by":"","models":["provider:openai"]}]`, "takes by or models"},
-		{`[{"by":"model.id","models":["provider:openai"]}]`, "takes by or models"},
-		{`[{"models":["provider:openai"],"direction":"desc"}]`, "takes no direction; list the models in the order to try"},
-		{`[{"models":[]}]`, "a models list of routing.sort requires at least one entry"},
-		{`[{"models":["gpt-5.5","gpt-5.5"]}]`, "routing.sort models lists gpt-5.5 twice"},
-		{`[{"models":["Open AI"]}]`, `routing.sort models: "Open AI" names more than one model, group or deployment`},
-		{`[{"models":["openai/*"]}]`, `routing.sort models has "openai/*", but "*" is not a catalog ID`},
-		{`[{"models":["auto"]}]`, `routing.sort models has "auto", but auto names no model`},
-		{`[{"models":["a"]},{"models":["a"]}]`, "criteria must be unique"},
+		{`[{}]`, "takes by or order"},
+		{`[{"direction":"asc"}]`, "takes by or order"},
+		{`[{"by":"","order":["provider:openai"]}]`, "takes by or order"},
+		{`[{"by":"model.id","order":["provider:openai"]}]`, "takes by or order"},
+		{`[{"models":["provider:openai"]}]`, "unknown field"},
+		{`[{"order":["provider:openai"],"direction":"desc"}]`, "takes no direction; list the entries in the order to try"},
+		{`[{"order":[]}]`, "an order of routing.sort requires at least one entry"},
+		{`[{"order":["gpt-5.5","gpt-5.5"]}]`, "routing.sort order lists gpt-5.5 twice"},
+		{`[{"order":["Open AI"]}]`, `routing.sort order: "Open AI" names more than one model, group or deployment`},
+		{`[{"order":["openai/*"]}]`, `routing.sort order has "openai/*", but "*" is not a catalog ID`},
+		{`[{"order":["auto"]}]`, `routing.sort order has "auto", but auto names no model`},
+		{`[{"order":["a"]},{"order":["a"]}]`, "criteria must be unique"},
 		{`[{"providers":["openai"]}]`, "unknown field"},
 		{`[{"by":"model.id"},{"by":"model.id","direction":"desc"}]`, "criteria must be unique"},
-		{`[{"models":["d"]},{"by":"model.id"},{"by":"provider.id"},{"by":"route.id"},{"by":"author.id"}]`, "no more than four"},
-		{`[{"by":"random()"},{"models":["a"]}]`, "must be the last"},
+		{`[{"order":["d"]},{"by":"model.id"},{"by":"provider.id"},{"by":"route.id"},{"by":"author.id"}]`, "no more than four"},
+		{`[{"by":"random()"},{"order":["a"]}]`, "must be the last"},
 	} {
 		raw := `{"routing":{"sort":` + test.raw + `}}`
 		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), test.err) {
@@ -145,8 +146,8 @@ func TestSortCriteriaTakeOneKind(t *testing.T) {
 		}
 	}
 	for _, raw := range []string{
-		`[{"models":["author:openai"]},{"models":["group:gpt"]},{"models":["openai-gpt-5.5"]},{"models":["route:openai"]}]`,
-		`[{"models":["a","b"]},{"models":["b","a"]},{"by":"blendedPrice(3, 1)"},{"by":"random()"}]`,
+		`[{"order":["author:openai"]},{"order":["group:gpt"]},{"order":["openai-gpt-5.5"]},{"order":["route:openai"]}]`,
+		`[{"order":["a","b"]},{"order":["b","a"]},{"by":"blendedPrice(3, 1)"},{"by":"random()"}]`,
 	} {
 		if _, err := CompileSource([]byte(`{"routing":{"sort":` + raw + `}}`)); err != nil {
 			t.Errorf("%s: %v", raw, err)

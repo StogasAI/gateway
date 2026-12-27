@@ -217,7 +217,7 @@ func TestEachCatalogStateFindsItsOwnResults(t *testing.T) {
 		{"after a release without it", plain, start, false},
 	} {
 		active.Store(step.release)
-		_, _, err := simulatedPlan(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}}}, RouteResponses, sol, "", "", nil, nil, step.at)
+		_, _, err := simulatedPlan(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}}}, RouteResponses, "deployment:"+sol, "", "", nil, nil, step.at)
 		if (err == nil) != step.promoted {
 			t.Fatalf("%s the filter admits the deployment: %t, want %t (%v)", step.name, err == nil, step.promoted, err)
 		}

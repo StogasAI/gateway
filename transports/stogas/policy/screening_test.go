@@ -36,7 +36,7 @@ func TestServicesOfEveryPolicyScreen(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			org := tc.org
 			if tc.request != "" {
-				org = `{"delegation":{"requests":["plugins.screening"]},` + org[1:]
+				org = `{"delegation":{"requests":{"allow":["plugins.screening"]}},` + org[1:]
 			}
 			combined, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, org)}, {Scope: KeyScope, Value: ruleSource(t, tc.key)}})
 			if err != nil {
@@ -80,7 +80,7 @@ func TestServicesOfEveryPolicyScreen(t *testing.T) {
 		t.Fatal(err)
 	}
 	for section, allowed := range map[string]bool{"plugins.redaction": false, "plugins.screening": true, "plugins": true} {
-		base, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{"delegation":{"requests":["`+section+`"]}}`)}})
+		base, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{"delegation":{"requests":{"allow":["`+section+`"]}}}`)}})
 		if err != nil {
 			t.Fatal(err)
 		}

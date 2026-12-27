@@ -273,7 +273,7 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 			t.Fatalf("deployment %s of a dated part is in the graph", id)
 		}
 	}
-	if _, err := snap.parseModelSelection("azure-gpt-6-luna"); err != modelRetired("2128-03-11") {
+	if _, err := snap.parseModelSelection("deployment:azure-gpt-6-luna"); err != modelRetired("2128-03-11") {
 		t.Fatalf("azure-gpt-6-luna: %v, want it retired on 2128-03-11", err)
 	}
 	if len(snap.files) != len(held) || slices.ContainsFunc(dated, func(file File) bool { _, ok := snap.files[file.SHA512]; return ok }) {
@@ -308,7 +308,7 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 			{field: "group:gpt-oss", date: "2127-09-15"},
 			{field: "gpt-oss-120b", date: "2127-09-15"},
 			{field: "openai/gpt-oss-120b", date: "2127-09-15"},
-			{field: "azure-gpt-oss-120b-v1-us", date: "2127-09-15"},
+			{field: "deployment:azure-gpt-oss-120b-v1-us", date: "2127-09-15"},
 			{field: "provider:azure group:gpt-oss", date: "2127-09-15"},
 		},
 	}, {
@@ -318,7 +318,7 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 			{field: "provider:azure claude-opus-5-5", date: "2127-09-18"},
 			{field: "route:azure-anthropic-messages claude-opus-5-5", date: "2127-09-18"},
 			{field: "author:anthropic provider:azure"},
-			{field: "azure-claude-opus-5-5-v2-us", date: "2127-09-18"},
+			{field: "deployment:azure-claude-opus-5-5-v2-us", date: "2127-09-18"},
 			{field: "claude-opus-5-5"},
 			{field: "group:claude-opus provider:anthropic"},
 		},
@@ -327,7 +327,7 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 		// model finds no Fast deployment on Azure, but the model has not retired there.
 		ends: noon(2127, time.January, 16), route: RouteChat,
 		checks: []check{
-			{field: "azure-claude-opus-5-5-v2-fast", date: "2127-01-15"},
+			{field: "deployment:azure-claude-opus-5-5-v2-fast", date: "2127-01-15"},
 			{field: "provider:azure claude-opus-5-5", want: variant{tier: TierFast}},
 		},
 	}, {
@@ -769,9 +769,12 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 		"a deployment that Stogas serves in other ways than its part": {func(r testRelease) {
 			r.record("deployments", deployment)["stogasManaged"] = true
 		}, "differ on how Stogas serves it"},
-		"a model that also goes by the ID of what Stogas does not serve": {func(r testRelease) {
-			r.summary("models", "gpt-6-luna")["aliases"] = []any{unsupportedDeployment}
-			r.record("models", "gpt-6-luna")["aliases"] = []any{unsupportedDeployment}
+		"a model that shares a name with one that Stogas does not serve": {func(r testRelease) {
+			r.summary("models", "gpt-6-luna")["aliases"] = []any{"Kimi_K2.6"}
+			r.record("models", "gpt-6-luna")["aliases"] = []any{"Kimi_K2.6"}
+		}, "is shared by"},
+		"a model whose record alone has such a name": {func(r testRelease) {
+			r.record("models", "gpt-6-luna")["aliases"] = []any{"Kimi_K2.6"}
 		}, "but Stogas does not serve it"},
 		"a deployment served with Stogas's own account where the gateway holds none": {func(r testRelease) {
 			// Every record of the part says so, as a build would write it.

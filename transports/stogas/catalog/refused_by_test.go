@@ -29,7 +29,7 @@ var everyPlace = []policy.ScopedSource{
 
 // deploymentBody is a chat request that names its deployment, so that no other one ties with it.
 func deploymentBody(content, extra string) []byte {
-	return []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":` + content + `}]` + extra + `}`)
+	return []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":` + content + `}]` + extra + `}`)
 }
 
 // composeChain composes the settings of each place of a chain, which are empty where it has none.
@@ -60,7 +60,7 @@ func composeChain(t testing.TB, places []policy.ScopedSource, settings ...string
 func TestRoutingRefusalNamesThePolicies(t *testing.T) {
 	loadTestCatalog(t)
 	providers := func(list, provider string) string {
-		return `"routing":{"models":{"` + list + `":["provider:` + provider + `"]}}`
+		return `"routing":{"deployments":{"` + list + `":["provider:` + provider + `"]}}`
 	}
 	const several = "The routing lists and filters of the %s leave no deployment for this request. Change the request or the %s."
 	folder := func(id string) billing.PolicyName { return billing.PolicyName{Scope: policy.FolderScope, ID: id} }
@@ -81,7 +81,7 @@ func TestRoutingRefusalNamesThePolicies(t *testing.T) {
 			message: fmt.Sprintf(several, "folder policies", "policies")},
 		{name: "one folder", inner: providers("allow", "chutes"),
 			message: fmt.Sprintf(several, "folder policy", "policy"), by: billing.RefusedBy{Policy: folder("inner")}},
-		{name: "two settings of one folder", outer: `"routing":{"models":{"deny":["provider:openai"]},"filter":"provider.id == 'openai'"}`,
+		{name: "two settings of one folder", outer: `"routing":{"deployments":{"deny":["provider:openai"]},"filter":"provider.id == 'openai'"}`,
 			message: fmt.Sprintf(several, "folder policy", "policy"), by: billing.RefusedBy{Policy: folder("outer")}},
 		{name: "two rules of one folder", outer: `"rules":{"home":{` + providers("deny", "openai") + `},"away":{` + providers("allow", "openai") + `}}`,
 			message: fmt.Sprintf(several, "folder policy", "policy"), by: billing.RefusedBy{Policy: folder("outer")}},
@@ -130,9 +130,9 @@ func refusingSettings() []refusingSetting {
 	const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 	picture := content(`[{"type":"text","text":"hello"},{"type":"image_url","image_url":{"url":"data:image/png;base64,` + image + `"}}]`)
 	const email, phone = "email_address", "phone_number"
-	held := `{"model":"openai-gpt-5.6-sol","input":"hello","store":false,"previous_response_id":"resp_1"}`
+	held := `{"model":"deployment:openai-gpt-5.6-sol","input":"hello","store":false,"previous_response_id":"resp_1"}`
 	return []refusingSetting{
-		{name: "lists", admits: `"routing":{"models":{"deny":["provider:chutes"]}}`, refuses: `"routing":{"models":{"allow":["provider:chutes"]}}`, code: "model_unavailable", ownFirst: true},
+		{name: "lists", admits: `"routing":{"deployments":{"deny":["provider:chutes"]}}`, refuses: `"routing":{"deployments":{"allow":["provider:chutes"]}}`, code: "model_unavailable", ownFirst: true},
 		{name: "filter", admits: `"routing":{"filter":"provider.id != 'chutes'"}`, refuses: `"routing":{"filter":"provider.id == 'chutes'"}`, code: "model_unavailable", ownFirst: true},
 		{name: "schedule", refuses: `"access":{"schedule":{"deny":[{"days":["mon","tue","wed","thu","fri","sat","sun"],"start":"00:00","end":"24:00","timeZone":"UTC"}]}}`, code: "schedule_denied"},
 		{name: "networks", admits: list("networks", "203.0.113.0/24"), refuses: list("networks", "198.51.100.0/24"), code: "network_denied"},
@@ -254,7 +254,7 @@ func TestOfSeveralPoliciesARefusalNamesTheFirst(t *testing.T) {
 // refusal still names the resource of the key that sent the request.
 func TestKeysWithEqualPoliciesNameTheirOwnResources(t *testing.T) {
 	loadTestCatalog(t)
-	const folder = `"access":{"countries":{"allow":["US"]}},"rules":{"trial":{"mode":"reportOnly","access":{"countries":{"allow":["eu"]}}}}`
+	const folder = `"access":{"countries":{"allow":["US"]}},"rules":{"trial":{"mode":"report_only","access":{"countries":{"allow":["eu"]}}}}`
 	places := []policy.ScopedSource{{Scope: policy.OrganizationScope}, {Scope: policy.FolderScope}, {Scope: policy.KeyScope}}
 	config := composeChain(t, places, "", folder, "").Config
 	for _, owner := range []string{"one", "other"} {
@@ -282,14 +282,14 @@ func TestKeysWithEqualPoliciesNameTheirOwnResources(t *testing.T) {
 func TestCredentialsWithEqualPoliciesAreSeveral(t *testing.T) {
 	loadTestCatalog(t)
 	places := []policy.ScopedSource{{Scope: policy.OrganizationScope, ID: "org"}, {Scope: policy.CredentialScope}, {Scope: policy.KeyScope, ID: "key"}}
-	const trial = `"rules":{"trial":{"mode":"reportOnly","access":{"countries":{"allow":["eu"]}}}}`
+	const trial = `"rules":{"trial":{"mode":"report_only","access":{"countries":{"allow":["eu"]}}}}`
 	for _, test := range []struct {
 		name, organization, credential, code string
 		// alone and shared are the policies that the request names with one credential and with two.
 		alone, shared string
 	}{
-		{name: "lists", credential: `"routing":{"models":{"allow":["provider:chutes"]}}`, code: "model_unavailable", alone: "first"},
-		{name: "lists of a rule", credential: `"rules":{"own":{"routing":{"models":{"allow":["provider:chutes"]}}}}`, code: "model_unavailable", alone: "first own"},
+		{name: "lists", credential: `"routing":{"deployments":{"allow":["provider:chutes"]}}`, code: "model_unavailable", alone: "first"},
+		{name: "lists of a rule", credential: `"rules":{"own":{"routing":{"deployments":{"allow":["provider:chutes"]}}}}`, code: "model_unavailable", alone: "first own"},
 		{name: "filter", credential: `"routing":{"filter":"deployment.contextWindowTokens < 10"}`, code: "model_unavailable", alone: "first"},
 		{name: "media types", credential: `"input":{"mediaTypes":{"deny":["image/png"]}}`, code: AttachmentUnsupported, alone: "first"},
 		{name: "media types of the organization", organization: `"input":{"mediaTypes":{"deny":["image/png"]}}`, code: AttachmentUnsupported, alone: "org", shared: "org"},
@@ -356,7 +356,7 @@ func TestCredentialsWithEqualPoliciesAreSeveral(t *testing.T) {
 func TestADeniedRequestPolicyNamesWhoWithholdsIt(t *testing.T) {
 	loadTestCatalog(t)
 	places := []policy.ScopedSource{{Scope: policy.OrganizationScope, ID: "org"}, {Scope: policy.FolderScope, ID: "folder"}, {Scope: policy.KeyScope, ID: "key"}}
-	requests := func(sections string) string { return `"delegation":{"requests":[` + sections + `]}` }
+	requests := func(sections string) string { return `"delegation":{"requests":{"allow":[` + sections + `]}}` }
 	const filter, sort, denied = `"routing.filter"`, `"routing.sort"`, "The policies of this API key do not let a request policy set "
 	for name, test := range map[string]struct {
 		settings [3]string
@@ -387,7 +387,9 @@ func TestADeniedRequestPolicyNamesWhoWithholdsIt(t *testing.T) {
 func TestAnUnavailableVariantNamesThePolicyThatExcludesIt(t *testing.T) {
 	loadTestCatalog(t)
 	places := []policy.ScopedSource{{Scope: policy.OrganizationScope, ID: "org"}, {Scope: policy.FolderScope, ID: "folder"}}
-	allow := func(deployment string) string { return `"routing":{"models":{"allow":["` + deployment + `"]}}` }
+	allow := func(deployment string) string {
+		return `"routing":{"deployments":{"allow":["deployment:` + deployment + `"]}}`
+	}
 	const model, tier, mode = `"model":"provider:openai gpt-5.6-sol"`, `,"service_tier":"flex"`, `,"reasoning":{"mode":"pro"}`
 	for _, test := range []struct {
 		name, organization, folder, fields string

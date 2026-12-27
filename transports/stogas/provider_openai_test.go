@@ -24,7 +24,7 @@ func TestOpenAIWireChatSendsSmallOutputCapsAsGiven(t *testing.T) {
 	}{
 		{"OpenAI max_completion_tokens", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":5}`},
 		{"OpenAI max_tokens alias", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"max_tokens":5}`},
-		{"Azure OpenAI", `{"model":"azure-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":5}`},
+		{"Azure OpenAI", `{"model":"deployment:azure-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":5}`},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(item.body)})
@@ -473,7 +473,7 @@ func TestServiceTiersBillAtPublishedPrices(t *testing.T) {
 				resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 					Method: "POST",
 					Path:   "/v1/responses",
-					Body:   []byte(`{"model":"` + provider.prefix + model + suffixes[tier] + `","input":"Reply with OK.","max_output_tokens":64,"reasoning":{"effort":"low"}}`),
+					Body:   []byte(`{"model":"deployment:` + provider.prefix + model + suffixes[tier] + `","input":"Reply with OK.","max_output_tokens":64,"reasoning":{"effort":"low"}}`),
 				})
 				if err != nil {
 					t.Fatal(err)

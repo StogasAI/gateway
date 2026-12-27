@@ -25,9 +25,9 @@ const mcpServerTool = `{"type":"mcp","server_label":"wiki","server_url":"https:/
 func TestResponsesPolicyAcceptsRemoteMCP(t *testing.T) {
 	for _, body := range []string{
 		// Azure takes the same tool, server forms and items (captures azure/mcp-*).
-		`{"model":"azure-gpt-5.6-sol","input":"hi","tools":[` + mcpServerTool + `]}`,
-		`{"model":"azure-gpt-5.6-sol","input":"hi","tools":[{"type":"mcp","server_label":"calendar","connector_id":"connector_googlecalendar","authorization":"oauth","require_approval":"never"}],"max_tool_calls":3}`,
-		`{"model":"azure-gpt-5.6-sol","tools":[` + mcpServerTool + `],"input":[
+		`{"model":"deployment:azure-gpt-5.6-sol","input":"hi","tools":[` + mcpServerTool + `]}`,
+		`{"model":"deployment:azure-gpt-5.6-sol","input":"hi","tools":[{"type":"mcp","server_label":"calendar","connector_id":"connector_googlecalendar","authorization":"oauth","require_approval":"never"}],"max_tool_calls":3}`,
+		`{"model":"deployment:azure-gpt-5.6-sol","tools":[` + mcpServerTool + `],"input":[
 			{"role":"user","content":"Look it up"},
 			{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki","tools":[{"name":"ask","input_schema":{"type":"object"}}]},
 			{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"ask","arguments":"{}"},
@@ -94,8 +94,8 @@ func TestResponsesPolicyRefusesUnsupportedRemoteMCP(t *testing.T) {
 		{"deferred loading that is not a boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","defer_loading":"yes"},{"type":"tool_search"}]}`, "tools[0].defer_loading has an invalid type or value"},
 		{"approval for an undeclared server", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"docs","name":"ask","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`, "approves a call to an MCP server that tools does not declare"},
 		// Azure's Chat Completions route runs no remote MCP.
-		{"Azure chat model", `{"model":"azure-mistral-large-2512-v1","input":"hi","tools":[` + mcpServerTool + `]}`, "No deployment for this request runs mcp."},
-		{"replayed item without a deployment that runs MCP", `{"model":"aws-claude-haiku-5-5","input":[{"role":"user","content":"hi"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`,
+		{"Azure chat model", `{"model":"deployment:azure-mistral-large-2512-v1","input":"hi","tools":[` + mcpServerTool + `]}`, "No deployment for this request runs mcp."},
+		{"replayed item without a deployment that runs MCP", `{"model":"deployment:aws-claude-haiku-5-5","input":[{"role":"user","content":"hi"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`,
 			"input[1].type is not supported on deployment aws-claude-haiku-5-5."},
 		// The request's policies read the tools that allowed_tools names, so an approval cannot let
 		// another run.
@@ -165,7 +165,7 @@ func TestRemoteMCPHoldsATypicalResultForEachListingAndCall(t *testing.T) {
 		return `{"type":"mcp_call","id":"mcp_` + id + `","server_label":"wiki","name":"ask","arguments":"{}","output":"x","approval_request_id":"` + id + `"}`
 	}
 	const openAI = `"model":"provider:openai gpt-5.5"`
-	for _, model := range []string{openAI, `"model":"azure-gpt-5.6-sol"`} {
+	for _, model := range []string{openAI, `"model":"deployment:azure-gpt-5.6-sol"`} {
 		for _, item := range []struct {
 			name  string
 			body  string
@@ -255,7 +255,7 @@ func TestRemoteMCPToolsReachTheProviderAsSent(t *testing.T) {
 		`{"type":"mcp","server_label":"wiki","connector_id":"connector_dropbox","allowed_tools":{"read_only":false},"require_approval":{"never":{"read_only":true},"always":{"tool_names":["delete"]}}}`,
 		`{"type":"mcp","server_label":"wiki","tunnel_id":"tun_1","server_description":"Docs","allowed_tools":{"tool_names":["search"],"read_only":true},"require_approval":{"always":{}},"allowed_callers":["direct"]}`,
 	} {
-		for _, model := range []string{"provider:openai gpt-5.5", "azure-gpt-5.6-sol"} {
+		for _, model := range []string{"provider:openai gpt-5.5", "deployment:azure-gpt-5.6-sol"} {
 			body := `{"model":"` + model + `","input":"hi","tools":[` + tool + `]}`
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
 			if err != nil {
@@ -687,7 +687,7 @@ func TestClaudeMCPToolListingReachesOnlyTheHostingsThatRunIt(t *testing.T) {
 				if err := json.Unmarshal(recorded.Request.Body, &fields); err != nil {
 					t.Fatal(err)
 				}
-				fields["model"] = json.RawMessage(strconv.Quote(deploymentID))
+				fields["model"] = json.RawMessage(strconv.Quote("deployment:" + deploymentID))
 				body, err := json.Marshal(fields)
 				if err != nil {
 					t.Fatal(err)
@@ -749,7 +749,7 @@ func TestClaudeGetsNoToolListOfAnUndeclaredServer(t *testing.T) {
 	}
 	messages := func(tools, input string) []any {
 		t.Helper()
-		fields, _, _ := providerBody(t, "/v1/responses", `{"model":"anthropic-claude-haiku-5-5","max_output_tokens":100,"tools":[`+tools+`],"input":[{"role":"user","content":"hi"},`+input+`,{"role":"assistant","content":"OK"},{"role":"user","content":"again"}]}`)
+		fields, _, _ := providerBody(t, "/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":100,"tools":[`+tools+`],"input":[{"role":"user","content":"hi"},`+input+`,{"role":"assistant","content":"OK"},{"role":"user","content":"again"}]}`)
 		return decodedJSON(t, fields)["messages"].([]any)
 	}
 	listed := func(messages []any) (labels []string) {
@@ -777,7 +777,7 @@ func TestClaudeGetsNoToolListOfAnUndeclaredServer(t *testing.T) {
 		"a list that failed": {list("wiki", `,"error":"timeout"`), 1},
 	} {
 		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses",
-			Body: []byte(`{"model":"anthropic-claude-haiku-5-5","max_output_tokens":100,"tool_choice":"none","tools":[` + wiki + `],"input":[{"role":"user","content":"hi"},` + test.input + `,{"role":"assistant","content":"OK"},{"role":"user","content":"again"}]}`)})
+			Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":100,"tool_choice":"none","tools":[` + wiki + `],"input":[{"role":"user","content":"hi"},` + test.input + `,{"role":"assistant","content":"OK"},{"role":"user","content":"again"}]}`)})
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -816,7 +816,7 @@ func TestClaudeReadsEarlierMCPCallsWithoutTheirServer(t *testing.T) {
 				t.Errorf("%s: a Messages request with %q reaches Claude under %v, want %s", deploymentID, beta, betas, want)
 			}
 		}
-		if _, ctx, _ := providerBody(t, "/v1/responses", `{"model":"`+deploymentID+`","tools":[`+server+`],`+history+`}`); lists && !slices.Equal(claudeMCPBetas(ctx), []string{newer}) {
+		if _, ctx, _ := providerBody(t, "/v1/responses", `{"model":"deployment:`+deploymentID+`","tools":[`+server+`],`+history+`}`); lists && !slices.Equal(claudeMCPBetas(ctx), []string{newer}) {
 			t.Errorf("%s: a request with the server reaches Claude under %v, want %s", deploymentID, claudeMCPBetas(ctx), newer)
 		}
 		for name, tools := range map[string]string{
@@ -824,7 +824,7 @@ func TestClaudeReadsEarlierMCPCallsWithoutTheirServer(t *testing.T) {
 			"a server that a list leaves out": `"tools":[` + server + `,` + look + `],` +
 				`"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"look"}]}`,
 		} {
-			fields, ctx, _ := providerBody(t, "/v1/responses", `{"model":"`+deploymentID+`",`+tools+`,`+history+`}`)
+			fields, ctx, _ := providerBody(t, "/v1/responses", `{"model":"deployment:`+deploymentID+`",`+tools+`,`+history+`}`)
 			arguments := gjson.GetBytes(fields["messages"], `1.content.#(type=="mcp_tool_use").input.INVALID_JSON`).Str
 			want := older
 			if lists && name != "no tools" {
@@ -836,7 +836,7 @@ func TestClaudeReadsEarlierMCPCallsWithoutTheirServer(t *testing.T) {
 		}
 	}
 	// A conversation without such a call names no version.
-	if _, ctx, _ := providerBody(t, "/v1/responses", `{"model":"anthropic-claude-haiku-5-5","input":"hi","tools":[`+look+`]}`); len(claudeMCPBetas(ctx)) != 0 {
+	if _, ctx, _ := providerBody(t, "/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[`+look+`]}`); len(claudeMCPBetas(ctx)) != 0 {
 		t.Errorf("a request without MCP names %v", claudeMCPBetas(ctx))
 	}
 }
@@ -850,12 +850,12 @@ func TestClaudeMCPFailsWhereTheHostingDoesNotRunIt(t *testing.T) {
 		if err := json.Unmarshal(recorded.Request.Body, &fields); err != nil {
 			t.Fatal(err)
 		}
-		fields["model"] = json.RawMessage(strconv.Quote(deploymentID))
+		fields["model"] = json.RawMessage(strconv.Quote("deployment:" + deploymentID))
 		messages, err := json.Marshal(fields)
 		if err != nil {
 			t.Fatal(err)
 		}
-		responses := `{"model":"` + deploymentID + `","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.deepwiki.com/mcp","require_approval":"never"}]}`
+		responses := `{"model":"deployment:` + deploymentID + `","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.deepwiki.com/mcp","require_approval":"never"}]}`
 		for path, body := range map[string]string{"/v1/messages": string(messages), "/v1/responses": responses} {
 			if err := requestCheckError(t, path, body); err == nil || !strings.Contains(err.Error(), "No deployment for this request runs mcp.") {
 				t.Errorf("%s on %s: %v", path, deploymentID, err)
@@ -1088,7 +1088,7 @@ func claudeResponsesConversation(t *testing.T, capture map[string]providerExchan
 	input := []any{map[string]any{"role": "user", "content": userText}}
 	request := func() string {
 		return encodeJSON(t, map[string]any{
-			"model": "anthropic-claude-haiku-5-5", "max_output_tokens": first["max_tokens"],
+			"model": "deployment:anthropic-claude-haiku-5-5", "max_output_tokens": first["max_tokens"],
 			"include": []string{"reasoning.encrypted_content"}, "tools": tools, "input": input,
 		})
 	}
@@ -1222,7 +1222,7 @@ func TestClaudeMCPThinkingBetweenCallsComesBackInPlace(t *testing.T) {
 // each call without asking. Its input replays calls with their results, and a call that Claude
 // deferred beside a client call before its result.
 func TestClaudeResponsesMCPRequests(t *testing.T) {
-	const model = `"model":"anthropic-claude-haiku-5-5"`
+	const model = `"model":"deployment:anthropic-claude-haiku-5-5"`
 	const wiki = `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","authorization":"token","require_approval":"never","allowed_tools":["search"]}`
 	const weather = `{"type":"function","name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}`
 	request := func(tools string, input ...string) string {
@@ -1278,7 +1278,7 @@ func TestClaudeResponsesMCPRequests(t *testing.T) {
 // covers one pass. A server whose tool list the input sends back adds no read where the connector
 // takes the list, and still adds one on a hosting that gets the input without it.
 func TestClaudeMCPHoldsEveryPassAndEachRead(t *testing.T) {
-	const model = `"model":"anthropic-claude-haiku-5-5","max_output_tokens":64`
+	const model = `"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":64`
 	const listed = `"input":[{"role":"user","content":"hi"},{"type":"mcp_list_tools","id":"mcpl_wiki","server_label":"wiki","tools":[{"name":"search","input_schema":{"type":"object"}}]},` +
 		`{"role":"assistant","content":"Done"},{"role":"user","content":"Again"}]`
 	const wiki = `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never"}`
@@ -1298,7 +1298,7 @@ func TestClaudeMCPHoldsEveryPassAndEachRead(t *testing.T) {
 		{"no call", `{` + model + `,"input":"hi","tool_choice":"none","tools":[` + wiki + `]}`, 1, 1},
 		{"a deferred call without another", `{` + model + `,` + deferred + `,"tool_choice":"none","tools":[` + wiki + `,` + weather + `]}`, 1, 2},
 		{"a list sent back", `{` + model + `,` + listed + `,"tools":[` + wiki + `,` + docs + `]}`, 10, 1},
-		{"a list sent back to the older connector", `{"model":"aws-claude-fable-5-1-anthropic-hosted","max_output_tokens":64,` + listed + `,"tools":[` + wiki + `,` + docs + `]}`, 10, 2},
+		{"a list sent back to the older connector", `{"model":"deployment:aws-claude-fable-5-1-anthropic-hosted","max_output_tokens":64,` + listed + `,"tools":[` + wiki + `,` + docs + `]}`, 10, 2},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			_, state := heldInputTokens(t, item.body)

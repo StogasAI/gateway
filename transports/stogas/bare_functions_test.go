@@ -44,11 +44,11 @@ func TestEveryModelKnowsThatABareFunctionTakesNothing(t *testing.T) {
 	}
 
 	for api, deployment := range map[string]struct{ path, model string }{
-		"openai chat":              {"/v1/chat/completions", "openai-gpt-5.6-luna route:openai-chat-completions"},
-		"openai responses":         {"/v1/responses", "openai-gpt-5.6-luna"},
-		"azure chat":               {"/v1/chat/completions", "azure-gpt-5.6-sol route:azure-chat-completions"},
-		"azure responses":          {"/v1/responses", "azure-gpt-5.6-sol"},
-		"gemini on Agent Platform": {"/v1/responses", "google-cloud-gemini-3.8-flash"},
+		"openai chat":              {"/v1/chat/completions", "deployment:openai-gpt-5.6-luna route:openai-chat-completions"},
+		"openai responses":         {"/v1/responses", "deployment:openai-gpt-5.6-luna"},
+		"azure chat":               {"/v1/chat/completions", "deployment:azure-gpt-5.6-sol route:azure-chat-completions"},
+		"azure responses":          {"/v1/responses", "deployment:azure-gpt-5.6-sol"},
+		"gemini on Agent Platform": {"/v1/responses", "deployment:google-cloud-gemini-3.8-flash"},
 	} {
 		t.Run(api, func(t *testing.T) {
 			for form, function := range forms {
@@ -61,22 +61,22 @@ func TestEveryModelKnowsThatABareFunctionTakesNothing(t *testing.T) {
 
 	const gptOSS = "openai/gpt-oss-120b-maas on Agent Platform"
 	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
-		gets(t, path, "google-cloud-gpt-oss-120b", forms["a description without parameters"], took(t, gptOSS+": a description without parameters", http.StatusOK))
+		gets(t, path, "deployment:google-cloud-gpt-oss-120b", forms["a description without parameters"], took(t, gptOSS+": a description without parameters", http.StatusOK))
 	}
 
 	for api, deployment := range map[string]struct {
 		model string
 		bare  int // What the provider answered to a function without parameters.
 	}{
-		"claude":                 {"anthropic-claude-haiku-5-5", 400},
-		"muse on Agent Platform": {"google-cloud-muse-ember-1.1", 400},
-		"grok on Agent Platform": {"google-cloud-grok-4.7", 500},
-		"google/gemma-4-26b-a4b-it-maas on Agent Platform":            {"google-cloud-gemma-4-26b-a4b", 200},
-		"deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform": {"google-cloud-deepseek-v4.1-flash-1017", 200},
-		"zai-org/glm-5.2-maas on Agent Platform":                      {"google-cloud-glm-5.2", 200},
-		"grok-4.7 on Azure":                                           {"azure-grok-4.7-v1", 200},
-		"kimi-k3.1-pro on Azure":                                      {"azure-kimi-k3.1-pro", 200},
-		"mistral-large-4 on Azure":                                    {"azure-mistral-large-4-v1", 422},
+		"claude":                 {"deployment:anthropic-claude-haiku-5-5", 400},
+		"muse on Agent Platform": {"deployment:google-cloud-muse-ember-1.1", 400},
+		"grok on Agent Platform": {"deployment:google-cloud-grok-4.7", 500},
+		"google/gemma-4-26b-a4b-it-maas on Agent Platform":            {"deployment:google-cloud-gemma-4-26b-a4b", 200},
+		"deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform": {"deployment:google-cloud-deepseek-v4.1-flash-1017", 200},
+		"zai-org/glm-5.2-maas on Agent Platform":                      {"deployment:google-cloud-glm-5.2", 200},
+		"grok-4.7 on Azure":                                           {"deployment:azure-grok-4.7-v1", 200},
+		"kimi-k3.1-pro on Azure":                                      {"deployment:azure-kimi-k3.1-pro", 200},
+		"mistral-large-4 on Azure":                                    {"deployment:azure-mistral-large-4-v1", 422},
 	} {
 		t.Run(api, func(t *testing.T) {
 			took(t, api+": a description without parameters", deployment.bare)
@@ -111,14 +111,14 @@ func TestAStrictBareFunctionNeedsParameters(t *testing.T) {
 		paths  []string
 		status int
 	}{
-		"openai chat":                    {"openai-gpt-5.6-luna route:openai-chat-completions", []string{chat}, http.StatusBadRequest},
-		"openai responses":               {"openai-gpt-5.6-luna", []string{responses}, http.StatusBadRequest},
-		"azure chat":                     {"azure-gpt-5.6-sol route:azure-chat-completions", []string{chat}, http.StatusBadRequest},
-		"azure responses":                {"azure-gpt-5.6-sol", []string{responses}, http.StatusBadRequest},
-		"claude":                         {"anthropic-claude-haiku-5-5", []string{chat, responses}, http.StatusBadRequest},
-		"muse on Agent Platform":         {"google-cloud-muse-ember-1.1", []string{chat, responses}, http.StatusBadRequest},
-		"xai/grok-4.7 on Agent Platform": {"google-cloud-grok-4.7", []string{chat, responses}, http.StatusOK},
-		"mistral-large-4 on Azure":       {"azure-mistral-large-4-v1", []string{chat, responses}, http.StatusOK},
+		"openai chat":                    {"deployment:openai-gpt-5.6-luna route:openai-chat-completions", []string{chat}, http.StatusBadRequest},
+		"openai responses":               {"deployment:openai-gpt-5.6-luna", []string{responses}, http.StatusBadRequest},
+		"azure chat":                     {"deployment:azure-gpt-5.6-sol route:azure-chat-completions", []string{chat}, http.StatusBadRequest},
+		"azure responses":                {"deployment:azure-gpt-5.6-sol", []string{responses}, http.StatusBadRequest},
+		"claude":                         {"deployment:anthropic-claude-haiku-5-5", []string{chat, responses}, http.StatusBadRequest},
+		"muse on Agent Platform":         {"deployment:google-cloud-muse-ember-1.1", []string{chat, responses}, http.StatusBadRequest},
+		"xai/grok-4.7 on Agent Platform": {"deployment:google-cloud-grok-4.7", []string{chat, responses}, http.StatusOK},
+		"mistral-large-4 on Azure":       {"deployment:azure-mistral-large-4-v1", []string{chat, responses}, http.StatusOK},
 	} {
 		took := answered(t, recorded, api, sent.status)
 		if sent.status != http.StatusOK && !strings.Contains(string(took.Response.Body), "additionalProperties") {

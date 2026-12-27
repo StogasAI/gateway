@@ -235,7 +235,7 @@ func TestRoutingKeepsDeploymentsThatRunListedHostedTools(t *testing.T) {
 
 	// Bedrock runs no hosted tool, and a request that lists them says which, even when
 	// tool_choice lets the model call none, since the deployment refuses their declarations.
-	simulation = SimulateRouting(RequestInput{AvailableCredentials: aws}, RouteResponses, "aws-claude-fable-5-1", "", "",
+	simulation = SimulateRouting(RequestInput{AvailableCredentials: aws}, RouteResponses, "deployment:aws-claude-fable-5-1", "", "",
 		[]string{"web_fetch", "web_search"}, json.RawMessage(`"none"`))
 	var apiErr APIError
 	if !errors.As(simulation.Err, &apiErr) || apiErr.Code != "unsupported_tool" || apiErr.Param != "tools" ||
@@ -244,7 +244,7 @@ func TestRoutingKeepsDeploymentsThatRunListedHostedTools(t *testing.T) {
 	}
 
 	// Chat Completions takes no hosted tool, so its routing reads none.
-	if simulation := SimulateRouting(RequestInput{AvailableCredentials: aws}, RouteChat, "aws-claude-fable-5-1", "", "", nil, nil); simulation.Err != nil {
+	if simulation := SimulateRouting(RequestInput{AvailableCredentials: aws}, RouteChat, "deployment:aws-claude-fable-5-1", "", "", nil, nil); simulation.Err != nil {
 		t.Fatal(simulation.Err)
 	}
 }
@@ -278,9 +278,9 @@ func TestPoliciesReadHostedToolDataHandling(t *testing.T) {
 		{name: "a search the model cannot call", config: usOnly,
 			body: `{"model":"claude-fable-5-1","input":"hi","tools":[{"type":"web_search"}],"tool_choice":"none"}`, want: "anthropic-claude-fable-5-1-us"},
 		{name: "a tool the policy denies", config: noFetch,
-			body: `{"model":"anthropic-claude-fable-5-1","input":"hi","tools":[{"type":"web_fetch"}]}`, want: "model_unavailable"},
+			body: `{"model":"deployment:anthropic-claude-fable-5-1","input":"hi","tools":[{"type":"web_fetch"}]}`, want: "model_unavailable"},
 		{name: "another tool", config: noFetch,
-			body: `{"model":"anthropic-claude-fable-5-1","input":"hi","tools":[{"type":"web_search"}]}`, want: "anthropic-claude-fable-5-1"},
+			body: `{"model":"deployment:anthropic-claude-fable-5-1","input":"hi","tools":[{"type":"web_search"}]}`, want: "anthropic-claude-fable-5-1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{Body: []byte(test.body), Method: "POST", Path: "/v1/responses",
@@ -487,7 +487,7 @@ func TestSnapshotValidationRejectsCallPricesOutsideHostedTools(t *testing.T) {
 // the request does.
 func TestSimulationsRouteOpenAIOnlyToolsAsRequestsDo(t *testing.T) {
 	loadTestCatalog(t)
-	source, err := policy.CompileSource([]byte(`{"routing":{"sort":[{"models":["provider:azure","provider:openai"]},{"by":"deployment.id"}]}}`))
+	source, err := policy.CompileSource([]byte(`{"routing":{"sort":[{"order":["provider:azure","provider:openai"]},{"by":"deployment.id"}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -515,7 +515,7 @@ func TestSimulationsRouteAForcedToolAsRequestsDo(t *testing.T) {
 		`{"type":"allowed_tools","mode":"required","tools":[{"type":"function"}]}`: false,
 	} {
 		for model, forced := range map[string]bool{"anthropic-claude-opus-5-5": false, "anthropic-claude-haiku-5-5": true} {
-			simulation := SimulateRouting(input, RouteResponses, model, "", "", []string{"function"}, json.RawMessage(choice))
+			simulation := SimulateRouting(input, RouteResponses, "deployment:"+model, "", "", []string{"function"}, json.RawMessage(choice))
 			if (simulation.Err == nil) != (takes || forced) {
 				t.Errorf("%s with tool_choice %s: %v", model, choice, simulation.Err)
 			}
@@ -725,11 +725,11 @@ func TestClaudeWebToolVersionsChooseTheHosting(t *testing.T) {
 		return ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/messages",
 			AvailableCredentials: map[string][]int{"azure": {0}}})
 	}
-	if resolved, err := resolve("azure-claude-haiku-5-5-v2", "web_fetch_20250910"); err != nil || resolved.Deployment.Hosting != "microsoft" {
+	if resolved, err := resolve("deployment:azure-claude-haiku-5-5-v2", "web_fetch_20250910"); err != nil || resolved.Deployment.Hosting != "microsoft" {
 		t.Fatalf("the basic version did not run on Microsoft's hosting: %v", err)
 	}
 	for _, version := range []string{"web_fetch_20260318", "web_fetch_20270101"} {
-		if _, err := resolve("azure-claude-haiku-5-5-v2", version); err == nil ||
+		if _, err := resolve("deployment:azure-claude-haiku-5-5-v2", version); err == nil ||
 			PublicError(err).Message != "No deployment for this request runs "+version+". Remove the tool or choose another model." {
 			t.Fatalf("%s ran on Microsoft's hosting: %v", version, err)
 		}
@@ -749,8 +749,8 @@ func TestNewClaudeWebToolVersionsNeedTheCustomersCredential(t *testing.T) {
 	snap := loadTestCatalog(t)
 	anthropic := map[string][]int{"anthropic": {0}}
 	for path, body := range map[string]string{
-		"/v1/responses": `{"model":"anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"web_search_20270101"}]}`,
-		"/v1/messages": `{"model":"anthropic-claude-haiku-5-5","max_tokens":100,"messages":[{"role":"user","content":"hi"}],` +
+		"/v1/responses": `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"web_search_20270101"}]}`,
+		"/v1/messages": `{"model":"deployment:anthropic-claude-haiku-5-5","max_tokens":100,"messages":[{"role":"user","content":"hi"}],` +
 			`"tools":[{"type":"web_search_20270101","name":"web_search"}]}`,
 	} {
 		resolved, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: path, AvailableCredentials: anthropic})
@@ -763,7 +763,7 @@ func TestNewClaudeWebToolVersionsNeedTheCustomersCredential(t *testing.T) {
 	}
 	snap.graph.Deployments["anthropic-claude-haiku-5-5"].StogasManaged = true
 	managed := func(schemas.ModelProvider, int) string { return CredentialManaged }
-	body := `{"model":"anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"web_search_20270101"}]}`
+	body := `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"web_search_20270101"}]}`
 	_, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/responses",
 		AvailableCredentials: anthropic, CredentialKind: managed})
 	if want := newVersionsRefusal([]string{"web_search_20270101"}); err == nil || PublicError(err).Message != want.Message {

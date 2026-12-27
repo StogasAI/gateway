@@ -553,7 +553,7 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 	for id, summary := range summaries.Deployments {
 		if retiredAt(summary.RetirementDate, at) {
 			delete(graph.Deployments, id)
-			retired[id] = *summary.RetirementDate
+			retired[recordKey("deployment", id)] = *summary.RetirementDate
 		}
 	}
 	retiredRoutes := make(map[string]bool)
@@ -561,7 +561,7 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 		if retiredAt(summary.RetirementDate, at) {
 			delete(graph.Routes, id)
 			retiredRoutes[id] = true
-			retired[routeSelector(id)] = *summary.RetirementDate
+			retired[recordKey("route", id)] = *summary.RetirementDate
 		}
 	}
 	// The build dates a deployment by its last route, so one that another route serves goes on
@@ -571,20 +571,20 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 			maps.DeleteFunc(deployment.Routes, func(id string, _ compiledDeploymentRoute) bool { return retiredRoutes[id] })
 		}
 	}
-	// Each selector of a deployment, route, model or group that Stogas does not serve is kept,
-	// unless it has retired, which a request learns first.
+	// Each name of a deployment, route, model or group that Stogas does not serve is kept, unless it
+	// has retired, which a request learns first.
 	unsupported := make(map[string]bool)
-	unserved := func(selector string, supported bool) {
-		if _, gone := retired[selector]; !gone && !supported {
-			unsupported[selector] = true
+	unserved := func(key string, supported bool) {
+		if _, gone := retired[key]; !gone && !supported {
+			unsupported[key] = true
 		}
 	}
 	// A record that Stogas does not serve sits in a part that the gateway never reads.
 	for id, summary := range summaries.Deployments {
-		unserved(id, parts[summary.Part].Serves())
+		unserved(recordKey("deployment", id), parts[summary.Part].Serves())
 	}
 	for id, summary := range summaries.Routes {
-		unserved(routeSelector(id), parts[summary.Part].Serves())
+		unserved(recordKey("route", id), parts[summary.Part].Serves())
 	}
 	paths, err := servedPaths(summaries, parts)
 	if err != nil {
@@ -593,24 +593,31 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 	// A model serves through its paths, and a group through those of its models.
 	served := make(map[string][]servedPath)
 	for id, model := range summaries.Models {
-		for _, selector := range append([]string{id}, model.Aliases...) {
-			served[selector] = paths[id]
+		for _, name := range append([]string{id}, model.Aliases...) {
+			served[recordKey("model", name)] = paths[id]
 		}
 		for _, groupID := range paths[id][0].Groups {
-			served[groupSelector(groupID)] = append(served[groupSelector(groupID)], paths[id]...)
+			key := recordKey("group", groupID)
+			served[key] = append(served[key], paths[id]...)
 		}
 	}
-	for selector, named := range served {
+	for key, named := range served {
 		if date, gone := withdrawn(slices.Values(named), at); date != "" {
-			retired[selector] = date
+			retired[key] = date
 		} else if gone {
-			unsupported[selector] = true
+			unsupported[key] = true
 		}
 	}
-	// Groups are a namespace of their own.
-	groupNames := make(selectorRegistry)
+	// Each name is of one record of its kind, also among the records that do not serve. A request
+	// that sends auto names no model, so no model takes that name.
+	models, groups := namespace{policy.AutoModel: "any model"}, make(namespace)
+	for id, model := range summaries.Models {
+		if err := models.add("model", id, model.Aliases); err != nil {
+			return compiledCatalog{}, err
+		}
+	}
 	for id := range summaries.Groups {
-		if err := groupNames.add(id, "group:"+id); err != nil {
+		if err := groups.add("group", id, nil); err != nil {
 			return compiledCatalog{}, err
 		}
 	}
@@ -746,17 +753,6 @@ func withdrawn(paths iter.Seq[servedPath], at time.Time) (date string, gone bool
 	return date, gone
 }
 
-// routeSelector is the key of a retired route among retired selectors, apart from the models,
-// their aliases and the deployments, which share one namespace.
-func routeSelector(id string) string {
-	return "route:" + id
-}
-
-// groupSelector is the key of a group among retired selectors, as routeSelector is a route's.
-func groupSelector(id string) string {
-	return "group:" + id
-}
-
 // inAncestorGroups puts each model in every group that contains a group that it names, so that
 // each of those groups selects it. Its groups are in order.
 func inAncestorGroups(models map[string]compiledModel, groups map[string]groupSummary) error {
@@ -820,40 +816,32 @@ func servedRoot(root []byte, identity Identity) []byte {
 	return slices.Concat(header[:len(header)-1], []byte{','}, members)
 }
 
-// validateRetired checks that each selector that retired has the day it retired, and that no
-// request can reach it in the graph: no route, group, or model, alias or deployment, matches it
-// as the model field matches IDs.
+// validateRetired checks that each name that retired has the day it retired, and that no request
+// can reach it in the graph, where the model field matches IDs.
 func validateRetired(retired map[string]string, base *snapshot) error {
-	for selector, date := range retired {
-		if base.live(selector) || !validDate(date) {
-			return fmt.Errorf("retired selector %s is invalid", selector)
+	for key, date := range retired {
+		if base.live(key) || !validDate(date) {
+			return fmt.Errorf("retired %s is invalid", key)
 		}
 	}
 	return nil
 }
 
-// validateUnsupported checks that no request can reach a selector that Stogas does not serve in
-// the graph, as validateRetired does for those that retired.
+// validateUnsupported checks that no request can reach a name that Stogas does not serve in the
+// graph, as validateRetired does for those that retired.
 func validateUnsupported(unsupported map[string]bool, base *snapshot) error {
-	for selector := range unsupported {
-		if base.live(selector) {
-			return fmt.Errorf("selector %s is in the graph, but Stogas does not serve it", selector)
+	for key := range unsupported {
+		if base.live(key) {
+			return fmt.Errorf("%s is in the graph, but Stogas does not serve it", key)
 		}
 	}
 	return nil
 }
 
-// live says whether a selector matches a route, a group, or a model, alias or deployment, of the
-// graph as the model field matches IDs.
-func (base *snapshot) live(selector string) bool {
-	var live bool
-	if route, ok := strings.CutPrefix(selector, routeSelector("")); ok {
-		_, live = base.index.routes[normalizedID(route)]
-	} else if group, ok := strings.CutPrefix(selector, groupSelector("")); ok {
-		_, live = base.index.groups[normalizedID(group)]
-	} else {
-		_, live = base.index.names[normalizedID(selector)]
-	}
+// live says whether a record of the graph has the name of a recordKey.
+func (base *snapshot) live(key string) bool {
+	kind, name, _ := strings.Cut(key, ":")
+	_, live := base.index.recordID(kind, name)
 	return live
 }
 
@@ -1122,7 +1110,7 @@ func validateScheduledNodes(graph, entry compiledGraph, checks *valueChecks) err
 		}
 	}
 	for deploymentID, deployment := range changed {
-		if err := validateCompiledDeployment(graph, make(selectorRegistry), checks, deploymentID, deployment); err != nil {
+		if err := validateCompiledDeployment(graph, checks, deploymentID, deployment); err != nil {
 			return err
 		}
 	}
@@ -1170,38 +1158,40 @@ func validateCompiledGraph(graph compiledGraph, checks *valueChecks) error {
 	if err := validateCompiledProviders(graph); err != nil {
 		return err
 	}
-	// A request that sends auto names no model, so no model or deployment takes that name.
-	selectors := selectorRegistry{policy.AutoModel: "any model"}
-	if err := validateCompiledModels(graph, selectors); err != nil {
+	if err := validateCompiledModels(graph); err != nil {
 		return err
 	}
 	if err := validateCompiledRoutes(graph); err != nil {
 		return err
 	}
-	return validateCompiledDeployments(graph, selectors, checks)
+	return validateCompiledDeployments(graph, checks)
 }
 
-// selectorRegistry holds the owner of each selector of one namespace by its normalized form,
-// since the model field matches IDs that way. Selectors that differ only by case, dots or
-// underscores must name the same node.
-type selectorRegistry map[string]string
+// namespace holds the record of one kind that each name belongs to, by the form in which the model
+// field matches names. Names that differ only by case, dots or underscores must be of one record.
+type namespace map[string]string
 
-func (selectors selectorRegistry) add(selector, owner string) error {
-	if selector == "" || strings.ContainsAny(selector, "/: \t\r\n") {
-		return fmt.Errorf("selector %q is not canonical", selector)
+func (n namespace) add(kind, id string, aliases []string) error {
+	if len(aliases) > maxAliasesPerNode {
+		return fmt.Errorf("%s %s has too many aliases", kind, id)
 	}
-	normalized := normalizedID(selector)
-	if existing := selectors[normalized]; existing != "" && existing != owner {
-		return fmt.Errorf("selector %s is shared by %s and %s", selector, existing, owner)
+	for _, name := range append([]string{id}, aliases...) {
+		if name == "" || strings.ContainsAny(name, "/: \t\r\n") {
+			return fmt.Errorf("%s name %q is not canonical", kind, name)
+		}
+		normalized := normalizedID(name)
+		if owner, held := n[normalized]; held && owner != id {
+			return fmt.Errorf("%s name %s is shared by %s and %s", kind, name, owner, id)
+		}
+		n[normalized] = id
 	}
-	selectors[normalized] = owner
 	return nil
 }
 
 func validateCompiledAuthors(graph compiledGraph) error {
-	authorQualifiers := make(map[string]string)
+	names := make(namespace)
 	for authorID, author := range graph.Authors {
-		if err := validateQualifierAliases(authorQualifiers, "author", authorID, author.Aliases); err != nil {
+		if err := names.add("author", authorID, author.Aliases); err != nil {
 			return err
 		}
 	}
@@ -1209,9 +1199,9 @@ func validateCompiledAuthors(graph compiledGraph) error {
 }
 
 func validateCompiledProviders(graph compiledGraph) error {
-	providerQualifiers := make(map[string]string)
+	names := make(namespace)
 	for providerID, provider := range graph.Providers {
-		if err := validateQualifierAliases(providerQualifiers, "provider", providerID, provider.Aliases); err != nil {
+		if err := names.add("provider", providerID, provider.Aliases); err != nil {
 			return err
 		}
 		if err := validateAccountOptions(providerID, provider); err != nil {
@@ -1221,30 +1211,21 @@ func validateCompiledProviders(graph compiledGraph) error {
 	return nil
 }
 
-// validateCompiledModels registers the models, by ID and alias, among selectors, which also hold
-// the deployments. Groups are a namespace apart, so an alias may share a group's ID.
-func validateCompiledModels(graph compiledGraph, selectors selectorRegistry) error {
-	groups := make(selectorRegistry)
+func validateCompiledModels(graph compiledGraph) error {
+	// A request that sends auto names no model, so no model takes that name.
+	names, groups := namespace{policy.AutoModel: "any model"}, make(namespace)
 	for modelID, model := range graph.Models {
-		if len(model.Aliases) > maxAliasesPerNode {
-			return fmt.Errorf("model %s has too many aliases", modelID)
-		}
 		if _, ok := graph.Authors[model.AuthorID]; !ok {
 			return fmt.Errorf("model %s references unknown author %s", modelID, model.AuthorID)
 		}
 		if err := validateCompiledModel(modelID, model); err != nil {
 			return err
 		}
-		if err := selectors.add(modelID, "model:"+modelID); err != nil {
+		if err := names.add("model", modelID, model.Aliases); err != nil {
 			return err
 		}
-		for _, alias := range model.Aliases {
-			if err := selectors.add(alias, "model:"+modelID); err != nil {
-				return err
-			}
-		}
 		for _, groupID := range model.GroupIDs {
-			if err := groups.add(groupID, "group:"+groupID); err != nil {
+			if err := groups.add("group", groupID, nil); err != nil {
 				return err
 			}
 		}
@@ -1261,9 +1242,9 @@ func validateCompiledModel(modelID string, model compiledModel) error {
 }
 
 func validateCompiledRoutes(graph compiledGraph) error {
-	routeQualifiers := make(map[string]string)
+	names := make(namespace)
 	for routeID, route := range graph.Routes {
-		if err := validateQualifierAliases(routeQualifiers, "route", routeID, nil); err != nil {
+		if err := names.add("route", routeID, nil); err != nil {
 			return err
 		}
 		if err := validateCompiledRoute(graph, routeID, route); err != nil {
@@ -1293,16 +1274,20 @@ func validateCompiledRoute(graph compiledGraph, routeID string, route compiledRo
 	return nil
 }
 
-func validateCompiledDeployments(graph compiledGraph, selectors selectorRegistry, checks *valueChecks) error {
+func validateCompiledDeployments(graph compiledGraph, checks *valueChecks) error {
+	names := make(namespace)
 	for deploymentID, deployment := range graph.Deployments {
-		if err := validateCompiledDeployment(graph, selectors, checks, deploymentID, deployment); err != nil {
+		if err := names.add("deployment", deploymentID, nil); err != nil {
+			return err
+		}
+		if err := validateCompiledDeployment(graph, checks, deploymentID, deployment); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry, checks *valueChecks, deploymentID string, deployment *compiledDeployment) error {
+func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploymentID string, deployment *compiledDeployment) error {
 	model, ok := graph.Models[deployment.ModelID]
 	if !ok {
 		return fmt.Errorf("deployment %s references unknown model %s", deploymentID, deployment.ModelID)
@@ -1320,9 +1305,6 @@ func validateCompiledDeployment(graph compiledGraph, selectors selectorRegistry,
 	}
 	if deployment.RetirementDate != nil && !validDate(*deployment.RetirementDate) {
 		return fmt.Errorf("deployment %s has an invalid retirementDate", deploymentID)
-	}
-	if err := selectors.add(deploymentID, "deployment:"+deploymentID); err != nil {
-		return err
 	}
 	providerID, err := validateDeploymentRoutes(graph, deploymentID, deployment)
 	if err != nil {
@@ -1955,35 +1937,6 @@ func validateReasoningConfiguration(deploymentID, providerID, modelAuthorID stri
 		if graph.Routes[routeID].Interface != "responses" {
 			return fmt.Errorf("deployment %s fixed reasoning mode requires the Responses API", deploymentID)
 		}
-	}
-	return nil
-}
-
-func validateQualifierAliases(
-	owners map[string]string,
-	kind string,
-	id string,
-	aliases []string,
-) error {
-	if len(aliases) > maxAliasesPerNode {
-		return fmt.Errorf("%s %s has too many aliases", kind, id)
-	}
-	for _, qualifier := range append([]string{id}, aliases...) {
-		if qualifier == "" || strings.ContainsAny(qualifier, "/: \t\r\n") {
-			return fmt.Errorf("%s qualifier %q is not canonical", kind, qualifier)
-		}
-		// The model field matches qualifiers as it matches IDs.
-		qualifier = normalizedID(qualifier)
-		if existing := owners[qualifier]; existing != "" && existing != id {
-			return fmt.Errorf(
-				"%s qualifier %s is shared by %s and %s",
-				kind,
-				qualifier,
-				existing,
-				id,
-			)
-		}
-		owners[qualifier] = id
 	}
 	return nil
 }

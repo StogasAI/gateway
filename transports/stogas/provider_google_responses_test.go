@@ -49,7 +49,7 @@ func museClientRequest(t *testing.T, recorded providerExchange) string {
 	if err := json.Unmarshal(recorded.Request.Body, &request); err != nil || json.Unmarshal(request["model"], &model) != nil {
 		t.Fatalf("%s: decode request: %v", recorded.Name, err)
 	}
-	request["model"], _ = json.Marshal(museDeployment(t, model))
+	request["model"], _ = json.Marshal("deployment:" + museDeployment(t, model))
 	if string(request["store"]) == "false" {
 		delete(request, "store")
 	}
@@ -147,7 +147,7 @@ func TestMuseReasonsAtTheEffortsThatGoogleTakes(t *testing.T) {
 	for _, muse := range googleMuse {
 		for _, effort := range []string{"unset", "none", "minimal", "low", "medium", "high", "xhigh", "max"} {
 			t.Run(muse.model+" "+effort, func(t *testing.T) {
-				client := `{"model":"` + muse.deployment + `","input":[{"role":"user","content":"Say OK."}],"max_output_tokens":2000`
+				client := `{"model":"deployment:` + muse.deployment + `","input":[{"role":"user","content":"Say OK."}],"max_output_tokens":2000`
 				if effort != "unset" {
 					client += `,"reasoning":{"effort":"` + effort + `"}`
 				}
@@ -242,7 +242,7 @@ func TestMuseTakesBackOnlyItsOwnReasoning(t *testing.T) {
 					turn = append(turn, item)
 				}
 				request["input"], _ = json.Marshal(append(turn, input[len(input)-1]))
-				request["model"], _ = json.Marshal(deployment)
+				request["model"], _ = json.Marshal("deployment:" + deployment)
 				body, _ := json.Marshal(request)
 				return string(body)
 			}
@@ -329,7 +329,7 @@ const museWeather = `[{"type":"function","function":{"name":"get_weather","descr
 // declares any, reach a Muse deployment as Google took them in a recorded request that it answered.
 func museChatSentAsTaken(t *testing.T, took providerExchange, deployment, messages, tools string) {
 	t.Helper()
-	client := `{"model":"` + deployment + `","messages":` + messages + `,"reasoning_effort":"low","max_completion_tokens":2000`
+	client := `{"model":"deployment:` + deployment + `","messages":` + messages + `,"reasoning_effort":"low","max_completion_tokens":2000`
 	if tools != "" {
 		client += `,"tools":` + tools
 	}
@@ -361,7 +361,7 @@ func TestMuseTakesBackItsReasoningThroughChatCompletions(t *testing.T) {
 			question, _ := json.Marshal(map[string]string{"role": "user", "content": took.Input[0].Content})
 			request := func(deployment string, messages ...json.RawMessage) string {
 				body, _ := json.Marshal(map[string]any{
-					"model":                 deployment,
+					"model":                 "deployment:" + deployment,
 					"messages":              messages,
 					"tools":                 json.RawMessage(`[{"type":"function","function":{"name":"get_secret_number","description":"Returns the secret number.","parameters":{"type":"object","properties":{},"additionalProperties":false},"strict":true}}]`),
 					"reasoning_effort":      "low",
@@ -441,7 +441,7 @@ func TestMuseStatesTheLimitsThatGoogleTakes(t *testing.T) {
 			if without.Response.Status != http.StatusOK {
 				t.Fatalf("Google answered %d", without.Response.Status)
 			}
-			if sent, _ := museSent(t, "/v1/responses", `{"model":"`+muse.deployment+`","input":[{"role":"user","content":"Say OK."}]}`); !sameJSON(t, sent, without.Request.Body) {
+			if sent, _ := museSent(t, "/v1/responses", `{"model":"deployment:`+muse.deployment+`","input":[{"role":"user","content":"Say OK."}]}`); !sameJSON(t, sent, without.Request.Body) {
 				t.Fatalf("sent %s, Google took %s", sent, without.Request.Body)
 			}
 			museSendsAsTaken(t, exchange(t, recorded, muse.model+" max_output_tokens of 16"))
@@ -503,7 +503,7 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 	}
 	t.Run("namespace", func(t *testing.T) {
 		flat := exchange(t, recorded, "muse-ember-1.1 namespace as the gateway sends it")
-		client := `{"model":"google-cloud-muse-ember-1.1","input":[{"role":"user","content":"What is the weather in Paris?"}],` +
+		client := `{"model":"deployment:google-cloud-muse-ember-1.1","input":[{"role":"user","content":"What is the weather in Paris?"}],` +
 			`"tools":[{"type":"namespace","name":"weather","description":"Weather tools.","tools":[{"type":"function","name":"get_weather","description":"Returns a city's weather.","strict":false,"parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}]}],` +
 			`"reasoning":{"effort":"low"},"max_output_tokens":2000}`
 		sent, request := museSent(t, "/v1/responses", client)

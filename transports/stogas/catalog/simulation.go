@@ -21,13 +21,15 @@ const (
 	RemovedReasoningMode = "reasoning_mode"
 	// The provider does not run the model at the requested service tier.
 	RemovedServiceTier = "service_tier"
-	// An allow or deny list of routing.models leaves the deployment out.
+	// An allow or deny list of routing.deployments leaves the deployment out.
 	RemovedLists = "lists"
 	// Stogas does not serve the deployment with the credential's kind: a customer's own, or
 	// Stogas's account.
 	RemovedCredentialKind = "credential_kind"
 	// The credential's provider account has no matching deployment.
 	RemovedCredentialTarget = "credential_target"
+	// The credential's owner says that its provider account cannot call the deployment.
+	RemovedModelAccess = "model_access"
 	// The credential does not hold an account option that the deployment requires. Options
 	// names the missing ones.
 	RemovedAccountOption = "account_option"
@@ -264,7 +266,7 @@ func (t *routingTrace) removePath(q routingQuery, path *policy.Path, by refusal)
 	}
 	removed := RemovedCandidate{Reason: RemovedLists, Provider: schemas.ModelProvider(path.Selection[policy.ProviderKind]),
 		Deployment: path.Selection[policy.DeploymentKind], Model: path.Selection[policy.ModelKind]}
-	if by != refusedByModels {
+	if by != refusedByLists {
 		removed.Reason, removed.Expression = RemovedFilter, q.policy.Routing.Query.Filters[by].Source
 	}
 	if origin, ok := q.refusedBy(path, by); ok {

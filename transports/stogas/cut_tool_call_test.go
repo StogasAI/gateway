@@ -16,7 +16,7 @@ import (
 func cutToolCallRequest(t *testing.T, recorded providerExchange) string {
 	model := `"provider:openai gpt-5.5"`
 	if recorded.Provider == "azure" {
-		model = `"azure-gpt-5.6-sol"`
+		model = `"deployment:azure-gpt-5.6-sol"`
 	}
 	if recorded.Request.Path == "/v1/chat/completions" {
 		model = `"route:openai-chat-completions gpt-5.5"`
@@ -122,8 +122,8 @@ func TestAFinishedCallKeepsUnfinishedArguments(t *testing.T) {
 }
 
 const (
-	claudeCutToolCallChat      = `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"write it"}],"tools":[{"type":"function","function":{"name":"write_file","parameters":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}}}}}],"max_completion_tokens":40,"stream":true}`
-	claudeCutToolCallResponses = `{"model":"anthropic-claude-sonnet-4-6","input":"write it","tools":[{"type":"function","name":"write_file","parameters":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}}}}],"max_output_tokens":40,"stream":true}`
+	claudeCutToolCallChat      = `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"write it"}],"tools":[{"type":"function","function":{"name":"write_file","parameters":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}}}}}],"max_completion_tokens":40,"stream":true}`
+	claudeCutToolCallResponses = `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"write it","tools":[{"type":"function","name":"write_file","parameters":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}}}}],"max_output_tokens":40,"stream":true}`
 )
 
 // Claude's cut call reaches the client the same way on both interfaces. The streams are Bedrock's,

@@ -21,7 +21,7 @@ func TestRequestPoliciesAreConsumedForChatAndResponses(t *testing.T) {
 	loadTestCatalog(t)
 	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
 		t.Run(path, func(t *testing.T) {
-			source, err := policy.CompileSource([]byte(`{"delegation":{"requests":["routing.filter"]},"routing":{"fallbacks": 1}}`))
+			source, err := policy.CompileSource([]byte(`{"delegation":{"requests":{"allow":["routing.filter"]}},"routing":{"fallbacks":1}}`))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,13 +54,12 @@ func TestRequestPoliciesAreConsumedForChatAndResponses(t *testing.T) {
 					t.Fatalf("request policy reached upstream: %v", err)
 				}
 			}
+			permission := config.RequestPermission
 			config.RequestPermission = 0
 			if _, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: path, Policy: config}); err == nil {
 				t.Fatal("denied request policy was accepted")
 			}
-			if err := json.Unmarshal([]byte(`["routing.filter"]`), &config.RequestPermission); err != nil {
-				t.Fatal(err)
-			}
+			config.RequestPermission = permission
 			for _, invalid := range []string{
 				`{"version":1,"version":1,"routing":{"filter": "has(provider.id)"}}`,
 				`{"routing":{"filter": "\"�\" in request.model"}}`,
@@ -121,15 +120,26 @@ func selectors(entries ...string) *policy.Selectors {
 	return list
 }
 
-// allowModels is the routing.models of one policy that allows these alone.
-func allowModels(entries ...string) []*policy.ModelLists {
-	return []*policy.ModelLists{{Allow: selectors(entries...)}}
+// deployments is a list of deployments by their IDs. An entry that states a kind stays as it is.
+func deployments(ids ...string) *policy.Selectors {
+	entries := slices.Clone(ids)
+	for i, id := range ids {
+		if !strings.Contains(id, ":") {
+			entries[i] = "deployment:" + id
+		}
+	}
+	return selectors(entries...)
+}
+
+// allowDeployments is the routing.deployments of one policy that allows these alone.
+func allowDeployments(ids ...string) []*policy.DeploymentLists {
+	return []*policy.DeploymentLists{{Allow: deployments(ids...)}}
 }
 
 // orderedQuery lists deployments first, then applies the test default.
-func orderedQuery(t *testing.T, filter string, deployments ...string) *policy.Query {
+func orderedQuery(t *testing.T, filter string, ids ...string) *policy.Query {
 	t.Helper()
-	return mustRouting(t, filter, append([]policy.Sort{{Models: selectors(deployments...)}}, testDefaultSort()...))
+	return mustRouting(t, filter, append([]policy.Sort{{Order: deployments(ids...)}}, testDefaultSort()...))
 }
 
 func resolvePolicyChat(t *testing.T, config *policy.Config, extra string) (*ResolvedRequest, error) {
@@ -219,8 +229,8 @@ func TestRoutingPolicyIntersectsClientAndEveryCatalogNodeRestriction(t *testing.
 			config := policyConfig(2)
 			config.Routing.Query = mustRouting(t, "", []policy.Sort{{By: "deployment.id", Direction: "asc"}})
 			named, unknown := selectors(kind+":"+value), selectors(kind+":not-a-real-node")
-			for _, lists := range []*policy.ModelLists{{Allow: named}, {Deny: unknown}} {
-				config.Routing.Models = []*policy.ModelLists{lists}
+			for _, lists := range []*policy.DeploymentLists{{Allow: named}, {Deny: unknown}} {
+				config.Routing.Deployments = []*policy.DeploymentLists{lists}
 				resolved, err := resolvePolicyChat(t, config, "")
 				if err != nil {
 					t.Fatal(err)
@@ -229,8 +239,8 @@ func TestRoutingPolicyIntersectsClientAndEveryCatalogNodeRestriction(t *testing.
 					t.Fatalf("matching restriction retained %q, want %q", actual, value)
 				}
 			}
-			for _, lists := range []*policy.ModelLists{{Allow: unknown}, {Deny: named}} {
-				config.Routing.Models = []*policy.ModelLists{lists}
+			for _, lists := range []*policy.DeploymentLists{{Allow: unknown}, {Deny: named}} {
+				config.Routing.Deployments = []*policy.DeploymentLists{lists}
 				resolved, err := resolvePolicyChat(t, config, "")
 				if err == nil && id(&resolved.Deployment) == value {
 					t.Fatalf("%s kept %q", lists.Key(), value)
@@ -243,7 +253,7 @@ func TestRoutingPolicyIntersectsClientAndEveryCatalogNodeRestriction(t *testing.
 	}
 
 	config := policyConfig(2)
-	config.Routing.Models = allowModels("provider:openai")
+	config.Routing.Deployments = allowDeployments("provider:openai")
 	if _, err := resolvePolicyChat(t, config, `,"provider":"azure"`); !errors.Is(err, ErrProviderSelection) {
 		t.Fatalf("client/policy intersection error = %v, want ErrProviderSelection", err)
 	}
@@ -252,7 +262,7 @@ func TestRoutingPolicyIntersectsClientAndEveryCatalogNodeRestriction(t *testing.
 func TestRoutingListsPrecedeServiceTierCompatibility(t *testing.T) {
 	loadTestCatalog(t)
 	config := policyConfig(2)
-	config.Routing.Models = allowModels("provider:azure")
+	config.Routing.Deployments = allowDeployments("provider:azure")
 	if _, err := ResolveRequest(RequestInput{
 		Body:   []byte(`{"model":"gpt-5.5","messages":[{"role":"user","content":"hello"}],"service_tier":"flex"}`),
 		Method: "POST",
@@ -265,17 +275,17 @@ func TestRoutingListsPrecedeServiceTierCompatibility(t *testing.T) {
 		t.Fatalf("unknown tier error = %v, want ErrUnsupportedServiceTier", err)
 	}
 
-	config.Routing.Models = allowModels("openai-gpt-5.6-sol")
+	config.Routing.Deployments = allowDeployments("openai-gpt-5.6-sol")
 	if _, err := resolvePolicyChat(t, config, `,"service_tier":"flex"`); !errors.Is(err, onlyAtTier("standard")) {
 		t.Fatalf("default-only deployment Flex error = %v", err)
 	}
-	config.Routing.Models = allowModels("openai-gpt-5.6-sol-flex")
+	config.Routing.Deployments = allowDeployments("openai-gpt-5.6-sol-flex")
 	resolved, err := resolvePolicyChat(t, config, `,"service_tier":"flex"`)
 	if err != nil || resolved == nil || resolved.Deployment.ID != "openai-gpt-5.6-sol-flex" {
 		t.Fatalf("Flex-only deployment resolution = %#v, err = %v", resolved, err)
 	}
 
-	config.Routing.Models = append(config.Routing.Models, allowModels("provider:not-a-real-provider")...)
+	config.Routing.Deployments = append(config.Routing.Deployments, allowDeployments("provider:not-a-real-provider")...)
 	if _, err := resolvePolicyChat(t, config, `,"service_tier":"flex"`); !errors.Is(err, ErrModelUnavailable) {
 		t.Fatalf("fully denied policy error = %v, want ErrModelUnavailable", err)
 	}
@@ -287,7 +297,7 @@ func TestServiceTierErrorNeedsAnotherTierThatServes(t *testing.T) {
 	loadTestCatalog(t)
 	allowing := func(deployments ...string) *policy.Config {
 		config := policyConfig(2)
-		config.Routing.Models = allowModels(deployments...)
+		config.Routing.Deployments = allowDeployments(deployments...)
 		return config
 	}
 	openAI, anthropic := map[string][]int{"openai": {0}}, map[string][]int{"anthropic": {0}}
@@ -301,12 +311,12 @@ func TestServiceTierErrorNeedsAnotherTierThatServes(t *testing.T) {
 		{model: "group:claude", tier: "standard", credentials: openAI, err: ErrModelUnavailable},
 		{model: "group:claude", tier: "fast", credentials: openAI, err: ErrModelUnavailable},
 		{model: "group:claude", tier: "flex", credentials: anthropic, err: onlyAtTier("standard or fast")},
-		{model: "group:claude", tier: "standard", config: allowing("openai-gpt-5.6-sol"), err: ErrModelUnavailable},
-		{model: "group:claude", tier: "standard", config: allowing("anthropic-claude-opus-5-5-fast"), err: onlyAtTier("fast")},
-		{model: "group:claude-opus", tier: "fast", config: allowing("anthropic-claude-opus-5-5-fast"), deployment: "anthropic-claude-opus-5-5-fast"},
+		{model: "group:claude", tier: "standard", config: allowing("deployment:openai-gpt-5.6-sol"), err: ErrModelUnavailable},
+		{model: "group:claude", tier: "standard", config: allowing("deployment:anthropic-claude-opus-5-5-fast"), err: onlyAtTier("fast")},
+		{model: "group:claude-opus", tier: "fast", config: allowing("deployment:anthropic-claude-opus-5-5-fast"), deployment: "anthropic-claude-opus-5-5-fast"},
 		{model: "provider:anthropic claude-opus-5-5", tier: "fast", credentials: openAI, err: ErrModelUnavailable},
 		{model: "claude-opus-5-5", tier: "flex", credentials: anthropic, err: onlyAtTier("standard or fast")},
-		{model: "claude-opus-5-5", tier: "flex", config: allowing("openai-gpt-5.6-sol"), err: ErrModelUnavailable},
+		{model: "claude-opus-5-5", tier: "flex", config: allowing("deployment:openai-gpt-5.6-sol"), err: ErrModelUnavailable},
 	} {
 		resolved, err := ResolveRequest(RequestInput{
 			Body:                 []byte(`{"model":"` + test.model + `","messages":[{"role":"user","content":"hello"}],"service_tier":"` + test.tier + `"}`),
@@ -378,12 +388,12 @@ func TestRoutingQueryFiltersAndDeterministicallySortsCandidates(t *testing.T) {
 func TestPoliciesNameRecordsAsTheModelFieldDoes(t *testing.T) {
 	loadTestCatalog(t)
 	for raw, want := range map[string]schemas.ModelProvider{
-		`{"routing":{"sort":[{"models":["provider:open-ai"]},{"by":"deployment.id"}]}}`:                                                                schemas.OpenAI,
-		`{"routing":{"models":{"allow":["provider:open-ai"]}}}`:                                                                                        schemas.OpenAI,
-		`{"routing":{"models":{"deny":["GPT_5.6_Sol provider:open-ai"]},"sort":[{"by":"deployment.id","direction":"desc"}]}}`:                          schemas.Azure,
-		`{"routing":{"models":{"allow":["Open_AI/gpt-5-6-sol"]},"filter":"provider.id == 'open-ai'"}}`:                                                 schemas.OpenAI,
+		`{"routing":{"sort":[{"order":["provider:open-ai"]},{"by":"deployment.id"}]}}`:                                                                 schemas.OpenAI,
+		`{"routing":{"deployments":{"allow":["provider:open-ai"]}}}`:                                                                                   schemas.OpenAI,
+		`{"routing":{"deployments":{"deny":["GPT_5.6_Sol provider:open-ai"]},"sort":[{"by":"deployment.id","direction":"desc"}]}}`:                     schemas.Azure,
+		`{"routing":{"deployments":{"allow":["Open_AI/gpt-5-6-sol"]},"filter":"provider.id == 'open-ai'"}}`:                                            schemas.OpenAI,
 		`{"routing":{"filter":"'model:gpt-5-6-sol' in request.model && provider.id != 'open-ai'","sort":[{"by":"deployment.id","direction":"desc"}]}}`: schemas.Azure,
-		`{"routing":{"models":{"allow":["Group:gpt_5.6"]},"sort":[{"models":["provider:open-ai"]},{"by":"deployment.id"}]}}`:                           schemas.OpenAI,
+		`{"routing":{"deployments":{"allow":["Group:gpt_5.6"]},"sort":[{"order":["provider:open-ai"]},{"by":"deployment.id"}]}}`:                       schemas.OpenAI,
 	} {
 		resolved, err := resolvePolicyChat(t, composedPolicy(t, raw), "")
 		if err != nil || resolved.Provider != want {
@@ -439,7 +449,7 @@ func TestRoutingPolicyCanSelectACompatibleDeploymentVariant(t *testing.T) {
 	}
 
 	pinned, err := ResolveRequest(RequestInput{
-		Body:   []byte(`{"model":"azure-gpt-5.6-sol-us","messages":[{"role":"user","content":"hello"}]}`),
+		Body:   []byte(`{"model":"deployment:azure-gpt-5.6-sol-us","messages":[{"role":"user","content":"hello"}]}`),
 		Method: "POST",
 		Path:   "/v1/chat/completions",
 		Policy: policyConfig(3),
@@ -460,7 +470,7 @@ func TestRoutingPolicyCanRefuseConvertedInterfaces(t *testing.T) {
 		config := policyConfig(1)
 		config.Routing.Query = mustRouting(t, query, nil)
 		return ResolveRequest(RequestInput{
-			Body:   []byte(`{"model":"chutes-glm-5.2","input":"hello"}`),
+			Body:   []byte(`{"model":"deployment:chutes-glm-5.2","input":"hello"}`),
 			Method: "POST",
 			Path:   "/v1/responses",
 			Policy: config,
@@ -617,7 +627,7 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 		}
 	}
 	precisionResolution, err := ResolveRequest(RequestInput{
-		Body:   []byte(`{"model":"chutes-glm-5.2","messages":[{"role":"user","content":"hello"}]}`),
+		Body:   []byte(`{"model":"deployment:chutes-glm-5.2","messages":[{"role":"user","content":"hello"}]}`),
 		Method: "POST",
 		Path:   "/v1/chat/completions",
 	})
@@ -694,7 +704,7 @@ func TestOmittedModelUsesRestrictedAndSortedCandidates(t *testing.T) {
 			}
 			config := policyConfig(3)
 			config.RequestPermission = 0
-			config.Routing.Models = allowModels("provider:openai")
+			config.Routing.Deployments = allowDeployments("provider:openai")
 			config.Routing.Query = mustRouting(t, "", []policy.Sort{{Direction: "desc", By: "deployment.id"}})
 			candidates, err := resolve(config, "")
 			if err != nil {
@@ -709,7 +719,7 @@ func TestOmittedModelUsesRestrictedAndSortedCandidates(t *testing.T) {
 			}
 			selected := candidates.Deployment.ID
 			config.Routing.Query = nil
-			config.Routing.Models = append(config.Routing.Models, allowModels(selected)...)
+			config.Routing.Deployments = append(config.Routing.Deployments, allowDeployments(selected)...)
 			single, err := resolve(config, "")
 			if err != nil || single == nil || single.Deployment.ID != selected {
 				t.Fatalf("single permitted deployment was not selected: %v", err)
@@ -722,11 +732,11 @@ func TestOmittedModelUsesRestrictedAndSortedCandidates(t *testing.T) {
 			if _, err := resolve(config, `,"model":"missing-deployment"`); err == nil {
 				t.Fatal("explicit selector was ignored")
 			}
-			config.Routing.Models = allowModels()
+			config.Routing.Deployments = allowDeployments()
 			if _, err := resolve(config, ""); !errors.Is(err, ErrModelUnavailable) {
 				t.Fatalf("empty allowed set: %v", err)
 			}
-			config.Routing.Models = allowModels("provider:openai")
+			config.Routing.Deployments = allowDeployments("provider:openai")
 			if _, err := resolve(config, ""); PublicError(err).Code != ErrModelAmbiguous.Code {
 				t.Fatalf("multiple models without sorting: %v", err)
 			}
@@ -753,7 +763,7 @@ func TestWorkLimitRefusalsNameThePolicyToSimplify(t *testing.T) {
 	snap := testSnapshot(t)
 	previous := active.Swap(snap)
 	t.Cleanup(func() { active.Store(previous) })
-	base, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/chat/completions"})
+	base, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/chat/completions"})
 	if err != nil {
 		t.Fatal(err)
 	}

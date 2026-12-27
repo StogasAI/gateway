@@ -24,20 +24,20 @@ func TestEveryModelGetsTheBlankMessagesThatItTakes(t *testing.T) {
 	outline := func(body map[string]json.RawMessage) string {
 		return strings.ReplaceAll(conversationOutline(t, body), "<>", "")
 	}
-	for _, model := range []struct{ name, deployment string }{
+	for _, model := range []struct{ name, selector string }{
 		{"openai", "provider:openai gpt-5.5"},
-		{"azure", "azure-gpt-5.6-sol"},
-		{"claude", "anthropic-claude-haiku-5-5"},
-		{"muse on Agent Platform", "google-cloud-muse-ember-1.1"},
-		{"openai/gpt-oss-120b-maas on Agent Platform", "google-cloud-gpt-oss-120b"},
-		{"google/gemma-4-26b-a4b-it-maas on Agent Platform", "google-cloud-gemma-4-26b-a4b"},
-		{"deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform", "google-cloud-deepseek-v4.1-flash-1017"},
-		{"zai-org/glm-5.2-maas on Agent Platform", "google-cloud-glm-5.2"},
-		{"grok on Agent Platform", "google-cloud-grok-4.7"},
-		{"zai-org/GLM-5.2-Fast on Chutes", "chutes-glm-5.2"},
+		{"azure", "deployment:azure-gpt-5.6-sol"},
+		{"claude", "deployment:anthropic-claude-haiku-5-5"},
+		{"muse on Agent Platform", "deployment:google-cloud-muse-ember-1.1"},
+		{"openai/gpt-oss-120b-maas on Agent Platform", "deployment:google-cloud-gpt-oss-120b"},
+		{"google/gemma-4-26b-a4b-it-maas on Agent Platform", "deployment:google-cloud-gemma-4-26b-a4b"},
+		{"deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform", "deployment:google-cloud-deepseek-v4.1-flash-1017"},
+		{"zai-org/glm-5.2-maas on Agent Platform", "deployment:google-cloud-glm-5.2"},
+		{"grok on Agent Platform", "deployment:google-cloud-grok-4.7"},
+		{"zai-org/GLM-5.2-Fast on Chutes", "deployment:chutes-glm-5.2"},
 	} {
-		t.Run(model.deployment, func(t *testing.T) {
-			if strings.HasPrefix(model.deployment, "google-cloud-") {
+		t.Run(model.selector, func(t *testing.T) {
+			if strings.HasPrefix(model.selector, "deployment:google-cloud-") {
 				catalogtest.UseFallback(t)
 			}
 			for path, client := range map[string]string{"/v1/chat/completions": "openai chat", "/v1/responses": "openai responses"} {
@@ -54,7 +54,7 @@ func TestEveryModelGetsTheBlankMessagesThatItTakes(t *testing.T) {
 					if path == "/v1/responses" {
 						field = "input"
 					}
-					request := `{"model":"` + model.deployment + `","` + field + `":` + string(asked[field]) + `}`
+					request := `{"model":"` + model.selector + `","` + field + `":` + string(asked[field]) + `}`
 					claude, openAI := model.name == "claude", model.name == "openai" || model.name == "azure"
 					if refused := took.Response.Status != http.StatusOK; refused != (claude && name != reply || strings.Contains(model.name, "gpt-oss") && name == reply) {
 						t.Fatalf("%s answered %d to %s", model.name, took.Response.Status, name)
@@ -85,7 +85,7 @@ func TestARequestOfLeftOutHistoryIsRefused(t *testing.T) {
 		{"a blank message", "/v1/responses", `"input":[{"role":"assistant","content":""}]`, "gpt"},
 		{"reasoning", "/v1/responses", `"input":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"from another provider"}]`, ""},
 	} {
-		for _, deployment := range []string{"provider:openai gpt-5.5", "azure-gpt-5.6-sol", "anthropic-claude-haiku-5-5", "chutes-glm-5.2", "google-cloud-gemini-3.8-flash"} {
+		for _, deployment := range []string{"provider:openai gpt-5.5", "deployment:azure-gpt-5.6-sol", "deployment:anthropic-claude-haiku-5-5", "deployment:chutes-glm-5.2", "deployment:google-cloud-gemini-3.8-flash"} {
 			t.Run(test.name+test.path+"/"+deployment, func(t *testing.T) {
 				err := requestCheckError(t, test.path, `{"model":"`+deployment+`",`+test.history+`}`)
 				if test.reads != "" && strings.Contains(deployment, test.reads) {

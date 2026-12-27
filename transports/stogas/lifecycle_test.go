@@ -25,12 +25,12 @@ import (
 
 // testDeploymentForRoute resolves an exact deployment selector as a request on the route does.
 func testDeploymentForRoute(provider schemas.ModelProvider, deploymentID string, route catalog.Route) (catalog.Deployment, bool) {
-	path, body := "/v1/responses", fmt.Sprintf(`{"model":%q,"input":"hi"}`, deploymentID)
+	path, body := "/v1/responses", fmt.Sprintf(`{"model":"deployment:%s","input":"hi"}`, deploymentID)
 	switch route {
 	case catalog.RouteChat:
-		path, body = "/v1/chat/completions", fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"hi"}]}`, deploymentID)
+		path, body = "/v1/chat/completions", fmt.Sprintf(`{"model":"deployment:%s","messages":[{"role":"user","content":"hi"}]}`, deploymentID)
 	case catalog.RouteMessages:
-		path, body = "/v1/messages", fmt.Sprintf(`{"model":%q,"max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`, deploymentID)
+		path, body = "/v1/messages", fmt.Sprintf(`{"model":"deployment:%s","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`, deploymentID)
 	}
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
 	if err != nil || resolution.Provider != provider {
@@ -1088,7 +1088,7 @@ func TestCalculateUpstreamCostUsesActualOpenAIServiceTierWhenExplicitTierReturne
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"openai-gpt-5.5-2026-04-23-fast","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`),
+		Body:   []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23-fast","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1110,7 +1110,7 @@ func TestOpenAIFastDowngradeUsesActualDeploymentForBillingAndEvidence(t *testing
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 				Method: "POST",
 				Path:   "/v1/chat/completions",
-				Body:   []byte(`{"model":"openai-gpt-5.5-2026-04-23-fast","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`),
+				Body:   []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23-fast","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1195,7 +1195,7 @@ func TestOpenAIFastHoldCoversActualPriorityServiceTier(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"openai-gpt-5.5-2026-04-23-fast","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":128}`),
+		Body:   []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23-fast","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":128}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1536,7 +1536,7 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 					path  string
 					route catalog.Route
 				)
-				requestBody := map[string]any{"model": deploymentID}
+				requestBody := map[string]any{"model": "deployment:" + deploymentID}
 				switch interfaceName {
 				case "chat_completions":
 					path = "/v1/chat/completions"
@@ -1894,19 +1894,19 @@ func TestProviderExecutionMetadataCannotRetargetUnauthorizedDeployment(t *testin
 		{
 			name:       "OpenAI Flex cannot become Fast",
 			path:       "/v1/chat/completions",
-			body:       `{"model":"openai-gpt-5.5-2026-04-23-flex","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`,
+			body:       `{"model":"deployment:openai-gpt-5.5-2026-04-23-flex","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`,
 			actualTier: catalog.TierFast,
 		},
 		{
 			name:       "Azure Standard cannot become Fast",
 			path:       "/v1/chat/completions",
-			body:       `{"model":"azure-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`,
+			body:       `{"model":"deployment:azure-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`,
 			actualTier: catalog.TierFast,
 		},
 		{
 			name:       "Anthropic Standard cannot become Fast",
 			path:       "/v1/chat/completions",
-			body:       `{"model":"anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`,
+			body:       `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`,
 			actualTier: catalog.TierFast,
 		},
 		{
@@ -2035,7 +2035,7 @@ func TestAnthropicMappedServiceTierHoldCoversFinalUsage(t *testing.T) {
 		{
 			name:       "responses default sent as standard only returns standard",
 			path:       "/v1/responses",
-			body:       `{"model":"anthropic-claude-sonnet-4-6","input":"hi","service_tier":"default","max_output_tokens":16}`,
+			body:       `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","service_tier":"default","max_output_tokens":16}`,
 			actualTier: catalog.TierStandard,
 		},
 	}
@@ -3663,7 +3663,7 @@ func TestAnthropicProviderHoldReservesCacheWrite(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hello"}],"cache_control":{"type":"ephemeral","ttl":"5m"},"max_completion_tokens":100}`),
+		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hello"}],"cache_control":{"type":"ephemeral","ttl":"5m"},"max_completion_tokens":100}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3697,7 +3697,7 @@ func TestAnthropicHoldCoversWorstCaseOneHourCacheWrite(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hello"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"max_completion_tokens":100}`),
+		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hello"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"max_completion_tokens":100}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3723,7 +3723,7 @@ func TestAnthropicHoldCoversDefaultFiveMinuteCacheWrite(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","content":[{"type":"input_text","text":"hello","cache_control":{"type":"ephemeral"}}]}],"max_output_tokens":100}`),
+		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":[{"type":"input_text","text":"hello","cache_control":{"type":"ephemeral"}}]}],"max_output_tokens":100}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3813,7 +3813,7 @@ func TestAnthropicHoldCoversToolSystemPromptOverhead(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":"required","max_completion_tokens":16}`),
+		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":"required","max_completion_tokens":16}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3854,7 +3854,7 @@ func TestAnthropicHoldCoversCombinedFastUSCacheAndHostedToolPricing(t *testing.T
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		Method: "POST",
 		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"provider:anthropic anthropic-claude-opus-5-fast-us","input":[{"role":"user","content":[{"type":"input_text","text":"hello","cache_control":{"type":"ephemeral","ttl":"1h"}}]}],"tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":2,"max_output_tokens":16}`),
+		Body:   []byte(`{"model":"provider:anthropic deployment:anthropic-claude-opus-5-fast-us","input":[{"role":"user","content":[{"type":"input_text","text":"hello","cache_control":{"type":"ephemeral","ttl":"1h"}}]}],"tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":2,"max_output_tokens":16}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)

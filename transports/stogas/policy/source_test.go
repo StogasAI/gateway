@@ -175,8 +175,8 @@ func TestSavedSourceRejectsMalformedRuntimePolicy(t *testing.T) {
 		`{"routing":{"fallbackOrder":"account"}}`, `{"routing":{"fallbackOrder":""}}`, `{"routing":{"fallbackOrder":null}}`, `{"routing":{"fallbackOrder":1}}`,
 		// A model belongs to several groups, and every candidate of a request for a group shares it.
 		`{"routing":{"fallbackOrder":"groups"}}`,
-		`{"routing":{"sort":[{"models":[]}]}}`, `{"routing":{"sort":[{"models":["model","model"]}]}}`,
-		`{"routing":{"sort":[{"models":["kind:model"]}]}}`, `{"routing":{"sort":[{"models":"model"}]}}`,
+		`{"routing":{"sort":[{"order":[]}]}}`, `{"routing":{"sort":[{"order":["model","model"]}]}}`,
+		`{"routing":{"sort":[{"order":["kind:model"]}]}}`, `{"routing":{"sort":[{"order":"model"}]}}`,
 		`{"routing":{"sort":[{"by":"provider.id","direction":"up"}]}}`,
 		`{"routing":{"sort":[{"by":"random()","direction":"asc"}]}}`,
 		`{"routing":{"sort":[{"by":"random()"},{"by":"provider.id"}]}}`,
@@ -209,7 +209,7 @@ func TestCompositionKeepsParentsImmutableAndChecksCombinedLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := CompileSource([]byte(`{"delegation":{"requests":["routing"]},"routing":{"filter": "model.id == \"model\"", "sort": [{"by":"provider.id","direction":"asc"}]}}`))
+	key, err := CompileSource([]byte(`{"delegation":{"requests":{"allow":["routing"]}},"routing":{"filter":"model.id == \"model\"","sort":[{"by":"provider.id","direction":"asc"}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}

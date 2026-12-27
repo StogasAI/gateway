@@ -133,7 +133,7 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 				setModalities(order[1], "text", "image", "audio")
 			}
 			config := policyConfig(1)
-			config.Routing.Models = allowModels(order...)
+			config.Routing.Deployments = allowDeployments(order...)
 			config.Routing.Query = orderedQuery(t, "", order...)
 			if tc.extraction != nil {
 				config.Plugins = &policy.Plugins{TextExtraction: tc.extraction}
@@ -172,7 +172,7 @@ func TestRoutingRefusesAnAttachmentThatNoCandidateCanRead(t *testing.T) {
 	route.DocumentFormats = DocumentFormats{MediaTypes: []string{"text/plain"}, Extensions: []string{".txt"}}
 	routes["openai-chat-completions"] = route
 	config := policyConfig(3)
-	config.Routing.Models = allowModels("azure-gpt-5.6-sol", "openai-gpt-5.6-sol")
+	config.Routing.Deployments = allowDeployments("azure-gpt-5.6-sol", "openai-gpt-5.6-sol")
 	checks := 0
 	_, err := ResolveRequest(RequestInput{
 		Body:   []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"file","file":{"file_data":"data:application/pdf;base64,JVBERi0xLjcK"}}]}]}`),
@@ -205,11 +205,11 @@ func TestRoutingSendsProviderFileIDsOnlyThroughCustomerCredentials(t *testing.T)
 		want        int
 		wantErr     string
 	}{
-		{name: "a customer credential after a Stogas one", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
+		{name: "a customer credential after a Stogas one", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			byok: map[string][]bool{"openai": {false, true}}, want: 1},
-		{name: "Stogas credentials only", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
+		{name: "Stogas credentials only", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			byok: map[string][]bool{"openai": {false, false}}, wantErr: part + " is a provider file ID, which only a BYOK credential can read"},
-		{name: "two customer credentials of a provider", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
+		{name: "two customer credentials of a provider", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			byok: map[string][]bool{"openai": {true, true}}, wantErr: shared + "2 credentials; use a key with one credential for this model"},
 		{name: "customer credentials of two providers", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0, 1}},
 			byok:    map[string][]bool{"azure": {true}, "openai": {true, true}},
@@ -267,7 +267,7 @@ func TestRoutingDeniesOnlyPairsThatReadTheAttachments(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err = ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"text","text":"read this"},{"type":"file","file":{"filename":"a.pdf","file_data":"data:application/pdf;base64,JVBERi0xLjcK"}}]}]}`),
+				Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"text","text":"read this"},{"type":"file","file":{"filename":"a.pdf","file_data":"data:application/pdf;base64,JVBERi0xLjcK"}}]}]}`),
 				Method: "POST", Path: "/v1/chat/completions", Policy: config,
 			})
 			if code := PublicError(err).Code; code != tc.code {
@@ -330,7 +330,7 @@ func TestRoutingSkipsPairsWhosePolicyRefusesOpaqueAttachments(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			configure := func(settings []setting) *policy.Config {
 				config := policyConfig(1)
-				config.Routing.Models = allowModels(gpt...)
+				config.Routing.Deployments = allowDeployments(gpt...)
 				config.Routing.Query = orderedQuery(t, "", gpt...)
 				for _, set := range settings {
 					set(config)
@@ -404,7 +404,7 @@ func TestRoutingSkipsPairsWhosePolicyRefusesMediaTypes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			configure := func(input *policy.Input) *policy.Config {
 				config := policyConfig(1)
-				config.Routing.Models = allowModels(gpt...)
+				config.Routing.Deployments = allowDeployments(gpt...)
 				config.Routing.Query = orderedQuery(t, "", gpt...)
 				config.Input = input
 				return config
@@ -497,7 +497,7 @@ func TestGeminiReadsMediaAndURLsOnlyWhereItsDeploymentDoes(t *testing.T) {
 				}
 			}
 			config := policyConfig(1)
-			config.Routing.Models = allowModels(gemini...)
+			config.Routing.Deployments = allowDeployments(gemini...)
 			config.Routing.Query = orderedQuery(t, "", gemini...)
 			config.Input = tc.input
 			resolved, err := ResolveRequest(RequestInput{
@@ -550,7 +550,7 @@ func TestRoutingReadsComputerScreenshotsAsImages(t *testing.T) {
 				}
 			}
 			config := policyConfig(1)
-			config.Routing.Models = allowModels(gpt...)
+			config.Routing.Deployments = allowDeployments(gpt...)
 			config.Routing.Query = orderedQuery(t, "", gpt...)
 			config.Input = tc.input
 			resolved, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/responses", Policy: config})
@@ -604,7 +604,7 @@ func TestRoutingNamesAttachmentsThatNoDeploymentReadsTogether(t *testing.T) {
 		}
 	}
 	config := policyConfig(2)
-	config.Routing.Models = allowModels(gpt...)
+	config.Routing.Deployments = allowDeployments(gpt...)
 	_, err := ResolveRequest(RequestInput{
 		Body: []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"text","text":"x"},` +
 			`{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgo="}},` +
@@ -645,7 +645,7 @@ func TestRoutingReportsTheErrorOfAPairThatCouldReadTheAttachments(t *testing.T) 
 				}
 			}
 			config := policyConfig(2)
-			config.Routing.Models = allowModels(gpt...)
+			config.Routing.Deployments = allowDeployments(gpt...)
 			_, err := ResolveRequest(RequestInput{
 				Body:   []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}]}]}`),
 				Method: "POST", Path: "/v1/chat/completions", Policy: config,

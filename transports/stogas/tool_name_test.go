@@ -58,7 +58,7 @@ func TestNamesReachEveryProviderWhole(t *testing.T) {
 					t.Fatal(err)
 				}
 				function := request.Tools[0].FunctionDeclarations[0]
-				onGoogle(geminiChatPath, `{"model":"google-cloud-gemini-3.5-flash-lite","messages":[{"role":"user","content":"hi"}],`+
+				onGoogle(geminiChatPath, `{"model":"deployment:google-cloud-gemini-3.5-flash-lite","messages":[{"role":"user","content":"hi"}],`+
 					`"tools":[{"type":"function","function":{"name":"`+function.Name+`","parameters":`+string(function.ParametersJSONSchema)+`}}]}`)
 				sent, _ = sentToGoogle(t, state)
 				reply = func() (*schemas.BifrostResponse, error) {
@@ -137,7 +137,7 @@ func TestEveryFieldTakesALongToolName(t *testing.T) {
 			`{"type":"function_call","call_id":"call_1","namespace":"crm","name":"NAME","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"ok"}],` +
 			`"tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"function","name":"NAME","parameters":` + parameters + `}]}]}`, 2},
 		// Claude Code names the tool of an MCP server mcp__<server>__<tool>.
-		{"Messages", "/v1/messages", `{"model":"anthropic-claude-sonnet-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"},` +
+		{"Messages", "/v1/messages", `{"model":"deployment:anthropic-claude-sonnet-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"},` +
 			`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"NAME","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]}],` +
 			`"tools":[{"name":"NAME","input_schema":` + parameters + `}],"tool_choice":{"type":"tool","name":"NAME"}}`, 3},
 	} {

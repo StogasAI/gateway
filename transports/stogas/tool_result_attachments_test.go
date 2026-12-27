@@ -88,9 +88,9 @@ func TestToolResultAttachmentsReachTheProvider(t *testing.T) {
 	})
 	for _, route := range []string{"chat/completions", "responses"} {
 		t.Run("Claude through "+route, func(t *testing.T) {
-			body, pdf, image := toolResultRequest(t, strings.TrimPrefix(route, "chat/"), "provider:anthropic anthropic-claude-sonnet-4-6")
+			body, pdf, image := toolResultRequest(t, strings.TrimPrefix(route, "chat/"), "provider:anthropic deployment:anthropic-claude-sonnet-4-6")
 			if route == "chat/completions" {
-				body, pdf, image = toolResultRequest(t, "chat", "provider:anthropic anthropic-claude-sonnet-4-6")
+				body, pdf, image = toolResultRequest(t, "chat", "provider:anthropic deployment:anthropic-claude-sonnet-4-6")
 			}
 			body = strings.Replace(body, `{"model"`, `{"max_tokens":50,"model"`, 1)
 			if route == "responses" {
@@ -182,7 +182,7 @@ func TestToolResultAttachmentsNeedADeploymentThatReadsThem(t *testing.T) {
 	// Routing refuses audio in a tool result for a model that hears none there.
 	audio := strings.Replace(body, `{"type":"image_url","image_url":{"url":"`, `{"type":"input_audio","input_audio":{"format":"wav","data":"`, 1)
 	const noAudio = "messages[2].content[2] audio input is not supported by"
-	_, err = catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(strings.Replace(audio, chatRoute, "provider:anthropic anthropic-claude-sonnet-4-6", 1))})
+	_, err = catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(strings.Replace(audio, chatRoute, "provider:anthropic deployment:anthropic-claude-sonnet-4-6", 1))})
 	if err == nil || !strings.Contains(err.Error(), noAudio) {
 		t.Fatalf("a deployment took audio in a tool result: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestAttachmentsChooseTheInterfaceThatReadsThem(t *testing.T) {
 		for _, model := range []string{"openai-gpt-5.6-luna", "azure-gpt-5.6-sol"} {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 				Method: "POST", Path: "/v1/chat/completions", Policy: extracting,
-				Body: []byte(`{"model":"` + model + `","messages":[` + test.messages + `]` + test.rest + `}`),
+				Body: []byte(`{"model":"deployment:` + model + `","messages":[` + test.messages + `]` + test.rest + `}`),
 			})
 			switch {
 			case err != nil && err.Error() != test.want:
@@ -254,14 +254,14 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 		return body
 	}
 	held := func(name string) int64 {
-		tokens, _ := strconv.ParseInt(heldMeters(t, client(t, name, "openai-gpt-6.3-astra"))["cache_write_input_tokens"], 10, 64)
+		tokens, _ := strconv.ParseInt(heldMeters(t, client(t, name, "deployment:openai-gpt-6.3-astra"))["cache_write_input_tokens"], 10, 64)
 		return tokens
 	}
 	billed := func(name string) int64 {
 		return gjson.GetBytes(exchange(t, recorded, name).Response.Body, "usage.input_tokens").Int()
 	}
 	for _, name := range []string{"text and audio", "audio alone", "raw samples", "a custom tool's audio"} {
-		sent, _, _ := providerBody(t, "/v1/responses", client(t, name, "openai-gpt-6.3-astra"))
+		sent, _, _ := providerBody(t, "/v1/responses", client(t, name, "deployment:openai-gpt-6.3-astra"))
 		took := exchange(t, recorded, name)
 		if want := gjson.GetBytes(took.Request.Body, "input").Raw; took.Response.Status != http.StatusOK || !sameJSON(t, sent["input"], []byte(want)) {
 			t.Errorf("%s: sent %.600s", name, sent["input"])
@@ -274,7 +274,7 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 	// On Chat Completions the file and its format stand apart, and OpenAI's models get the same output.
 	spoken := gjson.GetBytes(exchange(t, recorded, "audio alone").Request.Body, "input.2.output")
 	_, wavFile, _ := strings.Cut(spoken.Get("0.audio_url").Str, "base64,")
-	chat := `{"model":"openai-gpt-6.3-astra","messages":[{"role":"user","content":"Record a sound."},` +
+	chat := `{"model":"deployment:openai-gpt-6.3-astra","messages":[{"role":"user","content":"Record a sound."},` +
 		`{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"record","arguments":"{}"}}]},` +
 		`{"role":"tool","tool_call_id":"call_1","content":[{"type":"input_audio","input_audio":{"data":"` + wavFile + `","format":"wav"}}]}]}`
 	if sent, _, _ := providerBody(t, "/v1/chat/completions", chat); !sameJSON(t, []byte(gjson.GetBytes(sent["input"], "2.output").Raw), []byte(spoken.Raw)) {
@@ -286,18 +286,18 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 	}
 
 	const wave = "UklGRiQAAABXQVZF"
-	for _, model := range []string{"google-cloud-gemini-3.8-flash", "google-ai-studio-gemini-3.8-flash"} {
+	for _, deployment := range []string{"google-cloud-gemini-3.8-flash", "google-ai-studio-gemini-3.8-flash"} {
 		for path, part := range map[string]string{
 			geminiChatPath:      `{"type":"input_audio","input_audio":{"data":"` + wave + `","format":"wav"}}`,
 			geminiResponsesPath: `{"type":"input_audio","audio_url":"data:audio/wav;base64,` + wave + `"}`,
 		} {
-			places, err := geminiFileParts(t, path, model, part)
+			places, err := geminiFileParts(t, path, deployment, part)
 			if err != nil {
 				t.Fatal(err)
 			}
 			for place, got := range places {
 				if want := `{"inlineData":{"data":"` + wave + `","mimeType":"audio/wav"}}`; !sameJSON(t, []byte(got.Raw), []byte(want)) {
-					t.Errorf("%s: %s of %s holds %s, want %s", model, place, path, got.Raw, want)
+					t.Errorf("%s: %s of %s holds %s, want %s", deployment, place, path, got.Raw, want)
 				}
 			}
 		}
@@ -308,7 +308,7 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 		`{"input":{"mediaTypes":{"allow":["text/plain"]}}}`:             "input[2].output[1] is audio/wav, which input.mediaTypes refuses",
 		`{"input":{"mediaTypes":{"allow":["text/plain","audio/wav"]}}}`: "",
 	} {
-		_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: organizationPolicy(t, policy), Body: []byte(client(t, "text and audio", "openai-gpt-6.3-astra"))})
+		_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: organizationPolicy(t, policy), Body: []byte(client(t, "text and audio", "deployment:openai-gpt-6.3-astra"))})
 		if want == "" && err != nil || want != "" && (err == nil || err.Error() != want) {
 			t.Errorf("under %s: %v, want %q", policy, err, want)
 		}
@@ -318,11 +318,11 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 		t.Fatalf("OpenAI answered %d for a model that hears no audio", status)
 	}
 	for model, want := range map[string]string{
-		"openai-gpt-6-luna":           "input[2].output[1] audio input is not supported by",
-		"azure-gpt-6.3-astra":         "input[2].output[1] audio input is not supported by",
-		"anthropic-claude-haiku-5-5":  "input[2].output[1] audio input is not supported by",
-		"google-cloud-muse-ember-1.1": "input[2].output[1] audio input is not supported by",
-		"google-cloud-grok-4.7":       "input[2].output[1] audio in tool results is not supported by",
+		"deployment:openai-gpt-6-luna":           "input[2].output[1] audio input is not supported by",
+		"deployment:azure-gpt-6.3-astra":         "input[2].output[1] audio input is not supported by",
+		"deployment:anthropic-claude-haiku-5-5":  "input[2].output[1] audio input is not supported by",
+		"deployment:google-cloud-muse-ember-1.1": "input[2].output[1] audio input is not supported by",
+		"deployment:google-cloud-grok-4.7":       "input[2].output[1] audio in tool results is not supported by",
 	} {
 		if err := requestCheckError(t, "/v1/responses", client(t, "text and audio", model)); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", model, err, want)
@@ -340,7 +340,7 @@ func TestFilesKeepTheirDetail(t *testing.T) {
 	details := 0
 	for name, took := range recorded {
 		api, _, _ := strings.Cut(name, ": ")
-		model, ok := map[string]string{"gpt-6-luna": "openai-gpt-6-luna", "gpt-5.6-sol on Azure": "azure-gpt-5.6-sol", "muse on Agent Platform": "google-cloud-muse-ember-1.1"}[api]
+		model, ok := map[string]string{"gpt-6-luna": "deployment:openai-gpt-6-luna", "gpt-5.6-sol on Azure": "deployment:azure-gpt-5.6-sol", "muse on Agent Platform": "deployment:google-cloud-muse-ember-1.1"}[api]
 		if !ok {
 			continue
 		}
@@ -358,7 +358,7 @@ func TestFilesKeepTheirDetail(t *testing.T) {
 		if api != "gpt-6-luna" {
 			continue
 		}
-		for _, model := range []string{"anthropic-claude-haiku-5-5", "azure-claude-haiku-5-5-v2"} {
+		for _, model := range []string{"deployment:anthropic-claude-haiku-5-5", "deployment:azure-claude-haiku-5-5-v2"} {
 			client, _ = sjson.Set(client, "model", model)
 			if sent, _, _ := providerBody(t, "/v1/responses", client); !strings.Contains(string(sent["messages"]), `"document"`) || strings.Contains(string(sent["messages"]), `"detail"`) {
 				t.Errorf("%s: %s gets %.600s", name, model, sent["messages"])
@@ -369,14 +369,14 @@ func TestFilesKeepTheirDetail(t *testing.T) {
 		t.Errorf("%d requests kept a detail, want 15", details)
 	}
 	const pdf = `"filename":"a.pdf","file_data":"data:application/pdf;base64,JVBERi0xLjQK","detail":"high"`
-	for _, model := range []string{"google-cloud-gemini-3.8-flash", "google-cloud-muse-ember-1.1", "openai-gpt-6-luna route:openai-chat-completions", "anthropic-claude-haiku-5-5"} {
+	for _, model := range []string{"deployment:google-cloud-gemini-3.8-flash", "deployment:google-cloud-muse-ember-1.1", "deployment:openai-gpt-6-luna route:openai-chat-completions", "deployment:anthropic-claude-haiku-5-5"} {
 		body := `{"model":"` + model + `","messages":[{"role":"user","content":[{"type":"file","file":{` + pdf + `}}]}]}`
 		if err := requestCheckError(t, "/v1/chat/completions", body); err == nil || !strings.Contains(err.Error(), "detail") {
 			t.Errorf("%s: a detail of a Chat Completions file: %v", model, err)
 		}
 	}
 	for _, detail := range []string{`7`, `["high"]`} {
-		body := `{"model":"openai-gpt-6-luna","input":[{"role":"user","content":[{"type":"input_file",` + strings.Replace(pdf, `"high"`, detail, 1) + `}]}]}`
+		body := `{"model":"deployment:openai-gpt-6-luna","input":[{"role":"user","content":[{"type":"input_file",` + strings.Replace(pdf, `"high"`, detail, 1) + `}]}]}`
 		if err := requestCheckError(t, "/v1/responses", body); err == nil || !strings.Contains(err.Error(), "detail") {
 			t.Errorf("the detail %s: %v", detail, err)
 		}
@@ -423,9 +423,9 @@ func TestTextPartsOfAToolResultReachEachModelAsItReadsThem(t *testing.T) {
 			`{"role":"tool","tool_call_id":"call_1","content":` + chat.Replace(string(parts)) + `}],"tools":[{"type":"function","function":{"name":"look","parameters":{"type":"object","properties":{}}}}]}`
 	}
 	for _, test := range []struct{ model, recorded, form string }{
-		{"openai-gpt-5.6-sol", "OpenAI responses", "joined"},
-		{"azure-gpt-5.6-sol", "Azure responses", "joined"},
-		{"google-cloud-muse-ember-1.1", "Muse Ember", "lines"},
+		{"deployment:openai-gpt-5.6-sol", "OpenAI responses", "joined"},
+		{"deployment:azure-gpt-5.6-sol", "Azure responses", "joined"},
+		{"deployment:google-cloud-muse-ember-1.1", "Muse Ember", "lines"},
 	} {
 		parts, want := exchange(t, recorded, test.recorded+": parts"), exchange(t, recorded, test.recorded+": "+test.form)
 		if tokens(parts) != tokens(want) {
@@ -446,10 +446,10 @@ func TestTextPartsOfAToolResultReachEachModelAsItReadsThem(t *testing.T) {
 		marked = `[{"type":"input_text","text":"a","prompt_cache_breakpoint":{"mode":"explicit"}},{"type":"input_text","text":"b"}]`
 	)
 	for _, test := range []struct{ name, model, parts, want string }{
-		{"an image among them", "openai-gpt-5.6-sol", mixed, `"output":[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"},{"type":"input_image"`},
-		{"a prompt cache breakpoint", "openai-gpt-5.6-sol", marked, `"output":[{"type":"input_text","text":"a","prompt_cache_breakpoint":{"mode":"explicit"}},{"type":"input_text","text":"b"}]`},
-		{"an open model", "azure-deepseek-v4-flash-0423", `[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"}]`, `"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]`},
-		{"Claude", "anthropic-claude-sonnet-4-6", `[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"}]`, `"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]`},
+		{"an image among them", "deployment:openai-gpt-5.6-sol", mixed, `"output":[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"},{"type":"input_image"`},
+		{"a prompt cache breakpoint", "deployment:openai-gpt-5.6-sol", marked, `"output":[{"type":"input_text","text":"a","prompt_cache_breakpoint":{"mode":"explicit"}},{"type":"input_text","text":"b"}]`},
+		{"an open model", "deployment:azure-deepseek-v4-flash-0423", `[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"}]`, `"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]`},
+		{"Claude", "deployment:anthropic-claude-sonnet-4-6", `[{"type":"input_text","text":"a"},{"type":"input_text","text":"b"}]`, `"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]`},
 	} {
 		body, _, _ := providerBody(t, geminiResponsesPath, request(geminiResponsesPath, test.model, json.RawMessage(test.parts)))
 		if sent := string(body["input"]) + string(body["messages"]); !strings.Contains(sent, test.want) {

@@ -80,7 +80,7 @@ func updateExchange(t *testing.T, name string) (providerExchange, string) {
 	return recorded, changedRequest(t, string(recorded.Request.Body), func(body map[string]any) {
 		prefix := "provider:openai "
 		if strings.HasPrefix(name, "azure ") {
-			prefix = "azure-"
+			prefix = "deployment:azure-"
 		}
 		body["model"] = prefix + body["model"].(string)
 		for _, item := range body["input"].([]any) {
@@ -245,7 +245,7 @@ func TestConfigurationUpdatesReachClaudeAsMessages(t *testing.T) {
 			if err := json.Unmarshal(recorded.Request.Body, &took); err != nil || recorded.Response.Status != 200 {
 				t.Fatalf("%s, %s: Claude answered %d: %v", capture, test.name, recorded.Response.Status, err)
 			}
-			sent, ctx, _ := providerBody(t, "/v1/responses", `{"model":"`+deployment+`",`+test.fields+`,"input":[`+strings.Join(test.input, ",")+`]}`)
+			sent, ctx, _ := providerBody(t, "/v1/responses", `{"model":"deployment:`+deployment+`",`+test.fields+`,"input":[`+strings.Join(test.input, ",")+`]}`)
 			got, want := settingsOutline(t, sent), settingsOutline(t, took)
 			// The results of two calls go out as two messages of one turn there.
 			if test.name == "between two calls" {
@@ -280,24 +280,24 @@ func TestConfigurationUpdatesOnEachDeployment(t *testing.T) {
 		{"null is no setting", "provider:openai gpt-6-luna", low, []string{`{"type":"configuration_update","id":null,"reasoning":null,"text":{"format":{"type":"text"}}}`}, "[low] user assistant update[text] user", "low"},
 		{"an own format that OpenAI's items refuse", "provider:openai gpt-6-luna", low + `,"text":{"format":{"type":"json_object"},"verbosity":"low"}`, []string{greetingUpdate, effortUpdate("high")}, "[low greeting] user assistant update[high] user", "high"},
 		{"an own format in place", "provider:openai gpt-6-luna", low + `,"text":{"format":` + greetingFormat + `}`, []string{`{"type":"configuration_update","text":{"format":{"type":"text"}}}`}, "[low greeting] user assistant update[text] user", "low"},
-		{"a model that always reasons", "openai-gpt-6.1-sol", low, []string{effortUpdate("none")}, "[low] user assistant update[low] user", "low"},
+		{"a model that always reasons", "deployment:openai-gpt-6.1-sol", low, []string{effortUpdate("none")}, "[low] user assistant update[low] user", "low"},
 		{"an own budget", "provider:openai gpt-6-luna", `"max_output_tokens":10000,"reasoning":{"max_tokens":9000}`, []string{effortUpdate("low")}, "[high] user assistant update[low] user", "low"},
 		{"an own effort as an alias", "provider:openai gpt-6-luna", `"reasoning.effort":"xhigh"`, []string{effortUpdate("low")}, "[xhigh] user assistant update[low] user", "low"},
-		{"Azure's formats at the top", "azure-gpt-5.6-luna", low, []string{greetingUpdate, effortUpdate("high")}, "[low greeting] user assistant update[high] user", "high"},
-		{"an open model on Chat Completions", "azure-deepseek-v4-flash-0423", none, []string{effortUpdate("high"), greetingUpdate}, "[high json_schema] user assistant user", "high"},
-		{"reasoning turned off on an open model", "azure-deepseek-v4-flash-0423", low, []string{effortUpdate("none")}, "[none] user assistant user", "none"},
-		{"Claude", "anthropic-claude-opus-5-5", low, []string{effortUpdate("max")}, "[low] user assistant system[max] user", "max"},
-		{"Claude without a setting of its own", "anthropic-claude-opus-5-5", `"store":false`, []string{effortUpdate("low")}, "[] user assistant system[low] user", "low"},
-		{"Claude on AWS", "aws-claude-fable-5-1", low, []string{effortUpdate("high")}, "[low] user assistant system[high] user", "high"},
-		{"an effort that Claude lacks", "anthropic-claude-opus-5-5", low, []string{effortUpdate("minimal"), effortUpdate("medium")}, "[low] user assistant system[low] system[medium] user", "medium"},
+		{"Azure's formats at the top", "deployment:azure-gpt-5.6-luna", low, []string{greetingUpdate, effortUpdate("high")}, "[low greeting] user assistant update[high] user", "high"},
+		{"an open model on Chat Completions", "deployment:azure-deepseek-v4-flash-0423", none, []string{effortUpdate("high"), greetingUpdate}, "[high json_schema] user assistant user", "high"},
+		{"reasoning turned off on an open model", "deployment:azure-deepseek-v4-flash-0423", low, []string{effortUpdate("none")}, "[none] user assistant user", "none"},
+		{"Claude", "deployment:anthropic-claude-opus-5-5", low, []string{effortUpdate("max")}, "[low] user assistant system[max] user", "max"},
+		{"Claude without a setting of its own", "deployment:anthropic-claude-opus-5-5", `"store":false`, []string{effortUpdate("low")}, "[] user assistant system[low] user", "low"},
+		{"Claude on AWS", "deployment:aws-claude-fable-5-1", low, []string{effortUpdate("high")}, "[low] user assistant system[high] user", "high"},
+		{"an effort that Claude lacks", "deployment:anthropic-claude-opus-5-5", low, []string{effortUpdate("minimal"), effortUpdate("medium")}, "[low] user assistant system[low] system[medium] user", "medium"},
 		// A message cannot turn thinking off.
-		{"none on Claude", "anthropic-claude-haiku-5-5", `"reasoning":{"effort":"high"}`, []string{effortUpdate("none")}, "[high] user assistant system[low] user", "low"},
-		{"a format on Claude", "anthropic-claude-opus-5-5", low, []string{greetingUpdate, effortUpdate("high")}, "[low json_schema] user assistant system[high] user", "high"},
+		{"none on Claude", "deployment:anthropic-claude-haiku-5-5", `"reasoning":{"effort":"high"}`, []string{effortUpdate("none")}, "[high] user assistant system[low] user", "low"},
+		{"a format on Claude", "deployment:anthropic-claude-opus-5-5", low, []string{greetingUpdate, effortUpdate("high")}, "[low json_schema] user assistant system[high] user", "high"},
 		// Claude takes no other effort while thinking is off.
-		{"a request that turns Claude's thinking off", "anthropic-claude-haiku-5-5", none, []string{effortUpdate("high")}, "[high] user assistant user", "high"},
-		{"none where Claude always thinks", "anthropic-claude-opus-5-5", none, []string{effortUpdate("high")}, "[low] user assistant system[high] user", "high"},
-		{"a Claude model that takes no such message", "anthropic-claude-sonnet-4-6", low, []string{effortUpdate("max")}, "[max] user assistant user", "max"},
-		{"a Claude model that takes none on AWS", "aws-claude-haiku-5-5", low, []string{effortUpdate("high")}, "[high] user assistant user", "high"},
+		{"a request that turns Claude's thinking off", "deployment:anthropic-claude-haiku-5-5", none, []string{effortUpdate("high")}, "[high] user assistant user", "high"},
+		{"none where Claude always thinks", "deployment:anthropic-claude-opus-5-5", none, []string{effortUpdate("high")}, "[low] user assistant system[high] user", "high"},
+		{"a Claude model that takes no such message", "deployment:anthropic-claude-sonnet-4-6", low, []string{effortUpdate("max")}, "[max] user assistant user", "max"},
+		{"a Claude model that takes none on AWS", "deployment:aws-claude-haiku-5-5", low, []string{effortUpdate("high")}, "[high] user assistant user", "high"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			request := `{"model":"` + test.model + `",` + test.fields + `,"input":[` + strings.Join(append(append([]string{user, assistant}, test.updates...), user), ",") + `]}`
@@ -349,7 +349,7 @@ func TestConfigurationUpdatesOnEachDeployment(t *testing.T) {
 			}
 		})
 	}
-	sent, _, _ := providerBody(t, "/v1/responses", `{"model":"google-cloud-gemini-3.8-flash",`+low+`,"input":[`+user+`,`+assistant+`,`+effortUpdate("high")+`,`+user+`]}`)
+	sent, _, _ := providerBody(t, "/v1/responses", `{"model":"deployment:google-cloud-gemini-3.8-flash",`+low+`,"input":[`+user+`,`+assistant+`,`+effortUpdate("high")+`,`+user+`]}`)
 	if config := string(sent["generationConfig"]); !strings.Contains(config, `"thinkingLevel":"high"`) || strings.Count(string(sent["contents"]), `"role"`) != 3 {
 		t.Errorf("Gemini gets %s and %s", config, sent["contents"])
 	}
@@ -364,11 +364,11 @@ func TestContinuedRepliesKeepTheirConfigurationUpdates(t *testing.T) {
 	for _, test := range []struct{ name, model, fields, update, want string }{
 		{"an effort", "provider:openai gpt-6-luna", compacts, effortUpdate("high"), "openai-gpt-6-luna"},
 		{"a format", "provider:openai gpt-6-luna", compacts, greetingUpdate, "openai-gpt-6-luna"},
-		{"a format on Azure", "azure-gpt-5.6-luna", compacts, greetingUpdate, ""},
-		{"an effort on Azure", "azure-gpt-5.6-luna", compacts, effortUpdate("high"), "azure-gpt-5.6-luna"},
+		{"a format on Azure", "deployment:azure-gpt-5.6-luna", compacts, greetingUpdate, ""},
+		{"an effort on Azure", "deployment:azure-gpt-5.6-luna", compacts, effortUpdate("high"), "azure-gpt-5.6-luna"},
 		{"a JSON object", "provider:openai gpt-6-luna", compacts, `{"type":"configuration_update","text":{"format":{"type":"json_object"}}}`, ""},
 		{"an older model", "provider:openai gpt-5.5", compacts, effortUpdate("high"), ""},
-		{"pro mode", "openai-gpt-6-luna-pro", compacts, effortUpdate("high"), ""},
+		{"pro mode", "deployment:openai-gpt-6-luna-pro", compacts, effortUpdate("high"), ""},
 		{"automatic truncation", "provider:openai gpt-6-luna", compacts + `,"truncation":"auto"`, effortUpdate("high"), ""},
 		{"a compaction on request", "provider:openai gpt-5.5", own, effortUpdate("high") + `,{"type":"compaction_trigger"}`, "openai-gpt-5.5-2026-04-23"},
 		{"a stored reply", "provider:openai gpt-6-luna", stores, effortUpdate("high"), "openai-gpt-6-luna"},
@@ -472,7 +472,7 @@ func TestMalformedConfigurationUpdatesAreRefused(t *testing.T) {
 		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":{"effort":"low","max_tokens":2000},`, want: "reasoning effort conflicts with a manual reasoning token limit"},
 		{item: `,"text":{"format":{"type":"text"}}`, fields: `"text":"json",`, want: "text has an invalid type or value"},
 	} {
-		for _, model := range []string{"provider:openai gpt-6-luna", "azure-deepseek-v4-flash-0423", "anthropic-claude-opus-5-5"} {
+		for _, model := range []string{"provider:openai gpt-6-luna", "deployment:azure-deepseek-v4-flash-0423", "deployment:anthropic-claude-opus-5-5"} {
 			err := requestCheckError(t, "/v1/responses", `{"model":"`+model+`",`+test.fields+`"input":[{"type":"additional_tools","role":"developer","tools":[{"type":"function","name":"look"}]},`+
 				`{"role":"user","content":"Say hi."},{"type":"configuration_update"`+test.item+`}]}`)
 			if err == nil || catalog.PublicError(err).Message != test.want || catalog.PublicError(err).StatusCode != 400 {
@@ -485,9 +485,9 @@ func TestMalformedConfigurationUpdatesAreRefused(t *testing.T) {
 	xml := `{"format":{"type":"xml"}}`
 	for _, test := range []struct{ model, fields, item, want string }{
 		{"provider:openai gpt-6-luna", ``, xml, ""},
-		{"azure-deepseek-v4-flash-0423", ``, xml, "input[1].text.format.type is not supported on deployment azure-deepseek-v4-flash-0423. Remove it or choose another deployment."},
-		{"anthropic-claude-opus-5-5", ``, xml, "input[1].text.format.type is not supported on deployment anthropic-claude-opus-5-5. Remove it or choose another deployment."},
-		{"anthropic-claude-opus-5-5", `"text":` + xml + `,`, `{"format":{"type":"text"}}`, "text.format.type is not supported on deployment anthropic-claude-opus-5-5. Remove it or choose another deployment."},
+		{"deployment:azure-deepseek-v4-flash-0423", ``, xml, "input[1].text.format.type is not supported on deployment azure-deepseek-v4-flash-0423. Remove it or choose another deployment."},
+		{"deployment:anthropic-claude-opus-5-5", ``, xml, "input[1].text.format.type is not supported on deployment anthropic-claude-opus-5-5. Remove it or choose another deployment."},
+		{"deployment:anthropic-claude-opus-5-5", `"text":` + xml + `,`, `{"format":{"type":"text"}}`, "text.format.type is not supported on deployment anthropic-claude-opus-5-5. Remove it or choose another deployment."},
 	} {
 		got := ""
 		if err := requestCheckError(t, "/v1/responses", `{"model":"`+test.model+`",`+test.fields+`"input":[{"role":"user","content":"Say hi."},{"type":"configuration_update","text":`+test.item+`}]}`); err != nil {

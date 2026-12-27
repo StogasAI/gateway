@@ -19,8 +19,8 @@ func TestImageOptionsReachOnlyOpenAIResponses(t *testing.T) {
 		{name: "OpenAI", model: "provider:openai gpt-5.6-luna", image: `{"context_compression":"enabled"}`, want: `{"context_compression":"enabled"}`},
 		{name: "OpenAI auto", model: "provider:openai gpt-5.6-luna", image: `{"context_compression":"auto"}`, want: `{"context_compression":"auto"}`},
 		{name: "OpenAI without a value", model: "provider:openai gpt-5.6-luna", image: `{}`, want: `{}`},
-		{name: "Azure goes without", model: "azure-gpt-5.6-luna", image: `{"context_compression":"disabled"}`},
-		{name: "Claude goes without", model: "anthropic-claude-opus-4-8", image: `{"context_compression":"disabled"}`},
+		{name: "Azure goes without", model: "deployment:azure-gpt-5.6-luna", image: `{"context_compression":"disabled"}`},
+		{name: "Claude goes without", model: "deployment:anthropic-claude-opus-4-8", image: `{"context_compression":"disabled"}`},
 		{name: "another member", model: "provider:openai gpt-5.6-luna", image: `{"detail":"high"}`, err: "Unknown parameter: 'image.detail'."},
 	} {
 		t.Run(item.name, func(t *testing.T) {

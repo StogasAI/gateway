@@ -192,7 +192,7 @@ func geminiClientOf(t *testing.T, path, deployment string, recorded providerExch
 			messages = append(messages, map[string]any{"role": "assistant", "content": asks[0].Text})
 		}
 	}
-	request := map[string]any{"model": deployment}
+	request := map[string]any{"model": "deployment:" + deployment}
 	var tools []any
 	strict := asked.ToolConfig.Calling.Mode == "VALIDATED"
 	for _, tool := range asked.Tools {
@@ -362,12 +362,12 @@ func TestGeminiReadsFilesThatGoogleHolds(t *testing.T) {
 		}
 	}
 	for name, test := range map[string]struct{ deployment, id string }{
-		"a file at OpenAI":                        {"google-ai-studio-gemini-3.8-flash", "file-abc123"},
-		"an object for the Developer API":         {"google-ai-studio-gemini-3.8-flash", "gs://bucket/a.pdf"},
-		"an uploaded file for Agent Platform":     {"google-cloud-gemini-3.8-flash", "files/abc-123"},
-		"another address of the Developer API":    {"google-ai-studio-gemini-3.8-flash", "https://generativelanguage.googleapis.com/v1/files/abc-123"},
-		"a model with a price of its own (Files)": {"google-ai-studio-gemini-3.1-flash-lite", "files/abc-123"},
-		"a model with a price of its own (GCS)":   {"google-cloud-gemini-3.1-flash-lite", "gs://bucket/a.pdf"},
+		"a file at OpenAI":                        {"deployment:google-ai-studio-gemini-3.8-flash", "file-abc123"},
+		"an object for the Developer API":         {"deployment:google-ai-studio-gemini-3.8-flash", "gs://bucket/a.pdf"},
+		"an uploaded file for Agent Platform":     {"deployment:google-cloud-gemini-3.8-flash", "files/abc-123"},
+		"another address of the Developer API":    {"deployment:google-ai-studio-gemini-3.8-flash", "https://generativelanguage.googleapis.com/v1/files/abc-123"},
+		"a model with a price of its own (Files)": {"deployment:google-ai-studio-gemini-3.1-flash-lite", "files/abc-123"},
+		"a model with a price of its own (GCS)":   {"deployment:google-cloud-gemini-3.1-flash-lite", "gs://bucket/a.pdf"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for at, body := range map[string]string{
@@ -394,7 +394,7 @@ func geminiFileParts(t *testing.T, path, deployment, part string) (map[string]gj
 			`{"type":"function_call","call_id":"call_1","name":"open","arguments":"{}"},` +
 			`{"type":"function_call_output","call_id":"call_1","output":[` + part + `]}],"tools":[{"type":"function","name":"open"}]`
 	}
-	state, err := resolveGoogleState(t, path, `{"model":"`+deployment+`",`+body+`}`)
+	state, err := resolveGoogleState(t, path, `{"model":"deployment:`+deployment+`",`+body+`}`)
 	if err != nil {
 		return nil, err
 	}
@@ -488,7 +488,7 @@ func TestGeminiGetsEachFileUnderItsType(t *testing.T) {
 		}
 	}
 	for _, deployment := range []string{"google-ai-studio-gemini-3.8-flash", "google-cloud-gemini-3.8-flash"} {
-		state, err := resolveGoogleState(t, geminiChatPath, `{"model":"`+deployment+`","messages":[{"role":"user","content":"hi"}]}`)
+		state, err := resolveGoogleState(t, geminiChatPath, `{"model":"deployment:`+deployment+`","messages":[{"role":"user","content":"hi"}]}`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -628,7 +628,7 @@ func TestGeminiGetsVideoParts(t *testing.T) {
 		if strings.HasPrefix(test.body, `"input"`) {
 			path = geminiResponsesPath
 		}
-		if err := requestCheckError(t, path, `{"model":"google-ai-studio-gemini-3.8-flash",`+test.body+`}`); err == nil || !strings.Contains(err.Error(), test.want) {
+		if err := requestCheckError(t, path, `{"model":"deployment:google-ai-studio-gemini-3.8-flash",`+test.body+`}`); err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: %v", test.body, err)
 		}
 	}
@@ -639,7 +639,7 @@ func TestGeminiGetsVideoParts(t *testing.T) {
 func TestGeminiHoldsWhatAFileIs(t *testing.T) {
 	catalogtest.UseFallback(t)
 	held := func(parts string) (int, int) {
-		tokens, state := heldInputTokens(t, `{"model":"google-cloud-gemini-3.8-flash","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}`+parts+`]}]}`)
+		tokens, state := heldInputTokens(t, `{"model":"deployment:google-cloud-gemini-3.8-flash","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}`+parts+`]}]}`)
 		return int(tokens), state.Resolution.Deployment.MaxInputTokens
 	}
 	text, whole := held("")
@@ -732,7 +732,7 @@ func TestGeminiGetsWhatClientsSay(t *testing.T) {
 				if strings.Contains(test.client, `"input":`) {
 					at = geminiResponsesPath
 				}
-				sent := googleBody(t, at, `{"model":"`+provider+`-gemini-3.8-flash",`+test.client+`}`)
+				sent := googleBody(t, at, `{"model":"deployment:`+provider+`-gemini-3.8-flash",`+test.client+`}`)
 				if got := gjson.GetBytes(sent, "contents").Raw; !sameJSON(t, []byte(got), []byte(test.contents)) {
 					t.Errorf("contents %s, want %s", got, test.contents)
 				}
@@ -748,7 +748,7 @@ func TestGeminiGetsWhatClientsSay(t *testing.T) {
 		"a result":  chatResult(`[{"type":"image_url","image_url":{"url":"data:image/png;base64,&&&&"}}]`),
 	} {
 		t.Run("data that is not base64 in "+name, func(t *testing.T) {
-			state, err := resolveGoogleState(t, geminiChatPath, `{"model":"google-ai-studio-gemini-3.8-flash",`+client+`}`)
+			state, err := resolveGoogleState(t, geminiChatPath, `{"model":"deployment:google-ai-studio-gemini-3.8-flash",`+client+`}`)
 			if err != nil {
 				if !strings.Contains(err.Error(), "base64") {
 					t.Fatal(err)
@@ -798,7 +798,7 @@ func TestGeminiGetsTheChoiceOfFunctions(t *testing.T) {
 			if strings.Contains(test.client, `"input":`) {
 				at = geminiResponsesPath
 			}
-			sent := googleBody(t, at, `{"model":"`+provider+`-gemini-3.8-flash",`+test.client+`}`)
+			sent := googleBody(t, at, `{"model":"deployment:`+provider+`-gemini-3.8-flash",`+test.client+`}`)
 			var functions []string
 			for _, name := range gjson.GetBytes(sent, "tools.0.functionDeclarations.#.name").Array() {
 				functions = append(functions, name.String())
@@ -822,7 +822,7 @@ func TestGeminiGetsSamplingFieldsThatItReads(t *testing.T) {
 		"google-ai-studio-gemini-4-hydrogen":     `{}`,
 		"google-ai-studio-gemini-helium":         `{}`,
 	} {
-		sent := googleBody(t, geminiChatPath, `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}],"temperature":0,"top_p":0,"top_k":1,"seed":0,"frequency_penalty":0,"presence_penalty":0}`)
+		sent := googleBody(t, geminiChatPath, `{"model":"deployment:`+model+`","messages":[{"role":"user","content":"hi"}],"temperature":0,"top_p":0,"top_k":1,"seed":0,"frequency_penalty":0,"presence_penalty":0}`)
 		var generation map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(gjson.GetBytes(sent, "generationConfig").Raw), &generation); err != nil {
 			t.Fatal(err)
@@ -833,7 +833,7 @@ func TestGeminiGetsSamplingFieldsThatItReads(t *testing.T) {
 		}
 	}
 	// Google's seed has 32 bits, and core says so of a longer one.
-	state, err := resolveGoogleState(t, geminiChatPath, `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],"seed":2147483648}`)
+	state, err := resolveGoogleState(t, geminiChatPath, `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],"seed":2147483648}`)
 	if err != nil {
 		t.Fatal(err)
 	}

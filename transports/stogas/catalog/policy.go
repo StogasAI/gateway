@@ -144,12 +144,12 @@ type routingQuery struct {
 }
 
 // refusal is what of a query's policy leaves a deployment out whatever credential calls it: its
-// model lists, or, from 0, the filter at that place.
+// deployment lists, or, from 0, the filter at that place.
 type refusal int
 
 const (
-	admitted        refusal = -1
-	refusedByModels refusal = -2
+	admitted       refusal = -1
+	refusedByLists refusal = -2
 )
 
 // screen returns the function that says whether the query's policy leaves a path out whatever
@@ -165,7 +165,7 @@ func (q routingQuery) screen() func(path *policy.Path) refusal {
 	models := make(map[string]refusal)
 	return func(path *policy.Path) refusal {
 		if !routing.Admits(q.state.policyNames(), path) {
-			return refusedByModels
+			return refusedByLists
 		}
 		if !several {
 			return admitted
@@ -185,8 +185,8 @@ func (q routingQuery) screen() func(path *policy.Path) refusal {
 
 // refusedBy locates the setting that leaves a path out.
 func (q routingQuery) refusedBy(path *policy.Path, by refusal) (policy.Origin, bool) {
-	if by == refusedByModels {
-		return q.policy.ModelsOrigin(q.state.policyNames(), path)
+	if by == refusedByLists {
+		return q.policy.DeploymentsOrigin(q.state.policyNames(), path)
 	}
 	return q.policy.FilterOrigin(int(by))
 }
@@ -221,7 +221,7 @@ func (q routingQuery) interfaceRefusal() error {
 	return refusal
 }
 
-// routedOut names the policies whose model lists and filters leave out deployments that the query
+// routedOut names the policies whose lists and filters leave out deployments that the query
 // would reach without them.
 func (q routingQuery) routedOut() []billing.RefusedBy {
 	q.trace = nil
@@ -537,16 +537,8 @@ func routingRefusal(refusals []billing.RefusedBy) APIError {
 		public.Message = fmt.Sprintf("The routing lists and filters of the %s policy leave no deployment for this request. Change the request or the policy.", scopes[0])
 		return public
 	}
-	public.Message = fmt.Sprintf("The routing lists and filters of the %s policies leave no deployment for this request. Change the request or the policies.", enumerated(scopes, "and"))
+	public.Message = fmt.Sprintf("The routing lists and filters of the %s policies leave no deployment for this request. Change the request or the policies.", policy.Enumerated(scopes, "and"))
 	return public
-}
-
-// enumerated lists names in a sentence, with the conjunction before the last one.
-func enumerated(names []string, conjunction string) string {
-	if last := len(names) - 1; last > 0 {
-		return strings.Join(names[:last], ", ") + " " + conjunction + " " + names[last]
-	}
-	return strings.Join(names, "")
 }
 
 type routingCandidates struct {
@@ -862,15 +854,15 @@ func (r *ResolvedRequest) policyRequestData() policyRequestData {
 
 func (v *resolvedPolicyValues) PolicyContext() *policy.Context { return &v.context }
 
-// admits reports whether the model lists of a configuration leave the candidate's deployment.
+// admits reports whether the deployment lists of a configuration leave the candidate's deployment.
 func (v *resolvedPolicyValues) admits(config *policy.Config) bool {
 	return config == nil || config.Routing.Admits(v.context.Names, &v.context.Records.Path)
 }
 
-// modelsOrigin locates the first of a configuration's model lists that leaves the candidate's
+// listsOrigin locates the first of a configuration's deployment lists that leaves the candidate's
 // deployment out.
-func (v *resolvedPolicyValues) modelsOrigin(config *policy.Config) *policy.Origin {
-	if origin, ok := config.ModelsOrigin(v.context.Names, &v.context.Records.Path); ok {
+func (v *resolvedPolicyValues) listsOrigin(config *policy.Config) *policy.Origin {
+	if origin, ok := config.DeploymentsOrigin(v.context.Names, &v.context.Records.Path); ok {
 		return &origin
 	}
 	return nil

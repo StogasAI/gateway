@@ -15,61 +15,65 @@ type Targets struct {
 
 func (t Targets) listed() bool { return t.Include != nil || t.Exclude != nil }
 
-// targetKinds are the resources that include and exclude list, under the names that delegation
-// gives them. A credential is chosen for each attempt, so neither lists it. Only include lists
-// roles: a rule for a role covers a member while they hold it, as the role's own policy does, but
-// an excluded role would let whoever gives roles take a member out of a rule that they cannot
-// edit.
-var targetKinds = map[string]Scope{"folders": FolderScope, "roles": RoleScope, "members": MemberScope, "keys": KeyScope}
-
-// The entries of a list of keys that name every key of a kind instead of one key: the members' own
-// keys, or the service keys. A key keeps its kind.
+// The IDs of a key's name that stand for every key of a kind instead of one key: key:member for the
+// members' own keys, and key:service for the service keys. A key keeps its kind.
 const (
 	everyMemberKey  = "member"
 	everyServiceKey = "service"
 )
 
-// parseTargets reads the include and exclude of the named rule or limit.
+// parseTargets reads the include and exclude of the named rule or limit, whose entries name folders,
+// members and keys, and in include roles. A credential is chosen for each attempt, so neither
+// names one. Only include names roles: a rule for a role covers a member while they hold it, as the
+// role's own policy does, but an excluded role would let whoever gives roles take a member out of
+// a rule that they cannot edit.
 func parseTargets(what, name string, fields map[string]json.RawMessage) (Targets, error) {
 	var targets Targets
 	for _, target := range []struct {
-		field, kinds string
-		list         *map[Resource]struct{}
+		field, entries string
+		list           *map[Resource]struct{}
 	}{
-		{"include", "folders, roles, members or keys", &targets.Include},
-		{"exclude", "folders, members or keys", &targets.Exclude},
+		{"include", "folder:<ID>, role:<ID>, member:<ID>, key:<ID>, key:member or key:service", &targets.Include},
+		{"exclude", "folder:<ID>, member:<ID>, key:<ID>, key:member or key:service", &targets.Exclude},
 	} {
 		raw, ok := fields[target.field]
 		if !ok {
 			continue
 		}
-		var lists map[string][]string
-		if jsonv2.Unmarshal(raw, &lists) != nil || len(lists) == 0 {
-			return Targets{}, configError("%s %q %s requires lists of %s", what, name, target.field, target.kinds)
+		var entries []string
+		if jsonv2.Unmarshal(raw, &entries) != nil || len(entries) == 0 {
+			return Targets{}, configError("%s %q %s requires a list of %s", what, name, target.field, target.entries)
 		}
-		listed := map[Resource]struct{}{}
-		for kind, ids := range lists {
-			scope, ok := targetKinds[kind]
-			if !ok || len(ids) == 0 || scope == RoleScope && target.field != "include" {
-				return Targets{}, configError("%s %q %s requires lists of %s", what, name, target.field, target.kinds)
+		listed := make(map[Resource]struct{}, len(entries))
+		for _, entry := range entries {
+			resource, ok := targetNamed(entry)
+			if !ok || resource.Scope == RoleScope && target.field != "include" {
+				return Targets{}, configError("%s %q %s has %q, but it takes %s, each with a lowercase UUIDv7", what, name, target.field, entry, target.entries)
 			}
-			for _, id := range ids {
-				resource := Resource{scope, id}
-				_, twice := listed[resource]
-				if twice || !policyEntityID.MatchString(id) && (scope != KeyScope || id != everyMemberKey && id != everyServiceKey) {
-					return Targets{}, configError(`%s %q %s requires distinct lowercase UUIDv7 IDs, or "member" or "service" for every key of that kind`, what, name, target.field)
-				}
-				listed[resource] = struct{}{}
+			if _, twice := listed[resource]; twice {
+				return Targets{}, configError("%s %q %s lists %s twice", what, name, target.field, entry)
 			}
+			listed[resource] = struct{}{}
 		}
 		*target.list = listed
 	}
 	for resource := range targets.Include {
 		if _, both := targets.Exclude[resource]; both {
-			return Targets{}, configError("%s %q cannot list %s %s in both include and exclude", what, name, resource.Scope, resource.ID)
+			return Targets{}, configError("%s %q cannot list %s in both include and exclude", what, name, resource)
 		}
 	}
 	return targets, nil
+}
+
+// targetNamed reads an entry of include or exclude.
+func targetNamed(entry string) (Resource, bool) {
+	for _, kind := range []string{everyMemberKey, everyServiceKey} {
+		if every := (Resource{KeyScope, kind}); entry == every.String() {
+			return every, true
+		}
+	}
+	resource, ok := resourceNamed(entry)
+	return resource, ok && resource.Scope != CredentialScope
 }
 
 // skippedBy reports whether a chain skips a rule or limit of its policy at position: a resource of

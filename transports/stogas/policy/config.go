@@ -254,18 +254,18 @@ func (t *Timeouts) OutputIdle() time.Duration {
 	return time.Duration(*t.OutputIdleSeconds) * time.Second
 }
 
-// Models limit the deployments that a request can use, by the lists of each
-// policy, which must all admit one. Retries repeat a call to the same
+// Deployments limit what a request can use, by the lists of each policy,
+// which must all admit a deployment. Retries repeat a call to the same
 // deployment and credential. Fallbacks move to another pair, so a request
 // calls at most three pairs; what failed decides which pair follows. Query
 // sorts candidates, and Affinity says which value its random() and balanced
 // credential lists draw from. Sorting never adds a deployment that lists,
 // filters or credentials exclude.
 type Routing struct {
-	Models    []*ModelLists `json:"models,omitempty"`
-	Fallbacks int           `json:"fallbacks"`
-	Query     *Query        `json:"query"`
-	Retries   int           `json:"retries"`
+	Deployments []*DeploymentLists `json:"deployments,omitempty"`
+	Fallbacks   int                `json:"fallbacks"`
+	Query       *Query             `json:"query"`
+	Retries     int                `json:"retries"`
 	// Affinity is "" where no policy sets it, which draws as AffinityConversation does.
 	Affinity string `json:"affinity,omitempty"`
 	// FallbackOrder is "" where no policy sets it, which orders as FallbackOrderFailure does.
@@ -318,19 +318,19 @@ const (
 	// MissingEncryptionKeysSkip leaves the pair out before it takes a fallback slot, as an
 	// unmatched filter does, so the request's other pairs serve it.
 	MissingEncryptionKeysSkip = "skip"
-	// MissingEncryptionKeysFail fails the request with encryption_key_required before any
+	// MissingEncryptionKeysRefuse refuses the request with encryption_key_required before any
 	// provider call, so a client that forgot a key learns it instead of moving to another
 	// credential.
-	MissingEncryptionKeysFail = "fail"
+	MissingEncryptionKeysRefuse = "refuse"
 )
 
-// FailsMissingKeys reports whether a pair that lacks a key fails the request.
-func (r *Routing) FailsMissingKeys() bool {
-	return r.MissingEncryptionKeys == MissingEncryptionKeysFail
+// RefusesMissingKeys reports whether a pair that lacks a key refuses the request.
+func (r *Routing) RefusesMissingKeys() bool {
+	return r.MissingEncryptionKeys == MissingEncryptionKeysRefuse
 }
 
 func validMissingEncryptionKeys(value string) bool {
-	return value == MissingEncryptionKeysSkip || value == MissingEncryptionKeysFail
+	return value == MissingEncryptionKeysSkip || value == MissingEncryptionKeysRefuse
 }
 
 func validFallbackOrder(value string) bool { return slices.Contains(fallbackOrders, value) }
@@ -338,7 +338,7 @@ func validFallbackOrder(value string) bool { return slices.Contains(fallbackOrde
 // Admits reports whether the lists of every policy leave a path, reading each name as names reads
 // it. A name that the catalog in effect does not list selects nothing.
 func (r *Routing) Admits(names *Names, path *Path) bool {
-	for _, lists := range r.Models {
+	for _, lists := range r.Deployments {
 		if !lists.Admits(names, path) {
 			return false
 		}
@@ -530,11 +530,11 @@ type Redaction struct {
 
 // RedactionParts names the parts that a redaction can read. "request" is every part of a
 // request, and a redaction that names no part reads those.
-var RedactionParts = []string{"request", "system", "user", "assistant", "toolResults", "tools", "response"}
+var RedactionParts = []string{"request", "system", "user", "assistant", "tool_results", "tools", "response"}
 
 var redactionRequestParts = map[string]redaction.Part{
 	"system": redaction.PartSystem, "user": redaction.PartUser, "assistant": redaction.PartAssistant,
-	"toolResults": redaction.PartToolResults, "tools": redaction.PartTools,
+	"tool_results": redaction.PartToolResults, "tools": redaction.PartTools,
 }
 
 // RedactionActions names what a redaction does with a match. "replace" writes a placeholder,
@@ -684,7 +684,7 @@ func (c *Config) validate() error {
 		return errFallbackOrder
 	}
 	if m := c.Routing.MissingEncryptionKeys; m != "" && !validMissingEncryptionKeys(m) {
-		return configError("routing.missingEncryptionKeys must be skip or fail")
+		return configError("routing.missingEncryptionKeys must be skip or refuse")
 	}
 	if c.Timeouts != nil {
 		for _, field := range []struct {
@@ -696,8 +696,8 @@ func (c *Config) validate() error {
 			}
 		}
 	}
-	for _, lists := range c.Routing.Models {
-		if err := lists.validate("routing.models"); err != nil {
+	for _, lists := range c.Routing.Deployments {
+		if err := lists.validate("routing.deployments"); err != nil {
 			return err
 		}
 	}

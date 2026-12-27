@@ -102,7 +102,7 @@ func TestPreparedAnthropicThinkingDisplayPreservesCallerChoice(t *testing.T) {
 					model = "anthropic-claude-fable-5-1"
 				}
 				resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + route,
-					Body: []byte(`{"model":"` + model + `",` + fields + `}`)})
+					Body: []byte(`{"model":"deployment:` + model + `",` + fields + `}`)})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -159,7 +159,7 @@ func TestPreparedBudgetOnlyReasoningSendsTheEffortAsAThinkingBudget(t *testing.T
 	} {
 		t.Run(test.route+"/"+test.fields, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + test.route,
-				Body: []byte(`{"model":"anthropic-claude-haiku-4-5",` + test.fields + `}`)})
+				Body: []byte(`{"model":"deployment:anthropic-claude-haiku-4-5",` + test.fields + `}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -354,7 +354,7 @@ func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 			for _, own := range []bool{true, false} {
 				name := fmt.Sprintf("%s %s customer=%v", path, tc.deployment, own)
 				resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path,
-					Body: []byte(`{` + input + `"user":"user-1","labels":{"team":"research","cost-center":"cc-1234","gone":null},"model":"` + tc.deployment + `"}`)})
+					Body: []byte(`{` + input + `"user":"user-1","labels":{"team":"research","cost-center":"cc-1234","gone":null},"model":"deployment:` + tc.deployment + `"}`)})
 				if err != nil {
 					t.Fatalf("%s: %v", name, err)
 				}
@@ -393,7 +393,7 @@ func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 		`"labels":{"team":1},`:  "labels values must be strings",
 		`"labels":{"team":{}},`: "labels values must be strings",
 	} {
-		if _, err := resolveGoogleState(t, "/v1/chat/completions", `{"model":"google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],`+body+`"max_completion_tokens":16}`); err == nil || !strings.Contains(err.Error(), refusal) {
+		if _, err := resolveGoogleState(t, "/v1/chat/completions", `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],`+body+`"max_completion_tokens":16}`); err == nil || !strings.Contains(err.Error(), refusal) {
 			t.Errorf("%s: %v, want %q", body, err, refusal)
 		}
 	}
@@ -462,7 +462,7 @@ func TestPrepareProviderRequestRecordsSettingsWithoutContent(t *testing.T) {
 		{
 			name:  "chat to Anthropic records the required output limit",
 			route: "chat/completions",
-			body: `{"model":"anthropic-claude-opus-4-7","messages":[{"role":"user","content":"secret prompt"}],
+			body: `{"model":"deployment:anthropic-claude-opus-4-7","messages":[{"role":"user","content":"secret prompt"}],
 				"reasoning_effort":"high","task_budget":{"type":"tokens","total":20000},"stop":["secret-stop"],
 				"tools":[{"type":"function","function":{"name":"lookup","description":"secret description","parameters":{"type":"object","properties":{"secret":{"type":"string"}}}}}],
 				"tool_choice":"auto","metadata":{"secret":"value"},"user":"secret-user"}`,
@@ -495,14 +495,14 @@ func TestPrepareProviderRequestRecordsSettingsWithoutContent(t *testing.T) {
 		{
 			name:  "responses to Anthropic reads extra parameters",
 			route: "responses",
-			body: `{"model":"anthropic-claude-sonnet-4-6","input":"secret prompt","max_output_tokens":256,"top_k":5,
+			body: `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"secret prompt","max_output_tokens":256,"top_k":5,
 				"task_budget":{"type":"tokens","total":30000}}`,
 			want: `{"max_output_tokens":256,"task_budget_tokens":30000,"top_k":5}`,
 		},
 		{
 			name:  "a setting that the deployment goes without is not recorded",
 			route: "responses",
-			body: `{"model":"anthropic-claude-opus-4-7","input":"secret prompt","max_output_tokens":256,"temperature":0.2,"top_k":5,
+			body: `{"model":"deployment:anthropic-claude-opus-4-7","input":"secret prompt","max_output_tokens":256,"temperature":0.2,"top_k":5,
 				"frequency_penalty":0.5,"truncation":"auto","text":{"verbosity":"low"}}`,
 			want: `{"max_output_tokens":256}`,
 		},
@@ -864,7 +864,7 @@ func TestToolSearchKeepsOpenAIAndAzure(t *testing.T) {
 		want               schemas.ModelProvider
 	}{
 		{"OpenAI first", "gpt-5.6-sol", `["openai","azure"]`, schemas.OpenAI},
-		{"an Azure deployment", "azure-gpt-5.6-sol", `["azure"]`, schemas.Azure},
+		{"an Azure deployment", "deployment:azure-gpt-5.6-sol", `["azure"]`, schemas.Azure},
 	} {
 		for kind, body := range map[string]string{
 			"the tool":      `"input":"hi","tools":[{"type":"tool_search"}]`,
@@ -967,9 +967,9 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 		{name: "OpenAI standard", model: "provider:openai gpt-5.5", programs: `{"cyber":"standard"}`, want: `{"cyber":"standard"}`},
 		{name: "OpenAI empty selection", model: "provider:openai gpt-5.5", programs: `{}`, want: `{}`},
 		{name: "OpenAI null program", model: "provider:openai gpt-5.5", programs: `{"cyber":null}`, want: `{"cyber":null}`},
-		{name: "Claude without a selection", model: "anthropic-claude-opus-4-8", programs: `{}`},
-		{name: "Claude refuses a selection", model: "anthropic-claude-opus-4-8", programs: `{"cyber":"standard"}`, err: "access_programs is supported only on OpenAI deployments"},
-		{name: "Azure OpenAI refuses a selection", model: "azure-gpt-5.6-sol", programs: `{"cyber":"standard"}`, err: "access_programs is supported only on OpenAI deployments"},
+		{name: "Claude without a selection", model: "deployment:anthropic-claude-opus-4-8", programs: `{}`},
+		{name: "Claude refuses a selection", model: "deployment:anthropic-claude-opus-4-8", programs: `{"cyber":"standard"}`, err: "access_programs is supported only on OpenAI deployments"},
+		{name: "Azure OpenAI refuses a selection", model: "deployment:azure-gpt-5.6-sol", programs: `{"cyber":"standard"}`, err: "access_programs is supported only on OpenAI deployments"},
 		{name: "unknown program", model: "provider:openai gpt-5.5", programs: `{"cyber":"daybreak_green"}`, want: `{"cyber":"daybreak_green"}`},
 		{name: "unknown member", model: "provider:openai gpt-5.5", programs: `{"bio":"standard"}`, err: "Unknown parameter: 'access_programs.bio'."},
 	} {
@@ -1028,7 +1028,7 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 // out and the schema allows it; false and null keep it non-strict.
 func TestResponsesFunctionToolsKeepTheClientsStrict(t *testing.T) {
 	const parameters = `{"type":"object","properties":{"q":{"type":"string"}},"required":["q"],"additionalProperties":false}`
-	for _, model := range []string{"provider:openai gpt-5.5", "azure-gpt-5.6-sol"} {
+	for _, model := range []string{"provider:openai gpt-5.5", "deployment:azure-gpt-5.6-sol"} {
 		t.Run(model, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 				Method: "POST", Path: "/v1/responses",
@@ -1224,7 +1224,7 @@ func TestNamespaceToolsReachEachInterface(t *testing.T) {
 		}
 		return request.ResponsesRequest, preparedProviderBody(t, ctx)
 	}
-	for _, model := range []string{"provider:openai gpt-5.5", "azure-gpt-5.6-sol"} {
+	for _, model := range []string{"provider:openai gpt-5.5", "deployment:azure-gpt-5.6-sol"} {
 		t.Run(model, func(t *testing.T) {
 			request, wire := prepare(t, model)
 			tools := providerutils.GetJSONField(wire, "tools").Array()
@@ -1245,7 +1245,7 @@ func TestNamespaceToolsReachEachInterface(t *testing.T) {
 		})
 	}
 	t.Run("anthropic", func(t *testing.T) {
-		request, wire := prepare(t, "anthropic-claude-sonnet-4-6")
+		request, wire := prepare(t, "deployment:anthropic-claude-sonnet-4-6")
 		tools := providerutils.GetJSONField(wire, "tools").Array()
 		if len(tools) != 2 || tools[0].Get("name").String() != "exec" || tools[1].Get("name").String() != "crm__find" ||
 			tools[1].Get("description").String() != "CRM tools.\n\nFind a customer." {
@@ -1266,7 +1266,7 @@ func TestNamespaceToolsReachEachInterface(t *testing.T) {
 func TestBridgedRequestRecordsHostedTools(t *testing.T) {
 	catalogtest.UseFallback(t)
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses",
-		Body: []byte(`{"model":"google-cloud-gemini-3.1-flash-lite","input":"secret prompt","tools":[{"type":"web_search"}]}`)})
+		Body: []byte(`{"model":"deployment:google-cloud-gemini-3.1-flash-lite","input":"secret prompt","tools":[{"type":"web_search"}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1307,36 +1307,36 @@ func TestRequestRecordsOfferedTools(t *testing.T) {
 		want             []billing.Tool
 	}{
 		{"chat", "/v1/chat/completions",
-			`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"tools":[` +
+			`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"tools":[` +
 				`{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}},{"type":"function","function":{"name":"save"}}]}`,
 			[]billing.Tool{{Type: "function", Name: "lookup"}, {Type: "function", Name: "save"}}},
 		{"responses on OpenAI", "/v1/responses",
-			`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[` + codexFunctionTools + `,{"type":"web_search"},` +
+			`{"model":"deployment:openai-gpt-5.6-sol","input":"hi","tools":[` + codexFunctionTools + `,{"type":"web_search"},` +
 				`{"type":"mcp","server_label":"calendar","connector_id":"connector_googlecalendar","authorization":"oauth","require_approval":"never"}]}`,
 			[]billing.Tool{
 				{Type: "function", Name: "exec_command"}, {Type: "function", Name: "search", Namespace: "mcp__docs"}, {Type: "web_search"},
 				{Type: "mcp", Name: "calendar"},
 			}},
 		{"responses on Claude", "/v1/responses",
-			`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[` + codexFunctionTools + `,` + anthropicBashTool +
+			`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[` + codexFunctionTools + `,` + anthropicBashTool +
 				`,{"type":"namespace","name":"mcp__wiki","tools":[{"type":"function","name":"search","parameters":{"type":"object"}}]}]}`,
 			[]billing.Tool{
 				{Type: "function", Name: "exec_command"}, {Type: "function", Name: "search", Namespace: "mcp__docs"},
 				{Type: "bash_20250124", Name: "bash"}, {Type: "function", Name: "search", Namespace: "mcp__wiki"},
 			}},
 		{"responses with a custom tool", "/v1/responses",
-			`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[{"type":"custom","name":"apply"},{"type":"apply_patch"}]}`,
+			`{"model":"deployment:openai-gpt-5.6-sol","input":"hi","tools":[{"type":"custom","name":"apply"},{"type":"apply_patch"}]}`,
 			[]billing.Tool{{Type: "custom", Name: "apply"}, {Type: "apply_patch"}}},
 		// A model that knows no list of allowed tools gets only the tools that the list names. The record keeps
 		// what the request declared.
 		{"allowed tools on OpenAI", "/v1/responses",
-			`{"model":"openai-gpt-5.6-sol","input":"hi","tools":[` + allowedTools + `}`,
+			`{"model":"deployment:openai-gpt-5.6-sol","input":"hi","tools":[` + allowedTools + `}`,
 			[]billing.Tool{{Type: "function", Name: "lookup"}, {Type: "function", Name: "save"}}},
 		{"allowed tools on Claude", "/v1/responses",
-			`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[` + allowedTools + `}`,
+			`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[` + allowedTools + `}`,
 			[]billing.Tool{{Type: "function", Name: "lookup"}, {Type: "function", Name: "save"}}},
 		{"messages", "/v1/messages",
-			`{"model":"anthropic-claude-sonnet-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"tools":[` +
+			`{"model":"deployment:anthropic-claude-sonnet-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"tools":[` +
 				`{"name":"lookup","input_schema":{"type":"object"}},` + anthropicEditorTool + `]}`,
 			[]billing.Tool{{Type: "function", Name: "lookup"}, {Type: "text_editor_20250728", Name: "str_replace_based_edit_tool"}}},
 	} {
@@ -1352,7 +1352,7 @@ func TestRequestRecordsOfferedTools(t *testing.T) {
 		for index := range tools {
 			tools[index] = fmt.Sprintf(`{"type":"function","name":"tool_%d","parameters":{"type":"object"}}`, index)
 		}
-		state := preparedForRecord(t, "/v1/responses", `{"model":"openai-gpt-5.6-sol","input":"hi","tools":[`+strings.Join(tools, ",")+`]}`)
+		state := preparedForRecord(t, "/v1/responses", `{"model":"deployment:openai-gpt-5.6-sol","input":"hi","tools":[`+strings.Join(tools, ",")+`]}`)
 		got := state.RequestSettings.Tools
 		if len(got) != billing.MaxLoggedTools || got[0].Name != "tool_0" || got[len(got)-1].Name != fmt.Sprintf("tool_%d", billing.MaxLoggedTools-1) ||
 			state.RequestSettings.ToolCount == nil || *state.RequestSettings.ToolCount != billing.MaxLoggedTools+2 {
@@ -1391,9 +1391,9 @@ func preparedForRecord(t *testing.T, path, body string) *State {
 // Messages request both carry to Claude.
 func TestClaudeWebSearchCarriesTheRegion(t *testing.T) {
 	for _, tc := range []struct{ path, body string }{
-		{"responses", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search",
+		{"responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search",
 			"user_location":{"type":"approximate","city":"San Francisco","region":"California","country":"US","timezone":"America/Los_Angeles"}}]}`},
-		{"messages", `{"model":"anthropic-claude-sonnet-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search_20250305","name":"web_search",
+		{"messages", `{"model":"deployment:anthropic-claude-sonnet-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search_20250305","name":"web_search",
 			"user_location":{"type":"approximate","city":"San Francisco","region":"California","country":"US","timezone":"America/Los_Angeles"}}]}`},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
@@ -1489,11 +1489,15 @@ func TestEachAttemptGetsWhatItsModelWouldGetAlone(t *testing.T) {
 		// sent is what each deployment gets when the request goes to them in this order.
 		sent := func(order ...string) []string {
 			t.Helper()
-			list, bodies, reached := encodeJSON(t, order), []string{}, []string{}
+			bodies, reached, entries := []string{}, []string{}, make([]string, len(order))
+			for index, id := range order {
+				entries[index] = "deployment:" + id
+			}
+			list := encodeJSON(t, entries)
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 				Method: "POST", Path: test.path, Body: []byte(test.body),
 				AvailableCredentials: map[string][]int{"openai": {0}, "azure": {0}, "anthropic": {0}, "google-cloud": {0}, "google-ai-studio": {0}},
-				Policy:               organizationPolicy(t, `{"routing":{"fallbacks":2,"models":{"allow":`+list+`},"sort":[{"models":`+list+`}]}}`),
+				Policy:               organizationPolicy(t, `{"routing":{"fallbacks":2,"deployments":{"allow":`+list+`},"sort":[{"order":`+list+`}]}}`),
 			})
 			if err != nil {
 				t.Fatalf("%s to %s: %v", test.name, order, err)

@@ -119,7 +119,7 @@ func TestForcedToolNeedsAModelThatTakesOne(t *testing.T) {
 			"Deployment " + deployment + " cannot be forced to call a tool. Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := catalog.ResolveRequest(catalog.RequestInput{Body: []byte(`{"model":"` + deployment + `",` + test.body + `}`), Method: "POST", Path: test.path})
+			_, err := catalog.ResolveRequest(catalog.RequestInput{Body: []byte(`{"model":"deployment:` + deployment + `",` + test.body + `}`), Method: "POST", Path: test.path})
 			if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != 400 || refusal.Param != "tool_choice" || refusal.Message != test.want {
 				t.Errorf("%+v, want %q", refusal, test.want)
 			}
@@ -127,7 +127,7 @@ func TestForcedToolNeedsAModelThatTakesOne(t *testing.T) {
 			if !strings.Contains(test.body, `"required"`) || !strings.Contains(test.body, "allowed_tools") {
 				return
 			}
-			fields, _, _ := providerBody(t, test.path, `{"model":"`+deployment+`",`+strings.Replace(test.body, `"required"`, `"auto"`, 1)+`}`)
+			fields, _, _ := providerBody(t, test.path, `{"model":"deployment:`+deployment+`",`+strings.Replace(test.body, `"required"`, `"auto"`, 1)+`}`)
 			if !sameJSON(t, fields["tool_choice"], []byte(`{"type":"auto"}`)) {
 				t.Errorf("Claude gets tool_choice %s for the mode auto", fields["tool_choice"])
 			}
@@ -163,7 +163,7 @@ func TestRoutingPassesOverGeminiForAForcedToolOfItsOwn(t *testing.T) {
 				if test.gemini {
 					want = gemini
 				}
-				config := organizationPolicy(t, `{"routing":{"models":{"allow":["`+gemini+`","`+gpt+`"]},"sort":[{"models":["`+gemini+`","`+gpt+`"]}]}}`)
+				config := organizationPolicy(t, `{"routing":{"deployments":{"allow":["deployment:`+gemini+`","deployment:`+gpt+`"]},"sort":[{"order":["deployment:`+gemini+`","deployment:`+gpt+`"]}]}}`)
 				resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: config, AvailableCredentials: credentials,
 					Body: []byte(`{"input":"hi","tools":[` + test.tools + `],"tool_choice":` + test.choice + `}`),
 					CheckCandidate: func(_ schemas.ModelProvider, _ int, deployment catalog.Deployment) error {
@@ -217,17 +217,17 @@ func TestAllowedToolsReachEachModelAsItTakesThem(t *testing.T) {
 		want     map[string]string
 		fallback bool
 	}{
-		{"anthropic-claude-haiku-5-5", "tools.#.name", "tool_choice", map[string]string{"auto": `{"type":"auto"}`, "required": `{"type":"any"}`}, true},
-		{"azure-claude-haiku-5-5-v2", "tools.#.name", "tool_choice", map[string]string{"auto": `{"type":"auto"}`, "required": `{"type":"any"}`}, true},
-		{"google-cloud-gemini-3.8-flash", geminiNames, "toolConfig.functionCallingConfig", map[string]string{"auto": `{"mode":"AUTO"}`, "required": `{"mode":"ANY"}`}, true},
-		{"google-ai-studio-gemini-3.8-flash", geminiNames, "toolConfig.functionCallingConfig", map[string]string{"auto": `{"mode":"AUTO"}`, "required": `{"mode":"ANY"}`}, true},
-		{"google-cloud-muse-ember-1.1", "tools.#.name", "tool_choice", map[string]string{"auto": `"auto"`, "required": `"required"`}, true},
-		{"google-cloud-deepseek-v4.1-flash-1017", chatNames, "tool_choice", map[string]string{"auto": `"auto"`, "required": `"required"`}, true},
-		{"chutes-glm-5.2", chatNames, "tool_choice", map[string]string{"auto": `"auto"`, "required": `"required"`}, false},
+		{"deployment:anthropic-claude-haiku-5-5", "tools.#.name", "tool_choice", map[string]string{"auto": `{"type":"auto"}`, "required": `{"type":"any"}`}, true},
+		{"deployment:azure-claude-haiku-5-5-v2", "tools.#.name", "tool_choice", map[string]string{"auto": `{"type":"auto"}`, "required": `{"type":"any"}`}, true},
+		{"deployment:google-cloud-gemini-3.8-flash", geminiNames, "toolConfig.functionCallingConfig", map[string]string{"auto": `{"mode":"AUTO"}`, "required": `{"mode":"ANY"}`}, true},
+		{"deployment:google-ai-studio-gemini-3.8-flash", geminiNames, "toolConfig.functionCallingConfig", map[string]string{"auto": `{"mode":"AUTO"}`, "required": `{"mode":"ANY"}`}, true},
+		{"deployment:google-cloud-muse-ember-1.1", "tools.#.name", "tool_choice", map[string]string{"auto": `"auto"`, "required": `"required"`}, true},
+		{"deployment:google-cloud-deepseek-v4.1-flash-1017", chatNames, "tool_choice", map[string]string{"auto": `"auto"`, "required": `"required"`}, true},
+		{"deployment:chutes-glm-5.2", chatNames, "tool_choice", map[string]string{"auto": `"auto"`, "required": `"required"`}, false},
 		{"provider:openai gpt-5.5", "tools.#.name", "tool_choice", nil, true},
-		{"azure-gpt-5.6-sol", "tools.#.name", "tool_choice", nil, true},
+		{"deployment:azure-gpt-5.6-sol", "tools.#.name", "tool_choice", nil, true},
 		{"route:openai-chat-completions gpt-5.5", chatNames, "tool_choice", nil, true},
-		{"azure-gpt-5.6-sol route:azure-chat-completions", chatNames, "tool_choice", nil, true},
+		{"deployment:azure-gpt-5.6-sol route:azure-chat-completions", chatNames, "tool_choice", nil, true},
 	} {
 		for path, request := range requests {
 			chatRoute := strings.Contains(model.name, "route:")
@@ -278,11 +278,11 @@ func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 	if want := gjson.Get(custom, "tool_choice").Raw; !sameJSON(t, fields["tool_choice"], []byte(want)) {
 		t.Errorf("OpenAI gets %s on Chat Completions, want %s", fields["tool_choice"], want)
 	}
-	fields, _, _ = providerBody(t, "/v1/chat/completions", strings.Replace(custom, "route:openai-chat-completions gpt-5.5", "azure-gpt-5.6-sol", 1))
+	fields, _, _ = providerBody(t, "/v1/chat/completions", strings.Replace(custom, "route:openai-chat-completions gpt-5.5", "deployment:azure-gpt-5.6-sol", 1))
 	if want := `{"type":"allowed_tools","mode":"required","tools":[{"type":"custom","name":"note"}]}`; !sameJSON(t, fields["tool_choice"], []byte(want)) {
 		t.Errorf("Azure gets %s, want %s", fields["tool_choice"], want)
 	}
-	const claude = `{"model":"anthropic-claude-haiku-5-5","tools":[{"type":"function","name":"look","parameters":{"type":"object","properties":{"city":{"type":"string"}}}},{"type":"web_search_20250305"},{"type":"web_fetch_20250910"},` +
+	const claude = `{"model":"deployment:anthropic-claude-haiku-5-5","tools":[{"type":"function","name":"look","parameters":{"type":"object","properties":{"city":{"type":"string"}}}},{"type":"web_search_20250305"},{"type":"web_fetch_20250910"},` +
 		`{"type":"namespace","name":"look","description":"Maps.","tools":[{"type":"function","name":"up","parameters":{"type":"object","properties":{}}}]},` +
 		`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"never"}],` +
 		`"input":[{"role":"user","content":"hi"},{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki","tools":[{"name":"read","input_schema":{"type":"object"}}]},` +
@@ -333,7 +333,7 @@ func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 
 // Another model that takes custom tools gets those that a list names, without the list.
 func TestAllowedCustomToolReachesAModelThatTakesNoList(t *testing.T) {
-	fields, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"azure-grok-4.7-v1","messages":[{"role":"user","content":"hi"}],`+
+	fields, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"deployment:azure-grok-4.7-v1","messages":[{"role":"user","content":"hi"}],`+
 		`"tools":[{"type":"function","function":{"name":"look"}},{"type":"custom","custom":{"name":"note"}},{"type":"custom","custom":{"name":"draw"}}],`+
 		`"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"required","tools":[{"type":"custom","custom":{"name":"note"}}]}}}`)
 	if string(fields["tool_choice"]) != `"required"` || !sameJSON(t, fields["tools"], []byte(`[{"type":"custom","custom":{"name":"note"}}]`)) {
@@ -415,7 +415,7 @@ func TestMalformedAllowedToolsAreRefused(t *testing.T) {
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{"name":5}}]}}`, "tool_choice.allowed_tools.tools[0].function.name has an invalid type or value"},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"custom","function":{"name":"look"}}]}}`, unknown("allowed_tools.tools[0].function")},
 	} {
-		for _, model := range []string{"provider:openai gpt-5.5", "anthropic-claude-haiku-5-5", "google-ai-studio-gemini-3.8-flash", "google-cloud-deepseek-v4.1-flash-1017"} {
+		for _, model := range []string{"provider:openai gpt-5.5", "deployment:anthropic-claude-haiku-5-5", "deployment:google-ai-studio-gemini-3.8-flash", "deployment:google-cloud-deepseek-v4.1-flash-1017"} {
 			err := requestCheckError(t, "/v1/chat/completions", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}],"tools":[`+look+`],"tool_choice":`+test.choice+`}`)
 			if err == nil || err.Error() != test.want {
 				t.Errorf("%s, %s: %v, want %q", model, test.choice, err, test.want)
@@ -428,7 +428,7 @@ func TestMalformedAllowedToolsAreRefused(t *testing.T) {
 		`{"type":"allowed_tools","allowed_tools":{"tools":[` + look + `]}}`:                                                     `{"type":"auto"}`,
 		`{"type":"allowed_tools","allowed_tools":{"mode":"required","tools":[{"type":"function","function":{"name":"list"}}]}}`: `{"type":"none"}`,
 	} {
-		fields, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}],"tools":[`+look+`],"tool_choice":`+choice+`}`)
+		fields, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}],"tools":[`+look+`],"tool_choice":`+choice+`}`)
 		if !sameJSON(t, fields["tool_choice"], []byte(want)) {
 			t.Errorf("%s: Claude gets the choice %s, want %s", choice, fields["tool_choice"], want)
 		}
@@ -457,16 +457,16 @@ func TestNamedFunctionReachesEveryModel(t *testing.T) {
 		for _, test := range []struct {
 			name, model, choice, want string
 		}{
-			{"Claude", "anthropic-claude-haiku-5-5", named[path], `{"type":"tool","name":"look"}`},
-			{"Claude, several calls allowed", "anthropic-claude-haiku-5-5", named[path] + `,"parallel_tool_calls":true`, `{"type":"tool","name":"look"}`},
-			{"Claude, one call", "anthropic-claude-haiku-5-5", named[path] + `,"parallel_tool_calls":false`, `{"type":"tool","name":"look","disable_parallel_tool_use":true}`},
-			{"Claude, any tool", "anthropic-claude-haiku-5-5", `"required"`, `{"type":"any"}`},
-			{"Claude on Azure", "azure-claude-haiku-5-5-v2", named[path], `{"type":"tool","name":"look"}`},
+			{"Claude", "deployment:anthropic-claude-haiku-5-5", named[path], `{"type":"tool","name":"look"}`},
+			{"Claude, several calls allowed", "deployment:anthropic-claude-haiku-5-5", named[path] + `,"parallel_tool_calls":true`, `{"type":"tool","name":"look"}`},
+			{"Claude, one call", "deployment:anthropic-claude-haiku-5-5", named[path] + `,"parallel_tool_calls":false`, `{"type":"tool","name":"look","disable_parallel_tool_use":true}`},
+			{"Claude, any tool", "deployment:anthropic-claude-haiku-5-5", `"required"`, `{"type":"any"}`},
+			{"Claude on Azure", "deployment:azure-claude-haiku-5-5-v2", named[path], `{"type":"tool","name":"look"}`},
 			// A Chat request to OpenAI's models goes out in the Responses form, except where the
 			// client names the other route.
 			{"OpenAI", "provider:openai gpt-5.5", named[path], named["/v1/responses"]},
 			{"OpenAI's route of the client", routes[path], named[path], named[path]},
-			{"Azure", "azure-gpt-5.6-sol", named[path], named["/v1/responses"]},
+			{"Azure", "deployment:azure-gpt-5.6-sol", named[path], named["/v1/responses"]},
 		} {
 			t.Run(test.name+" "+path, func(t *testing.T) {
 				fields, _, _ := providerBody(t, path, `{"model":"`+test.model+`",`+request+`,"tool_choice":`+test.choice+`}`)
@@ -497,13 +497,13 @@ func TestResponsesForcesClaudesWebTools(t *testing.T) {
 		"web_search":          `{"type":"tool","name":"web_search"}`,
 		"web_fetch_20250910":  `{"type":"tool","name":"web_fetch"}`,
 	} {
-		fields, _, _ := providerBody(t, "/v1/responses", `{"model":"anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"`+tool+`"},`+weather+`],"tool_choice":{"type":"`+tool+`"}}`)
+		fields, _, _ := providerBody(t, "/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"`+tool+`"},`+weather+`],"tool_choice":{"type":"`+tool+`"}}`)
 		if !sameJSON(t, fields["tool_choice"], []byte(want)) {
 			t.Errorf("%s: Claude gets tool_choice %s, want %s", tool, fields["tool_choice"], want)
 		}
 	}
 	for _, name := range []string{"web fetch before a client tool", "web fetch before a client tool, streamed"} {
-		_, ctx, state := providerBody(t, "/v1/responses", `{"model":"anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"web_fetch_20250910"},`+weather+`],"tool_choice":{"type":"web_fetch_20250910"}}`)
+		_, ctx, state := providerBody(t, "/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"web_fetch_20250910"},`+weather+`],"tool_choice":{"type":"web_fetch_20250910"}}`)
 		output, err := claudeMCPReply(t, ctx, state, exchange(t, providerCapture(t, "anthropic/tool-choice"), name))
 		if err != nil {
 			t.Fatalf("%s refused: %v", name, err)
@@ -545,7 +545,7 @@ func TestForcedServerLeavesTheFunctionsCallable(t *testing.T) {
 func TestForcedHostedToolHoldsEveryTool(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for name, request := range map[string]string{
-		"Claude": `{"model":"anthropic-claude-haiku-5-5","max_output_tokens":64,"input":"hi","tools":[{"type":"web_fetch_20250910"},{"type":"web_search_20250305"}]`,
+		"Claude": `{"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":64,"input":"hi","tools":[{"type":"web_fetch_20250910"},{"type":"web_search_20250305"}]`,
 		"OpenAI": `{"model":"provider:openai gpt-5.5","max_output_tokens":64,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"never"},{"type":"web_search"}]`,
 	} {
 		forced := `{"type":"web_fetch_20250910"}`

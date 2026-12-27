@@ -171,7 +171,7 @@ func BenchmarkSelection(b *testing.B) {
 			}
 		}
 		now := time.Now()
-		one, err := policy.CompileSource([]byte(`{"routing":{"models":{"allow":["gpt-5.6-sol"]}}}`))
+		one, err := policy.CompileSource([]byte(`{"routing":{"deployments":{"allow":["gpt-5.6-sol"]}}}`))
 		if err != nil {
 			b.Fatal(err)
 		}

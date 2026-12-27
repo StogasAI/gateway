@@ -156,7 +156,7 @@ func TestSortRanksCredentialsOfOneDeploymentBeforeTheirListOrder(t *testing.T) {
 		}
 		simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 			CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string { return held[index] }},
-			RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil)
+			RouteResponses, "deployment:openai-gpt-5.6-sol", "", "", nil, nil)
 		if simulation.Err != nil {
 			t.Fatal(simulation.Err)
 		}
@@ -189,7 +189,7 @@ func TestASortReachesACredentialBehindThreeWithOtherOptions(t *testing.T) {
 	}
 	simulation := SimulateRouting(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2, 3}},
 		CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string { return held[index] }},
-		RouteResponses, "openai-gpt-5.6-sol", "", "", nil, nil)
+		RouteResponses, "deployment:openai-gpt-5.6-sol", "", "", nil, nil)
 	if simulation.Err != nil {
 		t.Fatal(simulation.Err)
 	}
@@ -313,14 +313,14 @@ func TestRoutingAndPoliciesReadEachCredentialsAccountOptions(t *testing.T) {
 		tools               []string
 		want                []int
 	}{
-		{name: "no requirement", filter: "true", model: "openai-gpt-5.6-sol", want: []int{0, 1, 2}},
+		{name: "no requirement", filter: "true", model: "deployment:openai-gpt-5.6-sol", want: []int{0, 1, 2}},
 		{name: "the facts that an option sets", filter: "deployment.dataHandling.zeroDataRetention && deployment.dataHandling.retentionDays == 0",
-			model: "openai-gpt-5.6-sol", want: []int{0}},
-		{name: "an option that makes a fact worse", filter: "deployment.dataHandling.trainingUse == false", model: "openai-gpt-5.6-sol", want: []int{0, 1}},
-		{name: "a held option", filter: "'zero-data-retention' in credential.accountOptions", model: "openai-gpt-5.6-sol", want: []int{0, 2}},
-		{name: "a granted certification", filter: "'hipaa' in deployment.dataHandling.certifications", model: "anthropic-claude-sonnet-5-5", want: []int{0}},
+			model: "deployment:openai-gpt-5.6-sol", want: []int{0}},
+		{name: "an option that makes a fact worse", filter: "deployment.dataHandling.trainingUse == false", model: "deployment:openai-gpt-5.6-sol", want: []int{0, 1}},
+		{name: "a held option", filter: "'zero-data-retention' in credential.accountOptions", model: "deployment:openai-gpt-5.6-sol", want: []int{0, 2}},
+		{name: "a granted certification", filter: "'hipaa' in deployment.dataHandling.certifications", model: "deployment:anthropic-claude-sonnet-5-5", want: []int{0}},
 		// Anthropic's agreement leaves web fetch out, so a request that can call it loses the grant.
-		{name: "a grant that a tool blocks", filter: "'hipaa' in deployment.dataHandling.certifications", model: "anthropic-claude-sonnet-5-5",
+		{name: "a grant that a tool blocks", filter: "'hipaa' in deployment.dataHandling.certifications", model: "deployment:anthropic-claude-sonnet-5-5",
 			tools: []string{"web_fetch"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -338,7 +338,7 @@ func TestRoutingAndPoliciesReadEachCredentialsAccountOptions(t *testing.T) {
 
 	// The pair that a request takes carries its credential's options to the log and the policies.
 	request := input(compile("deployment.dataHandling.zeroDataRetention"))
-	request.Body, request.Method, request.Path = []byte(`{"model":"openai-gpt-5.6-sol","input":"hi"}`), "POST", "/v1/responses"
+	request.Body, request.Method, request.Path = []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi"}`), "POST", "/v1/responses"
 	resolved, err := ResolveRequest(request)
 	if err != nil {
 		t.Fatal(err)

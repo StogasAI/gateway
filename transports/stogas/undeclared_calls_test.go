@@ -36,7 +36,9 @@ func TestEveryModelTakesBackACallOfAnotherTool(t *testing.T) {
 			}
 		}
 	}
-	t.Run("chutes", func(t *testing.T) { gets(t, "zai-org/GLM-5.2-Fast on Chutes", "chutes-glm-5.2", gone, dot, colon) })
+	t.Run("chutes", func(t *testing.T) {
+		gets(t, "zai-org/GLM-5.2-Fast on Chutes", "deployment:chutes-glm-5.2", gone, dot, colon)
+	})
 	catalogtest.UseFallback(t)
 	for api, model := range conversationModels {
 		t.Run(api, func(t *testing.T) {
@@ -46,7 +48,7 @@ func TestEveryModelTakesBackACallOfAnotherTool(t *testing.T) {
 			}
 		})
 	}
-	t.Run("claude on Azure", func(t *testing.T) { gets(t, "claude", "azure-claude-haiku-5-5-v2", gone, dot, colon) })
+	t.Run("claude on Azure", func(t *testing.T) { gets(t, "claude", "deployment:azure-claude-haiku-5-5-v2", gone, dot, colon) })
 	t.Run("openai", func(t *testing.T) {
 		openAITakesAsSent(t, recorded, []string{gone})
 		for provider, model := range openAIModels {
@@ -62,7 +64,7 @@ func TestEveryModelTakesBackACallOfAnotherTool(t *testing.T) {
 			"/v1/responses": `"input":[{"type":"function_call","call_id":"call_1","name":` + strconv.Quote(name) + `,"arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"No."},` +
 				`{"type":"custom_tool_call","call_id":"call_2","name":` + strconv.Quote(name) + `,"input":"{}"},{"type":"custom_tool_call_output","call_id":"call_2","output":"No."}]`,
 		} {
-			body, _, _ := providerBody(t, path, `{"model":"openai-gpt-5.6-luna",`+conversation+`}`)
+			body, _, _ := providerBody(t, path, `{"model":"deployment:openai-gpt-5.6-luna",`+conversation+`}`)
 			var got []string
 			for _, item := range append(gjson.Get(encodeJSON(t, body), "messages.0.tool_calls").Array(), gjson.Get(encodeJSON(t, body), "input").Array()...) {
 				if called := item.Get("function.name").Str + item.Get("custom.name").Str + item.Get("name").Str; called != "" {
@@ -98,7 +100,7 @@ func TestEveryModelTakesBackACallInAnotherNamespace(t *testing.T) {
 			t.Errorf("%s: sent %s, took %s", provider, body["input"], want)
 		}
 	}
-	models := []string{bedrockGrok, bedrockGemma}
+	models := []string{"deployment:" + bedrockGrok, "deployment:" + bedrockGemma}
 	for _, model := range conversationModels {
 		models = append(models, model)
 	}
@@ -158,7 +160,7 @@ func TestAnUndeclaredCallReachesTheClient(t *testing.T) {
 		api, gone := strings.CutSuffix(api, ": a function that is gone")
 		model := conversationModels[api]
 		if strings.HasPrefix(api, "gemini") {
-			model = "google-cloud-gemini-3.1-flash-lite"
+			model = "deployment:google-cloud-gemini-3.1-flash-lite"
 		}
 		if !gone || sent.Provider != "google-cloud" || strings.HasPrefix(api, "muse") || strings.HasPrefix(api, "xai/") {
 			continue

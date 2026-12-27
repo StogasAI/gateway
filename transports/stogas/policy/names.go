@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -60,19 +61,62 @@ func (n *Names) add(selection *Selection, term Term) bool {
 		// term that names the author can leave out.
 		names = []string{term.ID + "-" + author, term.ID}
 	}
-	kinds := []int{slices.Index(SelectionKinds[:], term.Kind)}
-	if term.Kind == "" {
-		kinds = []int{ModelKind, DeploymentKind}
-	}
 	for _, name := range names {
-		for _, kind := range kinds {
-			if id, ok := n.id(SelectionKinds[kind], name); ok {
-				selection[kind] = id
-				return true
-			}
+		if id, ok := n.id(term.Kind, name); ok {
+			selection[slices.Index(SelectionKinds[:], term.Kind)] = id
+			return true
 		}
 	}
 	return false
+}
+
+// Correction says which records of other kinds have a name that a term gives to a kind without it,
+// and how to write the term for them: "claude is a group, not a model. Write group:claude". It is
+// empty when no record has the name.
+func (n *Names) Correction(term Term) string {
+	kind, name, author, model := term.Kind, term.ID, "", ""
+	if term.Author != "" {
+		if _, ok := n.id("author", term.Author); ok {
+			author = "author:" + term.Author + " "
+		} else {
+			kind, name, model = "author", term.Author, " "+term.ID
+		}
+	}
+	var held, terms []string
+	for at, other := range SelectionKinds {
+		// A selector names each kind once, and at most one model, group or deployment.
+		if _, ok := n.id(other, name); !ok || other == kind || author != "" && at == AuthorKind || model != "" && at >= ModelKind {
+			continue
+		}
+		written := other + ":" + name + model
+		switch at {
+		case ModelKind:
+			written = name
+		case ProviderKind, RouteKind, GroupKind:
+			// These can hold the models of several authors.
+			written = author + written
+		}
+		held, terms = append(held, withArticle(other)), append(terms, written)
+	}
+	if held == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s is %s, not %s. Write %s", name, Enumerated(held, "and"), withArticle(kind), Enumerated(terms, "or"))
+}
+
+func withArticle(kind string) string {
+	if kind == "author" {
+		return "an " + kind
+	}
+	return "a " + kind
+}
+
+// Enumerated lists names in a sentence, with the conjunction before the last one.
+func Enumerated(names []string, conjunction string) string {
+	if last := len(names) - 1; last > 0 {
+		return strings.Join(names[:last], ", ") + " " + conjunction + " " + names[last]
+	}
+	return strings.Join(names, "")
 }
 
 // read returns the value that a constant of a field of kind stands for.

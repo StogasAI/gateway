@@ -29,7 +29,7 @@ func agentExchange(t *testing.T, provider, name string) (providerExchange, strin
 	recorded := exchange(t, providerCapture(t, "openai/agent-messages"), provider+": "+name)
 	deployment := `"provider:openai gpt-6-luna"`
 	if provider == "azure" {
-		deployment = `"azure-gpt-5.6-sol"`
+		deployment = `"deployment:azure-gpt-5.6-sol"`
 	}
 	return recorded, setJSON(t, string(recorded.Request.Body), "model", deployment)
 }
@@ -234,15 +234,15 @@ var agentDeployments = []struct {
 	binding  string
 }{
 	{model: "provider:openai gpt-6.1-sol", native: true, binding: "openai:" + agentAccount + ":"},
-	{model: "azure-gpt-5.6-sol", native: true, binding: "openai:" + agentAccount + ":"},
-	{model: "aws-gpt-6.1-sol", binding: "model:" + agentAccount + ".global.openai.gpt-6.1-sol:"},
-	{model: "aws-gpt-6.1-sol-us-east-1", binding: "model:" + agentAccount + ".openai.gpt-6.1-sol:"},
-	{model: "google-cloud-gpt-6.2-sol", fallback: true, binding: "openai:" + agentAccount + ":"},
-	{model: "google-cloud-muse-ember-1.1", fallback: true},
-	{model: "azure-grok-4.7-v1", fallback: true},
-	{model: "anthropic-claude-sonnet-4-6"},
-	{model: "google-cloud-gemini-3.8-flash"},
-	{model: "chutes-glm-5.2"},
+	{model: "deployment:azure-gpt-5.6-sol", native: true, binding: "openai:" + agentAccount + ":"},
+	{model: "deployment:aws-gpt-6.1-sol", binding: "model:" + agentAccount + ".global.openai.gpt-6.1-sol:"},
+	{model: "deployment:aws-gpt-6.1-sol-us-east-1", binding: "model:" + agentAccount + ".openai.gpt-6.1-sol:"},
+	{model: "deployment:google-cloud-gpt-6.2-sol", fallback: true, binding: "openai:" + agentAccount + ":"},
+	{model: "deployment:google-cloud-muse-ember-1.1", fallback: true},
+	{model: "deployment:azure-grok-4.7-v1", fallback: true},
+	{model: "deployment:anthropic-claude-sonnet-4-6"},
+	{model: "deployment:google-cloud-gemini-3.8-flash"},
+	{model: "deployment:chutes-glm-5.2"},
 }
 
 // agentTexts are the texts of the user's messages in a provider's body, in order.
@@ -357,8 +357,8 @@ func TestEncryptedMessagesStayWithTheirAccount(t *testing.T) {
 		{"plain text", "provider:openai gpt-6.1-sol", agentAccount, "Find the number."},
 		{"an account without ciphertext", "provider:openai gpt-6.1-sol", agentAccount, "openai:" + agentAccount + ":"},
 		{"Bedrock's at OpenAI", "provider:openai gpt-6.1-sol", agentAccount, "model:" + agentAccount + ".global.openai.gpt-6.1-sol:" + agentCiphertext},
-		{"OpenAI's at Bedrock", "aws-gpt-6.1-sol", agentAccount, "openai:" + agentAccount + ":" + agentCiphertext},
-		{"the other endpoint's at Bedrock", "aws-gpt-6.1-sol", agentAccount, "model:" + agentAccount + ".openai.gpt-6.1-sol:" + agentCiphertext},
+		{"OpenAI's at Bedrock", "deployment:aws-gpt-6.1-sol", agentAccount, "openai:" + agentAccount + ":" + agentCiphertext},
+		{"the other endpoint's at Bedrock", "deployment:aws-gpt-6.1-sol", agentAccount, "model:" + agentAccount + ".openai.gpt-6.1-sol:" + agentCiphertext},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := agentCheck(t, test.account, codexRequest(test.model, "Find the number.", message(test.content)))
@@ -439,7 +439,7 @@ func TestCiphertextChoosesItsDeployment(t *testing.T) {
 // parent's reply, whole or streamed, and in the request of the agent that gets it. Around it, the
 // provider gets placeholders and the client its own values.
 func TestARedactionLeavesTheMessagesToAgents(t *testing.T) {
-	config := organizationPolicy(t, `{"plugins":{"redaction":{"presets":["email_address"],"action":"restore"}},"rules":{"tokens":{"plugins":{"redaction":{"customPattern":"[A-Za-z0-9_=:-]{32,}","parts":["user","assistant","toolResults","response"]}}}}}`)
+	config := organizationPolicy(t, `{"plugins":{"redaction":{"presets":["email_address"],"action":"restore"}},"rules":{"tokens":{"plugins":{"redaction":{"customPattern":"[A-Za-z0-9_=:-]{32,}","parts":["user","assistant","tool_results","response"]}}}}}`)
 	request := func(body string) (*State, string) {
 		t.Helper()
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body), Policy: config})
@@ -557,7 +557,7 @@ func TestEarlierCallsLoseOnlyTheirBindings(t *testing.T) {
 		{"no JSON", `{"message":"openai:` + agentAccount + `:` + agentCiphertext, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			models := []string{"provider:openai gpt-6.1-sol", "chutes-glm-5.2"}
+			models := []string{"provider:openai gpt-6.1-sol", "deployment:chutes-glm-5.2"}
 			if !gjson.Valid(test.arguments) || !gjson.Parse(test.arguments).IsObject() {
 				models = models[:1] // An open model gets such arguments inside an object.
 			}
@@ -663,7 +663,7 @@ func TestOtherModelsWriteTheirMessagesInText(t *testing.T) {
 	}
 	// The name of the function on an interface without namespaces.
 	const spawn = "collaboration__spawn_agent"
-	const chat = "chutes-glm-5.2"
+	const chat = "deployment:chutes-glm-5.2"
 	t.Run("Chat Completions", func(t *testing.T) {
 		state := bridgedState(t, setJSON(t, codexRequest(chat, "", codexReport), "stream", "false"))
 		reply := ingestBridgedReply(t, state, bridgedChatReply(state, "tool_calls", &schemas.ChatMessage{
@@ -695,7 +695,7 @@ func TestOtherModelsWriteTheirMessagesInText(t *testing.T) {
 			t.Fatalf("the events are %s", s.types())
 		}
 	})
-	const claude = "anthropic-claude-sonnet-4-6"
+	const claude = "deployment:anthropic-claude-sonnet-4-6"
 	for name, stream := range map[string]string{"Claude": "false", "a Claude stream": "true"} {
 		t.Run(name, func(t *testing.T) {
 			request := setJSON(t, codexRequest(claude, "", codexReport), "stream", stream)
@@ -799,7 +799,7 @@ func claudeAgentCalls(t *testing.T, client, name, input string) []*schemas.Respo
 
 // The gateway checks the form of an agent's message, because another model gets it as a user's message.
 func TestAgentMessageChecks(t *testing.T) {
-	const openAI, claude = "provider:openai gpt-6.1-sol", "anthropic-claude-sonnet-4-6"
+	const openAI, claude = "provider:openai gpt-6.1-sol", "deployment:anthropic-claude-sonnet-4-6"
 	request := func(model, item string) string {
 		return `{"model":"` + model + `","input":[{"role":"user","content":"hi"},` + item + `]}`
 	}
@@ -857,7 +857,7 @@ func TestAnAgentMessageEndsTheTurn(t *testing.T) {
 		`{"type":"web_search_call","id":"srvtoolu_1","status":"in_progress","action":{"type":"search","query":"Paris"}},{"type":"function_call_output","call_id":"toolu_1","output":"18 C"}`
 	const message = `{"type":"agent_message","author":"/root/worker","recipient":"/root","content":[{"type":"input_text","text":"It is 18 C."}]}`
 	body := func(items string) string {
-		return `{"model":"anthropic-claude-haiku-5-5","max_output_tokens":64,"tools":[{"type":"web_search_20250305"},{"type":"function","name":"look","parameters":{"type":"object"}}],"input":[` + items + `]}`
+		return `{"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":64,"tools":[{"type":"web_search_20250305"},{"type":"function","name":"look","parameters":{"type":"object"}}],"input":[` + items + `]}`
 	}
 	for name, test := range map[string]struct {
 		items, last string

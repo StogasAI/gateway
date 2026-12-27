@@ -71,7 +71,7 @@ func TestChatReachesResponsesOnlyDeploymentsThroughResponses(t *testing.T) {
 	// Both take back the encrypted reasoning of their replies, which a Chat client cannot ask for.
 	for _, model := range []string{"openai-gpt-5.6-sol-pro", "azure-gpt-6-astra-pro"} {
 		t.Run(model, func(t *testing.T) {
-			state := chatBridgeState(t, `{"model":"`+model+`","messages":[{"role":"system","content":"Be brief."},{"role":"user","content":"Find a1."},`+
+			state := chatBridgeState(t, `{"model":"deployment:`+model+`","messages":[{"role":"system","content":"Be brief."},{"role":"user","content":"Find a1."},`+
 				`{"role":"assistant","content":"Looking.","tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{\"id\":\"a1\"}"}}]},`+
 				`{"role":"tool","tool_call_id":"call_1","content":"42"},{"role":"user","content":"Answer."}],`+chatBridgeTools+
 				`,"tool_choice":"auto","max_completion_tokens":300,"reasoning_effort":"high","stream":true,"stream_options":{"include_usage":true},`+
@@ -131,14 +131,14 @@ func TestChatReachesDeploymentsThatTakeBothInterfacesOnOne(t *testing.T) {
 		"128 tools without reasoning":                     {`"model":"provider:openai gpt-6-luna",` + user + `,` + tools(128) + `,"reasoning_effort":"none"`, "openai-chat-completions"},
 		"129 tools without reasoning":                     {`"model":"provider:openai gpt-6-luna",` + user + `,` + tools(129) + `,"reasoning_effort":"none"`, "openai-responses"},
 		"129 tools with stop sequences":                   {`"model":"provider:openai gpt-6-luna",` + user + `,` + tools(129) + `,"reasoning_effort":"none","stop":["END"]`, "openai-chat-completions"},
-		"129 tools without reasoning, Azure":              {`"model":"azure-gpt-5.6-sol",` + user + `,` + tools(129) + `,"reasoning_effort":"none"`, "azure-responses"},
+		"129 tools without reasoning, Azure":              {`"model":"deployment:azure-gpt-5.6-sol",` + user + `,` + tools(129) + `,"reasoning_effort":"none"`, "azure-responses"},
 		"plain request":                                   {`"model":"provider:openai gpt-6-luna",` + user, "openai-chat-completions"},
 		"tools":                                           {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools, "openai-responses"},
 		"tools without reasoning":                         {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"reasoning_effort":"none"`, "openai-chat-completions"},
 		"tools, reasoning off":                            {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"reasoning":{"enabled":false}`, "openai-chat-completions"},
 		"tools, reasoning low":                            {`"model":"provider:openai gpt-6-luna",` + user + `,` + chatBridgeTools + `,"reasoning":{"effort":"low"}`, "openai-responses"},
 		"tools without reasoning, with reasoning history": {`"model":"provider:openai gpt-6-luna",` + history + `,` + chatBridgeTools + `,"reasoning_effort":"none"`, "openai-responses"},
-		"tools on Azure":                                  {`"model":"azure-gpt-5.6-sol",` + user + `,` + chatBridgeTools, "azure-responses"},
+		"tools on Azure":                                  {`"model":"deployment:azure-gpt-5.6-sol",` + user + `,` + chatBridgeTools, "azure-responses"},
 		"reasoning history":                               {`"model":"provider:openai gpt-6-luna",` + history, "openai-responses"},
 		"Claude reasoning history":                        {`"model":"provider:openai gpt-6-luna",` + claudeHistory, "openai-chat-completions"},
 		"unbound reasoning history":                       {`"model":"provider:openai gpt-6-luna",` + unboundHistory, "openai-chat-completions"},
@@ -148,7 +148,7 @@ func TestChatReachesDeploymentsThatTakeBothInterfacesOnOne(t *testing.T) {
 		"tools on the Chat route":                         {`"model":"route:openai-chat-completions gpt-6-luna",` + user + `,` + chatBridgeTools, "openai-chat-completions"},
 		// OpenAI's models take the effort max only on Responses, and older ones on neither.
 		"an effort that only Responses take":             {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_effort":"max"`, "openai-responses"},
-		"an effort that only Responses take, Azure":      {`"model":"azure-gpt-5.6-sol",` + user + `,"reasoning":{"effort":"max"}`, "azure-responses"},
+		"an effort that only Responses take, Azure":      {`"model":"deployment:azure-gpt-5.6-sol",` + user + `,"reasoning":{"effort":"max"}`, "azure-responses"},
 		"an effort that only Responses take, with stops": {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_effort":"max","stop":["END"]`, "openai-chat-completions"},
 		"an effort that both take":                       {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_effort":"xhigh"`, "openai-chat-completions"},
 		"an effort that neither takes":                   {`"model":"provider:openai gpt-5.5",` + user + `,"reasoning_effort":"max"`, "openai-chat-completions"},
@@ -179,7 +179,7 @@ func TestChatWithMoreToolsThanChatTakesGoesThroughResponses(t *testing.T) {
 		if err := json.Unmarshal(recorded.Request.Body, &body); err != nil {
 			t.Fatal(err)
 		}
-		body["model"] = json.RawMessage(`"azure-gpt-5.6-sol"`)
+		body["model"] = json.RawMessage(`"deployment:azure-gpt-5.6-sol"`)
 		data, err := json.Marshal(body)
 		if err != nil {
 			t.Fatal(err)
@@ -208,9 +208,9 @@ func TestChatBridgeRefusesWhatResponsesLackOrTheFormatRefuses(t *testing.T) {
 		{"prompt cache option", `"prompt_cache_options":{"mode":"implicit","scope":"org"}`, "Unknown parameter: 'prompt_cache_options.scope'."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			body := `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"}],` + test.fields + `}`
+			body := `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"}],` + test.fields + `}`
 			if strings.Contains(test.fields, `"messages"`) {
-				body = `{"model":"openai-gpt-5.6-sol-pro",` + test.fields + `}`
+				body = `{"model":"deployment:openai-gpt-5.6-sol-pro",` + test.fields + `}`
 			}
 			_, err := chatBridgeValidation(t, body)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
@@ -230,7 +230,7 @@ func TestChatSummarizedReasoningGoesThroughResponses(t *testing.T) {
 	const user = `"messages":[{"role":"user","content":"Find a1."}]`
 	for name, test := range map[string]struct{ body, route string }{
 		"summarized":                   {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"summarized"}`, "openai-responses"},
-		"summarized on Azure":          {`"model":"azure-gpt-5.6-sol",` + user + `,"reasoning_display":"summarized"`, "azure-responses"},
+		"summarized on Azure":          {`"model":"deployment:azure-gpt-5.6-sol",` + user + `,"reasoning_display":"summarized"`, "azure-responses"},
 		"summarized, with tools":       {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_display":"summarized",` + chatBridgeTools, "openai-responses"},
 		"summarized, reasoning off":    {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"summarized","effort":"none"}`, "openai-chat-completions"},
 		"summarized, enabled false":    {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"summarized","enabled":false}`, "openai-chat-completions"},
@@ -238,9 +238,9 @@ func TestChatSummarizedReasoningGoesThroughResponses(t *testing.T) {
 		"summarized with a seed":       {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_display":"summarized","seed":1`, "openai-responses"},
 		"summarized with a stop":       {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning_display":"summarized","stop":["END"]`, "openai-chat-completions"},
 		"updates":                      {`"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"display":"updates"}`, "openai-chat-completions"},
-		"an open model on Azure":       {`"model":"azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"display":"summarized"}`, ""},
-		"omitted on Chutes":            {`"model":"chutes-glm-5.2",` + user + `,"reasoning_display":"omitted"`, ""},
-		"updates on an open model":     {`"model":"azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"display":"updates"}`, ""},
+		"an open model on Azure":       {`"model":"deployment:azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"display":"summarized"}`, ""},
+		"omitted on Chutes":            {`"model":"deployment:chutes-glm-5.2",` + user + `,"reasoning_display":"omitted"`, ""},
+		"updates on an open model":     {`"model":"deployment:azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"display":"updates"}`, ""},
 		"summarized on the Chat route": {`"model":"route:openai-chat-completions gpt-6-luna",` + user + `,"reasoning_display":"summarized"`, "openai-chat-completions"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -258,9 +258,9 @@ func TestChatSummarizedReasoningGoesThroughResponses(t *testing.T) {
 		})
 	}
 	for _, body := range []string{
-		`{"model":"azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"effort":"high","display":"summarized"}}`,
-		`{"model":"azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"effort":"high","display":"updates"}}`,
-		`{"model":"chutes-glm-5.2",` + user + `,"reasoning":{"effort":"high"},"reasoning_display":"summarized"}`,
+		`{"model":"deployment:azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"effort":"high","display":"summarized"}}`,
+		`{"model":"deployment:azure-deepseek-v4-flash-0423",` + user + `,"reasoning":{"effort":"high","display":"updates"}}`,
+		`{"model":"deployment:chutes-glm-5.2",` + user + `,"reasoning":{"effort":"high"},"reasoning_display":"summarized"}`,
 		`{"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"effort":"low","display":"updates"}}`,
 	} {
 		wire, _, _ := providerBody(t, "/v1/chat/completions", body)
@@ -269,11 +269,11 @@ func TestChatSummarizedReasoningGoesThroughResponses(t *testing.T) {
 		}
 	}
 	for body, want := range map[string]string{
-		`{"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"effort":"low","display":"summarized"}}`:   `{"effort":"low","summary":"auto"}`,
-		`{"model":"openai-gpt-5.6-sol-pro",` + user + `,"reasoning_effort":"low","reasoning_display":"summarized"}`: `{"effort":"low","mode":"pro","summary":"auto"}`,
-		`{"model":"openai-gpt-5.6-sol-pro",` + user + `,"reasoning_effort":"low","reasoning_display":"updates"}`:    `{"effort":"low","mode":"pro","summary":null}`,
+		`{"model":"provider:openai gpt-6-luna",` + user + `,"reasoning":{"effort":"low","display":"summarized"}}`:              `{"effort":"low","summary":"auto"}`,
+		`{"model":"deployment:openai-gpt-5.6-sol-pro",` + user + `,"reasoning_effort":"low","reasoning_display":"summarized"}`: `{"effort":"low","mode":"pro","summary":"auto"}`,
+		`{"model":"deployment:openai-gpt-5.6-sol-pro",` + user + `,"reasoning_effort":"low","reasoning_display":"updates"}`:    `{"effort":"low","mode":"pro","summary":null}`,
 		// OpenAI and Azure take a null effort (testdata/provider/openai/reasoning-null-effort.json).
-		`{"model":"azure-gpt-5.6-sol",` + user + `,"reasoning":{"display":"summarized"}}`: `{"effort":null,"summary":"auto"}`,
+		`{"model":"deployment:azure-gpt-5.6-sol",` + user + `,"reasoning":{"display":"summarized"}}`: `{"effort":null,"summary":"auto"}`,
 	} {
 		if reasoning := string(chatBridgeProviderBody(t, chatBridgeState(t, body))["reasoning"]); reasoning != want {
 			t.Fatalf("%s: reasoning sent = %s", body, reasoning)
@@ -298,19 +298,19 @@ func TestResponsesSummaryReachesEveryReasoningModel(t *testing.T) {
 		}
 	}
 	for _, test := range []struct{ model, reasoning, field, want string }{
-		{"anthropic-claude-fable-5-1", `"summary":"auto"`, "thinking", `"display":"summarized"`},
-		{"anthropic-claude-fable-5-1", `"summary":"concise"`, "thinking", `"display":"summarized"`},
-		{"anthropic-claude-fable-5-1", `"summary":"detailed"`, "thinking", `"display":"summarized"`},
-		{"anthropic-claude-fable-5-1", `"summary":"none"`, "thinking", `"display":"omitted"`},
-		{"anthropic-claude-fable-5-1", `"summary":"updates"`, "thinking", `"display":"updates"`},
-		{"anthropic-claude-fable-5-1", `"generate_summary":"none"`, "thinking", `"display":"omitted"`},
+		{"deployment:anthropic-claude-fable-5-1", `"summary":"auto"`, "thinking", `"display":"summarized"`},
+		{"deployment:anthropic-claude-fable-5-1", `"summary":"concise"`, "thinking", `"display":"summarized"`},
+		{"deployment:anthropic-claude-fable-5-1", `"summary":"detailed"`, "thinking", `"display":"summarized"`},
+		{"deployment:anthropic-claude-fable-5-1", `"summary":"none"`, "thinking", `"display":"omitted"`},
+		{"deployment:anthropic-claude-fable-5-1", `"summary":"updates"`, "thinking", `"display":"updates"`},
+		{"deployment:anthropic-claude-fable-5-1", `"generate_summary":"none"`, "thinking", `"display":"omitted"`},
 		{"provider:openai gpt-6-luna", `"summary":"detailed"`, "reasoning", `{"effort":"low","summary":"detailed"}`},
 		{"provider:openai gpt-6-luna", `"generate_summary":"concise"`, "reasoning", `{"effort":"low","summary":"concise"}`},
 		{"provider:openai gpt-6-luna", `"summary":"none"`, "reasoning", `{"effort":"low","summary":null}`},
-		{"azure-gpt-5.6-sol", `"summary":"updates"`, "reasoning", `{"effort":"low","summary":null}`},
-		{"chutes-glm-5.2", `"summary":"detailed"`, "", ""},
-		{"chutes-glm-5.2", `"summary":"updates"`, "", ""},
-		{"chutes-glm-5.2", `"generate_summary":"concise"`, "", ""},
+		{"deployment:azure-gpt-5.6-sol", `"summary":"updates"`, "reasoning", `{"effort":"low","summary":null}`},
+		{"deployment:chutes-glm-5.2", `"summary":"detailed"`, "", ""},
+		{"deployment:chutes-glm-5.2", `"summary":"updates"`, "", ""},
+		{"deployment:chutes-glm-5.2", `"generate_summary":"concise"`, "", ""},
 	} {
 		t.Run(test.model+" "+test.reasoning, func(t *testing.T) {
 			body, _, _ := providerBody(t, "/v1/responses", `{"model":"`+test.model+`","input":"hi","reasoning":{"effort":"low",`+test.reasoning+`}}`)
@@ -326,7 +326,7 @@ func TestResponsesSummaryReachesEveryReasoningModel(t *testing.T) {
 			}
 		})
 	}
-	err := requestCheckError(t, "/v1/responses", `{"model":"anthropic-claude-fable-5-1","input":"hi","reasoning":{"summary":"auto","generate_summary":"detailed"}}`)
+	err := requestCheckError(t, "/v1/responses", `{"model":"deployment:anthropic-claude-fable-5-1","input":"hi","reasoning":{"summary":"auto","generate_summary":"detailed"}}`)
 	if want := "reasoning.generate_summary conflicts with reasoning.summary"; err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("two summaries: error = %v, want %q", err, want)
 	}
@@ -381,7 +381,7 @@ func TestChatSummarizedReasoningReplyHoldsTheSummary(t *testing.T) {
 func TestChatSummarizedReasoningStreamHoldsTheSummary(t *testing.T) {
 	for _, provider := range []string{"openai", "azure"} {
 		recorded := exchange(t, providerCapture(t, "openai/reasoning-summary-stream"), provider+" stream")
-		model := map[string]string{"openai": "provider:openai gpt-6-luna", "azure": "azure-gpt-5.6-sol"}[provider]
+		model := map[string]string{"openai": "provider:openai gpt-6-luna", "azure": "deployment:azure-gpt-5.6-sol"}[provider]
 		state := chatBridgeState(t, strings.Replace(summaryRequest, `"provider:openai gpt-6-luna"`, `"`+model+`"`, 1)+`,"stream":true}`)
 		stream := NewBridgedStream(state)
 		var parts []string
@@ -428,21 +428,21 @@ func TestChatBridgeTakesBackEncryptedReasoning(t *testing.T) {
 			`"tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{\"id\":\"a1\"}"}}]},{"role":"tool","tool_call_id":"call_1","content":"42"}],` + chatBridgeTools
 	}
 	for _, model := range []string{"openai-gpt-5.6-sol-pro", "azure-gpt-6-astra-pro"} {
-		input := string(chatBridgeProviderBody(t, chatBridgeState(t, `{"model":"`+model+`",`+history(boundReasoning("opaque"))+`}`))["input"])
+		input := string(chatBridgeProviderBody(t, chatBridgeState(t, `{"model":"deployment:`+model+`",`+history(boundReasoning("opaque"))+`}`))["input"])
 		if !strings.Contains(input, `{"summary":[],"id":"rs_1","type":"reasoning","encrypted_content":"opaque"}`) {
 			t.Fatalf("%s input = %s", model, input)
 		}
 	}
 	// OpenAI takes back its reasoning without the ID too, which a client can drop.
 	withoutID := strings.Replace(history(boundReasoning("opaque")), `"id":"rs_1",`, "", 1)
-	if input := string(chatBridgeProviderBody(t, chatBridgeState(t, `{"model":"openai-gpt-5.6-sol-pro",`+withoutID+`}`))["input"]); !strings.Contains(input, `{"summary":[],"type":"reasoning","encrypted_content":"opaque"}`) {
+	if input := string(chatBridgeProviderBody(t, chatBridgeState(t, `{"model":"deployment:openai-gpt-5.6-sol-pro",`+withoutID+`}`))["input"]); !strings.Contains(input, `{"summary":[],"type":"reasoning","encrypted_content":"opaque"}`) {
 		t.Fatalf("input without the ID = %s", input)
 	}
 	for _, test := range []struct{ name, body, want string }{
-		{"another account", `{"model":"openai-gpt-5.6-sol-pro",` + history("openai:acct-other:opaque") + `}`, `"type":"function_call"`},
-		{"unbound", `{"model":"azure-gpt-6-astra-pro",` + history("opaque") + `}`, `"type":"function_call"`},
-		{"Claude reasoning", `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.","reasoning":"Thinking.","reasoning_details":[{"index":0,"type":"reasoning.text","text":"Thinking.","signature":"sig"},{"index":1,"type":"reasoning.encrypted","data":"redacted"}]},{"role":"user","content":"again"}]}`, `"Hello."`},
-		{"plain reasoning", `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.","reasoning":"Thinking."},{"role":"user","content":"again"}]}`, `"Hello."`},
+		{"another account", `{"model":"deployment:openai-gpt-5.6-sol-pro",` + history("openai:acct-other:opaque") + `}`, `"type":"function_call"`},
+		{"unbound", `{"model":"deployment:azure-gpt-6-astra-pro",` + history("opaque") + `}`, `"type":"function_call"`},
+		{"Claude reasoning", `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.","reasoning":"Thinking.","reasoning_details":[{"index":0,"type":"reasoning.text","text":"Thinking.","signature":"sig"},{"index":1,"type":"reasoning.encrypted","data":"redacted"}]},{"role":"user","content":"again"}]}`, `"Hello."`},
+		{"plain reasoning", `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.","reasoning":"Thinking."},{"role":"user","content":"again"}]}`, `"Hello."`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			input := string(chatBridgeProviderBody(t, chatBridgeState(t, test.body))["input"])
@@ -490,7 +490,7 @@ func functionCallItem(id, callID, name, arguments string) schemas.ResponsesMessa
 }
 
 func TestChatBridgeReplyBecomesChatCompletions(t *testing.T) {
-	state := chatBridgeState(t, `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Find a1."}],`+chatBridgeTools+`}`)
+	state := chatBridgeState(t, `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Find a1."}],`+chatBridgeTools+`}`)
 	response := chatBridgeReply(
 		encryptedReasoningItem("rs_1", "opaque"),
 		textItem("msg_1", "Looking it up."),
@@ -527,7 +527,7 @@ func TestChatBridgeReplyBecomesChatCompletions(t *testing.T) {
 
 	// The client sends the reply back unchanged as history, with the tool's output in text parts, and
 	// the provider gets its items again.
-	next := chatBridgeState(t, `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Find a1."},`+string(message)+`,`+
+	next := chatBridgeState(t, `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Find a1."},`+string(message)+`,`+
 		`{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"a1 is "},{"type":"text","text":"42"}]}],`+chatBridgeTools+`}`)
 	input := string(chatBridgeProviderBody(t, next)["input"])
 	if !strings.Contains(input, `{"summary":[],"id":"rs_1","type":"reasoning","encrypted_content":"opaque"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Looking it up.","annotations":[],"logprobs":[]}]},{"arguments":"{\"id\":\"a1\"}","type":"function_call","call_id":"call_1","name":"lookup"},{"type":"function_call_output","call_id":"call_1","output":"a1 is 42"}`) {
@@ -537,7 +537,7 @@ func TestChatBridgeReplyBecomesChatCompletions(t *testing.T) {
 
 // OpenAI takes a prompt cache breakpoint on the assistant's text too.
 func TestChatBridgeKeepsAssistantCacheBreakpoints(t *testing.T) {
-	state := chatBridgeState(t, `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Say hi."},`+
+	state := chatBridgeState(t, `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Say hi."},`+
 		`{"role":"assistant","content":[{"type":"text","text":"Hi.","prompt_cache_breakpoint":{"mode":"explicit"}}]},{"role":"user","content":"Again."}]}`)
 	input := string(chatBridgeProviderBody(t, state)["input"])
 	if !strings.Contains(input, `{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hi.","annotations":[],"logprobs":[],"prompt_cache_breakpoint":{"mode":"explicit"}}]}`) {
@@ -669,7 +669,7 @@ func (s *chatBridgeStream) deltas() string {
 }
 
 func TestChatBridgeStreamBecomesChatChunks(t *testing.T) {
-	s := newChatBridgeStream(t, `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Find a1."}],"stream":true,`+chatBridgeTools+`}`)
+	s := newChatBridgeStream(t, `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Find a1."}],"stream":true,`+chatBridgeTools+`}`)
 	s.reasoning("rs_1", "opaque")
 	s.text("msg_1", "Looking", " it up.")
 	s.call("fc_1", "call_1", "lookup", `{"id":`, `"a1"}`)
@@ -706,7 +706,7 @@ func TestChatBridgeStreamBecomesChatChunks(t *testing.T) {
 }
 
 func TestChatBridgeStreamCutShortEndsForLength(t *testing.T) {
-	s := newChatBridgeStream(t, `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Count."}],"max_completion_tokens":16,"stream":true}`)
+	s := newChatBridgeStream(t, `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"Count."}],"max_completion_tokens":16,"stream":true}`)
 	s.text("msg_1", "One, two")
 	s.end(schemas.ResponsesStreamResponseTypeIncomplete)
 	want := `{"role":"assistant"}` + "\n" + `{"content":"One, two"}` + "\n" + `{} length` + "\nusage"

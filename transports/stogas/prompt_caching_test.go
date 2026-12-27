@@ -81,7 +81,7 @@ func TestPolicyLongPromptCacheReachesOpenAIResponses(t *testing.T) {
 		{name: "Chat Completions", mode: "12h", path: "/v1/chat/completions", body: chat},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			state, sent := underPromptCaching(t, tc.mode, "openai", tc.path, `{"model":"openai-gpt-5.6-luna",`+tc.body+`}`)
+			state, sent := underPromptCaching(t, tc.mode, "openai", tc.path, `{"model":"deployment:openai-gpt-5.6-luna",`+tc.body+`}`)
 			if held := findMeterEstimate(state.Hold.Meters, billing.MeterCacheWrite12hInputTokens) != nil; held != (tc.want == "12h") {
 				t.Errorf("hold prices 12-hour writes = %v: %#v", held, state.Hold.Meters)
 			}
@@ -119,7 +119,7 @@ func TestOnlyARequestTurnsCacheWritesOff(t *testing.T) {
 				if asks {
 					body, want = body+`,"prompt_cache_options":`+explicit, tc.off
 				}
-				state, sent := underPromptCaching(t, "off", tc.provider, tc.path, `{"model":"`+tc.model+`",`+body+`}`)
+				state, sent := underPromptCaching(t, "off", tc.provider, tc.path, `{"model":"deployment:`+tc.model+`",`+body+`}`)
 				if state.Resolution.Deployment.ID != tc.model {
 					t.Fatalf("resolved %s", state.Resolution.Deployment.ID)
 				}
@@ -147,7 +147,7 @@ func TestOnlyARequestTurnsCacheWritesOff(t *testing.T) {
 // it has, so the policy's marks give the request a cache there.
 func TestARequestsOwnCachingDecidesOnEveryDeployment(t *testing.T) {
 	const (
-		claude, gpt = "anthropic-claude-sonnet-4-6", "openai-gpt-5.6-luna"
+		claude, gpt = "deployment:anthropic-claude-sonnet-4-6", "deployment:openai-gpt-5.6-luna"
 		messages    = `"messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16`
 		marked      = `"input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral"}}]}],"max_output_tokens":16`
 	)
@@ -200,7 +200,7 @@ func TestMessagesMarksReachClaudeAlone(t *testing.T) {
 		{"a tool result", called("", `,`+mark), "messages.2.content.0.cache_control"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			state, sent := underPromptCaching(t, "5m", "anthropic", "/v1/messages", `{"model":"anthropic-claude-sonnet-4-6","max_tokens":16,`+tc.body+`}`)
+			state, sent := underPromptCaching(t, "5m", "anthropic", "/v1/messages", `{"model":"deployment:anthropic-claude-sonnet-4-6","max_tokens":16,`+tc.body+`}`)
 			body, err := json.Marshal(sent)
 			if err != nil {
 				t.Fatal(err)
@@ -233,7 +233,7 @@ func TestPolicyPromptCachingLeavesARequestWithItsOwnMarks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config := organizationPolicy(t, `{"plugins":{"promptCaching":"12h"}}`)
-			body := `{"model":"` + model + `","max_tokens":16,` + tc.body + `}`
+			body := `{"model":"deployment:` + model + `","max_tokens":16,` + tc.body + `}`
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: []byte(body), Policy: config})
 			if err != nil || resolution.Deployment.ID != model {
 				t.Fatalf("resolved %#v, %v", resolution, err)

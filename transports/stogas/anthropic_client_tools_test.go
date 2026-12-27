@@ -59,7 +59,7 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 	}
 	for _, model := range []string{"anthropic-claude-sonnet-4-6", "anthropic-claude-haiku-4-5", "anthropic-claude-haiku-5-5", "anthropic-claude-opus-4-5", "anthropic-claude-opus-5", "azure-claude-opus-4-8-v1-anthropic-hosted"} {
 		t.Run(model, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"input":"hi",` + forcedTools + `"model":"` + model + `"}`)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"input":"hi",` + forcedTools + `"model":"deployment:` + model + `"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -117,14 +117,14 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 }
 
 func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
-	const claude = `{"model":"anthropic-claude-sonnet-4-6","input":"hi",`
+	const claude = `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi",`
 	for name, test := range map[string]struct{ body, want string }{
 		"both tools":            {claude + `"tools":[` + anthropicBashTool + `,` + anthropicEditorTool + `]}`, ""},
 		"beside a function":     {claude + `"tools":[` + anthropicBashTool + `,{"type":"function","name":"lookup"}],"tool_choice":"required","parallel_tool_calls":false}`, ""},
 		"a forced call by name": {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"function","name":"bash"}}`, ""},
 		"view limit and cache":  {claude + `"tools":[{"type":"text_editor_20250728","name":"str_replace_based_edit_tool","max_characters":1,"cache_control":{"type":"ephemeral"}}]}`, ""},
-		"Azure-hosted Claude":   {`{"model":"azure-claude-opus-4-8-v1-anthropic-hosted","input":"hi","tools":[` + anthropicBashTool + `]}`, ""},
-		"a call and its result": {`{"model":"anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"list"},{"type":"function_call","call_id":"toolu_1","name":"bash","arguments":"{\"command\":\"ls\"}"},{"type":"function_call_output","call_id":"toolu_1","output":"a.txt"}],"tools":[` + anthropicBashTool + `]}`, ""},
+		"Azure-hosted Claude":   {`{"model":"deployment:azure-claude-opus-4-8-v1-anthropic-hosted","input":"hi","tools":[` + anthropicBashTool + `]}`, ""},
+		"a call and its result": {`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"list"},{"type":"function_call","call_id":"toolu_1","name":"bash","arguments":"{\"command\":\"ls\"}"},{"type":"function_call_output","call_id":"toolu_1","output":"a.txt"}],"tools":[` + anthropicBashTool + `]}`, ""},
 
 		"a description":              {claude + `"tools":[{"type":"bash_20250124","name":"bash","description":"Runs commands"}]}`, "Unknown parameter: 'tools[0].description'."},
 		"parameters":                 {claude + `"tools":[{"type":"bash_20250124","name":"bash","parameters":{"type":"object"}}]}`, "Unknown parameter: 'tools[0].parameters'."},
@@ -135,16 +135,16 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 		"memory":                     {claude + `"tools":[{"type":"memory_20250818","name":"memory"}]}`, "Invalid value: 'memory_20250818'. Supported values are:"},
 		"a selector by type":         {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"bash_20250124"}}`, "Invalid value: 'bash_20250124'. Supported values are:"},
 		"OpenAI":                     {`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + anthropicBashTool + `]}`, "tools[0].type is not supported on deployment openai-gpt-5.5-2026-04-23. Remove it or choose another deployment."},
-		"Azure OpenAI":               {`{"model":"azure-gpt-5.6-sol","input":"hi","tools":[` + anthropicEditorTool + `]}`, "tools[0].type is not supported on deployment azure-gpt-5.6-sol. Remove it or choose another deployment."},
+		"Azure OpenAI":               {`{"model":"deployment:azure-gpt-5.6-sol","input":"hi","tools":[` + anthropicEditorTool + `]}`, "tools[0].type is not supported on deployment azure-gpt-5.6-sol. Remove it or choose another deployment."},
 		"OpenAI's shell on Claude":   {claude + `"tools":[{"type":"shell"}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
 		"OpenAI's patch on Claude":   {claude + `"tools":[{"type":"apply_patch"}]}`, "The tool apply_patch is supported only for OpenAI's models on OpenAI"},
-		"a shell call in history":    {`{"model":"anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
+		"a shell call in history":    {`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "The tool shell is supported only for OpenAI's models on OpenAI and Google Cloud"},
 		"Chat Completions on Claude": {"chat", "Invalid value: 'bash_20250124'. Supported values are: 'custom', 'function'."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path, body := "/v1/responses", test.body
 			if body == "chat" {
-				path, body = "/v1/chat/completions", `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[`+anthropicBashTool+`]}`
+				path, body = "/v1/chat/completions", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[`+anthropicBashTool+`]}`
 			}
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
 			if err == nil {
@@ -166,7 +166,7 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 
 // Claude calls Anthropic's tools as it calls a function, so the client gets each call as a function's.
 func TestAnthropicClientToolCallsAreFunctionCalls(t *testing.T) {
-	const claude = `{"model":"anthropic-claude-sonnet-4-6","input":"hi",`
+	const claude = `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi",`
 	call := func(name, arguments string) *schemas.BifrostResponsesResponse {
 		response := validUnaryResponsesProviderResponse("resp_bash")
 		itemType := schemas.ResponsesMessageTypeFunctionCall
@@ -202,7 +202,7 @@ func TestAnthropicClientToolCallsAreFunctionCalls(t *testing.T) {
 // Anthropic documents what each tool adds to the input, which the request does not show: 325
 // tokens for bash and 974 for the text editor on Claude Opus 4.7 and later, and less before.
 func TestHoldCoversAnthropicClientToolInstructions(t *testing.T) {
-	const claude = `{"model":"anthropic-claude-sonnet-4-6","input":"hi"`
+	const claude = `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi"`
 	plain, _ := heldInputTokens(t, claude+`}`)
 	for _, test := range []struct {
 		name, tools string

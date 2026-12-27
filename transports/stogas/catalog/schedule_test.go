@@ -131,7 +131,7 @@ func TestRequestsUseTheCatalogStateInEffect(t *testing.T) {
 	t.Cleanup(func() { active.Store(previous) })
 	active.Store(snap)
 	resolved, err := ResolveRequest(RequestInput{
-		Body:   []byte(`{"model":"openai-gpt-5.6-sol","input":"hello"}`),
+		Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hello"}`),
 		Method: "POST",
 		Path:   "/v1/responses",
 		Policy: policyConfig(1),
@@ -161,7 +161,7 @@ func TestARequestKeepsTheCatalogThatItStartedWith(t *testing.T) {
 	pauses := 0
 	for _, test := range []struct{ name, output string }{{"during its preparation", "20"}, {"before it started", "10"}} {
 		resolved, err := ResolveRequest(RequestInput{
-			Body:   []byte(`{"model":"openai-gpt-5.6-sol","input":"hello"}`),
+			Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hello"}`),
 			Method: "POST",
 			Path:   "/v1/responses",
 			Policy: policyConfig(1),

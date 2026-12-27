@@ -31,7 +31,7 @@ type modelPolicy struct {
 	limits map[string]modelLimit
 }
 
-type modelTargets struct{ include, exclude map[string][]string }
+type modelTargets struct{ include, exclude []string }
 
 type modelRule struct {
 	mode, when string
@@ -159,28 +159,23 @@ func (p modelPolicy) document() map[string]any {
 // skips reports whether a chain skips what the policy at position gives these targets.
 func (t modelTargets) skips(chain []modelPolicy, position int) bool {
 	below := map[string]bool{}
-	kind := "keys service"
+	kind := "key:service"
 	for _, entry := range chain {
 		if entry.scope == MemberScope {
-			kind = "keys member"
+			kind = "key:member"
 		}
 	}
 	for _, entry := range chain[position+1:] {
 		switch entry.scope {
 		case FolderScope, RoleScope, MemberScope, KeyScope:
-			below[string(entry.scope)+"s "+entry.id] = true
+			below[string(entry.scope)+":"+entry.id] = true
 			if entry.scope == MemberScope || entry.scope == KeyScope {
 				below[kind] = true
 			}
 		}
 	}
-	names := func(lists map[string][]string) (listed bool) {
-		for kind, ids := range lists {
-			for _, id := range ids {
-				listed = listed || below[kind+" "+id]
-			}
-		}
-		return listed
+	names := func(list []string) bool {
+		return slices.ContainsFunc(list, func(name string) bool { return below[name] })
 	}
 	return names(t.exclude) || t.include != nil && len(below) > 0 && !names(t.include)
 }
@@ -216,7 +211,7 @@ func modelOutcome(chain []modelPolicy, request modelRequest) modelResult {
 			if rule.skips(chain, index) {
 				continue
 			}
-			if rule.mode == "reportOnly" {
+			if rule.mode == "report_only" {
 				result.reports = append(result.reports, policy.id+" "+name)
 			} else if matches(rule.when) {
 				result.parts = append(result.parts, modelPart{index, name, rule.mode == "default", rule.settings})
@@ -499,8 +494,8 @@ func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Con
 	check("ASCII", func(c *Config) bool { return c.Input != nil && c.Input.ASCIIOnly }, active.ASCIIOrigin)
 	check("input check", func(c *Config) bool { return setting != "" && c.InputCheck() == setting }, active.InputCheckOrigin)
 	check("media type "+class+" "+kind, func(c *Config) bool { return c.MediaTypes().Refuses(class, kind) }, func() (Origin, bool) { return active.MediaTypesOrigin(class, kind) })
-	check("missing keys", func(c *Config) bool { return c.Routing.FailsMissingKeys() }, active.MissingEncryptionKeysOrigin)
-	check("models", func(c *Config) bool { return !c.Routing.Admits(anyNames, &candidate) }, func() (Origin, bool) { return active.ModelsOrigin(anyNames, &candidate) })
+	check("missing keys", func(c *Config) bool { return c.Routing.RefusesMissingKeys() }, active.MissingEncryptionKeysOrigin)
+	check("deployments", func(c *Config) bool { return !c.Routing.Admits(anyNames, &candidate) }, func() (Origin, bool) { return active.DeploymentsOrigin(anyNames, &candidate) })
 	for index, want := range filters {
 		if got, found := active.FilterOrigin(index); !found || got != want {
 			t.Fatalf("filter %d of %+v, want %+v\n%s", index, got, want, describeChain(chain))
@@ -590,7 +585,7 @@ func TestEveryChainCombinesAsTheModelSays(t *testing.T) {
 		}
 	}
 	// Each kind of place occurred often enough to say something.
-	for _, place := range []string{"named refusal", "required", "default", "reportOnly", "include", "exclude", "limit", "conditional limit", "service key", "member key", "request", "credential", "four folders", "three roles", "encrypted", "every key of a kind"} {
+	for _, place := range []string{"named refusal", "required", "default", "report_only", "include", "exclude", "limit", "conditional limit", "service key", "member key", "request", "credential", "four folders", "three roles", "encrypted", "every key of a kind"} {
 		if seen[place] < 20 {
 			t.Errorf("only %d chains with %s", seen[place], place)
 		}
@@ -640,15 +635,15 @@ func randomChain(rng *rand.Rand, envelope map[string]any, seen map[string]int) [
 		}
 	}
 	// The IDs of the chain by the kind that lists name, and one that is not in the chain.
-	ids := map[string][]string{"folders": {modelID(100)}, "roles": {modelID(100)}, "members": {modelID(100)}, "keys": {modelID(100), "service", "member"}}
+	ids := map[Scope][]string{FolderScope: {modelID(100)}, RoleScope: {modelID(100)}, MemberScope: {modelID(100)}, KeyScope: {modelID(100), "service", "member"}}
 	chain := make([]modelPolicy, len(scopes))
 	for index, scope := range scopes {
 		chain[index] = modelPolicy{scope: scope, id: modelID(index)}
 		if scope == RequestScope {
 			chain[index].id = ""
 		}
-		if kind := string(scope) + "s"; ids[kind] != nil {
-			ids[kind] = append(ids[kind], modelID(index))
+		if ids[scope] != nil {
+			ids[scope] = append(ids[scope], modelID(index))
 		}
 	}
 	for index := range chain {
@@ -657,7 +652,7 @@ func randomChain(rng *rand.Rand, envelope map[string]any, seen map[string]int) [
 	return chain
 }
 
-func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[string][]string, envelope map[string]any, seen map[string]int) {
+func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[Scope][]string, envelope map[string]any, seen map[string]int) {
 	scope := policy.scope
 	line := scope == OrganizationScope || scope == FolderScope || scope == KeyScope || scope == RequestScope
 	above := scope == OrganizationScope || scope == FolderScope
@@ -701,31 +696,26 @@ func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[string][]string, 
 			return out
 		}
 		listed := map[string]bool{}
-		lists := func(kinds []string) map[string][]string {
-			lists := map[string][]string{}
+		list := func(kinds ...Scope) (names []string) {
 			for _, kind := range kinds {
 				for _, id := range ids[kind] {
-					if rng.IntN(4) == 0 && !listed[kind+id] {
-						listed[kind+id] = true
-						lists[kind] = append(lists[kind], id)
+					if name := string(kind) + ":" + id; rng.IntN(4) == 0 && !listed[name] {
+						listed[name], names = true, append(names, name)
 						if len(id) < 10 {
 							seen["every key of a kind"]++
 						}
 					}
 				}
 			}
-			if len(lists) == 0 {
-				return nil
-			}
-			return lists
+			return names
 		}
 		if rng.IntN(3) == 0 {
-			if out.include = lists([]string{"folders", "roles", "members", "keys"}); out.include != nil {
+			if out.include = list(FolderScope, RoleScope, MemberScope, KeyScope); out.include != nil {
 				seen["include"]++
 			}
 		}
 		if rng.IntN(3) == 0 {
-			if out.exclude = lists([]string{"folders", "members", "keys"}); out.exclude != nil {
+			if out.exclude = list(FolderScope, MemberScope, KeyScope); out.exclude != nil {
 				seen["exclude"]++
 			}
 		}
@@ -745,7 +735,7 @@ func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[string][]string, 
 	policy.rules, policy.limits = map[string]modelRule{}, map[string]modelLimit{}
 	ordered := false
 	for index := range rng.IntN(4) {
-		rule := modelRule{mode: []string{"", "required", "default", "default", "reportOnly"}[rng.IntN(5)]}
+		rule := modelRule{mode: []string{"", "required", "default", "default", "report_only"}[rng.IntN(5)]}
 		if rng.IntN(2) == 0 {
 			rule.when = conditions[rng.IntN(len(conditions))]
 		}
@@ -755,7 +745,7 @@ func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[string][]string, 
 		}
 		candidate := modelConditions[rule.when].candidate
 		rule.settings = settings(10, func(path string) bool {
-			return !(candidate && slices.Contains(requestWidePaths, path)) && (rule.mode != "reportOnly" || refusalPath(path))
+			return !(candidate && slices.Contains(requestWidePaths, path)) && (rule.mode != "report_only" || refusalPath(path))
 		})
 		plain := rule.when == "" && rule.include == nil && rule.exclude == nil
 		if rule.mode == "default" && plain && !ordered && rng.IntN(3) == 0 {
@@ -764,7 +754,7 @@ func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[string][]string, 
 				rule.settings["routing.affinity"] = affinity()
 			}
 		}
-		if line && !candidate && rule.mode != "reportOnly" && rng.IntN(3) == 0 &&
+		if line && !candidate && rule.mode != "report_only" && rng.IntN(3) == 0 &&
 			!slices.ContainsFunc(slices.Collect(maps.Values(policy.rules)), func(other modelRule) bool { return other.settings["routing.fallbackOrder"] != nil }) {
 			rule.settings["routing.fallbackOrder"] = order()
 		}
@@ -956,16 +946,16 @@ func TestEverySettingAtEveryPlaceOfEveryPolicy(t *testing.T) {
 		"required by name":         {mode: "required"},
 		"required for requests":    {when: "request.storedInput"},
 		"required for candidates":  {when: "provider.id == 'openai'"},
-		"required for some":        {modelTargets: modelTargets{include: map[string][]string{"keys": {other}}}},
-		"required except for some": {modelTargets: modelTargets{exclude: map[string][]string{"keys": {other}}}},
+		"required for some":        {modelTargets: modelTargets{include: []string{"key:" + other}}},
+		"required except for some": {modelTargets: modelTargets{exclude: []string{"key:" + other}}},
 		"default":                  {mode: "default"},
 		"default for requests":     {mode: "default", when: "request.storedInput"},
 		"default for candidates":   {mode: "default", when: "provider.id == 'openai'"},
-		"default for some":         {mode: "default", modelTargets: modelTargets{include: map[string][]string{"folders": {other}}}},
-		"default except for some":  {mode: "default", modelTargets: modelTargets{exclude: map[string][]string{"keys": {"service"}}}},
-		"report only":              {mode: "reportOnly"},
-		"report only for requests": {mode: "reportOnly", when: "request.storedInput"},
-		"report only for some":     {mode: "reportOnly", modelTargets: modelTargets{include: map[string][]string{"roles": {other}}}},
+		"default for some":         {mode: "default", modelTargets: modelTargets{include: []string{"folder:" + other}}},
+		"default except for some":  {mode: "default", modelTargets: modelTargets{exclude: []string{"key:service"}}},
+		"report only":              {mode: "report_only"},
+		"report only for requests": {mode: "report_only", when: "request.storedInput"},
+		"report only for some":     {mode: "report_only", modelTargets: modelTargets{include: []string{"role:" + other}}},
 	}
 	accepted := func(scope Scope, document map[string]any) error {
 		raw := []byte(encode(document))
@@ -1013,13 +1003,13 @@ func TestEverySettingAtEveryPlaceOfEveryPolicy(t *testing.T) {
 					want = want && rule.mode == "default" && rule.when == "" && !listed
 				}
 				want = want && !(modelConditions[rule.when].candidate && wide) && !(rule.mode == "default" && !line) &&
-					!(rule.mode == "reportOnly" && !refusalPath(path))
+					!(rule.mode == "report_only" && !refusalPath(path))
 				check(place, want, modelPolicy{scope: FolderScope, rules: map[string]modelRule{"r": rule}}.document())
 			}
 		}
 		// Limits stand only in a saved policy's own limits, with the same conditions and lists as a rule.
 		for _, limit := range []modelLimit{{}, {when: "request.storedInput"}, {when: "provider.id == 'openai'"},
-			{modelTargets: modelTargets{include: map[string][]string{"keys": {"member"}}}}, {modelTargets: modelTargets{exclude: map[string][]string{"members": {other}}}}} {
+			{modelTargets: modelTargets{include: []string{"key:member"}}}, {modelTargets: modelTargets{exclude: []string{"member:" + other}}}} {
 			want := scope != RequestScope && (above || limit.include == nil && limit.exclude == nil)
 			document := modelPolicy{scope: FolderScope, limits: map[string]modelLimit{"l": limit}}.document()
 			if err := accepted(scope, document); (err == nil) != want {

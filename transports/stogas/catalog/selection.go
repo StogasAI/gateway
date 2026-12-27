@@ -28,27 +28,17 @@ func normalizedID(id string) string {
 	}, id)
 }
 
-type catalogSelector struct {
-	kind, id string
-}
-
 // selectorIndex finds catalog IDs by their normalized form. Dated states share their base's
 // index, since they keep every ID and alias.
 type selectorIndex struct {
-	// names holds the models, by ID and alias, and the deployments, by ID. Each other map holds the
-	// records of a kind by every name of each.
-	names     map[string]catalogSelector
-	groups    map[string]string
-	authors   map[string]string
-	providers map[string]string
-	routes    map[string]string
-	// accountOptions holds the providers' account options, which share IDs across providers.
-	accountOptions map[string]string
-	// retired holds the day that each selector that had retired when the release loaded
-	// retired; a group's is under groupSelector and a route's under routeSelector.
+	// ids holds the ID of the record of a kind that each name stands for, which is its ID or an
+	// alias. Beside policy.SelectionKinds it has the providers' account options as accountOption,
+	// whose IDs providers share.
+	ids map[string]map[string]string
+	// retired holds the day that each name of a record that had retired when the release loaded
+	// retired, under its recordKey.
 	retired map[string]string
-	// unsupported holds each selector that names only what Stogas does not serve, keyed as
-	// retired is.
+	// unsupported holds each name of a record that Stogas does not serve, keyed as retired is.
 	unsupported map[string]bool
 	// models lists the models that each author: and group: term selects, and every model under "".
 	models map[string][]string
@@ -61,41 +51,41 @@ type selectorIndex struct {
 	policyNames *policy.Names
 }
 
+// recordKey names a record of a kind in one namespace, as a selector's term does.
+func recordKey(kind, name string) string { return kind + ":" + name }
+
 func newSelectorIndex(graph compiledGraph) *selectorIndex {
 	index := &selectorIndex{
-		names:          make(map[string]catalogSelector),
-		groups:         make(map[string]string),
-		authors:        make(map[string]string),
-		providers:      make(map[string]string),
-		routes:         make(map[string]string),
-		accountOptions: make(map[string]string),
-		models:         make(map[string][]string),
-		deployments:    make(map[string]map[string][]string, len(graph.Models)),
+		ids:         make(map[string]map[string]string),
+		models:      make(map[string][]string),
+		deployments: make(map[string]map[string][]string, len(graph.Models)),
 	}
-	for authorID, author := range graph.Authors {
-		for _, name := range append([]string{authorID}, author.Aliases...) {
-			index.authors[normalizedID(name)] = authorID
+	name := func(kind, id string, aliases ...string) {
+		if index.ids[kind] == nil {
+			index.ids[kind] = make(map[string]string)
+		}
+		for _, name := range append(aliases, id) {
+			index.ids[kind][normalizedID(name)] = id
 		}
 	}
-	for providerID, provider := range graph.Providers {
-		for _, name := range append([]string{providerID}, provider.Aliases...) {
-			index.providers[normalizedID(name)] = providerID
-		}
+	for id, author := range graph.Authors {
+		name("author", id, author.Aliases...)
+	}
+	for id, provider := range graph.Providers {
+		name("provider", id, provider.Aliases...)
 		for _, option := range provider.AccountOptions {
-			index.accountOptions[normalizedID(option.ID)] = option.ID
+			name("accountOption", option.ID)
 		}
 	}
-	for routeID := range graph.Routes {
-		index.routes[normalizedID(routeID)] = routeID
+	for id := range graph.Routes {
+		name("route", id)
 	}
 	for modelID, model := range graph.Models {
-		for _, name := range append([]string{modelID}, model.Aliases...) {
-			index.names[normalizedID(name)] = catalogSelector{kind: "model", id: modelID}
-		}
-		terms := []string{"", "author:" + model.AuthorID}
+		name("model", modelID, model.Aliases...)
+		terms := []string{"", recordKey("author", model.AuthorID)}
 		for _, groupID := range model.GroupIDs {
-			index.groups[normalizedID(groupID)] = groupID
-			terms = append(terms, "group:"+groupID)
+			name("group", groupID)
+			terms = append(terms, recordKey("group", groupID))
 		}
 		for _, term := range terms {
 			index.models[term] = append(index.models[term], modelID)
@@ -103,7 +93,7 @@ func newSelectorIndex(graph compiledGraph) *selectorIndex {
 		index.deployments[modelID] = make(map[string][]string)
 	}
 	for deploymentID, deployment := range graph.Deployments {
-		index.names[normalizedID(deploymentID)] = catalogSelector{kind: "deployment", id: deploymentID}
+		name("deployment", deploymentID)
 		routes := index.deployments[deployment.ModelID]
 		for routeID := range deployment.Routes {
 			routes[routeID] = append(routes[routeID], deploymentID)
@@ -123,25 +113,8 @@ func newSelectorIndex(graph compiledGraph) *selectorIndex {
 
 // recordID returns the ID of the record of kind that a name stands for.
 func (index *selectorIndex) recordID(kind, name string) (string, bool) {
-	key := normalizedID(name)
-	var id string
-	switch kind {
-	case "author":
-		id = index.authors[key]
-	case "provider":
-		id = index.providers[key]
-	case "route":
-		id = index.routes[key]
-	case "group":
-		id = index.groups[key]
-	case "accountOption":
-		id = index.accountOptions[key]
-	case "model", "deployment":
-		if target := index.names[key]; target.kind == kind {
-			id = target.id
-		}
-	}
-	return id, id != ""
+	id, ok := index.ids[kind][normalizedID(name)]
+	return id, ok
 }
 
 func normalizedRetired[Value any](retired map[string]Value) map[string]Value {
@@ -203,17 +176,11 @@ var errUnservedTerm = errors.New("Stogas does not serve what the term names")
 // that names only what Stogas does not serve comes last, so that one that retired, or that names
 // nothing at all, decides whatever the order.
 func (s *snapshot) namingError(terms []policy.Term) error {
-	var author string
-	for _, term := range terms {
-		if selection, unknown := s.index.policyNames.Selection([]policy.Term{term}); unknown < 0 {
-			author = cmp.Or(author, selection[policy.AuthorKind])
-		}
-	}
 	for _, term := range terms {
 		if _, unknown := s.index.policyNames.Selection([]policy.Term{term}); unknown < 0 {
 			continue
 		}
-		if err := s.termError(term, author); err != errUnservedTerm {
+		if err := s.index.termError(term); err != errUnservedTerm {
 			return err
 		}
 	}
@@ -221,73 +188,32 @@ func (s *snapshot) namingError(terms []policy.Term) error {
 }
 
 // termError says why a term names nothing in the catalog, and what to write where the name is one
-// of another kind. author is the author that the other terms of the field name, if one does.
-func (s *snapshot) termError(term policy.Term, author string) error {
-	index, id, normalized := s.index, term.ID, normalizedID(term.ID)
-	if term.Author != "" {
-		var ok bool
-		if author, ok = index.authors[normalizedID(term.Author)]; !ok {
-			if _, provider := index.providers[normalizedID(term.Author)]; provider {
-				return invalidModel("%s is not an author. To choose a provider, write provider:%s %s.", term.Author, term.Author, id)
-			}
-			return unknownModel("author", term.Author)
-		}
+// of another kind.
+func (index *selectorIndex) termError(term policy.Term) error {
+	kind, name := term.Kind, term.ID
+	if author, ok := index.recordID("author", term.Author); ok {
 		if err := index.goneByAuthor(term, author); err != nil {
 			return err
 		}
+	} else if term.Author != "" {
+		kind, name = "author", term.Author
 	}
-	switch term.Kind {
-	case "author", "provider":
-		return unknownModel(term.Kind, id)
-	case "route":
-		if err := index.gone(routeSelector(normalized)); err != nil {
-			return err
-		}
-		return unknownModel(term.Kind, id)
-	case "group":
-		if err := index.gone(groupSelector(normalized)); err != nil {
-			return err
-		}
-	}
-	if target, ok := index.names[normalized]; ok {
-		return invalidModel("%s is a %s. Write %s alone.", id, target.kind, id)
-	}
-	if term.Kind == "group" {
-		return unknownModel(term.Kind, id)
-	}
-	if err := index.gone(normalized); err != nil {
+	if err := index.gone(kind, name); err != nil {
 		return err
 	}
-	if group, ok := index.groups[normalized]; ok {
-		terms := "group:" + id
-		// An author that the field names stays, unless the group holds none of its models.
-		if slices.ContainsFunc(index.models["group:"+group], func(modelID string) bool {
-			return s.graph.Models[modelID].AuthorID == author
-		}) {
-			terms = "author:" + author + " " + terms
-		}
-		return invalidModel("%s is a group. Write %s to select among its models.", id, terms)
-	}
-	if term.Kind != "" {
-		return unknownModel(term.Kind, id)
-	}
-	if err := index.gone(groupSelector(normalized)); err != nil {
-		return err
-	}
-	if strings.EqualFold(id, policy.AutoModel) {
+	if kind == "model" && strings.EqualFold(name, policy.AutoModel) {
 		return invalidModel("Write auto alone, or leave it out beside other terms.")
 	}
-	_, isAuthor := index.authors[normalized]
-	_, isProvider := index.providers[normalized]
-	switch {
-	case isAuthor && isProvider:
-		return invalidModel("%s is an author and a provider. Write author:%s to select among its models, or provider:%s to select among its deployments.", id, id, id)
-	case isAuthor:
-		return invalidModel("%s is an author. Write author:%s to select among its models.", id, id)
-	case isProvider:
-		return invalidModel("%s is a provider. Write provider:%s to select among its deployments.", id, id)
+	if correction := index.policyNames.Correction(term); correction != "" {
+		return invalidModel("%s.", correction)
 	}
-	return unknownModel("model or deployment", id)
+	// A record of another kind that no longer serves had the name.
+	for _, other := range policy.SelectionKinds {
+		if err := index.gone(other, name); err != nil {
+			return err
+		}
+	}
+	return unknownModel(kind, name)
 }
 
 // goneByAuthor returns the error for a term author/ID whose model retired or is not served, where
@@ -296,12 +222,13 @@ func (index *selectorIndex) goneByAuthor(term policy.Term, author string) error 
 	if term.Author == "" {
 		return nil
 	}
-	return index.gone(normalizedID(term.ID + "-" + author))
+	return index.gone(term.Kind, term.ID+"-"+author)
 }
 
-// gone returns the error for a selector, keyed as retired is, that names only what has retired or
-// what Stogas does not serve, and nil for any other.
-func (index *selectorIndex) gone(key string) error {
+// gone returns the error for the name of a record of a kind that has retired or that Stogas does
+// not serve, and nil for any other.
+func (index *selectorIndex) gone(kind, name string) error {
+	key := recordKey(kind, normalizedID(name))
 	if date, retired := index.retired[key]; retired {
 		return modelRetired(date)
 	}
@@ -368,9 +295,9 @@ func (s *snapshot) models(sel policy.Selection) []string {
 	case sel[policy.ModelKind] != "":
 		return []string{sel[policy.ModelKind]}
 	case sel[policy.GroupKind] != "":
-		return s.index.models["group:"+sel[policy.GroupKind]]
+		return s.index.models[recordKey("group", sel[policy.GroupKind])]
 	case sel[policy.AuthorKind] != "":
-		return s.index.models["author:"+sel[policy.AuthorKind]]
+		return s.index.models[recordKey("author", sel[policy.AuthorKind])]
 	}
 	return s.index.models[""]
 }

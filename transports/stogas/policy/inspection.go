@@ -32,9 +32,9 @@ type Inspection struct {
 	Names []InspectionName `json:"names,omitempty"`
 }
 
-// InspectionName is a name that a source gives catalog records: a selector of a models list, whose
-// Kind is empty, or a constant that an expression compares with a field that holds the IDs of
-// records of Kind.
+// InspectionName is a name that a source gives catalog records: a selector of a list, whose Kind is
+// empty, or a constant that an expression compares with a field that holds the IDs of records of
+// Kind.
 type InspectionName struct {
 	Kind string `json:"kind,omitempty"`
 	Name string `json:"name"`
@@ -108,31 +108,8 @@ func sourceNames(source *Source, compiler *celCompiler) []InspectionName {
 			names = append(names, InspectionName{kind, name})
 		}
 	}
-	addList := func(list *Selectors) {
-		if list != nil {
-			add("", list.entries...)
-		}
-	}
-	configs := []*Config{source.Config}
-	for _, rule := range source.Rules {
-		configs = append(configs, rule.Value.Config)
-	}
-	var criteria []Sort
-	for _, config := range configs {
-		for _, lists := range config.Routing.Models {
-			addList(lists.Allow)
-			addList(lists.Deny)
-		}
-		if query := config.Routing.Query; query != nil {
-			criteria = append(criteria, query.OrderBy...)
-		}
-	}
-	// Compiling moves the ordering of a default rule to its policy.
-	if source.defaultOrdering != nil {
-		criteria = append(criteria, source.defaultOrdering.sorts...)
-	}
-	for _, criterion := range criteria {
-		addList(criterion.Models)
+	for list := range source.lists {
+		add("", list.entries...)
 	}
 	for _, expression := range compiler.expressions {
 		if expression.named == nil {
@@ -155,6 +132,37 @@ func sourceNames(source *Source, compiler *celCompiler) []InspectionName {
 		return cmp.Or(strings.Compare(a.Kind, b.Kind), strings.Compare(a.Name, b.Name))
 	})
 	return slices.Compact(names)
+}
+
+// lists yields each list of catalog names in a source and in its rules.
+func (s *Source) lists(yield func(*Selectors) bool) {
+	configs := []*Config{s.Config}
+	for _, rule := range s.Rules {
+		configs = append(configs, rule.Value.Config)
+	}
+	var lists []*Selectors
+	order := func(criteria []Sort) {
+		for _, criterion := range criteria {
+			lists = append(lists, criterion.Order)
+		}
+	}
+	for _, config := range configs {
+		for _, both := range config.Routing.Deployments {
+			lists = append(lists, both.Allow, both.Deny)
+		}
+		if query := config.Routing.Query; query != nil {
+			order(query.OrderBy)
+		}
+	}
+	// Compiling moves the ordering of a default rule to its policy.
+	if s.defaultOrdering != nil {
+		order(s.defaultOrdering.sorts)
+	}
+	for _, list := range lists {
+		if list != nil && !yield(list) {
+			return
+		}
+	}
 }
 
 // InspectStored compiles a stored source as a gateway does for a request: with checked
@@ -301,7 +309,7 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	if err != nil {
 		return nil, err
 	}
-	delegation["requests"] = compiled.RequestPermission
+	delegation[requestPolicies] = compiled.RequestPermission
 	effective := map[string]any{"delegation": delegation}
 	if compiled.Input != nil {
 		effective["input"] = compiled.Input
@@ -335,8 +343,8 @@ func (v *Inspector) Finish() (*Inspection, error) {
 		effective["access"] = shown
 	}
 	routing := map[string]any{}
-	if len(compiled.Routing.Models) > 0 {
-		routing["models"] = effectiveModels(compiled.Routing.Models)
+	if len(compiled.Routing.Deployments) > 0 {
+		routing["deployments"] = effectiveDeployments(compiled.Routing.Deployments)
 	}
 	if compiled.Routing.Query != nil {
 		if len(compiled.Routing.Query.Filters) > 0 {
@@ -403,7 +411,7 @@ func (v *Inspector) Finish() (*Inspection, error) {
 			}
 			item := map[string]any{"policy": inspectionReference(entry), "name": rule.Name, "config": config}
 			if skipped {
-				item["skipped"] = map[string]any{"scope": by.Scope, "id": by.ID}
+				item["skipped"] = by.String()
 			}
 			shown[ruleKey{i, rule.Name}] = item
 			rules = append(rules, item)
@@ -642,8 +650,8 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	if mode := combinePromptCaching(compiled.PluginSources); mode != "" {
 		add("plugins.promptCaching", permissionPromptCaching, false, func(c *Config) bool { return c.Plugins != nil && c.Plugins.PromptCaching == mode })
 	}
-	if len(compiled.Routing.Models) > 0 {
-		add("routing.models", permissionModels, true, func(c *Config) bool { return len(c.Routing.Models) > 0 })
+	if len(compiled.Routing.Deployments) > 0 {
+		add("routing.deployments", permissionDeployments, true, func(c *Config) bool { return len(c.Routing.Deployments) > 0 })
 	}
 	add("routing.fallbacks", permissionFallbacks, false, func(c *Config) bool { return c.Routing.Fallbacks == compiled.Routing.Fallbacks })
 	if compiled.Routing.FallbackOrder != "" {
@@ -937,7 +945,7 @@ func (e *InspectionEdit) covers(entry InspectionSource) bool {
 // check every section.
 func inspectDelegation(entries []InspectionSource, documents []*SourceDocument, sources []ScopedSource, edit *InspectionEdit) (map[string]any, []InspectionNote, error) {
 	permissions := map[Scope]Permission{}
-	for _, scope := range delegatedScopes {
+	for _, scope := range resourceKinds {
 		permissions[scope] = allPermissions
 	}
 	var notes []InspectionNote
@@ -968,7 +976,7 @@ func inspectDelegation(entries []InspectionSource, documents []*SourceDocument, 
 		// A delegation governs the policies after its own. A chain can hold several roles, and a
 		// folder inside the folder whose delegation this is, and each exception names one.
 		if delegation := sources[i].Value.Delegation; delegation != nil {
-			for _, target := range delegatedScopes {
+			for _, target := range resourceKinds {
 				governed := false
 				for _, later := range entries[i+1:] {
 					if later.Scope == target {
@@ -982,31 +990,21 @@ func inspectDelegation(entries []InspectionSource, documents []*SourceDocument, 
 			}
 		}
 	}
-	// It reads as in a policy: resources holds for every kind, and an entry for one kind narrows it.
+	// It reads as in a policy: resources holds for every kind, and the entry of a kind narrows it.
 	var resources Permission
 	for _, permission := range permissions {
 		resources |= permission
 	}
 	result := map[string]any{}
 	if resources != allPermissions {
-		result["resources"] = resources
+		result[everyResource] = resources
 	}
 	for scope, permission := range permissions {
 		if permission != resources {
-			result[delegationTarget(scope)] = permission
+			result[delegatedKind(scope)] = permission
 		}
 	}
 	return result, notes, nil
-}
-
-func delegationTarget(scope Scope) string {
-	if scope == KeyScope {
-		return "keys"
-	}
-	if scope == CredentialScope {
-		return "credentials"
-	}
-	return string(scope) + "s"
 }
 
 func queryFilterSource(query *Query) string {

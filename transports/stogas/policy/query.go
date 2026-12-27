@@ -24,20 +24,20 @@ type Query struct {
 }
 
 // Sort is one routing criterion: a CEL expression in By, which Direction
-// orders asc by default, or a list of selectors in Models, which ranks a
+// orders asc by default, or a list of selectors in Order, which ranks a
 // candidate by the first one that holds it. Missing values and unlisted
 // candidates sort last. A random() criterion has no direction.
 type Sort struct {
 	By         string     `json:"by,omitempty"`
 	Direction  string     `json:"direction,omitempty"`
-	Models     *Selectors `json:"models,omitempty"`
+	Order      *Selectors `json:"order,omitempty"`
 	expression *CELExpression
 	// rank gives the place of a candidate among what a list names, and whether
 	// the list names it.
 	rank func(names *Names, path *Path) (place int, listed bool)
 }
 
-const sortKinds = "each routing.sort criterion takes by or models"
+const sortKinds = "each routing.sort criterion takes by or order"
 
 // UnmarshalJSON requires exactly one kind, so an empty by cannot sit beside
 // a list unnoticed.
@@ -52,7 +52,7 @@ func (s *Sort) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 	_, by := members["by"]
-	if _, models := members["models"]; by == models {
+	if _, order := members["order"]; by == order {
 		return configError(sortKinds)
 	}
 	*s = Sort(value)
@@ -63,8 +63,8 @@ func (s *Sort) UnmarshalJSON(raw []byte) error {
 // of an earlier one can never break its ties, whatever its direction: values
 // that tie one way tie the other. Composition keeps the first.
 func (s *Sort) key() string {
-	if s.Models != nil {
-		return "models\x00" + strings.Join(s.Models.entries, "\x00")
+	if s.Order != nil {
+		return "order\x00" + strings.Join(s.Order.entries, "\x00")
 	}
 	by := strings.TrimSpace(s.By)
 	if s.expression != nil && s.expression.normalized != "" {
@@ -89,8 +89,8 @@ func (c *Config) CompositionBytes() int64 {
 	if c.Routing.Query != nil {
 		total += int64(unsafe.Sizeof(*c.Routing.Query)) + int64(cap(c.Routing.Query.Filters))*8
 	}
-	// The model lists are the policies' own, which count them.
-	return total + int64(cap(c.Routing.Models))*8
+	// The deployment lists are the policies' own, which count them.
+	return total + int64(cap(c.Routing.Deployments))*8
 }
 
 func (e *CELExpression) MarshalJSON() ([]byte, error) { return json.Marshal(e.Source) }
@@ -146,8 +146,8 @@ func compileRouting(filter string, order []Sort, compiler *celCompiler) (*Query,
 	}
 	for i := range query.OrderBy {
 		criterion := &query.OrderBy[i]
-		if criterion.Models != nil {
-			criterion.rank = criterion.Models.Find
+		if criterion.Order != nil {
+			criterion.rank = criterion.Order.Find
 			continue
 		}
 		expression, err := compiler.compile(criterion.By, false)
@@ -215,7 +215,7 @@ func (q *Query) validate() error {
 	seen := map[string]bool{}
 	for i := range q.OrderBy {
 		item := &q.OrderBy[i]
-		if (item.By != "") == (item.Models != nil) {
+		if (item.By != "") == (item.Order != nil) {
 			return configError(sortKinds)
 		}
 		key := item.key()
@@ -223,8 +223,8 @@ func (q *Query) validate() error {
 			return configError("routing.sort criteria must be unique")
 		}
 		seen[key] = true
-		if item.Models != nil {
-			if err := item.validateModels(); err != nil {
+		if item.Order != nil {
+			if err := item.validateOrder(); err != nil {
 				return err
 			}
 			continue
@@ -239,21 +239,21 @@ func (q *Query) validate() error {
 	return nil
 }
 
-// validateModels checks a criterion's list, whose order is that in which to try what it names.
-func (s *Sort) validateModels() error {
+// validateOrder checks a criterion's list, whose order is that in which to try what it names.
+func (s *Sort) validateOrder() error {
 	if s.Direction != "" {
-		return configError("a models list of routing.sort takes no direction; list the models in the order to try")
+		return configError("an order of routing.sort takes no direction; list the entries in the order to try")
 	}
-	if len(s.Models.entries) == 0 {
-		return configError("a models list of routing.sort requires at least one entry")
+	if len(s.Order.entries) == 0 {
+		return configError("an order of routing.sort requires at least one entry")
 	}
-	if err := s.Models.validate("routing.sort models"); err != nil {
+	if err := s.Order.validate("routing.sort order"); err != nil {
 		return err
 	}
-	seen := make(map[string]bool, len(s.Models.entries))
-	for _, entry := range s.Models.entries {
+	seen := make(map[string]bool, len(s.Order.entries))
+	for _, entry := range s.Order.entries {
 		if seen[entry] {
-			return configError("routing.sort models lists %s twice", entry)
+			return configError("routing.sort order lists %s twice", entry)
 		}
 		seen[entry] = true
 	}

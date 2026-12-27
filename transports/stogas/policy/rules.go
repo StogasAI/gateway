@@ -88,10 +88,10 @@ func compileRules(documents map[string]ruleDocument, plugins map[[64]byte]*Plugi
 		rule := Rule{Name: name}
 		if value, ok := fields["mode"]; ok {
 			var mode string
-			if json.Unmarshal(value, &mode) != nil || mode != "default" && mode != "required" && mode != "reportOnly" {
-				return nil, configError("rule mode must be required, default or reportOnly")
+			if json.Unmarshal(value, &mode) != nil || mode != "default" && mode != "required" && mode != "report_only" {
+				return nil, configError("rule mode must be required, default or report_only")
 			}
-			rule.Default, rule.ReportOnly = mode == "default", mode == "reportOnly"
+			rule.Default, rule.ReportOnly = mode == "default", mode == "report_only"
 		}
 		var err error
 		if rule.When, err = compileWhen("rule", name, fields["when"], compiler); err != nil {
@@ -100,11 +100,11 @@ func compileRules(documents map[string]ruleDocument, plugins map[[64]byte]*Plugi
 		if rule.Targets, err = parseTargets("rule", name, fields); err != nil {
 			return nil, err
 		}
-		// A report-only rule names what would have refused a request. Only access, the model lists and
-		// the routing filter refuse one by themselves: the body that an input check reads differs from
+		// A report-only rule names what would have refused a request. Only access, the deployment lists
+		// and the routing filter refuse one by themselves: the body that an input check reads differs from
 		// pair to pair, and the other settings change how a request runs instead of whether it runs.
 		if rule.ReportOnly && document.source.ownSections()&^reportSettings != 0 {
-			return nil, configError("rule %q with mode reportOnly can set only access, routing.models and routing.filter", name)
+			return nil, configError("rule %q with mode report_only can set only access, routing.deployments and routing.filter", name)
 		}
 		rule.Value, err = document.source.compile(plugins, compiler)
 		if err != nil {
@@ -268,7 +268,7 @@ type ReportOnlyRule struct {
 
 // reportSettings are what a report-only rule can set: the settings that refuse a request by
 // themselves.
-const reportSettings = accessUnits | permissionModels | permissionFilter
+const reportSettings = accessUnits | permissionDeployments | permissionFilter
 
 // pluginPermissions are every plugin section, the permission to encrypt one
 // among them.

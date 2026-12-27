@@ -148,10 +148,10 @@ func TestAzureDeploymentShowsTheAccountOptionItRequires(t *testing.T) {
 			deployment: "azure-claude-mythos-5-v1-anthropic-hosted"},
 		{name: "another provider without the option", model: "group:claude-mythos", credentials: map[string][]billing.CredentialSelection{"anthropic": credential()},
 			code: catalog.ErrByokAccountOption.Code},
-		{name: "another provider with the option", model: "anthropic-claude-mythos-5",
+		{name: "another provider with the option", model: "deployment:anthropic-claude-mythos-5",
 			credentials: map[string][]billing.CredentialSelection{"anthropic": credential("claude-mythos-access")},
 			deployment:  "anthropic-claude-mythos-5"},
-		{name: "another provider with one of two options", model: "anthropic-claude-mythos-5-1",
+		{name: "another provider with one of two options", model: "deployment:anthropic-claude-mythos-5-1",
 			credentials: map[string][]billing.CredentialSelection{"anthropic": credential("life-sciences-verification-program")},
 			deployment:  "anthropic-claude-mythos-5-1"},
 	} {

@@ -32,7 +32,7 @@ func TestConnectionsAreWhatEveryPolicyAccepts(t *testing.T) {
 		},
 		// Only a request can tell whether the condition matches, and nothing refuses by a report.
 		"rules that a request decides": {
-			`{"rules":{"large":{"when":"request.interface == 'responses'","access":{"transports":{"allow":["e2ee"]}}},"trial":{"mode":"reportOnly","access":{"transports":{"allow":["e2ee"]}}}},"limits":{"day":{"requests":5,"window":"day"}}}`, `{}`,
+			`{"rules":{"large":{"when":"request.interface == 'responses'","access":{"transports":{"allow":["e2ee"]}}},"trial":{"mode":"report_only","access":{"transports":{"allow":["e2ee"]}}}},"limits":{"day":{"requests":5,"window":"day"}}}`, `{}`,
 			transports, keyExchanges,
 		},
 	} {

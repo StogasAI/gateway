@@ -30,7 +30,7 @@ func toolSearchExchangeOf(t *testing.T, provider, name string) (providerExchange
 	}
 	body["model"] = json.RawMessage(`"provider:openai gpt-5.5"`)
 	if provider == "azure" {
-		body["model"] = json.RawMessage(`"azure-gpt-5.6-sol"`)
+		body["model"] = json.RawMessage(`"deployment:azure-gpt-5.6-sol"`)
 	}
 	request, err := json.Marshal(body)
 	if err != nil {
@@ -249,7 +249,7 @@ func TestToolSearchRequestChecks(t *testing.T) {
 		{"a deferred custom tool", request(`{"type":"custom","name":"note","defer_loading":true},{"type":"tool_search"}`, ""), ""},
 		{"defer_loading that is not a boolean", request(`{"type":"function","name":"find","defer_loading":"yes"},{"type":"tool_search"}`, ""),
 			"tools[0].defer_loading has an invalid type or value"},
-		{"a search on Azure", strings.Replace(request(`{"type":"tool_search"}`, ""), "provider:openai gpt-5.5", "azure-gpt-5.5-2026-04-23", 1), ""},
+		{"a search on Azure", strings.Replace(request(`{"type":"tool_search"}`, ""), "provider:openai gpt-5.5", "deployment:azure-gpt-5.5-2026-04-23", 1), ""},
 		{"a search with an unknown field", request(`{"type":"tool_search","limit":3}`, ""), "Unknown parameter: 'tools[0].limit'."},
 		{"a client search and its output", request(clientSearch, output(loaded)), ""},
 		{"a message before the output", request(clientSearch, `,`+clientCall+`,{"role":"user","content":"again"},{"type":"tool_search_output","call_id":"call_1","execution":"client","tools":`+loaded+`}`), ""},
@@ -258,7 +258,7 @@ func TestToolSearchRequestChecks(t *testing.T) {
 			"Invalid value: 'mcp'. Supported values are: 'custom', 'function', 'namespace'."},
 		{"a loaded tool with cache_control", request(clientSearch, output(`[{"type":"function","name":"find","cache_control":{"type":"ephemeral"}}]`)),
 			"Unknown parameter: 'input[2].tools[0].cache_control'."},
-		{"search items on Claude", strings.Replace(request(`{"type":"function","name":"find"}`, `,`+clientCall), "provider:openai gpt-5.5", "anthropic-claude-sonnet-4-6", 1),
+		{"search items on Claude", strings.Replace(request(`{"type":"function","name":"find"}`, `,`+clientCall), "provider:openai gpt-5.5", "deployment:anthropic-claude-sonnet-4-6", 1),
 			"The tool tool_search with execution client is supported only for OpenAI's models on OpenAI, Azure, AWS and Google Cloud"},
 		{"image search", request(`{"type":"web_search","search_content_types":["text","image"]}`, ""), ""},
 		{"content types on the preview search", request(`{"type":"web_search_preview","search_content_types":["image"]}`, ""),
@@ -271,7 +271,7 @@ func TestToolSearchRequestChecks(t *testing.T) {
 		{"image settings that are not an object", request(`{"type":"web_search","image_settings":3}`, ""), "tools[0].image_settings has an invalid type or value"},
 		{"image settings on the preview search", request(`{"type":"web_search_preview","image_settings":{"max_results":3}}`, ""),
 			"Unknown parameter: 'tools[0].image_settings'."},
-		{"image settings on Claude", strings.Replace(request(`{"type":"web_search","image_settings":{"max_results":3}}`, ""), "provider:openai gpt-5.5", "anthropic-claude-sonnet-4-6", 1),
+		{"image settings on Claude", strings.Replace(request(`{"type":"web_search","image_settings":{"max_results":3}}`, ""), "provider:openai gpt-5.5", "deployment:anthropic-claude-sonnet-4-6", 1),
 			"tools[0].image_settings is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 	} {
 		t.Run(test.name, func(t *testing.T) {

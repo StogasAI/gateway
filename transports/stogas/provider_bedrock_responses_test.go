@@ -347,7 +347,7 @@ var bedrockClients = []struct {
 }
 
 // bedrockRequest is a client's request with a conversation so far, whose first item is the question.
-func bedrockRequest(model string, chat, stream bool, history []json.RawMessage, fields string) string {
+func bedrockRequest(deployment string, chat, stream bool, history []json.RawMessage, fields string) string {
 	conversation, tool := `"input"`, bedrockWeatherTool
 	if chat {
 		conversation, tool = `"messages"`, bedrockChatTool
@@ -356,7 +356,7 @@ func bedrockRequest(model string, chat, stream bool, history []json.RawMessage, 
 	for _, item := range history {
 		items += `,` + string(item)
 	}
-	return fmt.Sprintf(`{"model":%q,"stream":%t,%s:[%s],"tools":[%s]%s}`, model, stream, conversation, items, tool, fields)
+	return fmt.Sprintf(`{"model":"deployment:%s","stream":%t,%s:[%s],"tools":[%s]%s}`, deployment, stream, conversation, items, tool, fields)
 }
 
 // answered adds a reply and the outputs of its calls to a conversation, as an agent does.
@@ -428,7 +428,7 @@ func TestBedrockResponsesSendsWhatAWSDocuments(t *testing.T) {
 		{"Gemma asked for JSON", bedrockGemma, responses, ask + `,"text":{"format":{"type":"json_object"}}`, gemma + sentAsk + `,"text":{"format":{"type":"json_object"}}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			sent := awsCustomerBody(t, test.path, `{"model":"`+test.deployment+`",`+test.client+`}`)
+			sent := awsCustomerBody(t, test.path, `{"model":"deployment:`+test.deployment+`",`+test.client+`}`)
 			if !sameJSON(t, sent, json.RawMessage(`{`+test.want+`}`)) {
 				t.Fatalf("sent %s, want {%s}", sent, test.want)
 			}
@@ -465,13 +465,13 @@ func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 		}
 		for _, deployment := range []string{bedrockGrok, bedrockGemma} {
 			t.Run(test.name+" on "+deployment, func(t *testing.T) {
-				if _, err := resolveAWSState(t, path, `{"model":"`+deployment+`",`+test.fields+`}`); err == nil || !strings.Contains(err.Error(), test.want) {
+				if _, err := resolveAWSState(t, path, `{"model":"deployment:`+deployment+`",`+test.fields+`}`); err == nil || !strings.Contains(err.Error(), test.want) {
 					t.Fatalf("error %v, want %q", err, test.want)
 				}
 			})
 		}
 	}
-	schema := `{"model":"` + bedrockGemma + `",` + ask + `"text":{"format":{"type":"json_schema","name":"answer","strict":true,"schema":{"type":"object","properties":{},"additionalProperties":false}}}}`
+	schema := `{"model":"deployment:` + bedrockGemma + `",` + ask + `"text":{"format":{"type":"json_schema","name":"answer","strict":true,"schema":{"type":"object","properties":{},"additionalProperties":false}}}}`
 	if _, err := resolveAWSState(t, "/v1/responses", schema); err == nil || !strings.Contains(err.Error(), "does not hold its output to a JSON schema") {
 		t.Fatalf("a JSON schema for Gemma gets the error %v", err)
 	}
@@ -680,7 +680,7 @@ func TestBedrockCallsToolsOfNamespacesByFlatNames(t *testing.T) {
 	call := `{"arguments":"{}","call_id":"call_0","id":"fc_1","name":"crm__find","status":"completed","type":"function_call"}`
 	for _, stream := range []bool{false, true} {
 		request := func(history string) string {
-			return fmt.Sprintf(`{"model":%q,"stream":%t,"input":[{"role":"user","content":"Find it."}%s],%s}`, bedrockGrok, stream, history, tools)
+			return fmt.Sprintf(`{"model":"deployment:%s","stream":%t,"input":[{"role":"user","content":"Find it."}%s],%s}`, bedrockGrok, stream, history, tools)
 		}
 		first := runBedrockTurn(t, "acct-1", request(""), bedrockReplyBody("resp_1", "global.xai.grok-4.7", call))
 		if tool := gjson.Get(first.sent, "tools.0"); tool.Get("type").String() != "function" || tool.Get("name").String() != "crm__find" {

@@ -124,7 +124,8 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 					name = strings.TrimSuffix(id, "-"+author)
 				}
 				term = spelled("author", author) + "/" + name
-			case (kind == "model" || kind == "deployment") && chance(2):
+			case kind == "model" && chance(2):
+				// A name without a kind is a model's.
 				term = spelled(kind, id)
 			}
 			if chance(3) {
@@ -180,7 +181,7 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 			}
 		}
 		if len(sides) > 0 {
-			section["models"] = sides
+			section["deployments"] = sides
 		}
 		return section, func(own records, terms []string) bool {
 			return !slices.ContainsFunc(checks, func(admits check) bool { return !admits(own, terms) })
@@ -275,7 +276,7 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		}
 		order := []any{}
 		for _, entries := range lists {
-			order = append(order, map[string]any{"models": entries})
+			order = append(order, map[string]any{"order": entries})
 		}
 		routing["sort"] = append(order, map[string]any{"by": "deployment.id"})
 		value["routing"], value["delegation"] = routing, map[string]any{"requests": true}
@@ -335,7 +336,7 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		if field != "" && names["route"] == "" && names["deployment"] == "" && baseErr == nil {
 			without := maps.Clone(fields)
 			delete(without, "model")
-			allowed := map[string]any{"routing": map[string]any{"models": map[string]any{"allow": []string{field}}}}
+			allowed := map[string]any{"routing": map[string]any{"deployments": map[string]any{"allow": []string{field}}}}
 			if listed, err := reach(route, compose(ordered(allowed)), without, &routingTrace{}); err != nil || !slices.Equal(listed, base) {
 				t.Fatalf("%s %v: a list reaches %v (%v), and the model field %v", route, fields, listed, err, base)
 			}

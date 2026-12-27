@@ -102,7 +102,7 @@ func TestMalformedAdditionalToolsAreRefused(t *testing.T) {
 		{"top-level tools not an array", `"tools":{},"input":[{"type":"additional_tools","tools":[{"type":"function","name":"read"}]},{"role":"user","content":"hi"}]`, "tools has an invalid type or value"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"openai-gpt-5.5-2026-04-23",` + tc.body + `}`)})
+			_, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23",` + tc.body + `}`)})
 			var apiErr APIError
 			if !errors.As(err, &apiErr) || apiErr.Message != tc.message || apiErr.StatusCode != 400 {
 				t.Fatalf("err = %v, want %q", err, tc.message)

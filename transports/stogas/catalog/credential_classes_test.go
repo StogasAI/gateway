@@ -43,7 +43,7 @@ type drawnCredential struct {
 	places map[string]string
 	// access is the models that its owner says the account can call, and serves says the same
 	// without reading it, so that a test can tell what routing must find.
-	access *policy.ModelLists
+	access *policy.DeploymentLists
 	serves func(author string, groups []string, model, deployment string) bool
 }
 
@@ -51,25 +51,25 @@ type drawnCredential struct {
 // none. The alias names a model as an earlier release named it. A model's groups include their
 // ancestors, so "gpt-5" names the models of "gpt-5.5" and "gpt-5.6" too.
 var drawnAccesses = []struct {
-	access *policy.ModelLists
+	access *policy.DeploymentLists
 	serves func(author string, groups []string, model, deployment string) bool
 }{
 	{}, {}, {},
-	{&policy.ModelLists{Allow: selectors("author:anthropic")}, func(author string, _ []string, _, _ string) bool { return author == "anthropic" }},
-	{&policy.ModelLists{Deny: selectors("gpt-5.6-sol")}, func(_ string, _ []string, model, _ string) bool { return model != "gpt-5.6-sol" }},
-	{&policy.ModelLists{Allow: selectors("gpt-5.6-sol", "anthropic-claude-opus-5-5", "azure-gpt-5.6-luna")}, func(_ string, _ []string, model, deployment string) bool {
+	{&policy.DeploymentLists{Allow: selectors("author:anthropic")}, func(author string, _ []string, _, _ string) bool { return author == "anthropic" }},
+	{&policy.DeploymentLists{Deny: selectors("gpt-5.6-sol")}, func(_ string, _ []string, model, _ string) bool { return model != "gpt-5.6-sol" }},
+	{&policy.DeploymentLists{Allow: selectors("gpt-5.6-sol", "deployment:anthropic-claude-opus-5-5", "deployment:azure-gpt-5.6-luna")}, func(_ string, _ []string, model, deployment string) bool {
 		return model == "gpt-5.6-sol" || deployment == "anthropic-claude-opus-5-5" || deployment == "azure-gpt-5.6-luna"
 	}},
-	{&policy.ModelLists{Deny: selectors("author:openai", "anthropic-claude-opus-5-5")}, func(author string, _ []string, _, deployment string) bool {
+	{&policy.DeploymentLists{Deny: selectors("author:openai", "deployment:anthropic-claude-opus-5-5")}, func(author string, _ []string, _, deployment string) bool {
 		return author != "openai" && deployment != "anthropic-claude-opus-5-5"
 	}},
-	{&policy.ModelLists{Allow: selectors("group:claude-opus", "group:gpt-5")}, func(_ string, groups []string, _, _ string) bool {
+	{&policy.DeploymentLists{Allow: selectors("group:claude-opus", "group:gpt-5")}, func(_ string, groups []string, _, _ string) bool {
 		return slices.Contains(groups, "claude-opus") || slices.Contains(groups, "gpt-5")
 	}},
-	{&policy.ModelLists{Deny: selectors("group:claude", "gpt-5.6-sol")}, func(_ string, groups []string, model, _ string) bool {
+	{&policy.DeploymentLists{Deny: selectors("group:claude", "gpt-5.6-sol")}, func(_ string, groups []string, model, _ string) bool {
 		return !slices.Contains(groups, "claude") && model != "gpt-5.6-sol"
 	}},
-	{&policy.ModelLists{Allow: selectors("group:claude", "author:openai group:gpt-5.6"), Deny: selectors("provider:azure group:claude")}, func(author string, groups []string, _, deployment string) bool {
+	{&policy.DeploymentLists{Allow: selectors("group:claude", "author:openai group:gpt-5.6"), Deny: selectors("provider:azure group:claude")}, func(author string, groups []string, _, deployment string) bool {
 		return slices.Contains(groups, "claude") && !strings.HasPrefix(deployment, "azure-") || author == "openai" && slices.Contains(groups, "gpt-5.6")
 	}},
 }
@@ -82,12 +82,12 @@ var drawnPolicies = []string{
 	`{"routing":{"filter":"credential.kind != 'managed'"}}`,
 	`{"routing":{"filter":"\"europe\" in deployment.dataHandling.storageWithin"}}`,
 	`{"routing":{"filter":"'zero-data-retention' in credential.accountOptions"}}`,
-	`{"routing":{"models":{"deny":["provider:openai"]}}}`,
+	`{"routing":{"deployments":{"deny":["provider:openai"]}}}`,
 	`{"input":{"asciiOnly":true}}`,
 	`{"rules":{"typed":{"when":"deployment.upstream.deploymentType == 'global_standard'","input":{"asciiOnly":true}}}}`,
 	`{"rules":{"closed":{"when":"provider.id == 'azure'","access":{"schedule":{"deny":` + everyDay + `}}}}}`,
-	`{"rules":{"trial":{"mode":"reportOnly","access":{"schedule":{"deny":` + everyDay + `}}}}}`,
-	`{"routing":{"missingEncryptionKeys":"fail"}}`,
+	`{"rules":{"trial":{"mode":"report_only","access":{"schedule":{"deny":` + everyDay + `}}}}}`,
+	`{"routing":{"missingEncryptionKeys":"refuse"}}`,
 }
 
 const everyDay = `[{"days":["mon","tue","wed","thu","fri","sat","sun"],"start":"00:00","end":"24:00","timeZone":"UTC"}]`
@@ -99,7 +99,7 @@ func (d *keyDrawer) draw(count int) *drawnKey {
 		`{"routing":{"fallbacks":%d,"sort":[{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]}}`,
 		`{"routing":{"fallbacks":%d,"sort":[{"by":"credential.kind == 'managed'"},{"by":"deployment.id"}],"fallbackOrder":"deployments"}}`,
 		`{"routing":{"fallbacks":%d,"sort":[{"by":"deployment.dataHandling.retentionDays","direction":"desc"},{"by":"deployment.id"}],"fallbackOrder":"credentials"}}`,
-		`{"routing":{"fallbacks":%d,"missingEncryptionKeys":"fail","sort":[{"by":"deployment.id"}]}}`,
+		`{"routing":{"fallbacks":%d,"missingEncryptionKeys":"refuse","sort":[{"by":"deployment.id"}]}}`,
 	})
 	organization = fmt.Sprintf(organization, d.random.IntN(policy.MaxFallbacks+1))
 	key.config = d.compose(organization)
@@ -215,7 +215,7 @@ func (k *drawnKey) input(classes bool, planned *[]string) RequestInput {
 			place, holds := of(provider, index).places[deployment.ID]
 			return place, holds
 		},
-		CredentialAccess: func(provider schemas.ModelProvider, index int) *policy.ModelLists {
+		CredentialAccess: func(provider schemas.ModelProvider, index int) *policy.DeploymentLists {
 			return of(provider, index).access
 		},
 		CheckRoots: func(pairs []PlannedPair, plan bool) error {
@@ -268,7 +268,7 @@ func describeChoice(choice pairChoice) string {
 func TestPlansReadOnlyTheCredentialsThatTheyCanUse(t *testing.T) {
 	drawer := newKeyDrawer(t)
 	requests := []struct{ path, body string }{
-		{"/v1/responses", `{"model":"openai-gpt-5.6-sol","input":"hi"}`},
+		{"/v1/responses", `{"model":"deployment:openai-gpt-5.6-sol","input":"hi"}`},
 		{"/v1/responses", `{"model":"gpt-5.6-sol","input":"hi"}`},
 		{"/v1/responses", `{"model":"gpt-5.6-sol","input":"hi","previous_response_id":"resp_1"}`},
 		{"/v1/responses", `{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_file","file_id":"file_1"}]}]}`},

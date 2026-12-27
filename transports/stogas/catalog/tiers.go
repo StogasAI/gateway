@@ -8,6 +8,7 @@ import (
 
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // Tiers are provider neutral. Each deployment runs at exactly one.
@@ -216,7 +217,7 @@ func (v variant) unavailable(tierField string, tiers func(mode string) []string)
 	}
 	if served := tiers(v.mode); len(served) > 0 {
 		refusal := ErrServiceTierUnavailable
-		refusal.Message = fmt.Sprintf(refusal.Message, tierField, enumerated(served, "or"))
+		refusal.Message = fmt.Sprintf(refusal.Message, tierField, policy.Enumerated(served, "or"))
 		return refusal
 	}
 	if len(tiers(other)) > 0 {

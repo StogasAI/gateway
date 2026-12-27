@@ -58,7 +58,7 @@ func wireMessages(t *testing.T, state *State) []map[string]json.RawMessage {
 func TestResponsesReachChatOnlyDeploymentsThroughChatCompletions(t *testing.T) {
 	for _, model := range []string{"chutes-glm-5.2", "azure-minimax-m3-v1-fireworks-hosted-us"} {
 		t.Run(model, func(t *testing.T) {
-			state := bridgedState(t, `{"model":"`+model+`","instructions":"Be brief.","input":[{"role":"developer","content":"Use tools."},{"role":"user","content":[{"type":"input_text","text":"Find a1."}]}],"max_output_tokens":300,"stream":true,`+bridgedTestTools+`}`)
+			state := bridgedState(t, `{"model":"deployment:`+model+`","instructions":"Be brief.","input":[{"role":"developer","content":"Use tools."},{"role":"user","content":[{"type":"input_text","text":"Find a1."}]}],"max_output_tokens":300,"stream":true,`+bridgedTestTools+`}`)
 			resolution := state.Resolution
 			if resolution.RequestType != schemas.ResponsesStreamRequest || resolution.WireRoute() != catalog.RouteChat ||
 				resolution.WireRequestType() != schemas.ChatCompletionStreamRequest {
@@ -116,7 +116,7 @@ func TestResponsesReachChatOnlyDeploymentsThroughChatCompletions(t *testing.T) {
 
 func TestDeploymentsWithResponsesKeepResponses(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"azure-gpt-5.6-sol","input":"hi"}`),
+		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:azure-gpt-5.6-sol","input":"hi"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +126,7 @@ func TestDeploymentsWithResponsesKeepResponses(t *testing.T) {
 	}
 	// A model field that names the deployment's Chat Completions route chooses the translation.
 	resolution, err = catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"route:azure-chat-completions azure-gpt-5.6-sol","input":"hi"}`),
+		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"route:azure-chat-completions deployment:azure-gpt-5.6-sol","input":"hi"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestDeploymentsWithResponsesKeepResponses(t *testing.T) {
 	// The test catalog's Chat Completions route of OpenAI takes Chat Completions alone, so its
 	// search model takes no Responses request.
 	if _, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"openai-gpt-5-search-api-2025-10-14","input":"hi"}`),
+		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-5-search-api-2025-10-14","input":"hi"}`),
 	}); err == nil {
 		t.Fatal("a route that lists Chat Completions alone took a Responses request")
 	}
@@ -165,7 +165,7 @@ func TestResponsesReachOpenAISearchModelsThroughChatCompletions(t *testing.T) {
 		t.Fatalf("the hold leaves out the model's search: %#v", state.Hold.Meters)
 	}
 	resolution, err = catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"openai-gpt-5.6-sol","input":"hi"}`),
+		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -182,9 +182,9 @@ func TestBridgedRequestsRefuseWhatChatCompletionsLacks(t *testing.T) {
 		{"custom tool in a namespace", `"tools":[{"type":"namespace","name":"crm","description":"CRM tools.","tools":[{"type":"custom","name":"note"}]}]`, "tools[0].tools[0].type is not supported on deployment chutes-glm-5.2."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			body := `{"model":"chutes-glm-5.2","input":"hi",` + test.body + `}`
+			body := `{"model":"deployment:chutes-glm-5.2","input":"hi",` + test.body + `}`
 			if strings.Contains(test.body, `"input"`) {
-				body = `{"model":"chutes-glm-5.2",` + test.body + `}`
+				body = `{"model":"deployment:chutes-glm-5.2",` + test.body + `}`
 			}
 			err := bridgedValidationError(t, body)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
@@ -201,7 +201,7 @@ const bridgedNamespaceTools = `"tools":[{"type":"namespace","name":"crm","descri
 // function tools with flat names, which a call in the input takes too, and a call in the reply
 // comes back with its namespace and name.
 func TestBridgedNamespaceToolsComeBackNamed(t *testing.T) {
-	state := bridgedState(t, `{"model":"chutes-glm-5.2","input":[`+
+	state := bridgedState(t, `{"model":"deployment:chutes-glm-5.2","input":[`+
 		`{"type":"function_call","call_id":"call_0","namespace":"crm","name":"find","arguments":"{\"id\":\"a0\"}"},`+
 		`{"type":"function_call_output","call_id":"call_0","output":"none"},{"role":"user","content":"Find a1."}],`+bridgedNamespaceTools+`}`)
 	var tools []struct {
@@ -230,7 +230,7 @@ func TestBridgedNamespaceToolsComeBackNamed(t *testing.T) {
 		t.Fatalf("logged calls %+v", calls)
 	}
 
-	s := newBridgedStream(t, `{"model":"chutes-glm-5.2","input":"Find a1.","stream":true,`+bridgedNamespaceTools+`}`)
+	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Find a1.","stream":true,`+bridgedNamespaceTools+`}`)
 	s.send(callDelta(0, "call_1", "crm__find", `{"id":"a1"}`), "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{}, "tool_calls", true)
 	items := 0
@@ -260,7 +260,7 @@ func TestBridgedNamespaceToolsComeBackNamed(t *testing.T) {
 // A client that asks for reasoning it can send back, as Codex does in every request, gets it as
 // text from a bridged deployment and sends it back as text.
 func TestBridgedRequestsTakeTheEncryptedReasoningInclude(t *testing.T) {
-	state := bridgedState(t, `{"model":"chutes-glm-5.2","instructions":"You are a coding agent.","input":[`+
+	state := bridgedState(t, `{"model":"deployment:chutes-glm-5.2","instructions":"You are a coding agent.","input":[`+
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"Find a1."}]},`+
 		`{"type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"Look it up."}]},`+
 		`{"type":"function_call","name":"lookup","arguments":"{\"id\":\"a1\"}","call_id":"call_1"},`+
@@ -310,7 +310,7 @@ func ingestBridgedReply(t *testing.T, state *State, response *schemas.BifrostRes
 }
 
 func TestBridgedReplyBecomesResponses(t *testing.T) {
-	state := bridgedState(t, `{"model":"chutes-glm-5.2","instructions":"Be brief.","input":"Find a1.","max_output_tokens":300,`+bridgedTestTools+`}`)
+	state := bridgedState(t, `{"model":"deployment:chutes-glm-5.2","instructions":"Be brief.","input":"Find a1.","max_output_tokens":300,`+bridgedTestTools+`}`)
 	reasoning := "Need the tool."
 	reply := ingestBridgedReply(t, state, bridgedChatReply(state, "tool_calls", &schemas.ChatMessage{
 		Role:    schemas.ChatMessageRoleAssistant,
@@ -352,7 +352,7 @@ func TestBridgedReplyBecomesResponses(t *testing.T) {
 }
 
 func TestBridgedReplyCutShortIsIncomplete(t *testing.T) {
-	state := bridgedState(t, `{"model":"chutes-glm-5.2","input":"Count.","max_output_tokens":16}`)
+	state := bridgedState(t, `{"model":"deployment:chutes-glm-5.2","input":"Count.","max_output_tokens":16}`)
 	reply := ingestBridgedReply(t, state, bridgedChatReply(state, "length", &schemas.ChatMessage{
 		Role:    schemas.ChatMessageRoleAssistant,
 		Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("One, two")},
@@ -365,7 +365,7 @@ func TestBridgedReplyCutShortIsIncomplete(t *testing.T) {
 }
 
 func TestBridgedReplyRefusal(t *testing.T) {
-	state := bridgedState(t, `{"model":"chutes-glm-5.2","input":"Do harm."}`)
+	state := bridgedState(t, `{"model":"deployment:chutes-glm-5.2","input":"Do harm."}`)
 	reply := ingestBridgedReply(t, state, bridgedChatReply(state, "stop", &schemas.ChatMessage{
 		Role:                 schemas.ChatMessageRoleAssistant,
 		ChatAssistantMessage: &schemas.ChatAssistantMessage{Refusal: schemas.Ptr("I can't help with that.")},
@@ -389,8 +389,8 @@ func TestBridgesTakeOnlyRepliesOfTheProvidersInterface(t *testing.T) {
 		reply *schemas.BifrostResponse
 		chunk *schemas.BifrostStreamChunk
 	}{
-		"Responses through Chat Completions": {bridgedState(t, `{"model":"chutes-glm-5.2","input":"hi"}`), responses, event},
-		"Chat Completions through Responses": {chatBridgeState(t, `{"model":"openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"}]}`), chat, chatChunk},
+		"Responses through Chat Completions": {bridgedState(t, `{"model":"deployment:chutes-glm-5.2","input":"hi"}`), responses, event},
+		"Chat Completions through Responses": {chatBridgeState(t, `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"}]}`), chat, chatChunk},
 	} {
 		if _, err := BridgedResponse(test.state, test.reply); !errors.Is(err, ErrProviderResponseMalformed) {
 			t.Errorf("%s: a whole reply: %v", name, err)
@@ -481,7 +481,7 @@ func callDelta(index uint16, id, name, arguments string) schemas.ChatStreamRespo
 }
 
 func TestBridgedStreamBecomesResponsesEvents(t *testing.T) {
-	s := newBridgedStream(t, `{"model":"chutes-glm-5.2","input":"Find a1 and b2.","stream":true,`+bridgedTestTools+`}`)
+	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Find a1 and b2.","stream":true,`+bridgedTestTools+`}`)
 	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr("Need ")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr("the tool.")}, "", false)
@@ -534,7 +534,7 @@ func TestBridgedStreamBecomesResponsesEvents(t *testing.T) {
 }
 
 func TestBridgedStreamCutShortIsIncomplete(t *testing.T) {
-	s := newBridgedStream(t, `{"model":"chutes-glm-5.2","input":"Count.","max_output_tokens":16,"stream":true}`)
+	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Count.","max_output_tokens":16,"stream":true}`)
 	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("One, two")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{}, "length", true)
 	want := "created in_progress output_item.added content_part.added output_text.delta " +
@@ -551,7 +551,7 @@ func TestBridgedStreamCutShortIsIncomplete(t *testing.T) {
 }
 
 func TestBridgedStreamTextThenRefusal(t *testing.T) {
-	s := newBridgedStream(t, `{"model":"chutes-glm-5.2","input":"Do harm.","stream":true}`)
+	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Do harm.","stream":true}`)
 	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Well. ")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{Refusal: schemas.Ptr("I can't help.")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{}, "stop", true)
@@ -568,7 +568,7 @@ func TestBridgedStreamTextThenRefusal(t *testing.T) {
 }
 
 func TestBridgedStreamTextAcrossCallsJoinsTheMessage(t *testing.T) {
-	s := newBridgedStream(t, `{"model":"chutes-glm-5.2","input":"Find a1.","stream":true,`+bridgedTestTools+`}`)
+	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Find a1.","stream":true,`+bridgedTestTools+`}`)
 	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr("Need ")}, "", false)
 	s.send(callDelta(0, "call_1", "lookup", `{"id":"a1"}`), "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr("the tool.")}, "", false)
@@ -594,7 +594,7 @@ func TestBridgedStreamTextAcrossCallsJoinsTheMessage(t *testing.T) {
 }
 
 func TestBridgedStreamEndsWithoutOutput(t *testing.T) {
-	s := newBridgedStream(t, `{"model":"chutes-glm-5.2","input":"Say nothing.","stream":true}`)
+	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Say nothing.","stream":true}`)
 	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{}, "stop", true)
 	if got := s.types(); got != "created in_progress completed" {
@@ -613,7 +613,7 @@ func replayed(t *testing.T, output []schemas.ResponsesMessage) string {
 }
 
 func TestBridgedReplyGoesBackAsHistory(t *testing.T) {
-	first := bridgedState(t, `{"model":"chutes-glm-5.2","input":"Find a1.",`+bridgedTestTools+`}`)
+	first := bridgedState(t, `{"model":"deployment:chutes-glm-5.2","input":"Find a1.",`+bridgedTestTools+`}`)
 	reasoning := "\n\n"
 	reply := ingestBridgedReply(t, first, bridgedChatReply(first, "tool_calls", &schemas.ChatMessage{
 		Role:    schemas.ChatMessageRoleAssistant,
@@ -627,7 +627,7 @@ func TestBridgedReplyGoesBackAsHistory(t *testing.T) {
 			}},
 		},
 	}))
-	next := bridgedState(t, `{"model":"chutes-glm-5.2","input":[{"role":"user","content":"Find a1."},`+replayed(t, reply.Output)+
+	next := bridgedState(t, `{"model":"deployment:chutes-glm-5.2","input":[{"role":"user","content":"Find a1."},`+replayed(t, reply.Output)+
 		`,{"type":"function_call_output","call_id":"call_1","output":"a1 is 42"}],`+bridgedTestTools+`}`)
 	messages := wireMessages(t, next)
 	if len(messages) != 3 || string(messages[1]["role"]) != `"assistant"` || string(messages[1]["reasoning"]) != `"\n\n"` ||
@@ -638,13 +638,13 @@ func TestBridgedReplyGoesBackAsHistory(t *testing.T) {
 
 	// Text that a model streams after its calls joins the message that precedes them, so that the
 	// calls' results can follow the calls.
-	s := newBridgedStream(t, `{"model":"chutes-glm-5.2","input":"Find a1.","stream":true,`+bridgedTestTools+`}`)
+	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Find a1.","stream":true,`+bridgedTestTools+`}`)
 	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Asked")}, "", false)
 	s.send(callDelta(0, "call_1", "lookup", `{"id":"a1"}`), "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(".")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{}, "tool_calls", true)
 	streamed := s.events[len(s.events)-1].Response.Output
-	next = bridgedState(t, `{"model":"chutes-glm-5.2","input":[{"role":"user","content":"Find a1."},`+replayed(t, streamed)+
+	next = bridgedState(t, `{"model":"deployment:chutes-glm-5.2","input":[{"role":"user","content":"Find a1."},`+replayed(t, streamed)+
 		`,{"type":"function_call_output","call_id":"call_1","output":"a1 is 42"}],`+bridgedTestTools+`}`)
 	messages = wireMessages(t, next)
 	if len(messages) != 3 || string(messages[1]["content"]) != `"Asked."` || !strings.Contains(string(messages[1]["tool_calls"]), `"call_1"`) ||
@@ -668,7 +668,7 @@ func TestBridgedRequestsKeepOnlyReasoningTheDeploymentTakesBack(t *testing.T) {
 		`{"role":"assistant","content":[{"type":"output_text","text":"Hello."}]},{"role":"user","content":"again"}]`
 	for _, model := range []string{"chutes-glm-5.2", "azure-minimax-m3-v1-fireworks-hosted-us"} {
 		t.Run(model, func(t *testing.T) {
-			messages := wireMessages(t, bridgedState(t, `{"model":"`+model+`",`+input+`}`))
+			messages := wireMessages(t, bridgedState(t, `{"model":"deployment:`+model+`",`+input+`}`))
 			if len(messages) != 3 || string(messages[1]["content"]) != `"Hello."` || string(messages[1]["reasoning"]) != `"Thinking."` ||
 				messages[1]["reasoning_details"] != nil {
 				t.Fatalf("messages = %s", messagesText(messages))

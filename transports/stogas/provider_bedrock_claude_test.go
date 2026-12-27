@@ -192,7 +192,7 @@ func TestClaudeOnBedrockIsNeverAskedForHostedTools(t *testing.T) {
 	}
 	for _, deployment := range []string{"aws-claude-opus-5-5-us-east-1", "aws-claude-opus-5-5-us", "aws-claude-opus-4-8-us"} {
 		for name, tool := range tools {
-			err := requestCheckError(t, "/v1/messages", `{"model":"`+deployment+`","max_tokens":256,"messages":[{"role":"user","content":"What is 2+2?"}],"tools":[`+tool+`]}`)
+			err := requestCheckError(t, "/v1/messages", `{"model":"deployment:`+deployment+`","max_tokens":256,"messages":[{"role":"user","content":"What is 2+2?"}],"tools":[`+tool+`]}`)
 			if err == nil || !strings.Contains(err.Error(), name) {
 				t.Errorf("%s with %s: %v", deployment, name, err)
 			}

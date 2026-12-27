@@ -45,7 +45,7 @@ func TestEventsThatOnlyClaudeHasLeaveTheReplyWhole(t *testing.T) {
 	}
 
 	t.Run("Responses", func(t *testing.T) {
-		chunks := stream(t, "/v1/responses", `{"model":"anthropic-claude-haiku-5-5","input":"hi","stream":true}`)
+		chunks := stream(t, "/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","stream":true}`)
 		var reply string
 		next := 0
 		for _, chunk := range chunks {
@@ -67,7 +67,7 @@ func TestEventsThatOnlyClaudeHasLeaveTheReplyWhole(t *testing.T) {
 	})
 
 	messages := func(t *testing.T, redaction *ReplyRedaction) []string {
-		chunks := stream(t, "/v1/messages", `{"model":"anthropic-claude-haiku-5-5","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"stream":true}`)
+		chunks := stream(t, "/v1/messages", `{"model":"deployment:anthropic-claude-haiku-5-5","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"stream":true}`)
 		for _, chunk := range chunks {
 			if _, err := redaction.Add([]*schemas.BifrostStreamChunk{chunk}); err != nil {
 				t.Fatal(err)

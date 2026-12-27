@@ -96,7 +96,7 @@ func TestBedrockSendsOpenAIModelsAResponsesRequest(t *testing.T) {
 			mantle + `"input":[{"type":"function_call","call_id":"call_1","name":"look","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_image","image_url":` + pixel + `,"detail":"low"}]}]`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			sent := awsCustomerBody(t, test.path, `{"model":"`+test.deployment+`",`+test.client+`}`)
+			sent := awsCustomerBody(t, test.path, `{"model":"deployment:`+test.deployment+`",`+test.client+`}`)
 			if !sameJSON(t, sent, json.RawMessage(`{`+test.want+`}`)) {
 				t.Fatalf("sent %s, want {%s}", sent, test.want)
 			}
@@ -135,7 +135,7 @@ func TestBedrockRefusesWhatItLacksForOpenAIModels(t *testing.T) {
 		}
 		for _, deployment := range []string{bedrockSol, bedrockSolMantle} {
 			t.Run(test.name+" on "+deployment, func(t *testing.T) {
-				if _, err := resolveAWSState(t, path, `{"model":"`+deployment+`",`+test.fields+`}`); err == nil || !strings.Contains(err.Error(), test.want) {
+				if _, err := resolveAWSState(t, path, `{"model":"deployment:`+deployment+`",`+test.fields+`}`); err == nil || !strings.Contains(err.Error(), test.want) {
 					t.Fatalf("error %v, want %q", err, test.want)
 				}
 			})
@@ -217,7 +217,7 @@ func TestBedrockNamesTheCallsOfEveryKind(t *testing.T) {
 		for _, item := range history {
 			items += `,` + string(item)
 		}
-		return fmt.Sprintf(`{"model":%q,"stream":%t,"input":[%s],%s}`, bedrockGPT55, stream, items, tools)
+		return fmt.Sprintf(`{"model":"deployment:%s","stream":%t,"input":[%s],%s}`, bedrockGPT55, stream, items, tools)
 	}
 	kinds := []struct{ kind, output string }{
 		{"function_call", `"type":"function_call_output","output":"Sunny"`},
@@ -276,7 +276,7 @@ func TestBedrockRunsAComputer(t *testing.T) {
 	for _, deployment := range []struct{ id, upstream string }{{bedrockSol, "openai.gpt-6.1-sol"}, {bedrockSolMantle, "openai.gpt-6.1-sol"}} {
 		for _, stream := range []bool{false, true} {
 			request := func(history string) string {
-				return fmt.Sprintf(`{"model":%q,"stream":%t,"reasoning":{"context":"all_turns"},"input":[{"role":"user","content":"Click it."}%s],%s}`, deployment.id, stream, history, tools)
+				return fmt.Sprintf(`{"model":"deployment:%s","stream":%t,"reasoning":{"context":"all_turns"},"input":[{"role":"user","content":"Click it."}%s],%s}`, deployment.id, stream, history, tools)
 			}
 			first := runBedrockTurn(t, "acct-1", request(""), bedrockReplyBody("resp_1", deployment.upstream, call))
 			if gjson.Get(first.sent, "tools").Raw != `[{"type":"computer"}]` || gjson.Get(first.sent, "reasoning.context").String() != "all_turns" {
@@ -305,7 +305,7 @@ func TestBedrockGetsTheClientsNamespaces(t *testing.T) {
 		tools = append(tools, `{"type":"namespace","name":"`+name+`","description":"Tools.","tools":[`+find+`,`+bedrockCustomTool+`]}`)
 	}
 	for _, deployment := range []string{bedrockSol, bedrockSolMantle} {
-		sent := awsCustomerBody(t, "/v1/responses", fmt.Sprintf(`{"model":%q,"input":"Find it.","tools":[%s]}`, deployment, strings.Join(tools, ",")))
+		sent := awsCustomerBody(t, "/v1/responses", fmt.Sprintf(`{"model":"deployment:%s","input":"Find it.","tools":[%s]}`, deployment, strings.Join(tools, ",")))
 		if names := gjson.GetBytes(sent, "tools.#.name").Raw; names != `["web","image_gen","browser","python","crm"]` || gjson.GetBytes(sent, "tools.#").Int() != 5 {
 			t.Errorf("%s gets the tools %s", deployment, gjson.GetBytes(sent, "tools").Raw)
 		}
@@ -322,7 +322,7 @@ func TestBedrockCompactsWithATrigger(t *testing.T) {
 	const ask = `{"role":"user","content":"hi"},{"role":"assistant","content":"hello"},{"type":"compaction_trigger"}`
 	for _, stream := range []bool{false, true} {
 		request := func(deployment, input string) string {
-			return fmt.Sprintf(`{"model":%q,"stream":%t,"input":[%s]}`, deployment, stream, input)
+			return fmt.Sprintf(`{"model":"deployment:%s","stream":%t,"input":[%s]}`, deployment, stream, input)
 		}
 		first := runBedrockTurn(t, "acct-1", request(bedrockSol, ask), bedrockReplyBody("resp_1", "global.openai.gpt-6.1-sol", `{"encrypted_content":"smry_opaque","id":"cmp_1","type":"compaction"}`))
 		if gjson.Get(first.sent, "input.2.type").String() != "compaction_trigger" || len(first.history) != 1 {
@@ -375,7 +375,7 @@ func TestBedrockRunsUltrafastOrStandard(t *testing.T) {
 		}
 	}
 	for deployment, tiers := range map[string][]string{bedrockSolUltrafast: {"priority", "flex"}, bedrockSol: {"ultrafast", "priority", "flex"}} {
-		state, err := resolveAWSState(t, "/v1/responses", `{"model":"`+deployment+`","input":"hi"}`)
+		state, err := resolveAWSState(t, "/v1/responses", `{"model":"deployment:`+deployment+`","input":"hi"}`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -405,7 +405,7 @@ func TestBedrockRepliesNameOpenAIsModel(t *testing.T) {
 			[]string{"openai.gpt-5.4", "openai.gpt-5.5-pro"},
 		},
 	} {
-		state, err := resolveAWSState(t, "/v1/responses", `{"model":"`+deployment+`","input":"hi"}`)
+		state, err := resolveAWSState(t, "/v1/responses", `{"model":"deployment:`+deployment+`","input":"hi"}`)
 		if err != nil {
 			t.Fatal(err)
 		}

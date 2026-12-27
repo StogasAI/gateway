@@ -247,7 +247,7 @@ func TestFileCitationsReachOnlyOpenAI(t *testing.T) {
 		`{"type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"The capital of Zorbia is Quillmont.",` +
 		`"annotations":[{"type":"file_citation","file_id":"file-LL2wh1jbYJUxuAWkK8z1tJ","filename":"zorbia.txt","index":34}],"logprobs":[]}]},` +
 		`{"role":"user","content":"And its national animal?"}]`
-	body := string(fileSearchProviderBody(t, resolvedResponseValidationState(t, `{"model":"anthropic-claude-sonnet-4-6",`+reply+`}`)))
+	body := string(fileSearchProviderBody(t, resolvedResponseValidationState(t, `{"model":"deployment:anthropic-claude-sonnet-4-6",`+reply+`}`)))
 	if !strings.Contains(body, "The capital of Zorbia is Quillmont.") || strings.Contains(body, "zorbia.txt") || strings.Contains(body, "citations") {
 		t.Fatalf("Claude got %s", body)
 	}
@@ -337,7 +337,7 @@ func TestOpenAIFileSearchRefusesWhatCoreWouldChange(t *testing.T) {
 // Only OpenAI's own Responses API runs file search, so the refusal for another deployment names
 // the tool, before the vector stores that only OpenAI's and Azure's accounts could hold.
 func TestOpenAIFileSearchRoutesOnlyToOpenAI(t *testing.T) {
-	for _, model := range []string{"anthropic-claude-sonnet-4-6", "provider:azure gpt-5.5"} {
+	for _, model := range []string{"deployment:anthropic-claude-sonnet-4-6", "provider:azure gpt-5.5"} {
 		body := `{"model":"` + model + `","input":"hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]}`
 		if err := customerRequestError(t, []byte(body)); err == nil || !strings.Contains(err.Error(), "No deployment for this request runs file_search.") {
 			t.Fatalf("%s: %v", model, err)

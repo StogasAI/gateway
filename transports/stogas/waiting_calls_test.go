@@ -240,7 +240,7 @@ func TestWaitingSearchSettlesInTheReplyThatRunsIt(t *testing.T) {
 		`{"type":"web_search_call","id":"` + id + `","status":"in_progress","action":{"type":"search","query":"Paris"}},` +
 		`{"type":"function_call_output","call_id":"toolu_1","output":"18 C"}`
 	request := func(input string) string {
-		return `{"model":"anthropic-claude-haiku-5-5","max_output_tokens":64,"tool_choice":"none","tools":[{"type":"web_search_20250305"},` +
+		return `{"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":64,"tool_choice":"none","tools":[{"type":"web_search_20250305"},` +
 			`{"type":"function","name":"look","parameters":{"type":"object"}}],"input":[` + input + `]}`
 	}
 	for _, test := range []struct {
@@ -293,7 +293,7 @@ func TestHoldTakesClaudesWaitingCalls(t *testing.T) {
 	code := `{"type":"code_interpreter_call","id":"srvtoolu_c","call_id":"srvtoolu_c","status":"in_progress","code":"1","code_execution_tool_name":"code_execution"}`
 	held := func(tools string, calls ...string) (searches string, input int64) {
 		t.Helper()
-		tokens, state := heldInputTokens(t, `{"model":"anthropic-claude-haiku-5-5","max_output_tokens":64,"tool_choice":"none","tools":[`+tools+`,`+
+		tokens, state := heldInputTokens(t, `{"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":64,"tool_choice":"none","tools":[`+tools+`,`+
 			`{"type":"function","name":"look","parameters":{"type":"object"}}],"input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"toolu_1","name":"look","arguments":"{}"},`+
 			strings.Join(append(calls, `{"type":"function_call_output","call_id":"toolu_1","output":"18 C"}`), ",")+`]}`)
 		for _, meter := range state.Hold.Meters {
@@ -368,7 +368,7 @@ func TestAllowedToolsLeaveOutTheWaitingCallsOfOtherTools(t *testing.T) {
 		{"a call of an MCP server", `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never"}`,
 			`{"type":"mcp_call","id":"mcptoolu_1","server_label":"wiki","name":"read","arguments":"{}","status":"in_progress"}`, look, false},
 	} {
-		body := `{"model":"anthropic-claude-haiku-5-5","max_output_tokens":64,"tools":[` + test.tool + `,{"type":"function","name":"look","parameters":{"type":"object","properties":{}}}],` +
+		body := `{"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":64,"tools":[` + test.tool + `,{"type":"function","name":"look","parameters":{"type":"object","properties":{}}}],` +
 			`"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[` + test.allowed + `]},"input":[{"role":"user","content":"hi"},` +
 			`{"type":"function_call","call_id":"toolu_1","name":"look","arguments":"{}"},` + test.call + `,{"type":"function_call_output","call_id":"toolu_1","output":"18 C"}]}`
 		fields, _, state := providerBody(t, "/v1/responses", body)
@@ -401,7 +401,7 @@ func TestClaudeRunsNoCallOfAnotherProvider(t *testing.T) {
 	} {
 		took := exchange(t, recorded, name)
 		id := gjson.GetBytes(took.Request.Body, "messages.1.content.0.id").String()
-		body := `{"model":"anthropic-claude-haiku-5-5","max_output_tokens":64,"tool_choice":"none","tools":[{"type":"web_search_20260209"},{"type":"web_fetch_20250910"},` +
+		body := `{"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":64,"tool_choice":"none","tools":[{"type":"web_search_20260209"},{"type":"web_fetch_20250910"},` +
 			`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never"},{"type":"function","name":"look","parameters":{"type":"object","properties":{}}}],` +
 			`"input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"toolu_1","name":"look","arguments":"{}"},{"id":"` + id + `",` + fields + `},` +
 			`{"type":"function_call_output","call_id":"toolu_1","output":"18 C"}]}`

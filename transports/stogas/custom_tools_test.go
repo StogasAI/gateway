@@ -25,7 +25,7 @@ func customToolsChatRequest(t *testing.T, recorded providerExchange) string {
 	t.Helper()
 	model := `"route:openai-chat-completions gpt-5.5"`
 	if recorded.Provider == "azure" {
-		model = `"azure-gpt-5.6-sol route:azure-chat-completions"`
+		model = `"deployment:azure-gpt-5.6-sol route:azure-chat-completions"`
 	}
 	var body map[string]json.RawMessage
 	if err := json.Unmarshal(recorded.Request.Body, &body); err != nil {

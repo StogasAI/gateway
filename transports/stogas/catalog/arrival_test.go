@@ -38,7 +38,7 @@ func TestConditionsReadHowTheRequestArrived(t *testing.T) {
 		{"'eu' in request.clientWithin && request.interface == 'chat_completions' && provider.id == 'openai'", true, false},
 		{"'eu' in request.clientWithin && provider.id == 'azure'", false, false},
 	} {
-		deny := composedPolicy(t, `{"rules":{"arrived":{"when":"`+test.when+`","routing":{"models":{"deny":["provider:openai"]}}}}}`)
+		deny := composedPolicy(t, `{"rules":{"arrived":{"when":"`+test.when+`","routing":{"deployments":{"deny":["provider:openai"]}}}}}`)
 		redact := composedPolicy(t, `{"rules":{"arrived":{"when":"`+test.when+`","plugins":{"redaction":{"literals":[{"values":["PROJECT_ATLAS"]}]}}}}}`)
 		for name, sent := range map[string]struct {
 			arrival policy.Arrival
@@ -46,7 +46,7 @@ func TestConditionsReadHowTheRequestArrived(t *testing.T) {
 		}{"from Germany": {germany, test.inGermany}, "from no country": {noCountry, test.inNoCountry}} {
 			send := func(config *policy.Config) (*ResolvedRequest, error) {
 				return ResolveRequest(RequestInput{
-					Body:   []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"status of PROJECT_ATLAS"}]}`),
+					Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"status of PROJECT_ATLAS"}]}`),
 					Method: "POST", Path: "/v1/chat/completions", Arrival: sent.arrival, Policy: config,
 				})
 			}
@@ -113,7 +113,7 @@ func TestASimulationPassesAccessListsAndReadsItsOwnArrival(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			input := RequestInput{Policy: compose(test.document), Arrival: own, AvailableCredentials: map[string][]int{"openai": {0}}}
-			simulation := SimulateRouting(input, RouteChat, "openai-gpt-5.6-sol", "", "", nil, nil)
+			simulation := SimulateRouting(input, RouteChat, "deployment:openai-gpt-5.6-sol", "", "", nil, nil)
 			if got := describeRemovals(simulation.Removed); !slices.Equal(got, test.removed) {
 				t.Errorf("removed:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(test.removed, "\n"))
 			}
@@ -121,11 +121,11 @@ func TestASimulationPassesAccessListsAndReadsItsOwnArrival(t *testing.T) {
 				t.Fatalf("error %v, want %q", simulation.Err, test.code)
 			}
 			if test.refused == "" {
-				checkRequestPaths(t, simulation, input, RouteChat, "openai-gpt-5.6-sol", "", "", test.code)
+				checkRequestPaths(t, simulation, input, RouteChat, "deployment:openai-gpt-5.6-sol", "", "", test.code)
 				return
 			}
 			input.Method, input.Path = "POST", "/v1/chat/completions"
-			input.Body = []byte(`{"model":"openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`)
+			input.Body = []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`)
 			if _, err := ResolveRequest(input); PublicError(err).Code != test.refused {
 				t.Errorf("request error %v, want %q", err, test.refused)
 			}

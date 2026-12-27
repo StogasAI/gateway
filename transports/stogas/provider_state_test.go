@@ -160,7 +160,7 @@ func TestRecordedStoredResponsesPassTheReplyChecks(t *testing.T) {
 	exchanges := providerCapture(t, "openai/stored-responses")
 	for name, model := range map[string]string{
 		"openai stored reply": "provider:openai gpt-5.5", "openai continued reply": "provider:openai gpt-5.5",
-		"azure stored reply": "azure-gpt-5.6-sol", "azure continued reply": "azure-gpt-5.6-sol",
+		"azure stored reply": "deployment:azure-gpt-5.6-sol", "azure continued reply": "deployment:azure-gpt-5.6-sol",
 		"conversation turn": "provider:openai gpt-5.5",
 	} {
 		t.Run(name, func(t *testing.T) {

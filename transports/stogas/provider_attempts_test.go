@@ -78,7 +78,7 @@ func TestProviderAttemptInputsKeepEarlierErrorsAndProjectTheFinalFailure(t *test
 // time: the work before the first provider call and after the last one. The work between the
 // first call's start and the last call's end lies in the provider's time already.
 func TestPluginTimeOutsideCalls(t *testing.T) {
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

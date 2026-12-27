@@ -252,14 +252,14 @@ func TestAReplyReachesTheClientAsTheProviderWroteIt(t *testing.T) {
 			}
 			events = append(events, fmt.Sprintf(`{"type":%q,"sequence_number":%d,"response":%s}`, last, len(events), reply))
 
-			whole, err := runCall(t, resolvedResponseValidationState(t, `{"model":"openai-gpt-5.6-luna","input":"hi",`+test.request+`}`), answerAsGoogle(providerAnswer(reply)))
+			whole, err := runCall(t, resolvedResponseValidationState(t, `{"model":"deployment:openai-gpt-5.6-luna","input":"hi",`+test.request+`}`), answerAsGoogle(providerAnswer(reply)))
 			if err != nil {
 				t.Fatalf("whole: %v", err)
 			}
 			if missing := lost("", parsedJSON(t, reply), parsedJSON(t, encodeJSON(t, whole.reply.ResponsesResponse))); missing != nil {
 				t.Errorf("whole: the client gets %q", missing)
 			}
-			streamed, err := runCall(t, resolvedResponseValidationState(t, `{"model":"openai-gpt-5.6-luna","stream":true,"input":"hi",`+test.request+`}`), answerAsGoogle(providerAnswer("", events...)))
+			streamed, err := runCall(t, resolvedResponseValidationState(t, `{"model":"deployment:openai-gpt-5.6-luna","stream":true,"input":"hi",`+test.request+`}`), answerAsGoogle(providerAnswer("", events...)))
 			if err != nil {
 				t.Fatalf("streamed: %v", err)
 			}
@@ -553,7 +553,7 @@ func TestProviderResponsesEchoesAreRebuiltFromTheValidatedRequest(t *testing.T) 
 // TestRepliesThatClaudeEndsForItsOwnReasonsAreCompleted gives a reply that Claude ended for a reason without a word
 // among the statuses of Responses, such as a paused turn, the status of a whole one and Claude's own reason.
 func TestRepliesThatClaudeEndsForItsOwnReasonsAreCompleted(t *testing.T) {
-	const request = `{"model":"anthropic-claude-sonnet-4-6","input":"hi","context_management":{"edits":[{"type":"compact_20260112","pause_after_compaction":true}]}}`
+	const request = `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","context_management":{"edits":[{"type":"compact_20260112","pause_after_compaction":true}]}}`
 	text := []string{`{"type":"text","text":""}`, `{"type":"text_delta","text":"Still working."}`, `{"type":"text","text":"Still working."}`}
 	for reason, block := range map[string][]string{
 		"pause_turn":    text,
@@ -587,7 +587,7 @@ func TestRepliesThatClaudeEndsForItsOwnReasonsAreCompleted(t *testing.T) {
 // tokens and 34 output tokens, 25 of them of reasoning.
 func TestAFilesReplyIsChargedWithItsReasoning(t *testing.T) {
 	const reply = `{"id":"resp_file","object":"response","model":"gpt-5.6-luna","status":"completed","output":[{"id":"rs_file","type":"reasoning","content":[],"summary":[],"encrypted_content":"fixture-final-ciphertext"},{"id":"msg_file","type":"message","status":"completed","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Dummy PDF file","annotations":[],"logprobs":[]}]}],"usage":{"input_tokens":40,"input_tokens_details":{"cached_tokens":0},"output_tokens":34,"output_tokens_details":{"reasoning_tokens":25},"total_tokens":74}}`
-	state := resolvedResponseValidationState(t, `{"model":"openai-gpt-5.6-luna","max_output_tokens":256,"input":[{"role":"user","content":[{"type":"input_file","file_url":"https://example.com/invoice.pdf"}]}]}`)
+	state := resolvedResponseValidationState(t, `{"model":"deployment:openai-gpt-5.6-luna","max_output_tokens":256,"input":[{"role":"user","content":[{"type":"input_file","file_url":"https://example.com/invoice.pdf"}]}]}`)
 	if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: providerAnswer(reply).responsesReply(t)}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -608,7 +608,7 @@ func TestTheNumberOfToolsIsTheProvidersToLimit(t *testing.T) {
 		chat = append(chat, fmt.Sprintf(`{"type":"function","function":{"name":"tool_%d","description":%q}}`, index, description))
 		responses = append(responses, fmt.Sprintf(`{"type":"function","name":"tool_%d","description":%q}`, index, description))
 	}
-	for _, model := range []string{"provider:openai gpt-5.6-luna", "anthropic-claude-sonnet-4-6"} {
+	for _, model := range []string{"provider:openai gpt-5.6-luna", "deployment:anthropic-claude-sonnet-4-6"} {
 		if err := validateResolvedChat(t, `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}],"tools":[`+strings.Join(chat, ",")+`]}`); err != nil {
 			t.Errorf("%s: Chat Completions: %v", model, err)
 		}

@@ -47,7 +47,7 @@ type conversationTurn struct{ asked, said, arguments, result string }
 
 func measuredBody(t *testing.T, route catalog.Route, model string, c conversation) []byte {
 	t.Helper()
-	request := object{"model": model}
+	request := object{"model": "deployment:" + model}
 	tools := func(list []conversationTool) []object {
 		listed := make([]object, len(list))
 		for i, tool := range list {

@@ -62,7 +62,7 @@ func TestEachInterfaceSaysWhyClaudeStopped(t *testing.T) {
 			}
 
 			t.Run(test.name+"/chat "+form, func(t *testing.T) {
-				_, ctx, state := providerBody(t, "/v1/chat/completions", `{"model":"anthropic-claude-haiku-5-5",`+tools+`,"messages":[{"role":"user","content":"hi"}]}`)
+				_, ctx, state := providerBody(t, "/v1/chat/completions", `{"model":"deployment:anthropic-claude-haiku-5-5",`+tools+`,"messages":[{"role":"user","content":"hi"}]}`)
 				var end schemas.BifrostResponseChoice
 				if streaming {
 					for _, chunk := range claudeStreamChunks(t, ctx, events, false) {
@@ -86,7 +86,7 @@ func TestEachInterfaceSaysWhyClaudeStopped(t *testing.T) {
 			})
 
 			t.Run(test.name+"/responses "+form, func(t *testing.T) {
-				_, ctx, state := providerBody(t, "/v1/responses", `{"model":"anthropic-claude-haiku-5-5",`+tool+`,"input":"hi"}`)
+				_, ctx, state := providerBody(t, "/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5",`+tool+`,"input":"hi"}`)
 				var end *schemas.BifrostResponsesResponse
 				if streaming {
 					for _, chunk := range claudeStreamChunks(t, ctx, events, true) {

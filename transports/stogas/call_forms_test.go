@@ -17,22 +17,22 @@ import (
 // conversationModels are the deployments that get the conversations of the captures about earlier calls, by the
 // API that the captures name. OpenAI's own models stand apart.
 var conversationModels = map[string]string{
-	"claude":                                                      "anthropic-claude-haiku-5-5",
-	"gemini on Agent Platform":                                    "google-cloud-gemini-3.8-flash",
-	"gemini on the Developer API":                                 "google-ai-studio-gemini-4-hydrogen",
-	"muse on Agent Platform":                                      "google-cloud-muse-ember-1.1",
-	"xai/grok-4.7 on Agent Platform":                              "google-cloud-grok-4.7",
-	"openai/gpt-oss-120b-maas on Agent Platform":                  "google-cloud-gpt-oss-120b",
-	"google/gemma-4-26b-a4b-it-maas on Agent Platform":            "google-cloud-gemma-4-26b-a4b",
-	"deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform": "google-cloud-deepseek-v4.1-flash-1017",
-	"zai-org/glm-5.2-maas on Agent Platform":                      "google-cloud-glm-5.2",
-	"grok-4.7 on Azure":                                           "azure-grok-4.7-v1",
-	"kimi-k3.1-pro on Azure":                                      "azure-kimi-k3.1-pro",
-	"mistral-large-4 on Azure":                                    "azure-mistral-large-4-v1",
+	"claude":                                                      "deployment:anthropic-claude-haiku-5-5",
+	"gemini on Agent Platform":                                    "deployment:google-cloud-gemini-3.8-flash",
+	"gemini on the Developer API":                                 "deployment:google-ai-studio-gemini-4-hydrogen",
+	"muse on Agent Platform":                                      "deployment:google-cloud-muse-ember-1.1",
+	"xai/grok-4.7 on Agent Platform":                              "deployment:google-cloud-grok-4.7",
+	"openai/gpt-oss-120b-maas on Agent Platform":                  "deployment:google-cloud-gpt-oss-120b",
+	"google/gemma-4-26b-a4b-it-maas on Agent Platform":            "deployment:google-cloud-gemma-4-26b-a4b",
+	"deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform": "deployment:google-cloud-deepseek-v4.1-flash-1017",
+	"zai-org/glm-5.2-maas on Agent Platform":                      "deployment:google-cloud-glm-5.2",
+	"grok-4.7 on Azure":                                           "deployment:azure-grok-4.7-v1",
+	"kimi-k3.1-pro on Azure":                                      "deployment:azure-kimi-k3.1-pro",
+	"mistral-large-4 on Azure":                                    "deployment:azure-mistral-large-4-v1",
 }
 
 // openAIModels are the deployments of OpenAI's models by the provider that the captures name.
-var openAIModels = map[string]string{"openai": "openai-gpt-5.6-luna", "azure": "azure-gpt-5.6-sol"}
+var openAIModels = map[string]string{"openai": "deployment:openai-gpt-5.6-luna", "azure": "deployment:azure-gpt-5.6-sol"}
 
 // clientInterfaces are the names that the captures give the interfaces of a client, and the field of a
 // conversation there.
@@ -160,12 +160,12 @@ func TestAModelGetsTheArgumentsOfAnEarlierCall(t *testing.T) {
 			}
 		}
 	}
-	t.Run("chutes", func(t *testing.T) { gets(t, "zai-org/GLM-5.2-Fast on Chutes", "chutes-glm-5.2") })
+	t.Run("chutes", func(t *testing.T) { gets(t, "zai-org/GLM-5.2-Fast on Chutes", "deployment:chutes-glm-5.2") })
 	catalogtest.UseFallback(t)
 	for api, model := range conversationModels {
 		t.Run(api, func(t *testing.T) { gets(t, api, model) })
 	}
-	t.Run("claude on Azure", func(t *testing.T) { gets(t, "claude", "azure-claude-haiku-5-5-v2") })
+	t.Run("claude on Azure", func(t *testing.T) { gets(t, "claude", "deployment:azure-claude-haiku-5-5-v2") })
 	t.Run("openai", func(t *testing.T) {
 		var forms []string
 		for form := range objects {
@@ -195,8 +195,8 @@ func TestAModelGetsTheArgumentsOfAnEarlierCall(t *testing.T) {
 func TestGeminiGetsTheJSONOfAToolAsText(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for capture, model := range map[string]string{
-		"google-cloud/generate-content-function-json": "google-cloud-gemini-3.8-flash",
-		"google-ai-studio/count-tokens-function-json": "google-ai-studio-gemini-4-hydrogen",
+		"google-cloud/generate-content-function-json": "deployment:google-cloud-gemini-3.8-flash",
+		"google-ai-studio/count-tokens-function-json": "deployment:google-ai-studio-gemini-4-hydrogen",
 	} {
 		compared := 0
 		for name, took := range providerCapture(t, capture) {
@@ -236,7 +236,7 @@ func TestGeminiGetsTheJSONOfAToolAsText(t *testing.T) {
 		`{}`:                                           `{"content":"{}"}`,
 		``:                                             `{}`,
 	} {
-		sent := googleBody(t, geminiChatPath, `{"model":"google-ai-studio-gemini-3.8-flash","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"look","arguments":"{}"}}]},`+
+		sent := googleBody(t, geminiChatPath, `{"model":"deployment:google-ai-studio-gemini-3.8-flash","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"look","arguments":"{}"}}]},`+
 			`{"role":"tool","tool_call_id":"call_1","content":`+strconv.Quote(text)+`}]}`)
 		if got := gjson.GetBytes(sent, "contents.2.parts.0.functionResponse.response").Raw; !sameJSON(t, []byte(got), []byte(want)) {
 			t.Errorf("Gemini gets %s for the result %s, want %s", got, text, want)
@@ -280,7 +280,7 @@ func TestEveryModelGetsACallIDAgain(t *testing.T) {
 			}
 		}
 	}
-	t.Run("chutes", func(t *testing.T) { gets(t, "zai-org/GLM-5.2-Fast on Chutes", "chutes-glm-5.2") })
+	t.Run("chutes", func(t *testing.T) { gets(t, "zai-org/GLM-5.2-Fast on Chutes", "deployment:chutes-glm-5.2") })
 	catalogtest.UseFallback(t)
 	for api, model := range conversationModels {
 		t.Run(api, func(t *testing.T) { gets(t, api, model) })

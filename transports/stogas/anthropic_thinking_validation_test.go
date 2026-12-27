@@ -31,7 +31,7 @@ var anthropicTruncatedThinkingStream = []string{
 }
 
 func TestAnthropicThinkingResponsesStreamPassesValidation(t *testing.T) {
-	_, ctx, state := providerBody(t, "/v1/responses", `{"model":"anthropic-claude-sonnet-4-6","input":"hi","reasoning":{"effort":"medium"},"max_output_tokens":2048,"stream":true}`)
+	_, ctx, state := providerBody(t, "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","reasoning":{"effort":"medium"},"max_output_tokens":2048,"stream":true}`)
 	streamState := anthropic.AcquireAnthropicResponsesStreamState()
 	defer anthropic.ReleaseAnthropicResponsesStreamState(streamState)
 
@@ -60,7 +60,7 @@ func TestAnthropicThinkingResponsesStreamPassesValidation(t *testing.T) {
 }
 
 func TestAnthropicThinkingChatResponsePassesValidation(t *testing.T) {
-	state := resolvedChatValidationState(t, `{"model":"anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"medium"}`)
+	state := resolvedChatValidationState(t, `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"medium"}`)
 	var message anthropic.AnthropicMessageResponse
 	if err := json.Unmarshal([]byte(`{"id":"msg_01thinking","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"thinking","thinking":"The user wants a greeting.","signature":"EqQBCgIYAhIM"},{"type":"text","text":"Hello"}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":24}}`), &message); err != nil {
 		t.Fatal(err)
@@ -86,7 +86,7 @@ const claudeProgressUpdateBlocks = `{"type":"thinking","thinking":"","signature"
 	`{"type":"thinking","thinking":"Reading the tests next.","signature":"c2lnLXVwZGF0ZTI="},` +
 	`{"type":"tool_use","id":"toolu_02","name":"lookup","input":{"q":"b"}}`
 
-const claudeProgressUpdateModel = `"model":"anthropic-claude-fable-5-1","reasoning":{"effort":"medium","display":"updates"}`
+const claudeProgressUpdateModel = `"model":"deployment:anthropic-claude-fable-5-1","reasoning":{"effort":"medium","display":"updates"}`
 
 const claudeProgressUpdateTool = `"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object","properties":{"q":{"type":"string"}}}}}]`
 
@@ -204,7 +204,7 @@ func TestClaudeProgressUpdatesReachChatClients(t *testing.T) {
 // Claude's thinking blocks becomes a reasoning item, an update with its text as the summary, and
 // the items sent back give Claude the same history as a Chat reply does.
 func TestClaudeProgressUpdatesReachResponsesClients(t *testing.T) {
-	request := `{"model":"anthropic-claude-fable-5-1","reasoning":{"effort":"medium","summary":"updates"},"include":["reasoning.encrypted_content"],` +
+	request := `{"model":"deployment:anthropic-claude-fable-5-1","reasoning":{"effort":"medium","summary":"updates"},"include":["reasoning.encrypted_content"],` +
 		`"tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"q":{"type":"string"}}}}],"input":[{"role":"user","content":"hi"}`
 	body, ctx, state := providerBody(t, "/v1/responses", request+`],"stream":true}`)
 	if display := string(body["thinking"]); !strings.Contains(display, `"display":"updates"`) {
@@ -315,13 +315,13 @@ func anthropicStreamLines(t *testing.T, blocks, stopReason string) []json.RawMes
 func TestClaudeDisplayWithoutAnEffortKeepsTheDefaultThinking(t *testing.T) {
 	const summarized, updates, omitted = `{"type":"adaptive","display":"summarized"}`, `{"type":"adaptive","display":"updates"}`, `{"type":"adaptive","display":"omitted"}`
 	for _, test := range []struct{ model, display, chat, responses string }{
-		{"anthropic-claude-fable-5-1", "updates", updates, updates},
-		{"anthropic-claude-fable-5-1", "", summarized, ""},
-		{"anthropic-claude-opus-5", "summarized", summarized, summarized},
-		{"anthropic-claude-haiku-5-5", "omitted", omitted, omitted},
-		{"anthropic-claude-haiku-5-5", "", summarized, ""},
-		{"anthropic-claude-opus-4-8", "summarized", "", ""},
-		{"anthropic-claude-opus-4-8", "", "", ""},
+		{"deployment:anthropic-claude-fable-5-1", "updates", updates, updates},
+		{"deployment:anthropic-claude-fable-5-1", "", summarized, ""},
+		{"deployment:anthropic-claude-opus-5", "summarized", summarized, summarized},
+		{"deployment:anthropic-claude-haiku-5-5", "omitted", omitted, omitted},
+		{"deployment:anthropic-claude-haiku-5-5", "", summarized, ""},
+		{"deployment:anthropic-claude-opus-4-8", "summarized", "", ""},
+		{"deployment:anthropic-claude-opus-4-8", "", "", ""},
 	} {
 		chat, responses := "", ""
 		if test.display != "" {
@@ -411,7 +411,7 @@ func TestThinkingOffReachesClaudeSonnet55AsItsOwnType(t *testing.T) {
 			request += `,"output_config":{"effort":"` + test.effort + `"}`
 		}
 		for _, deployment := range deployments {
-			body, _, _ := providerBody(t, test.path, `{"model":"`+deployment+`",`+request+`}`)
+			body, _, _ := providerBody(t, test.path, `{"model":"deployment:`+deployment+`",`+request+`}`)
 			for _, name := range []string{"thinking", "output_config"} {
 				if string(body[name]) != string(want[name]) && !sameJSON(t, body[name], want[name]) {
 					t.Errorf("%s %s with %s %s: %s = %s, want %s", test.path, deployment, test.setting, test.effort, name, body[name], want[name])

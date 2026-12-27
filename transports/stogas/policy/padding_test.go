@@ -83,16 +83,16 @@ func TestPluginsNeedTheirPermissions(t *testing.T) {
 		"plugins.screening": {permissionScreening, `{"screening":{"services":[{"url":"https://check.example/"}]}}`},
 	} {
 		var permission Permission
-		if err := json.Unmarshal([]byte(`["`+name+`"]`), &permission); err != nil {
+		if err := json.Unmarshal([]byte(`{"allow":["`+name+`"]}`), &permission); err != nil {
 			t.Fatal(err)
 		}
-		if raw, _ := json.Marshal(permission); permission != plugin.permission || string(raw) != `["`+name+`"]` {
+		if raw, _ := json.Marshal(permission); permission != plugin.permission || string(raw) != `{"allow":["`+name+`"]}` {
 			t.Fatalf("permission %b written as %s", permission, raw)
 		}
 		edit := &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)}
-		for delegated, allowed := range map[string]bool{`["timeouts"]`: false, `["plugins.redaction"]`: false, `["plugins"]`: true, `["` + name + `"]`: true} {
+		for delegated, allowed := range map[string]bool{`"timeouts"`: false, `"plugins.redaction"`: false, `"plugins"`: true, `"` + name + `"`: true} {
 			_, err := InspectSources([]InspectionSource{
-				{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"delegation":{"keys":` + delegated + `}}`)},
+				{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"delegation":{"keys":{"allow":[` + delegated + `]}}}`)},
 				{Scope: KeyScope, Config: json.RawMessage(`{"plugins":` + plugin.settings + `}`)},
 			}, edit)
 			if allowed != (err == nil) || !allowed && !errors.Is(err, ErrPolicyEditForbidden) {

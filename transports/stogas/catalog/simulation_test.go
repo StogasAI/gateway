@@ -63,9 +63,13 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		// held lists the account options that every credential holds. Nil leaves the options
 		// that a deployment requires unchecked.
 		held []string
+		// access is what the owner of a credential says that its account can call.
+		access map[int]*policy.DeploymentLists
+		// message is the whole error, when the case is about its words.
+		message string
 	}{
 		{name: "every pair beyond the fallbacks", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}}, pairs: 6, reached: 3},
-		{name: "another interface", route: RouteResponses, model: "openai-gpt-5-search-api-2025-10-14", credentials: map[string][]int{"openai": {0}},
+		{name: "another interface", route: RouteResponses, model: "deployment:openai-gpt-5-search-api-2025-10-14", credentials: map[string][]int{"openai": {0}},
 			removed: []string{"interface openai"}, code: "model_unavailable"},
 		// Deployments without Responses take Responses requests through Chat Completions.
 		{name: "Chat Completions for Responses", route: RouteResponses, model: "gpt-oss-120b", credentials: map[string][]int{"azure": {0}},
@@ -74,12 +78,12 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			credentials: map[string][]int{"azure": {0}}, pairs: 5, reached: 3},
 		// A policy removes a deployment from its Responses route. It does not send the request
 		// through the deployment's Chat Completions route.
-		{name: "a routes list without the Responses route", route: RouteResponses, model: "azure-gpt-5.6-sol", credentials: map[string][]int{"azure": {0}},
-			base:    compose(`{}`, `{"routing":{"models":{"allow":["route:azure-chat-completions"]}}}`),
+		{name: "a routes list without the Responses route", route: RouteResponses, model: "deployment:azure-gpt-5.6-sol", credentials: map[string][]int{"azure": {0}},
+			base:    compose(`{}`, `{"routing":{"deployments":{"allow":["route:azure-chat-completions"]}}}`),
 			removed: []string{"lists azure/azure-gpt-5.6-sol @1"}, code: "model_unavailable"},
 		{name: "a missing credential outranks another interface", model: "gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
 			removed: []string{"no_credential azure"}, pairs: 1, reached: 1},
-		{name: "exact deployment without a credential", model: "azure-gpt-5.6-sol-us", credentials: map[string][]int{"openai": {0}},
+		{name: "exact deployment without a credential", model: "deployment:azure-gpt-5.6-sol-us", credentials: map[string][]int{"openai": {0}},
 			removed: []string{"no_credential azure"}, code: "model_unavailable"},
 		// Fast ranks the deployments at Fast first, and a route without Fast serves at Standard.
 		{name: "service tier", model: "gpt-5.6-luna", tier: "fast", credentials: map[string][]int{"azure": {0}, "openai": {0}},
@@ -102,11 +106,11 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		{name: "a group with a required account option", route: RouteResponses, model: "group:gpt-5.6", credentials: map[string][]int{"openai": {0}}, base: unsorted,
 			held: []string{"daybreak-cyber-access"}, removed: []string{"no_credential azure"},
 			code: "model_ambiguous", ambiguous: []string{"gpt-5.6-cyber", "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra"}},
-		{name: "an exact deployment without its required account option", route: RouteResponses, model: "openai-gpt-5.6-cyber", credentials: map[string][]int{"openai": {0, 1}},
+		{name: "an exact deployment without its required account option", route: RouteResponses, model: "deployment:openai-gpt-5.6-cyber", credentials: map[string][]int{"openai": {0, 1}},
 			held: []string{}, removed: []string{
 				"account_option openai/openai-gpt-5.6-cyber#0 daybreak-cyber-access", "account_option openai/openai-gpt-5.6-cyber#1 daybreak-cyber-access",
 			}, code: "byok_target_unavailable"},
-		{name: "an exact deployment with its required account option", route: RouteResponses, model: "openai-gpt-5.6-cyber", credentials: map[string][]int{"openai": {0}},
+		{name: "an exact deployment with its required account option", route: RouteResponses, model: "deployment:openai-gpt-5.6-cyber", credentials: map[string][]int{"openai": {0}},
 			held: []string{"daybreak-cyber-access"}, pairs: 1, reached: 1},
 		{name: "deployments of one model tie", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}}, base: unsorted,
 			removed: []string{"no_credential openai"}, code: "deployment_ambiguous",
@@ -116,13 +120,13 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		{name: "every model of a group", model: "group:gpt-6", credentials: map[string][]int{"openai": {0}},
 			removed: []string{"no_credential aws", "no_credential azure"}, pairs: 4, reached: 3},
 		{name: "a deployments list of the key", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}},
-			base: compose(`{}`, `{"routing":{"models":{"allow":["azure-gpt-5.6-sol-eu"]}}}`),
+			base: compose(`{}`, `{"routing":{"deployments":{"allow":["deployment:azure-gpt-5.6-sol-eu"]}}}`),
 			removed: []string{
 				"lists azure/azure-gpt-5.6-sol @1", "lists azure/azure-gpt-5.6-sol-apac @1", "lists azure/azure-gpt-5.6-sol-instant @1",
 				"lists azure/azure-gpt-5.6-sol-us @1", "lists openai/openai-gpt-5.6-sol @1",
 			}, pairs: 1, reached: 1},
 		{name: "a providers deny list of the key", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}},
-			base: compose(`{}`, `{"routing":{"models":{"deny":["provider:azure"]}}}`),
+			base: compose(`{}`, `{"routing":{"deployments":{"deny":["provider:azure"]}}}`),
 			removed: []string{
 				"lists azure/azure-gpt-5.6-sol @1", "lists azure/azure-gpt-5.6-sol-apac @1", "lists azure/azure-gpt-5.6-sol-eu @1",
 				"lists azure/azure-gpt-5.6-sol-instant @1", "lists azure/azure-gpt-5.6-sol-us @1",
@@ -133,16 +137,32 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				"credential_target azure/azure-gpt-5.6-sol#0", "credential_target azure/azure-gpt-5.6-sol-apac#0",
 				"credential_target azure/azure-gpt-5.6-sol-eu#0", "credential_target azure/azure-gpt-5.6-sol-instant#0", "no_credential openai",
 			}, pairs: 6, reached: 3},
+		{name: "model access of one credential", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
+			access:  map[int]*policy.DeploymentLists{0: {Deny: selectors("gpt-5.6-sol")}, 1: {Allow: selectors("group:gpt")}},
+			removed: []string{"model_access openai/openai-gpt-5.6-sol#0"}, pairs: 1, reached: 1},
+		{name: "model access of every credential", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
+			access:  map[int]*policy.DeploymentLists{0: {Deny: selectors("gpt-5.6-sol")}, 1: {Allow: selectors("group:claude")}},
+			removed: []string{"model_access openai/openai-gpt-5.6-sol#0", "model_access openai/openai-gpt-5.6-sol#1"},
+			code:    "byok_target_unavailable",
+			message: "The model access of this key's BYOK credentials leaves this model out. Add the model there if the provider account can call it."},
+		// A credential whose target misses the model may serve it after another change, so the error
+		// names everything that can keep a credential from a model.
+		{name: "a target and model access", model: "deployment:azure-gpt-5.6-sol-us", credentials: map[string][]int{"azure": {0, 1}},
+			eligible: func(index int, _ string) bool { return index == 1 },
+			access:   map[int]*policy.DeploymentLists{1: {Deny: selectors("gpt-5.6-sol")}},
+			removed:  []string{"credential_target azure/azure-gpt-5.6-sol-us#0", "model_access azure/azure-gpt-5.6-sol-us#1"},
+			code:     "byok_target_unavailable",
+			message:  "No assigned BYOK credential provides a deployment of this model. Check each credential's Region, hostings, model access and Azure deployments."},
 		// Stogas serves OpenAI only with your own credentials, and this Chutes deployment too.
 		{name: "Stogas's account beside your own", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0, 1}},
 			managed: map[string][]int{"openai": {0}}, removed: []string{"credential_kind openai/openai-gpt-5.6-sol#0"}, pairs: 6, reached: 3},
-		{name: "only Stogas's account", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
+		{name: "only Stogas's account", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
 			managed: map[string][]int{"openai": {0}}, removed: []string{"credential_kind openai/openai-gpt-5.6-sol#0"}, code: "model_unavailable"},
-		{name: "a deployment that Stogas serves both ways", model: "chutes-kimi-k3", credentials: map[string][]int{"chutes": {0, 1}},
+		{name: "a deployment that Stogas serves both ways", model: "deployment:chutes-kimi-k3", credentials: map[string][]int{"chutes": {0, 1}},
 			managed: map[string][]int{"chutes": {0}}, pairs: 2, reached: 2},
-		{name: "a deployment that withdraws Stogas's account", model: "chutes-glm-5.1", credentials: map[string][]int{"chutes": {0, 1}},
+		{name: "a deployment that withdraws Stogas's account", model: "deployment:chutes-glm-5.1", credentials: map[string][]int{"chutes": {0, 1}},
 			managed: map[string][]int{"chutes": {0}}, removed: []string{"credential_kind chutes/chutes-glm-5.1#0"}, pairs: 1, reached: 1},
-		{name: "unusable credential", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
+		{name: "unusable credential", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			credential: func(index int) (RequestPolicy, error) {
 				if index == 0 {
 					return RequestPolicy{}, expired
@@ -162,12 +182,12 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 				"schedule azure/azure-gpt-5.6-sol#0 @1closed", "schedule azure/azure-gpt-5.6-sol-apac#0 @1closed",
 				"schedule azure/azure-gpt-5.6-sol-instant#0 @1closed", "schedule azure/azure-gpt-5.6-sol-us#0 @1closed",
 			}, pairs: 1, reached: 1},
-		{name: "deny period of the key", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
+		{name: "deny period of the key", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
 			base:    compose(`{}`, `{"access":{"schedule":{"deny":`+week+`}}}`),
 			removed: []string{"schedule openai/openai-gpt-5.6-sol#0 @1"}, code: "schedule_denied"},
 		// The simulation has no client address, which no network holds, yet it
 		// routes as a request from inside every network does.
-		{name: "networks", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0}}, client: "198.51.100.9",
+		{name: "networks", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0}}, client: "198.51.100.9",
 			base:  compose(`{"access":{"networks":{"allow":["198.51.100.0/24"]}}}`, `{"rules":{"office":{"when":"provider.id == 'openai'","access":{"networks":{"allow":["198.51.100.0/28"]}}}}}`),
 			pairs: 1, reached: 1},
 		{name: "false and undecided filters", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}},
@@ -185,14 +205,14 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			base:    compose(`{"routing":{"filter":"route.id.startsWith('aws-bedrock-')","sort":[{"by":"deployment.id"}]}}`),
 			removed: []string{"filter aws/aws-claude-fable-5-1-anthropic-hosted#0 @0 route.id.startsWith('aws-bedrock-')"}, pairs: 2, reached: 2},
 		{name: "a provider's routes by a list of the key", route: RouteResponses, model: "provider:aws gpt-6.1-sol", credentials: map[string][]int{"aws": {0}},
-			base:    compose(`{}`, `{"routing":{"models":{"allow":["route:aws-bedrock-mantle-openai-responses"]}}}`),
+			base:    compose(`{}`, `{"routing":{"deployments":{"allow":["route:aws-bedrock-mantle-openai-responses"]}}}`),
 			removed: []string{"lists aws/aws-gpt-6.1-sol @1", "lists aws/aws-gpt-6.1-sol-us @1"}, pairs: 1, reached: 1},
-		{name: "credentials beyond one policy's pairs", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1, 2, 3}},
+		{name: "credentials beyond one policy's pairs", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1, 2, 3}},
 			removed: []string{"pair_limit openai/openai-gpt-5.6-sol#3"}, pairs: 3, reached: 3},
-		{name: "credentials beyond a deployment's pairs", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1, 2, 3, 4}},
+		{name: "credentials beyond a deployment's pairs", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1, 2, 3, 4}},
 			credential: func(int) (RequestPolicy, error) { return RequestPolicy{Config: policyConfig(3)}, nil },
 			removed:    []string{"pair_limit openai/openai-gpt-5.6-sol#3", "pair_limit openai/openai-gpt-5.6-sol#4"}, pairs: 3, reached: 3},
-		{name: "credentials share their policy's removal", model: "openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
+		{name: "credentials share their policy's removal", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			credential: func(int) (RequestPolicy, error) { return RequestPolicy{Config: shared}, nil },
 			removed: []string{
 				"filter openai/openai-gpt-5.6-sol#0 @0 provider.id == 'azure'",
@@ -224,6 +244,9 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			if test.held != nil {
 				input.CredentialOptions = func(schemas.ModelProvider, int, Deployment) []string { return test.held }
 			}
+			if test.access != nil {
+				input.CredentialAccess = func(_ schemas.ModelProvider, index int) *policy.DeploymentLists { return test.access[index] }
+			}
 			if test.eligible != nil {
 				input.CredentialTarget = func(_ schemas.ModelProvider, index int, deployment Deployment) (string, bool) {
 					return "", test.eligible(index, deployment.ID)
@@ -236,6 +259,9 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			}
 			if code := PublicError(simulation.Err).Code; simulation.Err != nil && code != test.code || simulation.Err == nil && test.code != "" {
 				t.Fatalf("error %v, want %s", simulation.Err, test.code)
+			}
+			if test.message != "" && PublicError(simulation.Err).Message != test.message {
+				t.Errorf("error %v, want %q", simulation.Err, test.message)
 			}
 			if test.ambiguous != nil && !reflect.DeepEqual(simulation.Ambiguous, test.ambiguous) || strings.HasSuffix(test.code, "_ambiguous") && len(simulation.Ambiguous) < 2 {
 				t.Errorf("ambiguous %v", simulation.Ambiguous)

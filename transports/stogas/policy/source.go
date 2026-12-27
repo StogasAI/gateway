@@ -59,7 +59,7 @@ type Source struct {
 	RequiredEncryptionKeyIDs []string
 	Config                   *Config
 	Digest                   string
-	Delegation               *Delegation
+	Delegation               Delegation
 	// targets is set when a rule or a limit lists resources that it covers or that skip it.
 	targets bool
 	// each lists what the policy's limits count each of.
@@ -189,21 +189,21 @@ type sourceBody struct {
 	Schema     *string         `json:"$schema"`
 	Rules      json.RawMessage `json:"rules"`
 	Limits     json.RawMessage `json:"limits"`
-	Delegation *Delegation     `json:"delegation"`
+	Delegation Delegation      `json:"delegation"`
 	Access     *Access         `json:"access"`
 	Input      *Input          `json:"input"`
 	Timeouts   *Timeouts       `json:"timeouts"`
 	Plugins    json.RawMessage `json:"plugins"`
 	Routing    *struct {
-		Models    *ModelLists `json:"models"`
-		Filter    *string     `json:"filter"`
-		Sort      []Sort      `json:"sort"`
-		Affinity  *string     `json:"affinity"`
-		Retries   *int        `json:"retries"`
-		Fallbacks *int        `json:"fallbacks"`
+		Deployments *DeploymentLists `json:"deployments"`
+		Filter      *string          `json:"filter"`
+		Sort        []Sort           `json:"sort"`
+		Affinity    *string          `json:"affinity"`
+		Retries     *int             `json:"retries"`
+		Fallbacks   *int             `json:"fallbacks"`
 		// FallbackOrder is which pair a fallback calls: see the FallbackOrder constants.
 		FallbackOrder *string `json:"fallbackOrder"`
-		// MissingEncryptionKeys is skip or fail: see the MissingEncryptionKeys constants.
+		// MissingEncryptionKeys is skip or refuse: see the MissingEncryptionKeys constants.
 		MissingEncryptionKeys *string `json:"missingEncryptionKeys"`
 	} `json:"routing"`
 }
@@ -606,8 +606,8 @@ func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCom
 				}
 			}
 		}
-		if doc.Routing.Models != nil {
-			config.Routing.Models = []*ModelLists{doc.Routing.Models}
+		if doc.Routing.Deployments != nil {
+			config.Routing.Deployments = []*DeploymentLists{doc.Routing.Deployments}
 		}
 		if doc.Routing.Retries != nil {
 			config.Routing.Retries = *doc.Routing.Retries
@@ -629,7 +629,7 @@ func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCom
 		}
 		if missing := doc.Routing.MissingEncryptionKeys; missing != nil {
 			if !validMissingEncryptionKeys(*missing) {
-				return nil, configError("routing.missingEncryptionKeys must be skip or fail")
+				return nil, configError("routing.missingEncryptionKeys must be skip or refuse")
 			}
 			config.Routing.MissingEncryptionKeys = *missing
 		}
@@ -1139,10 +1139,10 @@ func (c *Config) DenyOrigin(now time.Time) (Origin, bool) {
 	return c.first(permissionSchedule, func(source *Source, _ Permission) bool { return source.Config.Access.schedule().refuses(now) })
 }
 
-// ModelsOrigin locates the first policy whose model lists leave a path out, reading each name as
-// names reads it.
-func (c *Config) ModelsOrigin(names *Names, path *Path) (Origin, bool) {
-	return c.first(permissionModels, func(source *Source, _ Permission) bool { return !source.Config.Routing.Admits(names, path) })
+// DeploymentsOrigin locates the first policy whose deployment lists leave a path out, reading each
+// name as names reads it.
+func (c *Config) DeploymentsOrigin(names *Names, path *Path) (Origin, bool) {
+	return c.first(permissionDeployments, func(source *Source, _ Permission) bool { return !source.Config.Routing.Admits(names, path) })
 }
 
 // FallbacksOrigin locates the policy that sets the composed fallback count.
@@ -1152,10 +1152,10 @@ func (c *Config) FallbacksOrigin() (Origin, bool) {
 	})
 }
 
-// MissingEncryptionKeysOrigin locates the broadest policy that fails a request for a missing
+// MissingEncryptionKeysOrigin locates the broadest policy that refuses a request for a missing
 // key of this pair.
 func (c *Config) MissingEncryptionKeysOrigin() (Origin, bool) {
-	return c.first(permissionMissingEncryptionKeys, func(source *Source, _ Permission) bool { return source.Config.Routing.FailsMissingKeys() })
+	return c.first(permissionMissingEncryptionKeys, func(source *Source, _ Permission) bool { return source.Config.Routing.RefusesMissingKeys() })
 }
 
 // MediaTypesOrigin locates the first policy whose input.mediaTypes refuses a media type.
@@ -1284,14 +1284,14 @@ func (c *Config) RequiredSorts() int { return c.requiredSorts }
 // ChainDigest names the settings that a chain composes: each policy's scope
 // and content and, after them, the rules and limits that the chain skips.
 // Keys with equal policies share composed settings unless a rule or limit lists a
-// resource of only some of them, or a parent's exception for a resource decides
-// what its policy may let requests set, which the resource's ID then names.
+// resource of only some of them, or a parent's delegation names a resource and so
+// decides what its policy may let requests set, which the resource's ID then names.
 func ChainDigest(sources []ScopedSource) string {
 	values := make([][]string, len(sources))
 	for i, source := range sources {
 		values[i] = []string{string(source.Scope), source.Value.Digest}
-		if source.Value.delegatesRequests() && slices.ContainsFunc(sources[:i], func(parent ScopedSource) bool {
-			return parent.Value.Delegation.excepts(source.Scope, source.ID)
+		if _, set := source.Value.Delegation.requests(); set && slices.ContainsFunc(sources[:i], func(parent ScopedSource) bool {
+			return parent.Value.Delegation.names(source.Scope, source.ID)
 		}) {
 			values[i] = append(values[i], source.ID)
 		}
@@ -1357,10 +1357,10 @@ func composeApplied(sources []ScopedSource) (*Config, error) {
 func requestPermission(chain []ScopedSource) RequestPermission {
 	listed, granted := requestPermissions, Permission(0)
 	for i, entry := range chain {
-		if !entry.Value.delegatesRequests() {
+		own, set := entry.Value.Delegation.requests()
+		if !set {
 			continue
 		}
-		own := Permission(*entry.Value.Delegation.Requests)
 		listed &= own
 		if entry.Scope != OrganizationScope {
 			for _, parent := range chain[:i] {
@@ -1372,9 +1372,6 @@ func requestPermission(chain []ScopedSource) RequestPermission {
 	return RequestPermission(listed & granted)
 }
 
-// delegatesRequests reports whether the policy says what requests may set.
-func (s *Source) delegatesRequests() bool { return s.Delegation != nil && s.Delegation.Requests != nil }
-
 // RequestOrigin locates the first policy whose delegation.requests leaves out a section that the
 // request sets. None does when the policies above withhold it from the only policy that lists it.
 func (c *Config) RequestOrigin(request *Request) (Origin, bool) {
@@ -1382,7 +1379,7 @@ func (c *Config) RequestOrigin(request *Request) (Origin, bool) {
 		return Origin{}, false
 	}
 	for i, entry := range c.sources {
-		if entry.Value.delegatesRequests() && request.sections&^Permission(*entry.Value.Delegation.Requests) != 0 {
+		if own, set := entry.Value.Delegation.requests(); set && request.sections&^own != 0 {
 			return c.origin(i), true
 		}
 	}
@@ -1542,8 +1539,8 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		// A candidate must be in every allow list and in no deny list. The lists stay those of
 		// their policies, because they have no common form: two policies can name one record by
 		// different names, and one can allow a group and another a group inside it.
-		if allowed&permissionModels != 0 {
-			out.Routing.Models = append(out.Routing.Models, config.Routing.Models...)
+		if allowed&permissionDeployments != 0 {
+			out.Routing.Deployments = append(out.Routing.Deployments, config.Routing.Deployments...)
 		}
 		set := allowed & source.settings
 		if set&permissionRetries != 0 && (retries == nil || *retries > config.Routing.Retries) {
@@ -1552,7 +1549,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if set&permissionFallbacks != 0 && (fallbacks == nil || *fallbacks > config.Routing.Fallbacks) {
 			fallbacks = &config.Routing.Fallbacks
 		}
-		if set&permissionMissingEncryptionKeys != 0 && missingKeys != MissingEncryptionKeysFail {
+		if set&permissionMissingEncryptionKeys != 0 && missingKeys != MissingEncryptionKeysRefuse {
 			missingKeys = config.Routing.MissingEncryptionKeys
 		}
 		if q := config.Routing.Query; q != nil && allowed&permissionFilter != 0 {

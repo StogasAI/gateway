@@ -169,7 +169,7 @@ func TestOpenAIContainerCallsSentBack(t *testing.T) {
 				}
 			}
 			claude := changedRequest(t, request, func(body map[string]any) {
-				body["model"] = "anthropic-claude-sonnet-4-6"
+				body["model"] = "deployment:anthropic-claude-sonnet-4-6"
 				delete(body, "tools")
 				delete(body, "include")
 			})
@@ -240,7 +240,7 @@ func TestOpenAIContainerToolShapes(t *testing.T) {
 		`{"type":"code_interpreter","container":{"type":"auto"}}`:  "tools[0] needs one of OpenAI's models",
 		`{"type":"shell","environment":{"type":"container_auto"}}`: "No deployment for this request runs",
 	} {
-		err := customerRequestError(t, []byte(`{"model":"anthropic-claude-sonnet-4-6","input":"hi","tools":[`+tool+`]}`))
+		err := customerRequestError(t, []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[`+tool+`]}`))
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("Claude with %s got %v", tool, err)
 		}
@@ -400,7 +400,7 @@ func TestContainerFileCitationsReachOnlyOpenAI(t *testing.T) {
 	const citation = `{"type":"container_file_citation","container_id":"cntr_1","file_id":"cfile_1","filename":"chart.png","start_index":77,"end_index":104}`
 	reply := `"input":[{"role":"user","content":"Plot it."},{"type":"message","status":"completed","role":"assistant","content":[{"type":"output_text",` +
 		`"text":"The chart is saved as chart.png.","annotations":[` + citation + `],"logprobs":[]}]},{"role":"user","content":"Thanks."}]`
-	body := string(fileSearchProviderBody(t, resolvedResponseValidationState(t, `{"model":"anthropic-claude-sonnet-4-6",`+reply+`}`)))
+	body := string(fileSearchProviderBody(t, resolvedResponseValidationState(t, `{"model":"deployment:anthropic-claude-sonnet-4-6",`+reply+`}`)))
 	if !strings.Contains(body, "The chart is saved as chart.png.") || strings.Contains(body, "cfile_1") {
 		t.Fatalf("Claude got %s", body)
 	}

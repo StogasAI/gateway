@@ -107,7 +107,7 @@ func TestJSONSchemaFormatsMeanTheSameOnBothInterfaces(t *testing.T) {
 	// An empty schema takes any JSON, also where a Responses request goes through Chat Completions.
 	t.Run("an empty schema", func(t *testing.T) {
 		const format = `{"type":"json_schema","name":"answer","schema":{}}`
-		for model, member := range map[string]string{openAIModels["openai"]: "text.format.schema", "aws-kimi-k3": "response_format.json_schema.schema",
+		for model, member := range map[string]string{openAIModels["openai"]: "text.format.schema", "deployment:aws-kimi-k3": "response_format.json_schema.schema",
 			conversationModels["claude"]: "output_config.format.schema", conversationModels["gemini on Agent Platform"]: "generationConfig.responseJsonSchema"} {
 			body, _, _ := providerBody(t, "/v1/responses", `{"model":"`+model+`","input":"hi","text":{"format":`+format+`}}`)
 			if got := gjson.Get(encodeJSON(t, body), member).Raw; got != "{}" {

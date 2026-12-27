@@ -49,7 +49,7 @@ func TestHostedCallsGoOnlyToTheProviderThatReadsThem(t *testing.T) {
 		t.Fatalf("OpenAI input = %s", input)
 	}
 
-	body, _, _ = providerBody(t, "/v1/responses", strings.Replace(request, "provider:openai gpt-5.5", "anthropic-claude-sonnet-4-6", 1))
+	body, _, _ = providerBody(t, "/v1/responses", strings.Replace(request, "provider:openai gpt-5.5", "deployment:anthropic-claude-sonnet-4-6", 1))
 	got := blockFields(assistantBlocks(t, body)[0], "type", "id", "name", "input", "tool_use_id", "content", "text")
 	want := strings.Join([]string{
 		`type="server_tool_use" id="srvtoolu_01ws" name="web_search" input={"query":"bifrost gateway"}`,
@@ -64,13 +64,13 @@ func TestHostedCallsGoOnlyToTheProviderThatReadsThem(t *testing.T) {
 
 	// Codex keeps only the query of a search, which Claude cannot read back.
 	codexSearch := `{"type":"web_search_call","id":"srvtoolu_01ws","status":"completed","action":{"type":"search","query":"bifrost gateway"}}`
-	body, _, _ = providerBody(t, "/v1/responses", hostedCallConversation("anthropic-claude-sonnet-4-6", codexSearch))
+	body, _, _ = providerBody(t, "/v1/responses", hostedCallConversation("deployment:anthropic-claude-sonnet-4-6", codexSearch))
 	if got := blockFields(assistantBlocks(t, body)[0], "type"); got != `type="text"` {
 		t.Fatalf("Claude assistant blocks for a search without results = %s", got)
 	}
 
 	// Azure's route runs no hosted tool.
-	body, _, _ = providerBody(t, "/v1/responses", strings.Replace(request, "provider:openai gpt-5.5", "azure-gpt-5.5-2026-04-23", 1))
+	body, _, _ = providerBody(t, "/v1/responses", strings.Replace(request, "provider:openai gpt-5.5", "deployment:azure-gpt-5.5-2026-04-23", 1))
 	if input := string(body["input"]); strings.Contains(input, "web_search_call") || strings.Contains(input, "web_fetch_call") {
 		t.Fatalf("Azure input = %s", input)
 	}
@@ -111,13 +111,13 @@ func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 		tools string
 		want  []string
 	}{
-		"openai-gpt-6-luna":                      {`{"type":"web_search"}`, []string{"files", "gemini-search", "openai-run", "openai-search", "shell"}},
-		"azure-gpt-5.6-sol":                      {geminiResponsesFunction, nil},
-		"anthropic-claude-sonnet-5-5":            {search, []string{"claude-fetch", "claude-search"}},
-		"google-cloud-gemini-3.1-flash-lite":     {search + "," + geminiCodeInterpreter, runs},
-		"google-ai-studio-gemini-3.1-flash-lite": {search + "," + geminiCodeInterpreter, runs},
-		"google-cloud-muse-ember-1.1":            {geminiResponsesFunction, nil},
-		"aws-kimi-k3":                            {geminiResponsesFunction, nil},
+		"deployment:openai-gpt-6-luna":                      {`{"type":"web_search"}`, []string{"files", "gemini-search", "openai-run", "openai-search", "shell"}},
+		"deployment:azure-gpt-5.6-sol":                      {geminiResponsesFunction, nil},
+		"deployment:anthropic-claude-sonnet-5-5":            {search, []string{"claude-fetch", "claude-search"}},
+		"deployment:google-cloud-gemini-3.1-flash-lite":     {search + "," + geminiCodeInterpreter, runs},
+		"deployment:google-ai-studio-gemini-3.1-flash-lite": {search + "," + geminiCodeInterpreter, runs},
+		"deployment:google-cloud-muse-ember-1.1":            {geminiResponsesFunction, nil},
+		"deployment:aws-kimi-k3":                            {geminiResponsesFunction, nil},
 	} {
 		t.Run(deployment, func(t *testing.T) {
 			conversation := hostedCallConversation(deployment, input...)
@@ -198,7 +198,7 @@ func TestHostedCallsTakeTheirPlaceInTurns(t *testing.T) {
 	if err := validateResolvedResponses(t, interleaved); err != nil {
 		t.Fatalf("search between a call and its output: %v", err)
 	}
-	afterSearch := `{"model":"anthropic-claude-opus-4-8","input":[{"role":"user","content":"Search."},` + claudeSearchCall +
+	afterSearch := `{"model":"deployment:anthropic-claude-opus-4-8","input":[{"role":"user","content":"Search."},` + claudeSearchCall +
 		`,{"role":"developer","content":"Cite every source."}]}`
 	if err := validateResolvedResponses(t, afterSearch); err != nil {
 		t.Fatalf("system message after a server tool result: %v", err)
@@ -214,7 +214,7 @@ func TestRedactionKeepsClaudeSearchResults(t *testing.T) {
 	}
 	search := strings.NewReplacer(`"title":"A"`, `"title":"Mail owner@corp.io"`, `"EqQBresult"`, `"cipher@corp.io"`).Replace(claudeSearchCall)
 	body, _, _ := providerBodyOf(t, catalog.RequestInput{Method: "POST", Path: "/v1/responses", RedactionPolicy: policy,
-		Body: []byte(hostedCallConversation("anthropic-claude-sonnet-4-6", search))})
+		Body: []byte(hostedCallConversation("deployment:anthropic-claude-sonnet-4-6", search))})
 	messages := string(body["messages"])
 	if !strings.Contains(messages, `"encrypted_content":"cipher@corp.io"`) || strings.Contains(messages, "owner@corp.io") {
 		t.Fatalf("Claude messages = %s", messages)
@@ -407,7 +407,7 @@ func claudeTurns(messages []any) []any {
 func claudeWebToolConversation(t *testing.T, recorded providerExchange, deploymentID, tool, question, followUp string) map[string]any {
 	t.Helper()
 	request := map[string]any{
-		"model": deploymentID, "max_output_tokens": 1500, "stream": len(recorded.Response.Events) > 0,
+		"model": "deployment:" + deploymentID, "max_output_tokens": 1500, "stream": len(recorded.Response.Events) > 0,
 		"tools": []any{map[string]any{"type": tool}}, "input": []any{map[string]any{"role": "user", "content": question}},
 	}
 	_, ctx, state := providerBody(t, "/v1/responses", encodeJSON(t, request))
@@ -440,9 +440,9 @@ func TestClaudeRepliesRecordTheirSearches(t *testing.T) {
 	}
 	missingUsage := 502
 	for _, client := range []struct{ path, body string }{
-		{"/v1/responses", `{"model":"anthropic-claude-sonnet-4-6","max_output_tokens":2048,"stream":true,"tools":[{"type":"web_search"}],` +
+		{"/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","max_output_tokens":2048,"stream":true,"tools":[{"type":"web_search"}],` +
 			`"input":[{"role":"user","content":"Search for the gateway."}]}`},
-		{"/v1/messages", `{"model":"anthropic-claude-sonnet-4-6","max_tokens":2048,"stream":true,` +
+		{"/v1/messages", `{"model":"deployment:anthropic-claude-sonnet-4-6","max_tokens":2048,"stream":true,` +
 			`"tools":[{"type":"web_search_20250305","name":"web_search"}],"messages":[{"role":"user","content":"Search for the gateway."}]}`},
 	} {
 		for name, stream := range map[string][]string{"search": claudeSearchTurnStream(), "text": plain} {

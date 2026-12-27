@@ -72,7 +72,7 @@ func TestRoutingRejectionsPrecedeRedactionWorkForBothSurfaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	denied := policyConfig(1)
-	denied.Routing.Models = allowModels()
+	denied.Routing.Deployments = allowDeployments()
 	filtered := policyConfig(1)
 	filtered.Routing.Query = mustRouting(t, `provider.id == 'not-a-provider'`, nil)
 	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
@@ -129,7 +129,7 @@ func TestColdRedactionBuildFollowsCheapChecksAndFailsClosed(t *testing.T) {
 	}
 	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
 		for _, test := range []struct{ model, compiler string }{
-			{"not-a-model", "fails"}, {"openai-gpt-5.6-sol", "fails"}, {"openai-gpt-5.6-sol", "returns nothing"},
+			{"not-a-model", "fails"}, {"deployment:openai-gpt-5.6-sol", "fails"}, {"deployment:openai-gpt-5.6-sol", "returns nothing"},
 		} {
 			model, called := test.model, 0
 			body := []byte(`{"model":"` + model + `","messages":[{"role":"user","content":"hello"}]}`)
@@ -279,7 +279,7 @@ func TestResolveChatPreservesSignedReasoning(t *testing.T) {
 		Method:          "POST",
 		Path:            "/v1/chat/completions",
 		Body: []byte(`{
-			"model":"anthropic-claude-sonnet-4-6",
+			"model":"deployment:anthropic-claude-sonnet-4-6",
 			"messages":[
 				{"role":"user","content":"Question"},
 				{"role":"assistant","content":"Answer","reasoning":"Keep signed@corp.io","reasoning_details":[{"index":0,"type":"reasoning.text","text":"Keep signed@corp.io","signature":"opaque-signature"}]},
@@ -318,7 +318,7 @@ func TestResolveChatRedactsStopSequencesInRawRequest(t *testing.T) {
 		Method:          "POST",
 		Path:            "/v1/chat/completions",
 		Body: []byte(`{
-			"model":"anthropic-claude-sonnet-4-6",
+			"model":"deployment:anthropic-claude-sonnet-4-6",
 			"messages":[{"role":"user","content":"Continue"}],
 			"stop_sequences":["alice@corp.io"]
 		}`),

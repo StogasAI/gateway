@@ -935,7 +935,7 @@ func TestProviderCallsTakeTheKeyExchangeOfTheirRoute(t *testing.T) {
 		{"aws-claude-fable-5-1-anthropic-hosted", "aws-claude-platform-messages", clients.PostQuantum},
 		{"aws-claude-fable-5-1", "aws-bedrock-runtime-messages", clients.HybridOrP384},
 	} {
-		resolution := mustResolvedRequest(t, "/v1/chat/completions", `{"model":"`+test.deployment+`","messages":[{"role":"user","content":"Hi"}]}`)
+		resolution := mustResolvedRequest(t, "/v1/chat/completions", `{"model":"deployment:`+test.deployment+`","messages":[{"role":"user","content":"Hi"}]}`)
 		if resolution.Deployment.RouteID != test.route || resolution.CoreProvider() != catalog.ProviderAWS {
 			t.Fatalf("%s resolved to route %s of %s", test.deployment, resolution.Deployment.RouteID, resolution.CoreProvider())
 		}
