@@ -30,16 +30,18 @@ const (
 	KeyExchangeX25519MLKEM768          = "x25519mlkem768"
 	KeyExchangeSecP256r1MLKEM768       = "secp256r1mlkem768"
 	KeyExchangeSecP384r1               = "secp384r1"
+	KeyExchangeX25519                  = "x25519"
+	KeyExchangeSecP256r1               = "secp256r1"
 	KeyExchangeMLKEM1024               = "mlkem1024"
 	KeyExchangeMLKEM1024P384           = "mlkem1024-p384"
 	KeyExchangeMLKEM1024X448SNTRUP1277 = "mlkem1024-x448-sntrup1277"
 )
 
 // keyExchanges lists them as errors do: the hybrid TLS groups, the classical
-// one, ML-KEM-1024 alone, then the other ones of sessions.
+// ones, ML-KEM-1024 alone, then the other ones of sessions.
 var keyExchanges = []string{
 	KeyExchangeSecP384r1MLKEM1024, KeyExchangeX25519MLKEM768, KeyExchangeSecP256r1MLKEM768,
-	KeyExchangeSecP384r1,
+	KeyExchangeSecP384r1, KeyExchangeX25519, KeyExchangeSecP256r1,
 	KeyExchangeMLKEM1024,
 	KeyExchangeMLKEM1024P384, KeyExchangeMLKEM1024X448SNTRUP1277,
 }

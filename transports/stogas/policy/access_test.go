@@ -68,7 +68,7 @@ func TestConditionsNameArrivalsAsAccessListsDo(t *testing.T) {
 		`'de' in request.clientWithin`:                                     "request.clientWithin cannot be 'de'; use 'DE'",
 		`'emea' in request.clientWithin`:                                   "request.clientWithin cannot be 'emea'; use a country or a region of the catalog",
 		`request.transport == 'tls'`:                                       "request.transport cannot be 'tls'",
-		`request.keyExchange == 'x25519'`:                                  "request.keyExchange cannot be 'x25519'",
+		`request.keyExchange == 'x448'`:                                    "request.keyExchange cannot be 'x448'",
 		`request.authentication == 'api_key'`:                              "request.authentication cannot be 'api_key'",
 		`request.clientAddress == '203.0.113.5'`:                           "clientAddress",
 		`request.networks.exists(network, network == '203.0.113.0')`:       "networks",

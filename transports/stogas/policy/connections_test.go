@@ -14,7 +14,7 @@ func TestConnectionsAreWhatEveryPolicyAccepts(t *testing.T) {
 	}{
 		"no lists": {`{}`, `{}`, transports, keyExchanges},
 		"both policies narrow": {
-			`{"access":{"transports":{"deny":["https"]},"keyExchanges":{"deny":["secp384r1","x25519mlkem768","secp256r1mlkem768","secp384r1mlkem1024"]}}}`,
+			`{"access":{"transports":{"deny":["https"]},"keyExchanges":{"deny":["secp384r1","x25519","secp256r1","x25519mlkem768","secp256r1mlkem768","secp384r1mlkem1024"]}}}`,
 			`{"access":{"transports":{"allow":["https","e2ee"]},"keyExchanges":{"deny":["mlkem1024"]}}}`,
 			[]string{TransportE2EE}, sessions[1:],
 		},

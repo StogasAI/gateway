@@ -342,7 +342,7 @@ func TestConfidentialTLSConfigAllowsModernTLS12AndPrefersHybridTLS13(t *testing.
 		}
 	}
 	// Request logs and access.keyExchanges name every group that a client can negotiate.
-	for _, group := range append(want, tls.MLKEM1024) {
+	for _, group := range append(want, tls.MLKEM1024, tls.X25519, tls.CurveP256) {
 		if tlsKeyExchanges[group] == "" {
 			t.Fatalf("TLS curve %v has no key exchange name", group)
 		}
@@ -433,6 +433,34 @@ func TestConfidentialTLSConfigNegotiatesCompatibleAndHybridClients(t *testing.T)
 			wantVersion: tls.VersionTLS13,
 			wantCurve:   tls.X25519MLKEM768,
 		},
+		{
+			name: "X25519 from a client that has only 256-bit curves",
+			client: &tls.Config{
+				CurvePreferences:   []tls.CurveID{tls.X25519, tls.CurveP256},
+				InsecureSkipVerify: true, // Test certificate pinning is covered separately.
+			},
+			wantVersion: tls.VersionTLS13,
+			wantCurve:   tls.X25519,
+		},
+		{
+			name: "P-256 from a client that has nothing else",
+			client: &tls.Config{
+				CurvePreferences:   []tls.CurveID{tls.CurveP256},
+				InsecureSkipVerify: true, // Test certificate pinning is covered separately.
+			},
+			wantVersion: tls.VersionTLS13,
+			wantCurve:   tls.CurveP256,
+		},
+		{
+			name: "TLS 1.2 as Envoy speaks it by default",
+			client: &tls.Config{
+				MaxVersion:         tls.VersionTLS12,
+				CurvePreferences:   []tls.CurveID{tls.X25519, tls.CurveP256},
+				InsecureSkipVerify: true, // Test certificate pinning is covered separately.
+			},
+			wantVersion: tls.VersionTLS12,
+			wantCurve:   tls.X25519,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -447,9 +475,7 @@ func TestConfidentialTLSConfigNegotiatesCompatibleAndHybridClients(t *testing.T)
 	}
 }
 
-// A connection without a hybrid group rests on its curve alone, so a client that offers only
-// 256-bit curves shares no group with the gateway.
-func TestConfidentialTLSConfigRefusesClassical256BitCurvesAlone(t *testing.T) {
+func TestConfidentialTLSConfigRefusesClientsWithoutACommonGroup(t *testing.T) {
 	server := &Server{
 		config: stogas.Config{Confidential: stogas.ConfidentialConfig{Environment: "staging"}},
 		secure: &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
@@ -464,15 +490,15 @@ func TestConfidentialTLSConfigRefusesClassical256BitCurvesAlone(t *testing.T) {
 		client := tls.Client(clientConnection, &tls.Config{
 			MinVersion:         version,
 			MaxVersion:         version,
-			CurvePreferences:   []tls.CurveID{tls.X25519, tls.CurveP256},
+			CurvePreferences:   []tls.CurveID{tls.CurveP521},
 			InsecureSkipVerify: true, // Test certificate pinning is covered separately.
 		})
 		if err := client.Handshake(); err == nil {
-			t.Fatalf("TLS %x with only X25519 and P-256 was accepted", version)
+			t.Fatalf("a client got TLS %x with only P-521", version)
 		}
 		clientConnection.Close()
 		if err := <-serverResult; err == nil {
-			t.Fatalf("TLS %x server accepted only X25519 and P-256", version)
+			t.Fatalf("the server took TLS %x with only P-521", version)
 		}
 	}
 }

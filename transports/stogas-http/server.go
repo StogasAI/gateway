@@ -548,9 +548,9 @@ func (s *Server) ordinaryTLSConfig() *tls.Config {
 		},
 		// A hybrid group protects a connection while either of its parts holds, so the hybrids
 		// of 256-bit curves stay for the clients that have no other. Without a hybrid, a
-		// connection rests on its curve alone, and only P-384 is accepted. Go ignores this
-		// order and prefers X25519MLKEM768, so strongestKeyExchange narrows the list for a
-		// client that has SecP384r1MLKEM1024.
+		// connection rests on its curve alone. Go ignores this order and prefers
+		// X25519MLKEM768, so strongestKeyExchange narrows the list for a client that has
+		// SecP384r1MLKEM1024, and takes a 256-bit curve alone only from one that has none of these.
 		CurvePreferences: []tls.CurveID{
 			tls.SecP384r1MLKEM1024,
 			tls.X25519MLKEM768,
@@ -590,15 +590,20 @@ func (s *Server) confidentialTLSConfig() *tls.Config {
 //
 // ML-KEM-1024 alone is for a client that offers no hybrid, as one that follows the NSA's CNSA
 // 2.0 does. It rests on one algorithm, so nobody who has a hybrid gets it.
+//
+// A 256-bit curve alone is for a client that offers nothing else, as Envoy before 1.40 does. A
+// refused handshake would tell nobody why. The curve does not matter to an encrypted session
+// inside, and a policy can refuse all other requests that come over it.
 func strongestKeyExchange(config *tls.Config) *tls.Config {
-	only := func(group tls.CurveID) *tls.Config {
+	only := func(version uint16, groups ...tls.CurveID) *tls.Config {
 		narrowed := config.Clone()
 		narrowed.GetConfigForClient = nil
-		narrowed.MinVersion = tls.VersionTLS13
-		narrowed.CurvePreferences = []tls.CurveID{group}
+		narrowed.MinVersion = version
+		narrowed.CurvePreferences = groups
 		return narrowed
 	}
-	strongest, alone := only(tls.SecP384r1MLKEM1024), only(tls.MLKEM1024)
+	strongest, alone := only(tls.VersionTLS13, tls.SecP384r1MLKEM1024), only(tls.VersionTLS13, tls.MLKEM1024)
+	weakest := only(config.MinVersion, tls.X25519, tls.CurveP256)
 	selected := config.Clone()
 	selected.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
 		if config.GetConfigForClient != nil {
@@ -607,13 +612,19 @@ func strongestKeyExchange(config *tls.Config) *tls.Config {
 			}
 		}
 		offers := func(group tls.CurveID) bool { return slices.Contains(hello.SupportedCurves, group) }
-		switch {
-		case !slices.Contains(hello.SupportedVersions, tls.VersionTLS13):
-			return nil, nil
-		case offers(tls.SecP384r1MLKEM1024):
-			return strongest, nil
-		case offers(tls.MLKEM1024) && !slices.ContainsFunc(keyexchange.PostQuantum, offers):
-			return alone, nil
+		// TLS 1.2 has none of the post-quantum groups.
+		if slices.Contains(hello.SupportedVersions, tls.VersionTLS13) {
+			switch {
+			case offers(tls.SecP384r1MLKEM1024):
+				return strongest, nil
+			case slices.ContainsFunc(keyexchange.PostQuantum, offers):
+				return nil, nil
+			case offers(tls.MLKEM1024):
+				return alone, nil
+			}
+		}
+		if !offers(tls.CurveP384) {
+			return weakest, nil
 		}
 		return nil, nil
 	}

@@ -111,6 +111,8 @@ var tlsKeyExchanges = map[tls.CurveID]string{
 	tls.X25519MLKEM768:     policy.KeyExchangeX25519MLKEM768,
 	tls.SecP256r1MLKEM768:  policy.KeyExchangeSecP256r1MLKEM768,
 	tls.CurveP384:          policy.KeyExchangeSecP384r1,
+	tls.X25519:             policy.KeyExchangeX25519,
+	tls.CurveP256:          policy.KeyExchangeSecP256r1,
 	tls.MLKEM1024:          policy.KeyExchangeMLKEM1024,
 }
 
