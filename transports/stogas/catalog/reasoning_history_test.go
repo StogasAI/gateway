@@ -26,6 +26,7 @@ func TestEachDeploymentReadsTheReasoningThatItReturns(t *testing.T) {
 		"aws-kimi-k3":                          {PlainReasoning},
 		"aws-glm-5-us":                         {PlainReasoning},
 		"azure-deepseek-v4-pro-0423":           {PlainReasoning},
+		"azure-mistral-large-4-v1":             {PlainReasoning},
 		"azure-mistral-large-2512-v1":          nil,
 	} {
 		request, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:` + deployment + `","input":"hi"}`)})

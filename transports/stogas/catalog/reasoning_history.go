@@ -63,17 +63,16 @@ func (r *ResolvedRequest) ReadsReasoning(format ReasoningFormat) bool {
 		// answer and beside a tool call (testdata/provider/azure/open-model-reasoning-history.json,
 		// testdata/provider/chutes/reasoning-history.json). Models that think between tool calls,
 		// such as DeepSeek's, read it, and the others ignore it
-		// (testdata/provider/azure/open-model-reasoning-tool-loop.json). Azure's Mistral models refuse
-		// it in an assistant message under either name
-		// (testdata/provider/azure/other-model-formats-request-fields.json) and return none to take
-		// back. Gemini continues from its signatures, and core sends it no reasoning text. Meta's Muse
+		// (testdata/provider/azure/open-model-reasoning-tool-loop.json). A model that does not reason
+		// gets none, which Mistral Large 3 on Azure also refuses
+		// (testdata/provider/azure/mistral-reasoning-history.json).
+		// Gemini continues from its signatures, and core sends it no reasoning text. Meta's Muse
 		// models refuse reasoning that is not their own encrypted reasoning
 		// (testdata/provider/google-cloud/responses-reasoning.json). Bedrock's Responses API gets
 		// none: Grok continues from its encrypted reasoning, and AWS says to leave out what Gemma
 		// thought in earlier turns, which can degrade its answers.
-		return !r.UsesClaudeWire() && !r.RunsOpenAIModel() && !r.RunsGeminiModel() &&
-			!r.RunsMetaModel() && r.CoreProvider() != CoreProviderAWSResponses &&
-			!(r.Provider == schemas.Azure && r.Deployment.Upstream.ModelFormat == "Mistral AI")
+		return r.Deployment.ReasoningSupported && !r.UsesClaudeWire() && !r.RunsOpenAIModel() &&
+			!r.RunsGeminiModel() && !r.RunsMetaModel() && r.CoreProvider() != CoreProviderAWSResponses
 	}
 	return false
 }

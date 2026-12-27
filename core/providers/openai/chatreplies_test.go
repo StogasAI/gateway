@@ -11,14 +11,20 @@ import (
 )
 
 // TestWholeReplyGetsOneText reads a reply whose content is a list of parts, as Mistral's models write it. The
-// text is that of the text parts, and a reply without any of them has an empty one, not a list.
+// text is that of the text parts, and a reply without any of them has an empty one, not a list. The reasoning
+// among the parts goes to its own field, unless the reply already fills that.
 func TestWholeReplyGetsOneText(t *testing.T) {
+	const thought = `{"type":"thinking","closed":true,"thinking":[{"type":"text","text":"Clear "},{"type":"reference","reference_ids":[0]},{"type":"text","text":"skies."}]}`
 	for content, want := range map[string]string{
 		`[{"type":"text","text":"It is "},{"type":"reference","reference_ids":["call_1"]},{"type":"text","text":"sunny."}]`: `"It is sunny."`,
 		`[{"type":"reference","reference_ids":["call_1"]}]`:                                                                 `""`,
 		`[]`:       `""`,
 		`"Sunny."`: `"Sunny."`,
 		`null`:     `null`,
+		`[` + thought + `,{"type":"text","text":"Sunny."}]`: `"Sunny." after Clear skies.`,
+		`[` + thought + `]`: `"" after Clear skies.`,
+		`[` + thought + `,{"type":"text","text":"Sunny."}],"reasoning_content":"A cloud."`:      `"Sunny." after A cloud.`,
+		`[{"type":"thinking","thinking":"In a form unknown."},{"type":"text","text":"Sunny."}]`: `"Sunny."`,
 	} {
 		reply := &schemas.BifrostChatResponse{}
 		if err := json.Unmarshal([]byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":`+content+`}},{"index":1}]}`), reply); err != nil {
@@ -28,6 +34,12 @@ func TestWholeReplyGetsOneText(t *testing.T) {
 		written, err := json.Marshal(reply.Choices[0].Message.Content)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if assistant := reply.Choices[0].Message.ChatAssistantMessage; assistant != nil {
+			written = append(written, " after "+*assistant.ReasoningDetails[0].Text...)
+			if *assistant.Reasoning != *assistant.ReasoningDetails[0].Text {
+				t.Errorf("the reasoning is %q and its details %q", *assistant.Reasoning, *assistant.ReasoningDetails[0].Text)
+			}
 		}
 		if string(written) != want {
 			t.Errorf("content %s reaches the caller as %s, want %s", content, written, want)

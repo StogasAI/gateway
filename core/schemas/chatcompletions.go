@@ -1425,6 +1425,7 @@ const (
 	ChatContentBlockTypeInputAudio ChatContentBlockType = "input_audio"
 	ChatContentBlockTypeFile       ChatContentBlockType = "file"
 	ChatContentBlockTypeRefusal    ChatContentBlockType = "refusal"
+	ChatContentBlockTypeThinking   ChatContentBlockType = "thinking" // Mistral's format only
 )
 
 // ChatContentBlock represents a content block in a message.
@@ -1435,6 +1436,7 @@ type ChatContentBlock struct {
 	ImageURLStruct *ChatInputImage      `json:"image_url,omitempty"`
 	InputAudio     *ChatInputAudio      `json:"input_audio,omitempty"`
 	File           *ChatInputFile       `json:"file,omitempty"`
+	Thinking       json.RawMessage      `json:"thinking,omitempty"` // Mistral's reasoning, a list of parts of its own
 
 	// Not in OpenAI's schemas, but sent by a few providers (Anthropic, Bedrock are some of them)
 	CacheControl *CacheControl `json:"cache_control,omitempty"`

@@ -13,6 +13,7 @@ import (
 
 	"github.com/bytedance/sonic"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -487,15 +488,20 @@ func resolveRecordedAzureRequest(t *testing.T, recorded providerExchange) (*cata
 	return catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/chat/completions", Body: body})
 }
 
-// TestMistralAnswersInParts replays what Mistral's models on Azure answer. Large 4 streams its reasoning as
-// parts of a list, and the event of the last piece can also hold the whole answer, the finish reason and the
-// usage. Large 3 and Medium 3.5 refer to a tool or its result in parts of their own. The client gets every word
-// of the answer on both interfaces, whole and streamed, and the reasoning apart from it.
+// TestMistralAnswersInParts replays what Mistral's models on Azure answer. Large 4 and Medium 3.5 stream their
+// reasoning as parts of a list, and the event of the last piece can also hold the whole answer, the finish reason
+// and the usage. Medium 3.5 writes a whole reply so too. Large 3 and Medium 3.5 refer to a tool or its result in
+// parts of their own. The client gets every word of the answer on both interfaces, whole and streamed, and the
+// reasoning apart from it.
 func TestMistralAnswersInParts(t *testing.T) {
 	catalogtest.UseFallback(t)
 	replies := providerCapture(t, "azure/mistral-content-parts")
 	const referred = "mistral-medium-3-5 after a call 1"
 	replies[referred] = exchange(t, providerCapture(t, "azure/other-model-formats-tool-choice-none"), referred)
+	const thought = "mistral-medium-3-5 reasoning_effort high"
+	replies[thought] = exchange(t, providerCapture(t, "azure/other-model-formats-sampling"), thought)
+	const streamed = "mistral-medium-3-5 high, streamed"
+	replies[streamed] = exchange(t, providerCapture(t, "azure/mistral-reasoning-history"), streamed)
 	inOneEvent := 0
 	for name, recorded := range replies {
 		var text, reasoning strings.Builder
@@ -548,8 +554,58 @@ func TestMistralAnswersInParts(t *testing.T) {
 			})
 		}
 	}
-	if len(replies) != 11 || inOneEvent == 0 {
+	if len(replies) != 13 || inOneEvent == 0 {
 		t.Fatalf("%d replies, of which %d hold the answer and the usage in one event", len(replies), inOneEvent)
+	}
+}
+
+// TestMistralReadsItsEarlierReasoning continues conversations in which the client sends back what the model
+// thought. A model that reasons gets it in the part from which it read it in the recording, before a text and
+// beside a tool call. Mistral Large 3, which does not reason and refused such a part, goes on without it.
+func TestMistralReadsItsEarlierReasoning(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const (
+		task     = `{"role":"user","content":"Think of an animal and tell me only that you are ready."}`
+		question = `{"role":"user","content":"Which animal did you think of? Answer with one word."}`
+		answered = `"The user asks: Which animal did you think of? Answer with one word."`
+		thought  = `"reasoning_content":"I choose the okapi."`
+		item     = `{"type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"I choose the okapi."}]}`
+		about    = `"name":"tell_ready","description":"Tells the user that you have thought of an animal.","parameters":{"type":"object","properties":{},"additionalProperties":false}`
+	)
+	turns := map[string]map[string]string{
+		"before a text": {
+			"/v1/chat/completions": `"messages":[` + task + `,{"role":"assistant","content":"I am ready.",` + thought + `},` + question + `]`,
+			"/v1/responses":        `"input":[` + task + `,` + item + `,{"role":"assistant","content":"I am ready."},` + question + `]`,
+		},
+		"beside a tool call": {
+			"/v1/chat/completions": `"tools":[{"type":"function","function":{` + about + `}}],"messages":[` + task + `,{"role":"assistant","content":null,` + thought + `,
+				"tool_calls":[{"id":"call00001","type":"function","function":{"name":"tell_ready","arguments":"{}"}}]},
+				{"role":"tool","tool_call_id":"call00001","content":` + answered + `}]`,
+			"/v1/responses": `"tools":[{"type":"function",` + about + `}],"input":[` + task + `,` + item + `,
+				{"type":"function_call","call_id":"call00001","name":"tell_ready","arguments":"{}"},
+				{"type":"function_call_output","call_id":"call00001","output":` + answered + `}]`,
+		},
+	}
+	recorded := providerCapture(t, "azure/mistral-reasoning-history")
+	for _, model := range []string{"mistral-large-4", "mistral-medium-3-5", "mistral-large-3"} {
+		for place, paths := range turns {
+			sent := exchange(t, recorded, model+" "+place)
+			want := gjson.GetBytes(sent.Request.Body, "messages").Raw
+			if sent.Response.Status != http.StatusOK {
+				text := gjson.Get(want, "1.content.1.text")
+				if want, _ = sjson.Delete(want, "1.content"); text.Exists() {
+					want, _ = sjson.Set(want, "1.content", text.Str)
+				}
+			}
+			for path, turn := range paths {
+				t.Run(model+" "+place+" "+path, func(t *testing.T) {
+					body, _, _ := providerBody(t, path, `{"model":"deployment:`+azureOtherFormatDeployments[model]+`",`+turn+`}`)
+					if got := body["messages"]; !sameChatJSON(t, got, []byte(want)) {
+						t.Errorf("Azure gets\n%s\nwant\n%s", got, want)
+					}
+				})
+			}
+		}
 	}
 }
 
@@ -583,9 +639,7 @@ func (c geminiCall) reasoning(t *testing.T) string {
 // TestAzureOtherFormatsStateWhatAzureTook compares the sampling fields that the catalog states for
 // each Azure deployment of another model format with what Azure took in the recording (capture
 // azure/other-model-formats-sampling). The gateway sends a deployment only the sampling fields that
-// the catalog states for it, and policies read the same statement. Mistral Medium 3.5 states no
-// reasoning, because Azure returns its reasoning at effort high in a shape that Chat Completions
-// does not have, so the gateway sends it no effort.
+// the catalog states for it, and policies read the same statement.
 func TestAzureOtherFormatsStateWhatAzureTook(t *testing.T) {
 	catalogtest.UseFallback(t)
 	var deployments map[string]struct {
@@ -609,11 +663,7 @@ func TestAzureOtherFormatsStateWhatAzureTook(t *testing.T) {
 			model, field, _ := strings.Cut(name, " ")
 			took := recorded.Response.Status == http.StatusOK
 			if strings.HasPrefix(field, "reasoning_effort ") {
-				// The model has no reasoning control, so the request reaches it without one.
-				if _, err := resolveRecordedAzureRequest(t, recorded); err != nil {
-					t.Fatalf("resolve error = %v, Azure answered %d", err, recorded.Response.Status)
-				}
-				return
+				return // TestAzureOtherFormatsSendOnlyEffortsThatAzureTook reads the efforts.
 			}
 			route, ok := deployments[azureOtherFormatDeployments[model]].Routes["azure-chat-completions"]
 			if !ok {
@@ -627,12 +677,18 @@ func TestAzureOtherFormatsStateWhatAzureTook(t *testing.T) {
 }
 
 // TestAzureOtherFormatsSendOnlyEffortsThatAzureTook sends each recorded request with
-// reasoning_effort as a client's request for its deployment (capture
-// azure/other-model-formats-efforts). The gateway sends every effort as one that Azure took, and
-// none as the lowest effort of a model that Azure does not let answer without reasoning.
+// reasoning_effort as a client's request for its deployment (captures
+// azure/other-model-formats-efforts and azure/other-model-formats-sampling). The gateway sends every
+// effort as one that Azure took, and none as the lowest effort of a model that Azure does not let
+// answer without reasoning.
 func TestAzureOtherFormatsSendOnlyEffortsThatAzureTook(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "azure/other-model-formats-efforts")
+	for name, exchange := range providerCapture(t, "azure/other-model-formats-sampling") {
+		if strings.Contains(name, " reasoning_effort ") {
+			recorded[name] = exchange
+		}
+	}
 	for name, exchange := range recorded {
 		t.Run(name, func(t *testing.T) {
 			model, _, _ := strings.Cut(name, " reasoning_effort ")

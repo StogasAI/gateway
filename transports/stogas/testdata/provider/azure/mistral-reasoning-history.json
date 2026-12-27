@@ -1,0 +1,7202 @@
+{
+	"shows": "On Azure, Mistral Medium 3.5 at effort high streams its reasoning as thinking parts in a list of content, as Mistral Large 4 does. Both read the reasoning of an earlier turn from such a part, before a text and beside a tool call. Mistral Large 3, which does not reason, refuses the part.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "mistral-medium-3-5 high, streamed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-medium-3-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37 times 43? Answer with the number."
+						}
+					],
+					"max_tokens": 1000,
+					"reasoning_effort": "high",
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "Let"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " me think"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " about how to calculate"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 37 times"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 43.\n\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "First, I recall"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " that multiplication"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " can be done using"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the distributive property"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " of multiplication over addition"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ","
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " often"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " referred to as the"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " FOIL method for"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " binomials.\n\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "So, "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "37 times"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 43 can"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " be thought"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " of as ("
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "4"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0 - 3"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ") times (4"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0 +"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 3). This"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " looks like the"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " difference of squares formula"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", which is ("
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "a - b)("
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "a + b)"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " = a^"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "2 - b^"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "2.\n\nLet's"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " try"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " that:\na"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " = 40"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", b = "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "3\nSo,"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " (40 -"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 3)(4"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0 + 3"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ") = 4"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0^2 -"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 3^2"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " = 16"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "00 - "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "9 = 1"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "591.\n\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "But let"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " me double"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "-check this with"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " standard multiplication method to"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " ensure accuracy.\n\nLet"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "'s do it"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " traditional"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " way:\n\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "  "
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 37\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "x"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "  43"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "\n-----\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "  "
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 11"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "1  (3"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "7 * 3"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ")\n+ 1"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "480 "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " (37 *"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 40,"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " shifted one position to"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the left)\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "-----\n  "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "1591"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "\n\nYes, both"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " methods give the same"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " result. So,"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 37 times"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 43 is"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " indeed 15"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "91.\n\nBut"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " wait, let"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " me verify"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " this"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " with"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " another method to be"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " sure"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ".\n\nUsing"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the distributive property"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ":\n37 *"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 43 ="
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 37 *"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " (40 +"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 3) ="
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " (37 *"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 40)"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " + (37"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " * 3)"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " = 14"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "80 + "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "111 ="
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 159"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "1.\n\nYes"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", it's consistent"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ".\n\n"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "Alternatively"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", using"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the standard multiplication algorithm"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ":\n\n   3"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "7\nx "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 43\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "-----\n  "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 111"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "  (37"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " * 3)\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "+ 14"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "8  "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " (37 *"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 40,"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " but actually"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "37 * "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "40 is "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "1480"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", not"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 148"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ". I"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " think I made a"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " mistake here.)\n\nWait"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", no"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ". Actually"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", when"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " multiplying 37"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " by 43"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " using"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the standard method,"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " it's:\n\n  "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 37\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "x  4"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "3\n-----\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "   11"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "1  (3"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "7 * 3"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ")\n+ 1"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "480 "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " (37 *"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 40,"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " shifted one"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " position to the left"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " because"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " it"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "'s actually "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "4"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0,"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " not 4"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ")\n-----\n "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 159"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "1\n\nYes,"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " that's correct."
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " So, 3"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "7 * 4"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "3 ="
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 159"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "1.\n\nBut just"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " to be extra"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " sure, let's"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " do it another way"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ","
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " say"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", using"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the lattice"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " method"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " or breaking"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " it down further"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ".\n\nLet"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "'s break down"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " both"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " numbers:\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "37 = "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "30 + "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "7\n43"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " = 40"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " + 3\n\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "Now, use"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the FO"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "IL method:\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "(30 +"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 7)("
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "40 + "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "3) = "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "30*4"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0 + 3"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0*3 +"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 7*4"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0 + 7"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "*3\n="
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 120"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0 + 9"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0 + 2"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "80 + "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "21\n="
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 120"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0 + 9"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0 = 1"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "290\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "1290"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " + 28"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0 = 1"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "570\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "1570"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " + 21"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " = 15"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "91\n\nAgain"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", the result"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " is 15"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "91.\n\nSo"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", I"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "'m"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " confident that 3"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "7 times 4"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "3 is "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "1591"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ".\n\n"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "But just"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " to be absolutely sure"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", let's do"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " the multiplication directly"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ":\n\n3"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "7 * 4"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "0 = 1"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "480\n"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "37 * "
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "3 = 1"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "11\n1"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "480 +"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 111"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " = 15"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "91\n\nYes"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", it's consistent"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " across"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " all methods.\n\nTherefore"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": ", the answer is"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " 159"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "1."
+												}
+											],
+											"closed": true
+										},
+										{
+											"type": "text",
+											"text": "1"
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "7693c4e9ad614c0489f58d3f1da9283e",
+						"object": "chat.completion.chunk",
+						"created": 1798363389,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "591"
+								},
+								"finish_reason": "stop"
+							}
+						],
+						"usage": {
+							"prompt_tokens": 30,
+							"total_tokens": 848,
+							"completion_tokens": 818,
+							"prompt_tokens_details": {
+								"cached_tokens": 0
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "mistral-medium-3-5 before a text",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-medium-3-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Think of an animal and tell me only that you are ready."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "I am ready."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which animal did you think of? Answer with one word."
+						}
+					],
+					"max_tokens": 400
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "38ad3c7b0b644cd4b1322fa8df156114",
+					"model": "mistral-medium-3-5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Okapi"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 55,
+						"completion_tokens": 3,
+						"total_tokens": 58,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						}
+					},
+					"created": 1798363394,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-medium-3-5 beside a tool call",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-medium-3-5",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "tell_ready",
+								"description": "Tells the user that you have thought of an animal.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Think of an animal and tell me only that you are ready."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							],
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "tell_ready",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "The user asks: Which animal did you think of? Answer with one word."
+						}
+					],
+					"max_tokens": 400
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6120cddddc074f45a6199900d11d970d",
+					"model": "mistral-medium-3-5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "okapi"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 119,
+						"completion_tokens": 3,
+						"total_tokens": 122,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						}
+					},
+					"created": 1798363395,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-4 before a text",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Think of an animal and tell me only that you are ready."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "I am ready."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which animal did you think of? Answer with one word."
+						}
+					],
+					"max_tokens": 400
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "28404d8a693f4dba8170f616a1ffadea",
+					"model": "mistral-large-4-latest",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Okapi."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 55,
+						"completion_tokens": 69,
+						"total_tokens": 124,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 63
+						}
+					},
+					"created": 1798363395,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-4 beside a tool call",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "tell_ready",
+								"description": "Tells the user that you have thought of an animal.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Think of an animal and tell me only that you are ready."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							],
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "tell_ready",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "The user asks: Which animal did you think of? Answer with one word."
+						}
+					],
+					"max_tokens": 400
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "1a8bf65482524399a66dd40b8b408bd9",
+					"model": "mistral-large-4-latest",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Okapi"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 117,
+						"completion_tokens": 29,
+						"total_tokens": 146,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 24
+						}
+					},
+					"created": 1798363396,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-3 before a text",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-3",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Think of an animal and tell me only that you are ready."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "I am ready."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which animal did you think of? Answer with one word."
+						}
+					],
+					"max_tokens": 400
+				}
+			},
+			"response": {
+				"status": 422,
+				"body": {
+					"error": {
+						"code": "Invalid input",
+						"status": 422,
+						"message": "invalid input error",
+						"details": [
+							{
+								"type": "string_type",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"str"
+								],
+								"msg": "Input should be a valid string",
+								"input": [
+									{
+										"type": "thinking",
+										"thinking": [
+											{
+												"type": "text",
+												"text": "I choose the okapi."
+											}
+										]
+									},
+									{
+										"type": "text",
+										"text": "I am ready."
+									}
+								]
+							},
+							{
+								"type": "missing",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[union[Reference,Text]]",
+									0,
+									"Reference",
+									"reference_ids"
+								],
+								"msg": "Field required",
+								"input": {
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							},
+							{
+								"type": "missing",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[union[Reference,Text]]",
+									0,
+									"Text",
+									"text"
+								],
+								"msg": "Field required",
+								"input": {
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							},
+							{
+								"type": "enum",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[function-after[validate_content_part(), ContentPart]]",
+									0,
+									"type"
+								],
+								"msg": "Input should be 'text', 'image', 'image_url', 'audio_url' or 'input_audio'",
+								"input": "thinking",
+								"ctx": {
+									"expected": "'text', 'image', 'image_url', 'audio_url' or 'input_audio'"
+								}
+							},
+							{
+								"type": "missing",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[ImageURL]",
+									0,
+									"image_url"
+								],
+								"msg": "Field required",
+								"input": {
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							},
+							{
+								"type": "missing",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[ImageURL]",
+									1,
+									"image_url"
+								],
+								"msg": "Field required",
+								"input": {
+									"type": "text",
+									"text": "I am ready."
+								}
+							},
+							{
+								"type": "missing",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[union[ImageURL,Text]]",
+									0,
+									"ImageURL",
+									"image_url"
+								],
+								"msg": "Field required",
+								"input": {
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							},
+							{
+								"type": "missing",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[union[ImageURL,Text]]",
+									0,
+									"Text",
+									"text"
+								],
+								"msg": "Field required",
+								"input": {
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"name": "mistral-large-3 beside a tool call",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-3",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "tell_ready",
+								"description": "Tells the user that you have thought of an animal.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Think of an animal and tell me only that you are ready."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							],
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "tell_ready",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "The user asks: Which animal did you think of? Answer with one word."
+						}
+					],
+					"max_tokens": 400
+				}
+			},
+			"response": {
+				"status": 422,
+				"body": {
+					"error": {
+						"code": "Invalid input",
+						"status": 422,
+						"message": "invalid input error",
+						"details": [
+							{
+								"type": "string_type",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"str"
+								],
+								"msg": "Input should be a valid string",
+								"input": [
+									{
+										"type": "thinking",
+										"thinking": [
+											{
+												"type": "text",
+												"text": "I choose the okapi."
+											}
+										]
+									}
+								]
+							},
+							{
+								"type": "missing",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[union[Reference,Text]]",
+									0,
+									"Reference",
+									"reference_ids"
+								],
+								"msg": "Field required",
+								"input": {
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							},
+							{
+								"type": "missing",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[union[Reference,Text]]",
+									0,
+									"Text",
+									"text"
+								],
+								"msg": "Field required",
+								"input": {
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							},
+							{
+								"type": "enum",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[function-after[validate_content_part(), ContentPart]]",
+									0,
+									"type"
+								],
+								"msg": "Input should be 'text', 'image', 'image_url', 'audio_url' or 'input_audio'",
+								"input": "thinking",
+								"ctx": {
+									"expected": "'text', 'image', 'image_url', 'audio_url' or 'input_audio'"
+								}
+							},
+							{
+								"type": "missing",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[ImageURL]",
+									0,
+									"image_url"
+								],
+								"msg": "Field required",
+								"input": {
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							},
+							{
+								"type": "missing",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[union[ImageURL,Text]]",
+									0,
+									"ImageURL",
+									"image_url"
+								],
+								"msg": "Field required",
+								"input": {
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							},
+							{
+								"type": "missing",
+								"loc": [
+									"body",
+									"messages",
+									1,
+									"content",
+									"list[union[ImageURL,Text]]",
+									0,
+									"Text",
+									"text"
+								],
+								"msg": "Field required",
+								"input": {
+									"type": "thinking",
+									"thinking": [
+										{
+											"type": "text",
+											"text": "I choose the okapi."
+										}
+									]
+								}
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}

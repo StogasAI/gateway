@@ -59,6 +59,29 @@ func TestMistralGetsTheFormsThatItTakes(t *testing.T) {
 	assert.NotEqual(t, mistralToolCallID("functions.look:0"), mistralToolCallID("functions.look:1"))
 }
 
+// Mistral's models read the reasoning of an earlier reply from a part before its text, and refuse the field of
+// other open models.
+func TestMistralReadsItsReasoningFromAPart(t *testing.T) {
+	const call = `"tool_calls":[{"id":"Ab3dE6gH9","type":"function","function":{"name":"look","arguments":"{}"}}]`
+	const thought = `{"type":"thinking","thinking":[{"type":"text","text":"Hm."}]}`
+	for message, want := range map[string]string{
+		`"content":"Yes."`: `[` + thought + `,{"type":"text","text":"Yes."}]`,
+		`"content":[{"type":"text","text":"Yes,"},{"type":"text","text":" I do."}]`: `[` + thought + `,{"type":"text","text":"Yes,"},{"type":"text","text":" I do."}]`,
+		`"content":null,` + call: `[` + thought + `]`,
+		`"content":"",` + call:   `[` + thought + `]`,
+	} {
+		input := `[{"role":"user","content":"Look."},{"role":"assistant","reasoning_content":"Hm.",` + message + `},{"role":"user","content":"And?"}]`
+		body := openAIBody(t, schemas.Azure, "mistral-large-4", input, `{}`)
+		assert.JSONEq(t, want, gjson.Get(body, "messages.1.content").Raw)
+		assert.NotContains(t, body, "reasoning")
+		body = openAIBody(t, schemas.Azure, "deepseek-v4", input, `{}`)
+		assert.Equal(t, `"Hm."`, gjson.Get(body, "messages.1.reasoning_content").Raw)
+		assert.NotContains(t, body, "thinking")
+	}
+	body := openAIBody(t, schemas.Azure, "mistral-large-4", `[{"role":"user","content":"Look."},{"role":"assistant","reasoning_content":"","content":"Yes."}]`, `{}`)
+	assert.JSONEq(t, `{"role":"assistant","content":"Yes."}`, gjson.Get(body, "messages.1").Raw)
+}
+
 // Other authors' models get none of Mistral's forms, and OpenAI's own models get the request as it is.
 func TestOtherAuthorsKeepTheRestOfTheFormat(t *testing.T) {
 	for _, test := range []struct {

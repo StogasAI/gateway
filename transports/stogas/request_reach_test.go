@@ -314,7 +314,7 @@ var changedFields = map[string][]changedField{
 			"the call says which function it is"},
 		{"every provider", "messages.assistant.tool_calls.function.index",
 			"the order of the calls says it"},
-		{openAIFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-mistral-large-4-v1", "messages.assistant.reasoning messages.assistant.reasoning_content messages.assistant.reasoning_details.reasoning.text.text input.reasoning.content.reasoning_text.text",
+		{openAIFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "messages.assistant.reasoning messages.assistant.reasoning_content messages.assistant.reasoning_details.reasoning.text.text input.reasoning.content.reasoning_text.text",
 			"the provider reads only the encrypted or signed reasoning that it wrote"},
 		{"every provider", "messages.assistant.reasoning_details.* input.reasoning.format input.reasoning.id input.reasoning.summary.summary_text.text",
 			"a summary is for people, and the rest says which provider wrote the reasoning"},

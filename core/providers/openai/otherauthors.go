@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/tidwall/sjson"
 )
 
 // OpenAI's format carries models of other authors too, on Azure, AWS, Google Cloud and the servers
@@ -58,8 +59,10 @@ func takesDeveloperRole(provider schemas.ModelProvider, model string) bool {
 	return provider == schemas.OpenAI || schemas.IsOpenAIModel(model) || strings.Contains(model, "muse-")
 }
 
-// fitChatToMistral renames the output limit, whose newer name Mistral Large 3 on Azure refuses, and maps the
-// ID of each tool call, which another model can have made, to the only form that Mistral's chat format takes.
+// fitChatToMistral renames the output limit, whose newer name Mistral Large 3 on Azure refuses, maps the ID of
+// each tool call, which another model can have made, to the only form that Mistral's chat format takes, and
+// writes the reasoning of an earlier reply as the part in which Mistral's models read it. The field
+// reasoning_content is refused.
 func (req *OpenAIChatRequest) fitChatToMistral() {
 	if req.MaxCompletionTokens != nil {
 		req.MaxTokens, req.MaxCompletionTokens = req.MaxCompletionTokens, nil
@@ -72,6 +75,10 @@ func (req *OpenAIChatRequest) fitChatToMistral() {
 			message.ChatToolMessage = &tool
 		}
 		if assistant := message.OpenAIChatAssistantMessage; assistant != nil {
+			if assistant.Reasoning != nil && *assistant.Reasoning != "" {
+				message.Content = withThinkingPart(message.Content, *assistant.Reasoning)
+			}
+			assistant.Reasoning = nil
 			assistant.ToolCalls = slices.Clone(assistant.ToolCalls)
 			for at := range assistant.ToolCalls {
 				if id := assistant.ToolCalls[at].ID; id != nil {
@@ -80,6 +87,20 @@ func (req *OpenAIChatRequest) fitChatToMistral() {
 			}
 		}
 	}
+}
+
+// withThinkingPart returns the content of an assistant message behind its reasoning, in Mistral's form.
+func withThinkingPart(content *schemas.ChatMessageContent, reasoning string) *schemas.ChatMessageContent {
+	thinking, _ := sjson.SetBytes([]byte(`[{"type":"text"}]`), "0.text", reasoning)
+	parts := []schemas.ChatContentBlock{{Type: schemas.ChatContentBlockTypeThinking, Thinking: thinking}}
+	switch {
+	case content == nil:
+	case content.ContentStr != nil && *content.ContentStr != "":
+		parts = append(parts, schemas.ChatContentBlock{Type: schemas.ChatContentBlockTypeText, Text: content.ContentStr})
+	default:
+		parts = append(parts, content.ContentBlocks...)
+	}
+	return &schemas.ChatMessageContent{ContentBlocks: parts}
 }
 
 // mistralToolCallID returns the ID under which a model by Mistral AI takes a tool call: nine letters

@@ -4,26 +4,50 @@ import (
 	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/tidwall/gjson"
 )
 
 // joinTextParts makes one text of a whole reply whose content is a list of parts, as Mistral Medium 3.5
-// writes it on Azure when it refers to a tool or a tool's result. Chat Completions has no part for such a
-// reference, and Azure itself leaves the references of Mistral Large 3 out of a whole reply.
-// schemas/contentparts.go joins the parts of a stream.
+// writes it on Azure when it reasons, or refers to a tool or a tool's result. The reasoning goes to its own
+// field. Chat Completions has no part for such a reference, and Azure itself leaves the references of
+// Mistral Large 3 out of a whole reply. schemas/contentparts.go joins the parts of a stream.
 func joinTextParts(reply *schemas.BifrostChatResponse) {
 	for index := range reply.Choices {
 		choice := reply.Choices[index].ChatNonStreamResponseChoice
 		if choice == nil || choice.Message == nil || choice.Message.Content == nil || choice.Message.Content.ContentBlocks == nil {
 			continue
 		}
-		var text strings.Builder
-		for _, part := range choice.Message.Content.ContentBlocks {
-			if part.Type == schemas.ChatContentBlockTypeText && part.Text != nil {
-				text.WriteString(*part.Text)
+		text, reasoning := joinedParts(choice.Message.Content.ContentBlocks)
+		choice.Message.Content = &schemas.ChatMessageContent{ContentStr: &text}
+		if reasoning == "" {
+			continue
+		}
+		assistant := choice.Message.ChatAssistantMessage
+		if assistant == nil {
+			assistant = &schemas.ChatAssistantMessage{}
+			choice.Message.ChatAssistantMessage = assistant
+		}
+		if assistant.Reasoning == nil {
+			assistant.Reasoning = &reasoning
+			assistant.ReasoningDetails = []schemas.ChatReasoningDetails{{Type: schemas.BifrostReasoningDetailsTypeText, Text: &reasoning}}
+		}
+	}
+}
+
+// joinedParts joins the texts among parts of a message's content, and those of its reasoning.
+func joinedParts(parts []schemas.ChatContentBlock) (text, reasoning string) {
+	var words, thoughts strings.Builder
+	for _, part := range parts {
+		switch {
+		case part.Type == schemas.ChatContentBlockTypeText && part.Text != nil:
+			words.WriteString(*part.Text)
+		case part.Type == schemas.ChatContentBlockTypeThinking:
+			for _, piece := range gjson.ParseBytes(part.Thinking).Array() {
+				thoughts.WriteString(piece.Get("text").String())
 			}
 		}
-		choice.Message.Content = &schemas.ChatMessageContent{ContentStr: schemas.Ptr(text.String())}
 	}
+	return words.String(), thoughts.String()
 }
 
 // streamedCallIndexes numbers the tool calls of each choice of a stream from 0 in the order in which they
