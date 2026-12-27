@@ -1,0 +1,399 @@
+{
+	"shows": "OpenAI answers 400 for a created_by on every item that a client sends back, though its reference lists the field on the items of a reply: a shell call, its output and the text in it, a patch and its output, a function call and its output.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "a shell call",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "shell",
+							"environment": {
+								"type": "local"
+							}
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "List the files."
+						},
+						{
+							"type": "shell_call",
+							"call_id": "call_1",
+							"action": {
+								"commands": [
+									"ls"
+								]
+							},
+							"environment": {
+								"type": "local"
+							},
+							"created_by": "model"
+						},
+						{
+							"type": "shell_call_output",
+							"call_id": "call_1",
+							"output": [
+								{
+									"stdout": "a.txt",
+									"stderr": "",
+									"outcome": {
+										"type": "exit",
+										"exit_code": 0
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'input[1].created_by'.",
+						"type": "invalid_request_error",
+						"param": "input[1].created_by",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "a shell output",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "shell",
+							"environment": {
+								"type": "local"
+							}
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "List the files."
+						},
+						{
+							"type": "shell_call",
+							"call_id": "call_1",
+							"action": {
+								"commands": [
+									"ls"
+								]
+							},
+							"environment": {
+								"type": "local"
+							}
+						},
+						{
+							"type": "shell_call_output",
+							"call_id": "call_1",
+							"output": [
+								{
+									"stdout": "a.txt",
+									"stderr": "",
+									"outcome": {
+										"type": "exit",
+										"exit_code": 0
+									}
+								}
+							],
+							"created_by": "model"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'input[2].created_by'.",
+						"type": "invalid_request_error",
+						"param": "input[2].created_by",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "the text of a shell output",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "shell",
+							"environment": {
+								"type": "local"
+							}
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "List the files."
+						},
+						{
+							"type": "shell_call",
+							"call_id": "call_1",
+							"action": {
+								"commands": [
+									"ls"
+								]
+							},
+							"environment": {
+								"type": "local"
+							}
+						},
+						{
+							"type": "shell_call_output",
+							"call_id": "call_1",
+							"output": [
+								{
+									"stdout": "a.txt",
+									"stderr": "",
+									"outcome": {
+										"type": "exit",
+										"exit_code": 0
+									},
+									"created_by": "model"
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'input[2].output[0].created_by'.",
+						"type": "invalid_request_error",
+						"param": "input[2].output[0].created_by",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "a patch",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "apply_patch"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "List the files."
+						},
+						{
+							"type": "apply_patch_call",
+							"call_id": "call_1",
+							"status": "completed",
+							"operation": {
+								"type": "delete_file",
+								"path": "a.txt"
+							},
+							"created_by": "model"
+						},
+						{
+							"type": "apply_patch_call_output",
+							"call_id": "call_1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'input[1].created_by'.",
+						"type": "invalid_request_error",
+						"param": "input[1].created_by",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "the output of a patch",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "apply_patch"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "List the files."
+						},
+						{
+							"type": "apply_patch_call",
+							"call_id": "call_1",
+							"status": "completed",
+							"operation": {
+								"type": "delete_file",
+								"path": "a.txt"
+							}
+						},
+						{
+							"type": "apply_patch_call_output",
+							"call_id": "call_1",
+							"status": "completed",
+							"created_by": "model"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'input[2].created_by'.",
+						"type": "invalid_request_error",
+						"param": "input[2].created_by",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "a function call",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"input": [
+						{
+							"role": "user",
+							"content": "List the files."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "list",
+							"arguments": "{}",
+							"created_by": "model"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "a.txt"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'input[1].created_by'.",
+						"type": "invalid_request_error",
+						"param": "input[1].created_by",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "the output of a function",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"input": [
+						{
+							"role": "user",
+							"content": "List the files."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "list",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "a.txt",
+							"created_by": "model"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'input[2].created_by'.",
+						"type": "invalid_request_error",
+						"param": "input[2].created_by",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		}
+	]
+}

@@ -2,12 +2,14 @@ package stogas
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -82,6 +84,41 @@ func TestRecordedExchangesPassThrough(t *testing.T) {
 	}
 }
 
+// OpenAI answers a field that it does not know with the field's path. The gateway refuses such a field in the same words
+// or sends it on, so a client reads the same text either way.
+func TestUnknownFieldsReadAsOpenAIWritesThem(t *testing.T) {
+	catalogtest.UseFallback(t)
+	deployments := deploymentsByModel(t)
+	refused := 0
+	for id, exchanges := range providerCaptures(t) {
+		for name, recorded := range exchanges {
+			want := gjson.GetBytes(recorded.Response.Body, "error.message").Str
+			if recorded.Provider != "openai" || !strings.HasPrefix(want, "Unknown parameter: ") {
+				continue
+			}
+			// The gateway's Chat Completions takes Claude's context edits in this field, which are no list.
+			if name == "chat context_management" {
+				continue
+			}
+			var request map[string]json.RawMessage
+			if err := json.Unmarshal(recorded.Request.Body, &request); err != nil {
+				t.Fatal(err)
+			}
+			request["model"] = json.RawMessage(encodeJSON(t, "deployment:"+deployments["openai "+recorded.model(t)]))
+			err := requestCheckError(t, recordedInterface(recorded.Request.Path), encodeJSON(t, request))
+			if err == nil {
+				continue
+			}
+			if refused++; !strings.Contains(err.Error(), want) {
+				t.Errorf("%s, %s: the gateway says %q, OpenAI %q", id, name, err, want)
+			}
+		}
+	}
+	if refused == 0 {
+		t.Error("the gateway refused no recorded field")
+	}
+}
+
 // intendedDifferences are what the gateway and core change on purpose. A pattern matches the whole text of a difference,
 // in which [] stands for every index and a text ends after 80 characters. An entry with a contract holds for the
 // contracts whose ID starts with it.
@@ -132,6 +169,7 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	// Requests that the gateway refuses, because the client would miss what it asked for or reach another account.
 	{"", `chat refusal Unknown parameter: 'chat_template_kwargs'\.`, "reasoning has a field that every model takes"},
 	{"", `chat refusal Unknown parameter: 'stogas_unknown_field'\.`, "an unknown field is never passed on or dropped"},
+	{"azure/mistral-reasoning-history", `chat refusal Invalid value: 'thinking'\..*`, "a client sends reasoning back in the field in which it got it"},
 	{"", `chat refusal messages\[\]\.content\[\] (documents are|image input is) not supported by any deployment.*`, "the provider answers without reading the file"},
 	{"", `chat refusal Deployment \S+ (cannot be forced to call a tool|does not hold its output to a JSON schema)\..*`, "the provider takes the field and the model does not keep to it"},
 	{"aws/chat-completions-request-fields", `chat refusal (logit_bias|web_search_options) is not supported .*`, "the provider takes the field and ignores it"},
@@ -162,7 +200,6 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"aws/chat-completions-in-region-fields", `chat stream \.Text: .*, not .*<｜DSML｜.*`, "Bedrock leaves DeepSeek's calls in the text of a stream"},
 	{"azure/other-model-formats-", `chat reply \.choices\[\]\.message\.content: 0 entries, not 2`, "Mistral writes its reasoning as a part of the content"},
 	{"", `chat reply( adds)? \.choices\[\]\.message\.tool_calls\[\]\.index: \d(, not 0)?`, "calls are numbered from 0"},
-	{"google-cloud/chat-completions-fields", `chat stream \.Calls\.0\.(Arguments|ID|Name): .*`, "Gemma on Google Cloud gives every call of a stream the index 0"},
 	{"chutes/tool-choice", `chat (reply \.choices|stream \.Finished)\[\](\.finish_reason)?: tool_calls, not stop`, "a reply that ends with calls says so"},
 	{"openai/custom-tools", `chat stream \.Usage: map\[total_tokens:0\], not <nil>`, "the recorded stream did not ask for its usage"},
 
@@ -438,15 +475,26 @@ type chatStream struct {
 
 type chatStreamCall struct{ ID, Name, Arguments string }
 
+// joinedChat numbers the calls from 0 in the order in which they start. A call starts at an index that no call has,
+// and where another ID takes an index, as Gemma's calls on Google Cloud all have the index 0.
 func joinedChat(chunks []json.RawMessage) chatStream {
 	stream := chatStream{Calls: map[string]*chatStreamCall{}}
+	at := map[string]string{}
 	for _, chunk := range chunks {
 		if usage := gjson.GetBytes(chunk, "usage"); usage.IsObject() {
 			stream.Usage = json.RawMessage(usage.Raw)
 		}
 		for _, choice := range gjson.GetBytes(chunk, "choices").Array() {
 			delta := choice.Get("delta")
-			stream.Text += delta.Get("content").String()
+			content := delta.Get("content")
+			stream.Text += content.Str
+			// Mistral's models write a list of parts, and their reasoning among them.
+			for _, part := range content.Array() {
+				stream.Text += part.Get("text").Str
+				for _, piece := range part.Get("thinking").Array() {
+					stream.Reasoning += piece.Get("text").Str
+				}
+			}
 			if reasoning := delta.Get("reasoning").String(); reasoning != "" {
 				stream.Reasoning += reasoning
 			} else {
@@ -455,13 +503,18 @@ func joinedChat(chunks []json.RawMessage) chatStream {
 			stream.Refusal += delta.Get("refusal").String()
 			stream.Annotations += len(delta.Get("annotations").Array())
 			stream.LogProbs += len(choice.Get("logprobs.content").Array())
-			for _, part := range delta.Get("tool_calls").Array() {
-				call := stream.Calls[part.Get("index").Raw]
-				if call == nil {
-					call = &chatStreamCall{}
-					stream.Calls[part.Get("index").Raw] = call
+			for position, part := range delta.Get("tool_calls").Array() {
+				index, id := part.Get("index").Raw, part.Get("id").Str
+				if index == "" {
+					index = strconv.Itoa(position)
 				}
-				call.ID += part.Get("id").String()
+				call := stream.Calls[at[index]]
+				if call == nil || id != "" && call.ID != "" && call.ID != id {
+					call = &chatStreamCall{}
+					at[index] = strconv.Itoa(len(stream.Calls))
+					stream.Calls[at[index]] = call
+				}
+				call.ID = cmp.Or(call.ID, id)
 				call.Name += part.Get("function.name").String() + part.Get("custom.name").String()
 				call.Arguments += part.Get("function.arguments").String() + part.Get("custom.input").String()
 			}
