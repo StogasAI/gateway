@@ -108,7 +108,7 @@ func validateReportedUsageMetadata(state *State, usage *schemas.BifrostLLMUsage)
 	if usage == nil {
 		return nil
 	}
-	if err := validateActualExecutionReport(state, nil, usage.Speed, usage.InferenceGeo); err != nil {
+	if err := validateReportedLocation(state, usage.InferenceGeo); err != nil {
 		return err
 	}
 	if usage.ServerSideFallbackModel != nil && strings.TrimSpace(*usage.ServerSideFallbackModel) != "" {
@@ -186,27 +186,17 @@ func UpstreamProtocolError(err error) *schemas.BifrostError {
 	return outcome.Raise(reason)
 }
 
-func validateActualExecutionReport(state *State, serviceTier *schemas.BifrostServiceTier, speed *string, inferenceGeo *string) error {
-	if state == nil || state.Resolution == nil {
+// validateReportedLocation fails a reply that ran outside the processing location that the catalog promises on the
+// route. A value that the gateway cannot place satisfies only a promise that names no narrower location. A reply that
+// ran at another tier or speed than its deployment's reaches the client, because the provider bills it, and costs
+// what ExecutionDeployment says.
+func validateReportedLocation(state *State, inferenceGeo *string) error {
+	if state == nil || state.Resolution == nil || inferenceGeo == nil {
 		return nil
 	}
-	// Fast and Ultrafast may run at Standard: OpenAI and Azure fall back above the Fast ramp rate and
-	// bill Standard. Every other tier must run as selected, and every report must agree.
-	if reported := catalog.ReportedTier(state.Resolution.Provider, state.Resolution.Deployment, serviceTier, speed); reported != "" {
-		selected := state.Resolution.Deployment.Upstream.ServiceTier
-		if reported != selected && (reported != catalog.TierStandard || !catalog.FallsBackToStandard(selected)) ||
-			state.ActualTier != "" && state.ActualTier != reported {
-			return ErrProviderExecutionMismatch
-		}
-	}
-	// A reported geography must stay within the processing location the catalog
-	// promises on the route. A value the gateway cannot place satisfies only a
-	// promise that names no narrower location.
-	if inferenceGeo != nil {
-		if reported := strings.ToLower(strings.TrimSpace(*inferenceGeo)); reported != "" &&
-			!state.Resolution.Deployment.Locations.Within(reportedInferenceLocation(reported), state.Resolution.Deployment.DataHandling.ProcessingLocation) {
-			return ErrProviderExecutionMismatch
-		}
+	if reported := strings.ToLower(strings.TrimSpace(*inferenceGeo)); reported != "" &&
+		!state.Resolution.Deployment.Locations.Within(reportedInferenceLocation(reported), state.Resolution.Deployment.DataHandling.ProcessingLocation) {
+		return ErrProviderExecutionMismatch
 	}
 	return nil
 }

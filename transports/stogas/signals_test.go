@@ -980,105 +980,64 @@ func FuzzProviderUsageNormalization(f *testing.F) {
 	})
 }
 
-func TestProviderExecutionReportsStayWithinAuthorizedClass(t *testing.T) {
-	tests := []struct {
-		name          string
-		provider      schemas.ModelProvider
-		modelFormat   string
-		hosting       string
-		routeID       string
-		selectedTier  string
-		processing    string
-		currentTier   string
-		reportedTier  string
-		reportedSpeed string
-		reportedGeo   string
-		wantError     bool
+func TestAReplyStaysWithinTheLocationOfItsRoute(t *testing.T) {
+	for name, test := range map[string]struct {
+		processing, reported string
+		refused              bool
 	}{
-		{name: "OpenAI Standard cannot become Fast", provider: schemas.OpenAI, reportedTier: "priority", wantError: true},
-		{name: "OpenAI Fast can fall back to Standard", provider: schemas.OpenAI, selectedTier: catalog.TierFast, reportedTier: "default"},
-		{name: "OpenAI Flex remains Flex", provider: schemas.OpenAI, selectedTier: catalog.TierFlex, reportedTier: "flex"},
-		{name: "OpenAI Flex cannot become Fast", provider: schemas.OpenAI, selectedTier: catalog.TierFlex, reportedTier: "priority", wantError: true},
-		{name: "OpenAI Ultrafast can fall back to Standard", provider: schemas.OpenAI, selectedTier: catalog.TierUltrafast, reportedTier: "default"},
-		{name: "OpenAI Ultrafast cannot become Fast", provider: schemas.OpenAI, selectedTier: catalog.TierUltrafast, reportedTier: "priority", wantError: true},
-		{name: "OpenAI Fast cannot become Ultrafast", provider: schemas.OpenAI, selectedTier: catalog.TierFast, reportedTier: "ultrafast", wantError: true},
-		{name: "OpenAI Flex cannot become Standard", provider: schemas.OpenAI, selectedTier: catalog.TierFlex, reportedTier: "default", wantError: true},
-		{name: "Azure Fast can fall back to Standard", provider: schemas.Azure, selectedTier: catalog.TierFast, reportedTier: "default"},
-		{name: "Azure Standard cannot become Fast", provider: schemas.Azure, reportedTier: "priority", wantError: true},
-		{name: "Anthropic Fast can fall back to Standard", provider: schemas.Anthropic, selectedTier: catalog.TierFast, reportedSpeed: "standard"},
-		{name: "Anthropic Standard cannot become Fast", provider: schemas.Anthropic, reportedSpeed: "fast", wantError: true},
-		{name: "Anthropic Priority Tier capacity is not Fast", provider: schemas.Anthropic, reportedTier: "priority"},
-		{name: "Azure Claude Fast can fall back to Standard", provider: schemas.Azure, modelFormat: "Anthropic", selectedTier: catalog.TierFast, reportedSpeed: "standard"},
-		{name: "Azure Claude Standard cannot become Fast", provider: schemas.Azure, modelFormat: "Anthropic", reportedSpeed: "fast", wantError: true},
-		{name: "Azure Claude Priority Tier capacity is not Fast", provider: schemas.Azure, modelFormat: "Anthropic", reportedTier: "priority"},
-		{name: "Anthropic-managed Google Claude Fast can fall back to Standard", provider: catalog.ProviderGoogleCloud, hosting: "anthropic", routeID: "google-cloud-anthropic-managed-messages", selectedTier: catalog.TierFast, reportedSpeed: "standard"},
-		{name: "Anthropic-managed Google Claude Standard cannot become Fast", provider: catalog.ProviderGoogleCloud, hosting: "anthropic", routeID: "google-cloud-anthropic-managed-messages", reportedSpeed: "fast", wantError: true},
-		{name: "Google-run Claude Fast runs at Fast", provider: catalog.ProviderGoogleCloud, hosting: "google", routeID: "google-cloud-agent-platform-messages", selectedTier: catalog.TierFast, currentTier: catalog.TierFast, reportedSpeed: "fast"},
-		{name: "Google-run Claude Standard cannot become Fast", provider: catalog.ProviderGoogleCloud, hosting: "google", routeID: "google-cloud-agent-platform-messages", reportedSpeed: "fast", wantError: true},
-		{name: "Google's open model speed is ignored", provider: catalog.ProviderGoogleCloud, hosting: "google", routeID: "google-cloud-agent-platform-chat-completions", reportedSpeed: "fast"},
-		{name: "unknown OpenAI tier is ignored", provider: schemas.OpenAI, reportedTier: "scale"},
-		{name: "OpenAI speed is ignored", provider: schemas.OpenAI, reportedSpeed: "fast"},
-		{name: "Chutes tier is ignored", provider: catalog.ProviderChutes, reportedTier: "priority"},
-		{name: "equivalent OpenAI Fast names", provider: schemas.OpenAI, selectedTier: catalog.TierFast, currentTier: catalog.TierFast, reportedTier: "fast"},
-		{name: "OpenAI tier changes during response", provider: schemas.OpenAI, selectedTier: catalog.TierFast, currentTier: catalog.TierFast, reportedTier: "default", wantError: true},
-		{name: "Anthropic speed changes during response", provider: schemas.Anthropic, selectedTier: catalog.TierFast, currentTier: catalog.TierFast, reportedSpeed: "standard", wantError: true},
-		{name: "Anthropic world may run in the US", provider: schemas.Anthropic, processing: "world", reportedGeo: "us"},
-		{name: "Anthropic US geography", provider: schemas.Anthropic, processing: "US", reportedGeo: "us"},
-		{name: "Anthropic US rejects a global report", provider: schemas.Anthropic, processing: "US", reportedGeo: "global", wantError: true},
-		{name: "Anthropic US cannot become unavailable", provider: schemas.Anthropic, processing: "US", reportedGeo: "not_available", wantError: true},
-		{name: "new Anthropic geography within world", provider: schemas.Anthropic, processing: "world", reportedGeo: "eu"},
-		{name: "Azure US Data Zone Claude geography", provider: schemas.Azure, processing: "US", reportedGeo: "us"},
-		{name: "Azure US Data Zone Claude rejects a global report", provider: schemas.Azure, processing: "US", reportedGeo: "global", wantError: true},
-		{name: "OpenAI geography report", provider: schemas.OpenAI, processing: "world", reportedGeo: "global"},
-		{name: "a country geography stays in its country", provider: schemas.Anthropic, processing: "JP", reportedGeo: "jp"},
-		{name: "a country geography outside the promised place", provider: schemas.Anthropic, processing: "eu", reportedGeo: "jp", wantError: true},
-		{name: "an unknown geography satisfies only world", provider: schemas.Anthropic, processing: "JP", reportedGeo: "kr", wantError: true},
+		"the world may answer from the US":    {processing: "world", reported: "us"},
+		"the world may answer from a new one": {processing: "world", reported: "eu"},
+		"the world":                           {processing: "world", reported: "global"},
+		"the US":                              {processing: "US", reported: "us"},
+		"the US from everywhere":              {processing: "US", reported: "global", refused: true},
+		"the US without a place":              {processing: "US", reported: "not_available", refused: true},
+		"a country":                           {processing: "JP", reported: "jp"},
+		"a country outside the EU":            {processing: "eu", reported: "jp", refused: true},
+		"a country that has no name yet":      {processing: "JP", reported: "kr", refused: true},
+		"no report":                           {processing: "JP", reported: " "},
+	} {
+		state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{
+			DataHandling: catalog.DataHandling{ProcessingLocation: test.processing}, Locations: testPlaces,
+		}}}}
+		if err := validateReportedLocation(state, &test.reported); errors.Is(err, ErrProviderExecutionMismatch) != test.refused {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
+}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			selectedTier := tc.selectedTier
-			if selectedTier == "" {
-				selectedTier = catalog.TierStandard
-			}
-			state := &State{
-				Pair: Pair{
-					Resolution: &catalog.ResolvedRequest{
-						Provider: tc.provider,
-						Deployment: catalog.Deployment{
-							Hosting:      tc.hosting,
-							RouteID:      tc.routeID,
-							Upstream:     catalog.Upstream{ServiceTier: selectedTier, ModelFormat: tc.modelFormat},
-							DataHandling: catalog.DataHandling{ProcessingLocation: tc.processing},
-							Locations:    testPlaces,
-						},
-					},
-				},
-				ActualTier: tc.currentTier,
-			}
-			var tier *schemas.BifrostServiceTier
-			if tc.reportedTier != "" {
-				value := schemas.BifrostServiceTier(tc.reportedTier)
-				tier = &value
-			}
-			var speed *string
-			if tc.reportedSpeed != "" {
-				value := tc.reportedSpeed
-				speed = &value
-			}
-			var inferenceGeo *string
-			if tc.reportedGeo != "" {
-				value := tc.reportedGeo
-				inferenceGeo = &value
-			}
-			err := validateActualExecutionReport(state, tier, speed, inferenceGeo)
-			if tc.wantError && !errors.Is(err, ErrProviderExecutionMismatch) {
-				t.Fatalf("execution report error = %v, want mismatch", err)
-			}
-			if !tc.wantError && err != nil {
-				t.Fatalf("documented execution report was rejected: %v", err)
-			}
-		})
+// Only a tier that may fall back to Standard moves the price, and only down. Claude reports the capacity that an
+// account reserved under a name that OpenAI gives to Fast, and providers without tiers can report anything.
+func TestOnlyADocumentedFallbackMovesThePrice(t *testing.T) {
+	for name, test := range map[string]struct {
+		provider                            schemas.ModelProvider
+		format, hosting, route, chose, tier string
+		speed                               string
+		ran                                 string
+	}{
+		"OpenAI Fast at Standard":              {provider: schemas.OpenAI, chose: catalog.TierFast, tier: "default", ran: catalog.TierStandard},
+		"OpenAI Fast at Fast":                  {provider: schemas.OpenAI, chose: catalog.TierFast, tier: "priority", ran: catalog.TierFast},
+		"OpenAI Fast by its newer name":        {provider: schemas.OpenAI, chose: catalog.TierFast, tier: "fast", ran: catalog.TierFast},
+		"Azure Fast at Standard":               {provider: schemas.Azure, chose: catalog.TierFast, tier: "default", ran: catalog.TierStandard},
+		"Claude Fast at Standard":              {provider: schemas.Anthropic, chose: catalog.TierFast, speed: "standard", ran: catalog.TierStandard},
+		"Claude on reserved capacity":          {provider: schemas.Anthropic, tier: "priority"},
+		"Claude on Azure Fast at Standard":     {provider: schemas.Azure, format: "Anthropic", chose: catalog.TierFast, speed: "standard", ran: catalog.TierStandard},
+		"Claude on Azure on reserved capacity": {provider: schemas.Azure, format: "Anthropic", tier: "priority"},
+		"Claude on Google Cloud at Fast":       {provider: catalog.ProviderGoogleCloud, hosting: "google", route: "google-cloud-agent-platform-messages", chose: catalog.TierFast, speed: "fast", ran: catalog.TierFast},
+		"an open model on Google Cloud":        {provider: catalog.ProviderGoogleCloud, hosting: "google", route: "google-cloud-agent-platform-chat-completions", speed: "fast"},
+		"a tier that nobody knows":             {provider: schemas.OpenAI, tier: "scale"},
+		"a speed from OpenAI":                  {provider: schemas.OpenAI, speed: "fast"},
+		"a tier from Chutes":                   {provider: catalog.ProviderChutes, tier: "priority"},
+	} {
+		if test.chose == "" {
+			test.chose = catalog.TierStandard
+		}
+		state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Provider: test.provider, Deployment: catalog.Deployment{
+			Hosting: test.hosting, RouteID: test.route, Upstream: catalog.Upstream{ServiceTier: test.chose, ModelFormat: test.format},
+		}}}}
+		observeActualExecution(state, (*schemas.BifrostServiceTier)(&test.tier), &test.speed)
+		if state.ActualTier != test.ran {
+			t.Errorf("%s: ran at %q, want %q", name, state.ActualTier, test.ran)
+		}
 	}
 }
 
@@ -1131,9 +1090,6 @@ func TestUnknownExecutionMetadataCannotRetargetPricing(t *testing.T) {
 	state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Provider: schemas.OpenAI}}}
 	unknownTier := schemas.BifrostServiceTier("future-tier")
 	unknownSpeed := "future-speed"
-	if err := validateActualExecutionReport(state, &unknownTier, &unknownSpeed, nil); err != nil {
-		t.Fatalf("unknown additive execution metadata was rejected: %v", err)
-	}
 	observeActualExecution(state, &unknownTier, &unknownSpeed)
 	if state.ActualTier != "" {
 		t.Fatalf("unknown metadata changed pricing selection: tier=%q", state.ActualTier)

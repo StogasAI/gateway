@@ -112,7 +112,7 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 		if err := observeChatReply(state, response, true); err != nil {
 			return err
 		}
-		if err := validateActualExecutionReport(state, response.ServiceTier, response.Speed, response.InferenceGeo); err != nil {
+		if err := validateReportedLocation(state, response.InferenceGeo); err != nil {
 			return err
 		}
 		if err := validateActualResponseModel(state, response.Model); err != nil {
@@ -142,7 +142,7 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 			return ErrProviderExecutionMismatch
 		}
 		if streamResp.Response != nil {
-			if err := validateActualExecutionReport(state, streamResp.Response.ServiceTier, streamResp.Response.Speed, streamResp.Response.InferenceGeo); err != nil {
+			if err := validateReportedLocation(state, streamResp.Response.InferenceGeo); err != nil {
 				return err
 			}
 			if err := validateActualResponseModel(state, streamResp.Response.Model); err != nil {
@@ -362,7 +362,7 @@ func validateBifrostActualExecution(state *State, resp *schemas.BifrostResponse)
 		if err := validateActualResponseModel(state, resp.ChatResponse.Model); err != nil {
 			return err
 		}
-		return validateActualExecutionReport(state, resp.ChatResponse.ServiceTier, resp.ChatResponse.Speed, resp.ChatResponse.InferenceGeo)
+		return validateReportedLocation(state, resp.ChatResponse.InferenceGeo)
 	case resp.ResponsesResponse != nil:
 		if responseHasFallbackModel(resp.ResponsesResponse.ExtraFields.RoutingInfo.ServerSideFallbackModel) {
 			return ErrProviderExecutionMismatch
@@ -370,7 +370,7 @@ func validateBifrostActualExecution(state *State, resp *schemas.BifrostResponse)
 		if err := validateActualResponseModel(state, resp.ResponsesResponse.Model); err != nil {
 			return err
 		}
-		return validateActualExecutionReport(state, resp.ResponsesResponse.ServiceTier, resp.ResponsesResponse.Speed, resp.ResponsesResponse.InferenceGeo)
+		return validateReportedLocation(state, resp.ResponsesResponse.InferenceGeo)
 	case resp.ResponsesStreamResponse != nil && resp.ResponsesStreamResponse.Response != nil:
 		if responseHasFallbackModel(resp.ResponsesStreamResponse.ExtraFields.RoutingInfo.ServerSideFallbackModel) ||
 			responseHasFallbackModel(resp.ResponsesStreamResponse.Response.ExtraFields.RoutingInfo.ServerSideFallbackModel) {
@@ -379,7 +379,7 @@ func validateBifrostActualExecution(state *State, resp *schemas.BifrostResponse)
 		if err := validateActualResponseModel(state, resp.ResponsesStreamResponse.Response.Model); err != nil {
 			return err
 		}
-		return validateActualExecutionReport(state, resp.ResponsesStreamResponse.Response.ServiceTier, resp.ResponsesStreamResponse.Response.Speed, resp.ResponsesStreamResponse.Response.InferenceGeo)
+		return validateReportedLocation(state, resp.ResponsesStreamResponse.Response.InferenceGeo)
 	default:
 		return nil
 	}

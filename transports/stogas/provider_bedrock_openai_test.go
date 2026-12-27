@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/tidwall/gjson"
 )
@@ -353,36 +352,26 @@ func TestBedrockCompactsWithATrigger(t *testing.T) {
 	}
 }
 
-// TestBedrockRunsUltrafastOrStandard settles a request at Ultrafast by the tier that the reply reports. As
-// on OpenAI's own API it may run at Standard, which costs a sixth. No other tier may answer.
-func TestBedrockRunsUltrafastOrStandard(t *testing.T) {
+// A request at Ultrafast costs what Standard does when the reply says that it ran there, a sixth. A reply that
+// names any other tier reaches the client too, at the price of the deployment that the request chose.
+func TestBedrockRepliesAtAnotherTierReachTheClient(t *testing.T) {
 	for _, stream := range []bool{false, true} {
-		for tier, want := range map[string]struct{ deployment, cost string }{
-			"ultrafast": {bedrockSolUltrafast, "0.0023664"},
-			"default":   {bedrockSol, "0.0003944"},
+		for _, test := range []struct{ chosen, sent, reported, settled, cost string }{
+			{bedrockSolUltrafast, "ultrafast", "ultrafast", bedrockSolUltrafast, "0.0023664"},
+			{bedrockSolUltrafast, "ultrafast", "default", bedrockSol, "0.0003944"},
+			{bedrockSolUltrafast, "ultrafast", "flex", bedrockSolUltrafast, "0.0023664"},
+			{bedrockSol, "", "priority", bedrockSol, "0.0003944"},
 		} {
-			turn := runBedrockTurn(t, "acct-1", fmt.Sprintf(`{"model":"provider:aws gpt-6.1-sol","service_tier":"ultrafast","stream":%t,"input":"hi"}`, stream),
-				setJSON(t, bedrockReplyBody("resp_1", "openai.gpt-6.1-sol", bedrockText("msg_1", "Hello.")), "service_tier", `"`+tier+`"`))
-			if gjson.Get(turn.sent, "service_tier").String() != "ultrafast" {
+			turn := runBedrockTurn(t, "acct-1", fmt.Sprintf(`{"model":"deployment:%s","stream":%t,"input":"hi"}`, test.chosen, stream),
+				setJSON(t, bedrockReplyBody("resp_1", "openai.gpt-6.1-sol", bedrockText("msg_1", "Hello.")), "service_tier", `"`+test.reported+`"`))
+			if gjson.Get(turn.sent, "service_tier").String() != test.sent {
 				t.Fatalf("Bedrock gets %s", turn.sent)
 			}
 			if err := turn.state.Adapter.CalculateUpstreamCost(turn.state); err != nil {
 				t.Fatal(err)
 			}
-			if executed := ExecutionDeployment(turn.state).ID; executed != want.deployment || compareMoneyStrings(turn.state.UpstreamCostUSD, want.cost) != 0 {
-				t.Errorf("stream %t: a reply at %s settles as %s for %s", stream, tier, executed, turn.state.UpstreamCostUSD)
-			}
-		}
-	}
-	for deployment, tiers := range map[string][]string{bedrockSolUltrafast: {"priority", "flex"}, bedrockSol: {"ultrafast", "priority", "flex"}} {
-		state, err := resolveAWSState(t, "/v1/responses", `{"model":"deployment:`+deployment+`","input":"hi"}`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, tier := range tiers {
-			reported := schemas.BifrostServiceTier(tier)
-			if err := validateActualExecutionReport(state, &reported, nil, nil); !errors.Is(err, ErrProviderExecutionMismatch) {
-				t.Errorf("%s took a reply at %s: %v", deployment, tier, err)
+			if executed := ExecutionDeployment(turn.state).ID; executed != test.settled || compareMoneyStrings(turn.state.UpstreamCostUSD, test.cost) != 0 {
+				t.Errorf("stream %t: %s that ran at %s settles as %s for %s", stream, test.chosen, test.reported, executed, turn.state.UpstreamCostUSD)
 			}
 		}
 	}
