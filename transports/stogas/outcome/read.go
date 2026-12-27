@@ -95,7 +95,7 @@ func Read(failure *schemas.BifrostError, head Head) {
 	case !kept && errors.Is(field.Error, bufio.ErrTooLong):
 		field.Error = ErrLargeAnswer
 		raise(failure, ErrLargeAnswer)
-	case !kept && field.Error != nil:
+	case !kept && field.Error != nil && field.Message != schemas.ErrProviderResponseUnmarshal:
 		interrupt(failure, ConnectionError) // The stream broke off.
 	default:
 		field.Error = ErrInvalidAnswer

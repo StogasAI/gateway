@@ -1,6 +1,10 @@
 package anthropic
 
-import "github.com/maximhq/bifrost/core/schemas"
+import (
+	"strings"
+
+	"github.com/maximhq/bifrost/core/schemas"
+)
 
 type rawEventsKeyType struct{}
 
@@ -23,4 +27,10 @@ func rawEventChunk(sequence int) []*schemas.BifrostResponsesStreamResponse {
 	return []*schemas.BifrostResponsesStreamResponse{{
 		Type: schemas.ResponsesStreamResponseTypeProviderRawEvent, SequenceNumber: sequence,
 	}}
+}
+
+// holdsReply reports whether an event of this type carries a part of the message. Clients skip the types that they do
+// not know, because Anthropic adds others.
+func holdsReply(eventType string) bool {
+	return strings.HasPrefix(eventType, "message_") || strings.HasPrefix(eventType, "content_block_")
 }

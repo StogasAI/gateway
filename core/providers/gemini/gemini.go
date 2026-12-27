@@ -692,7 +692,8 @@ func HandleGeminiChatCompletionStream(
 					return
 				}
 				logger.Warn("Failed to process chunk: %v", err)
-				continue
+				providerUtils.SendUnreadableEvent(ctx, postHookRunner, err, responseChan, logger, postHookSpanFinalizer)
+				return
 			}
 
 			// Track response ID and model

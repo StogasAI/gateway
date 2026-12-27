@@ -1766,7 +1766,8 @@ func HandleOpenAIChatCompletionStreaming(
 				schemas.AddStreamParse(ctx, time.Since(parseStart))
 				if umErr != nil {
 					logger.Warn("Failed to parse stream response: %v", umErr)
-					continue
+					providerUtils.SendUnreadableEvent(ctx, postHookRunner, umErr, responseChan, logger, postHookSpanFinalizer)
+					return
 				}
 			}
 

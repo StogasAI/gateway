@@ -1272,7 +1272,12 @@ func HandleAnthropicChatCompletionStreaming(
 			schemas.AddStreamParse(ctx, time.Since(parseStart))
 			if umErr != nil {
 				logger.Warn("Failed to parse message_start event: %v", umErr)
-				continue
+				if !holdsReply(eventType) {
+					continue
+				}
+				normalizeUsage()
+				providerUtils.SendUnreadableEvent(ctx, postHookRunner, umErr, responseChan, logger, postHookSpanFinalizer)
+				return
 			}
 			if event.Type == AnthropicStreamEventTypeMessageStart && event.Message != nil && event.Message.ID != "" {
 				messageID = event.Message.ID
@@ -1959,9 +1964,15 @@ func HandleAnthropicResponsesStream(
 			parseStart := time.Now()
 			umErr := sonic.Unmarshal([]byte(eventData), &event)
 			schemas.AddStreamParse(ctx, time.Since(parseStart))
-			if umErr != nil {
+			// A client that gets Claude's own events gets this one as it is.
+			if umErr != nil && !(captureRaw && carriesRawEvents(ctx)) {
 				logger.Warn("Failed to parse message_start event: %v", umErr)
-				continue
+				if !holdsReply(eventType) {
+					continue
+				}
+				normalizeBilledUsage()
+				providerUtils.SendUnreadableEvent(ctx, postHookRunner, umErr, responseChan, logger, postHookSpanFinalizer)
+				return
 			}
 			if event.Message != nil && modelName == "" {
 				modelName = event.Message.Model
