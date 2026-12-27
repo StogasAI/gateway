@@ -40,6 +40,8 @@ var (
 			"url":    {"type": stringValue, "url": stringValue},
 		}}}
 	messagesDocument = fields{"type": stringValue, "title": stringValue, "cache_control": messagesCacheControl,
+		// Core carries a document without it.
+		"context":   refusedShape{message: "context is not supported; send it in a text block"},
 		"citations": fields{"enabled": boolValue},
 		"source": taggedShape{tag: "type", shapes: map[string]fields{
 			"base64": {"type": stringValue, "media_type": stringValue, "data": stringValue},
@@ -101,6 +103,7 @@ var (
 			"cache_control": messagesCacheControl, "caller": messagesCaller},
 		"tool_result": {"type": stringValue, "tool_use_id": stringValue, "is_error": boolValue,
 			"cache_control": messagesCacheControl,
+			"status":        refusedShape{message: "status is not supported; use is_error"},
 			"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds, shapes: map[string]fields{
 				"text":           messagesText,
 				"image":          messagesImage,
@@ -218,13 +221,13 @@ var (
 		"safeguards": listShape{taggedShape{tag: "type", plain: true, shapes: map[string]fields{
 			"dangerous_tool_use": {"type": stringValue, "classifier_context": objectValue},
 		}}},
-		"service_tier":  stringValue,
-		"speed":         stringValue,
-		"container":     refusedEverywhere["container"],
-		"fallbacks":     refusedEverywhere["fallbacks"],
-		"functions":     refusedEverywhere["functions"],
-		"inference_geo": refusedEverywhere["inference_geo"],
-		"models":        refusedEverywhere["models"],
+		"service_tier": stringValue,
+		"speed":        stringValue,
+		// Fields of Anthropic's that decide what a request holds, what its reply is or who pays for it.
+		"billing_policy": refusedShape{message: "billing_policy is not supported; the credential that sends a request pays for it"},
+		"compaction":     refusedShape{message: "compaction is not supported; use the compact_20260112 edit of context_management"},
+		"output_format":  refusedShape{message: "output_format is not supported; use output_config.format"},
+		"thread":         refusedShape{message: "thread is not supported; send the whole conversation in messages"},
 		"mcp_servers": permission{listShape{taggedShape{tag: "type", plain: true, needs: map[string][]string{"url": {"url", "name"}}, shapes: map[string]fields{
 			"url": {"type": stringValue, "url": stringValue, "name": stringValue, "authorization_token": stringValue},
 		}}}},
@@ -356,7 +359,10 @@ func messagesFieldError(found *misfit) error {
 	case missingTag:
 		return messagesError(path, "Field required")
 	case refusedName:
-		return messagesError("", found.value)
+		if len(steps) == 1 { // The message begins with the name.
+			path = ""
+		}
+		return messagesError(path, found.value)
 	case otherKind:
 		if found.value == "" {
 			return messagesError(path, "Input does not match the expected shape.")

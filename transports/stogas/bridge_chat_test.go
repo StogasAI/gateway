@@ -10,6 +10,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
 // These tests cover Chat Completions clients of deployments that serve them through Responses: those
@@ -65,6 +66,22 @@ func chatBridgeProviderBody(t *testing.T, state *State) map[string]json.RawMessa
 		t.Fatal(err)
 	}
 	return body
+}
+
+// A prompt of a megabyte reaches the provider whole through the other interface, where some gateways read
+// only the start of a large body.
+func TestALongPromptCrossesTheBridgeWhole(t *testing.T) {
+	catalogtest.UseFallback(t)
+	prompt := strings.Repeat("lorem ipsum ", 90_000) + "the end"
+	for _, test := range []struct{ path, request, reads string }{
+		{geminiChatPath, `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"` + prompt + `"}]}`, "input"},
+		{geminiResponsesPath, `{"model":"deployment:azure-deepseek-v4-flash-0423","input":"` + prompt + `"}`, "messages"},
+	} {
+		body, _, _ := providerBody(t, test.path, test.request)
+		if sent := string(body[test.reads]); strings.Count(sent, prompt) != 1 {
+			t.Errorf("%s: the provider gets %d bytes of a prompt of %d", test.path, len(sent), len(prompt))
+		}
+	}
 }
 
 func TestChatReachesResponsesOnlyDeploymentsThroughResponses(t *testing.T) {

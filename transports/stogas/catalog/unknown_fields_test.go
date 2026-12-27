@@ -205,3 +205,79 @@ func rawFieldsOf(t *testing.T, request map[string]any) (raw map[string]json.RawM
 	}
 	return raw
 }
+
+// TestAFieldThatARequestNeedsIsRefused covers names that a provider or another gateway documents, that this one does
+// not offer, and that say what a request holds, what its reply is, what it costs or where it may run. A request
+// without one would get another answer than its client asked for, so none of them is left out as an unknown field is.
+// A value that asks for nothing passes, because SDKs send fields with their defaults.
+func TestAFieldThatARequestNeedsIsRefused(t *testing.T) {
+	check := func(api, members string) ([]string, error) {
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal([]byte("{"+members+"}"), &raw); err != nil {
+			t.Fatal(err)
+		}
+		return checkedFields(api, raw)
+	}
+	base := map[string]string{
+		"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}]`,
+		"/v1/responses":        `"input":"hi"`,
+		"/v1/messages":         `"max_tokens":16,"messages":[{"role":"user","content":"hi"}]`,
+	}
+	everywhere := map[string]string{
+		"container": `"cntr_1"`, "fallbacks": `["gpt-6-sol"]`, "functions": `[{"name":"f"}]`, "guardrails": `["pii"]`, "inference_geo": `"us"`,
+		"models": `["gpt-6-sol"]`, "moderation": `{"model":"omni-moderation-latest"}`, "preset": `"support"`,
+		"providerOptions": `{"gateway":{"zeroDataRetention":true}}`, "conversation": `"conv_1"`, "max_tool_calls": `1`, "previous_response_id": `"resp_1"`, "prompt": `{"id":"pmpt_1"}`,
+	}
+	alone := map[string]map[string]string{
+		"/v1/chat/completions": {
+			"audio": `{"voice":"alloy","format":"mp3"}`, "function_call": `"auto"`, "input": `"hi"`, "instructions": `"Be brief."`, "max_output_tokens": `16`,
+			"mcp_servers": `[{"type":"url"}]`, "modalities": `["audio"]`, "n": `2`, "output_config": `{"effort":"low"}`, "speed": `"fast"`, "system": `"Be brief."`,
+			"text": `{"format":{"type":"json_object"}}`,
+		},
+		"/v1/responses": {
+			"background": `true`, "max_completion_tokens": `16`, "max_tokens": `16`, "mcp_servers": `[{"type":"url"}]`, "messages": `[{"role":"user","content":"hi"}]`,
+			"output_config": `{"effort":"low"}`, "response_format": `{"type":"json_object"}`, "speed": `"fast"`, "stop": `["a"]`, "storage_routing": `"route_1"`,
+			"system": `"Be brief."`, "web_search_options": `{"search_context_size":"low"}`,
+		},
+		"/v1/messages": {
+			"billing_policy": `{"type":"billing_policy","bill_to":"user_profile"}`, "compaction": `{"type":"summarize"}`, "input": `"hi"`, "instructions": `"Be brief."`,
+			"max_completion_tokens": `16`, "max_output_tokens": `16`, "output_format": `{"type":"json_schema","schema":{"type":"object"}}`,
+			"response_format": `{"type":"json_object"}`, "text": `{"format":{"type":"json_object"}}`, "thread": `{"type":"continue","previous_message_id":"msg_1"}`,
+			"web_search_options": `{"search_context_size":"low"}`,
+		},
+	}
+	// Responses take these two themselves.
+	taken := map[string][]string{"/v1/responses": {"conversation", "max_tool_calls", "previous_response_id"}}
+	for api, names := range alone {
+		for _, name := range slices.Sorted(maps.Keys(everywhere)) {
+			if !slices.Contains(taken[api], name) {
+				names[name] = everywhere[name]
+			}
+		}
+		for name, value := range names {
+			unknown, err := check(api, base[api]+`,"`+name+`":`+value)
+			if err == nil || unknown != nil || !strings.HasPrefix(strings.ToLower(err.Error()), strings.ToLower(name)) {
+				t.Errorf("%s with %s: %v, %v", api, name, unknown, err)
+			}
+			for _, nothing := range []string{`null`, `[]`, `""`, `false`} {
+				if unknown, err := check(api, base[api]+`,"`+name+`":`+nothing); err != nil || unknown != nil {
+					t.Errorf("%s with %s %s: %v, %v", api, name, nothing, unknown, err)
+				}
+			}
+		}
+	}
+	for want, request := range map[string][2]string{
+		"audio is not supported; send the text of the reply in content": {"/v1/chat/completions",
+			`"messages":[{"role":"user","content":"hi"},{"role":"assistant","audio":{"id":"audio_1"}}]`},
+		"function_call is not supported; use tool_calls": {"/v1/chat/completions",
+			`"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":null,"audio":null,"function_call":{"name":"f","arguments":"{}"}}]`},
+		"messages.0.content.0.document.context: context is not supported; send it in a text block": {"/v1/messages",
+			`"max_tokens":16,"messages":[{"role":"user","content":[{"type":"document","context":"From 2024.","source":{"type":"text","media_type":"text/plain","data":"hi"}}]}]`},
+		"messages.0.content.0.tool_result.status: status is not supported; use is_error": {"/v1/messages",
+			`"max_tokens":16,"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","status":"failed"}]}]`},
+	} {
+		if _, err := check(request[0], request[1]); err == nil || err.Error() != want {
+			t.Errorf("%s: %v, want %s", request[0], err, want)
+		}
+	}
+}

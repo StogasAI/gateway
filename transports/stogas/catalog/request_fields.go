@@ -19,20 +19,24 @@ import (
 // word. The typed decoding names every other one. TestEveryRequestFieldHasARequest and
 // TestEveryRequestFieldReachesEachProvider check both.
 
-// refusedEverywhere are controls that the gateway offers on neither interface.
+// refusedEverywhere are fields that no interface of the gateway offers and that say more than a setting: what a
+// request holds or checks, what it costs, or where it may run. Other gateways offer some of them, and without them
+// the model would answer another request, or one that the client wanted stopped.
 var refusedEverywhere = fields{
-	"container":     refusedShape{message: "container is not supported"},
-	"fallbacks":     refusedShape{message: "Fallbacks are not supported"},
-	"functions":     refusedShape{message: "functions is not supported; use tools"},
-	"inference_geo": refusedShape{message: "inference_geo is not supported; use a regional deployment ID or a routing filter"},
-	"models":        refusedShape{message: "models is not supported; name one model in model, and let a routing policy choose others"},
-	"moderation":    refusedShape{message: "moderation is not supported; no request or response is moderated"},
-	"speed":         refusedShape{message: `speed is not supported; use service_tier "fast"`},
+	"container":       refusedShape{message: "container is not supported"},
+	"fallbacks":       refusedShape{message: "Fallbacks are not supported"},
+	"functions":       refusedShape{message: "functions is not supported; use tools"},
+	"guardrails":      refusedShape{message: "guardrails is not supported; use a policy"},
+	"inference_geo":   refusedShape{message: "inference_geo is not supported; use a regional deployment ID or a routing filter"},
+	"models":          refusedShape{message: "models is not supported; name one model in model, and let a routing policy choose others"},
+	"moderation":      refusedShape{message: "moderation is not supported; no request or response is moderated"},
+	"preset":          refusedShape{message: "preset is not supported; send its instructions and settings in the request"},
+	"providerOptions": refusedShape{message: "providerOptions is not supported; use provider or a routing policy"},
 }
 
 // fieldsOf refuses fields of another interface that say what a request holds or needs: its prompt, tools and
-// format, and its limits. Without them, the model would answer another request. A setting of another interface is a
-// name like any that the gateway does not know (unknownFields).
+// format, and its limits. A setting of another interface is a name like any that the gateway does not know
+// (unknownFields).
 func fieldsOf(api string, names ...string) fields {
 	refused := fields{}
 	for _, name := range names {
@@ -42,10 +46,13 @@ func fieldsOf(api string, names ...string) fields {
 }
 
 var (
-	refusedOnChat = fieldsOf("Messages", "mcp_servers", "output_config", "system").and(
+	fastSpeed     = fields{"speed": refusedShape{message: `speed is not supported; use service_tier "fast"`}}
+	refusedOnChat = refusedEverywhere.and(fastSpeed, fieldsOf("Messages", "mcp_servers", "output_config", "system"),
 		fieldsOf("Responses", "conversation", "input", "max_tool_calls", "previous_response_id", "prompt"))
-	refusedOnResponses = fieldsOf("Messages", "mcp_servers", "output_config", "system").and(fieldsOf("Chat Completions", "messages"))
-	refusedOnMessages  = fieldsOf("Chat Completions", "max_completion_tokens", "response_format", "web_search_options").and(
+	refusedOnResponses = refusedEverywhere.and(fastSpeed, fieldsOf("Messages", "mcp_servers", "output_config", "system"),
+		fieldsOf("Chat Completions", "messages"))
+	refusedOnMessages = refusedEverywhere.and(
+		fieldsOf("Chat Completions", "max_completion_tokens", "response_format", "web_search_options"),
 		fieldsOf("Responses", "conversation", "input", "instructions", "max_output_tokens", "max_tool_calls", "previous_response_id", "prompt", "text"))
 )
 
@@ -114,7 +121,7 @@ var (
 		"parallel_tool_calls", "reasoning_effort", "reasoning_max_tokens", "verbosity",
 		"prompt_cache_key", "prompt_cache_retention",
 		"policy", "encryption_keys", "provider", "labels", "session_id",
-	).and(refusedEverywhere, refusedOnChat, cacheControlFields, fields{
+	).and(refusedOnChat, cacheControlFields, fields{
 		"audio":                      refusedShape{message: "audio is not supported; a reply holds text"},
 		"function_call":              refusedShape{message: "function_call is not supported; use tool_choice"},
 		"instructions":               refusedShape{message: "instructions is a Responses field; use a system or developer message"},
@@ -130,8 +137,10 @@ var (
 			"developer": chatMessage,
 			"user":      chatMessage,
 			"assistant": chatMessage.and(leaves("refusal", "reasoning", "reasoning_content"), fields{
-				"content":    chatReply,
-				"tool_calls": listShape{chatCall},
+				"audio":         refusedShape{message: "audio is not supported; send the text of the reply in content"},
+				"content":       chatReply,
+				"function_call": refusedShape{message: "function_call is not supported; use tool_calls"},
+				"tool_calls":    listShape{chatCall},
 				"reasoning_details": listShape{taggedShape{tag: "type", shapes: map[string]fields{
 					"reasoning.text":      leaves("id", "index", "format", "type", "text", "signature"),
 					"reasoning.summary":   leaves("id", "index", "format", "type", "summary"),
@@ -347,7 +356,7 @@ var (
 		"stop_sequences", "parallel_tool_calls", "truncation", "reasoning.effort",
 		"prompt_cache_key", "prompt_cache_retention", "client_metadata", "request_country",
 		"policy", "encryption_keys", "provider", "labels", "session_id",
-	).and(refusedEverywhere, refusedOnResponses, cacheControlFields, fields{
+	).and(refusedOnResponses, cacheControlFields, fields{
 		"background":            refusedShape{message: "background is not supported; keep the connection open until the reply ends"},
 		"max_completion_tokens": refusedShape{message: "max_completion_tokens is a Chat Completions field; use max_output_tokens"},
 		"max_tokens":            refusedShape{message: "max_tokens is a Chat Completions field; use max_output_tokens"},
@@ -357,6 +366,7 @@ var (
 		"response_format":       refusedShape{message: "response_format is a Chat Completions field; use text.format"},
 		"stop":                  refusedShape{message: "stop is a Chat Completions field, which the Responses API does not have"},
 		"verbosity":             refusedShape{message: "verbosity is a Chat Completions field; use text.verbosity"},
+		"storage_routing":       refusedShape{message: "storage_routing is not supported"},
 		"web_search_options":    refusedShape{message: "web_search_options is a Chat Completions field; use a web_search tool"},
 
 		"context_management": eitherShape{list: listShape{leaves("type", "compact_threshold")}, object: contextEdits},
