@@ -133,7 +133,8 @@ func (s *Server) settingsChanged(ctx *requestContext, credential apiCredential, 
 		return false
 	case errors.Is(refused.err, billing.ErrAPIKeyConfigStale):
 		return true
-	case refused.keyConfig == nil, bound != nil && bound.asked, endsWait(refused.err),
+	// PostgreSQL has just refused a key that comes without settings.
+	case refused.keyConfig == nil, refused.keyConfig.Versions == nil, bound != nil && bound.asked, endsWait(refused.err),
 		errors.Is(refused.err, billing.ErrRateLimit), errors.Is(refused.err, errRequestMemoryCapacity):
 		return false
 	}

@@ -374,9 +374,11 @@ func (s *Service) fetchKeyConfig(
 	}
 	s.noteUnknownKey(row.Result, expectedKeyID)
 	if resultErr := authorizationResultError(row.Result, nil, refusedBy(row.Result, row.RefusingID, nil, nil)); resultErr != nil {
+		// No later request plans with the settings that the key had while it worked.
+		s.keyConfigs.remove(cacheKey)
 		if row.Claims != nil && row.Claims.KeyID == expectedKeyID {
 			snapshot := &KeyConfigSnapshot{Claims: row.Claims}
-			s.keyConfigs.put(cacheKey, snapshot, time.Now())
+			s.keyConfigs.put(cacheKey, snapshot, checkedAt)
 			return snapshot, resultErr
 		}
 		return nil, resultErr

@@ -656,6 +656,61 @@ func TestSettingsWithoutAHoldAreRecent(t *testing.T) {
 	}
 }
 
+// A key that PostgreSQL refuses loses the settings that it had, so that no later request plans with
+// them and answers for its model or policy instead of for the key. The key works again at once.
+func TestStoppedKeyLosesItsSettings(t *testing.T) {
+	claims := `{"keyId":"key","organizationId":"org","responsibleId":"user"}`
+	working := fakeRow{result: "ok", waitMS: -1, columns: map[string]string{
+		"key_id": "key", "credentials_generation": "7", "key_claims": claims,
+		"policy_sources": `[{"scope":"organization","id":"org","revision":1,"source":{"input":{"asciiOnly":true}}},{"scope":"key","id":"key","revision":1,"source":null}]`,
+	}}
+	for name, stop := range map[string]struct {
+		row  fakeRow
+		want error
+	}{
+		"disabled": {fakeRow{result: "key_disabled", waitMS: -1, columns: map[string]string{"key_id": "key", "key_claims": claims}}, ErrAPIKeyDisabled},
+		"expired":  {fakeRow{result: "key_expired", waitMS: -1, columns: map[string]string{"key_id": "key", "key_claims": claims}}, ErrAPIKeyExpired},
+		"replaced": {fakeRow{result: "key_secret_replaced", waitMS: -1}, ErrAPIKeyOldSecret},
+		"deleted":  {fakeRow{result: "unknown_key", waitMS: -1}, ErrInvalidAPIKey},
+	} {
+		t.Run(name, func(t *testing.T) {
+			row := working
+			service := scriptedService(t, 1, func(fakeStatement) ([]fakeRow, *pgproto3.ErrorResponse) { return []fakeRow{row}, nil })
+			settings := func(recent bool) (*KeyConfigSnapshot, error) {
+				return service.ConfigForAPIKey(context.Background(), "secret", &APIKeyClaims{KeyID: "key", OrganizationID: "org", ResponsibleID: "user"}, nil, recent, waitHere)
+			}
+			before, err := settings(false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			row = stop.row
+			service.keyConfigs.mu.Lock()
+			for _, element := range service.keyConfigs.entries {
+				entry := element.Value.(keyConfigCacheEntry)
+				entry.expiresAt = entry.expiresAt.Add(-recentKeyConfig)
+				element.Value = entry
+			}
+			service.keyConfigs.mu.Unlock()
+			if cached, err := settings(false); cached != before || err != nil {
+				t.Fatalf("a request that asks for a hold read the settings again: %v", err)
+			}
+			// The first asks because a refusal needs recent settings, and the second as any request does.
+			for _, recent := range []bool{true, false} {
+				if stopped, err := settings(recent); !errors.Is(err, stop.want) || stopped != nil && stopped.Versions != nil {
+					t.Fatalf("the stopped key answered %+v: %v", stopped, err)
+				}
+			}
+			if stats := service.keyConfigs.diagnostics(); len(service.keyConfigs.sources) != 0 || stats.EstimatedBytes > 2*keyConfigEntryBytes {
+				t.Fatalf("the stopped key holds the memory of its settings: %+v", stats)
+			}
+			row = working
+			if again, err := settings(false); err != nil || !again.SameSettings(before) {
+				t.Fatalf("the key that works again answered %+v: %v", again, err)
+			}
+		})
+	}
+}
+
 // A key with a policy that does not compile keeps the failure in its cache entry, with the sources that
 // compiled, so its retries reach neither PostgreSQL nor the compiler, and a sibling key reuses the
 // organization's policy.
