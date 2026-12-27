@@ -18,6 +18,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 	"github.com/valyala/fasthttp"
+	"golang.org/x/sync/errgroup"
 )
 
 func TestLiveChutesE2EE(t *testing.T) {
@@ -80,12 +81,23 @@ func TestLiveChutesAttestation(t *testing.T) {
 		Failed      map[string]string `json:"failed"`
 		Unavailable map[string]string `json:"unavailable"`
 	}{Failed: map[string]string{}, Unavailable: map[string]string{}}
-	// One at a time, because the attestor turns away evidence reads beyond its few slots.
-	for _, live := range liveChutesTargets(t) {
-		unavailable, err := attestLiveChute(t, transport.pools, live)
-		switch {
+	// As many at once as the attestor has slots for evidence reads, since each read takes Chutes
+	// about ten seconds.
+	targets := liveChutesTargets(t)
+	unavailable, errs := make([]bool, len(targets)), make([]error, len(targets))
+	var group errgroup.Group
+	group.SetLimit(maximumConcurrentEvidenceRefreshes)
+	for index, live := range targets {
+		group.Go(func() error {
+			unavailable[index], errs[index] = attestLiveChute(t, transport.pools, live)
+			return nil
+		})
+	}
+	_ = group.Wait()
+	for index, live := range targets {
+		switch err := errs[index]; {
 		case err == nil:
-		case unavailable:
+		case unavailable[index]:
 			report.Unavailable[live.Model] = err.Error()
 		default:
 			report.Failed[live.Model] = err.Error()
@@ -119,6 +131,11 @@ func attestLiveChute(t *testing.T, pools *poolState, live liveChutesTarget) (boo
 		return false, errors.New(reason)
 	}
 	result, err := pools.attestor.verify(t.Context(), target, discovered, true)
+	// The attestor's own renewals use the same slots.
+	for errors.Is(err, errVerificationBusy) && t.Context().Err() == nil {
+		time.Sleep(time.Second)
+		result, err = pools.attestor.verify(t.Context(), target, discovered, true)
+	}
 	if result != nil {
 		releases := map[string]int{}
 		for _, instance := range result.Instances {
