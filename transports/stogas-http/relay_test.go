@@ -537,6 +537,11 @@ func TestAnOwnerThatDoesNotAnswer(t *testing.T) {
 				attempts = func() uint64 { return third.publicConnections.accepted.Load() - before }
 				fleet.change(func() { fleet.directory["owner"] = test.peer(fleet, real) })
 			}
+			// In a fleet that runs, the gateways were read a while ago.
+			if _, err := other.peers.find(t.Context(), "owner"); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(peersReadInterval)
 			var requests sync.WaitGroup
 			for range together {
 				wire, _ := session.request(relayedMetadata, nil)

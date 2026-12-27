@@ -120,17 +120,19 @@ func (r *relays) dial(ctx context.Context, _, address string) (net.Conn, error) 
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, sessionSetupBudget)
-	defer cancel()
-	owner, err := r.conn.server.peers.find(ctx, nodeID)
-	if err != nil {
-		return nil, err
-	}
+	// Before the owner is looked up, or a request that gets this answer could read the gateways while
+	// they still name the owner's old address, and the next attempt would go there again.
 	r.mu.Lock()
 	last := r.failed[nodeID]
 	r.mu.Unlock()
 	if time.Since(last.at) < relayFailureTime {
 		return nil, last.err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sessionSetupBudget)
+	defer cancel()
+	owner, err := r.conn.server.peers.find(ctx, nodeID)
+	if err != nil {
+		return nil, err
 	}
 	conn, err := r.connect(ctx, owner)
 	if err != nil {
