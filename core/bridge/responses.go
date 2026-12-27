@@ -920,6 +920,11 @@ type ChatStream struct {
 	reasoned  bool
 	// textRunes counts the runes of the text sent, from which citations count their indexes.
 	textRunes int
+	// outputs and items are the output indexes and the IDs that an event of the output named, and
+	// unplaced reports one that named no index.
+	outputs  map[int]bool
+	items    map[string]bool
+	unplaced bool
 }
 
 // streamPartKind is the kind of a part of a stream's output.
@@ -962,6 +967,8 @@ func (s *ChatStream) Chunk(event *schemas.BifrostResponsesStreamResponse) *schem
 		s.parts = make(map[streamPartKey]*streamPart)
 		s.calls = make(map[int]uint16)
 		s.encrypted = make(map[int]bool)
+		s.outputs = make(map[int]bool)
+		s.items = make(map[string]bool)
 	}
 	if event.Response != nil {
 		s.identify(event.Response)
@@ -989,6 +996,14 @@ func (s *ChatStream) Chunk(event *schemas.BifrostResponsesStreamResponse) *schem
 			return ""
 		}
 		return *value
+	}
+	if event.Item != nil || event.Part != nil || event.Delta != nil {
+		s.outputs[output] = true
+		s.unplaced = s.unplaced || event.OutputIndex == nil
+		s.items[text(event.ItemID)] = true
+		if event.Item != nil {
+			s.items[text(event.Item.ID)] = true
+		}
 	}
 	switch event.Type {
 	case schemas.ResponsesStreamResponseTypeOutputItemAdded, schemas.ResponsesStreamResponseTypeOutputItemDone:
@@ -1045,6 +1060,7 @@ func (s *ChatStream) Chunk(event *schemas.BifrostResponsesStreamResponse) *schem
 		var incomplete *schemas.ResponsesResponseIncompleteDetails
 		if event.Response != nil {
 			incomplete = event.Response.IncompleteDetails
+			s.sendUnshown(event.Response.Output, delta, &choice)
 		}
 		choice.FinishReason = chatFinishReason(&status, incomplete, len(s.calls) > 0)
 	}
@@ -1067,6 +1083,22 @@ func (s *ChatStream) Chunk(event *schemas.BifrostResponsesStreamResponse) *schem
 		chunk.Usage = chatUsage(event.Response.Usage)
 	}
 	return chunk
+}
+
+// sendUnshown sends the items of the whole reply that no earlier event showed: Meta's Muse models
+// state a refusal in the last event alone. An item whose place or ID an event named stays out, and
+// so does every item once an event named no place, so that nothing reaches the client twice.
+func (s *ChatStream) sendUnshown(output []schemas.ResponsesMessage, delta *schemas.ChatStreamResponseChoiceDelta, choice *schemas.BifrostResponseChoice) {
+	if s.unplaced {
+		return
+	}
+	for index := range output {
+		item := &output[index]
+		if s.outputs[index] || item.ID != nil && *item.ID != "" && s.items[*item.ID] {
+			continue
+		}
+		s.item(index, item, true, delta, choice)
+	}
 }
 
 // identify takes the stream's identity from a response that an event describes, which the events

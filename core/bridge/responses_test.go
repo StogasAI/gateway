@@ -734,6 +734,45 @@ func TestResponsesStreamSendsWhatDeltasLeftOut(t *testing.T) {
 	agrees(t, accumulate(t, itemsOnly), openAIReply())
 }
 
+// The last event repeats the whole reply. What no earlier event showed reaches the client from there, all of the
+// reply or one item of it, and what an event showed does not come a second time, whatever its place in the reply.
+func TestResponsesStreamSendsWhatOnlyTheLastEventHolds(t *testing.T) {
+	kept := func(keep func(event *schemas.BifrostResponsesStreamResponse) bool) (events []*schemas.BifrostResponsesStreamResponse) {
+		for _, event := range openAIStream() {
+			if event.Response != nil || keep(event) {
+				events = append(events, event)
+			}
+		}
+		return events
+	}
+	agrees(t, accumulate(t, kept(func(*schemas.BifrostResponsesStreamResponse) bool { return false })), openAIReply())
+	last := len(openAIReply().Output) - 1
+	agrees(t, accumulate(t, kept(func(event *schemas.BifrostResponsesStreamResponse) bool { return *event.OutputIndex != last })), openAIReply())
+
+	// An item without events of its own stands before the message, whose events have another place then.
+	shown := func(place *int, id string) string {
+		reply := openAIReply()
+		reply.Output = []schemas.ResponsesMessage{
+			{ID: schemas.Ptr("ws_1"), Type: schemas.Ptr(schemas.ResponsesMessageTypeWebSearchCall)},
+			{ID: schemas.Ptr("msg_1"), Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage), Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
+				{Type: schemas.ResponsesOutputMessageContentTypeText, Text: schemas.Ptr("Hello")},
+			}}},
+		}
+		return *accumulate(t, []*schemas.BifrostResponsesStreamResponse{
+			openAIStream()[0],
+			{Type: schemas.ResponsesStreamResponseTypeOutputTextDelta, OutputIndex: place, ContentIndex: schemas.Ptr(0), ItemID: schemas.Ptr(id), Delta: schemas.Ptr("Hello")},
+			{Type: schemas.ResponsesStreamResponseTypeCompleted, Response: reply},
+		}).message.Content.ContentStr
+	}
+	for named, text := range map[string]string{
+		"its place in the reply": shown(schemas.Ptr(1), ""), "its ID and another place": shown(schemas.Ptr(0), "msg_1"), "no place": shown(nil, ""),
+	} {
+		if text != "Hello" {
+			t.Errorf("a message whose event named %s reaches the client as %q", named, text)
+		}
+	}
+}
+
 func TestResponsesStreamCatchesUpOnlyAnExtension(t *testing.T) {
 	var state ChatStream
 	text := func(kind schemas.ResponsesStreamResponseType, delta, whole *string) *schemas.ChatStreamResponseChoiceDelta {
