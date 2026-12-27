@@ -227,9 +227,9 @@ test('an encrypted rule for other resources is left out, and the rules around it
 		}
 	});
 	const rules = {
-		a_here: { include: { folders: [ids[0]] }, plugins: { redaction: redaction(1) } },
-		b_elsewhere: { include: { folders: [ids[1]] }, plugins: { redaction: redaction(2) } },
-		c_excluded: { exclude: { folders: [ids[0]] }, plugins: { redaction: redaction(3) } },
+		a_here: { include: [`folder:${ids[0]}`], plugins: { redaction: redaction(1) } },
+		b_elsewhere: { include: [`folder:${ids[1]}`], plugins: { redaction: redaction(2) } },
+		c_excluded: { exclude: [`folder:${ids[0]}`], plugins: { redaction: redaction(3) } },
 		d_everywhere: { plugins: { redaction: redaction(4) } }
 	};
 	const chain = (folder) => [
@@ -240,12 +240,12 @@ test('an encrypted rule for other resources is left out, and the rules around it
 	const shown = (folder) =>
 		inspectPolicy({ sources: chain(folder) }).effective.rules.map((rule) => [
 			rule.name,
-			rule.skipped?.scope,
+			rule.skipped,
 			rule.config.plugins.redaction
 		]);
 	assert.deepEqual(shown(ids[0]), [
 		['a_here', undefined, redaction(1)],
-		['c_excluded', 'folder', redaction(3)],
+		['c_excluded', `folder:${ids[0]}`, redaction(3)],
 		['d_everywhere', undefined, redaction(4)]
 	]);
 	assert.deepEqual(shown(ids[1]), [
