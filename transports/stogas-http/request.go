@@ -8,6 +8,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"net/http"
 )
@@ -160,9 +161,9 @@ func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 	}
 	// A credential check takes only its grant, and only a credential check takes one.
 	if ctx.request.URL.Path == byokCheckPath {
-		grant, err := s.runtime.ParseByokCheckGrant(token)
+		grant, err := s.runtime.ParseByokCheckGrant(token, s.unpaidTurn(ctx))
 		if err != nil {
-			s.writeBillingError(ctx, err)
+			s.writeLocalError(ctx, billingFailure{err})
 			return apiCredential{}, false
 		}
 		clearInferenceCredentials(ctx)
@@ -170,9 +171,9 @@ func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 	}
 	// Only Control uses a stored credential, with a grant for the one use.
 	if isStoredByokPath(ctx.request.URL.Path) {
-		grant, err := s.runtime.ParseStoredByokGrant(token)
+		grant, err := s.runtime.ParseStoredByokGrant(token, s.unpaidTurn(ctx))
 		if err != nil {
-			s.writeBillingError(ctx, err)
+			s.writeLocalError(ctx, billingFailure{err})
 			return apiCredential{}, false
 		}
 		clearInferenceCredentials(ctx)
@@ -181,9 +182,9 @@ func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 	// A member may check policy text with a grant instead of an API key, such as a plugin's
 	// settings before they encrypt them. No other request takes one.
 	if ctx.request.URL.Path == policyValidationPath && billing.IsPolicyCheckGrant(token) {
-		grant, err := s.runtime.ParsePolicyCheckGrant(token)
+		grant, err := s.runtime.ParsePolicyCheckGrant(token, s.unpaidTurn(ctx))
 		if err != nil {
-			s.writeBillingError(ctx, err)
+			s.writeLocalError(ctx, billingFailure{err})
 			return apiCredential{}, false
 		}
 		clearInferenceCredentials(ctx)
@@ -191,7 +192,7 @@ func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 	}
 	// A workload's token and a dashboard session's replace an API key wherever one goes.
 	if billing.IsTokenCredential(token) {
-		credential, credentialErr := s.runtime.ParseTokenCredential(token)
+		credential, credentialErr := s.runtime.ParseTokenCredential(token, s.unpaidTurn(ctx))
 		if credential != nil {
 			ctx.tokenCredential = credential
 		}
@@ -199,7 +200,7 @@ func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 			ctx.claims = credential.Claims
 		}
 		if credentialErr != nil {
-			s.writeBillingError(ctx, credentialErr)
+			s.writeLocalError(ctx, billingFailure{credentialErr})
 			return apiCredential{}, false
 		}
 		clearInferenceCredentials(ctx)
@@ -214,6 +215,26 @@ func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 		return apiCredential{}, false
 	}
 	return apiCredential{Raw: token, Claims: claims}, true
+}
+
+// unpaidTurn lets work that a request causes before anyone has paid for it wait for its client's turn.
+func (s *Server) unpaidTurn(ctx *requestContext) billing.Turn {
+	return func(do func()) error {
+		conn := ingressConn(ctx.request.Context())
+		if conn == nil {
+			do()
+			return nil
+		}
+		client := conn.Client()
+		if ctx.encrypted != nil && ctx.encrypted.Payer != "" {
+			client = ingress.Payer(ctx.encrypted.Payer)
+		}
+		err := s.turns.Run(ctx.request.Context(), client, ingress.Token, do)
+		if errors.Is(err, ingress.ErrBusy) {
+			return billing.ErrGatewayUnavailable
+		}
+		return err
+	}
 }
 
 func (s *Server) requireInferenceEnvelope(ctx *requestContext) (apiCredential, bool) {

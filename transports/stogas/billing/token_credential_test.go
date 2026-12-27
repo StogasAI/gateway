@@ -9,12 +9,15 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cloudflare/circl/sign/ed448"
 	"github.com/google/uuid"
+	"github.com/maximhq/bifrost/transports/stogas/recent"
 )
 
 func TestParseDashboardCredential(t *testing.T) {
@@ -38,6 +41,7 @@ func TestParseDashboardCredential(t *testing.T) {
 	credential, err := parseDashboardCredential(
 		dashboardCredentialPrefix+keyID+"."+token,
 		publicKey,
+		nil,
 		now,
 	)
 	if err != nil {
@@ -67,18 +71,159 @@ func TestParseDashboardCredentialRejectsExpiredAndWrongSignature(t *testing.T) {
 	})
 	raw := dashboardCredentialPrefix + mustUUIDV7(t) + "." + token
 
-	if _, err := parseDashboardCredential(raw, publicKey, now); err == nil {
+	if _, err := parseDashboardCredential(raw, publicKey, nil, now); err == nil {
 		t.Fatal("expired credential was accepted")
 	}
-	if _, err := parseDashboardCredential(raw, otherPublicKey, now.Add(-2*time.Second)); err == nil {
+	if _, err := parseDashboardCredential(raw, otherPublicKey, nil, now.Add(-2*time.Second)); err == nil {
 		t.Fatal("credential with the wrong signing key was accepted")
 	}
 }
 
-func TestATokenNeedsBothSignatures(t *testing.T) {
+func TestATokenNeedsAllThreeSignatures(t *testing.T) {
 	control, attacker := newInferenceTokenTestKey(t), newInferenceTokenTestKey(t)
 	now := time.Date(2026, time.July, 27, 12, 0, 0, 0, time.UTC)
-	claims := dashboardTokenClaims{
+	claims := dashboardTestClaims(t, now)
+	token := signDashboardToken(t, control, claims)
+	parts := strings.Split(token, ".")
+	part := func(number int, change func([]byte) []byte) string {
+		raw, err := base64.RawURLEncoding.DecodeString(parts[number])
+		if err != nil {
+			t.Fatal(err)
+		}
+		forged := slices.Clone(parts)
+		forged[number] = base64.RawURLEncoding.EncodeToString(change(raw))
+		return strings.Join(forged, ".")
+	}
+	of := func(change func(*inferenceTokenTestKey)) string {
+		key := control
+		change(&key)
+		return signDashboardToken(t, key, claims)
+	}
+	other := claims
+	other.Subject = mustUUIDV7(t)
+	forged := map[string]string{
+		"claims of another token":            strings.Join([]string{parts[0], strings.Split(signDashboardToken(t, attacker, other), ".")[1], parts[2], parts[3], parts[4]}, "."),
+		"an ML-DSA-87 signature of others":   of(func(k *inferenceTokenTestKey) { k.mldsa = attacker.mldsa }),
+		"an ES384 signature of others":       of(func(k *inferenceTokenTestKey) { k.ecdsa = attacker.ecdsa }),
+		"an Ed448 signature of others":       of(func(k *inferenceTokenTestKey) { k.ed448 = attacker.ed448 }),
+		"no Ed448 signature":                 strings.Join(parts[:4], "."),
+		"no signature":                       strings.Join(parts[:2], ".") + "...",
+		"its curve signatures in reverse":    strings.Join([]string{parts[0], parts[1], parts[2], parts[4], parts[3]}, "."),
+		"a sixth part":                       token + "." + parts[4],
+		"another header":                     part(0, func([]byte) []byte { return []byte(`{"alg":"ES384","typ":"JWT"}`) }),
+		"claims with a changed first letter": part(1, func(raw []byte) []byte { raw[2] ^= 1; return raw }),
+	}
+	for number, name := range map[int]string{2: "ML-DSA-87", 3: "ES384", 4: "Ed448"} {
+		forged["a changed "+name+" signature"] = part(number, func(raw []byte) []byte { raw[len(raw)/3] ^= 1; return raw })
+		forged["a "+name+" signature without its last byte"] = part(number, func(raw []byte) []byte { return raw[:len(raw)-1] })
+		forged["a "+name+" signature of zeros"] = part(number, func(raw []byte) []byte { return make([]byte, len(raw)) })
+	}
+	// A forged token stays refused after the genuine one was accepted.
+	for _, moment := range []string{"before", "after"} {
+		for name, forged := range forged {
+			if _, err := verifyDashboardToken(forged, control.public, nil, now); !errors.Is(err, ErrInvalidAPIKey) {
+				t.Errorf("a token with %s, %s the genuine one: %v", name, moment, err)
+			}
+		}
+		if _, err := verifyDashboardToken(token, control.public, nil, now); err != nil {
+			t.Fatalf("valid token was rejected: %v", err)
+		}
+	}
+}
+
+func TestTheSignaturesOfATokenAreCheckedOnce(t *testing.T) {
+	control := newInferenceTokenTestKey(t)
+	now := time.Date(2026, time.July, 27, 12, 0, 0, 0, time.UTC)
+	token := signDashboardToken(t, control, dashboardTestClaims(t, now))
+	turns := 0
+	turn := func(do func()) error { turns++; do(); return nil }
+	open := func(token string, at time.Time, turn Turn) error {
+		_, err := verifyDashboardToken(token, control.public, turn, at)
+		return err
+	}
+
+	// A client whose turn does not come learns why, and nothing is remembered.
+	if err := open(token, now, func(func()) error { return ErrGatewayUnavailable }); !errors.Is(err, ErrGatewayUnavailable) {
+		t.Fatalf("a check without a turn: %v", err)
+	}
+	for range 3 {
+		if err := open(token, now, turn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if turns != 1 {
+		t.Fatalf("three requests with one token took %d checks", turns)
+	}
+	// The end of a token counts although its signatures are known.
+	if err := open(token, now.Add(15*time.Minute), turn); !errors.Is(err, ErrInvalidAPIKey) || turns != 1 {
+		t.Fatalf("a known token after its end: %v, %d checks", err, turns)
+	}
+	// What cannot be a token takes no turn from anyone, and a forged one takes its own each time.
+	parts := strings.Split(token, ".")
+	if err := open(strings.Join(parts[:4], ".")+".AAAA", now, turn); err == nil || turns != 1 {
+		t.Fatalf("a token without a whole signature: %v, %d checks", err, turns)
+	}
+	parts[4] = base64.RawURLEncoding.EncodeToString(make([]byte, ed448.SignatureSize))
+	for range 2 {
+		if err := open(strings.Join(parts, "."), now, turn); err == nil {
+			t.Fatal("a forged token was accepted")
+		}
+	}
+	if turns != 3 {
+		t.Fatalf("two forged tokens took %d checks", turns-1)
+	}
+
+	// Requests that wait with the same new token need one check. This key would fail another.
+	next := signDashboardToken(t, control, dashboardTestClaims(t, now))
+	genuine := control.public.ed448
+	if err := open(next, now, func(do func()) error {
+		if err := open(next, now, nil); err != nil {
+			t.Fatal(err)
+		}
+		control.public.ed448 = make([]byte, ed448.PublicKeySize)
+		do()
+		return nil
+	}); err != nil {
+		t.Fatalf("a token that another request brought meanwhile: %v", err)
+	}
+	control.public.ed448 = genuine
+
+	// A gateway that forgot a token checks it again.
+	control.public.genuine = recent.NewMap[[sha512.Size]byte, bool](1)
+	for _, token := range []string{token, next, signDashboardToken(t, control, dashboardTestClaims(t, now)), token} {
+		turns = 0
+		if err := open(token, now, turn); err != nil || turns != 1 {
+			t.Fatalf("a token that was forgotten: %v, %d checks", err, turns)
+		}
+	}
+}
+
+func BenchmarkOpenToken(b *testing.B) {
+	control := newInferenceTokenTestKey(b)
+	now := time.Now()
+	token := signDashboardToken(b, control, dashboardTestClaims(b, now))
+	parts := strings.Split(token, ".")
+	parts[4] = base64.RawURLEncoding.EncodeToString(make([]byte, ed448.SignatureSize))
+	for name, input := range map[string]struct {
+		token string
+		size  int
+	}{"known": {token, 1}, "unknown": {token, 0}, "forged": {strings.Join(parts, "."), 1}} {
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				if input.size == 0 {
+					control.public.genuine = recent.NewMap[[sha512.Size]byte, bool](1)
+				}
+				if _, err := verifyDashboardToken(input.token, control.public, nil, now); (err == nil) == (name == "forged") {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func dashboardTestClaims(t testing.TB, now time.Time) dashboardTokenClaims {
+	t.Helper()
+	return dashboardTokenClaims{
 		Audience:  inferenceTokenAudience,
 		ExpiresAt: now.Add(15 * time.Minute).Unix(),
 		IssuedAt:  now.Unix(),
@@ -87,39 +232,6 @@ func TestATokenNeedsBothSignatures(t *testing.T) {
 		Scope:     inferenceTokenScope,
 		SessionID: mustUUIDV7(t),
 		Subject:   mustUUIDV7(t),
-	}
-	token := signDashboardToken(t, control, claims)
-	if _, err := verifyDashboardToken(token, control.public, now); err != nil {
-		t.Fatalf("valid token was rejected: %v", err)
-	}
-	parts := strings.Split(token, ".")
-	changed := func(part int) string {
-		raw, err := base64.RawURLEncoding.DecodeString(parts[part])
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw[len(raw)/3] ^= 1
-		forged := slices.Clone(parts)
-		forged[part] = base64.RawURLEncoding.EncodeToString(raw)
-		return strings.Join(forged, ".")
-	}
-	other := claims
-	other.Subject = mustUUIDV7(t)
-	for name, forged := range map[string]string{
-		"claims of another token":          strings.Join([]string{parts[0], strings.Split(signDashboardToken(t, attacker, other), ".")[1], parts[2], parts[3]}, "."),
-		"a changed ML-DSA-87 signature":    changed(2),
-		"a changed ES384 signature":        changed(3),
-		"an ML-DSA-87 signature of others": signDashboardToken(t, inferenceTokenTestKey{mldsa: attacker.mldsa, ecdsa: control.ecdsa}, claims),
-		"an ES384 signature of others":     signDashboardToken(t, inferenceTokenTestKey{mldsa: control.mldsa, ecdsa: attacker.ecdsa}, claims),
-		"no ES384 signature":               strings.Join(parts[:3], "."),
-		"an empty ES384 signature":         strings.Join(parts[:3], ".") + ".",
-		"no ML-DSA-87 signature":           strings.Join([]string{parts[0], parts[1], parts[3]}, "."),
-		"its signatures in reverse":        strings.Join([]string{parts[0], parts[1], parts[3], parts[2]}, "."),
-		"a fifth part":                     token + "." + parts[3],
-	} {
-		if _, err := verifyDashboardToken(forged, control.public, now); err == nil {
-			t.Errorf("a token with %s was accepted", name)
-		}
 	}
 }
 
@@ -127,20 +239,12 @@ func TestDashboardAdmissionUsesSignedPrincipalInsteadOfKeyPrefix(t *testing.T) {
 	privateKey := newInferenceTokenTestKey(t)
 	publicKey := privateKey.public
 	now := time.Date(2026, time.July, 27, 12, 0, 0, 0, time.UTC)
-	token := signDashboardToken(t, privateKey, dashboardTokenClaims{
-		Audience:  inferenceTokenAudience,
-		ExpiresAt: now.Add(15 * time.Minute).Unix(),
-		IssuedAt:  now.Unix(),
-		Issuer:    inferenceTokenIssuer,
-		JWTID:     mustUUIDV7(t),
-		Scope:     inferenceTokenScope,
-		SessionID: mustUUIDV7(t),
-		Subject:   mustUUIDV7(t),
-	})
+	token := signDashboardToken(t, privateKey, dashboardTestClaims(t, now))
 
 	first, err := parseDashboardCredential(
 		dashboardCredentialPrefix+mustUUIDV7(t)+"."+token,
 		publicKey,
+		nil,
 		now,
 	)
 	if err != nil {
@@ -149,6 +253,7 @@ func TestDashboardAdmissionUsesSignedPrincipalInsteadOfKeyPrefix(t *testing.T) {
 	second, err := parseDashboardCredential(
 		dashboardCredentialPrefix+mustUUIDV7(t)+"."+token,
 		publicKey,
+		nil,
 		now,
 	)
 	if err != nil {
@@ -214,7 +319,7 @@ func TestParseWorkloadCredential(t *testing.T) {
 		return workloadCredentialPrefix + signDashboardToken(t, privateKey, value)
 	}
 
-	credential, err := parseTokenCredential(claims(nil), privateKey.public, now)
+	credential, err := parseTokenCredential(claims(nil), privateKey.public, nil, now)
 	if err != nil {
 		t.Fatalf("valid workload credential was rejected: %v", err)
 	}
@@ -250,7 +355,7 @@ func TestParseWorkloadCredential(t *testing.T) {
 		"dashboard prefix": dashboardCredentialPrefix + keyID + "." + strings.TrimPrefix(claims(nil), workloadCredentialPrefix),
 	}
 	for name, raw := range refused {
-		if _, err := parseTokenCredential(raw, privateKey.public, now); err == nil {
+		if _, err := parseTokenCredential(raw, privateKey.public, nil, now); err == nil {
 			t.Errorf("%s: credential was accepted", name)
 		}
 	}
@@ -269,10 +374,11 @@ func TestParseWorkloadCredential(t *testing.T) {
 type inferenceTokenTestKey struct {
 	mldsa  *mldsa.PrivateKey
 	ecdsa  *ecdsa.PrivateKey
+	ed448  ed448.PrivateKey
 	public *inferenceTokenKey
 }
 
-func newInferenceTokenTestKey(t *testing.T) inferenceTokenTestKey {
+func newInferenceTokenTestKey(t testing.TB) inferenceTokenTestKey {
 	t.Helper()
 	mldsaKey, err := mldsa.GenerateKey(mldsa.MLDSA87())
 	if err != nil {
@@ -286,17 +392,21 @@ func newInferenceTokenTestKey(t *testing.T) inferenceTokenTestKey {
 	if err != nil {
 		t.Fatal(err)
 	}
+	edwards, ed448Key, err := ed448.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
 	public, err := parseInferenceTokenPublicKey(
-		base64.RawURLEncoding.EncodeToString(append(mldsaKey.PublicKey().Bytes(), point...)),
+		base64.RawURLEncoding.EncodeToString(slices.Concat(mldsaKey.PublicKey().Bytes(), point, edwards)),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return inferenceTokenTestKey{mldsa: mldsaKey, ecdsa: ecdsaKey, public: public}
+	return inferenceTokenTestKey{mldsa: mldsaKey, ecdsa: ecdsaKey, ed448: ed448Key, public: public}
 }
 
 // signDashboardToken signs claims as Control signs every token it gives the gateway.
-func signDashboardToken(t *testing.T, privateKey inferenceTokenTestKey, claims any) string {
+func signDashboardToken(t testing.TB, privateKey inferenceTokenTestKey, claims any) string {
 	t.Helper()
 	encode := func(value any) string {
 		data, err := json.Marshal(value)
@@ -305,7 +415,7 @@ func signDashboardToken(t *testing.T, privateKey inferenceTokenTestKey, claims a
 		}
 		return base64.RawURLEncoding.EncodeToString(data)
 	}
-	signed := encode(dashboardTokenHeader{Algorithm: inferenceTokenAlgorithm, Type: "JWT"}) + "." + encode(claims)
+	signed := encode(signedTokenHeader{Algorithm: inferenceTokenAlgorithm, Type: "JWT"}) + "." + encode(claims)
 	mldsaSignature, err := privateKey.mldsa.Sign(nil, []byte(signed), crypto.Hash(0))
 	if err != nil {
 		t.Fatal(err)
@@ -318,11 +428,13 @@ func signDashboardToken(t *testing.T, privateKey inferenceTokenTestKey, claims a
 	ecdsaSignature := make([]byte, p384SignatureSize)
 	r.FillBytes(ecdsaSignature[:p384SignatureSize/2])
 	s.FillBytes(ecdsaSignature[p384SignatureSize/2:])
-	return signed + "." + base64.RawURLEncoding.EncodeToString(mldsaSignature) + "." +
-		base64.RawURLEncoding.EncodeToString(ecdsaSignature)
+	for _, signature := range [][]byte{mldsaSignature, ecdsaSignature, ed448.Sign(privateKey.ed448, []byte(signed), "")} {
+		signed += "." + base64.RawURLEncoding.EncodeToString(signature)
+	}
+	return signed
 }
 
-func mustUUIDV7(t *testing.T) string {
+func mustUUIDV7(t testing.TB) string {
 	t.Helper()
 	id, err := uuid.NewV7()
 	if err != nil {

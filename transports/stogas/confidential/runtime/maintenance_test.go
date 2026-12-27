@@ -18,6 +18,7 @@ import (
 
 	verifier "github.com/StogasAI/stogas/go"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/identity"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/provision"
 )
@@ -272,18 +273,8 @@ func TestMaintenanceAdmissionReadsRaceSafelyWithAppraisalAndDrain(t *testing.T) 
 	}
 }
 
-func testNodeKeys(t *testing.T) *verifier.NodeKeys {
-	t.Helper()
-	keys, err := verifier.GenerateNodeKeys(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(keys.Close)
-	return keys
-}
-
 func TestCertificateRenewalRetainsInstalledStateAndRespectsTerminalDrain(t *testing.T) {
-	keys := testNodeKeys(t)
+	keys := boottest.Shared(t).Keys
 	for _, tc := range []struct {
 		name                        string
 		status                      string
@@ -347,7 +338,7 @@ func TestRegistrationAcknowledgementRetriesWithoutChangingLocalAdmission(t *test
 	evidence := fixtureEvidence(t, fixture)
 	snapshot, summary := fixtureSnapshot(t, evidence, fixture.Evidence)
 	document := fixture.Boot.document(t)
-	keys := testNodeKeys(t)
+	keys := boottest.Shared(t).Keys
 	for _, terminal := range []bool{false, true} {
 		t.Run(map[bool]string{false: "retry recovers", true: "drain cancels retry"}[terminal], func(t *testing.T) {
 			m := &bootMaintenance{evidence: evidence, boot: attest.BootEvidence{Document: document, Inclusion: fixture.Inclusion}, certs: maintenanceCertificate(t, evidence.now()), keys: keys}

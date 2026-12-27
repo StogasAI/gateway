@@ -411,13 +411,13 @@ func (s *Service) ParseAPIKey(rawAPIKey string) (*APIKeyClaims, error) {
 	return claims, s.admitOrganization(claims.admissionKey, claims.OrganizationID, now)
 }
 
-func (s *Service) ParseTokenCredential(raw string) (*TokenCredential, error) {
+func (s *Service) ParseTokenCredential(raw string, turn Turn) (*TokenCredential, error) {
 	if s == nil || s.inferenceTokenPublicKey == nil {
 		return nil, ErrInvalidAPIKey
 	}
-	credential, err := parseTokenCredential(raw, s.inferenceTokenPublicKey, time.Now())
+	credential, err := parseTokenCredential(raw, s.inferenceTokenPublicKey, turn, time.Now())
 	if err != nil {
-		return nil, ErrInvalidAPIKey
+		return nil, err
 	}
 	cacheKey := tokenAdmissionKey(credential)
 	now := time.Now()

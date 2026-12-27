@@ -14,7 +14,7 @@ import (
 )
 
 // The core accepts a request this long after a later one arrived.
-const lateRequests = time.Minute
+const lateRequests = 5 * time.Minute
 
 func TestAForgedStartUsesNoKeyHoweverFarAheadItIs(t *testing.T) {
 	session, client := testServerSession(t, ref.MLKEM1024P384)
@@ -93,13 +93,13 @@ func TestLateRequestsExpireAndAdmittedWorkDoesNot(t *testing.T) {
 	})
 }
 
-// Each request arrives once, in any order and at any distance, until a minute after a later one.
+// Each request arrives once, in any order and at any distance, until five minutes after a later one.
 func TestReorderedStartsMatchTheModel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		session, client := testServerSession(t, ref.MLKEM1024)
 		defer session.Close()
 		random := rand.New(rand.NewPCG(16, 42))
-		// The newest number rises by about 150 within the minute, so the lowest of the 256 numbers
+		// The newest number rises by about 150 in five minutes, so the lowest of the 256 numbers
 		// that a step picks from are too late.
 		const steps, each, spread = 1600, 2, 256
 		encoded := make([][]byte, steps/each+spread)
@@ -112,7 +112,7 @@ func TestReorderedStartsMatchTheModel(t *testing.T) {
 		var next uint64
 		for index := range steps {
 			if index%97 == 0 {
-				time.Sleep(19 * time.Second)
+				time.Sleep(95 * time.Second)
 			}
 			number := uint64(index/each) + random.Uint64N(spread)
 			now := time.Now()

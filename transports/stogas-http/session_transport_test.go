@@ -21,25 +21,15 @@ import (
 	"testing/synctest"
 	"time"
 
-	verifier "github.com/StogasAI/stogas/go"
 	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
-
-func testBatchSigner(t testing.TB) *verifier.NodeKeys {
-	t.Helper()
-	keys, err := verifier.GenerateNodeKeys(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(keys.Close)
-	return keys
-}
 
 type sessionTestAttester struct {
 	calls atomic.Int64
@@ -100,7 +90,7 @@ func newSessionGateway(t *testing.T, nodeID string, reporter *sessionTestAtteste
 	if err := memory.protectRequestMemory(128 * 1024 * 1024); err != nil {
 		t.Fatal(err)
 	}
-	batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), memory.confidentialReservation(quoteRetainedBytes))
+	batcher, err := attest.NewBatcher(reporter, boottest.Shared(t).Keys, memory.confidentialReservation(quoteRetainedBytes))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -910,7 +900,7 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 	synctest.Test(t, func(t *testing.T) {
 		memory := &requestMemoryAdmission{budget: budgetToStart(minimumRequestWeightBytes + 2*encryptedSessionRetainedBytes + quoteRetainedBytes)}
 		reporter := new(sessionTestAttester)
-		batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), memory.confidentialReservation(quoteRetainedBytes))
+		batcher, err := attest.NewBatcher(reporter, boottest.Shared(t).Keys, memory.confidentialReservation(quoteRetainedBytes))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -997,7 +987,7 @@ func TestSessionHTTPSetupDeadlineIncludesUploadAndStalledQuote(t *testing.T) {
 		blocked := make(chan struct{})
 		reporter := &sessionTestAttester{block: blocked}
 		var quoteBytes atomic.Int64
-		batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), func() (func(), bool) { quoteBytes.Add(1); return func() { quoteBytes.Add(-1) }, true })
+		batcher, err := attest.NewBatcher(reporter, boottest.Shared(t).Keys, func() (func(), bool) { quoteBytes.Add(1); return func() { quoteBytes.Add(-1) }, true })
 		if err != nil {
 			t.Fatal(err)
 		}

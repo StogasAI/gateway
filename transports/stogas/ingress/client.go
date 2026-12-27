@@ -47,6 +47,9 @@ const (
 	Setup
 	FirstTurn
 	Turn
+	// Token is to check the signatures of a token that the gateway has not seen. It takes a place among
+	// the key exchanges, because it is as much work as a small one.
+	Token
 )
 
 type clientStep struct {

@@ -8,12 +8,13 @@ require (
 	cel.dev/cel-go v0.33.5
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.24.1
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
-	github.com/StogasAI/stogas/go v0.0.0-20261225221955-468f664ca3c1
-	github.com/StogasAI/stogas/go/reference v0.0.0-20261225221955-468f664ca3c1
+	github.com/StogasAI/stogas/go v0.0.0-20261227024227-57ec1e24ea3b
+	github.com/StogasAI/stogas/go/reference v0.0.0-20261227024227-57ec1e24ea3b
 	github.com/andybalholm/brotli v1.3.0
 	github.com/aws/aws-sdk-go-v2 v1.51.1
 	github.com/aws/smithy-go v1.32.0
 	github.com/bytedance/sonic v1.16.0
+	github.com/cloudflare/circl v1.6.5
 	github.com/cyberphone/json-canonicalization v0.0.0-20261011152517-32a48195b9b2
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/go-tdx-guest v0.3.2-0.20261221231250-5e6d11c8f058
@@ -66,7 +67,6 @@ require (
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic/loader v0.5.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/cloudwego/base64x v0.1.6 // indirect
 	github.com/fasthttp/websocket v1.5.12 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.6 // indirect

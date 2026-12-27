@@ -136,25 +136,25 @@ func (r *Runtime) ParseAPIKey(rawAPIKey string) (*billing.APIKeyClaims, error) {
 	return r.billing.ParseAPIKey(rawAPIKey)
 }
 
-func (r *Runtime) ParseTokenCredential(raw string) (*billing.TokenCredential, error) {
+func (r *Runtime) ParseTokenCredential(raw string, turn billing.Turn) (*billing.TokenCredential, error) {
 	if r == nil || r.billing == nil {
 		return nil, billing.ErrInvalidAPIKey
 	}
-	return r.billing.ParseTokenCredential(raw)
+	return r.billing.ParseTokenCredential(raw, turn)
 }
 
-func (r *Runtime) ParseByokCheckGrant(raw string) (*billing.ByokCheckGrant, error) {
+func (r *Runtime) ParseByokCheckGrant(raw string, turn billing.Turn) (*billing.ByokCheckGrant, error) {
 	if r == nil || r.billing == nil {
 		return nil, billing.ErrByokCheckGrant
 	}
-	return r.billing.ParseByokCheckGrant(raw)
+	return r.billing.ParseByokCheckGrant(raw, turn)
 }
 
-func (r *Runtime) ParsePolicyCheckGrant(raw string) (*billing.PolicyCheckGrant, error) {
+func (r *Runtime) ParsePolicyCheckGrant(raw string, turn billing.Turn) (*billing.PolicyCheckGrant, error) {
 	if r == nil || r.billing == nil {
 		return nil, billing.ErrPolicyCheckGrant
 	}
-	return r.billing.ParsePolicyCheckGrant(raw)
+	return r.billing.ParsePolicyCheckGrant(raw, turn)
 }
 
 func (r *Runtime) Billing() *billing.Service {

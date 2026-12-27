@@ -24,8 +24,8 @@
 			"narSha256": "0lkd9mvii7k5qrgicaypzarrchmg71kcvil9lph2bz5s0gdwcs1c"
 		},
 		"stogasVerifier": {
-			"commit": "468f664ca3c1a0fbcfa9afea96ff4dbf8052e248",
-			"narSha256": "1wnn3v4i9w3qpkxbyjpg09ckavrwkni7jvv3kc3q1bmg7hz2w47b"
+			"commit": "57ec1e24ea3bfccbf1f47ee0b921950da4a38070",
+			"narSha256": "01yqprawgjcy2j9xx07cz0lx56l6gjakgc2cybn1r98p8wi2483k"
 		},
 		"svsm": {
 			"version": "2026.09-devel",

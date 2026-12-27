@@ -28,11 +28,9 @@ type Batch struct {
 	SealedAt   string `json:"sealed_at"`
 	LeafCount  uint32 `json:"leaf_count"`
 	Root       string `json:"root"`
-	// Signature holds one signature by each of the boot's algorithms. Only the last one of a
-	// batch has the hash-based part, which Lasting reports.
-	Signature json.RawMessage `json:"signature"`
-	Leaves    string          `json:"leaves"`
-	Lasting   bool            `json:"-"`
+	// Signature holds one signature by each of the boot's algorithms.
+	Signature reference.Signature `json:"signature"`
+	Leaves    string              `json:"leaves"`
 }
 
 // Leaf is a row's leaf: SHA-512 of a zero byte, the row domain and the row's RFC 8785 form.
@@ -77,14 +75,12 @@ func Verify(public reference.PublicKey, boot [64]byte, line []byte, rows ...[]by
 	root := Root(leaves)
 	opened, openedErr := time.Parse(time.RFC3339Nano, batch.OpenedAt)
 	sealed, sealedErr := time.Parse(time.RFC3339Nano, batch.SealedAt)
-	var signature reference.Signature
-	signatureErr := json.Unmarshal(batch.Signature, &signature)
 	switch {
 	case batch.Schema != "stogas.log-batch.v1" || batch.BootSHA512 != hex.EncodeToString(boot[:]):
 		return batch, errors.New("the batch names another schema or boot")
 	case batch.Root != hex.EncodeToString(root[:]):
 		return batch, errors.New("the root does not match the leaves")
-	case openedErr != nil || sealedErr != nil || signatureErr != nil:
+	case openedErr != nil || sealedErr != nil:
 		return batch, errors.New("the batch is malformed")
 	case opened.Format("2006-01-02T15:04:05.000Z") != batch.OpenedAt || sealed.Format("2006-01-02T15:04:05.000Z") != batch.SealedAt:
 		return batch, errors.New("the batch times are not UTC milliseconds")
@@ -96,10 +92,9 @@ func Verify(public reference.PublicKey, boot [64]byte, line []byte, rows ...[]by
 	message = binary.BigEndian.AppendUint64(message, uint64(sealed.UnixMilli()))
 	message = binary.BigEndian.AppendUint32(message, batch.LeafCount)
 	message = append(message, root[:]...)
-	if err := public.Verify(message, signature); err != nil {
+	if err := public.VerifyLasting(message, batch.Signature); err != nil {
 		return batch, fmt.Errorf("the batch signature fails: %w", err)
 	}
-	batch.Lasting = signature.SLHDSA != nil
 	for _, row := range rows {
 		var place struct {
 			NodeID   string `json:"node_id"`

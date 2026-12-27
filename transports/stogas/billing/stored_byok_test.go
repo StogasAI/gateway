@@ -32,7 +32,7 @@ func TestParseStoredByokGrant(t *testing.T) {
 	key := newInferenceTokenTestKey(t)
 	now := time.Date(2026, time.November, 3, 12, 0, 0, 0, time.UTC)
 	claims := storedByokTestClaims(t, now)
-	grant, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, claims), key.public, now)
+	grant, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, claims), key.public, nil, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,13 +40,13 @@ func TestParseStoredByokGrant(t *testing.T) {
 		t.Fatalf("grant = %#v", grant)
 	}
 	// Within the clock skew a grant that Control issued a moment ahead still verifies.
-	if _, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, claims), key.public, now.Add(-20*time.Second)); err != nil {
+	if _, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, claims), key.public, nil, now.Add(-20*time.Second)); err != nil {
 		t.Fatalf("grant issued within the clock skew: %v", err)
 	}
 	for _, scope := range []string{StoredByokCheck, StoredByokDeployments} {
 		use := claims
 		use.Scope = scope
-		if grant, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, use), key.public, now); err != nil || grant.Scope != scope {
+		if grant, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, use), key.public, nil, now); err != nil || grant.Scope != scope {
 			t.Fatalf("%s grant = %#v, %v", scope, grant, err)
 		}
 	}
@@ -75,7 +75,7 @@ func TestParseStoredByokGrant(t *testing.T) {
 			changed := claims
 			change(&changed)
 			raw := storedByokGrantPrefix + signDashboardToken(t, key, changed)
-			if _, err := parseStoredByokGrant(raw, key.public, now); !errors.Is(err, ErrStoredByokGrant) {
+			if _, err := parseStoredByokGrant(raw, key.public, nil, now); !errors.Is(err, ErrStoredByokGrant) {
 				t.Fatalf("err = %v, want ErrStoredByokGrant", err)
 			}
 		})
@@ -86,13 +86,13 @@ func TestParseStoredByokGrant(t *testing.T) {
 		encoded, _ := json.Marshal(claims)
 		_ = json.Unmarshal(encoded, &withExtra)
 		withExtra["sub"] = mustUUIDV7(t)
-		if _, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, withExtra), key.public, now); err == nil {
+		if _, err := parseStoredByokGrant(storedByokGrantPrefix+signDashboardToken(t, key, withExtra), key.public, nil, now); err == nil {
 			t.Fatal("a grant with an unknown claim verified")
 		}
 	})
 	t.Run("another signer", func(t *testing.T) {
 		raw := storedByokGrantPrefix + signDashboardToken(t, newInferenceTokenTestKey(t), claims)
-		if _, err := parseStoredByokGrant(raw, key.public, now); err == nil {
+		if _, err := parseStoredByokGrant(raw, key.public, nil, now); err == nil {
 			t.Fatal("a grant from another signer verified")
 		}
 	})
@@ -100,25 +100,25 @@ func TestParseStoredByokGrant(t *testing.T) {
 	// opens a stored one, and Control's grant never checks a member's credential or makes a request.
 	t.Run("other tokens", func(t *testing.T) {
 		member := signDashboardToken(t, key, byokCheckTestClaims(t, now))
-		if _, err := parseStoredByokGrant(storedByokGrantPrefix+member, key.public, now); err == nil {
+		if _, err := parseStoredByokGrant(storedByokGrantPrefix+member, key.public, nil, now); err == nil {
 			t.Fatal("a member's check grant worked as a stored credential grant")
 		}
 		stored := signDashboardToken(t, key, claims)
-		if _, err := parseByokCheckGrant(byokCheckGrantPrefix+stored, key.public, now); err == nil {
+		if _, err := parseByokCheckGrant(byokCheckGrantPrefix+stored, key.public, nil, now); err == nil {
 			t.Fatal("a stored credential grant worked as a member's check grant")
 		}
-		if _, err := parsePolicyCheckGrant(policyCheckGrantPrefix+stored, key.public, now); err == nil {
+		if _, err := parsePolicyCheckGrant(policyCheckGrantPrefix+stored, key.public, nil, now); err == nil {
 			t.Fatal("a stored credential grant worked as a policy check grant")
 		}
-		if _, err := parseDashboardCredential(dashboardCredentialPrefix+mustUUIDV7(t)+"."+stored, key.public, now); err == nil {
+		if _, err := parseDashboardCredential(dashboardCredentialPrefix+mustUUIDV7(t)+"."+stored, key.public, nil, now); err == nil {
 			t.Fatal("a stored credential grant worked as a dashboard credential")
 		}
-		if _, err := parseStoredByokGrant(byokCheckGrantPrefix+stored, key.public, now); err == nil {
+		if _, err := parseStoredByokGrant(byokCheckGrantPrefix+stored, key.public, nil, now); err == nil {
 			t.Fatal("a stored credential grant verified under another prefix")
 		}
 	})
 	t.Run("without prefix", func(t *testing.T) {
-		if _, err := parseStoredByokGrant(signDashboardToken(t, key, claims), key.public, now); err == nil {
+		if _, err := parseStoredByokGrant(signDashboardToken(t, key, claims), key.public, nil, now); err == nil {
 			t.Fatal("a grant without its prefix verified")
 		}
 	})

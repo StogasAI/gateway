@@ -34,11 +34,11 @@ type StoredByokProbeRequest struct {
 }
 
 // ParseStoredByokGrant verifies a grant that Control signed for one use of a stored credential.
-func (r *Runtime) ParseStoredByokGrant(raw string) (*billing.StoredByokGrant, error) {
+func (r *Runtime) ParseStoredByokGrant(raw string, turn billing.Turn) (*billing.StoredByokGrant, error) {
 	if r == nil || r.billing == nil {
 		return nil, billing.ErrStoredByokGrant
 	}
-	return r.billing.ParseStoredByokGrant(raw)
+	return r.billing.ParseStoredByokGrant(raw, turn)
 }
 
 // storedByokOpener opens the secret that Control sealed for a grant's credential.

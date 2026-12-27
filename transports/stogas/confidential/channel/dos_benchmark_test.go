@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
@@ -69,7 +70,7 @@ type dosSetup struct {
 func newDoSSetup(t testing.TB) *dosSetup {
 	t.Helper()
 	reporter := &setupReporter{}
-	batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), func() (func(), bool) { return func() {}, true })
+	batcher, err := attest.NewBatcher(reporter, boottest.Shared(t).Keys, func() (func(), bool) { return func() {}, true })
 	if err != nil {
 		t.Fatal(err)
 	}

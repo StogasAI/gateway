@@ -17,6 +17,7 @@ import (
 	"github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/billing/batchtest"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
 	"github.com/maximhq/bifrost/transports/stogas/money"
@@ -25,37 +26,16 @@ import (
 
 const testCatalogDigest = "sha512:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-// receiptService signs under fresh keys committed by a synthetic boot document.
+// receiptService signs with the keys of a synthetic boot.
 func receiptService(t *testing.T) (*Service, [64]byte, reference.PublicKey) {
 	t.Helper()
-	keys, err := verifier.GenerateNodeKeys(nil)
+	boot := boottest.Shared(t)
+	digest := sha512.Sum512(boot.Document)
+	service, err := New(digest, "amber-anchor-00", boot.Keys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(keys.Close)
-	report := make([]byte, 0x4a0)
-	data, err := keys.ReportData(1, [64]byte{1}, [32]byte{2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	copy(report[0x50:], data[:])
-	document, err := keys.BootDocument(1, [64]byte{1}, [32]byte{2}, report, [64]byte{3})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var boot struct {
-		ReportData struct {
-			SigningPublicKey reference.PublicKey `json:"signing_public_key"`
-		} `json:"report_data"`
-	}
-	if err := json.Unmarshal(document, &boot); err != nil {
-		t.Fatal(err)
-	}
-	service, err := New(sha512.Sum512(document), "amber-anchor-00", keys)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return service, sha512.Sum512(document), boot.ReportData.SigningPublicKey
+	return service, digest, boot.Public
 }
 
 func requestDigest(t *testing.T, body []byte) *[64]byte {
@@ -176,15 +156,10 @@ func TestStreamSignsTheAssembledResponseAndFinalMetadataOnce(t *testing.T) {
 
 func TestReceiptRejectsWrongIdentityAndInvalidOrCancelledWork(t *testing.T) {
 	service, boot, _ := receiptService(t)
-	keys, err := verifier.GenerateNodeKeys(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer keys.Close()
 	for _, candidate := range []struct {
 		node string
 		keys *verifier.NodeKeys
-	}{{"amber-anchor-00", nil}, {"", keys}} {
+	}{{"amber-anchor-00", nil}, {"", boottest.Shared(t).Keys}} {
 		if _, err := New(boot, candidate.node, candidate.keys); err == nil {
 			t.Fatal("invalid receipt identity accepted")
 		}
@@ -323,23 +298,21 @@ func TestLogBatchesSignUnderTheBootKeyUntilClosed(t *testing.T) {
 		raw = append(raw, leaf[:]...)
 	}
 	opened := time.UnixMilli(1_790_000_000_123)
-	for _, lasting := range []bool{false, true} {
-		signed, err := service.SignLogBatch(7, opened, opened.Add(time.Minute), leaves, lasting)
-		if err != nil {
-			t.Fatal(err)
-		}
-		line := append(bytes.TrimSuffix(signed, []byte("}")), `,"leaves":"`+base64.RawURLEncoding.EncodeToString(raw)+`"}`...)
-		batch, err := batchtest.Verify(public, boot, line, rows...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if batch.Lasting != lasting || batch.Sequence != 7 || batch.NodeID != "amber-anchor-00" ||
-			batch.OpenedAt != "2026-09-21T14:13:20.123Z" || batch.SealedAt != "2026-09-21T14:14:20.123Z" {
-			t.Fatalf("the batch is %+v", batch)
-		}
+	signed, err := service.SignLogBatch(7, opened, opened.Add(time.Minute), leaves)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := append(bytes.TrimSuffix(signed, []byte("}")), `,"leaves":"`+base64.RawURLEncoding.EncodeToString(raw)+`"}`...)
+	batch, err := batchtest.Verify(public, boot, line, rows...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if batch.Sequence != 7 || batch.NodeID != "amber-anchor-00" ||
+		batch.OpenedAt != "2026-09-21T14:13:20.123Z" || batch.SealedAt != "2026-09-21T14:14:20.123Z" {
+		t.Fatalf("the batch is %+v", batch)
 	}
 	service.Close()
-	if _, err := service.SignLogBatch(8, opened, opened, leaves, false); err == nil {
+	if _, err := service.SignLogBatch(8, opened, opened, leaves); err == nil {
 		t.Fatal("the service signed after closing")
 	}
 }

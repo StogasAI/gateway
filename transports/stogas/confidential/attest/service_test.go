@@ -16,6 +16,7 @@ import (
 
 	verifier "github.com/StogasAI/stogas/go"
 	ref "github.com/StogasAI/stogas/go/reference"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
 )
 
 type quoteFunc func(context.Context, [64]byte) ([]byte, error)
@@ -83,27 +84,17 @@ func testLeaf(i int) Leaf {
 
 func newTestBatcher(t *testing.T, backend Attester, reservations *testReservations) *Batcher {
 	t.Helper()
-	b, err := NewBatcher(backend, testKeys(t), reservations.acquire)
+	b, err := NewBatcher(backend, boottest.Shared(t).Keys, reservations.acquire)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return b
 }
 
-func testKeys(t testing.TB) *verifier.NodeKeys {
-	t.Helper()
-	keys, err := verifier.GenerateNodeKeys(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(keys.Close)
-	return keys
-}
-
 // A forged AMD signature alone must not make a session: the key in the logged boot signs
 // every batch's report data, and the independent reference verifier accepts only that key.
 func TestBatchCarriesTheBootKeySignature(t *testing.T) {
-	keys := testKeys(t)
+	keys := boottest.Shared(t).Keys
 	data, err := keys.ReportData(byte(Production), [64]byte{1}, [32]byte{2})
 	if err != nil {
 		t.Fatal(err)
@@ -385,13 +376,13 @@ func TestBatcherRejectsInvalidWorkBeforeAdmission(t *testing.T) {
 	if err := b.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewBatcher(nil, testKeys(t), resources.acquire); err == nil {
+	if _, err := NewBatcher(nil, boottest.Shared(t).Keys, resources.acquire); err == nil {
 		t.Fatal("accepted absent backend")
 	}
 	if _, err := NewBatcher(quoteFunc(nil), nil, resources.acquire); err == nil {
 		t.Fatal("accepted absent boot key")
 	}
-	if _, err := NewBatcher(quoteFunc(nil), testKeys(t), nil); err == nil {
+	if _, err := NewBatcher(quoteFunc(nil), boottest.Shared(t).Keys, nil); err == nil {
 		t.Fatal("accepted absent admission")
 	}
 }
@@ -399,7 +390,7 @@ func TestBatcherRejectsInvalidWorkBeforeAdmission(t *testing.T) {
 func TestBatchWorkspaceStaysChargedWhenAnEarlyResultCloses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		resources := &testReservations{limit: 2}
-		b := &Batcher{ctx: context.Background(), attester: quoteFunc(func(_ context.Context, data [64]byte) ([]byte, error) { return testReport(data), nil }), signer: testKeys(t), stats: QuoteDiagnostics{Active: 2}}
+		b := &Batcher{ctx: context.Background(), attester: quoteFunc(func(_ context.Context, data [64]byte) ([]byte, error) { return testReport(data), nil }), signer: boottest.Shared(t).Keys, stats: QuoteDiagnostics{Active: 2}}
 		jobs := make([]*quoteJob, 2)
 		for i := range jobs {
 			release, ok := resources.acquire()

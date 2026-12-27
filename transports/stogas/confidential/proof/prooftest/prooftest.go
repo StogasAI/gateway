@@ -72,7 +72,7 @@ func VerifyDigests(public reference.PublicKey, object proof.Object, boot [64]byt
 	}
 	digest := sha512.Sum512(canonical)
 	message := bytes.Join([][]byte{[]byte("stogas.receipt.v1\x00"), requestCommitment, responseCommitment, digest[:]}, nil)
-	return public.Verify(message, signature) == nil
+	return public.VerifyLasting(message, signature) == nil
 }
 
 func commitment(side, salt string, digest *[64]byte) []byte {

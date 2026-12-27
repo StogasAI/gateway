@@ -60,13 +60,13 @@ func IsByokCheckGrant(raw string) bool {
 	return strings.HasPrefix(raw, byokCheckGrantPrefix)
 }
 
-func parseByokCheckGrant(raw string, publicKey *inferenceTokenKey, now time.Time) (*ByokCheckGrant, error) {
+func parseByokCheckGrant(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*ByokCheckGrant, error) {
 	if !IsByokCheckGrant(raw) || publicKey == nil {
 		return nil, ErrByokCheckGrant
 	}
-	payload, err := verifySignedToken(strings.TrimPrefix(raw, byokCheckGrantPrefix), publicKey)
+	payload, err := publicKey.open(strings.TrimPrefix(raw, byokCheckGrantPrefix), turn, ErrByokCheckGrant)
 	if err != nil {
-		return nil, ErrByokCheckGrant
+		return nil, err
 	}
 	var claims byokCheckGrantClaims
 	if err := decodeStrictJSON(payload, &claims); err != nil {
@@ -96,11 +96,11 @@ func parseByokCheckGrant(raw string, publicKey *inferenceTokenKey, now time.Time
 }
 
 // ParseByokCheckGrant verifies a grant that Control signed for one credential check.
-func (s *Service) ParseByokCheckGrant(raw string) (*ByokCheckGrant, error) {
+func (s *Service) ParseByokCheckGrant(raw string, turn Turn) (*ByokCheckGrant, error) {
 	if s == nil {
 		return nil, ErrByokCheckGrant
 	}
-	return parseByokCheckGrant(raw, s.inferenceTokenPublicKey, time.Now())
+	return parseByokCheckGrant(raw, s.inferenceTokenPublicKey, turn, time.Now())
 }
 
 // ByokCheckTarget is a credential that a gateway checks: a customer-encrypted one for a member or

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	verifier "github.com/StogasAI/stogas/go"
 	"github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
 )
 
 func TestControlDeliveryRefusesRedirectsAndMalformedCompletions(t *testing.T) {
@@ -61,40 +61,9 @@ func TestControlDeliveryRefusesRedirectsAndMalformedCompletions(t *testing.T) {
 
 const testNode = "amber-anchor-01"
 
-// testBoot returns fresh node keys, the boot document they commit and its
-// signing keys, read back from the document as Control would.
-func testBoot(t *testing.T) (*verifier.NodeKeys, []byte, reference.PublicKey) {
-	t.Helper()
-	keys, err := verifier.GenerateNodeKeys(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(keys.Close)
-	data, err := keys.ReportData(1, [64]byte{1}, [32]byte{2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	report := make([]byte, 0x4a0)
-	copy(report[0x50:], data[:])
-	document, err := keys.BootDocument(1, [64]byte{1}, [32]byte{2}, report, [64]byte{3})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var boot struct {
-		ReportData struct {
-			SigningPublicKey reference.PublicKey `json:"signing_public_key"`
-		} `json:"report_data"`
-	}
-	if err := json.Unmarshal(document, &boot); err != nil {
-		t.Fatal(err)
-	}
-	return keys, document, boot.ReportData.SigningPublicKey
-}
-
 func registrationFixture(t *testing.T) (BootRegistration, string) {
 	t.Helper()
-	_, document, _ := testBoot(t)
-	return NewBootRegistration("7700d119-e111-4c67-bfeb-17e127c38100", document, []byte("test CSR; server performs possession verification")), testNode
+	return NewBootRegistration("7700d119-e111-4c67-bfeb-17e127c38100", boottest.Shared(t).Document, []byte("test CSR; server performs possession verification")), testNode
 }
 
 func TestRegistrationChallengeAndExactBootRetry(t *testing.T) {
@@ -148,7 +117,8 @@ func verifyBootRequest(public reference.PublicKey, domain, node string, issued i
 }
 
 func TestCertificateRenewalCompletion(t *testing.T) {
-	keys, document, public := testBoot(t)
+	shared := boottest.Shared(t)
+	keys, document, public := shared.Keys, shared.Document, shared.Public
 	node := testNode
 	boot := attest.BootEvidence{Document: document, Inclusion: []byte(`{"fixture":"inclusion"}`)}
 	for _, tc := range []struct {
@@ -326,7 +296,8 @@ func TestRegistrationChallengeRejectsExpiredAndNoncanonicalValues(t *testing.T) 
 }
 
 func TestRegistrationAcknowledgementBindsPurposeAndExactBoot(t *testing.T) {
-	keys, document, public := testBoot(t)
+	shared := boottest.Shared(t)
+	keys, document, public := shared.Keys, shared.Document, shared.Public
 	node := testNode
 	boot := attest.BootEvidence{Document: document, Inclusion: []byte(`{"fixture":"inclusion"}`)}
 	for _, status := range []string{"complete", "pending", "wrong-node"} {

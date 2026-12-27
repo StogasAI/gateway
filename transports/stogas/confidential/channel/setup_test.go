@@ -13,9 +13,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	verifier "github.com/StogasAI/stogas/go"
 	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
@@ -37,22 +37,12 @@ func (s *setupReporter) Quote(_ context.Context, data [64]byte) ([]byte, error) 
 	return attest.EncodeEnvelope(attest.Envelope{Provider: attest.ProviderSEVGuest, Report: base64.RawURLEncoding.EncodeToString(report)})
 }
 
-func testBatchSigner(t testing.TB) *verifier.NodeKeys {
-	t.Helper()
-	keys, err := verifier.GenerateNodeKeys(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(keys.Close)
-	return keys
-}
-
 // reserved is the reservation of a session whose memory the test does not count.
 func reserved() error { return nil }
 
 func newSetup(t *testing.T, reporter *setupReporter) *ServerSetup {
 	t.Helper()
-	batcher, err := attest.NewBatcher(reporter, testBatchSigner(t), func() (func(), bool) { return func() {}, true })
+	batcher, err := attest.NewBatcher(reporter, boottest.Shared(t).Keys, func() (func(), bool) { return func() {}, true })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +231,7 @@ func TestCanceledSetupNeverPublishesSession(t *testing.T) {
 // The idle time reaches the client as whole seconds of the authenticated setup, and it may not be
 // zero.
 func TestSetupConfigurationTakesWholeSecondsOfIdleTime(t *testing.T) {
-	batcher, err := attest.NewBatcher(&setupReporter{}, testBatchSigner(t), func() (func(), bool) { return func() {}, true })
+	batcher, err := attest.NewBatcher(&setupReporter{}, boottest.Shared(t).Keys, func() (func(), bool) { return func() {}, true })
 	if err != nil {
 		t.Fatal(err)
 	}

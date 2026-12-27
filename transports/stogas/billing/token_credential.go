@@ -2,15 +2,9 @@ package billing
 
 import (
 	"bytes"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/mldsa"
-	"crypto/sha512"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
-	"math/big"
 	"strings"
 	"time"
 
@@ -28,22 +22,11 @@ const (
 	workloadCredentialPrefix  = "stogas_workload_v1."
 	workloadTokenAudience     = "stogas-workload"
 	workloadTokenMaxLifetime  = 24 * time.Hour
-	// A token is a JWT signed with ML-DSA-87 (RFC 9964), and an ES384 signature (RFC 7518) over the
-	// same bytes follows it.
-	inferenceTokenAlgorithm = "ML-DSA-87"
-	// An uncompressed P-384 point, and an ES384 signature: r and s, 48 bytes each.
-	p384PointSize     = 97
-	p384SignatureSize = 96
 )
 
 // MaxCredentialLength is the longest credential that a request may send: a workload's token
-// whose identity names the longest issuer, with its two signatures, is about 7.4 KB.
+// whose identity names the longest issuer, with its three signatures, is about 7.6 KB.
 const MaxCredentialLength = 8 << 10
-
-type inferenceTokenKey struct {
-	mldsa *mldsa.PublicKey
-	ecdsa *ecdsa.PublicKey
-}
 
 // TokenCredential names a key through a token that Control signed instead of the key's secret.
 // A dashboard session's token acts for its member, who must still be allowed to use the key,
@@ -117,16 +100,11 @@ func isWorkloadCredential(raw string) bool {
 	return strings.HasPrefix(raw, workloadCredentialPrefix)
 }
 
-func parseTokenCredential(raw string, publicKey *inferenceTokenKey, now time.Time) (*TokenCredential, error) {
+func parseTokenCredential(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*TokenCredential, error) {
 	if isWorkloadCredential(raw) {
-		return parseWorkloadCredential(raw, publicKey, now)
+		return parseWorkloadCredential(raw, publicKey, turn, now)
 	}
-	return parseDashboardCredential(raw, publicKey, now)
-}
-
-type dashboardTokenHeader struct {
-	Algorithm string `json:"alg"`
-	Type      string `json:"typ"`
+	return parseDashboardCredential(raw, publicKey, turn, now)
 }
 
 type dashboardTokenClaims struct {
@@ -140,37 +118,10 @@ type dashboardTokenClaims struct {
 	Subject   string `json:"sub"`
 }
 
-// The encoding is the ML-DSA-87 public key, then the uncompressed P-384 point.
-func parseInferenceTokenPublicKey(raw string) (*inferenceTokenKey, error) {
-	decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(raw))
-	if err != nil || len(decoded) != mldsa.MLDSA87PublicKeySize+p384PointSize {
-		return nil, errors.New("invalid inference-token public key")
-	}
-	mldsaKey, err := mldsa.NewPublicKey(mldsa.MLDSA87(), decoded[:mldsa.MLDSA87PublicKeySize])
-	if err != nil {
-		return nil, errors.New("invalid inference-token public key")
-	}
-	ecdsaKey, err := ecdsa.ParseUncompressedPublicKey(elliptic.P384(), decoded[mldsa.MLDSA87PublicKeySize:])
-	if err != nil {
-		return nil, errors.New("invalid inference-token public key")
-	}
-	return &inferenceTokenKey{mldsa: mldsaKey, ecdsa: ecdsaKey}, nil
-}
-
-// verify requires both signatures, so a forgery must break both algorithms.
-func (k *inferenceTokenKey) verify(message, mldsaSignature, ecdsaSignature []byte) bool {
-	if len(ecdsaSignature) != p384SignatureSize {
-		return false
-	}
-	digest := sha512.Sum384(message)
-	r := new(big.Int).SetBytes(ecdsaSignature[:p384SignatureSize/2])
-	s := new(big.Int).SetBytes(ecdsaSignature[p384SignatureSize/2:])
-	return mldsa.Verify(k.mldsa, message, mldsaSignature, nil) == nil && ecdsa.Verify(k.ecdsa, digest[:], r, s)
-}
-
 func parseDashboardCredential(
 	raw string,
 	publicKey *inferenceTokenKey,
+	turn Turn,
 	now time.Time,
 ) (*TokenCredential, error) {
 	if !strings.HasPrefix(raw, dashboardCredentialPrefix) {
@@ -184,9 +135,9 @@ func parseDashboardCredential(
 	if err != nil || keyID == uuid.Nil || keyID.Version() != 7 {
 		return nil, ErrInvalidAPIKey
 	}
-	claims, err := verifyDashboardToken(parts[1], publicKey, now.UTC())
+	claims, err := verifyDashboardToken(parts[1], publicKey, turn, now.UTC())
 	if err != nil {
-		return nil, ErrInvalidAPIKey
+		return nil, err
 	}
 	return &TokenCredential{
 		ActorUserID: claims.Subject,
@@ -209,11 +160,11 @@ type workloadTokenClaims struct {
 
 // parseWorkloadCredential reads the token that Control issued a workload for one key, after it
 // matched the workload's platform token with one of the key's workload identities.
-func parseWorkloadCredential(raw string, publicKey *inferenceTokenKey, now time.Time) (*TokenCredential, error) {
+func parseWorkloadCredential(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*TokenCredential, error) {
 	if !strings.HasPrefix(raw, workloadCredentialPrefix) {
 		return nil, ErrInvalidAPIKey
 	}
-	payload, err := verifySignedToken(strings.TrimPrefix(raw, workloadCredentialPrefix), publicKey)
+	payload, err := publicKey.open(strings.TrimPrefix(raw, workloadCredentialPrefix), turn, ErrInvalidAPIKey)
 	if err != nil {
 		return nil, err
 	}
@@ -243,37 +194,13 @@ func parseWorkloadCredential(raw string, publicKey *inferenceTokenKey, now time.
 	return &TokenCredential{KeyID: keyID.String(), WorkloadIdentityID: identityID.String(), WorkloadIssuer: claims.IdentityIssuer}, nil
 }
 
-// verifySignedToken checks a token that Control signed and returns its claims' JSON, which each
-// kind of token then reads strictly.
-func verifySignedToken(token string, publicKey *inferenceTokenKey) ([]byte, error) {
-	encoded := strings.Split(token, ".")
-	if len(encoded) != 4 {
-		return nil, ErrInvalidAPIKey
-	}
-	var parts [4][]byte
-	for i, part := range encoded {
-		decoded, err := base64.RawURLEncoding.DecodeString(part)
-		if err != nil {
-			return nil, ErrInvalidAPIKey
-		}
-		parts[i] = decoded
-	}
-	var header dashboardTokenHeader
-	if err := decodeStrictJSON(parts[0], &header); err != nil ||
-		header.Algorithm != inferenceTokenAlgorithm ||
-		header.Type != "JWT" ||
-		!publicKey.verify([]byte(encoded[0]+"."+encoded[1]), parts[2], parts[3]) {
-		return nil, ErrInvalidAPIKey
-	}
-	return parts[1], nil
-}
-
 func verifyDashboardToken(
 	token string,
 	publicKey *inferenceTokenKey,
+	turn Turn,
 	now time.Time,
 ) (*dashboardTokenClaims, error) {
-	payloadBytes, err := verifySignedToken(token, publicKey)
+	payloadBytes, err := publicKey.open(token, turn, ErrInvalidAPIKey)
 	if err != nil {
 		return nil, err
 	}

@@ -62,13 +62,13 @@ func IsStoredByokGrant(raw string) bool {
 	return strings.HasPrefix(raw, storedByokGrantPrefix)
 }
 
-func parseStoredByokGrant(raw string, publicKey *inferenceTokenKey, now time.Time) (*StoredByokGrant, error) {
+func parseStoredByokGrant(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*StoredByokGrant, error) {
 	if !IsStoredByokGrant(raw) || publicKey == nil {
 		return nil, ErrStoredByokGrant
 	}
-	payload, err := verifySignedToken(strings.TrimPrefix(raw, storedByokGrantPrefix), publicKey)
+	payload, err := publicKey.open(strings.TrimPrefix(raw, storedByokGrantPrefix), turn, ErrStoredByokGrant)
 	if err != nil {
-		return nil, ErrStoredByokGrant
+		return nil, err
 	}
 	var claims storedByokGrantClaims
 	if err := decodeStrictJSON(payload, &claims); err != nil {
@@ -98,11 +98,11 @@ func parseStoredByokGrant(raw string, publicKey *inferenceTokenKey, now time.Tim
 }
 
 // ParseStoredByokGrant verifies a grant that Control signed for one use of a stored credential.
-func (s *Service) ParseStoredByokGrant(raw string) (*StoredByokGrant, error) {
+func (s *Service) ParseStoredByokGrant(raw string, turn Turn) (*StoredByokGrant, error) {
 	if s == nil {
 		return nil, ErrStoredByokGrant
 	}
-	return parseStoredByokGrant(raw, s.inferenceTokenPublicKey, time.Now())
+	return parseStoredByokGrant(raw, s.inferenceTokenPublicKey, turn, time.Now())
 }
 
 // OpenStoredByok opens the secret that Control sealed for the grant's credential, as requests open

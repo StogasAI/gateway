@@ -34,6 +34,7 @@ import (
 	ref "github.com/StogasAI/stogas/go/reference"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
@@ -266,7 +267,7 @@ func TestFloodGateway(t *testing.T) {
 	if err := memory.protectRequestMemory(128 << 20); err != nil {
 		t.Fatal(err)
 	}
-	batcher, err := attest.NewBatcher(&sessionTestAttester{delay: 5 * time.Millisecond}, testBatchSigner(t), memory.confidentialReservation(quoteRetainedBytes))
+	batcher, err := attest.NewBatcher(&sessionTestAttester{delay: 5 * time.Millisecond}, boottest.Shared(t).Keys, memory.confidentialReservation(quoteRetainedBytes))
 	if err != nil {
 		t.Fatal(err)
 	}

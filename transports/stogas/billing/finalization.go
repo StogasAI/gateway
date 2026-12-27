@@ -294,8 +294,7 @@ func (s *Service) submitSettlements(items ...*settlement) {
 	f.signal()
 }
 
-// wakeSettlements lets a batch that was signed for good reach the database when no log follows
-// it.
+// wakeSettlements lets the last signed heads reach the database when no log follows them.
 func (s *Service) wakeSettlements() {
 	if !s.lastHeadsWait() {
 		return
@@ -516,10 +515,9 @@ func settlementArrays(batch []*settlement) (string, string) {
 
 // callSettlement returns each result by request ID. The database answers every
 // log and only the rejections it refused. The call carries a signed head of
-// each log batch whose leaves the database has no signature over, and the last
-// one of each batch that ended, and the database stores heads and logs together
-// or neither. When more batches wait than one call carries, their heads go first
-// in calls of their own.
+// each log batch whose leaves the database has no signature over, and the
+// database stores heads and logs together or neither. When more batches wait
+// than one call carries, their heads go first in calls of their own.
 func (s *Service) callSettlement(ctx context.Context, logs string, rejections string) (map[string]string, error) {
 	for {
 		heads, more, err := s.signLogHeads()
@@ -722,9 +720,8 @@ func (s *Service) closeRequestOnce(ctx context.Context, requestID string, keyID 
 }
 
 // Call after stopping inference admission and after every request ended, so no
-// log remains to settle. It stores buffered rejections, waits for closes, and then
-// stores the last signed log batch. Shutdown uses the server's existing cleanup
-// deadline.
+// log remains to settle. It stores buffered rejections and the last signed heads,
+// and waits for closes. Shutdown uses the server's existing cleanup deadline.
 func (s *Service) DrainFinalizations(ctx context.Context) error {
 	if s == nil {
 		return nil
