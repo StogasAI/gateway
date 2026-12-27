@@ -1,4 +1,4 @@
-package catalog
+package bridge
 
 import (
 	"encoding/json"
@@ -76,7 +76,7 @@ func TestResultsGoBehindTheirCalls(t *testing.T) {
 		{"two calls with one ID", "call a, call a, user 1, result a, result a", "call a, call a, result a, result a, user 1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := resultsBehindCalls(callOrderItems(t, test.input))
+			got := ResultsBehindCalls(callOrderItems(t, test.input))
 			if want := callOrderItems(t, test.want); !reflect.DeepEqual(got, want) {
 				sent, _ := json.Marshal(got)
 				t.Errorf("%s became %s, want %s", test.input, sent, test.want)
@@ -110,14 +110,14 @@ func TestAnUnaskedOutputGetsACall(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := callsForOutputs(input); !reflect.DeepEqual(got, want) {
+			if got := CallsForOutputs(input); !reflect.DeepEqual(got, want) {
 				sent, _ := json.Marshal(got)
 				t.Errorf("sent %s, want [%s]", sent, test.want)
 			}
 		})
 	}
 	input := callOrderItems(t, "user 1, call a, result a")
-	if got := callsForOutputs(input); &got[0] != &input[0] || len(got) != len(input) {
+	if got := CallsForOutputs(input); &got[0] != &input[0] || len(got) != len(input) {
 		t.Error("an input without such an output was copied")
 	}
 }

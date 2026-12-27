@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/bytedance/sonic"
+	"github.com/maximhq/bifrost/core/bridge"
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -568,8 +569,8 @@ func chatEncryptedReasoningHistory(raw json.RawMessage) bool {
 // (ReadsReasoning), the calls of hosted tools that it does not read (readsHostedCall), and an assistant
 // message that says nothing, which only OpenAI's models get back, on Responses (emptyAssistantMessage). The
 // request's checks have refused history that no deployment takes back. It also puts each output behind a call
-// where the deployment wants one (callsForOutputs), and right behind it where the interface wants that order
-// (resultsBehindCalls). Translate reads what remains.
+// where the deployment wants one (bridge.CallsForOutputs), and right behind it where the interface wants that order
+// (bridge.ResultsBehindCalls). Translate reads what remains.
 func (r *ResolvedRequest) KeepReadableHistory() {
 	switch {
 	case r == nil:
@@ -578,13 +579,19 @@ func (r *ResolvedRequest) KeepReadableHistory() {
 	case r.responses != nil && r.responses.Input.OpenAIResponsesRequestInputArray != nil:
 		input := r.readableResponsesInput(r.responses.Input.OpenAIResponsesRequestInputArray)
 		if !r.takesUnaskedOutputs() {
-			input = callsForOutputs(input)
+			input = bridge.CallsForOutputs(input)
 		}
 		if r.WireRoute() != RouteResponses || r.UsesClaudeWire() {
-			input = resultsBehindCalls(input)
+			input = bridge.ResultsBehindCalls(input)
 		}
 		r.responses.Input.OpenAIResponsesRequestInputArray = input
 	}
+}
+
+// takesUnaskedOutputs reports whether the deployment takes the output of a function that no call asked for
+// (capture openai/outputs-without-calls).
+func (r *ResolvedRequest) takesUnaskedOutputs() bool {
+	return r.WireRoute() == RouteResponses && (r.Provider == schemas.OpenAI || r.Provider == schemas.Azure && r.RunsOpenAIModel())
 }
 
 // WithoutInput reports a request that holds no message or item.
@@ -609,7 +616,7 @@ func (r *ResolvedRequest) readableResponsesInput(input []schemas.ResponsesMessag
 		item, keep, changed := r.readableResponsesItem(input[index], shells)
 		reasoning := item.Type != nil && *item.Type == schemas.ResponsesMessageTypeReasoning
 		switch {
-		case clientTurnItem(&input[index]):
+		case bridge.ClientTurnItem(&input[index]):
 			leftOut = false
 		case reasoning && leftOut && claude:
 			keep, changed = false, true
@@ -644,27 +651,6 @@ func (r *ResolvedRequest) declaresMCPServer(item *schemas.ResponsesMessage) bool
 	return slices.ContainsFunc(r.responses.Tools, func(tool schemas.ResponsesTool) bool {
 		return tool.ResponsesToolMCP != nil && tool.ResponsesToolMCP.ServerLabel == *item.ResponsesToolMessage.ServerLabel
 	})
-}
-
-// clientTurnItem reports whether an input item is on the client's side of the conversation: a
-// message of another role than the assistant's or of another agent, or a client tool's result, which
-// ends the assistant's turn.
-func clientTurnItem(item *schemas.ResponsesMessage) bool {
-	if item.Role != nil && *item.Role != schemas.ResponsesInputMessageRoleAssistant {
-		return true
-	}
-	if item.Type == nil {
-		return false
-	}
-	switch *item.Type {
-	case schemas.ResponsesMessageTypeAgentMessage,
-		schemas.ResponsesMessageTypeFunctionCallOutput, schemas.ResponsesMessageTypeCustomToolCallOutput,
-		schemas.ResponsesMessageTypeComputerCallOutput, schemas.ResponsesMessageTypeLocalShellCallOutput,
-		schemas.ResponsesMessageTypeApplyPatchCallOutput, schemas.ResponsesMessageTypeToolSearchOutput,
-		schemas.ResponsesMessageTypeMCPApprovalResponses:
-		return true
-	}
-	return false
 }
 
 // readableResponsesItem returns an input item as the deployment gets it, bound reasoning with the

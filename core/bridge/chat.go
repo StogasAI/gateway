@@ -3,6 +3,7 @@
 // request or a reply that the other interface can represent. ChatGap and ResponsesGap return the path
 // of the first part of a request, such as "tools[2].type", that the other interface cannot represent,
 // so that the caller refuses the request, or serves it elsewhere, instead of losing that part.
+// ResultsBehindCalls and CallsForOutputs give a conversation the order that only Responses leaves free.
 package bridge
 
 import (

@@ -220,7 +220,7 @@ func FlattenNamespaces(ctx *schemas.BifrostContext, request *schemas.BifrostResp
 	}
 	limit := providerutils.ResolveToolNameLimit(ctx, schemas.ResolveBaseProvider(ctx, request.Provider), request.Model)
 	namespaced := func(item schemas.ResponsesMessage) bool {
-		return clientCallID(&item) != "" && item.ResponsesToolMessage.Namespace != nil
+		return bridge.ClientCallID(&item) != "" && item.ResponsesToolMessage.Namespace != nil
 	}
 	if !slices.ContainsFunc(request.Input, namespaced) {
 		return request, nil

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/bytedance/sonic"
+	"github.com/maximhq/bifrost/core/bridge"
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
@@ -73,7 +74,7 @@ func readWaitingCalls(input json.RawMessage) waitingCalls {
 		case role != "" && role != schemas.ResponsesInputMessageRoleAssistant, kind == schemas.ResponsesMessageTypeAgentMessage:
 			lose()
 			answered = false
-		case clientTurnItem(&item):
+		case bridge.ClientTurnItem(&item):
 			answered = true
 			calls.approved = calls.approved || kind == schemas.ResponsesMessageTypeMCPApprovalResponses && rawJSONTrue(object["approve"])
 		case hosted && result && !call:
