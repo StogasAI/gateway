@@ -531,52 +531,12 @@ func chatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedR
 }
 
 func prepareResponsesProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	switch {
-	case !resolution.UsesClaudeWire():
+	if !resolution.UsesClaudeWire() || resolution.Messages {
 		return responsesProviderBody(ctx, resolution, request, streaming)
-	case resolution.Messages:
-		body, bifrostErr := responsesProviderBody(ctx, resolution, request, streaming)
-		if bifrostErr != nil {
-			return nil, bifrostErr
-		}
-		return keepMessagesThinking(ctx, resolution, body)
 	}
 	claude := *request
 	claude.Params = claudeResponsesParameters(*request.Params, resolution.Deployment.ReasonsByDefault())
 	return responsesProviderBody(ctx, resolution, &claude, streaming)
-}
-
-// keepMessagesThinking writes the thinking of a Messages request as its client did, where core's conversion
-// through Responses loses its words: adaptive thinking alone, which a Responses request has no word for; the
-// display, of which core knows only some and shows the thinking of a model that hides it unless told otherwise;
-// and thinking that is off beside an effort above high, where core has some models think. The provider answers
-// for that effort. Where thinking is off or left out, core sends the client's own effort, so the deployment's
-// nearest replaces it.
-func keepMessagesThinking(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, body []byte) ([]byte, *schemas.BifrostError) {
-	var err error
-	if effort := providerutils.GetJSONField(body, "output_config.effort").String(); effort != "" {
-		if nearest := resolution.Deployment.NearestReasoningEffort(effort); nearest != effort {
-			body, err = providerutils.SetJSONField(body, "output_config.effort", nearest)
-		}
-	}
-	asked := catalog.MessagesThinking(ctx)
-	written := providerutils.GetJSONField(body, "thinking.type").String()
-	switch {
-	case err != nil || asked == nil:
-	case asked.Type == "adaptive" && written == "":
-		body, err = providerutils.SetJSONField(body, "thinking", asked)
-	case written != "adaptive" && written != "enabled":
-	case asked.Type == "disabled" && resolution.Deployment.Reasoning == "optional":
-		body, err = providerutils.SetJSONField(body, "thinking", asked)
-	case asked.Display == nil:
-		body, err = providerutils.DeleteJSONField(body, "thinking.display")
-	default:
-		body, err = providerutils.SetJSONField(body, "thinking.display", *asked.Display)
-	}
-	if err != nil {
-		return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
-	}
-	return body, nil
 }
 
 func responsesProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {

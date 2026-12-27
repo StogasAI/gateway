@@ -88,9 +88,6 @@ func TestResponsesPolicyRefusesUnsupportedRemoteMCP(t *testing.T) {
 		{"header values", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","headers":{"X":1}}]}`, "tools[0].headers.X has an invalid type or value"},
 		{"approval filter key", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"maybe":{}}}]}`, "Unknown parameter: 'tools[0].require_approval.maybe'."},
 		{"approval list", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"never":["search"]}}]}`, "tools[0].require_approval.never has an invalid type or value"},
-		// The forwarded filter would leave an empty tool_names out and so cover every tool.
-		{"empty allowed filter", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_tools":{"tool_names":[]}}]}`, "allowed_tools.tool_names must name at least one tool"},
-		{"empty never filter", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"never":{"tool_names":[],"read_only":true}}}]}`, "require_approval.never.tool_names must name at least one tool"},
 		{"deferred loading that is not a boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","defer_loading":"yes"},{"type":"tool_search"}]}`, "tools[0].defer_loading has an invalid type or value"},
 		{"approval for an undeclared server", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"docs","name":"ask","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`, "approves a call to an MCP server that tools does not declare"},
 		// Azure's Chat Completions route runs no remote MCP.
@@ -254,6 +251,7 @@ func TestRemoteMCPToolsReachTheProviderAsSent(t *testing.T) {
 		`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_tools":["search"],"require_approval":"always","headers":{},"authorization":""}`,
 		`{"type":"mcp","server_label":"wiki","connector_id":"connector_dropbox","allowed_tools":{"read_only":false},"require_approval":{"never":{"read_only":true},"always":{"tool_names":["delete"]}}}`,
 		`{"type":"mcp","server_label":"wiki","tunnel_id":"tun_1","server_description":"Docs","allowed_tools":{"tool_names":["search"],"read_only":true},"require_approval":{"always":{}},"allowed_callers":["direct"]}`,
+		`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_tools":{"tool_names":[]},"require_approval":{"never":{"tool_names":[],"read_only":true}}}`,
 	} {
 		for _, model := range []string{"provider:openai gpt-5.5", "deployment:azure-gpt-5.6-sol"} {
 			body := `{"model":"` + model + `","input":"hi","tools":[` + tool + `]}`

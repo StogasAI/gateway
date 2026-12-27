@@ -19,12 +19,6 @@ func rawJSONValueSet(raw json.RawMessage) bool {
 	return len(raw) > 0 && !rawJSONIsNull(raw)
 }
 
-// rawJSONEmptyArray reports an array without elements.
-func rawJSONEmptyArray(raw json.RawMessage) bool {
-	var elements []json.RawMessage
-	return len(raw) > 0 && sonic.Unmarshal(raw, &elements) == nil && elements != nil && len(elements) == 0
-}
-
 func rawBool(raw json.RawMessage) bool {
 	var value bool
 	return sonic.Unmarshal(raw, &value) == nil && value

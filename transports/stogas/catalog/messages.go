@@ -376,15 +376,6 @@ func (r *ResolvedRequest) carryMessageEfforts(request *openaiprovider.OpenAIResp
 	return nil
 }
 
-type messagesThinkingKey struct{}
-
-// MessagesThinking is the thinking parameter of the Messages request that a call serves, or nil when
-// the request has none.
-func MessagesThinking(ctx *schemas.BifrostContext) *anthropicprovider.AnthropicThinking {
-	thinking, _ := ctx.Value(messagesThinkingKey{}).(*anthropicprovider.AnthropicThinking)
-	return thinking
-}
-
 type messagesPlacesKey struct{}
 
 // messagesPlaces maps the path of each image and document in the Responses form of a Messages request to its
@@ -435,10 +426,9 @@ func messagesPlaces(messages []anthropicprovider.AnthropicMessage, items []schem
 	return places
 }
 
-// messagesToResponses checks a Messages request and returns its Responses form, with the values
-// that write the client's own thinking, effort and tools back into each hosting's body: those that
-// core's conversion keeps on its context, and the thinking parameter.
-// They hold nothing of the client's body.
+// messagesToResponses checks a Messages request and returns its Responses form, with the values that core's
+// conversion keeps on its context to write the client's own thinking, effort and tools back into each
+// hosting's body. They hold nothing of the client's body.
 func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.RawMessage, map[any]any, error) {
 	if err := checkMessagesFields(fields); err != nil {
 		return nil, nil, err
@@ -490,10 +480,6 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 		messagesTextDocumentsAsBase64(request.Messages[m].Content.ContentBlocks)
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	if request.Thinking != nil {
-		thinking := *request.Thinking
-		ctx.SetValue(messagesThinkingKey{}, &thinking)
-	}
 	converted := request.ToBifrostResponsesRequest(ctx)
 	markHostedCalls(converted.Input, request.Messages)
 	responses := make(map[string]json.RawMessage, len(fields)+4)

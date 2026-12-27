@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/bytedance/sonic"
+	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -789,6 +790,7 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 			for key, value := range r.messagesContext {
 				ctx.SetValue(key, value)
 			}
+			anthropicprovider.KeepNativeThinking(ctx, r.Deployment.NearestReasoningEffort)
 		}
 		body.Provider = r.CoreProvider()
 		body.Model = r.Model
@@ -2775,71 +2777,24 @@ func (r *ResolvedRequest) MayReason() bool {
 // carries reasoning only as an effort (Deployment.switchEffort).
 func (r *ResolvedRequest) SendReasoningSwitchAsEffort() {
 	if enabled, ok := r.ReasoningEnabled(); ok {
-		if effort := r.Deployment.switchEffort(enabled); effort != nil {
-			r.chat.ChatParameters.Reasoning.Effort = effort
-			r.chat.ChatParameters.Reasoning.Enabled = nil
-		}
+		reasoning := r.chat.ChatParameters.Reasoning
+		reasoning.Effort, reasoning.Enabled = r.Deployment.switchEffort(enabled), nil
 	}
 }
 
-// SendReasoningSwitchToTemplate turns reasoning on or off through the chat template of an open
-// model, for a provider that serves open models through their own chat templates and refuses the
-// effort none. A template reads the switch as enable_thinking, as Qwen's and Gemma's do, or as
-// thinking, as DeepSeek's and GLM's do, so the switch goes out under both names, and a template
-// without it, such as gpt-oss's, ignores both. An effort turns reasoning on by itself for each
-// model that takes one, so the switch goes out to turn reasoning off, or on for a model without
-// efforts, such as Gemma 4 (capture google-cloud/chat-completions-reasoning).
-func (r *ResolvedRequest) SendReasoningSwitchToTemplate() {
-	_, effort := r.ReasoningEffort()
-	_, enabled := r.ReasoningEnabled()
-	off := r.ReasoningOff()
-	if !effort && !enabled || effort && !off {
-		return
-	}
-	r.chat.ChatParameters.Reasoning = nil
-	r.setTemplateThinking(!off)
-}
-
-// setTemplateThinking sets the reasoning switch of an open model's chat template, under both names
-// that templates read it by.
-func (r *ResolvedRequest) setTemplateThinking(on bool) {
-	r.SetExtraParam("chat_template_kwargs", map[string]interface{}{"enable_thinking": on, "thinking": on})
-}
-
-// PrepareChutesChatWire writes the output limit and the reasoning control as Chutes takes them.
-// A request's output limit goes out as max_completion_tokens, which bounds
-// reasoning and answer together on Chutes' SGLang and vLLM instances and on the
-// operators that Standard chutes relay to, some of which apply max_tokens to the
-// answer alone. A request without a limit goes out without one, as the client
-// sent it, and the hold covers the deployment's output limit: no Standard chute
-// then cuts the answer (capture chutes/default-output-limit).
-//
-// The chat template of each open model reads the reasoning control. An effort goes out beside the
-// switch, because some models reason only with the switch on, and reasoning off as the switch alone,
-// because some refuse the effort none. A template ignores the one that it does not know (captures
-// chutes/reasoning-switch and chutes/tee-reasoning-controls).
-func (r *ResolvedRequest) PrepareChutesChatWire() {
-	if r == nil || r.chat == nil || r.WireRoute() != RouteChat {
-		return
-	}
-	// Each interface checks its own names of the output limit, so only one can be set.
-	r.chat.ChatParameters.MaxCompletionTokens = nil
-	for _, name := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
-		if _, set := rawIntValue(r.pricing.RawBody[name]); set {
-			limit := r.outputTokenLimit
-			r.chat.ChatParameters.MaxCompletionTokens = &limit
-		}
-	}
-	r.chat.MaxTokens = nil
-	effort, levels := r.ReasoningEffort()
-	_, enabled := r.ReasoningEnabled()
-	off := r.ReasoningOff()
-	r.chat.ChatParameters.Reasoning = nil
-	if levels && !off {
-		r.SetExtraParam("reasoning_effort", effort)
-	}
-	if levels || enabled {
-		r.setTemplateThinking(!off)
+// SendReasoningOffAsSwitch turns reasoning off with the switch instead of the effort none, for a provider that
+// serves open models through their own chat templates, because some of them refuse that effort (captures
+// google-cloud/chat-completions-reasoning and chutes/tee-reasoning-controls). An effort turns reasoning on by
+// itself, unless besideEffort says that some models of the provider reason only with the switch on (capture
+// chutes/reasoning-switch).
+func (r *ResolvedRequest) SendReasoningOffAsSwitch(besideEffort bool) {
+	_, levels := r.ReasoningEffort()
+	switch {
+	case r.ReasoningOff():
+		reasoning := r.chat.ChatParameters.Reasoning
+		reasoning.Effort, reasoning.Enabled = nil, new(false)
+	case levels && besideEffort:
+		r.chat.ChatParameters.Reasoning.Enabled = new(true)
 	}
 }
 

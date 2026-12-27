@@ -14,14 +14,14 @@ type OpenAIFormatAdapter struct {
 }
 
 // SanitizeRequest sends a reasoning switch as an effort, the one reasoning control of the format, as
-// Fireworks documents for the models that it serves. Google Cloud refuses the effort none and turns
-// reasoning on and off through each open model's chat template.
+// Fireworks documents for the models that it serves. Google Cloud refuses the effort none, and each open
+// model's chat template has the switch.
 func (a OpenAIFormatAdapter) SanitizeRequest(state *State) error {
 	if err := a.DefaultAdapter.SanitizeRequest(state); err != nil {
 		return err
 	}
 	if state.Resolution.CoreProvider() == catalog.CoreProviderGoogleCloudChatCompletions {
-		state.Resolution.SendReasoningSwitchToTemplate()
+		state.Resolution.SendReasoningOffAsSwitch(false)
 	} else {
 		state.Resolution.SendReasoningSwitchAsEffort()
 	}

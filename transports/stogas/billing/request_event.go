@@ -356,17 +356,8 @@ func ResponsesRequestSettings(params *schemas.ResponsesParameters) RequestSettin
 }
 
 // addExtraSettings reads the settings that Bifrost keeps as extra parameters:
-// top_k and task_budget on Responses, and the reasoning and repetition penalty
-// that the gateway sends to Chutes in its own fields.
+// top_k and task_budget on Responses, and the repetition penalty.
 func addExtraSettings(settings *RequestSettings, extra map[string]any) {
-	if effort, ok := extra["reasoning_effort"].(string); ok {
-		settings.ReasoningEffort = settingText(effort)
-	}
-	if template, ok := extra["chat_template_kwargs"].(map[string]any); ok {
-		if thinking, ok := template["enable_thinking"].(bool); ok {
-			settings.ReasoningEnabled = &thinking
-		}
-	}
 	if budget, ok := extra["task_budget"].(map[string]any); ok {
 		settings.TaskBudgetTokens = extraInt(budget["total"])
 	}

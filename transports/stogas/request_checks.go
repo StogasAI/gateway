@@ -331,13 +331,8 @@ func checkMCP(state *State) error {
 		approval, _ := rawObject(tool["require_approval"])
 		for name, raw := range map[string]json.RawMessage{
 			".allowed_tools": tool["allowed_tools"], ".require_approval.always": approval["always"], ".require_approval.never": approval["never"]} {
-			filter, _ := rawObject(raw)
-			if filter != nil && claude {
+			if filter, _ := rawObject(raw); filter != nil && claude {
 				return noPlace(state, path+name)
-			}
-			// Core leaves an empty list out, which would let the model call every tool instead of none.
-			if rawJSONEmptyArray(filter["tool_names"]) {
-				return invalidRequest(path + name + ".tool_names must name at least one tool")
 			}
 		}
 		if claude && rawString(tool["require_approval"]) != "never" {

@@ -8,7 +8,7 @@ func (a ChutesAdapter) SanitizeRequest(state *State) error {
 	if err := a.DefaultAdapter.SanitizeRequest(state); err != nil {
 		return err
 	}
-	state.Resolution.PrepareChutesChatWire()
+	state.Resolution.SendReasoningOffAsSwitch(true)
 	return nil
 }
 
