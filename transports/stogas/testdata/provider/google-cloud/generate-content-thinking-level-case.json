@@ -1,0 +1,124 @@
+{
+	"shows": "Google reads a thinkingLevel in lower case as it reads the names of its enumeration, and refuses a level that is none of them.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "low",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.6-flash:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 400,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "low"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process in Responding**\n\nI've just received a very direct and specific instruction. My primary task, as I understand it from the user's prompt, is to generate a response that adheres precisely to their request.\n\nThe core of the request can be broken down into two simple steps:\n1.  **Identify the explicit instruction:** The user has clearly stated, \"Reply with OK.\"\n2.  **Execute the instruction:** My function is to process and act upon these instructions. Therefore, the logical and correct action is to produce the exact string they've specified.\n\nThere's no ambiguity, no need for interpretation, and no requirement for any additional content. My role here is to be a precise executor of the given directive. Hence, the thought process leads directly to generating the output \"OK.\"\n\n",
+										"thought": true
+									},
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a19VKtwtroOBo05ziXjKBY/Kd3333utoD+GFES33CEKqIlii83i4uApw9xuOhi2Sds2gVkra+IOa6ELU1z7PcpcQFX4L76/b4K+QugOO8Yc59Ez+8G042w0libgaQfacRAYCljEylofy9lU6tACo3nhaG/MnoWjDnTlo2No9M28GtpuWlpaIbcN1Zp3LF5xGmKaMeOJzovbJo3x+vD1NkMZ1R2hBVSCw/pvEbcyPqGFyJtk84QCD9XjK/ZpO8AR9rFiQV5fQKKWlUJvFMwm7YG+ZDBi36xyCGMpj19fx6SkLI0mB0vVe+EgKL2tJyfiUkVJDklWwcicBryAFOnwB7SgUFhnGm2AN8CRj3EQNUqpgd6kPXZnww0LWqoOFczfSfhs7bLS1ZSFqf4fvSusgL6RDNCcdTNUzlsVmeZCEHDiVLvliXZjzXZMev4sm1PDOOfFz6njFdUtWXaFp+shtSs3LazIiMmpoPcNxvCIl5R3jiwQ="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 4,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 63,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 4
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						],
+						"thoughtsTokenCount": 57
+					},
+					"modelVersion": "gemini-3.6-flash",
+					"createTime": "2026-12-27T01:05:55.572718Z",
+					"responseId": "c2Qwa676IumbotQPuqeIuAk"
+				}
+			}
+		},
+		{
+			"name": "lowest",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.6-flash:generateContent",
+				"body": {
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Reply with OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 400,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "lowest"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Invalid value at 'generation_config.thinking_config.thinking_level' (type.googleapis.com/google.cloud.aiplatform.v1.GenerationConfig.ThinkingConfig.ThinkingLevel), ",
+						"status": "INVALID_ARGUMENT",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.BadRequest",
+								"fieldViolations": [
+									{
+										"field": "generation_config.thinking_config.thinking_level",
+										"description": "Invalid value at 'generation_config.thinking_config.thinking_level' (type.googleapis.com/google.cloud.aiplatform.v1.GenerationConfig.ThinkingConfig.ThinkingLevel), "
+									}
+								]
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}

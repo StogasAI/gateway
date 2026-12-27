@@ -133,7 +133,7 @@ func sentToGoogle(t *testing.T, state *State) ([]byte, map[string][]string) {
 }
 
 // withGoogleNames writes the thinking of a body as the recorded requests do. Core writes the level in lower case,
-// which Google reads as the same name (capture google-ai-studio/generate-content-thinking-level-case), and leaves
+// which Google reads as the same name (capture google-cloud/generate-content-thinking-level-case), and leaves
 // out includeThoughts where it is false, which is its default.
 func withGoogleNames(sent []byte) []byte {
 	const path = "generationConfig.thinkingConfig"
@@ -244,11 +244,13 @@ func prepareCall(t *testing.T, state *State, answer http.HandlerFunc) (providers
 		answer(w, request)
 	}))
 	t.Cleanup(server.Close)
-	gateway, err := newProviders(Config{GoogleAIStudioBaseURL: server.URL, AllowPrivateProviderNetwork: true}, nil)
+	gateway, err := newProviders(Config{GoogleAIStudioBaseURL: server.URL, ChutesAPIKey: "operator-key", ChutesBaseURL: server.URL, AllowPrivateProviderNetwork: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := testCallContext(t, state)
+	// A call to a TEE of Chutes goes out encrypted, which chutese2ee's own tests cover.
+	ctx.SetValue(chutesStandardCallKey{}, true)
 	account := providerAccount{key: schemas.Key{Value: literalSecret("customer-key"), AzureKeyConfig: &schemas.AzureKeyConfig{Endpoint: literalSecret(server.URL)}}}
 	// Azure's credential names its server, and the gateway's settings name Google AI Studio's.
 	if provider := state.Resolution.Provider; provider != schemas.Azure && provider != catalog.ProviderGoogleAIStudio {
@@ -275,9 +277,18 @@ func prepareCall(t *testing.T, state *State, answer http.HandlerFunc) (providers
 func runCall(t *testing.T, state *State, answer http.HandlerFunc) (geminiCall, error) {
 	t.Helper()
 	gateway, ctx, request, calls := prepareCall(t, state, answer)
+	left := func(failure *schemas.BifrostError) geminiCall {
+		select {
+		case call := <-calls:
+			return call
+		default:
+			t.Fatalf("the call did not leave: %+v", failure)
+			return geminiCall{}
+		}
+	}
 	if request.RequestType != schemas.ChatCompletionStreamRequest && request.RequestType != schemas.ResponsesStreamRequest {
 		reply, failure := gateway.Call(ctx, request)
-		call := <-calls
+		call := left(failure)
 		if call.failure = failure; failure != nil {
 			return call, state.Adapter.IngestResponse(state, nil, failure)
 		}
@@ -292,7 +303,7 @@ func runCall(t *testing.T, state *State, answer http.HandlerFunc) (geminiCall, e
 		return call, err
 	}
 	stream, failure := gateway.Stream(ctx, request)
-	call := <-calls
+	call := left(failure)
 	if call.failure = failure; failure != nil {
 		return call, state.Adapter.IngestResponse(state, nil, failure)
 	}
@@ -574,9 +585,8 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 
 // TestGeminiGetsNothingThatItHasNoPlaceFor refuses, before it holds funds, what a request asks for and Gemini's
 // interface or its catalog entry has no place for: a Word document, which Agent Platform refused in the recording,
-// tool_choice none with tools, which each recorded Gemini model broke after an earlier call
-// (TestToolChoiceNoneReachesOnlyDeploymentsThatHoldTheModelToIt), and other providers' tools and tiers. It goes
-// without a preference that the model has no control for, and takes an effort as its nearest thinking level.
+// and other providers' tools and tiers. It goes without a preference that the model has no control for, and takes
+// an effort as its nearest thinking level.
 func TestGeminiGetsNothingThatItHasNoPlaceFor(t *testing.T) {
 	catalogtest.UseFallback(t)
 	fields := providerCapture(t, "google-cloud/generate-content-request-fields")
@@ -585,7 +595,6 @@ func TestGeminiGetsNothingThatItHasNoPlaceFor(t *testing.T) {
 		t.Fatalf("Agent Platform answered the Word document with %d", recorded.Response.Status)
 	}
 	for name, client := range map[string]string{
-		"tool_choice none": geminiAsk + `,"tool_choice":"none"}`,
 		"a Word document": `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":[` +
 			geminiRecordedPart(t, exchange(t, files, "docx")) + `,{"type":"text","text":"Summarize."}]}]}`,
 		"a function tool on Responses that Claude defines": `{"model":"deployment:google-cloud-gemini-3.8-flash","input":"Hi","tools":[{"type":"bash_20250124","name":"bash"}]}`,

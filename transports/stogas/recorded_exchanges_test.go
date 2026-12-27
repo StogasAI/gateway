@@ -1,0 +1,523 @@
+package stogas
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
+)
+
+// TestRecordedExchangesPassThrough sends each recorded request of a client's interface that a provider answered with
+// 200 through the gateway, as a customer would, and answers it as the provider did. The provider gets what the client
+// wrote, the client gets what the provider wrote, and the client can send the answer back as its next turn. Each
+// difference that the gateway or core makes on purpose stands in intendedDifferences with its reason. A difference that
+// is not there fails, and so does an entry that no exchange shows.
+func TestRecordedExchangesPassThrough(t *testing.T) {
+	seen := make([]int, len(intendedDifferences))
+	patterns := make([]*regexp.Regexp, len(intendedDifferences))
+	for i, intended := range intendedDifferences {
+		patterns[i] = regexp.MustCompile(`^(?:` + intended.pattern + `)$`)
+	}
+	matched := map[string]bool{}
+	replayed := 0
+	replay := func(t *testing.T, serves func(id string) bool) {
+		deployments := deploymentsByModel(t)
+		for id, exchanges := range providerCaptures(t) {
+			if !serves(id) {
+				continue
+			}
+			for name, recorded := range exchanges {
+				api := recordedInterface(recorded.Request.Path)
+				if recorded.Response.Status != http.StatusOK || api == "" {
+					continue
+				}
+				provider := strings.TrimSuffix(recorded.Provider, "-claude")
+				deployment := deployments[provider+" "+recorded.model(t)]
+				if deployment == "" {
+					continue
+				}
+				replayed++
+				for _, difference := range replayExchange(t, api, deployment, recorded) {
+					known, ok := matched[id+" "+difference]
+					if !ok {
+						for i, pattern := range patterns {
+							if strings.HasPrefix(id, intendedDifferences[i].contract) && pattern.MatchString(difference) {
+								seen[i]++
+								known = true
+							}
+						}
+						matched[id+" "+difference] = known
+					}
+					if !known {
+						t.Errorf("%s, %s, on %s: %s", id, name, deployment, difference)
+					}
+				}
+			}
+		}
+	}
+	// The catalog in the gateway leaves Chutes out, and the test catalog holds its deployments.
+	t.Run("Chutes", func(t *testing.T) {
+		replay(t, func(id string) bool { return strings.HasPrefix(id, "chutes/") })
+	})
+	t.Run("the other providers", func(t *testing.T) {
+		catalogtest.UseFallback(t)
+		replay(t, func(id string) bool { return !strings.HasPrefix(id, "chutes/") })
+	})
+	if replayed < 2000 {
+		t.Errorf("only %d recorded exchanges have a deployment of their model", replayed)
+	}
+	for i, intended := range intendedDifferences {
+		if seen[i] == 0 {
+			t.Errorf("no exchange shows %s: %s", intended.pattern, intended.reason)
+		}
+	}
+}
+
+// intendedDifferences are what the gateway and core change on purpose. A pattern matches the whole text of a difference,
+// in which [] stands for every index and a text ends after 80 characters. An entry with a contract holds for the
+// contracts whose ID starts with it.
+var intendedDifferences = []struct{ contract, pattern, reason string }{
+	// Settings that the request gets.
+	{"", `(chat|responses) request adds \.store: false`, "a provider keeps a reply only when the client asks for it"},
+	{"openai/stored-responses", `responses request adds \.store: true`, "a request that continues a stored reply stores its own"},
+	{"", `\w+ request adds \.(service_tier|inference_geo): (default|auto|global)`, "the tier and the region that the client pays for are stated"},
+	{"", `responses request( adds)? \.include: .*`, "reasoning always comes back encrypted, so that the client can send it back"},
+	{"", `chat request adds \.stream_options\.include_usage: true`, "every stream states the usage that is billed"},
+	{"", `chat request adds \.chat_template_kwargs\.(enable_thinking|thinking): true`, "open models read there whether they reason"},
+	{"", `messages request adds \.tools\[\]\.eager_input_streaming: true`, "core streams a call's arguments while the model writes them"},
+
+	// Settings that a deployment has no control for, or that change nothing.
+	{"", `chat request \.reasoning_effort: (<nil>|\w+), not \w+`, "a model gets the nearest effort that it has, and one that never reasons gets none"},
+	{"", `(chat|responses) request \.(frequency_penalty|presence_penalty|repetition_penalty|seed|top_p|top_k): <nil>, not \S+`, "the catalog says that the model has no control for it"},
+	{"", `chat request \.max_completion_tokens: <nil>, not \S+`, "a limit above the deployment's own limits nothing"},
+	{"azure/prompt-cache-key-other-models", `chat request \.prompt_cache_key: <nil>, not .*`, "Azure refuses the key on models without a prompt cache"},
+	{"openai/prompt-cache-prewarm", `responses request \.prompt_cache_options\.prewarm: <nil>, not false`, "a prewarm that is off is the default"},
+	{"anthropic/tool-choice", `messages request \.tool_choice\.type: <nil>, not (auto|none)`, "a choice without tools chooses nothing"},
+	{"anthropic/tool-choice", `messages request \.tool_choice\.disable_parallel_tool_use: <nil>, not false`, "calls side by side are the default"},
+	{"", `responses request( adds)? \.(text\.format|tools\[\])\.strict: false.*`, "OpenAI reads a null strict as false"},
+
+	// Tools.
+	{"openai/bare-functions", `chat request adds \.tools\[\]\.function\.parameters\.type: object`, "models other than OpenAI's need a schema for a function without parameters"},
+	{"openai/tool-schema-root-choice", `chat request( adds)? \.tools\[\]\.function\.parameters\..*`, "Chat Completions refuses a choice at the root of a function's schema, so core merges its branches"},
+	{"google-cloud/responses-tools", `responses request( adds)? \.tools\[\]\..*`, "Muse has no namespaces, so each function carries its namespace in its name"},
+
+	// Earlier turns.
+	{"", `(chat|messages) request \.messages: \d entries, not \d`, "a blank assistant message says nothing, and providers refuse it"},
+	{"", `chat request adds \.messages\[\]\.tool_calls\[\]\.(index: \d|function\.arguments:)`, "core's type of a call always has both, which providers take"},
+	{"aws/chat-completions-in-region-tool-call-ids", `chat request \.messages\[\]\.tool_call(s\[\]\.|_)id: \w{9}, not .*`, "Mistral Large 3 takes only IDs of nine letters and digits"},
+	{"", `messages request \.messages\[\]\.content\[\]\.caller\.type: <nil>, not direct`, "a call without a caller is the model's own"},
+	{"anthropic/hosted-call-cache-marks", `messages request \.messages\[\]\.content\[\]\.cache_control\.type: <nil>, not ephemeral`, "a hosted call and its result are one item with one mark"},
+	{"", `messages request \.messages\[\]\.content: 1 entries, not 2`, "a compaction without a summary holds nothing"},
+	{"", `responses request \.input: \[map\[content:.* role:user\]\], not .*`, "a text alone is a message of the user"},
+	{"", `responses request \.input: \d+ entries, not \d+`, "a provider gets only the reasoning that its account can read, and no blank message"},
+	{"", `responses request \.input\[\]\.status: <nil>, not completed`, "OpenAI takes an earlier call without its status and refuses some with it"},
+	{"openai/outputs-without-calls", `responses request \.input\[\]\.(name|namespace): <nil>, not .*`, "the call that an output answers names the function"},
+	{"openai/tool-result-", `responses request \.input\[\]\.output: 0 entries, not \d+`, "core sends a tool's result of texts alone as one text"},
+	{"", `responses request adds \.input\[\]\.(content|output)\[\]\.detail: auto`, "core states the default detail of an image"},
+	{"openai/call-arguments-forms", `responses request \.input\[\]\.arguments: {}, not`, "a call without arguments has an empty object"},
+	{"openai/agent-messages", `responses request \.input\[\]\.encrypted_function_args: 0 entries, not 1`, "the list tells only the client which arguments are ciphertext"},
+	{"openai/container-replay", `responses request \.input\[\]\.outputs: 0 entries, not 1`, "OpenAI does not read the images of an earlier run"},
+	{"openai/image-generation-replay", `responses request \.input\[\]\.(action|background|output_format|quality|result|revised_prompt|size): <nil>, not .*`, "OpenAI reads an earlier image by its ID alone"},
+
+	// Requests that the gateway refuses, because the client would miss what it asked for or reach another account.
+	{"", `chat refusal Unknown parameter: 'chat_template_kwargs'\.`, "reasoning has a field that every model takes"},
+	{"", `chat refusal Unknown parameter: 'stogas_unknown_field'\.`, "an unknown field is never passed on or dropped"},
+	{"", `chat refusal messages\[\]\.content\[\] (documents are|image input is) not supported by any deployment.*`, "the provider answers without reading the file"},
+	{"", `chat refusal Deployment \S+ (cannot be forced to call a tool|does not hold its output to a JSON schema)\..*`, "the provider takes the field and the model does not keep to it"},
+	{"aws/chat-completions-request-fields", `chat refusal (logit_bias|web_search_options) is not supported .*`, "the provider takes the field and ignores it"},
+	{"openai/web-search-options", `responses refusal No deployment for this request runs web_search\..*`, "the catalog serves no web search on Azure"},
+	{"openai/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
+	{"azure/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
+	{"openai/", `responses refusal input\[\]\.\S+ is not a (message|compaction) that this deployment's provider account returned\..*`, "ciphertext goes back only to the account that returned it"},
+	{"anthropic/", `messages refusal (tools|messages\.1\.content)\.\d: Input tag '\w+' found using 'type' does not match .*`, "Claude's code execution of this version is not served"},
+	{"anthropic/web-dynamic-filtering", `messages refusal (container is not supported|tools\[\]\.allowed_callers lets code call the tool.*)`, "Claude's containers are not served"},
+	{"anthropic/server-tool-results", `messages refusal thinking\.adaptive\.block_binding: Extra inputs are not permitted`, "Anthropic does not document the field"},
+
+	// Replies.
+	{"openai/service-tiers", `responses reply refused upstream_execution_invalid`, "a reply at a tier that the client did not buy is not billed as if it were"},
+	{"google-cloud/", `chat failure (max_completion_tokens is too large|presence_penalty must be in|Requested token count exceeds).*`, "a 200 whose body is an error is one"},
+	{"", `(chat|responses) reply adds \.extra_fields\..*`, "core's own fields, which the public encoding leaves out"},
+	{"", `(chat|responses) (reply|stream|event \S+) \.(response\.)?[uU]sage\.\S+: <nil>, not 0`, "a count of nothing is left out"},
+	{"", `(chat|responses) reply adds \.usage\.\S+: 0`, "core's count of nothing, which the public encoding leaves out of Chat Completions"},
+	{"", `(chat|responses) reply adds \.usage\.\w+_details\.(cached_(read|write)_token\S+|reasoning_tokens): \d+`, "core counts cached and reasoning tokens in one place for every provider"},
+	{"", `chat (reply|stream) \.[uU]sage\.completion_tokens: \d+, not \d+`, "Grok's own count leaves its reasoning out"},
+	{"", `(chat|responses) (reply|stream|event \S+) \.(response\.)?[uU]sage\.(extra_properties|latency_checkpoint|cost_in_usd_ticks|prompt_tokens_details\.created_cache_tokens|reasoning_tokens)\S*: <nil>, not .*`, "what a provider says of its own servers, prices and counts"},
+	{"", `chat reply \.(metadata\.weight_versions?|routing\.serving_pipereplica|choices\[\]\.matched_stop): .*`, "what a provider says of its own servers"},
+	{"", `responses (reply|event \S+) \.(response\.)?(billing\.payer|generate): <nil>, not .*`, "what OpenAI says of its own account and transport"},
+	{"", `chat reply( adds)? \.system_fingerprint:( , not <nil>)?`, "core writes a missing fingerprint as an empty text"},
+	{"openai/agent-messages", `responses reply adds \.output\[\]\.encrypted_function_args: \[message\]`, "a call names the arguments that are ciphertext"},
+	{"", `chat reply adds \.choices\[\]\.message\.(reasoning|reasoning_content|reasoning_details): .*`, "reasoning has the same fields for every provider"},
+	{"", `chat (reply|stream) \.(choices\[\]\.message\.content|Text): .*, not <reasoning>.*`, "Bedrock writes the reasoning of open models into the text, in tags"},
+	{"aws/", `chat stream \.Reasoning: .*, not`, "Bedrock writes the reasoning of open models into the text, in tags"},
+	{"aws/chat-completions-in-region-fields", `chat stream \.Text: .*, not .*<｜DSML｜.*`, "Bedrock leaves DeepSeek's calls in the text of a stream"},
+	{"azure/other-model-formats-", `chat reply \.choices\[\]\.message\.content: 0 entries, not 2`, "Mistral writes its reasoning as a part of the content"},
+	{"", `chat reply( adds)? \.choices\[\]\.message\.tool_calls\[\]\.index: \d(, not 0)?`, "calls are numbered from 0"},
+	{"google-cloud/chat-completions-fields", `chat stream \.Calls\.0\.(Arguments|ID|Name): .*`, "Gemma on Google Cloud gives every call of a stream the index 0"},
+	{"chutes/tool-choice", `chat (reply \.choices|stream \.Finished)\[\](\.finish_reason)?: tool_calls, not stop`, "a reply that ends with calls says so"},
+	{"openai/custom-tools", `chat stream \.Usage: map\[total_tokens:0\], not <nil>`, "the recorded stream did not ask for its usage"},
+
+	// Settings that a Responses reply repeats, which are the client's own words.
+	{"", `responses (reply|reply adds|event \S+) (\.response)?\.tools(\[\]\S+)?:.*`, "the tools as the client wrote them"},
+	{"", `responses (reply|reply adds|event \S+) (\.response)?\.(include|reasoning\.(effort|summary)|text\.format\.strict|tool_choice\.mode|prompt_cache_retention|safety_identifier): .*`, "the settings as the client wrote them"},
+	{"", `responses reply adds \.background: false`, "every reply says that it did not run in the background"},
+	{"google-cloud/responses-tools", `responses event response\.function_call_arguments\.done \.name: <nil>, not get_weather`, "OpenAI's stream names a call in its first event"},
+	{"openai/end-user-ids", `responses reply \.user: <nil>, not .*`, "OpenAI replaced user in replies with safety_identifier"},
+}
+
+// recordedInterface is the path of the client's interface that a recorded request was written for, or empty.
+func recordedInterface(path string) string {
+	for _, api := range []string{"/chat/completions", "/responses", "/messages"} {
+		if strings.HasSuffix(path, api) {
+			return "/v1" + api
+		}
+	}
+	return ""
+}
+
+// deploymentsByModel gives the first deployment of each provider's model, by the provider and the name that it calls
+// the model by.
+func deploymentsByModel(t *testing.T) map[string]string {
+	t.Helper()
+	var records map[string]struct {
+		Routes   map[string]json.RawMessage `json:"routes"`
+		Upstream struct {
+			Model string `json:"model"`
+		} `json:"upstream"`
+	}
+	if err := json.Unmarshal(activeCatalogRecords(t, "deployments"), &records); err != nil {
+		t.Fatal(err)
+	}
+	var routes map[string]struct {
+		Provider string `json:"providerId"`
+	}
+	if err := json.Unmarshal(activeCatalogRecords(t, "routes"), &routes); err != nil {
+		t.Fatal(err)
+	}
+	deployments := map[string]string{}
+	for _, id := range slices.Sorted(maps.Keys(records)) {
+		for route := range records[id].Routes {
+			if model := routes[route].Provider + " " + records[id].Upstream.Model; deployments[model] == "" {
+				deployments[model] = id
+			}
+		}
+	}
+	return deployments
+}
+
+// replayExchange runs a recorded exchange on a deployment and lists each difference.
+func replayExchange(t *testing.T, api, deployment string, recorded providerExchange) (differences []string) {
+	t.Helper()
+	name := map[string]string{"/v1/chat/completions": "chat", "/v1/responses": "responses", "/v1/messages": "messages"}[api]
+	differ := func(what string) {
+		what = strings.Join(strings.Fields(listIndex.ReplaceAllString(what, "[]")), " ")
+		differences = append(differences, name+" "+what)
+	}
+	compare := func(side string, wrote, got any) {
+		for _, path := range lost("", wrote, got) {
+			differ(side + " " + path)
+		}
+		for _, path := range lost("", got, wrote) {
+			path, _, _ = strings.Cut(path, ": ")
+			if added := valueAt(got, path); added != nil && valueAt(wrote, path) == nil {
+				differ(fmt.Sprintf("%s adds %s: %.80v", side, path, added))
+			}
+		}
+	}
+	var request map[string]json.RawMessage
+	if err := json.Unmarshal(recorded.Request.Body, &request); err != nil {
+		t.Fatal(err)
+	}
+	request["model"] = json.RawMessage(encodeJSON(t, "deployment:"+deployment))
+	state, err := recordedState(t, api, request)
+	if err != nil {
+		differ("refusal " + err.Error())
+		return differences
+	}
+	if state.Resolution.Bridged() {
+		return nil
+	}
+	call, err := runCall(t, state, answerWithEventNames(recorded))
+	if err != nil {
+		differ("reply refused " + err.Error())
+		return differences
+	}
+	asked, sent := parsedJSON(t, string(recorded.Request.Body)).(map[string]any), parsedJSON(t, string(call.sent)).(map[string]any)
+	if limit, named := asked["max_tokens"]; named && api == "/v1/chat/completions" && sent["max_tokens"] == nil {
+		delete(asked, "max_tokens")
+		asked["max_completion_tokens"] = limit
+	}
+	if api == "/v1/messages" {
+		joinTurns(asked)
+		joinTurns(sent)
+	}
+	compare("request", asked, sent)
+	if call.failure != nil {
+		differ("failure " + call.failure.Error.Message)
+		return differences
+	}
+	if recorded.Response.Events != nil {
+		for _, difference := range streamDifferences(t, api, recorded, call) {
+			differ(difference)
+		}
+		return differences
+	}
+	reply := encodeJSON(t, clientReply(api, call))
+	compare("reply", parsedJSON(t, string(recorded.Response.Body)), parsedJSON(t, unbound(reply)))
+	if next := nextTurn(t, api, request, reply); next != nil {
+		if _, err := recordedState(t, api, next); err != nil {
+			differ("next turn refused " + err.Error())
+		}
+	}
+	return differences
+}
+
+// recordedState resolves and checks a client's request, with the account that the recorded ciphertexts are bound to.
+func recordedState(t *testing.T, api string, request map[string]json.RawMessage) (*State, error) {
+	t.Helper()
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: api, Body: []byte(encodeJSON(t, request))})
+	if err != nil {
+		return nil, err
+	}
+	state := testPair(resolution)
+	_, state.PreparedCredential = customerOpenAICredential(t)
+	if err := ValidateRequest(state); err != nil {
+		return nil, resolution.ClientError(err)
+	}
+	if err := state.Adapter.SanitizeRequest(state); err != nil {
+		return nil, resolution.ClientError(err)
+	}
+	return state, nil
+}
+
+// answerWithEventNames is answerAsGoogle with the name of each event before its data, which Claude's reader needs.
+func answerWithEventNames(recorded providerExchange) http.HandlerFunc {
+	if recorded.Response.Events == nil {
+		return answerAsGoogle(recorded)
+	}
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, event := range recorded.Response.Events {
+			var line bytes.Buffer
+			_ = json.Compact(&line, event)
+			if kind := gjson.GetBytes(event, "type").String(); kind != "" {
+				_, _ = fmt.Fprintf(w, "event: %s\n", kind)
+			}
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", line.Bytes())
+		}
+		if recordedInterface(recorded.Request.Path) == "/v1/chat/completions" {
+			_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+		}
+	}
+}
+
+// clientReply is a whole reply on the client's interface, and Claude's own on Messages.
+func clientReply(api string, call geminiCall) any {
+	switch {
+	case api == "/v1/chat/completions":
+		return call.reply.ChatResponse
+	case api == "/v1/messages":
+		return call.reply.ResponsesResponse.ExtraFields.RawResponse
+	}
+	return call.reply.ResponsesResponse
+}
+
+// nextTurn is the request with the reply as an earlier turn, a result for each call that the client runs, and the
+// user's next question. It is nil for a reply whose next turn needs more than that.
+func nextTurn(t *testing.T, api string, request map[string]json.RawMessage, reply string) map[string]json.RawMessage {
+	t.Helper()
+	const thanks = `"Thanks. Reply with OK."`
+	field, turn := "messages", []string{}
+	switch api {
+	case "/v1/chat/completions":
+		message := gjson.Get(reply, "choices.0.message")
+		if !message.Exists() {
+			return nil
+		}
+		turn = append(turn, message.Raw)
+		for _, call := range message.Get("tool_calls").Array() {
+			turn = append(turn, `{"role":"tool","tool_call_id":`+call.Get("id").Raw+`,"content":"OK"}`)
+		}
+		turn = append(turn, `{"role":"user","content":`+thanks+`}`)
+	case "/v1/messages":
+		var results strings.Builder
+		content := gjson.Get(reply, "content")
+		for _, block := range content.Array() {
+			if block.Get("type").String() == "tool_use" {
+				results.WriteString(`{"type":"tool_result","tool_use_id":` + block.Get("id").Raw + `,"content":"OK"},`)
+			}
+		}
+		if content.Get("#").Int() == 0 {
+			return nil
+		}
+		turn = append(turn, `{"role":"assistant","content":`+content.Raw+`}`,
+			`{"role":"user","content":[`+results.String()+`{"type":"text","text":`+thanks+`}]}`)
+	default:
+		field = "input"
+		var results []string
+		for _, item := range gjson.Get(reply, "output").Array() {
+			turn = append(turn, item.Raw)
+			switch kind := item.Get("type").String(); kind {
+			case "function_call", "custom_tool_call":
+				results = append(results, `{"type":"`+kind+`_output","call_id":`+item.Get("call_id").Raw+`,"output":"OK"}`)
+			case "shell_call", "apply_patch_call", "computer_call", "mcp_approval_request":
+				return nil
+			}
+		}
+		turn = append(append(turn, results...), `{"role":"user","content":`+thanks+`}`)
+	}
+	next := maps.Clone(request)
+	var earlier []json.RawMessage
+	if err := json.Unmarshal(request[field], &earlier); err != nil {
+		earlier = []json.RawMessage{json.RawMessage(`{"role":"user","content":` + string(request[field]) + `}`)}
+	}
+	for _, item := range turn {
+		earlier = append(earlier, json.RawMessage(item))
+	}
+	next[field] = json.RawMessage(encodeJSON(t, earlier))
+	return next
+}
+
+// streamDifferences compares a recorded stream with the chunks that the client gets: event by event on Responses and
+// Messages, and joined on Chat Completions, whose chunks core divides anew.
+func streamDifferences(t *testing.T, api string, recorded providerExchange, call geminiCall) (differences []string) {
+	t.Helper()
+	if api == "/v1/chat/completions" {
+		var chunks []json.RawMessage
+		for _, chunk := range call.chunks {
+			chunks = append(chunks, json.RawMessage(encodeJSON(t, chunk.BifrostChatResponse)))
+		}
+		wrote, got := joinedChat(recorded.Response.Events), joinedChat(chunks)
+		for _, path := range lost("", parsedJSON(t, encodeJSON(t, wrote)), parsedJSON(t, encodeJSON(t, got))) {
+			differences = append(differences, "stream "+path)
+		}
+		return differences
+	}
+	var events []any
+	for _, chunk := range call.chunks {
+		event := chunk.BifrostResponsesStreamResponse
+		if api == "/v1/responses" {
+			events = append(events, parsedJSON(t, unbound(encodeJSON(t, event))))
+			continue
+		}
+		raw, _ := event.ExtraFields.RawResponse.(string)
+		for line := range strings.Lines(raw) {
+			if data := strings.TrimSpace(strings.TrimPrefix(line, "data:")); strings.HasPrefix(data, "{") {
+				events = append(events, parsedJSON(t, data))
+			}
+		}
+	}
+	if len(events) != len(recorded.Response.Events) {
+		return []string{fmt.Sprintf("stream of %d events, not %d", len(events), len(recorded.Response.Events))}
+	}
+	for index, event := range recorded.Response.Events {
+		for _, path := range lost("", parsedJSON(t, string(event)), events[index]) {
+			differences = append(differences, "event "+gjson.GetBytes(event, "type").String()+" "+path)
+		}
+	}
+	return differences
+}
+
+// chatStream is what the chunks of a Chat Completions stream say together.
+type chatStream struct {
+	Text, Reasoning, Refusal string
+	Calls                    map[string]*chatStreamCall
+	Annotations, LogProbs    int
+	Finished                 []string
+	Usage                    json.RawMessage
+}
+
+type chatStreamCall struct{ ID, Name, Arguments string }
+
+func joinedChat(chunks []json.RawMessage) chatStream {
+	stream := chatStream{Calls: map[string]*chatStreamCall{}}
+	for _, chunk := range chunks {
+		if usage := gjson.GetBytes(chunk, "usage"); usage.IsObject() {
+			stream.Usage = json.RawMessage(usage.Raw)
+		}
+		for _, choice := range gjson.GetBytes(chunk, "choices").Array() {
+			delta := choice.Get("delta")
+			stream.Text += delta.Get("content").String()
+			if reasoning := delta.Get("reasoning").String(); reasoning != "" {
+				stream.Reasoning += reasoning
+			} else {
+				stream.Reasoning += delta.Get("reasoning_content").String()
+			}
+			stream.Refusal += delta.Get("refusal").String()
+			stream.Annotations += len(delta.Get("annotations").Array())
+			stream.LogProbs += len(choice.Get("logprobs.content").Array())
+			for _, part := range delta.Get("tool_calls").Array() {
+				call := stream.Calls[part.Get("index").Raw]
+				if call == nil {
+					call = &chatStreamCall{}
+					stream.Calls[part.Get("index").Raw] = call
+				}
+				call.ID += part.Get("id").String()
+				call.Name += part.Get("function.name").String() + part.Get("custom.name").String()
+				call.Arguments += part.Get("function.arguments").String() + part.Get("custom.input").String()
+			}
+			if reason := choice.Get("finish_reason").String(); reason != "" {
+				stream.Finished = append(stream.Finished, reason)
+			}
+		}
+	}
+	return stream
+}
+
+// joinTurns writes a Messages body with one message for each turn, which Anthropic makes of messages of one role in a
+// row, and each text as a block.
+func joinTurns(body map[string]any) {
+	messages, _ := body["messages"].([]any)
+	var turns []any
+	for _, message := range messages {
+		message := maps.Clone(message.(map[string]any))
+		if text, ok := message["content"].(string); ok {
+			message["content"] = []any{map[string]any{"type": "text", "text": text}}
+		}
+		if len(turns) > 0 && message["output_config"] == nil {
+			if last := turns[len(turns)-1].(map[string]any); last["role"] == message["role"] && last["output_config"] == nil {
+				last["content"] = slices.Concat(last["content"].([]any), message["content"].([]any))
+				continue
+			}
+		}
+		turns = append(turns, message)
+	}
+	body["messages"] = turns
+}
+
+// unbound is a reply without the account that the gateway binds a provider's ciphertext to.
+func unbound(reply string) string {
+	return boundCiphertext.ReplaceAllString(reply, "")
+}
+
+var (
+	boundCiphertext = regexp.MustCompile(`[a-z]+:` + testAccount + `(?:\.[a-z0-9.-]+)?:`)
+	listIndex       = regexp.MustCompile(`\[\d+\]`)
+)
+
+// valueAt is the value at a path of lost's, or nil.
+func valueAt(value any, path string) any {
+	for _, step := range strings.FieldsFunc(strings.ReplaceAll(path, "[", ".["), func(r rune) bool { return r == '.' }) {
+		switch object := value.(type) {
+		case map[string]any:
+			value = object[step]
+		case []any:
+			var index int
+			if _, err := fmt.Sscanf(step, "[%d]", &index); err != nil || index >= len(object) {
+				return nil
+			}
+			value = object[index]
+		default:
+			return nil
+		}
+	}
+	return value
+}

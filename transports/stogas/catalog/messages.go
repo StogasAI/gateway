@@ -44,6 +44,9 @@ var (
 			"url":    {"type": stringValue, "url": stringValue},
 			"file":   {"type": stringValue, "file_id": stringValue},
 		}}}
+	// Claude cites a document of the request by its place there, a text by its characters and a PDF by its pages.
+	messagesDocumentCitation = fields{"type": stringValue, "cited_text": stringValue, "document_index": integerValue,
+		"document_title": stringValue, "file_id": stringValue}
 	messagesCodeExecutionFiles = listShape{taggedShape{tag: "type", shapes: map[string]fields{
 		"code_execution_output": {"type": stringValue, "file_id": stringValue},
 	}}}
@@ -61,6 +64,8 @@ var (
 	messagesBlockShapes = map[string]fields{
 		"text": {"type": stringValue, "text": stringValue, "cache_control": messagesCacheControl,
 			"citations": listShape{taggedShape{tag: "type", shapes: map[string]fields{
+				"char_location": messagesDocumentCitation.and(fields{"start_char_index": integerValue, "end_char_index": integerValue}),
+				"page_location": messagesDocumentCitation.and(fields{"start_page_number": integerValue, "end_page_number": integerValue}),
 				"web_search_result_location": {"type": stringValue, "url": stringValue, "title": stringValue,
 					"encrypted_index": stringValue, "cited_text": stringValue},
 			}}}},

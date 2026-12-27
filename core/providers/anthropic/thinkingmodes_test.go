@@ -94,3 +94,10 @@ func TestEarlierRefusalsAreText(t *testing.T) {
 		`{"max_output_tokens":9}`)
 	assert.JSONEq(t, said, gjson.Get(body, "messages.1.content").Raw, body)
 }
+
+// The end user that a Chat request names reaches Claude where Anthropic's own requests name one.
+func TestTheEndUserReachesClaude(t *testing.T) {
+	body, _ := claudeBody(t, schemas.Anthropic, true, "claude-sonnet-5-5", `[{"role":"user","content":"Hi."}]`,
+		`{"max_completion_tokens":9,"user":"end-user-1"}`)
+	assert.Equal(t, "end-user-1", gjson.Get(body, "metadata.user_id").String(), body)
+}
