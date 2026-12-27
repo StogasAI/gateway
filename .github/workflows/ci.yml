@@ -17,35 +17,45 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}${{ fromJSON(github.run_attempt) > 1 && format('-rerun-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
+# Tests that time their own work run alone after the others and without the race detector,
+# which makes CPU-bound code about ten times slower. An Azure discovery at its limits must finish
+# within the gateway's own deadline, settlement calls start a settlement interval apart unless a
+# full call waits, and upstream core tests tell an immediate end from a wait by elapsed time. The
+# preparation cost test and one upstream core test count the allocations of the whole process, to
+# which goroutines that other tests leave running add.
+# Tests that put much data through code of one goroutine take seconds without the race detector
+# and minutes with it and coverage, which brought two packages to their time limit. They send
+# every request field, limit, effort and recorded exchange through the deployments, cut a text or
+# a reply at every place, or work until a budget runs out.
+# Nine upstream core tests do not run at all. Three check upstream's whole repository: they read
+# modules and a schema that this fork leaves out, or compare this transport's code with a list of
+# upstream's. One expects a part's name back from a form in which Go 1.27.5 no longer reads one,
+# for a provider that this gateway leaves out. Two wait for core's idle timer, which this gateway
+# never lets run out: on a busy runner, core can take the end that the timer causes for the end of
+# the stream. Three run core's engine, which this gateway does not link: one lists models from a
+# server that uses up most of the time that the test allows for a page, and two measure waits that
+# a busy machine changes.
+env:
+  TIMING_TESTS: '^(TestAzureDiscoveryAtItsLimits|TestPreparingARequestCostsWhatItsSizeDoes|TestSettlementBatchesRequestsThatFinishDuringACall)$'
+  DATA_TESTS: '^(TestReplyTextGivesWhatTheWholeTextGives|TestReplyTextHoldsBackTheLongestMatches|TestCustomWorkBudgetStopsAdversarialScans|TestRepeatedStartsStayLinear|TestWorkBudget|TestWorkBudgetGrowsWithTheText|TestPrivateKeysWithoutAnEndHideNoneAfterThem|TestJoinedTestTextsAreFinalNoEarlierThanTheirMatches|TestReplyTextGoesOutAsItArrives|TestLiteralResourceBoundsAndAdversarialSeeds|TestTermsMatchWhatAReaderSees|TestTermFormsAreStable|TestManyKeysWithOnePlaceholder|TestAStreamSaysWhatTheWholeReplySays|TestEveryRequestFieldReachesEachProvider|TestEveryDeploymentTakesEveryOutputLimit|TestRecordedExchangesPassThrough|TestEveryAdvertisedReasoningEffortReachesProviderWireFormat|TestAllowedToolsReachEachModelAsItTakesThem|TestEachAttemptGetsWhatItsModelWouldGetAlone|TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory|TestToolListsChargeThePolicyAllowance|TestReportOnlyRulesInWorstCases|TestWorkLimitRefusalsNameThePolicyToSimplify|TestRedactionLimitsRejectBothRequestSurfaces)$'
+  CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
+  CORE_SKIPPED_TESTS: '^(TestBedrockPassthroughStreamStalledUpstreamHitsTheIdleTimeout|TestEveryLoopBoundJSONMutationIsReviewed|TestFallbackAttemptCarriesItsOwnQueueWaitAndUpstream|TestFasthttpVersionIsConsistentAcrossModules|TestListAllModelsIncludesEveryPageOfASlowLargeProvider|TestPassthroughStreamIdleTimeoutClosesStalledStream|TestRelayBodyOverrideSchemasMatchValidator|TestStreamAttemptWindowCoversGenerationAndQueueWait|TestTypesafeMultipartBodyPartNames)$'
+
 jobs:
-  test:
-    name: Go Tests
+  # The race detector takes most of the time, so two runners share the packages.
+  race:
+    name: Race Tests (${{ matrix.packages }})
     runs-on: ubuntu-26.04
-    # A run with caches takes about 25 minutes, and a slow runner has taken 10 minutes longer.
-    timeout-minutes: 45
-    # Tests that time their own work run alone after the others and without the race detector,
-    # which makes CPU-bound code about ten times slower. An Azure discovery at its limits must finish
-    # within the gateway's own deadline, settlement calls start a settlement interval apart unless a
-    # full call waits, and upstream core tests tell an immediate end from a wait by elapsed time. The
-    # preparation cost test and one upstream core test count the allocations of the whole process, to
-    # which goroutines that other tests leave running add.
-    # Tests that put much data through code of one goroutine take seconds without the race detector
-    # and minutes with it and coverage, which brought two packages to their time limit. They send
-    # every request field, limit, effort and recorded exchange through the deployments, cut a text or
-    # a reply at every place, or work until a budget runs out.
-    # Nine upstream core tests do not run at all. Three check upstream's whole repository: they read
-    # modules and a schema that this fork leaves out, or compare this transport's code with a list of
-    # upstream's. One expects a part's name back from a form in which Go 1.27.5 no longer reads one,
-    # for a provider that this gateway leaves out. Two wait for core's idle timer, which this gateway
-    # never lets run out: on a busy runner, core can take the end that the timer causes for the end of
-    # the stream. Three run core's engine, which this gateway does not link: one lists models from a
-    # server that uses up most of the time that the test allows for a page, and two measure waits that
-    # a busy machine changes.
-    env:
-      TIMING_TESTS: '^(TestAzureDiscoveryAtItsLimits|TestPreparingARequestCostsWhatItsSizeDoes|TestSettlementBatchesRequestsThatFinishDuringACall)$'
-      DATA_TESTS: '^(TestReplyTextGivesWhatTheWholeTextGives|TestReplyTextHoldsBackTheLongestMatches|TestCustomWorkBudgetStopsAdversarialScans|TestRepeatedStartsStayLinear|TestWorkBudget|TestWorkBudgetGrowsWithTheText|TestPrivateKeysWithoutAnEndHideNoneAfterThem|TestJoinedTestTextsAreFinalNoEarlierThanTheirMatches|TestReplyTextGoesOutAsItArrives|TestLiteralResourceBoundsAndAdversarialSeeds|TestTermsMatchWhatAReaderSees|TestTermFormsAreStable|TestManyKeysWithOnePlaceholder|TestAStreamSaysWhatTheWholeReplySays|TestEveryRequestFieldReachesEachProvider|TestEveryDeploymentTakesEveryOutputLimit|TestRecordedExchangesPassThrough|TestEveryAdvertisedReasoningEffortReachesProviderWireFormat|TestAllowedToolsReachEachModelAsItTakesThem|TestEachAttemptGetsWhatItsModelWouldGetAlone|TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory|TestToolListsChargeThePolicyAllowance|TestReportOnlyRulesInWorstCases|TestWorkLimitRefusalsNameThePolicyToSimplify|TestRedactionLimitsRejectBothRequestSurfaces)$'
-      CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
-      CORE_SKIPPED_TESTS: '^(TestBedrockPassthroughStreamStalledUpstreamHitsTheIdleTimeout|TestEveryLoopBoundJSONMutationIsReviewed|TestFallbackAttemptCarriesItsOwnQueueWaitAndUpstream|TestFasthttpVersionIsConsistentAcrossModules|TestListAllModelsIncludesEveryPageOfASlowLargeProvider|TestPassthroughStreamIdleTimeoutClosesStalledStream|TestRelayBodyOverrideSchemasMatchValidator|TestStreamAttemptWindowCoversGenerationAndQueueWait|TestTypesafeMultipartBodyPartNames)$'
+    # Each part takes about 15 minutes, and a slow runner has taken 10 minutes longer.
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - packages: request path
+            pick: grep -E
+          - packages: all others
+            pick: grep -vE
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,37 +70,51 @@ jobs:
         uses: $/.github/actions/setup-verifier
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: |
-            stogas/igvm
-            stogas/pdftext
-      # Its tests include a launch measurement that igvmmeasure computed.
-      - name: Test the image builder
-        working-directory: stogas/igvm
-        run: |
-          cmp Cargo.lock ../release/locks/igvm.Cargo.lock
-          cargo test --quiet --locked --release
+          workspaces: stogas/pdftext
       # The gateway starts this program for each PDF that it reads, and the tests start it too.
-      # Its own tests use no crate, so rustc compiles them alone, as the release build does:
-      # `cargo test` compiles every crate of the program a second time.
-      - name: Build and test the PDF reader
+      - name: Build the PDF reader
         working-directory: stogas/pdftext
         run: |
-          cmp Cargo.lock ../release/locks/pdftext.Cargo.lock
           cargo build --quiet --locked --release
-          reader="$PWD/target/release/stogas-pdftext"
-          for tests in tests/*.rs; do
-            env "CARGO_BIN_EXE_stogas-pdftext=$reader" rustc --edition 2021 --test "$tests" -o target/tests
-            target/tests --quiet
-          done
-          echo "STOGAS_PDFTEXT=$reader" >> "$GITHUB_ENV"
+          echo "STOGAS_PDFTEXT=$PWD/target/release/stogas-pdftext" >> "$GITHUB_ENV"
       # go test runs only a few of go vet's checks by default. -vet=all runs them all, on tests too.
-      # The largest package takes 6 to 10 minutes with the race detector, depending on the runner,
-      # and go test stops a package after 10 minutes unless -timeout says otherwise.
+      # The largest package can take more than the 10 minutes after which go test stops one unless
+      # -timeout says otherwise.
       - name: Test Stogas packages with race detection
         working-directory: transports
         env:
           CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
-        run: GOWORK=off go test -tags=stogas_gateway -vet=all -race -shuffle=on -count=1 -timeout 25m -skip "$TIMING_TESTS|$DATA_TESTS" -coverprofile="$RUNNER_TEMP/transports.cover" ./...
+          GOWORK: 'off'
+          PICK: ${{ matrix.pick }}
+        run: |
+          every=$(go list -tags=stogas_gateway ./...)
+          packages=$($PICK '/transports/stogas(-http|/catalog)?$' <<<"$every")
+          go test -tags=stogas_gateway -vet=all -race -shuffle=on -count=1 -timeout 25m -skip "$TIMING_TESTS|$DATA_TESTS" -coverprofile="$RUNNER_TEMP/transports.cover" $packages
+      # Coverage shows which statements the tests run, not what they check, so it gates nothing.
+      - name: Report coverage
+        if: ${{ !cancelled() }}
+        working-directory: transports
+        run: |
+          if [ -f "$RUNNER_TEMP/transports.cover" ]; then
+            GOWORK=off go tool cover -func="$RUNNER_TEMP/transports.cover" | awk 'END { print "The tests run " $NF " of the statements." }' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  quick:
+    name: Data, Timing and Policy Tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: transports/go.mod
+          cache-dependency-path: |
+            core/go.sum
+            transports/go.sum
+      - id: verifier
+        uses: $/.github/actions/setup-verifier
       - name: Run the data tests without race detection
         working-directory: transports
         env:
@@ -102,31 +126,11 @@ jobs:
         env:
           CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
         run: GOWORK=off GODEBUG=gcstoptheworld=1 go test -tags=stogas_gateway -count=1 -run '^TestRequestPreparationFitsItsMemoryCharges$' ./stogas-http
-      - name: Test deterministic retained core packages
-        working-directory: core
-        run: GOWORK=off go test -shuffle=on -count=1 -skip "$CORE_TIMING_TESTS|$CORE_SKIPPED_TESTS" -coverprofile="$RUNNER_TEMP/core.cover" . ./agent ./bridge ./internal/llmtests ./internal/memtest ./keyselectors ./network ./providers/... ./relay ./schemas ./streamusage ./toolsearch
       - name: Run Stogas timing tests alone
         working-directory: transports
         env:
           CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
         run: GOWORK=off go test -tags=stogas_gateway -p 1 -shuffle=on -count=1 -run "$TIMING_TESTS" ./stogas ./stogas/billing
-      - name: Run core timing tests alone
-        working-directory: core
-        run: GOWORK=off go test -p 1 -shuffle=on -count=1 -run "$CORE_TIMING_TESTS" . ./providers/azure ./providers/openai
-      # Coverage shows which statements the tests run, not what they check, so it gates nothing.
-      - name: Report coverage
-        if: ${{ !cancelled() }}
-        run: |
-          {
-            echo '| Module | Statements that the tests run |'
-            echo '| --- | --- |'
-            for module in transports core; do
-              if [ -f "$RUNNER_TEMP/$module.cover" ]; then
-                total=$(cd "$module" && GOWORK=off go tool cover -func="$RUNNER_TEMP/$module.cover" | awk 'END { print $NF }')
-                echo "| $module | $total |"
-              fi
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.15.1
@@ -135,6 +139,65 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run test:policy
+
+  core:
+    name: Core Tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: transports/go.mod
+          cache-dependency-path: |
+            core/go.sum
+            transports/go.sum
+      - name: Test deterministic retained core packages
+        working-directory: core
+        run: GOWORK=off go test -shuffle=on -count=1 -skip "$CORE_TIMING_TESTS|$CORE_SKIPPED_TESTS" -coverprofile="$RUNNER_TEMP/core.cover" . ./agent ./bridge ./internal/llmtests ./internal/memtest ./keyselectors ./network ./providers/... ./relay ./schemas ./streamusage ./toolsearch
+      - name: Run core timing tests alone
+        working-directory: core
+        run: GOWORK=off go test -p 1 -shuffle=on -count=1 -run "$CORE_TIMING_TESTS" . ./providers/azure ./providers/openai
+      - name: Report coverage
+        if: ${{ !cancelled() }}
+        working-directory: core
+        run: |
+          if [ -f "$RUNNER_TEMP/core.cover" ]; then
+            GOWORK=off go tool cover -func="$RUNNER_TEMP/core.cover" | awk 'END { print "The tests run " $NF " of the statements." }' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  programs:
+    name: Image Builder and PDF Reader
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            stogas/igvm
+            stogas/pdftext
+      # Its tests include a launch measurement that igvmmeasure computed.
+      - name: Test the image builder
+        working-directory: stogas/igvm
+        run: |
+          cmp Cargo.lock ../release/locks/igvm.Cargo.lock
+          cargo test --quiet --locked --release
+      # Its tests use no crate, so rustc compiles them alone, as the release build does:
+      # `cargo test` compiles every crate of the program a second time.
+      - name: Test the PDF reader
+        working-directory: stogas/pdftext
+        run: |
+          cmp Cargo.lock ../release/locks/pdftext.Cargo.lock
+          cargo build --quiet --locked --release
+          for tests in tests/*.rs; do
+            env "CARGO_BIN_EXE_stogas-pdftext=$PWD/target/release/stogas-pdftext" rustc --edition 2021 --test "$tests" -o target/tests
+            target/tests --quiet
+          done
 
   dependencies:
     name: Dependencies and Release Inputs
