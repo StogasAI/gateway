@@ -51,6 +51,25 @@ for (const file of workflowFiles) {
 	}
 }
 
+// The release takes the license of a crate whose package leaves it out from the crate's repository.
+// The build finds an entry for another version only at its last step.
+const lockedCrates = new Set(
+	readdirSync(resolve(repoRoot, 'stogas/release/locks'))
+		.filter((file) => file.endsWith('.lock'))
+		.flatMap((file) => [
+			...read(join('stogas/release/locks', file)).matchAll(/^name = "(.+)"\nversion = "(.+)"$/gm)
+		])
+		.map(([, name, version]) => `${name}@${version}`)
+);
+for (const [, crate] of read('stogas/release/guix/release.scm').matchAll(
+	/\("([\w-]+@\d[^"]*)" "/g
+)) {
+	check(
+		lockedCrates.has(crate),
+		`stogas/release/guix/release.scm names the license of ${crate}, which no lock holds.`
+	);
+}
+
 if (failures.length > 0) {
 	console.error(failures.join('\n'));
 	process.exit(1);

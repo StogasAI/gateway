@@ -56,11 +56,11 @@
         (uri "https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/0a81fd6928ea3b33c8cd484aa4575d50ffb98012/LICENSE")
         (file-name "alloc-stdlib-0.3.0-LICENSE")
         (sha256 (base32 "1bhqwlqrkc08vyhq5a817s2sm6mfwy24rhq0sb2cllf0v4k6zif0"))))
-    ("taffy@0.14.0" "LICENSE"
+    ("taffy@0.17.0" "LICENSE"
      ,(origin
         (method url-fetch)
-        (uri "https://raw.githubusercontent.com/DioxusLabs/taffy/77f385683c1d698c91a23a259f87fdddf26925fb/LICENSE")
-        (file-name "taffy-0.14.0-LICENSE")
+        (uri "https://raw.githubusercontent.com/DioxusLabs/taffy/c74da34971bf2dceb597dedb937e7dbbf83a96dc/LICENSE")
+        (file-name "taffy-0.17.0-LICENSE")
         (sha256 (base32 "0ympa1b250mccinhpy42ab8aqx2bddifd94ryg63sh9404dayzgr"))))))
 
 ;; Where Guix installs the license files of the package NAME that PACKAGE
