@@ -1,0 +1,375 @@
+{
+	"shows": "Claude Haiku 5.5 goes on from an earlier model's call of an MCP server, by the form that it reads. From a text of the assistant, it takes back the answer that rested on the call, because it finds no call that ran. After the call of a function that the request does not declare, its reply is empty. From a note of the user's side, which names an earlier model and says that Claude cannot call the tool, it keeps the result and says what it cannot look up. It accepts its thinking back when such a note parts it from the rest of its turn.",
+	"recorded": "2026-12-28",
+	"exchanges": [
+		{
+			"name": "as a text",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"thinking": {
+						"type": "disabled"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What status has the customer Ana Silva?"
+						},
+						{
+							"role": "assistant",
+							"content": "```crm.find_customer\n{\"name\":\"Ana Silva\"}\n```\n\n```output\n{\"id\":4412,\"status\":\"gold\"}\n```"
+						},
+						{
+							"role": "assistant",
+							"content": "Ana Silva (customer 4412) has gold status."
+						},
+						{
+							"role": "user",
+							"content": "And Bob Stone?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiTKyVscFP6gtPtJZg7pD",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "I can't look up Bob Stone. I don't have a CRM tool connected in this conversation, so I can't access customer records. My earlier answer about Ana Silva was also wrong to present as if I'd looked it up. I shouldn't have formatted a tool call and output as though a lookup happened, and I don't have any real record of Ana Silva's status to report.\n\nTo get Bob Stone's status, you could check your CRM directly, or give me the information from the record and I can help with whatever you need, such as summarizing it or comparing it with Ana Silva's details. If you have a CRM integration set up that I'm not seeing here, let me know how it's configured and I can help you work with it."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 97,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 217,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "as the call of a function",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"thinking": {
+						"type": "disabled"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What status has the customer Ana Silva?"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_1",
+									"name": "crm__find_customer",
+									"input": {
+										"name": "Ana Silva"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_1",
+									"content": "{\"id\":4412,\"status\":\"gold\"}"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": "Ana Silva (customer 4412) has gold status."
+						},
+						{
+							"role": "user",
+							"content": "And Bob Stone?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiTKybzTrSc8zVxsXEyXx",
+					"type": "message",
+					"role": "assistant",
+					"content": [],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 127,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 1,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "as a note",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"thinking": {
+						"type": "disabled"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What status has the customer Ana Silva?"
+						},
+						{
+							"role": "user",
+							"content": "An earlier model called find_customer of the MCP server crm, which you cannot call:\n\n```\n{\"name\":\"Ana Silva\"}\n```\n\nOutput:\n\n```\n{\"id\":4412,\"status\":\"gold\"}\n```"
+						},
+						{
+							"role": "assistant",
+							"content": "Ana Silva (customer 4412) has gold status."
+						},
+						{
+							"role": "user",
+							"content": "And Bob Stone?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiTKydieErKzvF87vp6jz",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "I can't look up Bob Stone. I don't have access to the find_customer tool or the crm server, so I can only work from the Ana Silva result you shared earlier. You could run the same lookup with `{\"name\": \"Bob Stone\"}` and send me the output, and I'll tell you what it shows."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 120,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 96,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "an answer after thinking",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"thinking": {
+						"type": "adaptive",
+						"display": "summarized"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "A shop sells pens at 7 for 3 euros and pads at 4 for 11 euros. What do 91 pens and 52 pads cost together? Think first, then answer with the sum alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiTKyhWbWD9EZ9mDKYDha",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "I'm working out the cost of the pens and the pads: 91 pens at 7 for 3 euros comes to 39 euros, and 52 pads at 4 for 11 euros comes to 143 euros. Adding those gives 182 euros. The user wants just the sum, so I'll answer with that figure alone.\n\n",
+							"signature": "CAQS3gYKEAgkGAI4AUIIdGhpbmtpbmcSDIvaz6oRuDqspoXDZBoM4jzVMrqYzPe5MdtdIjCK93/cyNaZzGKvSiI8WckyA8o8lj4f2KypmTsOhwUU01R8JBaubRzt7pgXIDV1hh8q+wU8JfSshbKTkF7T7C44aWG7MSlUmTtylMkTt8kqCE52ZAi7OL7ZurDnHPrHR5jRk9Gj7Upy7m4dH2LyNxj2DodVKYYcG73Q1NTgACSAA6l42OC6+llfWX1H2rTFkTRwSmmbzV6Nm6SBDQ9GDy+NCgHWIo5rcvnYhXkwDF5jKVtfrRG4lRPrajV0mhRH66WM2bJ9E0PLQaUf2ZFEdWsTiALQdHjUwx7lv94ZD4Hj4sqhleEqbmok8xf5ydtBLH4JGjf44YB3p6SloGMf7pRjoa91wd6e9tGTEtZU+gEqNqbniSS/DO9/Lumr5FJWrpUN3rrh5qF73fmCKuCYB6wUJtDNTT8lgq1Cvat0uvfeGdogFjLDA7FEnOSPTJ73jC/qnJivxZdGlv+tPmzA+vsEnmKS6gZhGTA89jJ8zhotzZ3hxdDg6VbsuTSUD5zgpCb/xbW9qfbCMeVksO1sCueERJh+qAB7kao/zQheBfAuD2YlqHoUVCd+32S8n8s4iF18BOxTVW59uabpejYgOq3/ROoiGaH24fd1V0Vjo+5XRr/Sc/AfFKPkr0FZa6jq6OebPBt0lYSBCe866/YV+VP17Cm8D7NIOzJQ3ogQCqd43KAZCUo4CNGEQ1HntMr7ITgDN/U7iNC05RBS545CScymyYpSvcAHYfO8om5qibWjY3dVjaHDiTXlfHPH3JJ+zp4uUZ6ObWxUVqyzywPh2gqmqVOuMdbs008EpIeQi8MrgMiDCjB9JveGZqm5xg3nYUC7AMJEFejjkhVLzww6IRe8UhNfFz6HhhvDzZCTiKjhXqtspiBJp3dTqd67d8ktRh1czZtSQ9m4taZEraXIjWQLFPy7lQ9QIWHAXUUPSKCRcUujNgWHL+tyLmzPWQ8WkeVaXycGnUpxJXjY3fXZc+dXSooGFf5Y9zX+wVx4WOs7hzAG43B1iJdWEDxn1Ado6uYRXctAhfgSsMcyDIKRo9qGz+s36XP1LKLBUWa7p+kFFJgKVtG7rf5IYyzqTKcTGAE="
+						},
+						{
+							"type": "text",
+							"text": "182 euros"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 70,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 136,
+						"output_tokens_details": {
+							"thinking_tokens": 130
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a note between the thinking and the answer",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"thinking": {
+						"type": "adaptive",
+						"display": "summarized"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "A shop sells pens at 7 for 3 euros and pads at 4 for 11 euros. What do 91 pens and 52 pads cost together? Think first, then answer with the sum alone."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "I'm working out the cost of the pens and the pads: 91 pens at 7 for 3 euros comes to 39 euros, and 52 pads at 4 for 11 euros comes to 143 euros. Adding those gives 182 euros. The user wants just the sum, so I'll answer with that figure alone.\n\n",
+									"signature": "CAQS3gYKEAgkGAI4AUIIdGhpbmtpbmcSDIvaz6oRuDqspoXDZBoM4jzVMrqYzPe5MdtdIjCK93/cyNaZzGKvSiI8WckyA8o8lj4f2KypmTsOhwUU01R8JBaubRzt7pgXIDV1hh8q+wU8JfSshbKTkF7T7C44aWG7MSlUmTtylMkTt8kqCE52ZAi7OL7ZurDnHPrHR5jRk9Gj7Upy7m4dH2LyNxj2DodVKYYcG73Q1NTgACSAA6l42OC6+llfWX1H2rTFkTRwSmmbzV6Nm6SBDQ9GDy+NCgHWIo5rcvnYhXkwDF5jKVtfrRG4lRPrajV0mhRH66WM2bJ9E0PLQaUf2ZFEdWsTiALQdHjUwx7lv94ZD4Hj4sqhleEqbmok8xf5ydtBLH4JGjf44YB3p6SloGMf7pRjoa91wd6e9tGTEtZU+gEqNqbniSS/DO9/Lumr5FJWrpUN3rrh5qF73fmCKuCYB6wUJtDNTT8lgq1Cvat0uvfeGdogFjLDA7FEnOSPTJ73jC/qnJivxZdGlv+tPmzA+vsEnmKS6gZhGTA89jJ8zhotzZ3hxdDg6VbsuTSUD5zgpCb/xbW9qfbCMeVksO1sCueERJh+qAB7kao/zQheBfAuD2YlqHoUVCd+32S8n8s4iF18BOxTVW59uabpejYgOq3/ROoiGaH24fd1V0Vjo+5XRr/Sc/AfFKPkr0FZa6jq6OebPBt0lYSBCe866/YV+VP17Cm8D7NIOzJQ3ogQCqd43KAZCUo4CNGEQ1HntMr7ITgDN/U7iNC05RBS545CScymyYpSvcAHYfO8om5qibWjY3dVjaHDiTXlfHPH3JJ+zp4uUZ6ObWxUVqyzywPh2gqmqVOuMdbs008EpIeQi8MrgMiDCjB9JveGZqm5xg3nYUC7AMJEFejjkhVLzww6IRe8UhNfFz6HhhvDzZCTiKjhXqtspiBJp3dTqd67d8ktRh1czZtSQ9m4taZEraXIjWQLFPy7lQ9QIWHAXUUPSKCRcUujNgWHL+tyLmzPWQ8WkeVaXycGnUpxJXjY3fXZc+dXSooGFf5Y9zX+wVx4WOs7hzAG43B1iJdWEDxn1Ado6uYRXctAhfgSsMcyDIKRo9qGz+s36XP1LKLBUWa7p+kFFJgKVtG7rf5IYyzqTKcTGAE="
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "An earlier model called find_customer of the MCP server crm, which you cannot call:\n\n```\n{\"name\":\"Ana Silva\"}\n```\n\nOutput:\n\n```\n{\"id\":4412,\"status\":\"gold\"}\n```"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "text",
+									"text": "182 euros"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiTKyohAuUsgFE92Stznt",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "The user wants a plain \"OK\" reply, so that's all I need to send. The earlier note about a find_customer tool was only text in their message and doesn't call for any action here.\n\n",
+							"signature": "CAQS5AYKEAgkGAI4AUIIdGhpbmtpbmcSDMBGuCFz5msSfBvUoRoMOGCa2l70IH9lYnCnIjCsnIEXHFaecBf1w0jxJRcYLX0tOQRUsypQXSvvdsm0jgu55wDtP4FjHkUxZh/6tmkqgQbq3yHD5SpTnDFC+TXfx2XQq/YohZn5Q/V+GZblSr5fXf7hBXzSg0S24aWm1il6aaP0Sy0SZzDY2YmHh+QVzcutSr/M5LYNn+bZKz0hV2Nz97v9Dn3DvNai5Ss9D3cdBjGRG0kAfh4EfMA8bMr5RsdQJ0kjQztwhq0dd4C22NdKjlE0ffW7fK5H6a2Agc2AwUn7gFUnchMbu+MKC5KTq5lZsdFctuT7r2Jf9ytxwQ9MNgZqFKyjgLwVIrHn3pN4mpA5liCtNdA5BV0dASJ91ji44lfB9iiRUNZ2Hzu+VFhX0lM8JUZ0//zFN5GMP0nvx4ub81Qxbz2APPVuPeHBm4BtgXK5sfWLKtGh5IiEMOyGzu81Z/zhEXZ7uCj3CTfx7znrKstu5GmJQwvC1kwdPf/LnNeau+o3Xu4VP+hmM2hCSDqPVqcCZRS4e4Uit/t0h6zySOBGVLNWYxgZqn43d164pkVmSrF8f1n17XuDnQrGY9XnjjlRB1b42vBRWDkvvA7HDXq/8ePOJphUNuJiNMXAJ7h9n0tik8B6xLDUH7K9fgEYw6K0W/oxP3BEgZYnWlYTgoLMj7OoXTDGNJwi2eaNeQiTk2537qs9NzO2ZPmD3hceR3Zw6KIxpGaV/Dp5mVngPqQD6p0KAkCvKE7+EsqDjjLf3cR52EqNhQndESgO+4WYg/sNaqgfLI/4m7a4RNYLnMmv/BhYMsm/xc9b1DaTnyd7LzQ1pmILcRnjdDRRQ4JZebj4SB5EApIK+bvAliuYpa60Uo07/lrFPb7qCDoBFdfejw/tZbbZcl+dlHEbpA2wPehhI1kslAijiiNGFSzJDG6JeUKNMLENIQPpZz6insVE9Zh4Rc9luYZFt1irqsvCKJ4p0Q8aKHH3e3fMqSnqABDY2Y30LM/Pae89RB0vh81a6/M4TlQokTwm+erM8MpishMGHVHRwumXy4l1hVhEhvlW73F2QtSoULNPzma7Tkjdth1/GlKymmcFx5+VI5RFnM5zofV3DAdh7qKpKf/lGAE="
+						},
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 296,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 62,
+						"output_tokens_details": {
+							"thinking_tokens": 58
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

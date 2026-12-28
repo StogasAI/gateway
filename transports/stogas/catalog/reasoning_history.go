@@ -569,7 +569,7 @@ func chatEncryptedReasoningHistory(raw json.RawMessage) bool {
 // KeepReadableHistory leaves out the history that the deployment does not take back: reasoning
 // (ReadsReasoning), the calls of hosted tools that it does not read (readsHostedCall), and an assistant
 // message that says nothing, which only OpenAI's models get back, on Responses (emptyAssistantMessage). A run
-// of code or a call of an MCP server that it does not read goes as text (bridge.CallAsText), and a call of a tool that
+// of code or a call of an MCP server that it does not read goes as a note (callAsText), and a call of a tool that
 // only OpenAI's models call by its type as one of a function (bridge.CallAsFunction). DroppedHistory names what the
 // model misses. The request's checks have refused history that no deployment takes back, and an approval that
 // lets a call run where no server can (checkMCPCalls). It also puts each output behind a call
@@ -711,6 +711,18 @@ func (r *ResolvedRequest) readsMCPToolList(item *schemas.ResponsesMessage) bool 
 	})
 }
 
+// callAsText is an earlier call of a hosted tool as a note for the model (bridge.CallAsText), which says when the
+// request does not give it the tool. Gemini's own run, which alone has no container, stays in its turn, on whose last
+// text Google takes the turn's signature (capture google-cloud/generate-content-code-sent-back).
+func (r *ResolvedRequest) callAsText(item *schemas.ResponsesMessage, tool HostedTool) (schemas.ResponsesMessage, bool) {
+	if tool == HostedToolCodeInterpreter && r.RunsGeminiModel() && item.ResponsesToolMessage != nil {
+		if run := item.ResponsesCodeInterpreterToolCall; run != nil && run.ContainerID == "" {
+			return bridge.OwnCodeAsText(run)
+		}
+	}
+	return bridge.CallAsText(item, slices.Contains(r.tools.listed, tool))
+}
+
 // BindProgram returns a program (HostedToolPrograms) that the deployment ran with its fingerprint, the state that OpenAI
 // goes on from, bound to the account and to the code. OpenAI refuses a program whose code is another, as a redaction or
 // the client can make it, and it goes on as text then (ownProgram).
@@ -766,7 +778,7 @@ func programItem(item *schemas.ResponsesMessage) bool {
 
 // readableProgramItem returns a program, what it wrote, and a call that it made or the call's output as the deployment
 // gets them, and any other item as it is. Like readableResponsesItem it says whether the deployment gets the item and
-// whether that differs. Another account or model reads a program and what it wrote as text (bridge.CallAsText), and the
+// whether that differs. Another account or model reads a program and what it wrote as notes (callAsText), and the
 // program's calls as its own, because GPT-5.4 reads no call that names a program (capture
 // openai/programmatic-tool-calling). It also refuses the output of a search that loaded a tool for programs.
 func (r *ResolvedRequest) readableProgramItem(item schemas.ResponsesMessage, programs map[string]bool) (schemas.ResponsesMessage, bool, bool) {
@@ -783,8 +795,8 @@ func (r *ResolvedRequest) readableProgramItem(item schemas.ResponsesMessage, pro
 	case call == nil:
 	case programItem(&item):
 		if call.CallID == nil || !programs[*call.CallID] {
-			text, says := bridge.CallAsText(&item)
-			return text, says, true
+			note, says := r.callAsText(&item, HostedToolPrograms)
+			return note, says, true
 		}
 		if fingerprint, own := r.ownProgram(&item); own {
 			return item.WithProgramFingerprint(fingerprint), true, true
@@ -811,8 +823,8 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 		if r.readsHostedCall(&item, tool) {
 			return item, true, false
 		}
-		if text, ran := bridge.CallAsText(&item); ran {
-			return text, true, true
+		if note, ran := r.callAsText(&item, tool); ran {
+			return note, true, true
 		}
 		r.dropHistory(string(tool))
 		return item, false, true

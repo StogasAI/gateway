@@ -6,65 +6,118 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// CallAsText is a finished run of code, command of a hosted shell or call of a remote MCP server as a message of the
-// model, which holds what ran and what came back in blocks of Markdown, for a model that does not take the call back. It is false for a call that
-// did not finish, for one of which the client kept nothing, and for any other item. Unlike a search, whose answer says
-// what it found, such a call can hold what nothing else in the conversation says. A model reads a run from text with a
-// tool of its own for code and without one (capture google-cloud/generate-content-code-sent-back). As the call of a
-// function, it would have the model call a tool that nobody declares. A program that calls the request's tools reads so
-// too, and so does what it wrote. The calls that it made stand beside it, so a program that waits for one goes as well.
-func CallAsText(item *schemas.ResponsesMessage) (schemas.ResponsesMessage, bool) {
-	var blocks []string
-	block := func(name string, text *string) {
-		if text == nil || strings.TrimSpace(*text) == "" {
-			return
-		}
-		fence := "```"
-		for strings.Contains(*text, fence) {
-			fence += "`"
-		}
-		blocks = append(blocks, fence+name+"\n"+strings.TrimSuffix(*text, "\n")+"\n"+fence)
-	}
+// CallAsText is a finished run of code, command of a hosted shell or call of a remote MCP server as a note of what ran
+// and what came back, for a model that does not take the call back. It is false for a call that did not finish, for one
+// of which the client kept nothing, and for any other item. Unlike a search, whose answer says what it found, such a
+// call can hold what nothing else in the conversation says. A program that calls the request's tools reads so too, and
+// so does what it wrote. The calls that it made stand beside it, so a program that waits for one goes as well.
+//
+// The note stands on the user's side and names an earlier model, and callable says whether the request gives the next
+// one the tool (capture anthropic/calls-of-an-earlier-model). From a text of the assistant, a model takes the output for
+// its own invention, or invents the next one. From the call of a function, it answers nothing or calls a tool that
+// nobody declares.
+func CallAsText(item *schemas.ResponsesMessage, callable bool) (schemas.ResponsesMessage, bool) {
 	call := item.ResponsesToolMessage
-	switch {
-	case call == nil || item.Type == nil:
-	case *item.Type == schemas.ResponsesMessageTypeCodeInterpreterCall && call.ResponsesCodeInterpreterToolCall != nil:
-		block("python", call.ResponsesCodeInterpreterToolCall.Code)
-		for _, output := range call.ResponsesCodeInterpreterToolCall.Outputs {
+	if call == nil || item.Type == nil {
+		return schemas.ResponsesMessage{}, false
+	}
+	var made, note string
+	switch code := call.ResponsesCodeInterpreterToolCall; *item.Type {
+	case schemas.ResponsesMessageTypeCodeInterpreterCall:
+		if code == nil {
+			break
+		}
+		var logs string
+		for _, output := range code.Outputs {
 			if output.ResponsesCodeInterpreterOutputLogs != nil {
-				block("output", &output.Logs)
+				logs += fenced("", &output.Logs)
 			}
 		}
-	case *item.Type == schemas.ResponsesMessageTypeShellCall && call.Action != nil && call.Action.ResponsesShellToolCallAction != nil:
-		commands := strings.Join(call.Action.ResponsesShellToolCallAction.Commands, "\n")
-		block("shell", &commands)
-	case *item.Type == schemas.ResponsesMessageTypeShellCallOutput:
+		made, note = "ran this with code_interpreter", fenced("python", code.Code)+labeled("Output", logs)
+	case schemas.ResponsesMessageTypeProgram:
+		if code != nil {
+			made, note = "ran this with programmatic_tool_calling", fenced("javascript", code.Code)
+		}
+	case schemas.ResponsesMessageTypeProgramOutput:
 		output := outputText(call.Output)
-		block("output", &output)
-	case *item.Type == schemas.ResponsesMessageTypeProgram && call.ResponsesCodeInterpreterToolCall != nil:
-		block("javascript", call.ResponsesCodeInterpreterToolCall.Code)
-	case *item.Type == schemas.ResponsesMessageTypeProgramOutput && call.Output != nil:
-		block("output", call.Output.ResponsesToolCallOutputStr)
-	case *item.Type == schemas.ResponsesMessageTypeMCPCall && (call.Output != nil || call.Error != nil):
-		var names []string
-		for _, name := range []*string{call.ServerLabel, call.Name} {
-			if name != nil {
-				names = append(names, *name)
-			}
+		note = labeled("Output of programmatic_tool_calling", fenced("", &output))
+	case schemas.ResponsesMessageTypeShellCall:
+		if call.Action != nil && call.Action.ResponsesShellToolCallAction != nil {
+			commands := strings.Join(call.Action.ResponsesShellToolCallAction.Commands, "\n")
+			made, note = "ran this with shell", fenced("shell", &commands)
 		}
-		block(strings.Join(names, "."), call.Arguments)
-		if output := call.Output; output != nil {
-			block("output", output.ResponsesToolCallOutputStr)
-			for _, part := range output.ResponsesFunctionToolCallOutputBlocks {
-				block("output", part.Text)
+	case schemas.ResponsesMessageTypeShellCallOutput:
+		output := outputText(call.Output)
+		note = labeled("Output of shell", fenced("", &output))
+	case schemas.ResponsesMessageTypeMCPCall:
+		if call.Output == nil && call.Error == nil {
+			break
+		}
+		made = "an MCP server"
+		if call.ServerLabel != nil {
+			made = "the MCP server " + *call.ServerLabel
+		}
+		if call.Name != nil { // Claude's result of a call that it deferred has none.
+			made = *call.Name + " of " + made
+		}
+		var output string
+		if call.Output != nil {
+			output = fenced("", call.Output.ResponsesToolCallOutputStr)
+			for _, part := range call.Output.ResponsesFunctionToolCallOutputBlocks {
+				output += fenced("", part.Text)
 			}
 		}
 		failure := call.Error.Text()
-		block("error", &failure)
+		made, note = "called "+made, fenced("", call.Arguments)+labeled("Output", output)+labeled("Error", fenced("", &failure))
 	}
+	if note == "" {
+		return schemas.ResponsesMessage{}, false
+	}
+	if made != "" {
+		if !callable {
+			made += ", which you cannot call"
+		}
+		note = "An earlier model " + made + ":" + note
+	}
+	return textMessage(schemas.ResponsesInputMessageRoleUser, note), true
+}
+
+// OwnCodeAsText is a finished run of code as a text of the turn of the model that ran it, for an interface that has no
+// place for the run. It is false for a run of which the client kept nothing.
+func OwnCodeAsText(run *schemas.ResponsesCodeInterpreterToolCall) (schemas.ResponsesMessage, bool) {
+	text := fenced("python", run.Code)
+	for _, output := range run.Outputs {
+		if output.ResponsesCodeInterpreterOutputLogs != nil {
+			text += fenced("output", &output.Logs)
+		}
+	}
+	return textMessage(schemas.ResponsesInputMessageRoleAssistant, text), text != ""
+}
+
+func textMessage(role schemas.ResponsesMessageRoleType, text string) schemas.ResponsesMessage {
+	text = strings.TrimPrefix(text, "\n\n")
 	return schemas.ResponsesMessage{
-		Type:    schemas.Ptr(schemas.ResponsesMessageTypeMessage),
-		Role:    schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant),
-		Content: &schemas.ResponsesMessageContent{ContentStr: schemas.Ptr(strings.Join(blocks, "\n\n"))},
-	}, len(blocks) > 0
+		Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage), Role: &role,
+		Content: &schemas.ResponsesMessageContent{ContentStr: &text},
+	}
+}
+
+// labeled is blocks of Markdown behind their label, or nothing without a block.
+func labeled(label, blocks string) string {
+	if blocks == "" {
+		return ""
+	}
+	return "\n\n" + label + ":" + blocks
+}
+
+// fenced is a text as a block of Markdown, or nothing for a blank text.
+func fenced(kind string, text *string) string {
+	if text == nil || strings.TrimSpace(*text) == "" {
+		return ""
+	}
+	fence := "```"
+	for strings.Contains(*text, fence) {
+		fence += "`"
+	}
+	return "\n\n" + fence + kind + "\n" + strings.TrimSuffix(*text, "\n") + "\n" + fence
 }

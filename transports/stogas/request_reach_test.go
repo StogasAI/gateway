@@ -225,6 +225,8 @@ var changedFields = map[string][]changedField{
 			"Claude and Gemini have a field of their own for a tool that failed"},
 		{geminiFields, "*.detail",
 			"Gemini has a resolution for each part"},
+		{geminiFields, "input.code_interpreter_call.container_id",
+			"Gemini's own run has none, and stays in its turn"},
 		{geminiFields + "|" + newClaude, "tools.web_search tools.google_maps tools.enterprise_web_search",
 			"each provider has its own name for a hosted tool"},
 		{claudeWithMCP, "tools.mcp.require_approval",

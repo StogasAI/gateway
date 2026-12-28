@@ -214,7 +214,7 @@ func partsOf(reply earlierReply) (parts []replyPart) {
 					}
 					parts = append(parts, replyPart{name, id, true, []string{"```python\n" + block.Get("input.code").Str}})
 				case "mcp_tool_use":
-					parts = append(parts, replyPart{"mcp", id, true, []string{"```" + block.Get("server_name").Str + "." + name}})
+					parts = append(parts, replyPart{"mcp", id, true, []string{" called " + name + " of the MCP server " + block.Get("server_name").Str}})
 				case "web_fetch_tool_result", "web_search_tool_result", "code_execution_tool_result", "mcp_tool_result", "tool_search_tool_result":
 					// Its call can stand in an earlier reply, which this conversation lacks.
 					parts = append(parts, replyPart{kind: "", text: "Do it.", hosted: true})

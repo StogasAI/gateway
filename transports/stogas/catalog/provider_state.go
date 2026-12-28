@@ -316,7 +316,7 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 // on is the state that the request keeps or reads at the deployment. An earlier image goes only to one that
 // keeps provider state (readsHostedCall), so every other reads none. Gemini runs code in a sandbox
 // that lasts for the request, so a container that the request makes without files, a network
-// policy or anything else at the provider keeps nothing there. It gets an earlier run as text (bridge.CallAsText)
+// policy or anything else at the provider keeps nothing there. It gets an earlier run as a note (callAsText)
 // and no call of a hosted shell, so it reads no container that the input names either, and only the
 // stores that the request searches remain.
 func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Route) ProviderState {

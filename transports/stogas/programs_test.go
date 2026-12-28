@@ -142,7 +142,7 @@ func TestAProgramToolGoesOnWithoutAnUnknownSetting(t *testing.T) {
 
 // TestAProgramGoesOnWithTheAccountThatRanIt sends a program with the results of its calls to other models. The account
 // that ran it goes on with it on each of its models that runs programs, as long as the request declares the tool. Every
-// other model reads the program as text, and its calls as its own. So does one whose code a redaction changed, which
+// other model reads the program as a note, and its calls as its own. So does one whose code a redaction changed, which
 // OpenAI refuses.
 func TestAProgramGoesOnWithTheAccountThatRanIt(t *testing.T) {
 	catalogtest.UseFallback(t)

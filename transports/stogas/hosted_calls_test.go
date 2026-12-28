@@ -14,6 +14,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/tidwall/gjson"
 )
 
 // openAISearchCall is a web search as OpenAI returns it, which Codex sends back as it is.
@@ -80,7 +81,7 @@ func TestHostedCallsGoOnlyToTheProviderThatReadsThem(t *testing.T) {
 // file searches, shell commands and calls of MCP servers of several providers to each kind of model, with the tools
 // and without them. Each model gets the calls that it reads and none of the others, also where the gateway translates the
 // request to Chat Completions, which has no place for them. A run of code, a command of a hosted shell or a call of an MCP
-// server that the model does not read goes as text, unless the client kept nothing of it. The record names the kinds that
+// server that the model does not read goes as a note, unless the client kept nothing of it. The record names the kinds that
 // a model got none of or not all.
 func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 	catalogtest.UseFallback(t)
@@ -158,6 +159,53 @@ func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 					t.Errorf("a model that takes no approvals gets the server's tool list: %s", sent)
 				}
 			}
+		})
+	}
+}
+
+// An earlier model's call reaches the next one as a note from the user's side, in the words from which Claude went on
+// as it should (capture anthropic/calls-of-an-earlier-model). The note says that the model cannot call the tool, unless
+// the request gives it one. Gemini gets its own run in its own turn.
+func TestAnEarlierCallSaysWhoMadeIt(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const (
+		lookup    = `{"type":"mcp_call","id":"mcp_1","server_label":"crm","name":"find_customer","arguments":"{\"name\":\"Ana Silva\"}","output":"{\"id\":4412,\"status\":\"gold\"}","status":"completed"}`
+		openAIRun = `{"type":"code_interpreter_call","id":"ci_68f0c2a1b3d4e5f7","container_id":"cntr_1","code":"print(1)","outputs":[{"type":"logs","logs":"1"}],"status":"completed"}`
+		geminiRun = `{"type":"code_interpreter_call","id":"ci_Ab1c_3","container_id":"","code":"print(1)","outputs":[{"type":"logs","logs":"1"}],"status":"completed"}`
+		ran       = "An earlier model ran this with code_interpreter"
+		program   = "An earlier model ran this with programmatic_tool_calling"
+		without   = ", which you cannot call:\n\n"
+		with      = ":\n\n"
+		code      = "```python\nprint(1)\n```\n\nOutput:\n\n```\n1\n```"
+	)
+	took := exchange(t, providerCapture(t, "anthropic/calls-of-an-earlier-model"), "as a note").Request.Body
+	for _, test := range []struct{ name, deployment, tools, call, role, text string }{
+		{"Claude without the server", "aws-claude-haiku-5-5", "", lookup, "user", gjson.GetBytes(took, "messages.1.content").Str},
+		{"Gemini without the tool", "google-cloud-gemini-3.8-flash", "", openAIRun, "user", ran + without + code},
+		{"Gemini with the tool", "google-cloud-gemini-3.8-flash", geminiCodeInterpreter, openAIRun, "user", ran + with + code},
+		{"Gemini after its own run", "google-ai-studio-gemini-3.1-flash-lite", geminiCodeInterpreter, geminiRun, "model", "```python\nprint(1)\n```\n\n```output\n1\n```"},
+		{"GPT without the tool", "openai-gpt-6-luna", "", geminiRun, "user", ran + without + code},
+		{"an open model", "aws-kimi-k3", "", openAIRun, "user", ran + without + code},
+		{"a program of another account", "openai-gpt-6-luna", programTool, `{"type":"program","id":"cm_1","call_id":"call_1","code":"text(1);","fingerprint":"openai:acct-other:1:2"}`, "user", program + with + "```javascript\ntext(1);\n```"},
+		{"a program for Gemini", "google-cloud-gemini-3.8-flash", "", `{"type":"program","id":"cm_1","call_id":"call_1","code":"text(1);","fingerprint":"openai:acct-other:1:2"}`, "user", program + without + "```javascript\ntext(1);\n```"},
+		{"a program for a model without them", "openai-gpt-5.4-mini-2026-03-17", "", `{"type":"program","id":"cm_1","call_id":"call_1","code":"text(1);","fingerprint":"openai:acct-other:1:2"}`, "user", program + without + "```javascript\ntext(1);\n```"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, _, state := providerBody(t, "/v1/responses", `{"model":"deployment:`+test.deployment+`","tools":[`+test.tools+`],"input":[{"role":"user","content":"Do it."},`+
+				test.call+`,{"role":"assistant","content":"Done."},{"role":"user","content":"Go on."}]}`)
+			body := sentBody(t, state)
+			var turns []gjson.Result
+			for _, field := range []string{"messages", "contents", "input"} {
+				turns = append(turns, body.Get(field).Array()...)
+			}
+			for _, turn := range turns {
+				for _, text := range append(turn.Get("content.#.text").Array(), append(turn.Get("parts.#.text").Array(), turn.Get("content"))...) {
+					if text.Str == test.text && turn.Get("role").Str == test.role {
+						return
+					}
+				}
+			}
+			t.Errorf("no turn of the %s says %q: %s", test.role, test.text, body.Raw)
 		})
 	}
 }
