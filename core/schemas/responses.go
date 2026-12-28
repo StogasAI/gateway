@@ -1828,6 +1828,7 @@ func isRawPreservedItem(t string) bool {
 		t == string(ResponsesMessageTypeToolSearchOutput) ||
 		t == string(ResponsesMessageTypeAdditionalTools) ||
 		t == string(ResponsesMessageTypeConfigurationUpdate) ||
+		isProgramItem(t) || // Stogas: see program.go.
 		isVideoReadItem(t) ||
 		isPersistentReasoningItem(t)
 }
@@ -1921,6 +1922,12 @@ func (m *ResponsesMessage) UnmarshalJSON(data []byte) error {
 		// consumers that read Arguments keep working; MarshalJSON still re-emits the
 		// preserved bytes verbatim, so this is additive and does not affect round-trip.
 		m.setToolArguments(json.RawMessage(gjson.GetBytes(data, "arguments").Raw))
+		// Stogas: and what a program holds.
+		if isProgramItem(t) {
+			if err := m.surfaceProgram(data); err != nil {
+				return err
+			}
+		}
 		// Same rationale for `execution`: Codex reads it to decide whether to
 		// dispatch the call client-side, and returning early here skips the
 		// field-level decode that would otherwise populate it.

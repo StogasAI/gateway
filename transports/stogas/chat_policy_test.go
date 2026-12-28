@@ -1446,14 +1446,13 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"openai local shell", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"local_shell"}]}`, "Invalid value: 'local_shell'."},
 		{"anthropic shell", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"shell"}]}`, "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"anthropic apply patch", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"apply_patch"}]}`, "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
-		{"anthropic shell call", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "input[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"shell call commands as text", `{"model":"provider:openai gpt-5.5","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":"ls"}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "input[0].action.commands has an invalid type or value"},
 		{"openai computer", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"computer_use_preview"}]}`, "Invalid value: 'computer_use_preview'."},
 		{"namespace without name", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","description":"CRM","tools":[{"type":"function","name":"find"}]}]}`, "Missing required parameter: 'tools[0].name'."},
 		{"namespace hosted tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"web_search"}]}]}`, "Invalid value: 'web_search'. Supported values are: 'custom', 'function'."},
 		{"anthropic namespace custom tool", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"custom","name":"note"}]}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
 		{"openai memory", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"memory"}]}`, "Invalid value: 'memory'."},
-		{"openai programmatic tool calling", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"programmatic_tool_calling"}]}`, "Invalid value: 'programmatic_tool_calling'."},
+		{"openai programmatic tool calling before GPT-5.6", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"programmatic_tool_calling"}]}`, "No deployment for this request runs programmatic_tool_calling. Remove the tool or choose another model."},
 		{"bedrock remote mcp", `{"model":"deployment:aws-claude-haiku-5-5","input":"hi","tools":[{"type":"mcp","server_label":"remote","server_url":"https://example.com/mcp","allowed_tools":["search"],"require_approval":"never"}]}`, "No deployment for this request runs mcp. Remove the tool or choose another model."},
 		{"anthropic custom", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"custom","name":"shell"}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
 		{"anthropic local shell", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"local_shell"}]}`, "Invalid value: 'local_shell'."},
@@ -1471,9 +1470,6 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"openai unknown dated web search", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_2026_01_01"}],"max_tool_calls":1}`, "Invalid value: 'web_search_2026_01_01'."},
 		{"openai unknown web search alias", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_latest"}],"max_tool_calls":1}`, "Invalid value: 'web_search_latest'."},
 		{"responses function parameters array", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup","parameters":[]}]}`, "tools[0].parameters has an invalid type or value"},
-		// An async call's output comes in a later request, and a program's call names its caller:
-		// stateless input holds neither, so the tool flag and the item fields are refused by name.
-		{"responses programmatic tool calling", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"programmatic_tool_calling"}]}`, "Invalid value: 'programmatic_tool_calling'."},
 		{"openai web search unknown field", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","return_token_budget":"unlimited"}]}`, "Unknown parameter: 'tools[0].return_token_budget'."},
 		{"openai preview filters", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview","filters":{"allowed_domains":["example.com"]}}]}`, "Unknown parameter: 'tools[0].filters'."},
 		{"openai web search cached access not boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","external_web_access":"no"}]}`, "tools[0].external_web_access has an invalid type or value"},
@@ -2703,7 +2699,7 @@ func TestIncludeTakesWhatOpenAIDocuments(t *testing.T) {
 		logprobs, results string
 	}{
 		{"openai-gpt-6-luna", "gpt-6-luna", `"reasoning":{"effort":"none"},`, "", ""},
-		{"azure-gpt-5.6-sol", "gpt-5.6-sol on Azure", `"reasoning":{"effort":"none"},`, "", "runs web_search"},
+		{"azure-gpt-5.6-sol", "gpt-5.6-sol on Azure", `"reasoning":{"effort":"none"},`, "", ""},
 		{"google-cloud-muse-ember-1.1", "muse on Agent Platform", "", "", "runs web_search"},
 		{"google-cloud-gemini-3.1-flash-lite", "", "", "", "include[1] is not supported on deployment google-cloud-gemini-3.1-flash-lite."},
 		{"aws-kimi-k3", "", "", "", "runs web_search"},
@@ -4071,36 +4067,26 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 		t.Fatalf("expected completed output_item.done to count as one billable search call, got %d", calls)
 	}
 
+	// The event of a completed call does not say what the call did, and the item that follows does.
 	state = &State{}
-	if err := adapter.IngestChunk(state, &schemas.BifrostStreamChunk{
-		BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
-			Type: schemas.ResponsesStreamResponseTypeWebSearchCallCompleted,
-		},
-	}); err != nil {
-		t.Fatalf("IngestChunk returned error: %v", err)
+	for _, event := range []schemas.BifrostResponsesStreamResponse{
+		{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, ItemID: &itemID, Item: &schemas.ResponsesMessage{ID: &itemID, Type: &webSearchType}},
+		{Type: schemas.ResponsesStreamResponseTypeWebSearchCallCompleted, ItemID: &itemID},
+	} {
+		if err := adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: &event}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	signals, ok = state.Signals.(SearchUsageSignals)
-	if !ok || signals.WebSearchCalls() != 1 {
-		t.Fatalf("expected one web search call from stream event, got %#v", state.Signals)
+	if calls := actualWebSearchCalls(state); calls != 0 {
+		t.Fatalf("a call without its item counts as %d searches", calls)
 	}
-
-	state = &State{}
-	if err := adapter.IngestChunk(state, &schemas.BifrostStreamChunk{
-		BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
-			Type:   schemas.ResponsesStreamResponseTypeOutputItemAdded,
-			ItemID: &itemID,
-			Item:   &schemas.ResponsesMessage{ID: &itemID, Type: &webSearchType},
-		},
-	}); err != nil {
-		t.Fatalf("IngestChunk output item returned error: %v", err)
+	done := schemas.BifrostResponsesStreamResponse{
+		Type: schemas.ResponsesStreamResponseTypeOutputItemDone, Item: &schemas.ResponsesMessage{ID: &itemID, Type: &webSearchType, Status: &completedStatus},
 	}
-	if err := adapter.IngestChunk(state, &schemas.BifrostStreamChunk{
-		BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
-			Type:   schemas.ResponsesStreamResponseTypeWebSearchCallCompleted,
-			ItemID: &itemID,
-		},
-	}); err != nil {
-		t.Fatalf("IngestChunk completed returned error: %v", err)
+	for range 2 {
+		if err := adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: &done}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	numSearchQueries = 1
 	if err := adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
@@ -4109,49 +4095,10 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 		},
 		Output: []schemas.ResponsesMessage{{ID: &itemID, Type: &webSearchType}},
 	}}, nil); err != nil {
-		t.Fatalf("IngestResponse after stream returned error: %v", err)
+		t.Fatal(err)
 	}
-	signals, ok = state.Signals.(SearchUsageSignals)
-	if !ok || signals.WebSearchCalls() != 1 {
-		t.Fatalf("expected stream/output/usage web search id to count once, got %#v", state.Signals)
-	}
-
-	state = &State{}
-	for i := 0; i < 2; i++ {
-		if err := adapter.IngestChunk(state, &schemas.BifrostStreamChunk{
-			BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
-				Type:   schemas.ResponsesStreamResponseTypeWebSearchCallCompleted,
-				ItemID: &itemID,
-			},
-		}); err != nil {
-			t.Fatalf("IngestChunk duplicate returned error: %v", err)
-		}
-	}
-	resp = &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
-		Output: []schemas.ResponsesMessage{{ID: &itemID, Type: &webSearchType}},
-	}}
-	if err := adapter.IngestResponse(state, resp, nil); err != nil {
-		t.Fatalf("IngestResponse duplicate returned error: %v", err)
-	}
-	signals, ok = state.Signals.(SearchUsageSignals)
-	if !ok || signals.WebSearchCalls() != 1 {
-		t.Fatalf("expected duplicate stream/output web search id to count once, got %#v", state.Signals)
-	}
-
-	state = &State{}
-	for i := 0; i < 2; i++ {
-		if err := adapter.IngestChunk(state, &schemas.BifrostStreamChunk{
-			BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
-				Type:           schemas.ResponsesStreamResponseTypeWebSearchCallCompleted,
-				SequenceNumber: 7,
-			},
-		}); err != nil {
-			t.Fatalf("IngestChunk duplicate sequence returned error: %v", err)
-		}
-	}
-	signals, ok = state.Signals.(SearchUsageSignals)
-	if !ok || signals.WebSearchCalls() != 1 {
-		t.Fatalf("expected duplicate stream sequence to count once, got %#v", state.Signals)
+	if calls := actualWebSearchCalls(state); calls != 1 {
+		t.Fatalf("one search counts as %d in the stream, the output and the usage", calls)
 	}
 }
 

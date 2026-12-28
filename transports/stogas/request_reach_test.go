@@ -247,8 +247,18 @@ var changedFields = map[string][]changedField{
 			"Bedrock and Claude have one kind of summary"},
 		{claudeFields, "thinking.disabled thinking.between_tools thinking.enabled.budget_tokens",
 			"each version of Claude has its own ways to think"},
+		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "input.program.fingerprint",
+			"the gateway takes the account off that ran the program"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI, "tools.function.allowed_callers",
+			"a tool that the model may call too goes to every model, without the list"},
 		{claudeFields, "tools.tool_search tools.tool_search.execution input.tool_search_call.execution input.tool_search_output.execution",
 			"Claude runs a search of its own kinds, and gets one that the client runs as a function"},
+		{chatFields + "|" + responsesFields, "input.shell_call.action.*",
+			"the arguments of a function are a text"},
+		{responsesFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7", "input.computer_call.actions.*",
+			"the arguments of a function are a text"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "input.shell_call_output.output",
+			"a function's result is a text, which ends with the exit code"},
 	},
 	"left out": {
 		{noClaude + "|every provider", "cache_control.ephemeral.ttl *.cache_control.ephemeral.ttl",
@@ -307,6 +317,8 @@ var changedFields = map[string][]changedField{
 			"auto is the default"},
 		{responsesFields + "|" + chatFields + "|" + geminiFields + "|" + cloudOpenAI, "tools.function.defer_loading tools.namespace.tools.function.defer_loading",
 			"a model whose provider searches no tools gets every tool at once"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI, "tools.function.allowed_callers tools.function.output_schema",
+			"only programs need them, and the model calls every tool that it gets"},
 		{claudeFields, "input.tool_search_output.tools.*.defer_loading",
 			"Claude finds a tool that a search loaded only among the deferred ones"},
 		{claudeFields, "input.tool_search_output.tools.*.output_schema input.tool_search_output.tools.custom.format.text",
@@ -325,10 +337,16 @@ var changedFields = map[string][]changedField{
 			"a provider writes the status of an item, and does not read it"},
 		{"every provider", "input.function_call_output.id input.additional_tools.id input.configuration_update.id",
 			"the ID of an item that a client wrote means nothing to a provider"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "input.shell_call.id input.shell_call.environment.local input.shell_call_output.id input.shell_call_output.max_output_length input.apply_patch_call.id input.apply_patch_call.status input.apply_patch_call_output.id",
+			"a model without OpenAI's own tools reads their calls as those of functions, which have no place for these"},
+		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7", "input.computer_call.id input.computer_call.pending_safety_checks.* input.computer_call_output.id input.computer_call_output.acknowledged_safety_checks.*",
+			"only OpenAI's models raise safety checks"},
 		{chatFields + "|" + claudeFields + "|" + geminiFields, "input.message.id input.function_call.id input.message.phase *.logprobs.*",
 			"only Responses takes back what it says about an earlier item"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "input.message.content.output_text.annotations messages.assistant.annotations",
 			"a citation of a file, and Claude's of any source, hold only at the provider that wrote them, and Chat Completions and Gemini read none"},
+		{openAIFields, "input.message.content.output_text.annotations",
+			"OpenAI takes a citation of a file only with its ID, which Gemini's have not"},
 		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI, "messages.system.name messages.developer.name messages.user.name messages.assistant.name messages.tool.name",
 			"only OpenAI's Chat Completions takes a message's name"},
 		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "messages.tool.name",
@@ -596,7 +614,7 @@ func requestFields(request map[string]any) (found []requestField) {
 }
 
 // holds reports whether a body holds a value somewhere: a text also inside another one, the data of a data URL
-// also alone, the JSON of a text also as JSON, and JSON also as its text.
+// also alone, the JSON of a text also as JSON, and JSON also as its text, alone or on a line of a longer one.
 func holds(body, value any) bool {
 	text, isText := value.(string)
 	if isText {
@@ -609,7 +627,8 @@ func holds(body, value any) bool {
 	}
 	switch body := body.(type) {
 	case string:
-		return isText && strings.Contains(body, text) || !isText && reflect.DeepEqual(exactJSON(body), value)
+		return isText && strings.Contains(body, text) || !isText && (reflect.DeepEqual(exactJSON(body), value) ||
+			slices.ContainsFunc(strings.Split(body, "\n"), func(line string) bool { return reflect.DeepEqual(exactJSON(line), value) }))
 	case map[string]any:
 		if !isText && reflect.DeepEqual(body, value) {
 			return true

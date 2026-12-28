@@ -10,6 +10,7 @@ routes:
     parallelFunctionCalling: true
     customTools: true
     toolSearch: true
+    programmaticToolCalling: true
     implicitPromptCaching: true
     explicitPromptCaching: true
     structuredOutputs: true

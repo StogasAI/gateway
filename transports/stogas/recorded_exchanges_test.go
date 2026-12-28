@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/tidwall/gjson"
@@ -96,8 +98,9 @@ func TestUnknownFieldsReadAsOpenAIWritesThem(t *testing.T) {
 			if recorded.Provider != "openai" || !strings.HasPrefix(want, "Unknown parameter: ") {
 				continue
 			}
-			// The gateway's Chat Completions takes Claude's context edits in this field, which are no list.
-			if name == "chat context_management" {
+			// The gateway's Chat Completions takes Claude's context edits in this field, which are no list, and its
+			// Responses takes back the citations of a file that Gemini wrote.
+			if name == "chat context_management" || name == "a citation with the start of its words" {
 				continue
 			}
 			var request map[string]json.RawMessage
@@ -158,7 +161,7 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"", `messages request \.messages\[\]\.content: 1 entries, not 2`, "a compaction without a summary holds nothing"},
 	{"", `responses request \.input: \[map\[content:.* role:user\]\], not .*`, "a text alone is a message of the user"},
 	{"", `responses request \.input: \d+ entries, not \d+`, "a provider gets only the reasoning that its account can read, and no blank message"},
-	{"", `responses request \.input\[\]\.status: <nil>, not completed`, "OpenAI takes an earlier call without its status and refuses some with it"},
+	{"", `responses request \.input\[\]\.status: <nil>, not (completed|in_progress)`, "OpenAI takes an earlier call without its status, a program's too, and refuses some with it"},
 	{"openai/outputs-without-calls", `responses request \.input\[\]\.(name|namespace): <nil>, not .*`, "the call that an output answers names the function"},
 	{"openai/tool-result-", `responses request \.input\[\]\.output: 0 entries, not \d+`, "core sends a tool's result of texts alone as one text"},
 	{"", `responses request adds \.input\[\]\.(content|output)\[\]\.detail: auto`, "core states the default detail of an image"},
@@ -172,7 +175,6 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"", `chat refusal messages\[\]\.content\[\] (documents are|image input is) not supported by any deployment.*`, "the provider answers without reading the file"},
 	{"", `chat refusal Deployment \S+ (cannot be forced to call a tool|does not hold its output to a JSON schema)\..*`, "the provider takes the field and the model does not keep to it"},
 	{"aws/chat-completions-request-fields", `chat refusal (logit_bias|web_search_options) is not supported .*`, "the provider takes the field and ignores it"},
-	{"openai/web-search-options", `responses refusal No deployment for this request runs web_search\..*`, "the catalog serves no web search on Azure"},
 	{"openai/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
 	{"openai/service-tiers", `responses request \.service_tier: default, not (ultra)?fast`, "Fast and Ultrafast are preferences, which a Standard deployment goes without"},
 	{"azure/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
@@ -274,6 +276,10 @@ func replayExchange(t *testing.T, api, deployment string, recorded providerExcha
 	}
 	request["model"] = json.RawMessage(encodeJSON(t, "deployment:"+deployment))
 	state, err := recordedState(t, api, request)
+	if err == nil && gjson.GetBytes(request["input"], "#(type==program)").Exists() {
+		request["input"] = json.RawMessage(boundPrograms(t, string(request["input"]), state.Resolution.BindProgram))
+		state, err = recordedState(t, api, request)
+	}
 	if err != nil {
 		differ("refusal " + err.Error())
 		return differences
@@ -285,6 +291,11 @@ func replayExchange(t *testing.T, api, deployment string, recorded providerExcha
 	if err != nil {
 		differ("reply refused " + err.Error())
 		return differences
+	}
+	for _, logged := range state.loggedToolCalls() {
+		if misfit := loggedCallMisfit(logged); misfit != "" {
+			differ("log " + misfit)
+		}
 	}
 	asked, sent := parsedJSON(t, string(recorded.Request.Body)).(map[string]any), parsedJSON(t, string(call.sent)).(map[string]any)
 	if limit, named := asked["max_tokens"]; named && api == "/v1/chat/completions" && sent["max_tokens"] == nil {
@@ -314,6 +325,43 @@ func replayExchange(t *testing.T, api, deployment string, recorded providerExcha
 		}
 	}
 	return differences
+}
+
+// boundPrograms is an input with each program as the gateway returned it to its client, with a fingerprint that names
+// the account.
+func boundPrograms(t *testing.T, input string, bind func(schemas.ResponsesMessage) schemas.ResponsesMessage) string {
+	t.Helper()
+	for _, item := range gjson.Parse(input).Array() {
+		if item.Get("type").Str != string(schemas.ResponsesMessageTypeProgram) {
+			continue
+		}
+		var program schemas.ResponsesMessage
+		if err := schemas.Unmarshal([]byte(item.Raw), &program); err != nil {
+			t.Fatal(err)
+		}
+		program = bind(program)
+		input = strings.ReplaceAll(input, item.Get("fingerprint").Raw, encodeJSON(t, program.ProgramFingerprint()))
+	}
+	return input
+}
+
+// loggedCallMisfit names what a reader of the request log refuses in a call. A function, a custom tool and a call of an
+// MCP server have a name, the first two a namespace, and an MCP item a server. The ID is that of a call that the client
+// answers, and a shell and a tool search can run on either side.
+func loggedCallMisfit(call billing.ToolCallInput) string {
+	function := call.Type == "function_call" || call.Type == "custom_tool_call"
+	answered := function || call.Type == "apply_patch_call" || call.Type == "computer_call" || call.Type == "mcp_approval_request"
+	switch {
+	case call.Name != "" && !function && call.Type != "mcp_call" && call.Type != "mcp_approval_request":
+		return call.Type + " has the name " + call.Name
+	case call.Namespace != "" && !function:
+		return call.Type + " has the namespace " + call.Namespace
+	case call.Server != "" && !strings.HasPrefix(call.Type, "mcp_"):
+		return call.Type + " has the server " + call.Server
+	case call.Type != "shell_call" && call.Type != "tool_search_call" && answered != (call.CallID != ""):
+		return call.Type + " has the ID " + strconv.Quote(call.CallID)
+	}
+	return ""
 }
 
 // recordedState resolves and checks a client's request, with the account that the recorded ciphertexts are bound to.
@@ -404,7 +452,12 @@ func nextTurn(t *testing.T, api string, request map[string]json.RawMessage, repl
 			switch kind := item.Get("type").String(); kind {
 			case "function_call", "custom_tool_call":
 				results = append(results, `{"type":"`+kind+`_output","call_id":`+item.Get("call_id").Raw+`,"output":"OK"}`)
-			case "shell_call", "apply_patch_call", "computer_call", "mcp_approval_request":
+			case "shell_call":
+				if !item.Get("environment.container_id").Exists() {
+					results = append(results, `{"type":"shell_call_output","call_id":`+item.Get("call_id").Raw+
+						`,"output":[{"stdout":"OK","stderr":"","outcome":{"type":"exit","exit_code":0}}]}`)
+				}
+			case "apply_patch_call", "computer_call", "mcp_approval_request":
 				return nil
 			}
 		}
@@ -545,13 +598,13 @@ func joinTurns(body map[string]any) {
 	body["messages"] = turns
 }
 
-// unbound is a reply without the account that the gateway binds a provider's ciphertext to.
+// unbound is a reply without the account, and the code of a program, that the gateway binds a provider's ciphertext to.
 func unbound(reply string) string {
 	return boundCiphertext.ReplaceAllString(reply, "")
 }
 
 var (
-	boundCiphertext = regexp.MustCompile(`[a-z]+:` + testAccount + `(?:\.[a-z0-9.-]+)?:`)
+	boundCiphertext = regexp.MustCompile(`[a-z]+:` + testAccount + `(?:\.[a-z0-9.-]+)?:(?:[0-9a-f]{16}:)?`)
 	listIndex       = regexp.MustCompile(`\[\d+\]`)
 )
 

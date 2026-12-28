@@ -19,9 +19,6 @@ import (
 // agent answers a model's mistake better than a lost reply. The gateway reads a reply for what it bills and
 // records, binds what the provider encrypted to its account, and gives a stream the framing that clients need.
 
-// Events of OpenAI's streams that core's schema does not name.
-const streamFileSearchCompleted schemas.ResponsesStreamResponseType = "response.file_search_call.completed"
-
 // maxObservedItems bounds what the gateway keeps in memory about the calls of one reply.
 const maxObservedItems = 4_096
 
@@ -245,9 +242,17 @@ func (s *State) observeResponsesItem(index int, item *schemas.ResponsesMessage, 
 	}
 	call := observedToolCall{itemType: string(*item.Type), startedAt: at}
 	if tool := item.ResponsesToolMessage; tool != nil {
-		call.name, call.namespace = stringValue(tool.Name), callNamespace(tool)
-		call.server, call.callID = stringValue(tool.ServerLabel), stringValue(tool.CallID)
-		s.responsesCalls[index] = toolName{call.namespace, call.name}
+		name := toolName{callNamespace(tool), stringValue(tool.Name)}
+		s.responsesCalls[index], call.callID = name, stringValue(tool.CallID)
+		// Any other item that has a name, as Claude's tool search does, names itself.
+		switch *item.Type {
+		case schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall:
+			call.name, call.namespace = name.name, name.namespace
+		case schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeMCPApprovalRequest:
+			call.name, call.server = name.name, stringValue(tool.ServerLabel)
+		case schemas.ResponsesMessageTypeMCPListTools:
+			call.server = stringValue(tool.ServerLabel)
+		}
 	}
 	client := false
 	switch *item.Type {
@@ -268,7 +273,8 @@ func (s *State) observeResponsesItem(index int, item *schemas.ResponsesMessage, 
 		s.logToolCall(key, call)
 		return
 	case schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall, schemas.ResponsesMessageTypeFileSearchCall,
-		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeImageGenerationCall, schemas.ResponsesMessageTypeMCPCall:
+		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeImageGenerationCall, schemas.ResponsesMessageTypeMCPCall,
+		schemas.ResponsesMessageTypeProgram:
 	default:
 		return
 	}

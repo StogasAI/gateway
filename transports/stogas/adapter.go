@@ -1,7 +1,6 @@
 package stogas
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -180,8 +179,8 @@ func (DefaultAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse
 
 // bindCiphertext returns an output item with what its provider encrypted bound to the account of the
 // pair that returned it, before the client, an export or a translation to Chat Completions reads it:
-// its reasoning (catalog.ResolvedRequest.BindEncryptedReasoning), a compaction (BindCiphertext) or the
-// arguments of a call.
+// its reasoning (catalog.ResolvedRequest.BindEncryptedReasoning), a compaction (BindCiphertext), the state of a
+// program (BindProgram) or the arguments of a call.
 func bindCiphertext(state *State, item *schemas.ResponsesMessage) *schemas.ResponsesMessage {
 	if item != nil && item.ResponsesReasoning != nil && item.ResponsesReasoning.EncryptedContent != nil {
 		bound := state.Resolution.BindEncryptedReasoning(*item.ResponsesReasoning.EncryptedContent)
@@ -189,6 +188,10 @@ func bindCiphertext(state *State, item *schemas.ResponsesMessage) *schemas.Respo
 			bound = state.Resolution.BindCiphertext(*item.ResponsesReasoning.EncryptedContent)
 		}
 		item.ResponsesReasoning.EncryptedContent = &bound
+	}
+	if item != nil && item.ProgramFingerprint() != "" {
+		bound := state.Resolution.BindProgram(*item)
+		return &bound
 	}
 	return bindEncryptedArguments(state, item)
 }
@@ -322,30 +325,16 @@ func (DefaultAdapter) CalculateUpstreamCost(state *State) error {
 	return nil
 }
 
-func responsesStreamHasWebSearchCall(resp *schemas.BifrostResponsesStreamResponse) bool {
-	if resp == nil {
-		return false
-	}
-	if resp.Type == schemas.ResponsesStreamResponseTypeOutputItemDone && responsesMessageWebSearchCallIsBillable(resp.Item) {
-		return true
-	}
-	switch resp.Type {
-	case schemas.ResponsesStreamResponseTypeWebSearchCallCompleted:
-		return true
-	default:
-		return false
-	}
-}
-
 func observePricedResponsesWebSearchChunk(state *State, chunk *schemas.BifrostStreamChunk) {
 	if state == nil || chunk == nil || chunk.BifrostResponsesStreamResponse == nil {
 		return
 	}
-	streamResp := chunk.BifrostResponsesStreamResponse
-	if responsesStreamHasWebSearchCall(streamResp) {
-		observeWebSearchEvent(state, responsesStreamEventKey(streamResp), responsesStreamWebSearchCallID(streamResp))
+	event := chunk.BifrostResponsesStreamResponse
+	// The event of a completed call does not say whether it searched or opened a page.
+	if event.Type == schemas.ResponsesStreamResponseTypeOutputItemDone && responsesMessageWebSearchCallIsBillable(event.Item) {
+		observeWebSearchCall(state, responsesMessageWebSearchCallID(*event.Item))
 	}
-	observeResponseWebSearchCalls(state, streamResp.Response)
+	observeResponseWebSearchCalls(state, event.Response)
 }
 
 func observePricedResponsesWebSearchResponse(state *State, resp *schemas.BifrostResponse) {
@@ -381,8 +370,17 @@ func observeStreamExecution(state *State, event *schemas.BifrostResponsesStreamR
 	observeFallbackModel(state, event.ExtraFields.RoutingInfo.ServerSideFallbackModel)
 }
 
+// observeResponseWebSearchCalls counts the searches of a whole reply. OpenAI and Azure state how many they bill, which
+// leaves out opened pages and can differ from the search items, so their count replaces that of the items. The events
+// before the last state 0 (capture azure/web-search).
 func observeResponseWebSearchCalls(state *State, resp *schemas.BifrostResponsesResponse) {
 	if resp == nil {
+		return
+	}
+	if usage := resp.ToolUsage; usage != nil && usage.WebSearch != nil {
+		if resp.Status == nil || *resp.Status != "in_progress" {
+			standardSignals(state).WebSearch = max(0, usage.WebSearch.NumRequests)
+		}
 		return
 	}
 	usageCount := -1
@@ -405,9 +403,17 @@ func observeResponseWebSearchCalls(state *State, resp *schemas.BifrostResponsesR
 	}
 }
 
+// responsesMessageWebSearchCallIsBillable reports whether an item is a search that ran. OpenAI charges none of the pages
+// that a model opens or searches in.
 func responsesMessageWebSearchCallIsBillable(item *schemas.ResponsesMessage) bool {
 	if item == nil || item.Type == nil || *item.Type != schemas.ResponsesMessageTypeWebSearchCall {
 		return false
+	}
+	if call := item.ResponsesToolMessage; call != nil && call.Action != nil && call.Action.ResponsesWebSearchToolCallAction != nil {
+		switch call.Action.ResponsesWebSearchToolCallAction.Type {
+		case "open_page", "find_in_page":
+			return false
+		}
 	}
 	if item.Status == nil {
 		return true
@@ -429,35 +435,6 @@ func responsesMessageWebSearchCallID(item schemas.ResponsesMessage) string {
 	default:
 		return ""
 	}
-}
-
-func responsesStreamWebSearchCallID(resp *schemas.BifrostResponsesStreamResponse) string {
-	if resp == nil {
-		return ""
-	}
-	if resp.Item != nil {
-		return responsesMessageWebSearchCallID(*resp.Item)
-	}
-	if resp.ItemID != nil && strings.TrimSpace(*resp.ItemID) != "" {
-		return "id:" + strings.TrimSpace(*resp.ItemID)
-	}
-	if resp.OutputIndex != nil {
-		return "output_index:" + strconv.Itoa(*resp.OutputIndex)
-	}
-	return ""
-}
-
-func responsesStreamEventKey(resp *schemas.BifrostResponsesStreamResponse) string {
-	if resp == nil {
-		return ""
-	}
-	if id := responsesStreamWebSearchCallID(resp); id != "" {
-		return string(resp.Type) + ":" + id
-	}
-	if resp.SequenceNumber > 0 {
-		return string(resp.Type) + ":seq:" + strconv.Itoa(resp.SequenceNumber)
-	}
-	return ""
 }
 
 func actualWebSearchCalls(state *State) int {

@@ -325,6 +325,22 @@ func TestMarkAnthropicPromptCache(t *testing.T) {
 			`{"tools":[` + tool("a") + `,{"name":"b","input_schema":{"type":"object","properties":{"cache_control":{"type":"string"}}},"cache_control":` + fiveMinutes + `}],"messages":[],"cache_control":` + fiveMinutes + `}`,
 		},
 		{
+			"the last tool that is not deferred",
+			"5m",
+			`{"tools":[{"type":"tool_search_tool_regex_20251119","name":"tool_search_tool_regex"},{"name":"a","defer_loading":true},` +
+				`{"type":"mcp_toolset","mcp_server_name":"x","default_config":{"defer_loading":true}},` +
+				`{"type":"mcp_toolset","mcp_server_name":"y","configs":{"b":{"enabled":true},"c":{"defer_loading":true}}}],"messages":[]}`,
+			`{"tools":[{"type":"tool_search_tool_regex_20251119","name":"tool_search_tool_regex","cache_control":` + fiveMinutes + `},{"name":"a","defer_loading":true},` +
+				`{"type":"mcp_toolset","mcp_server_name":"x","default_config":{"defer_loading":true}},` +
+				`{"type":"mcp_toolset","mcp_server_name":"y","configs":{"b":{"enabled":true},"c":{"defer_loading":true}}}],"messages":[],"cache_control":` + fiveMinutes + `}`,
+		},
+		{
+			"no tool where all are deferred",
+			"5m",
+			`{"tools":[{"name":"a","defer_loading":true}],"messages":[]}`,
+			`{"tools":[{"name":"a","defer_loading":true}],"messages":[],"cache_control":` + fiveMinutes + `}`,
+		},
+		{
 			"the last tool after an empty system prompt",
 			"5m",
 			`{"system":"","tools":[` + tool("a") + `],"messages":[]}`,

@@ -79,9 +79,9 @@ func TestHostedCallsGoOnlyToTheProviderThatReadsThem(t *testing.T) {
 // TestEveryModelGoesOnFromEarlierHostedCalls sends a conversation with the searches, fetches, runs of code,
 // file searches, shell commands and calls of MCP servers of several providers to each kind of model, with the tools
 // and without them. Each model gets the calls that it reads and none of the others, also where the gateway translates the
-// request to Chat Completions, which has no place for them. A run of code or a call of an MCP server that the model does
-// not read goes as text, unless the client kept nothing of it. The record names the kinds that a model got none of or not
-// all.
+// request to Chat Completions, which has no place for them. A run of code, a command of a hosted shell or a call of an MCP
+// server that the model does not read goes as text, unless the client kept nothing of it. The record names the kinds that
+// a model got none of or not all.
 func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 	catalogtest.UseFallback(t)
 	call := func(kind, id, fields string) string {
@@ -100,7 +100,7 @@ func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 		"bare-run":     call("code_interpreter_call", "ci_Ab1c_4", `"container_id":"","code":null,"outputs":null`),
 		"files":        call("file_search_call", "fs_68f0c2a1b3d4e5f8", `"queries":["files"],"results":[{"file_id":"file-1","filename":"a.txt","score":0.9,"text":"found"}]`),
 		"shell": call("shell_call", "sh_68f0c2a1b3d4e5f9", `"call_id":"call_sh","action":{"commands":["echo shell"]},"environment":{"type":"container_reference","container_id":"cntr_1"}`) +
-			`,{"type":"shell_call_output","id":"sho_1","call_id":"call_sh","status":"completed","output":[{"stdout":"shell","stderr":"","outcome":{"type":"exit","exit_code":0}}]}`,
+			`,{"type":"shell_call_output","id":"sho_1","call_id":"call_sh","status":"completed","output":[{"stdout":"echoed","stderr":"","outcome":{"type":"exit","exit_code":0}}]}`,
 		"mcp-ran": `{"type":"mcp_list_tools","id":"mcpl_1","server_label":"wiki","tools":[{"name":"mcp-listed","input_schema":{"type":"object"}}]},` +
 			`{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"ask","arguments":"{\"q\":\"mcp-ran\"}"},` +
 			`{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true},` +
@@ -113,8 +113,8 @@ func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 	for _, name := range names {
 		input = append(input, calls[name])
 	}
-	const search, everyCall = `{"type":"web_search"},{"type":"web_fetch"}`, "code_interpreter file_search mcp shell web_fetch web_search"
-	runs := []string{"gemini-run", "mcp-ran", "openai-run"}
+	const search, everyCall = `{"type":"web_search"},{"type":"web_fetch"}`, "code_interpreter file_search mcp web_fetch web_search"
+	runs := []string{"gemini-run", "mcp-ran", "openai-run", "shell"}
 	for deployment, test := range map[string]struct {
 		// tools are those of the request, which change nothing about the calls that the model gets.
 		tools   string
@@ -123,9 +123,9 @@ func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 	}{
 		"deployment:openai-gpt-6-luna": {`{"type":"web_search"}`, []string{"files", "gemini-run", "gemini-search", "mcp-ran", "mcp-refused", "openai-run", "openai-search", "shell"},
 			"code_interpreter web_fetch web_search"},
-		"deployment:azure-gpt-5.6-sol": {geminiResponsesFunction, []string{"gemini-run", "mcp-ran", "mcp-refused", "openai-run"},
-			"code_interpreter file_search shell web_fetch web_search"},
-		"deployment:anthropic-claude-sonnet-5-5":            {search, []string{"claude-fetch", "claude-search", "gemini-run", "mcp-ran", "openai-run"}, everyCall},
+		"deployment:azure-gpt-5.6-sol": {geminiResponsesFunction, []string{"gemini-run", "gemini-search", "mcp-ran", "mcp-refused", "openai-run", "openai-search", "shell"},
+			"code_interpreter file_search web_fetch web_search"},
+		"deployment:anthropic-claude-sonnet-5-5":            {search, []string{"claude-fetch", "claude-search", "gemini-run", "mcp-ran", "openai-run", "shell"}, everyCall},
 		"deployment:google-cloud-gemini-3.1-flash-lite":     {search + "," + geminiCodeInterpreter, runs, everyCall},
 		"deployment:google-ai-studio-gemini-3.1-flash-lite": {search + "," + geminiCodeInterpreter, runs, everyCall},
 		"deployment:google-cloud-muse-ember-1.1":            {geminiResponsesFunction, runs, everyCall},
@@ -150,7 +150,8 @@ func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 					t.Errorf("the model gets %v, want %v and the rest of the conversation: %s", got, test.want, sent)
 				}
 				if strings.Contains(sent, "openai-output") != slices.Contains(got, "openai-run") || strings.Contains(sent, "gemini-output") != slices.Contains(got, "gemini-run") ||
-					strings.Contains(sent, "mcp-output") != slices.Contains(got, "mcp-ran") || strings.Contains(sent, "iVBOR") {
+					strings.Contains(sent, "mcp-output") != slices.Contains(got, "mcp-ran") || strings.Contains(sent, "echoed") != slices.Contains(got, "shell") ||
+					strings.Contains(sent, "iVBOR") {
 					t.Errorf("the model gets other outputs of the runs: %s", sent)
 				}
 				if strings.Contains(sent, "mcp-listed") != slices.Contains(got, "mcp-refused") {

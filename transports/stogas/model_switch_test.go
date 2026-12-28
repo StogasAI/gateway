@@ -66,17 +66,11 @@ func checkSwitch(t *testing.T, reply earlierReply, target string) {
 		}
 		return
 	}
-	ctx := testCallContext(t, state)
-	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.WireRequestType())
-	prepared, err := state.Resolution.ToBifrost(ctx)
-	if err == nil {
-		err = PrepareProviderRequest(ctx, state, prepared)
-	}
+	body, err := switchBody(t, state)
 	if err != nil {
 		t.Errorf("%s fails: %v", where, err)
 		return
 	}
-	body := string(preparedProviderBody(t, ctx))
 	if strings.Contains(body, accountTagPrefix) {
 		t.Errorf("%s tells the provider its account: %.300s", where, body)
 	}
@@ -107,6 +101,56 @@ func checkSwitch(t *testing.T, reply earlierReply, target string) {
 	// Claude does not take the thinking back that is bound to a call which it does not get as it was.
 	if reasons && !reads && (!slices.Contains(dropped, reasoningPart) || sameReader && !hosted) {
 		t.Errorf("%s lost the reply's reasoning, names %v", where, dropped)
+	}
+}
+
+// TestEveryModelGoesOnFromCallsOfOpenAIsTools sends a conversation with calls of OpenAI's shell, apply_patch and computer
+// to a deployment of each form. OpenAI's models on Responses get them by their type. Every other model reads the
+// commands, patches and actions, and all that came back, as calls of functions, and a screenshot as an image.
+func TestEveryModelGoesOnFromCallsOfOpenAIsTools(t *testing.T) {
+	catalogtest.UseFallback(t)
+	conversations := map[string]struct {
+		calls string
+		says  []string
+	}{
+		"shell": {`{"type":"shell_call","id":"sh_1","status":"completed","call_id":"call_1","action":{"commands":["ls docs","rm docs"]},"environment":null},` +
+			`{"type":"shell_call_output","call_id":"call_1","output":[{"stdout":"guide.md","stderr":"","outcome":{"type":"exit","exit_code":0}},{"stdout":"","stderr":"denied","outcome":{"type":"exit","exit_code":3}}]}`,
+			[]string{"ls docs", "rm docs", "guide.md", "denied"}},
+		"apply_patch": {`{"type":"apply_patch_call","id":"apc_1","status":"completed","call_id":"call_1","operation":{"type":"update_file","path":"guide.md","diff":"@@ -old +new"}},` +
+			`{"type":"apply_patch_call_output","call_id":"call_1","status":"failed","output":"no such line"}`,
+			[]string{"update_file", "guide.md", "@@ -old +new", "failed", "no such line"}},
+		"computer": {`{"type":"computer_call","id":"cu_1","status":"completed","call_id":"call_1","actions":[{"type":"type","text":"some words"}]},` +
+			`{"type":"computer_call_output","call_id":"call_1","output":{"type":"computer_screenshot","image_url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==","detail":"original"}}`,
+			[]string{"some words", "iVBORw0KGgoAAAANSUhEUg=="}},
+	}
+	for _, target := range switchTargets {
+		t.Run(target, func(t *testing.T) {
+			byType := slices.Contains(strings.Split(openAIFields, "|"), target)
+			for tool, conversation := range conversations {
+				state, err := switchState(t, "/v1/responses", map[string]json.RawMessage{"model": json.RawMessage(`"deployment:` + target + `"`),
+					"input": json.RawMessage(`[{"role":"user","content":"Do it."},` + conversation.calls + `,{"role":"user","content":"Go on."}]`)})
+				if err != nil {
+					t.Errorf("a call of %s is refused: %v", tool, err)
+					continue
+				}
+				body, err := switchBody(t, state)
+				if err != nil {
+					t.Errorf("a call of %s fails: %v", tool, err)
+					continue
+				}
+				if strings.Contains(body, tool+"_call") != byType || !holds(parsedJSON(t, body), tool) && !byType {
+					t.Errorf("a call of %s goes as %s", tool, body)
+				}
+				for _, text := range conversation.says {
+					if !holds(parsedJSON(t, body), text) {
+						t.Errorf("a call of %s lost %q: %s", tool, text, body)
+					}
+				}
+				if dropped := state.Resolution.DroppedHistory(); len(dropped) > 0 {
+					t.Errorf("a call of %s names %v as left out", tool, dropped)
+				}
+			}
+		})
 	}
 }
 
@@ -184,9 +228,12 @@ func partsOf(reply earlierReply) (parts []replyPart) {
 		case kind == "function_call", kind == "custom_tool_call":
 			add("", item.Get("name").Str)
 			add("", item.Get("arguments").Str+item.Get("input").Str)
+		case kind == "shell_call" && !item.Get("environment.container_id").Exists():
+			add("", "shell")
+			add("", item.Get("action.commands.0").Str)
 		case strings.HasSuffix(kind, "_call"):
 			call := replyPart{strings.TrimSuffix(kind, "_call"), item.Get("id").Str, true, nil}
-			for _, path := range []string{"code", "outputs.#(type==logs).logs", "output", "output.0.text", "error.message", "error.content"} {
+			for _, path := range []string{"code", "action.commands.0", "outputs.#(type==logs).logs", "output", "output.0.text", "error.message", "error.content"} {
 				if text := strings.TrimSpace(item.Get(path).String()); text != "" {
 					call.asText = append(call.asText, "\n"+text+"\n```")
 				}
@@ -257,6 +304,21 @@ func switchState(t *testing.T, api string, request map[string]json.RawMessage) (
 		return nil, resolution.ClientError(err)
 	}
 	return state, nil
+}
+
+// switchBody is the body that the provider of a checked request gets.
+func switchBody(t *testing.T, state *State) (string, error) {
+	t.Helper()
+	ctx := testCallContext(t, state)
+	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.WireRequestType())
+	prepared, err := state.Resolution.ToBifrost(ctx)
+	if err == nil {
+		err = PrepareProviderRequest(ctx, state, prepared)
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(preparedProviderBody(t, ctx)), nil
 }
 
 // earlierReplies runs each whole recorded reply through the gateway on each interface that its provider's format can

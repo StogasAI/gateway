@@ -414,14 +414,22 @@ type citation struct {
 	source     string
 }
 
+// The kinds of citations. Chat Completions has none of a file, which takes the fields of a page's without a link,
+// with its name as the title, for the conversion to Responses.
+const (
+	pageCitation = "url_citation"
+	fileCitation = "file_citation"
+)
+
 // annotations adds the text of the last event to the answer and cites its sources there, each once at a
 // place: what Gemini grounded it in, and what it quotes. Any source is one that Google's terms have a
 // client show, a web page, a place of Google Maps, or a document of a data store, which has a link when it
-// is a web page or a stored file, and only its resource name when it was written in.
+// is a web page or a stored file, and only its resource name when it was written in. A file that a file search
+// found has only its name.
 func (r *ChatReplies) annotations() []schemas.ChatAssistantMessageAnnotation {
 	r.answer.WriteString(r.text)
 	var annotations []schemas.ChatAssistantMessageAnnotation
-	cite := func(start, end int, source, title string) {
+	cite := func(start, end int, kind, source, title string) {
 		place := citation{start, end, source}
 		if _, cited := r.cited[place]; cited || source == "" {
 			return
@@ -430,9 +438,11 @@ func (r *ChatReplies) annotations() []schemas.ChatAssistantMessageAnnotation {
 			r.cited = map[citation]struct{}{}
 		}
 		r.cited[place] = struct{}{}
-		annotations = append(annotations, schemas.ChatAssistantMessageAnnotation{Type: "url_citation", URLCitation: schemas.ChatAssistantMessageAnnotationCitation{
-			StartIndex: start, EndIndex: end, Title: title, URL: &source,
-		}})
+		annotation := schemas.ChatAssistantMessageAnnotation{Type: kind, URLCitation: schemas.ChatAssistantMessageAnnotationCitation{StartIndex: start, EndIndex: end, Title: title}}
+		if kind == pageCitation {
+			annotation.URLCitation.URL = &source
+		}
+		annotations = append(annotations, annotation)
 	}
 	var waiting []*GroundingSupport
 	for _, support := range r.supports {
@@ -448,15 +458,19 @@ func (r *ChatReplies) annotations() []schemas.ChatAssistantMessageAnnotation {
 				continue
 			}
 			var source, title string
+			kind := pageCitation
 			switch chunk := r.sources[index]; {
 			case chunk.Web != nil:
 				source, title = chunk.Web.URI, chunk.Web.Title
 			case chunk.Maps != nil:
 				source, title = chunk.Maps.URI, chunk.Maps.Title
+			case chunk.file() != nil:
+				kind, title = fileCitation, chunk.file().Title
+				source = chunk.file().FileSearchStore + "/" + title
 			case chunk.RetrievedContext != nil:
 				source, title = cmp.Or(chunk.RetrievedContext.URI, chunk.RetrievedContext.DocumentName), chunk.RetrievedContext.Title
 			}
-			cite(start, end, source, title)
+			cite(start, end, kind, source, title)
 		}
 	}
 	r.supports = waiting
@@ -464,7 +478,7 @@ func (r *ChatReplies) annotations() []schemas.ChatAssistantMessageAnnotation {
 		start, end := r.place(passage.StartIndex, passage.EndIndex, utf16CodeUnits)
 		// A reply that Google withheld names its passages without holding them.
 		if start < end {
-			cite(start, end, passage.URI, passage.title())
+			cite(start, end, pageCitation, passage.URI, passage.title())
 		}
 	}
 	r.quoted = nil
@@ -538,23 +552,32 @@ func (r *ChatReplies) correctUsage(usage *schemas.BifrostLLMUsage) {
 }
 
 // nameSources adds the pages that the reply is grounded in to its first web search, as the Responses conversion
-// does. A stream names them at its end, so there only the last event, which holds the whole reply, shows them on
-// the search.
+// does, and what it found in files to its first file search. A stream names them at its end, so there only the
+// last event, which holds the whole reply, shows them on the search.
 func (r *ChatReplies) nameSources() {
-	if r.calls.search == nil {
-		return
-	}
-	// The events that started and ended the search can still hold its message.
-	message, search := *r.calls.search.ResponsesToolMessage, *r.calls.search.Action.ResponsesWebSearchToolCallAction
-	for _, chunk := range r.sources {
-		if chunk != nil && chunk.Web != nil {
-			search.Sources = append(search.Sources, schemas.ResponsesWebSearchToolCallActionSearchSource{
-				Type: "url", URL: chunk.Web.URI, Title: &chunk.Web.Title,
-			})
+	// The events that started and ended a search can still hold its message.
+	if item := r.calls.search; item != nil {
+		message, search := *item.ResponsesToolMessage, *item.Action.ResponsesWebSearchToolCallAction
+		for _, chunk := range r.sources {
+			if chunk != nil && chunk.Web != nil {
+				search.Sources = append(search.Sources, schemas.ResponsesWebSearchToolCallActionSearchSource{
+					Type: "url", URL: chunk.Web.URI, Title: &chunk.Web.Title,
+				})
+			}
 		}
+		message.Action = &schemas.ResponsesToolMessageActionStruct{ResponsesWebSearchToolCallAction: &search}
+		item.ResponsesToolMessage = &message
 	}
-	message.Action = &schemas.ResponsesToolMessageActionStruct{ResponsesWebSearchToolCallAction: &search}
-	r.calls.search.ResponsesToolMessage = &message
+	if item := r.calls.fileSearch; item != nil {
+		message, search := *item.ResponsesToolMessage, *item.ResponsesFileSearchToolCall
+		for _, chunk := range r.sources {
+			if file := chunk.file(); file != nil {
+				search.Results = append(search.Results, fileResult(file))
+			}
+		}
+		message.ResponsesFileSearchToolCall = &search
+		item.ResponsesToolMessage = &message
+	}
 }
 
 // ownToolDetails returns the reasoning details of a reply, or of a stream's delta, without the bare

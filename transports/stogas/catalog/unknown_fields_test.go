@@ -32,7 +32,7 @@ func TestAnUnknownFieldIsLeftOutAndNamed(t *testing.T) {
 		"/v1/chat/completions": {"logit_bias", "metadata", "response_format<json_schema>.json_schema.schema", "tools<function>.function.parameters"},
 		"/v1/responses": {
 			"client_metadata", "metadata", "text.format<json_schema>.schema", "input<configuration_update>.text.format<json_schema>.schema",
-			"tools<function>.parameters", "tools<namespace>.tools<function>.parameters", "tools<tool_search>.parameters", "tools<mcp>.headers",
+			"tools<function>.parameters", "tools<function>.output_schema", "tools<namespace>.tools<function>.parameters", "tools<tool_search>.parameters", "tools<mcp>.headers",
 			"input<tool_search_output>.tools<function>.parameters", "input<tool_search_output>.tools<function>.output_schema",
 			"input<tool_search_output>.tools<namespace>.tools<function>.parameters", "input<tool_search_output>.tools<namespace>.tools<function>.output_schema",
 			"input<file_search_call>.results.attributes", "input<function_call_output>.output$", "input<image_generation_call>",

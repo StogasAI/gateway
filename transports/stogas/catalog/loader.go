@@ -190,6 +190,9 @@ var compiledRouteContracts = map[string]struct {
 
 const (
 	meterAnthropicWebSearchCalls = "anthropic_web_search_calls"
+	// MeterAzureWebSearchCalls counts the requests that Azure's web search sends to Microsoft's Web IQ
+	// for a request, which Azure bills each.
+	MeterAzureWebSearchCalls = "azure_web_search_calls"
 	// MeterGoogleSearchCalls counts the searches that Grounding with Google Search runs for a
 	// request, which Google bills each.
 	MeterGoogleSearchCalls = "google_search_calls"
@@ -226,6 +229,7 @@ var tokenPricingMeters = map[string]bool{
 
 var callPricingMeters = map[string]bool{
 	meterAnthropicWebSearchCalls:                          true,
+	MeterAzureWebSearchCalls:                              true,
 	MeterGoogleSearchCalls:                                true,
 	MeterGoogleEnterpriseWebSearchCalls:                   true,
 	MeterGoogleMapsCalls:                                  true,
@@ -1329,6 +1333,11 @@ func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploy
 		if len(route.HostedTools) > 0 && deployment.StogasManaged {
 			return fmt.Errorf("%s offers hosted tools on Stogas's own account", owner)
 		}
+		// Nor does it run programs, because the model reads all that one returns (capture
+		// openai/program-results).
+		if route.Capabilities.ProgrammaticToolCalling && deployment.StogasManaged {
+			return fmt.Errorf("%s runs programs on Stogas's own account", owner)
+		}
 		if !uniqueNonEmpty(route.InputModalities) {
 			return fmt.Errorf("%s has invalid modalities", owner)
 		}
@@ -1355,7 +1364,7 @@ func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploy
 		case compiledRouteContracts[routeID].api == "generate_content":
 			wire = toolWireGemini
 		}
-		if err := validateHostedTools(owner, wire, route, deployment.Pricing); err != nil {
+		if err := validateHostedTools(owner, wire, webSearchMeters(providerID, wire), route, deployment.Pricing); err != nil {
 			return err
 		}
 		if err := validateReasoningEfforts(owner, route.ReasoningEfforts); err != nil {

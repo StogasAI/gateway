@@ -240,7 +240,11 @@ func prepareCall(t *testing.T, state *State, answer http.HandlerFunc) (providers
 	calls := make(chan geminiCall, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		sent, _ := io.ReadAll(request.Body)
-		calls <- geminiCall{state: state, path: request.URL.RequestURI(), headers: request.Header, sent: withGoogleNames(sent)}
+		select {
+		case calls <- geminiCall{state: state, path: request.URL.RequestURI(), headers: request.Header, sent: withGoogleNames(sent)}:
+		default:
+			t.Errorf("the provider got a second request: %s %s", request.Method, request.URL)
+		}
 		answer(w, request)
 	}))
 	t.Cleanup(server.Close)
@@ -403,7 +407,13 @@ func (c geminiCall) cited(t *testing.T) []geminiCited {
 				continue
 			}
 			for _, annotation := range block.ResponsesOutputMessageContentText.Annotations {
-				add(*block.Text, *annotation.StartIndex, *annotation.EndIndex, *annotation.URL, stringValue(annotation.Title), annotation.Text)
+				source := annotation.URL
+				if annotation.Type == "file_citation" {
+					if source = annotation.Filename; annotation.URL != nil || *annotation.Index != *annotation.EndIndex {
+						t.Fatalf("a file is cited with %+v", annotation)
+					}
+				}
+				add(*block.Text, *annotation.StartIndex, *annotation.EndIndex, *source, stringValue(annotation.Title), annotation.Text)
 			}
 		}
 	}

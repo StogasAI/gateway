@@ -1,0 +1,1270 @@
+{
+	"shows": "Azure runs web_search and web_search_preview for GPT-5.6 Luna. The reply holds a web_search_call item for each search and each page that the model opens, and states in tool_usage.web_search.num_requests how many requests Azure bills, a stream only in its last event. An opened page costs nothing. Azure takes back a search and an opened page that it never ran, without the tool.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "a search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the web for the official website of the Rust programming language and answer with its address alone."
+						}
+					],
+					"max_tool_calls": 1,
+					"tools": [
+						{
+							"type": "web_search",
+							"search_context_size": "low"
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_09b5d58269923d98016b31a23883ac87d18a74d9026ee0e7ea",
+					"object": "response",
+					"created_at": 1798414904,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798414906,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 140,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 8157,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 800,
+					"max_tool_calls": 1,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "ws_09b5d58269923d98016b31a23915b087d18e66a4f11d760fdd",
+							"type": "web_search_call",
+							"status": "completed",
+							"action": {
+								"type": "search",
+								"queries": [
+									"official Rust programming language website"
+								],
+								"query": "official Rust programming language website"
+							}
+						},
+						{
+							"id": "msg_09b5d58269923d98016b31a239fc5087d19e2a5e41482400b2",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "https://www.rust-lang.org/"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "required",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 1
+						}
+					},
+					"tools": [
+						{
+							"type": "web_search",
+							"return_token_budget": "default",
+							"search_content_types": [
+								"text"
+							],
+							"search_context_size": "low",
+							"user_location": {
+								"type": "approximate",
+								"city": null,
+								"country": "US",
+								"region": null,
+								"timezone": null
+							}
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 7786,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 4106
+						},
+						"output_tokens": 40,
+						"output_tokens_details": {
+							"reasoning_tokens": 28
+						},
+						"total_tokens": 7826
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a streamed preview search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the web for the official website of the Rust programming language and answer with its address alone."
+						}
+					],
+					"max_tool_calls": 1,
+					"tools": [
+						{
+							"type": "web_search_preview",
+							"search_context_size": "low"
+						}
+					],
+					"tool_choice": "required",
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_04032f6b8738c027016b31a23a34ec87d182e8c205eeaed27b",
+							"object": "response",
+							"created_at": 1798414906,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": 1,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "required",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "web_search_preview",
+									"search_content_types": [
+										"text"
+									],
+									"search_context_size": "low",
+									"user_location": {
+										"type": "approximate",
+										"city": null,
+										"country": "US",
+										"region": null,
+										"timezone": null
+									}
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_04032f6b8738c027016b31a23a34ec87d182e8c205eeaed27b",
+							"object": "response",
+							"created_at": 1798414906,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": 1,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "required",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "web_search_preview",
+									"search_content_types": [
+										"text"
+									],
+									"search_context_size": "low",
+									"user_location": {
+										"type": "approximate",
+										"city": null,
+										"country": "US",
+										"region": null,
+										"timezone": null
+									}
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "ws_04032f6b8738c027016b31a23ac85887d19433f9e44970af4e",
+							"type": "web_search_call",
+							"status": "in_progress"
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.web_search_call.in_progress",
+						"item_id": "ws_04032f6b8738c027016b31a23ac85887d19433f9e44970af4e",
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.web_search_call.searching",
+						"item_id": "ws_04032f6b8738c027016b31a23ac85887d19433f9e44970af4e",
+						"output_index": 0,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.web_search_call.completed",
+						"item_id": "ws_04032f6b8738c027016b31a23ac85887d19433f9e44970af4e",
+						"output_index": 0,
+						"sequence_number": 5
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "ws_04032f6b8738c027016b31a23ac85887d19433f9e44970af4e",
+							"type": "web_search_call",
+							"status": "completed",
+							"action": {
+								"type": "search",
+								"queries": [
+									"official Rust programming language website"
+								],
+								"query": "official Rust programming language website"
+							}
+						},
+						"output_index": 0,
+						"sequence_number": 6
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "msg_04032f6b8738c027016b31a23be1d887d1a8f1f9af24243f3e",
+							"type": "message",
+							"status": "in_progress",
+							"content": [],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 1,
+						"sequence_number": 7
+					},
+					{
+						"type": "response.content_part.added",
+						"content_index": 0,
+						"item_id": "msg_04032f6b8738c027016b31a23be1d887d1a8f1f9af24243f3e",
+						"output_index": 1,
+						"part": {
+							"type": "output_text",
+							"annotations": [],
+							"logprobs": [],
+							"text": ""
+						},
+						"sequence_number": 8
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "https://www.rust-lang.org/",
+						"item_id": "msg_04032f6b8738c027016b31a23be1d887d1a8f1f9af24243f3e",
+						"logprobs": [],
+						"obfuscation": "GHmEly",
+						"output_index": 1,
+						"sequence_number": 9
+					},
+					{
+						"type": "response.output_text.done",
+						"content_index": 0,
+						"item_id": "msg_04032f6b8738c027016b31a23be1d887d1a8f1f9af24243f3e",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 10,
+						"text": "https://www.rust-lang.org/"
+					},
+					{
+						"type": "response.content_part.done",
+						"content_index": 0,
+						"item_id": "msg_04032f6b8738c027016b31a23be1d887d1a8f1f9af24243f3e",
+						"output_index": 1,
+						"part": {
+							"type": "output_text",
+							"annotations": [],
+							"logprobs": [],
+							"text": "https://www.rust-lang.org/"
+						},
+						"sequence_number": 11
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "msg_04032f6b8738c027016b31a23be1d887d1a8f1f9af24243f3e",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "https://www.rust-lang.org/"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 1,
+						"sequence_number": 12
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_04032f6b8738c027016b31a23a34ec87d182e8c205eeaed27b",
+							"object": "response",
+							"created_at": 1798414906,
+							"status": "completed",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": 1798414908,
+							"content_filters": [
+								{
+									"blocked": false,
+									"source_type": "prompt",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"jailbreak": {
+											"detected": false,
+											"filtered": false
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 140,
+										"check_offset": 0
+									}
+								},
+								{
+									"blocked": false,
+									"source_type": "completion",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"protected_material_code": {
+											"detected": false,
+											"filtered": false
+										},
+										"protected_material_text": {
+											"detected": false,
+											"filtered": false
+										},
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 8157,
+										"check_offset": 0
+									}
+								}
+							],
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": 1,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "ws_04032f6b8738c027016b31a23ac85887d19433f9e44970af4e",
+									"type": "web_search_call",
+									"status": "completed",
+									"action": {
+										"type": "search",
+										"queries": [
+											"official Rust programming language website"
+										],
+										"query": "official Rust programming language website"
+									}
+								},
+								{
+									"id": "msg_04032f6b8738c027016b31a23be1d887d1a8f1f9af24243f3e",
+									"type": "message",
+									"status": "completed",
+									"content": [
+										{
+											"type": "output_text",
+											"annotations": [],
+											"logprobs": [],
+											"text": "https://www.rust-lang.org/"
+										}
+									],
+									"phase": "final_answer",
+									"role": "assistant"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "required",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 1
+								}
+							},
+							"tools": [
+								{
+									"type": "web_search_preview",
+									"search_content_types": [
+										"text"
+									],
+									"search_context_size": "low",
+									"user_location": {
+										"type": "approximate",
+										"city": null,
+										"country": "US",
+										"region": null,
+										"timezone": null
+									}
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 7786,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 4106
+								},
+								"output_tokens": 40,
+								"output_tokens_details": {
+									"reasoning_tokens": 28
+								},
+								"total_tokens": 7826
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 13
+					}
+				]
+			}
+		},
+		{
+			"name": "an opened page",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the web for the page https://example.com and answer with its heading alone."
+						}
+					],
+					"max_tool_calls": 1,
+					"tools": [
+						{
+							"type": "web_search",
+							"search_context_size": "low"
+						}
+					],
+					"tool_choice": "required",
+					"include": [
+						"web_search_call.action.sources"
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0d76b3dcc4d7bd90016b31a23c219487d1b676fd0e9ea41ee7",
+					"object": "response",
+					"created_at": 1798414908,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798414912,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 115,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 694,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 800,
+					"max_tool_calls": 1,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "ws_0d76b3dcc4d7bd90016b31a23cb35087d19aad2dab5c06a6b2",
+							"type": "web_search_call",
+							"status": "completed",
+							"action": {
+								"type": "open_page",
+								"url": "https://example.com"
+							}
+						},
+						{
+							"id": "rs_0d76b3dcc4d7bd90016b31a23f67d487d19d58ecf86743aec4",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMaJA4rIPZ7DYgNh55ZvkQEOzzezRpo6eyHcWUBnkiI5F6ekndLdFe59cthMqDUDIT_oHCkK_seIXY7nVYg2Yeo5eJSPDfXsjRUxEPqISVWAGLYsDm7iI4AcHAukgX30ZO7voBoHUbCKhNYUJMCCNUV687QLnNTnF7ppSYYX0LGu2zpzfIpQVoA5RLXM_iqMvjdIEQhZ1b5zsvDprwzglliC-5zg4_F6zter9dwEPAgIMkX2qDfbf3hozzcv_7hS0a8qQgALghkRs_aNxFOlrfKjc4i-Yv6MbIRXd0Sdq6OiViUnCLMJERxWafumhJ441FUnifBEdmgeERfdjBgmPKjRy8lMdLVK4JBYoCayD1nTYQ3mST8XWLKQMXC4pc0QtiB5uiY05DpHUtYLAl0xZaREY5flt0jrMUiyIjYQUbBBF2Z8SIv2zD394m4p3mujbMj3rAnILtJgtdlNy1uNbkBJ0TyCUGRl1nHQstuPShd7lk-UDeDuhKt-rgO6ATimAtETUNih9XMA3CyVkWrlqoEAya27UYycX07GCbXkoZXjwvejFTOOH8-v1AklXAqiXDJbiuRplBjT25sSjgROCS3jcCsn0DKa_8vwAxhrcVEQZvNmbJpvkXn_Fz4l0gY6iZW8JVleJjm74F33d0YvFBB56Px63TA5GyPdF6IOkABtY6RyfrLJGah51BOmC_MaI_uW6cUw5hvD7KSMnu91u4MbByAFKPDtCCzZH3DJ_V-2Ylo_2bZYhunUXx7-W30sfs4110DYevrIWcujvHpI0b2WxzK3Tzn8CRwOxZen3zDL9vpnGvgbtX9mCO6j1XmZITYOJJC9yp4s48Qe4--JuJdKO7PwC_1iWhOhvgoQajDZnNY8o_BBS4cFVVyCgjcFHpjjzUkmuBjj62widdmPqkNQ6-IAA5swhkc9oSmW96VJpTSrhYqwxbuw8wbmQcf7WG-7afNTg7TiqkpZEugjVWrS92kosc3bRulRMUav1-isHZcny_rMQ1Tq7VkjlMOXJlyZmZvS36nw_TId4yH4nGMKaYghzFZWchHclD7W4f06EaQaq4JSDHLz7o2XPAu7omJUWZe96DCm2NgwIBTXXyo_TWhAf42gC7keDWj6VzERsGDlbSVxS7M5qGxcmjnQYH9T8iRtzfruTh-fmC9wROpqJ0kDC2znJdpY1dPMqZxpmQHEYJZ41Z6lWob4kAVSav7oRBuhhP2fFatKUxQDiB6wpKutjdYihcs4SaJMKLjdOKAbOQkXXuAV75E6_BArk-oOs8Xe0VEW2WR5lgBLSMN6acAQcq3wuCzbP19wGeyLsbH4_gzo-2aLhKbn4C6Ss5MN0Ze0uoFJ63f-boyXTl0VW50HzCDobCgQ2LLQL4qmr6iB7VPPg31OjvGlsAZjfZvePi5vm78jOEG-PPpvAPsG2aUvfEuZELBNGevDJyLcOoncuGkF9vJxPT4D164icSTirFKAT922BkggmXY6P7H0av83sSpt-e2ncc8FvJ6S9Och_V5-0R2oCf-SMjYZX9VnNTZYW9R3DjQG_Ux-_wR8GBR9poTaLbrmIHXvo6RZ--5ac0J9eA8T-Lh3kz7eYKJNODk7XBsHqk7BATyqVEyeFSKpr_xC5diFjQsBC49zBDyjJb3Nt_mbn-PhFN1UoS7YN1Hig5mzFl1XCsa5Kvxaugntj4nh5uFfjn46jj4YAl_jmfLwWJj_ie0sHZsnd3SKaFAE_RvjA0DVkNGWMq7UChiXgh7NChLM7Eq8weDUEapshCel2f_-UmKzY-cN1fEHvuDnI4HdAfZ-UuLVQ2Xp129ZGZ5WGsJ8AOSBybojTLFLjqxqSIR6LUttALFULf86z4q7ZpXT8Dzoktb60pnx5kIZoJjO2fZOukRtRWeIiTTTQy9nvj5fpbn7Kg75YEekaJuF3QpO-bSkwWAmF14jek7-Ko21qt6z-OTWyyyzP6ypfWmijAHg7v2Nwvnk4dBQFXuqFCkq33OistI5ZOyvqQnS3ZRNl7OYPlbp4mjNce7b2_QISaS9FM-v94s6ujebngNmKfV3pXeSveHLvJJAD4P7HE2sw1gpdSOJ8EBrW3Ic=",
+							"summary": []
+						},
+						{
+							"id": "ws_0d76b3dcc4d7bd90016b31a23fad5487d1a056b6b83a78fffb",
+							"type": "web_search_call",
+							"status": "searching",
+							"action": {
+								"type": "search",
+								"queries": [
+									"site:example.com \"Example Domain\""
+								],
+								"query": "site:example.com \"Example Domain\""
+							}
+						},
+						{
+							"id": "msg_0d76b3dcc4d7bd90016b31a24044b087d1bde0b46c411241bf",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Example Domain"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "required",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "web_search",
+							"return_token_budget": "default",
+							"search_content_types": [
+								"text"
+							],
+							"search_context_size": "low",
+							"user_location": {
+								"type": "approximate",
+								"city": null,
+								"country": "US",
+								"region": null,
+								"timezone": null
+							}
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 4447,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 4104
+						},
+						"output_tokens": 33,
+						"output_tokens_details": {
+							"reasoning_tokens": 33
+						},
+						"total_tokens": 4480
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "earlier searches of another provider",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the web for the official website of the Rust programming language and answer with its address alone."
+						},
+						{
+							"type": "web_search_call",
+							"id": "ws_68f0c2a1b3d4e5f8",
+							"status": "completed",
+							"action": {
+								"type": "search",
+								"query": "example.com",
+								"queries": [
+									"example.com"
+								],
+								"sources": [
+									{
+										"type": "url",
+										"url": "https://example.com/"
+									}
+								]
+							}
+						},
+						{
+							"type": "web_search_call",
+							"id": "ws_68f0c2a1b3d4e5f9",
+							"status": "completed",
+							"action": {
+								"type": "open_page",
+								"url": "https://example.com/"
+							}
+						},
+						{
+							"type": "message",
+							"role": "assistant",
+							"content": [
+								{
+									"type": "output_text",
+									"text": "Example Domain",
+									"annotations": []
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0c17fa8f8e987871016b31a240853887d1b5a2895d056337db",
+					"object": "response",
+					"created_at": 1798414912,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798414913,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 306,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 2,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0c17fa8f8e987871016b31a240d8b487d198d45481ee3aa21d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 103,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 108
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		}
+	]
+}

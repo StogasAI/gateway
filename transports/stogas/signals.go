@@ -54,7 +54,6 @@ type StandardSignals struct {
 	reasoningRefused bool
 
 	webSearchCallIDs  map[string]struct{}
-	webSearchEvents   map[string]struct{}
 	fileSearchCallIDs map[string]struct{}
 }
 
@@ -536,24 +535,6 @@ func observeWebSearchCall(state *State, id string) {
 	if len(signals.webSearchCallIDs) > signals.WebSearch {
 		signals.WebSearch = len(signals.webSearchCallIDs)
 	}
-}
-
-func observeWebSearchEvent(state *State, eventKey string, callID string) {
-	if state == nil {
-		return
-	}
-	signals := standardSignals(state)
-	eventKey = strings.TrimSpace(eventKey)
-	if eventKey != "" {
-		if signals.webSearchEvents == nil {
-			signals.webSearchEvents = map[string]struct{}{}
-		}
-		if _, ok := signals.webSearchEvents[eventKey]; ok {
-			return
-		}
-		signals.webSearchEvents[eventKey] = struct{}{}
-	}
-	observeWebSearchCall(state, callID)
 }
 
 // observeFileSearchCall counts a file search that completed, once by its item ID.

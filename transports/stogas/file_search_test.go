@@ -327,9 +327,9 @@ func TestOpenAIFileSearchRefusesWhatCoreWouldChange(t *testing.T) {
 	}
 }
 
-// Only OpenAI's own Responses API runs file search, so the refusal for another deployment names
-// the tool, before the vector stores that only OpenAI's and Azure's accounts could hold.
-func TestOpenAIFileSearchRoutesOnlyToOpenAI(t *testing.T) {
+// A refusal of a deployment that runs no file search names the tool, before the vector stores that its
+// account could not hold.
+func TestFileSearchNeedsADeploymentThatRunsIt(t *testing.T) {
 	for _, model := range []string{"deployment:anthropic-claude-sonnet-4-6", "provider:azure gpt-5.5"} {
 		body := `{"model":"` + model + `","input":"hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]}`
 		if err := customerRequestError(t, []byte(body)); err == nil || !strings.Contains(err.Error(), "No deployment for this request runs file_search.") {

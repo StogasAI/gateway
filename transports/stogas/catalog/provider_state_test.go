@@ -150,7 +150,7 @@ func TestRoutingRefusesProviderStateWhereNoDeploymentKeepsIt(t *testing.T) {
 }
 
 // loadGeminiToolsCatalog loads the test catalog with Gemini 3.8 Flash on a route that runs code and searches
-// data stores.
+// files and data stores.
 func loadGeminiToolsCatalog(t *testing.T) {
 	t.Helper()
 	var whole map[string]any
@@ -161,6 +161,7 @@ func loadGeminiToolsCatalog(t *testing.T) {
 	route := deployment["routes"].(map[string]any)["google-cloud-agent-platform-generate-content"].(map[string]any)
 	route["hostedTools"] = map[string]any{
 		"code_interpreter": map[string]any{"dataHandling": map[string]any{}},
+		"file_search":      map[string]any{"dataHandling": map[string]any{}},
 		"vertex_ai_search": map[string]any{
 			"dataHandling": map[string]any{"processingLocation": "unknown"},
 			"pricing":      map[string]any{MeterGoogleVertexAISearchCalls: map[string]any{"per_1k_calls": "2.5"}},
@@ -201,25 +202,39 @@ func TestGeminiCodeExecutionKeepsNothing(t *testing.T) {
 	}
 }
 
-// Agent Search reads documents in the customer's own Google Cloud project, which the gateway never
-// sees. Only Gemini searches them, only through a customer's credential and only where one
+// Agent Search and File Search read documents in the customer's own project, which the gateway never
+// sees. Gemini searches them only through a customer's credential and only where one
 // credential can serve the request, and a policy that checks every input refuses them.
-func TestGeminiSearchesDataStoresOnlyThroughCustomerAccounts(t *testing.T) {
+func TestGeminiSearchesStoresOnlyThroughCustomerAccounts(t *testing.T) {
 	loadGeminiToolsCatalog(t)
 	const (
+		files  = `{"type":"file_search","vector_store_ids":["fileSearchStores/a"]}`
 		store  = `{"type":"vertex_ai_search","datastore":"projects/p/locations/global/collections/default_collection/dataStores/a"}`
 		app    = `{"type":"vertex_ai_search","engine":"projects/p/locations/global/collections/default_collection/engines/b"}`
 		lookup = `{"type":"function","name":"lookup"}`
 		code   = `{"type":"code_interpreter","container":{"type":"auto"}}`
 	)
-	searched := []string{string(HostedToolVertexAISearch)}
 	managed := func(schemas.ModelProvider, int) string { return CredentialManaged }
 	for _, tc := range []struct {
 		name, model, tools, more, policy string
 		credentials                      []int
 		kind                             func(schemas.ModelProvider, int) string
 		reads, wantErr                   string
+		// searched are the fields of the stores, vertex_ai_search where the case names none.
+		searched []string
 	}{
+		{name: "a file store", tools: lookup + "," + files, reads: "tools[1].vector_store_ids", searched: []string{"vector_store_ids"}},
+		{name: "a file store beside code execution", tools: code + "," + files, reads: "tools[1].vector_store_ids", searched: []string{"vector_store_ids"}},
+		{name: "a file store and a data store", tools: store + "," + files, reads: "tools[0].datastore", searched: []string{"vector_store_ids", "vertex_ai_search"}},
+		{name: "a policy that allows stored input of files", tools: files, policy: `{"routing":{"filter":"request.storedInput && !request.store"}}`, reads: "tools[0].vector_store_ids", searched: []string{"vector_store_ids"}},
+		{name: "files with Stogas credentials", tools: files, kind: managed,
+			wantErr: "tools[0].vector_store_ids needs your own provider credential, because Stogas's provider accounts keep nothing for a request. Remove the tool."},
+		{name: "files with two customer credentials", tools: files, credentials: []int{0, 1},
+			wantErr: "tools[0].vector_store_ids names content that one provider account holds, and this request can use 2 credentials; use a key with one credential for this model"},
+		{name: "files and a policy that checks input", tools: files, policy: `{"input":{"asciiOnly":true}}`,
+			wantErr: "tools[0].vector_store_ids names content that your provider account holds, which input.asciiOnly cannot check. Remove the tool."},
+		{name: "files and a stored reply", tools: files, more: `,"store":true`,
+			wantErr: "store needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account. Omit store or set it to false."},
 		{name: "a data store", tools: lookup + "," + store, reads: "tools[1].datastore"},
 		{name: "a search app", tools: app, reads: "tools[0].engine"},
 		{name: "two sources", tools: app + "," + store, reads: "tools[0].engine"},
@@ -270,11 +285,14 @@ func TestGeminiSearchesDataStoresOnlyThroughCustomerAccounts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := resolved.ProviderState()
+			state, searched := resolved.ProviderState(), tc.searched
+			if searched == nil {
+				searched = []string{string(HostedToolVertexAISearch)}
+			}
 			if !slices.Equal(state.Fields, searched) || state.Reads != tc.reads || state.Keeps || state.Store || state.Held != "" || state.Container != "" {
 				t.Fatalf("provider state %+v, want a search of %s", state, tc.reads)
 			}
-			// Google bills no tokens for what it retrieved, so the hold covers only the input.
+			// The hold for what a search gives the model is that of the tool (geminiBuiltInToolHoldMeters).
 			if resolved.InputTokenLimit() == resolved.Deployment.MaxInputTokens {
 				t.Fatalf("the hold covers the whole input limit %d", resolved.InputTokenLimit())
 			}
@@ -305,6 +323,8 @@ func TestGeminiGoesOnFromWhatOneAccountOfOpenAIHolds(t *testing.T) {
 			wantErr: "input[1] names content that one provider account holds, and this request can use 2 credentials; use a key with one credential for this model"},
 		{name: "beside a data store", model: "gemini-3.8-flash", google: []int{0}, reads: "tools[1].datastore",
 			tools: `,{"type":"vertex_ai_search","datastore":"projects/p/locations/global/collections/default_collection/dataStores/a"}`},
+		{name: "beside a file store", model: "gemini-3.8-flash", google: []int{0}, reads: "tools[1].vector_store_ids",
+			tools: `,{"type":"file_search","vector_store_ids":["fileSearchStores/a"]}`},
 		{name: "a policy that refuses stored content", model: "gemini-3.8-flash", google: []int{0}, policy: `{"routing":{"filter":"!request.store && !request.storedInput"}}`},
 		{name: "a policy that checks input", model: "gemini-3.8-flash", google: []int{0}, policy: `{"input":{"asciiOnly":true}}`},
 		{name: "a policy that finds a character in the code", model: "gemini-3.8-flash", google: []int{0}, policy: `{"input":{"asciiOnly":true}}`, code: "é",

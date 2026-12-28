@@ -685,6 +685,8 @@ func (ids chatReplyIDs) item(kind schemas.ResponsesMessageType, index int) strin
 		prefix = "wf_"
 	case schemas.ResponsesMessageTypeCodeInterpreterCall:
 		prefix = "ci_"
+	case schemas.ResponsesMessageTypeFileSearchCall:
+		prefix = "fs_"
 	}
 	return prefix + ids.base + "_" + strconv.Itoa(index)
 }
@@ -747,11 +749,11 @@ func (t replyText) cut(at int) (before, after replyText) {
 	for _, annotation := range t.annotations {
 		start, end := *annotation.StartIndex, *annotation.EndIndex
 		if start < length || after.text == "" {
-			annotation.EndIndex = schemas.Ptr(min(end, length))
+			placeCitation(&annotation, start, min(end, length))
 			before.annotations = append(before.annotations, annotation)
 			continue
 		}
-		annotation.StartIndex, annotation.EndIndex = schemas.Ptr(start-length), schemas.Ptr(end-length)
+		placeCitation(&annotation, start-length, end-length)
 		after.annotations = append(after.annotations, annotation)
 	}
 	return before, after
@@ -887,26 +889,35 @@ func replyHostedItem(ids chatReplyIDs, index int, call *schemas.ResponsesMessage
 	return item
 }
 
-// responsesAnnotations converts the URL citations of a Chat Completions message.
+// responsesAnnotations converts the URL citations of a Chat Completions message, and those of files that a
+// provider's file search found, which have a name and no link.
 func responsesAnnotations(annotations []schemas.ChatAssistantMessageAnnotation) []schemas.ResponsesOutputMessageContentTextAnnotation {
 	converted := make([]schemas.ResponsesOutputMessageContentTextAnnotation, 0, len(annotations))
 	for _, annotation := range annotations {
-		// URL citations are the only annotations of Chat Completions, and another type would carry
-		// none of their fields.
-		if annotation.Type != "url_citation" {
+		citation := annotation.URLCitation
+		cited := schemas.ResponsesOutputMessageContentTextAnnotation{Type: annotation.Type}
+		switch annotation.Type {
+		case "url_citation":
+			cited.Title, cited.URL, cited.Text = schemas.Ptr(citation.Title), citation.URL, citation.Text
+		case "file_citation":
+			cited.Filename = schemas.Ptr(citation.Title)
+		default:
+			// Chat Completions has no other annotation, and another type would carry none of these fields.
 			continue
 		}
-		citation := annotation.URLCitation
-		converted = append(converted, schemas.ResponsesOutputMessageContentTextAnnotation{
-			Type:       annotation.Type,
-			StartIndex: schemas.Ptr(citation.StartIndex),
-			EndIndex:   schemas.Ptr(citation.EndIndex),
-			Title:      schemas.Ptr(citation.Title),
-			URL:        citation.URL,
-			Text:       citation.Text,
-		})
+		placeCitation(&cited, citation.StartIndex, citation.EndIndex)
+		converted = append(converted, cited)
 	}
 	return converted
+}
+
+// placeCitation says which characters of a text a citation is for. OpenAI gives one of a file the index at which
+// these end.
+func placeCitation(citation *schemas.ResponsesOutputMessageContentTextAnnotation, start, end int) {
+	citation.StartIndex, citation.EndIndex = &start, &end
+	if citation.Type == "file_citation" {
+		citation.Index = &end
+	}
 }
 
 // responsesLogProbs converts the log probabilities of output text.
@@ -1461,8 +1472,8 @@ func (s *ResponsesStream) writeText(refusal bool, text string, logProbs []schema
 func (s *ResponsesStream) writeAnnotations(annotations []schemas.ResponsesOutputMessageContentTextAnnotation, emit func(*schemas.BifrostResponsesStreamResponse)) {
 	item, index := s.textPart(false, emit)
 	for i := range annotations {
-		start, end := annotations[i].StartIndex, annotations[i].EndIndex
-		*start, *end = max(*start-item.texts[index].from, 0), max(*end-item.texts[index].from, 0)
+		from := item.texts[index].from
+		placeCitation(&annotations[i], max(*annotations[i].StartIndex-from, 0), max(*annotations[i].EndIndex-from, 0))
 		item.texts[index].annotations = append(item.texts[index].annotations, annotations[i])
 		event := item.event(schemas.ResponsesStreamResponseTypeOutputTextAnnotationAdded)
 		event.ContentIndex, event.AnnotationIndex = schemas.Ptr(index), schemas.Ptr(len(item.texts[index].annotations)-1)
@@ -1497,6 +1508,8 @@ var hostedCallEvents = map[schemas.ResponsesMessageType][3]schemas.ResponsesStre
 		schemas.ResponsesStreamResponseTypeWebFetchCallFetching, schemas.ResponsesStreamResponseTypeWebFetchCallCompleted},
 	schemas.ResponsesMessageTypeCodeInterpreterCall: {schemas.ResponsesStreamResponseTypeCodeInterpreterCallInProgress,
 		schemas.ResponsesStreamResponseTypeCodeInterpreterCallInterpreting, schemas.ResponsesStreamResponseTypeCodeInterpreterCallCompleted},
+	schemas.ResponsesMessageTypeFileSearchCall: {schemas.ResponsesStreamResponseTypeFileSearchCallInProgress,
+		schemas.ResponsesStreamResponseTypeFileSearchCallSearching, schemas.ResponsesStreamResponseTypeFileSearchCallCompleted},
 }
 
 // addHosted opens the item of a call that the provider runs, behind the item that it interrupts. As OpenAI

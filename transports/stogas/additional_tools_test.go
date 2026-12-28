@@ -111,7 +111,7 @@ func TestRefusalsNameTheToolThatTheClientWrote(t *testing.T) {
 		claude  = "deployment:anthropic-claude-sonnet-4-6"
 		hi      = `{"role":"user","content":"hi"}`
 		read    = `{"type":"function","name":"read"}`
-		refused = `{"type":"programmatic_tool_calling"}`
+		refused = `{"type":"video_read"}`
 		// sized has a setting that Claude's search lacks, which is known once the declarations are one list.
 		sized = `{"type":"web_search","search_context_size":"high"}`
 		size  = ".search_context_size"

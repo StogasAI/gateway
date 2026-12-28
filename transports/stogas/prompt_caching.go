@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/tidwall/gjson"
 )
 
 // gatewayPromptCache returns the lifetime of the cache entries that the gateway asks the pair's
@@ -79,6 +81,7 @@ func keepPrewarm(body []byte) ([]byte, error) {
 // end at, which Claude chooses, so each turn of a conversation reads the turns before it. A mark at
 // the end of the system prompt, or of the tools where no system block takes one, also caches that
 // prefix on its own, so that a new conversation with the same system prompt and tools reads it.
+// Claude refuses a mark on a deferred tool, which its prompt does not hold until a search loads it.
 // Claude bills each written token once, however many marks a request holds, and writes nothing
 // shorter than its smallest cache entry. Five minutes is every Claude platform's default lifetime,
 // so only an hour is named.
@@ -104,8 +107,21 @@ func markAnthropicPromptCache(body []byte, lifetime string) ([]byte, error) {
 	if last >= 0 {
 		return providerutils.SetJSONField(body, "system."+strconv.Itoa(last)+".cache_control", mark)
 	}
-	if tools := providerutils.GetJSONField(body, "tools").Array(); len(tools) > 0 {
-		return providerutils.SetJSONField(body, "tools."+strconv.Itoa(len(tools)-1)+".cache_control", mark)
+	for index, tool := range slices.Backward(providerutils.GetJSONField(body, "tools").Array()) {
+		if !defersTools(tool) {
+			return providerutils.SetJSONField(body, "tools."+strconv.Itoa(index)+".cache_control", mark)
+		}
 	}
 	return body, nil
+}
+
+// defersTools reports whether a tool of a Messages body is deferred, or an MCP toolset defers any of
+// its tools.
+func defersTools(tool gjson.Result) bool {
+	deferred := tool.Get("defer_loading").Bool() || tool.Get("default_config.defer_loading").Bool()
+	tool.Get("configs").ForEach(func(_, config gjson.Result) bool {
+		deferred = deferred || config.Get("defer_loading").Bool()
+		return !deferred
+	})
+	return deferred
 }

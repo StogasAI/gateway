@@ -280,8 +280,9 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 		// What the walk reads of an item of a reply depends on its type, which can stand after it.
 		_, itemType, _ = objectRoleAndType(source, start)
 		switch {
-		case itemType == "reasoning", itemType == "reasoning_text":
-			// Reasoning gets no value back (RedactReply).
+		case itemType == "reasoning", itemType == "reasoning_text", itemType == "program":
+			// Reasoning gets no value back (RedactReply), and neither does a program: OpenAI goes on only with
+			// the code that it wrote, and the client gets the values with the program's calls.
 			r.keepPlaceholders = true
 		case itemType == "mcp_call", strings.HasSuffix(itemType, "_tool_result"):
 			// A hosted tool's result comes whole in a stream too.
@@ -1072,7 +1073,7 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 	case "encrypted_content":
 		return jsonKeyEncryptedContent
 	case "encrypted_index", "encrypted_function_args", "advisor_encrypted_content", "code_execution_encrypted_stdout",
-		"thought_signature", "thoughtSignature", "b64_json", "partial_image_b64", "obfuscation":
+		"thought_signature", "thoughtSignature", "b64_json", "partial_image_b64", "obfuscation", "fingerprint":
 		return jsonKeyOpaque
 	case "summary":
 		return jsonKeySummary
@@ -1089,7 +1090,7 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 	case "server_url", "connector_id", "tunnel_id", "authorization", "headers",
 		"allowed_tools", "allowed_callers", "require_approval", "container", "environment":
 		return jsonKeyToolSetting
-	case "id", "item_id", "call_id", "tool_call_id", "tool_use_id", "tool_id", "file_id", "container_id", "conversation_id",
+	case "id", "item_id", "call_id", "caller_id", "tool_call_id", "tool_use_id", "tool_id", "file_id", "container_id", "conversation_id",
 		"request_id", "session_id", "skill_id", "previous_response_id", "prompt_cache_key", "prompt_cache_isolation_key",
 		"approval_request_id", "model", "namespace", "server_label", "server_name", "tool_name", "code_execution_tool_name",
 		"toolset_name", "tab_id", "download_id", "datastore", "engine":
@@ -1209,7 +1210,7 @@ func objectPart(source []byte, position int, context jsonValueContext) Part {
 			return partUnknown
 		case itemType == "mcp_approval_response", itemType == "mcp_list_tools", strings.HasSuffix(itemType, "_output"):
 			return PartToolResults
-		case itemType == "reasoning", itemType == "compaction", itemType == "mcp_approval_request", strings.HasSuffix(itemType, "_call"):
+		case itemType == "reasoning", itemType == "compaction", itemType == "mcp_approval_request", itemType == "program", strings.HasSuffix(itemType, "_call"):
 			return PartAssistant
 		}
 		return partUnknown

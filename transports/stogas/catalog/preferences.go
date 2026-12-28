@@ -290,8 +290,8 @@ func (r *ResolvedRequest) RunsOtherModelFormat() bool {
 	return false
 }
 
-// takesResponsesControls reports whether the deployment takes the controls that only OpenAI's
-// Responses have: truncation and reasoning.context.
+// takesResponsesControls reports whether the deployment takes what only OpenAI's models on Responses have, such as
+// truncation, reasoning.context and the calls of tools by their type.
 func (r *ResolvedRequest) takesResponsesControls() bool {
 	return r.RunsOpenAIModel() && r.WireRoute() == RouteResponses
 }
@@ -473,6 +473,35 @@ func (r *ResolvedRequest) KeepCarriedPreferences() {
 	}
 	r.keepCarriedPromptCacheOptions(r.pricing.RawBody)
 	r.keepCarriedContent()
+	if r.responses != nil && !r.Deployment.Capabilities.ProgrammaticToolCalling {
+		r.responses.Tools = withoutProgramSettings(r.responses.Tools)
+	}
+}
+
+// withoutProgramSettings returns a request's tools without what only a program reads (HostedToolPrograms): the schema of
+// a function's output, which reaches no prompt without one, and the callers of a tool. Models that run no program refuse
+// a tool that one may call, although they may call it as well (capture openai/programmatic-tool-calling), and a tool that
+// only a program may call reaches none of them. The callers of Claude's web tools are Claude's own code.
+func withoutProgramSettings(tools []schemas.ResponsesTool) []schemas.ResponsesTool {
+	if len(tools) == 0 {
+		return tools
+	}
+	kept := make([]schemas.ResponsesTool, len(tools))
+	for index, tool := range tools {
+		switch {
+		case tool.ResponsesToolNamespace != nil:
+			tool.ResponsesToolNamespace = &schemas.ResponsesToolNamespace{Tools: withoutProgramSettings(tool.ResponsesToolNamespace.Tools)}
+		case tool.ResponsesToolFunction != nil && tool.ResponsesToolFunction.OutputSchema != nil:
+			function := *tool.ResponsesToolFunction
+			function.OutputSchema = nil
+			tool.ResponsesToolFunction = &function
+		}
+		if tool.Type != schemas.ResponsesToolTypeWebSearch && tool.Type != schemas.ResponsesToolTypeWebFetch {
+			tool.AllowedCallers = nil
+		}
+		kept[index] = tool
+	}
+	return kept
 }
 
 // leaveOut removes a setting from the request's body, under each of its names, and from the typed request.
@@ -534,7 +563,7 @@ func withoutChatPreferences(request *openaiprovider.OpenAIChatRequest) {
 // Completions.
 func withoutResponsesPreferences(request *openaiprovider.OpenAIResponsesRequest) {
 	params := &request.ResponsesParameters
-	params.Truncation = nil
+	params.Truncation, params.Tools = nil, withoutProgramSettings(params.Tools)
 	if params.Reasoning != nil && params.Reasoning.Context != nil {
 		reasoning := *params.Reasoning
 		reasoning.Context = nil
@@ -627,10 +656,10 @@ func (r *ResolvedRequest) carryResponsesBlocks(blocks []schemas.ResponsesMessage
 }
 
 // takesCitation reports whether the deployment takes back a citation of an earlier answer, which no model
-// reads. OpenAI's own Responses API is the only one that takes one of a file that its account searched or keeps in a
-// container. Claude takes one of a web page with the encrypted index that it wrote, and one of a document
-// only beside the document (capture anthropic/citations-without-their-source), so a Messages request alone
-// keeps those.
+// reads. OpenAI's own Responses API is the only one that takes one of a file that its account searched or keeps
+// in a container, by the ID of the file, which Gemini never gives (capture openai/file-search-replay). Claude
+// takes one of a web page with the encrypted index that it wrote, and one of a document only beside the document
+// (capture anthropic/citations-without-their-source), so a Messages request alone keeps those.
 func (r *ResolvedRequest) takesCitation(citation schemas.ResponsesOutputMessageContentTextAnnotation) bool {
 	switch {
 	case r.Messages:
@@ -638,7 +667,7 @@ func (r *ResolvedRequest) takesCitation(citation schemas.ResponsesOutputMessageC
 	case r.UsesClaudeWire():
 		return citation.EncryptedIndex != nil
 	case citation.Type == "file_citation", citation.Type == "container_file_citation":
-		return r.takesResponsesControls()
+		return citation.FileID != nil && r.takesResponsesControls()
 	}
 	return citation.Type == "url_citation"
 }

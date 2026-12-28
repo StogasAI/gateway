@@ -136,7 +136,7 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 		"Azure OpenAI":               {`{"model":"deployment:azure-gpt-5.6-sol","input":"hi","tools":[` + anthropicEditorTool + `]}`, "tools[0].type is not supported on deployment azure-gpt-5.6-sol. Remove it or choose another deployment."},
 		"OpenAI's shell on Claude":   {claude + `"tools":[{"type":"shell"}]}`, "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		"OpenAI's patch on Claude":   {claude + `"tools":[{"type":"apply_patch"}]}`, "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
-		"a shell call in history":    {`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "input[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
+		"a shell call in history":    {`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, ""},
 		"Chat Completions on Claude": {"chat", "Invalid value: 'bash_20250124'. Supported values are: 'custom', 'function'."},
 	} {
 		t.Run(name, func(t *testing.T) {

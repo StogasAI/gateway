@@ -133,7 +133,14 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 	case RouteResponses:
 		// A tool in a namespace counts by its own name, and so does a tool that a tool search in the
 		// input loaded.
-		list := ResponsesToolList(append(tools, ResponsesLoadedTools(raw["input"])...))
+		list := ResponsesToolList(tools)
+		// A tool that a search loaded goes to every model, which a program need not call there (readableProgramItem).
+		for _, entry := range list {
+			if onlyProgramsCall(entry.Tool) {
+				result.hosted.listed = addHostedTool(result.hosted.listed, HostedToolPrograms)
+			}
+		}
+		list = append(list, ResponsesToolList(ResponsesLoadedTools(raw["input"]))...)
 		declared := make([]string, 0, len(list))
 		for _, entry := range list {
 			if kind := rawStringValue(entry.Tool["type"]); kind != "" {
@@ -151,7 +158,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 		for _, entry := range list {
 			kind := CanonicalResponsesToolType(rawStringValue(entry.Tool["type"]))
 			hosted, isHosted := HostedToolOf(entry.Tool)
-			if hosted == HostedToolToolSearch {
+			if hosted == HostedToolToolSearch || hosted == HostedToolPrograms {
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
 				if rawType := rawStringValue(entry.Tool["type"]); schemas.ToolSearchVariantName(rawType) != "" {
 					result.hosted.nameVersion(hosted, rawType)

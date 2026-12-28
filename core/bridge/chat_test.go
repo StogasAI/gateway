@@ -356,7 +356,7 @@ func TestResponsesReplyCarriesLogProbsAndCitations(t *testing.T) {
 			// An annotation of a type that Chat Completions does not define is left out.
 			ChatAssistantMessage: &schemas.ChatAssistantMessage{Annotations: []schemas.ChatAssistantMessageAnnotation{{
 				Type: "url_citation", URLCitation: schemas.ChatAssistantMessageAnnotationCitation{StartIndex: 0, EndIndex: 2, Title: "T", URL: schemas.Ptr("https://example.com")},
-			}, {Type: "file_citation"}}},
+			}, {Type: "file_path"}}},
 		}},
 	}}}
 	blocks := ResponsesReply(reply).Output[0].Content.ContentBlocks

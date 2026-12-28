@@ -57,6 +57,9 @@ func TestRequestPartsSelectWhatARedactionReads(t *testing.T) {
 		{"type":"mcp_list_tools","id":"l","server_label":"crm","tools":[{"name":"find","description":"listed w@corp.io"}]},
 		{"type":"mcp_call","id":"m","server_label":"crm","name":"find","arguments":"{\"q\":\"asked q@corp.io\"}","output":"found m@corp.io","error":null},
 		{"type":"code_interpreter_call","id":"k","code":"print('code k@corp.io')","outputs":[{"type":"logs","logs":"ran x@corp.io"}]},
+		{"type":"program","id":"p","call_id":"p","code":"text('program y@corp.io')","fingerprint":"sealed fp@corp.io"},
+		{"type":"function_call","call_id":"pc","name":"f","arguments":"{}","caller":{"type":"program","caller_id":"id@corp.io"}},
+		{"type":"program_output","id":"po","call_id":"p","status":"completed","result":"wrote h@corp.io"},
 		{"type":"web_fetch_call","id":"wf","action":{"type":"fetch","url":"https://example.com/v@corp.io"},"web_fetch_result_type":"web_fetch_result",
 			"web_fetch_document":{"type":"document","title":"Page","text":"page g@corp.io"}},
 		{"type":"future_item","text":"other o@corp.io"}],
@@ -77,9 +80,9 @@ func TestRequestPartsSelectWhatARedactionReads(t *testing.T) {
 		{"chat tools", SurfaceChat, chat, PartTools, []string{"t@corp.io", "o@corp.io"}},
 		{"responses system", SurfaceResponses, responses, PartSystem, []string{"s@corp.io", "o@corp.io"}},
 		{"responses user", SurfaceResponses, responses, PartUser, []string{"u@corp.io", "o@corp.io"}},
-		{"responses assistant", SurfaceResponses, responses, PartAssistant, []string{"a@corp.io", "call@corp.io", "z@corp.io", "q@corp.io", "k@corp.io", "v@corp.io", "o@corp.io"}},
+		{"responses assistant", SurfaceResponses, responses, PartAssistant, []string{"a@corp.io", "call@corp.io", "z@corp.io", "q@corp.io", "k@corp.io", "y@corp.io", "v@corp.io", "o@corp.io"}},
 		// A call that the provider ran holds its result, which is a tool result.
-		{"responses tool results", SurfaceResponses, responses, PartToolResults, []string{"r@corp.io", "w@corp.io", "m@corp.io", "x@corp.io", "g@corp.io", "o@corp.io"}},
+		{"responses tool results", SurfaceResponses, responses, PartToolResults, []string{"r@corp.io", "w@corp.io", "m@corp.io", "x@corp.io", "h@corp.io", "g@corp.io", "o@corp.io"}},
 		{"responses tools", SurfaceResponses, responses, PartTools, []string{"t@corp.io", "f@corp.io", "o@corp.io"}},
 	}
 	for _, test := range cases {
@@ -360,6 +363,8 @@ func TestReplyRestoresAndRedacts(t *testing.T) {
 		{"type":"reasoning","id":"rs_1","encrypted_content":"abc","summary":[{"type":"summary_text","text":"<CUSTOM_PII_1>"}]},
 		{"type":"reasoning","id":"rs_2","summary":[{"type":"summary_text","text":"<CUSTOM_PII_1> +44 20 7123 4567"}]},
 		{"type":"image_generation_call","id":"ig_1","result":"<CUSTOM_PII_1>"},
+		{"type":"program","id":"p_1","call_id":"p","code":"text('<CUSTOM_PII_1> +44 20 7123 4567')","fingerprint":"<CUSTOM_PII_1>"},
+		{"type":"program_output","id":"p_2","call_id":"p","status":"completed","result":"<EMAIL_ADDRESS_1>"},
 		{"type":"message","role":"assistant","content":[{"type":"output_text","text":"<EMAIL_ADDRESS_1> +44 20 7123 4567","annotations":[],"logprobs":[]}]},
 		{"type":"function_call","call_id":"c","name":"send","arguments":"{\"to\":\"<CUSTOM_PII_1>\"}"}]}`
 	out, err = NewReply(policy, request.Restorer()).RedactReply([]byte(responses), ReplyResponses, nil)
@@ -369,6 +374,9 @@ func TestReplyRestoresAndRedacts(t *testing.T) {
 	want := strings.NewReplacer(
 		// Reasoning gets no value back, and the response's own redaction still reads it.
 		`"rs_2","summary":[{"type":"summary_text","text":"<CUSTOM_PII_1> +44 20 7123 4567"`, `"rs_2","summary":[{"type":"summary_text","text":"<CUSTOM_PII_1> <PHONE_NUMBER>"`,
+		// The provider goes on only with the program that it wrote.
+		`"code":"text('<CUSTOM_PII_1> +44 20 7123 4567')"`, `"code":"text('<CUSTOM_PII_1> <PHONE_NUMBER>')"`,
+		`"result":"<EMAIL_ADDRESS_1>"`, `"result":"b@corp.io"`,
 		`"text":"<EMAIL_ADDRESS_1> +44 20 7123 4567"`, `"text":"b@corp.io <PHONE_NUMBER>"`,
 		`"arguments":"{\"to\":\"<CUSTOM_PII_1>\"}"`, `"arguments":"{\"to\":\"ID-\\\"q\\\"\"}"`,
 	).Replace(responses)

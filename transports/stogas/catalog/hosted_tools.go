@@ -37,10 +37,14 @@ const (
 	HostedToolEnterpriseWebSearch HostedTool = "enterprise_web_search"
 	HostedToolGoogleMaps          HostedTool = "google_maps"
 	HostedToolVertexAISearch      HostedTool = "vertex_ai_search"
-	// HostedToolToolSearch searches the request's own tools for those that it defers. It reads nothing
-	// else, sends nothing to anyone and costs only its tokens. So the catalog offers it as a capability
-	// (Deployment.searchesTools), and neither policies nor data handling count it as a hosted tool.
+	// HostedToolToolSearch searches the request's own tools for those that it defers, and
+	// HostedToolPrograms runs programs that the model writes to call them, without a network or a
+	// container. Both read nothing else, send nothing to anyone and cost only their tokens. So the
+	// catalog offers them as capabilities (Deployment.searchesTools and
+	// Capabilities.ProgrammaticToolCalling), and neither policies nor data handling count them as
+	// hosted tools.
 	HostedToolToolSearch HostedTool = "tool_search"
+	HostedToolPrograms   HostedTool = "programmatic_tool_calling"
 )
 
 // The tool types of a Responses request that name Google's own tools.
@@ -251,31 +255,47 @@ func (w toolWire) String() string {
 	return "OpenAI's wire"
 }
 
-// webSearchMeters are the call meters that each wire charges web search on.
-var webSearchMeters = map[toolWire][]string{
-	toolWireOpenAI: {
+// hostedToolMeters are the call meters that hosted tools charge, on every wire.
+var hostedToolMeters = []string{
+	meterAnthropicWebSearchCalls, MeterAzureWebSearchCalls, MeterGoogleSearchCalls,
+	meterOpenAIResponsesWebSearchCalls, meterOpenAIResponsesWebSearchPreviewCalls,
+	meterOpenAIResponsesWebSearchPreviewNonReasoningCalls, meterOpenAIResponsesFileSearchCalls,
+	MeterGoogleEnterpriseWebSearchCalls, MeterGoogleMapsCalls, MeterGoogleVertexAISearchCalls,
+}
+
+// webSearchMeters returns the call meters that a provider charges web search on: one of each wire's
+// own, and one of Azure's for OpenAI's wire, whatever web search tool a request declares.
+func webSearchMeters(providerID string, wire toolWire) []string {
+	switch {
+	case wire == toolWireClaude:
+		return []string{meterAnthropicWebSearchCalls}
+	case wire == toolWireGemini:
+		return []string{MeterGoogleSearchCalls}
+	case providerID == "azure":
+		return []string{MeterAzureWebSearchCalls}
+	}
+	return []string{
 		meterOpenAIResponsesWebSearchCalls,
 		meterOpenAIResponsesWebSearchPreviewCalls,
 		meterOpenAIResponsesWebSearchPreviewNonReasoningCalls,
-	},
-	toolWireClaude: {meterAnthropicWebSearchCalls},
-	toolWireGemini: {MeterGoogleSearchCalls},
+	}
 }
 
 // validateHostedTools checks a deployment's tools on one route: each is known, sets only facts that
-// it can make worse and lists only certifications of the route, web search and file search price
-// exactly the call meters of their wire, so no call bills at zero, and nothing else prices them.
+// it can make worse and lists only certifications of the route, web search prices exactly the call
+// meters of webSearch and file search OpenAI's, so no call bills at zero, and nothing else prices
+// them.
 // Code interpreter, a hosted shell and image generation price nothing, so each serves only
 // customers' own credentials and bills its tokens alone: OpenAI bills containers to the account by
 // the session, which no request's reply reports (ProviderState.Container), and images at the image
 // model's prices, whose cached part no reply reports (the loader's refusal of a managed offer).
-// Gemini's wire runs Google Search, URL context and code execution, which bills its tokens alone, Web
-// Grounding for Enterprise and Grounding with Google Maps, which bill each of their queries on a meter
-// of their own (captures google-cloud/generate-content-grounding-tools and
+// Gemini's wire runs Google Search, URL context, code execution and file search, which bill their
+// tokens alone, Web Grounding for Enterprise and Grounding with Google Maps, which bill each of their
+// queries on a meter of their own (captures google-cloud/generate-content-grounding-tools and
 // google-cloud/generate-content-tool-combination), and grounding with a data store, which bills each
 // request that sends it (capture google-cloud/generate-content-data-store).
 // validateLocations checks the tools' locations.
-func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRoute, deployment Pricing) error {
+func validateHostedTools(owner string, wire toolWire, webSearch []string, route compiledDeploymentRoute, deployment Pricing) error {
 	for tool, offer := range route.HostedTools {
 		if hostedToolRank(tool) < 0 {
 			return fmt.Errorf("%s offers unknown hosted tool %q", owner, tool)
@@ -295,13 +315,14 @@ func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRo
 		var meters []string
 		switch tool {
 		case HostedToolWebSearch:
-			meters = webSearchMeters[wire]
+			meters = webSearch
 		case HostedToolFileSearch:
-			// Only OpenAI's own Responses API runs file search.
-			if wire != toolWireOpenAI {
+			switch wire {
+			case toolWireOpenAI:
+				meters = []string{meterOpenAIResponsesFileSearchCalls}
+			case toolWireClaude:
 				return fmt.Errorf("%s offers file search on %s, which has none", owner, wire)
 			}
-			meters = []string{meterOpenAIResponsesFileSearchCalls}
 		case HostedToolCodeInterpreter, HostedToolShell:
 			// On Claude's wire code interpreter is Anthropic's code execution, which the gateway runs
 			// only where a web search or web fetch lets code call it (WebToolLetsCodeCall).
@@ -338,11 +359,9 @@ func validateHostedTools(owner string, wire toolWire, route compiledDeploymentRo
 			return fmt.Errorf("%s prices %s on a meter that it does not bill", owner, tool)
 		}
 	}
-	for _, meters := range webSearchMeters {
-		for _, meter := range append(meters, meterOpenAIResponsesFileSearchCalls, MeterGoogleEnterpriseWebSearchCalls, MeterGoogleMapsCalls, MeterGoogleVertexAISearchCalls) {
-			if len(deployment[meter]) > 0 {
-				return fmt.Errorf("%s prices %s, which only a hosted tool on its wire charges", owner, meter)
-			}
+	for _, meter := range hostedToolMeters {
+		if len(deployment[meter]) > 0 {
+			return fmt.Errorf("%s prices %s, which only a hosted tool on its wire charges", owner, meter)
 		}
 	}
 	return nil
@@ -392,6 +411,7 @@ var geminiOwnTools = map[HostedTool]string{
 	HostedToolWebFetch:            geminiprovider.OwnToolURLContext,
 	HostedToolCodeInterpreter:     geminiprovider.OwnToolCodeExecution,
 	HostedToolVertexAISearch:      geminiprovider.OwnToolRetrieval,
+	HostedToolFileSearch:          geminiprovider.OwnToolFileSearch,
 }
 
 // GeminiOwnTool names the tool of generateContent that runs a hosted tool.
@@ -466,7 +486,7 @@ func withoutGeminiBuiltInTools(params *schemas.ResponsesParameters) error {
 func geminiRunsTool(toolType string) bool {
 	switch CanonicalResponsesToolType(toolType) {
 	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview,
-		schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeCodeInterpreter,
+		schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeCodeInterpreter, schemas.ResponsesToolTypeFileSearch,
 		ResponsesToolTypeEnterpriseWebSearch, ResponsesToolTypeGoogleMaps, ResponsesToolTypeVertexAISearch:
 		return true
 	}
@@ -521,10 +541,16 @@ func (d Deployment) missingHostedTools(provider schemas.ModelProvider, use hoste
 	for _, tool := range use.listed {
 		offer, offered := d.HostedTools[tool]
 		version, named := use.versions[tool]
-		if tool == HostedToolToolSearch {
+		switch tool {
+		case HostedToolToolSearch:
 			// Claude alone runs the kinds of search that a request names in Claude's words.
 			if !d.searchesTools(provider) || named && !d.UsesClaudeWire(provider) {
 				missing = append(missing, cmp.Or(version, string(tool)))
+			}
+			continue
+		case HostedToolPrograms:
+			if !d.Capabilities.ProgrammaticToolCalling {
+				missing = append(missing, string(tool))
 			}
 			continue
 		}
@@ -643,8 +669,23 @@ func HostedToolOf(tool map[string]json.RawMessage) (HostedTool, bool) {
 		if rawStringValue(tool["execution"]) != schemas.ToolSearchExecutionClient {
 			return HostedToolToolSearch, true
 		}
+	case schemas.ResponsesToolTypeProgrammaticToolCalling:
+		return HostedToolPrograms, true
 	}
 	return "", false
+}
+
+// The allowed_callers of a tool that serve programs (HostedToolPrograms). Claude's web tools name Claude's own code there
+// (WebToolLetsCodeCall).
+const (
+	callerModel   = "direct"
+	callerProgram = "programmatic"
+)
+
+// onlyProgramsCall reports whether the model reaches a tool from a program alone.
+func onlyProgramsCall(tool map[string]json.RawMessage) bool {
+	callers, _ := rawStringListValue(tool["allowed_callers"])
+	return slices.Contains(callers, callerProgram) && !slices.Contains(callers, callerModel)
 }
 
 // ClaudeMCPConnectorVersions lists the versions of Claude's MCP connector that the gateway sends,
@@ -708,7 +749,7 @@ func WebToolLetsCodeCall(tool map[string]json.RawMessage) bool {
 	}
 	if raw := tool["allowed_callers"]; rawJSONValueSet(raw) {
 		callers, _ := rawjson.Array(raw)
-		return slices.ContainsFunc(callers, func(caller json.RawMessage) bool { return rawStringValue(caller) != "direct" })
+		return slices.ContainsFunc(callers, func(caller json.RawMessage) bool { return rawStringValue(caller) != callerModel })
 	}
 	return ClaudeWebToolDate(rawType) >= claudeCodeCallerDate
 }
@@ -765,15 +806,16 @@ func hostedShellCalls(input []schemas.ResponsesMessage) map[string]bool {
 
 // readsHostedCall reports whether the deployment takes back an earlier step of a hosted tool. Only
 // a route that runs the tool takes its steps, and only in the form that its provider reads: OpenAI
-// takes web searches with their IDs (openAIWebSearchCallID), file searches with their results, every
-// call of its own code interpreter and of a hosted shell, with the shell's outputs, and every step of
+// takes web searches with their IDs (openAIWebSearchCallID), file searches with results of its own
+// files, every call of its own code interpreter and of a hosted shell, with the shell's outputs, and every step of
 // an MCP server, Claude's too (capture openai/mcp-history-without-server); Claude takes the calls of
 // its own tools with their results (claudeReadsResult), and each call that it left unrun, where its
 // result comes later in the input or the request runs it (waitingCalls). A file search without its
 // results names a stored reply's search, whose results OpenAI would read where no input check can,
-// and which it refuses when the reply was not stored (capture openai/file-search). An image is read
-// by its ID, where the provider's account keeps it. The steps that the deployment does not read go,
-// as reasoning that it does not read goes.
+// and which it refuses when the reply was not stored (capture openai/file-search). It also refuses a
+// result without the ID of its file, which none of Gemini's has (capture openai/file-search-replay).
+// An image is read by its ID, where the provider's account keeps it. The steps that the deployment
+// does not read go, as reasoning that it does not read goes.
 func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool HostedTool) bool {
 	switch tool {
 	case HostedToolImageGeneration:
@@ -811,7 +853,9 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 	case r.RunsOpenAIModel() && r.WireRoute() == RouteResponses:
 		switch tool {
 		case HostedToolFileSearch:
-			return call.ResponsesFileSearchToolCall != nil && call.ResponsesFileSearchToolCall.Results != nil
+			search := call.ResponsesFileSearchToolCall
+			return search != nil && search.Results != nil &&
+				!slices.ContainsFunc(search.Results, func(found schemas.ResponsesFileSearchToolCallResult) bool { return found.FileID == nil })
 		case HostedToolWebSearch:
 			return item.ID != nil && openAIWebSearchCallID(*item.ID)
 		case HostedToolCodeInterpreter:
@@ -919,7 +963,7 @@ func SelectsHostedTool(rawBody map[string]json.RawMessage, rawType string) bool 
 	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch,
 		schemas.ResponsesToolTypeMCP, schemas.ResponsesToolTypeFileSearch, schemas.ResponsesToolTypeCodeInterpreter,
 		schemas.ResponsesToolTypeImageGeneration, ResponsesToolTypeEnterpriseWebSearch, ResponsesToolTypeGoogleMaps,
-		ResponsesToolTypeVertexAISearch:
+		ResponsesToolTypeVertexAISearch, schemas.ResponsesToolTypeProgrammaticToolCalling:
 		return true
 	case schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeToolSearch:
 		tools, _ := rawjson.Array(rawBody["tools"])
@@ -1016,6 +1060,11 @@ func EffectiveToolTypes(rawBody map[string]json.RawMessage, declared []string) [
 		types := make([]schemas.ResponsesToolType, 0, len(allowed.Tools))
 		for _, tool := range allowed.Tools {
 			types = append(types, CanonicalResponsesToolType(rawStringValue(tool["type"])))
+		}
+		// A program calls the tools that allow it, whether the list names them or not (capture
+		// openai/programmatic-tool-calling).
+		if slices.Contains(types, schemas.ResponsesToolTypeProgrammaticToolCalling) {
+			return declared
 		}
 		return matchingDeclaredResponsesToolTypes(declared, types)
 	}

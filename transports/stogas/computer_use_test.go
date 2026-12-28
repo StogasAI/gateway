@@ -243,8 +243,6 @@ func TestComputerRequestChecks(t *testing.T) {
 		{"a safety check that is null", answered(screenshot + `,"acknowledged_safety_checks":[null]`),
 			"input[2].acknowledged_safety_checks[0] has an invalid type or value"},
 		{"a safety check code that is not text", answered(screenshot + `,"acknowledged_safety_checks":[{"id":"cu_sc_1","code":7}]`), "input[2].acknowledged_safety_checks[0].code has an invalid type or value"},
-		{"computer items on Claude", model(request(`{"type":"function","name":"look"}`, `,`+call), "deployment:anthropic-claude-sonnet-4-6"),
-			"input[1].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := validateResolvedResponses(t, test.body)

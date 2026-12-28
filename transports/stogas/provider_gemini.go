@@ -27,32 +27,53 @@ func stateRunsGemini(state *State) bool {
 	return state != nil && state.Resolution != nil && state.Resolution.RunsGeminiModel()
 }
 
-// geminiRetrievalTools returns Google's retrieval tool for each vertex_ai_search tool of the
-// request, in the request's order.
-func geminiRetrievalTools(state *State) ([]json.RawMessage, error) {
+// geminiStoreTools returns the tool of generateContent for each of the request's tools that searches stores,
+// as wanted names them, in the request's order. The same request always gets the same text, which Google's
+// prompt cache finds again.
+func geminiStoreTools(state *State, wanted catalog.HostedTool) ([]json.RawMessage, error) {
 	var tools []json.RawMessage
 	for _, tool := range state.Resolution.RawTools() {
-		if hosted, ok := catalog.HostedToolOf(tool); !ok || hosted != catalog.HostedToolVertexAISearch {
+		if hosted, ok := catalog.HostedToolOf(tool); !ok || hosted != wanted {
 			continue
 		}
-		search := make(map[string]json.RawMessage, len(tool))
-		for name, value := range tool {
-			switch name {
-			case "type":
-			case "max_results":
-				search["maxResults"] = value
-			default:
-				search[name] = value
-			}
+		written, err := geminiDataStoreTool(tool)
+		if wanted == catalog.HostedToolFileSearch {
+			written, err = geminiFileSearchTool(tool)
 		}
-		// The same request always gets the same text, which Google's prompt cache finds again.
-		body, err := json.Marshal(map[string]any{geminiprovider.OwnToolRetrieval: map[string]any{"vertexAiSearch": search}})
 		if err != nil {
 			return nil, err
 		}
-		tools = append(tools, body)
+		tools = append(tools, written)
 	}
 	return tools, nil
+}
+
+// geminiDataStoreTool returns Google's retrieval tool for a vertex_ai_search tool.
+func geminiDataStoreTool(tool map[string]json.RawMessage) (json.RawMessage, error) {
+	search := make(map[string]json.RawMessage, len(tool))
+	for name, value := range tool {
+		switch name {
+		case "type":
+		case "max_results":
+			search["maxResults"] = value
+		default:
+			search[name] = value
+		}
+	}
+	return json.Marshal(map[string]any{geminiprovider.OwnToolRetrieval: map[string]any{"vertexAiSearch": search}})
+}
+
+// geminiFileSearchTool has core write a file_search tool as Google's.
+func geminiFileSearchTool(tool map[string]json.RawMessage) (json.RawMessage, error) {
+	raw, err := json.Marshal(tool)
+	if err != nil {
+		return nil, err
+	}
+	var search schemas.ResponsesToolFileSearch
+	if err := sonic.Unmarshal(raw, &search); err != nil {
+		return nil, err
+	}
+	return geminiprovider.FileSearchTool(&search)
 }
 
 // geminiSearchMeter is the meter of a request's web searches.
@@ -69,9 +90,9 @@ func geminiSearchMeter(state *State) string {
 const geminiBuiltInToolCallsHeld = defaultResponsesHostedToolCalls
 
 // geminiBuiltInToolHoldMeters reserves what the built-in tools of a request can charge: each search
-// and Maps query at Google's price for one, and what URL context or code execution gives the model as
-// input, at a search result's typical size for each call and within the input limit. Google charges no
-// tokens for what a search or Maps finds in the request that ran it (capture
+// and Maps query at Google's price for one, and what URL context, code execution or a file search gives
+// the model as input, at a search result's typical size for each call and within the input limit. Google
+// charges no tokens for what a search of the web or Maps finds in the request that ran it (capture
 // google-cloud/generate-content-built-in-tools).
 func geminiBuiltInToolHoldMeters(state *State, pricing catalog.Pricing) []billing.MeterEstimate {
 	var meters []billing.MeterEstimate
@@ -219,15 +240,16 @@ func addGeminiTools(state *State, body []byte, names []string) ([]byte, error) {
 		}
 	}
 	for _, name := range names {
-		if name != geminiprovider.OwnToolRetrieval {
+		switch name {
+		case geminiprovider.OwnToolRetrieval, geminiprovider.OwnToolFileSearch:
+			searches, err := geminiStoreTools(state, catalog.HostedToolOfGemini(name))
+			if err != nil {
+				return nil, err
+			}
+			tools = append(tools, searches...)
+		default:
 			tools = append(tools, json.RawMessage(`{"`+name+`":{}}`))
-			continue
 		}
-		retrieval, err := geminiRetrievalTools(state)
-		if err != nil {
-			return nil, err
-		}
-		tools = append(tools, retrieval...)
 	}
 	return providerutils.SetJSONField(body, "tools", tools)
 }

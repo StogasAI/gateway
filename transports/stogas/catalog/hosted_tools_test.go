@@ -396,6 +396,11 @@ func TestSnapshotValidationRejectsHostedToolsThatTheRouteCannotRun(t *testing.T)
 				tools(route)["file_search"] = map[string]any{"dataHandling": map[string]any{},
 					"pricing": map[string]any{"openai_responses_file_search_calls": map[string]any{"per_1k_calls": "2.5"}}}
 			}, "offers file search on Claude's wire, which has none"},
+		{"a price on Gemini's file search", "google-cloud-gemini-3.8-flash", "google-cloud-agent-platform-generate-content",
+			func(route map[string]any) {
+				route["hostedTools"] = map[string]any{"file_search": map[string]any{"dataHandling": map[string]any{},
+					"pricing": map[string]any{"openai_responses_file_search_calls": map[string]any{"per_1k_calls": "2.5"}}}}
+			}, "prices file_search on a meter that it does not bill"},
 		{"a hosted shell on Claude's wire", "anthropic-claude-fable-5-1", "anthropic-messages",
 			func(route map[string]any) {
 				tools(route)["shell"] = map[string]any{"dataHandling": map[string]any{}}

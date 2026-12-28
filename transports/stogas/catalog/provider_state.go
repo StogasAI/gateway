@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -18,8 +19,8 @@ import (
 // container that code interpreter or a hosted shell runs in, or a generated image that the input
 // sends back by its ID. Each lives in one account, so only a customer's own credential serves such
 // a request, never Stogas's, and only on the provider's own API, which no translation carries.
-// Gemini on Google Cloud reads one thing in its account, the data stores that Agent Search
-// searches, and takes nothing else of this.
+// Gemini reads one thing in its account, the stores that its own searches read: file search stores on
+// Google AI Studio and the data stores of Agent Search on Google Cloud. It takes nothing else of this.
 //
 // OpenAI's prompt templates (prompt) stay refused: a template can hold instructions, tools and
 // output settings that the gateway never sees, so policies on tools and the checks of the reply
@@ -47,19 +48,18 @@ type ProviderState struct {
 	// calls that the input answers.
 	Held string
 	// Reads is the path of the first field that names content in one account, which the model
-	// reads and no input check can: Held, a file search's vector stores, such as
-	// tools[0].vector_store_ids, a container tool's container, files and stored skills, the
+	// reads and no input check can: Held, a container tool's container, files and stored skills, the
 	// container of a call that the input sends back while a container tool is listed, which OpenAI
 	// runs the next calls in (captures openai/code-interpreter and openai/hosted-shell), an image
 	// generation call that the input sends back, which OpenAI reads from the stored reply (capture
-	// openai/image-generation-replay), or, when the request reads nothing else, DataStore.
+	// openai/image-generation-replay), or, when the request reads nothing else, Searched.
 	Reads string
 	// Image is the path of the first image generation call that the input sends back, such as input[1].
 	Image string
-	// DataStore is the path of the first data store or search app that Agent Search searches, such
-	// as tools[0].datastore. Gemini grounds its reply in documents there, which the gateway never
-	// reads.
-	DataStore string
+	// Searched is the path of the first store that a search reads, such as tools[0].vector_store_ids
+	// of a file search, or tools[0].datastore or tools[0].engine of Agent Search. The model answers
+	// from documents there, which the gateway never reads.
+	Searched string
 	// Container is the path of the first container tool, such as tools[1]. OpenAI bills a
 	// container to the account by the session, a price that no reply reports, so only the
 	// account's owner pays for it.
@@ -74,8 +74,12 @@ type ProviderState struct {
 	Tunnel string
 }
 
-// imageCallField names an earlier image in ProviderState.Fields.
-const imageCallField = "image_generation_call"
+// vectorStoresField and imageCallField name the vector stores of a file search and an earlier image in
+// ProviderState.Fields.
+const (
+	vectorStoresField = "vector_store_ids"
+	imageCallField    = "image_generation_call"
+)
 
 // readProviderState reads what a request keeps or reads at its provider, after planning has
 // dropped the fields that are null and continuation IDs that are empty. Chat Completions has only
@@ -100,7 +104,7 @@ func readProviderState(route Route, raw map[string]json.RawMessage) ProviderStat
 		state.Held, state.Reads = held[0], held[0]
 	}
 	if route == RouteResponses {
-		vectorStores := false
+		vectorStores, dataStores := false, false
 		tools, _ := rawjson.Array(raw["tools"])
 		for index, rawTool := range tools {
 			tool, err := rawjson.Object(rawTool)
@@ -111,14 +115,14 @@ func readProviderState(route Route, raw map[string]json.RawMessage) ProviderStat
 			switch hosted, _ := HostedToolOf(tool); hosted {
 			case HostedToolFileSearch:
 				vectorStores = true
-				state.read(path + ".vector_store_ids")
+				state.Searched = cmp.Or(state.Searched, path+".vector_store_ids")
 			case HostedToolVertexAISearch:
-				if state.DataStore == "" {
-					state.DataStore = path + ".datastore"
-					if _, ok := tool["engine"]; ok {
-						state.DataStore = path + ".engine"
-					}
+				dataStores = true
+				store := path + ".datastore"
+				if _, ok := tool["engine"]; ok {
+					store = path + ".engine"
 				}
+				state.Searched = cmp.Or(state.Searched, store)
 			case HostedToolMCP:
 				if state.Tunnel == "" && rawStringValue(tool["tunnel_id"]) != "" {
 					state.Tunnel = path + ".tunnel_id"
@@ -138,7 +142,7 @@ func readProviderState(route Route, raw map[string]json.RawMessage) ProviderStat
 			}
 		}
 		if vectorStores {
-			state.Fields = append(state.Fields, "vector_store_ids")
+			state.Fields = append(state.Fields, vectorStoresField)
 		}
 		if state.Container != "" {
 			state.Fields = append(state.Fields, "container")
@@ -152,10 +156,10 @@ func readProviderState(route Route, raw map[string]json.RawMessage) ProviderStat
 			state.Fields = append(state.Fields, imageCallField)
 			state.read(state.Image)
 		}
-		if state.DataStore != "" {
+		if dataStores {
 			state.Fields = append(state.Fields, string(HostedToolVertexAISearch))
-			state.read(state.DataStore)
 		}
+		state.read(state.Searched)
 	}
 	state.Keeps = state.Store || slices.Contains(held, "conversation")
 	return state
@@ -253,18 +257,18 @@ func replayedImageCall(input json.RawMessage) string {
 }
 
 // field names the field that a refusal names: the content that the request reads, store, or the
-// container tool. It names a data store only when nothing else keeps or reads state, because
-// Gemini, the one provider that searches it, takes none of the others.
+// container tool. It names a searched store only when nothing else keeps or reads state, because
+// Gemini, which searches its own, takes none of the others.
 func (s ProviderState) field() string {
 	switch {
-	case s.Reads != "" && s.Reads != s.DataStore:
+	case s.Reads != "" && s.Reads != s.Searched:
 		return s.Reads
 	case s.Container != "" && !s.Store:
 		return s.Container
 	case s.Store:
 		return "store"
 	}
-	return s.DataStore
+	return s.Searched
 }
 
 // keepsProviderState reports whether the deployment takes provider state on route: OpenAI's own API
@@ -277,10 +281,13 @@ func (d Deployment) keepsProviderState(provider schemas.ModelProvider, route Rou
 	return provider == schemas.OpenAI || provider == schemas.Azure && d.Upstream.ModelFormat == "OpenAI"
 }
 
-// searchesDataStores reports whether all that the state reads at the deployment is the data
-// stores of Agent Search, which Gemini searches itself.
-func (s ProviderState) searchesDataStores(d Deployment) bool {
-	return d.runsGemini() && len(s.Fields) == 1 && s.Fields[0] == string(HostedToolVertexAISearch)
+// searchedStores are the fields of the stores that a search reads, which Gemini searches itself.
+var searchedStores = []string{vectorStoresField, string(HostedToolVertexAISearch)}
+
+// onlySearches reports whether all that the state reads at the deployment is stores that Gemini
+// searches, whose route runs the searches that the request lists (filterHostedTools).
+func (s ProviderState) onlySearches(d Deployment) bool {
+	return d.runsGemini() && !slices.ContainsFunc(s.Fields, func(field string) bool { return !slices.Contains(searchedStores, field) })
 }
 
 // filterProviderState keeps the deployments that take the request's provider state.
@@ -294,7 +301,7 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 	var removed []ruledOut
 	for _, selection := range selections {
 		on := state.on(selection.provider, *selection.deployment, route)
-		if selection.deployment.keepsProviderState(selection.provider, route) || len(on.Fields) == 0 || on.searchesDataStores(*selection.deployment) {
+		if selection.deployment.keepsProviderState(selection.provider, route) || len(on.Fields) == 0 || on.onlySearches(*selection.deployment) {
 			kept = append(kept, selection)
 			continue
 		}
@@ -310,30 +317,30 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 // keeps provider state (readsHostedCall), so every other reads none. Gemini runs code in a sandbox
 // that lasts for the request, so a container that the request makes without files, a network
 // policy or anything else at the provider keeps nothing there. It gets an earlier run as text (bridge.CallAsText)
-// and no call of a hosted shell, so it reads no container that the input names either, and only a data
-// store that the request searches remains.
+// and no call of a hosted shell, so it reads no container that the input names either, and only the
+// stores that the request searches remain.
 func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Route) ProviderState {
 	if s.Image != "" && !d.keepsProviderState(provider, route) {
 		s.Fields = slices.DeleteFunc(slices.Clone(s.Fields), func(field string) bool { return field == imageCallField })
 		if s.Reads == s.Image {
-			s.Reads = s.DataStore
+			s.Reads = s.Searched
 		}
 		s.Image = ""
 	}
 	replayed := func(path string) bool {
 		return strings.HasPrefix(path, "input[") && strings.HasSuffix(path, ".container_id")
 	}
-	if !d.runsGemini() || s.Network != "" && !replayed(s.Network) || s.Reads != s.DataStore && !replayed(s.Reads) {
+	if !d.runsGemini() || s.Network != "" && !replayed(s.Network) || s.Reads != s.Searched && !replayed(s.Reads) {
 		return s
 	}
+	on := ProviderState{Reads: s.Searched, Searched: s.Searched, Tunnel: s.Tunnel}
 	for _, field := range s.Fields {
-		if field != "container" && field != string(HostedToolVertexAISearch) {
+		switch {
+		case slices.Contains(searchedStores, field):
+			on.Fields = append(on.Fields, field)
+		case field != "container":
 			return s
 		}
-	}
-	on := ProviderState{Reads: s.DataStore, DataStore: s.DataStore, Tunnel: s.Tunnel}
-	if s.DataStore != "" {
-		on.Fields = []string{string(HostedToolVertexAISearch)}
 	}
 	return on
 }

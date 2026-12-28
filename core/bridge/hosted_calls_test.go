@@ -23,6 +23,8 @@ func hostedItem(kind schemas.ResponsesMessageType, status string) *schemas.Respo
 		call.ResponsesCodeInterpreterToolCall = &schemas.ResponsesCodeInterpreterToolCall{Code: schemas.Ptr("print(1)"), Outputs: []schemas.ResponsesCodeInterpreterOutput{
 			{ResponsesCodeInterpreterOutputLogs: &schemas.ResponsesCodeInterpreterOutputLogs{Type: "logs", Logs: "1"}},
 		}}
+	case schemas.ResponsesMessageTypeFileSearchCall:
+		call.ResponsesFileSearchToolCall = &schemas.ResponsesFileSearchToolCall{Queries: []string{}}
 	}
 	return call
 }
@@ -33,7 +35,7 @@ func hostedItems(t *testing.T, output []schemas.ResponsesMessage) string {
 	t.Helper()
 	prefixes := map[schemas.ResponsesMessageType]string{
 		schemas.ResponsesMessageTypeMessage: "msg_", schemas.ResponsesMessageTypeFunctionCall: "fc_", schemas.ResponsesMessageTypeWebSearchCall: "ws_",
-		schemas.ResponsesMessageTypeWebFetchCall: "wf_", schemas.ResponsesMessageTypeCodeInterpreterCall: "ci_",
+		schemas.ResponsesMessageTypeWebFetchCall: "wf_", schemas.ResponsesMessageTypeCodeInterpreterCall: "ci_", schemas.ResponsesMessageTypeFileSearchCall: "fs_",
 	}
 	var items []string
 	for index, item := range output {
@@ -53,6 +55,16 @@ func hostedItems(t *testing.T, output []schemas.ResponsesMessage) string {
 				}
 				shown += *block.Text
 				for _, citation := range block.ResponsesOutputMessageContentText.Annotations {
+					source := citation.URL
+					if citation.Type == "file_citation" {
+						// OpenAI gives a file's name and the place where the cited words end.
+						if source = citation.Filename; citation.URL != nil || citation.Title != nil || citation.Index == nil || *citation.Index != *citation.EndIndex {
+							t.Fatalf("a file is cited with %+v", citation)
+						}
+					}
+					if source == nil || *source != "https://example.com" {
+						t.Fatalf("a citation without its source: %+v", citation)
+					}
 					shown += "[" + string([]rune(*block.Text)[*citation.StartIndex:*citation.EndIndex]) + "]"
 				}
 			}
@@ -67,15 +79,16 @@ func hostedItems(t *testing.T, output []schemas.ResponsesMessage) string {
 
 // TestHostedCallsSplitTheTextWhereTheyStand gives each call that the provider ran an item between the texts
 // that it wrote before and after it, whole and in a stream of any pieces alike. Citations keep the words that
-// they mark. A reply that its limit cut leaves only what the model wrote last incomplete.
+// they mark, those of a file too. A reply that its limit cut leaves only what the model wrote last incomplete.
 func TestHostedCallsSplitTheTextWhereTheyStand(t *testing.T) {
-	const search, code = schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeCodeInterpreterCall
+	const search, code, files = schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeFileSearchCall
 	type cited [2]int
 	for _, test := range []struct {
 		name string
 		// text has a mark where each of the calls stands.
-		text            string
-		calls           []schemas.ResponsesMessageType
+		text  string
+		calls []schemas.ResponsesMessageType
+		// cited are the words that cite pages, or files where a file search found them.
 		cited           []cited
 		refusal, finish string
 		function        bool
@@ -97,6 +110,9 @@ func TestHostedCallsSplitTheTextWhereTheyStand(t *testing.T) {
 		{name: "a citation across a call", text: "Zürich. ^Bern.", calls: []schemas.ResponsesMessageType{search}, cited: []cited{{4, 11}}, want: "Zürich. [ch. ] | web_search | Bern.",
 			late: "Zürich.  | web_search | Bern.[Ber]"},
 		{name: "a citation before a call that ends the reply", text: "Bern.^", calls: []schemas.ResponsesMessageType{search}, cited: []cited{{0, 4}, {5, 5}}, want: "Bern.[Bern][] | web_search"},
+		{name: "citations of files", text: "Zürich. ^Bern.", calls: []schemas.ResponsesMessageType{files}, cited: []cited{{0, 6}, {8, 12}}, want: "Zürich. [Zürich] | file_search | Bern.[Bern]"},
+		{name: "a citation of a file across a call", text: "Zürich. ^Bern.", calls: []schemas.ResponsesMessageType{files}, cited: []cited{{4, 11}}, want: "Zürich. [ch. ] | file_search | Bern.",
+			late: "Zürich.  | file_search | Bern.[Ber]"},
 		{name: "citations between two calls", text: "A^Bern.^C", calls: []schemas.ResponsesMessageType{search, search}, cited: []cited{{1, 5}, {6, 7}}, want: "A | web_search | Bern.[Bern] | web_search | C[C]"},
 
 		{name: "a cut text", text: "A^B", calls: []schemas.ResponsesMessageType{search}, finish: "length", want: "A | web_search | B (incomplete)"},
@@ -111,9 +127,13 @@ func TestHostedCallsSplitTheTextWhereTheyStand(t *testing.T) {
 			text := strings.Join(pieces, "")
 			var annotations []schemas.ChatAssistantMessageAnnotation
 			for _, words := range test.cited {
-				annotations = append(annotations, schemas.ChatAssistantMessageAnnotation{Type: "url_citation", URLCitation: schemas.ChatAssistantMessageAnnotationCitation{
+				annotation := schemas.ChatAssistantMessageAnnotation{Type: "url_citation", URLCitation: schemas.ChatAssistantMessageAnnotationCitation{
 					StartIndex: words[0], EndIndex: words[1], URL: schemas.Ptr("https://example.com"),
-				}})
+				}}
+				if test.calls[0] == files {
+					annotation.Type, annotation.URLCitation.URL, annotation.URLCitation.Title = "file_citation", nil, "https://example.com"
+				}
+				annotations = append(annotations, annotation)
 			}
 			var functions []schemas.ChatAssistantMessageToolCall
 			if test.function {
@@ -274,6 +294,8 @@ func TestStreamShowsHostedCallsAsTheyRun(t *testing.T) {
 		{"a run", "completed", schemas.ResponsesMessageTypeCodeInterpreterCall, false, `0 output_item.added in_progress code "" and 0 outputs, 0 code_interpreter_call.in_progress, 0 code_interpreter_call_code.delta print(1), ` +
 			"0 code_interpreter_call_code.done print(1), 0 code_interpreter_call.interpreting / 1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / " +
 			`0 code_interpreter_call.completed, 0 output_item.done completed code "print(1)" and 1 outputs, 1 output_text.delta Hi`, false},
+		{"a file search", "completed", schemas.ResponsesMessageTypeFileSearchCall, false, "0 output_item.added in_progress, 0 file_search_call.in_progress, 0 file_search_call.searching / " +
+			"1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / 0 file_search_call.completed, 0 output_item.done completed, 1 output_text.delta Hi", false},
 		{"a cut run", "incomplete", schemas.ResponsesMessageTypeCodeInterpreterCall, false, `0 output_item.added in_progress code "" and 0 outputs, 0 code_interpreter_call.in_progress, 0 code_interpreter_call_code.delta print(1), ` +
 			"0 code_interpreter_call_code.done print(1), 0 code_interpreter_call.interpreting / 1 output_item.added in_progress, 1 content_part.added, 1 output_text.delta Hi / " +
 			`0 output_item.done incomplete code "print(1)" and 1 outputs, 1 output_text.delta Hi`, false},

@@ -1,0 +1,272 @@
+{
+	"shows": "OpenAI's Responses API takes a file_search_call back whose results are empty, and refuses a result and a citation without the ID of its file, and a citation that names where its words start. Google's file searches give no such ID.",
+	"recorded": "2026-12-28",
+	"exchanges": [
+		{
+			"name": "a search that found nothing",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"input": [
+						{
+							"role": "user",
+							"content": "When does the office in Oslo open?"
+						},
+						{
+							"type": "file_search_call",
+							"id": "fs_1",
+							"status": "completed",
+							"queries": [],
+							"results": []
+						},
+						{
+							"role": "user",
+							"content": "And the one in Lisbon?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 65
+				}
+			}
+		},
+		{
+			"name": "a search with the ID of a file",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"input": [
+						{
+							"role": "user",
+							"content": "When does the office in Oslo open?"
+						},
+						{
+							"type": "file_search_call",
+							"id": "fs_1",
+							"status": "completed",
+							"queries": [],
+							"results": [
+								{
+									"filename": "handbook.txt",
+									"text": "The office in Oslo opens at 09:15.",
+									"attributes": {
+										"topic": "office"
+									},
+									"file_id": "file-1"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "And the one in Lisbon?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 96
+				}
+			}
+		},
+		{
+			"name": "a search without the ID of a file",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"input": [
+						{
+							"role": "user",
+							"content": "When does the office in Oslo open?"
+						},
+						{
+							"type": "file_search_call",
+							"id": "fs_1",
+							"status": "completed",
+							"queries": [],
+							"results": [
+								{
+									"filename": "handbook.txt",
+									"text": "The office in Oslo opens at 09:15.",
+									"attributes": {
+										"topic": "office"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "And the one in Lisbon?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Missing required parameter: 'input[1].results[0].file_id'.",
+						"type": "invalid_request_error",
+						"param": "input[1].results[0].file_id",
+						"code": "missing_required_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "a citation with the ID of a file",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"input": [
+						{
+							"role": "user",
+							"content": "When does the office in Oslo open?"
+						},
+						{
+							"type": "message",
+							"role": "assistant",
+							"content": [
+								{
+									"type": "output_text",
+									"text": "It opens at 09:15.",
+									"annotations": [
+										{
+											"type": "file_citation",
+											"filename": "handbook.txt",
+											"index": 18,
+											"file_id": "file-1"
+										}
+									]
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "And the one in Lisbon?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 42
+				}
+			}
+		},
+		{
+			"name": "a citation without the ID of a file",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"input": [
+						{
+							"role": "user",
+							"content": "When does the office in Oslo open?"
+						},
+						{
+							"type": "message",
+							"role": "assistant",
+							"content": [
+								{
+									"type": "output_text",
+									"text": "It opens at 09:15.",
+									"annotations": [
+										{
+											"type": "file_citation",
+											"filename": "handbook.txt",
+											"index": 18
+										}
+									]
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "And the one in Lisbon?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Missing required parameter: 'input[1].content[0].annotations[0].file_id'.",
+						"type": "invalid_request_error",
+						"param": "input[1].content[0].annotations[0].file_id",
+						"code": "missing_required_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "a citation with the start of its words",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"input": [
+						{
+							"role": "user",
+							"content": "When does the office in Oslo open?"
+						},
+						{
+							"type": "message",
+							"role": "assistant",
+							"content": [
+								{
+									"type": "output_text",
+									"text": "It opens at 09:15.",
+									"annotations": [
+										{
+											"type": "file_citation",
+											"filename": "handbook.txt",
+											"index": 18,
+											"file_id": "file-1",
+											"start_index": 0
+										}
+									]
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "And the one in Lisbon?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'input[1].content[0].annotations[0].start_index'.",
+						"type": "invalid_request_error",
+						"param": "input[1].content[0].annotations[0].start_index",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		}
+	]
+}

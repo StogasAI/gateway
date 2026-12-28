@@ -1142,7 +1142,7 @@ func init() {
 	}
 	for _, capability := range []string{
 		"customTools", "explicitPromptCaching", "functionCalling", "implicitPromptCaching",
-		"parallelFunctionCalling", "streaming", "structuredOutputs", "systemMessages",
+		"parallelFunctionCalling", "programmaticToolCalling", "streaming", "structuredOutputs", "systemMessages",
 		"toolChoice", "toolChoiceNone", "toolResultDocuments", "toolResultImages", "toolSearch",
 	} {
 		exactFieldTypes["deployment.capabilities."+capability] = "boolean"

@@ -20,6 +20,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"github.com/tidwall/gjson"
 )
 
@@ -229,8 +230,11 @@ func geminiClientTools(t *testing.T, recorded providerExchange) string {
 				"urlContext": `{"type":"web_fetch"}`, "codeExecution": geminiCodeInterpreter,
 				"retrieval": `{"type":"vertex_ai_search","engine":"projects/{project}/locations/global/collections/default_collection/engines/stogas-contract-app"}`,
 			}[kind]
-			if kind == "functionDeclarations" {
+			switch kind {
+			case "functionDeclarations":
 				definition = geminiClientFunctions(t, declared, geminiResponsesPath)
+			case "fileSearch":
+				definition = geminiClientFileSearch(t, declared)
 			}
 			if definition == "" {
 				t.Fatalf("%s: no tool of a client is %s", recorded.Name, kind)
@@ -265,6 +269,50 @@ func geminiClientFunctions(t *testing.T, declarations json.RawMessage, path stri
 	return strings.Join(functions, ",")
 }
 
+// geminiClientFilters are the filters of the recorded file searches as a client writes them.
+var geminiClientFilters = map[string]string{
+	`(topic = "office" AND (year >= 2026 OR year < 2000) AND (owner = "O\"Neil \\ Søn" OR owner = "Ærø & Co") AND (topic != "canteen" AND topic != "archive") AND year != 1.5)`: `{"type":"and","filters":[` +
+		`{"type":"eq","key":"topic","value":"office"},{"type":"or","filters":[{"type":"gte","key":"year","value":2026},{"type":"lt","key":"year","value":2000}]},` +
+		`{"type":"in","key":"owner","value":["O\"Neil \\ Søn","Ærø & Co"]},{"type":"nin","key":"topic","value":["canteen","archive"]},{"type":"ne","key":"year","value":1.5}]}`,
+	`year <= 2025`:       `{"type":"lte","key":"year","value":2025}`,
+	`year > 2026`:        `{"type":"gt","key":"year","value":2026}`,
+	`topic = "office"`:   `{"type":"eq","key":"topic","value":"office"}`,
+	`topic = "canteen"`:  `{"type":"eq","key":"topic","value":"canteen"}`,
+	`topic = ["office"]`: `{"type":"eq","key":"topic","value":["office"]}`,
+}
+
+// geminiOddFileSearch reports a recorded file search that no client's request becomes: two at once, which the
+// gateway refuses, or a key that it never writes so.
+func geminiOddFileSearch(recorded providerExchange) bool {
+	searches := gjson.GetBytes(recorded.Request.Body, "tools.#.fileSearch").Array()
+	return len(searches) > 1 || len(searches) == 1 && strings.ContainsAny(cmp.Or(searches[0].Get("metadataFilter").Str, " ")[:1], `"-`)
+}
+
+// geminiClientFileSearch writes a recorded file search as a client does, in OpenAI's form.
+func geminiClientFileSearch(t *testing.T, declared json.RawMessage) string {
+	t.Helper()
+	var search struct {
+		Stores json.RawMessage `json:"fileSearchStoreNames"`
+		Limit  json.RawMessage `json:"topK"`
+		Filter string          `json:"metadataFilter"`
+	}
+	if err := json.Unmarshal(declared, &search); err != nil {
+		t.Fatal(err)
+	}
+	tool := map[string]any{"type": "file_search", "vector_store_ids": search.Stores}
+	if search.Limit != nil {
+		tool["max_num_results"] = search.Limit
+	}
+	if search.Filter != "" {
+		filter := geminiClientFilters[search.Filter]
+		if filter == "" {
+			t.Fatalf("no client writes the filter %s", search.Filter)
+		}
+		tool["filters"] = json.RawMessage(filter)
+	}
+	return encodeJSON(t, tool)
+}
+
 // geminiAsked returns the question of a recorded request.
 func geminiAsked(t *testing.T, recorded providerExchange) string {
 	t.Helper()
@@ -289,8 +337,19 @@ type geminiGrounding struct {
 			URI string `json:"uri"`
 		} `json:"maps"`
 		RetrievedContext struct {
-			DocumentName string `json:"documentName"`
-			URI          string `json:"uri"`
+			DocumentName    string `json:"documentName"`
+			URI             string `json:"uri"`
+			Title           string `json:"title"`
+			Text            string `json:"text"`
+			FileSearchStore string `json:"fileSearchStore"`
+			CustomMetadata  []struct {
+				Key             string `json:"key"`
+				StringValue     any    `json:"stringValue"`
+				NumericValue    any    `json:"numericValue"`
+				StringListValue struct {
+					Values any `json:"values"`
+				} `json:"stringListValue"`
+			} `json:"customMetadata"`
 		} `json:"retrievedContext"`
 	} `json:"groundingChunks"`
 	GroundingSupports []struct {
@@ -455,7 +514,7 @@ func TestGeminiGroundsWithADataStore(t *testing.T) {
 				t.Fatalf("sent %s, Agent Platform took %s", call.sent, took.Request.Body)
 			}
 			// The documents are content in the customer's project that the gateway never reads.
-			if read := call.state.Resolution.ProviderState(); !slices.Equal(read.Fields, []string{"vertex_ai_search"}) || read.Reads != read.DataStore || read.DataStore == "" {
+			if read := call.state.Resolution.ProviderState(); !slices.Equal(read.Fields, []string{"vertex_ai_search"}) || read.Reads != read.Searched || read.Searched == "" {
 				t.Fatalf("provider state %+v, want a data store that the request reads", read)
 			}
 			if err := call.state.Adapter.CalculateUpstreamCost(call.state); err != nil {
@@ -516,13 +575,118 @@ func TestGeminiGroundsWithADataStore(t *testing.T) {
 	}
 }
 
-// TestGeminiBillsWhatItsToolsRead bills what URL context and code execution gave the model as input
-// tokens, which Google counts apart from the prompt, and no tokens for what a search found. The hold
+// TestGeminiSearchesFiles asks with a client's file_search what the recordings of Google's File Search answer. Google
+// gets each request as it was recorded. The first search of the reply holds every part of a file that Google names,
+// with the store, the name and the metadata of the file, and no ID, since Google gives none. Google bills only the
+// tokens that the search found, and its refusals reach the client in its own words.
+func TestGeminiSearchesFiles(t *testing.T) {
+	catalogtest.UseFallback(t)
+	found := 0
+	for name, took := range providerCapture(t, "google-ai-studio/generate-content-file-search") {
+		if geminiOddFileSearch(took) || name == "the parts sent back" {
+			continue // The next step has its own test.
+		}
+		t.Run(name, func(t *testing.T) {
+			call, err := runGemini(t, geminiResponsesPath, geminiRequestOf(t, took, geminiClientTools(t, took)), answerAsGoogle(took))
+			if !sameJSON(t, call.sent, took.Request.Body) {
+				t.Fatalf("sent %s, Google took %s", call.sent, took.Request.Body)
+			}
+			if read := call.state.Resolution.ProviderState(); !slices.Equal(read.Fields, []string{"vector_store_ids"}) || read.Reads != read.Searched || !strings.HasSuffix(read.Reads, ".vector_store_ids") {
+				t.Errorf("provider state %+v, want the store that the request reads", read)
+			}
+			if took.Response.Status != http.StatusOK {
+				// A store that the project does not hold is the request's fault, and not the credential's.
+				if want := gjson.GetBytes(took.Response.Body, "error.message").Str; outcome.Of(call.failure) != outcome.InvalidRequest || call.failure.Error.Message != want {
+					t.Errorf("the client reads %+v, want %q", call.failure, want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := call.state.Adapter.CalculateUpstreamCost(call.state); err != nil {
+				t.Fatal(err)
+			}
+			for _, meters := range [][]catalog.MeterEstimate{call.state.Hold.Meters, call.state.FinalMeters} {
+				for _, meter := range meters {
+					if strings.Contains(meter.MeterKey, "calls") {
+						t.Errorf("a file search costs %+v", meter)
+					}
+				}
+			}
+			_, grounding := geminiRecordedReply(t, took)
+			var want []any
+			for _, chunk := range grounding.GroundingChunks {
+				file, attributes := chunk.RetrievedContext, map[string]any{}
+				for _, entry := range file.CustomMetadata {
+					attributes[entry.Key] = cmp.Or(entry.StringValue, entry.NumericValue, entry.StringListValue.Values)
+				}
+				want = append(want, map[string]any{"vector_store_id": file.FileSearchStore, "filename": file.Title, "text": file.Text, "attributes": attributes})
+			}
+			searches := 0
+			for _, item := range call.responses(t).Output {
+				if *item.Type != schemas.ResponsesMessageTypeFileSearchCall {
+					continue
+				}
+				results := gjson.Get(encodeJSON(t, item), "results").Raw
+				if searches++; searches > 1 || want == nil {
+					if results != "null" {
+						t.Errorf("search %d holds %s", searches, results)
+					}
+					continue
+				}
+				if !sameJSON(t, []byte(results), []byte(encodeJSON(t, want))) {
+					t.Errorf("the client gets the results %s, want %s", results, encodeJSON(t, want))
+				}
+				found += len(want)
+			}
+			if searches == 0 {
+				t.Error("the reply shows no search")
+			}
+		})
+	}
+	if found < 4 {
+		t.Errorf("the searches found %d parts of files", found)
+	}
+	const studio, files = "google-ai-studio-gemini-3.5-flash-lite", `{"type":"file_search","vector_store_ids":["fileSearchStores/a"]}`
+	refusal := func(tools, rest string) string {
+		_, err := resolveGoogleState(t, geminiResponsesPath, strings.Replace(geminiToolsRequest("hi", tools, rest), "google-cloud-"+geminiToolsModel, studio, 1))
+		if err == nil {
+			return ""
+		}
+		return err.Error()
+	}
+	for name, test := range map[string]struct{ tools, rest, want string }{
+		"its results": {files, `,"include":["file_search_call.results"]`, ""},
+		"a second search, of which Google would run only the last": {geminiResponsesFunction + "," + files + "," + files, "",
+			"tools[2] is a second file_search, and Gemini runs only one. List every store in the vector_store_ids of one tool"},
+		"ranking":         {strings.Replace(files, "}", `,"ranking_options":{"ranker":"auto"}}`, 1), "", "tools[0].ranking_options is not supported on deployment " + studio + "."},
+		"a forced search": {files, `,"tool_choice":{"type":"file_search"}`, "Gemini cannot be forced to call file_search."},
+		"a cap on calls":  {files, `,"max_tool_calls":2`, "max_tool_calls"},
+	} {
+		if got := refusal(test.tools, test.rest); !strings.Contains(got, test.want) || (got == "") != (test.want == "") {
+			t.Errorf("%s: %q, want %q", name, got, test.want)
+		}
+	}
+	if _, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest("hi", files, "")); err == nil || !strings.Contains(err.Error(), "No deployment for this request runs file_search.") {
+		t.Errorf("Google Cloud, which has no File Search: %v", err)
+	}
+	unsearched := strings.Replace(geminiToolsRequest("hi", geminiResponsesFunction+","+files, `,"tool_choice":{"type":"function","name":"get_weather"}`), "google-cloud-"+geminiToolsModel, studio, 1)
+	if sent := googleBody(t, geminiResponsesPath, unsearched); strings.Contains(string(sent), "fileSearch") {
+		t.Errorf("Google gets a search that the model may not call: %s", sent)
+	}
+}
+
+// TestGeminiBillsWhatItsToolsRead bills what URL context, code execution and file search gave the model as input
+// tokens, which Google counts apart from the prompt, and no tokens for what a search of the web found. The hold
 // covers each cost.
 func TestGeminiBillsWhatItsToolsRead(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const search, fetch = `{"type":"web_search"}`, `{"type":"web_fetch"}`
 	for _, test := range []struct{ capture, exchange, tool string }{
+		{"google-ai-studio/generate-content-file-search", "a search", ""},
+		{"google-ai-studio/generate-content-file-search", "a search in a stream", ""},
+		{"google-ai-studio/generate-content-file-search", "a search beside code", ""},
 		{"google-cloud/generate-content-built-in-tools", "Google Search", search},
 		{"google-cloud/generate-content-built-in-tools", "Google Search in a stream", search},
 		{"google-cloud/generate-content-built-in-tools", "URL context", fetch},
@@ -547,7 +711,7 @@ func TestGeminiBillsWhatItsToolsRead(t *testing.T) {
 			if err := json.Unmarshal(body, &report); err != nil {
 				t.Fatal(err)
 			}
-			call := callGemini(t, geminiResponsesPath, geminiRequestOf(t, took, test.tool), took)
+			call := callGemini(t, geminiResponsesPath, geminiRequestOf(t, took, cmp.Or(test.tool, geminiClientTools(t, took))), took)
 			if err := call.state.Adapter.CalculateUpstreamCost(call.state); err != nil {
 				t.Fatal(err)
 			}
@@ -665,15 +829,16 @@ func geminiOwnToolItems(reply *schemas.BifrostResponsesResponse) []string {
 // first call, so that the items of two steps have different IDs.
 func TestGeminiGetsItsOwnToolsBackAsGoogleTookThem(t *testing.T) {
 	catalogtest.UseFallback(t)
-	for _, test := range []struct{ provider, first, next, tool string }{
-		{"google-cloud", "URL context beside a function", "the parts sent back", `{"type":"web_fetch"}`},
-		{"google-cloud", "Google Search beside a function", "the search sent back", `{"type":"web_search"}`},
-		{"google-ai-studio", "URL context beside a function", "the parts sent back", `{"type":"web_fetch"}`},
+	for _, test := range []struct{ capture, first, next string }{
+		{"google-cloud/generate-content-tool-combination", "URL context beside a function", "the parts sent back"},
+		{"google-cloud/generate-content-tool-combination", "Google Search beside a function", "the search sent back"},
+		{"google-ai-studio/generate-content-tool-combination", "URL context beside a function", "the parts sent back"},
+		{"google-ai-studio/generate-content-file-search", "a search beside a function", "the parts sent back"},
 	} {
-		t.Run(test.provider+"/"+test.first, func(t *testing.T) {
-			tools := geminiResponsesFunction + "," + test.tool
-			recorded := providerCapture(t, test.provider+"/generate-content-tool-combination")
+		t.Run(test.capture+": "+test.first, func(t *testing.T) {
+			recorded := providerCapture(t, test.capture)
 			first, next := exchange(t, recorded, test.first), exchange(t, recorded, test.next)
+			tools := geminiClientTools(t, first)
 			question := geminiAsked(t, first)
 			reply := callGemini(t, geminiResponsesPath, geminiRequestOf(t, first, tools), first).responses(t)
 			if items := geminiOwnToolItems(reply); len(items) != 1 {
@@ -1048,10 +1213,15 @@ func TestOnlyAPairThatRunsGeminiKeepsTheReply(t *testing.T) {
 func TestGeminiCitesItsSourcesByCharacters(t *testing.T) {
 	catalogtest.UseFallback(t)
 	cited, wide := map[string]int{}, 0
-	for _, capture := range []string{"built-in-tools", "grounding-tools", "data-store", "tool-combination"} {
-		for name, took := range providerCapture(t, "google-cloud/generate-content-"+capture) {
+	captures := []string{"google-cloud/generate-content-built-in-tools", "google-cloud/generate-content-grounding-tools", "google-cloud/generate-content-data-store",
+		"google-cloud/generate-content-tool-combination", "google-ai-studio/generate-content-file-search"}
+	for _, capture := range captures {
+		for name, took := range providerCapture(t, capture) {
 			parts, grounding := geminiRecordedReply(t, took)
 			if len(grounding.GroundingSupports) == 0 {
+				continue
+			}
+			if geminiOddFileSearch(took) {
 				continue
 			}
 			tools := geminiClientTools(t, took)
@@ -1066,7 +1236,7 @@ func TestGeminiCitesItsSourcesByCharacters(t *testing.T) {
 			for _, support := range grounding.GroundingSupports {
 				for _, index := range support.GroundingChunkIndices {
 					chunk := grounding.GroundingChunks[index]
-					want = append(want, support.Segment.Text+" "+cmp.Or(chunk.Web.URI, chunk.Maps.URI, chunk.RetrievedContext.URI, chunk.RetrievedContext.DocumentName))
+					want = append(want, support.Segment.Text+" "+cmp.Or(chunk.Web.URI, chunk.Maps.URI, chunk.RetrievedContext.URI, chunk.RetrievedContext.DocumentName, chunk.RetrievedContext.Title))
 				}
 			}
 			for index, citation := range got {
@@ -1080,7 +1250,7 @@ func TestGeminiCitesItsSourcesByCharacters(t *testing.T) {
 			cited[capture]++
 		}
 	}
-	if len(cited) != 4 || wide < 5 {
+	if len(cited) != len(captures) || wide < 5 {
 		t.Fatalf("read grounded replies of %v, %d with wider characters", cited, wide)
 	}
 }
@@ -1125,6 +1295,11 @@ func geminiItems(output []schemas.ResponsesMessage) []string {
 			if item.ResponsesWebFetchCall != nil {
 				shown = append(shown, *item.ResponsesWebFetchCall.ErrorCode)
 			}
+		case schemas.ResponsesMessageTypeFileSearchCall:
+			shown = append(shown, "files")
+			if found := item.ResponsesFileSearchToolCall.Results; found != nil {
+				shown = append(shown, "in", strconv.Itoa(len(found)), "parts")
+			}
 		case schemas.ResponsesMessageTypeCodeInterpreterCall:
 			run := item.ResponsesCodeInterpreterToolCall
 			shown = append(shown, "run")
@@ -1160,6 +1335,7 @@ func TestGeminiShowsTheCallsOfItsOwnTools(t *testing.T) {
 		search, enterprise = catalog.HostedToolWebSearch, catalog.HostedToolEnterpriseWebSearch
 		fetch, code        = catalog.HostedToolWebFetch, catalog.HostedToolCodeInterpreter
 		maps, store        = catalog.HostedToolGoogleMaps, catalog.HostedToolVertexAISearch
+		files              = catalog.HostedToolFileSearch
 		argentina          = `"Argentina won the 2022 FIFA Worl…"`
 		missing            = "https://example.com/missing-page URL_RETRIEVAL_STATUS_ERROR (failed)"
 		writesJSON         = `run "import json\n\nresult = {\"sum\": 51…" -> "{\"sum\": 5117}\n"`
@@ -1225,6 +1401,16 @@ func TestGeminiShowsTheCallsOfItsOwnTools(t *testing.T) {
 				"web_fetch_call function_call", []catalog.HostedTool{fetch}},
 			{"tool-combination", "the parts sent back", []string{`"The title of the page is \"Exampl…"`}, "", nil},
 
+			{"file-search", "a search", []string{"files in 1 parts", `"The office in Oslo opens at 09:1…"`}, "file_search_call", []catalog.HostedTool{files}},
+			{"file-search", "a search in a stream", []string{"files in 1 parts", `"The office in Oslo opens at 09:1…"`}, "file_search_call", []catalog.HostedTool{files}},
+			{"file-search", "a filter that nothing meets", []string{"files", "files", "files", "files", "files", `"I was unable to find any files o…"`},
+				"file_search_call file_search_call file_search_call file_search_call file_search_call", []catalog.HostedTool{files}},
+			// Google names what a search found only with an answer, not with the call of a function.
+			{"file-search", "a search beside a function", []string{"files", `get_weather {"city":"Oslo"}`}, "file_search_call function_call", []catalog.HostedTool{files}},
+			{"file-search", "the parts sent back", []string{`"The office in Oslo opens at 09:1…"`}, "", nil},
+			{"file-search", "a search beside code", []string{"files in 1 parts", `run "from datetime import datetime\n\n#…" -> "Difference: 90 minutes\n"`, `"Based on the office handbook, th…"`},
+				"file_search_call code_interpreter_call", []catalog.HostedTool{files, code}},
+
 			{"code-execution", "a stream", []string{`"I will write and execute a Pytho…"`, `run "def is_prime(n):\n    if n < 2:\n …" -> "Primes: [2, 3, 5, 7, 11, 13, 17,…"`,
 				`"The sum of the first 50 prime nu…"`}, "code_interpreter_call", []catalog.HostedTool{code}},
 			{"code-execution", "a run that failed", []string{`run "print(1/0)" -> "OpenBLAS WARNING - could not det…" (failed)`, `"ZeroDivisionError"`}, "code_interpreter_call", []catalog.HostedTool{code}},
@@ -1250,11 +1436,12 @@ func TestGeminiShowsTheCallsOfItsOwnTools(t *testing.T) {
 				if counted := call.state.textMaterial.output; counted != written {
 					t.Errorf("the record counts %d bytes of text, and the client gets %d", counted, written)
 				}
-				// Google names the pages with the end of the reply, after the event that ended their search.
+				// Google names the pages and the files with the end of the reply, after the event that ended their search.
 				for _, chunk := range call.chunks {
-					if event := chunk.BifrostResponsesStreamResponse; event.Item != nil && *event.Item.Type == schemas.ResponsesMessageTypeWebSearchCall &&
-						event.Item.Action.ResponsesWebSearchToolCallAction.Sources != nil {
-						t.Errorf("%s holds pages that Google had not named", event.Type)
+					if event := chunk.BifrostResponsesStreamResponse; event.Item != nil && (*event.Item.Type == schemas.ResponsesMessageTypeWebSearchCall &&
+						event.Item.Action.ResponsesWebSearchToolCallAction.Sources != nil || *event.Item.Type == schemas.ResponsesMessageTypeFileSearchCall &&
+						event.Item.ResponsesFileSearchToolCall.Results != nil) {
+						t.Errorf("%s holds sources that Google had not named", event.Type)
 					}
 				}
 				// The usage counts each query for the web, and keeps the thoughts that Google counts apart.
@@ -1420,7 +1607,9 @@ func TestGeminiShowsCallsThatNoRecordingHolds(t *testing.T) {
 		"a fetch without an address":                     {[]string{call("a", "URL_CONTEXT", `{"urls":[""," "]}`), result("a", "URL_CONTEXT"), text}, []string{`"One."`}, 0},
 		"a part that is null":                            {[]string{"null", text, "null"}, []string{`"One."`}, 0},
 		"a result without a call":                        {[]string{result("a", search), text}, []string{`"One."`}, 0},
-		"a tool that has no item yet":                    {[]string{call("a", "FILE_SEARCH", searchFor), result("a", "FILE_SEARCH"), text}, []string{`"One."`}, 0},
+		"a tool that has no item yet":                    {[]string{call("a", "MCP_SERVER", searchFor), result("a", "MCP_SERVER"), text}, []string{`"One."`}, 0},
+		"a file search without a result":                 {[]string{call("a", "FILE_SEARCH", `{}`), text}, []string{`files (failed)`, `"One."`}, 1},
+		"a file search beside a run":                     {[]string{call("a", "FILE_SEARCH", `{}`), code("b", "print(1)"), ran("b", "OK", "1"), result("a", "FILE_SEARCH"), text}, []string{`files`, `run "print(1)" -> "1"`, `"One."`}, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			check := func(form string, took providerExchange) {

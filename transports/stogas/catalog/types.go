@@ -435,12 +435,15 @@ type Capabilities struct {
 	CustomTools bool `json:"customTools"`
 	// ToolSearch says that the model takes tools that a request defers (defer_loading) and a search that
 	// loads them. Deployment.searchesTools says whether its provider runs that search.
-	ToolSearch            bool `json:"toolSearch"`
-	ImplicitPromptCaching bool `json:"implicitPromptCaching"`
-	ExplicitPromptCaching bool `json:"explicitPromptCaching"`
-	Streaming             bool `json:"streaming"`
-	StructuredOutputs     bool `json:"structuredOutputs"`
-	SystemMessages        bool `json:"systemMessages"`
+	ToolSearch bool `json:"toolSearch"`
+	// ProgrammaticToolCalling says that the model writes programs that call the request's tools, which
+	// its provider runs (HostedToolPrograms).
+	ProgrammaticToolCalling bool `json:"programmaticToolCalling"`
+	ImplicitPromptCaching   bool `json:"implicitPromptCaching"`
+	ExplicitPromptCaching   bool `json:"explicitPromptCaching"`
+	Streaming               bool `json:"streaming"`
+	StructuredOutputs       bool `json:"structuredOutputs"`
+	SystemMessages          bool `json:"systemMessages"`
 	// ToolChoice says that the model calls the tool that tool_choice requires or names, and
 	// ToolChoiceNone that it calls none and writes no call under tool_choice none.
 	ToolChoice     bool `json:"toolChoice"`

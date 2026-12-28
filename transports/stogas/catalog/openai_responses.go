@@ -12,7 +12,8 @@ import (
 // Some parts of a request have a place only in OpenAI's Responses API: the tools that OpenAI's models call
 // by their type, its compaction and what its models encrypt for an agent. They rule out a deployment on
 // another interface. Whether a deployment on this one takes them is its provider's to say, so the gateway
-// sends them as the client wrote them.
+// sends them as the client wrote them. An earlier call of such a tool rules out nothing, because every other
+// model reads it as one of a function (bridge.CallAsFunction).
 
 // speaksOpenAIResponses reports whether the deployment gets a request on route over OpenAI's Responses API,
 // as the client wrote it.
@@ -33,13 +34,15 @@ func onlyOnOpenAIResponses(raw map[string]json.RawMessage) string {
 	if compactsAtThreshold(raw) {
 		return "context_management"
 	}
-	for _, field := range []string{"tools", "input"} {
-		for index, entry := range rawjson.Items(raw[field]) {
-			item, _ := rawjson.Object(entry)
-			switch kind := rawStringValue(item["type"]); {
-			case UsesTypedTool(item), kind == CompactionTriggerItem, kind == string(schemas.ResponsesMessageTypeCompaction):
-				return field + "[" + strconv.Itoa(index) + "].type"
-			}
+	for index, entry := range rawjson.Items(raw["tools"]) {
+		if tool, _ := rawjson.Object(entry); calledByType(tool) {
+			return "tools[" + strconv.Itoa(index) + "].type"
+		}
+	}
+	for index, entry := range rawjson.Items(raw["input"]) {
+		item, _ := rawjson.Object(entry)
+		if kind := rawStringValue(item["type"]); kind == CompactionTriggerItem || kind == string(schemas.ResponsesMessageTypeCompaction) {
+			return "input[" + strconv.Itoa(index) + "].type"
 		}
 	}
 	for ciphertext := range accountCiphertexts(raw["input"]) {
@@ -48,27 +51,31 @@ func onlyOnOpenAIResponses(raw map[string]json.RawMessage) string {
 	return ""
 }
 
-// UsesTypedTool reports whether a tool, or an item of the input, is one that OpenAI's models alone call by
-// its type, where they call any other by the name that the request gives it, or a call of one or its result.
-// The client runs each of them, so they cost only their tokens. A hosted shell is none of them: the provider
-// runs it (HostedToolOf), and its call names the container that ran it. Claude has a tool search too
+// calledByType reports whether a tool is one that OpenAI's models alone call by its type, where they call any
+// other by the name that the request gives it. The client runs each of them, so they cost only their tokens. A
+// hosted shell is none of them, because the provider runs it (HostedToolOf). Claude has a tool search too
 // (Capabilities.ToolSearch).
-func UsesTypedTool(item map[string]json.RawMessage) bool {
-	kind := rawStringValue(item["type"])
-	switch kind {
-	case "apply_patch_call", "apply_patch_call_output", "computer_call", "computer_call_output":
+func calledByType(tool map[string]json.RawMessage) bool {
+	switch CanonicalResponsesToolType(rawStringValue(tool["type"])) {
+	case schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
+		return true
+	case schemas.ResponsesToolTypeShell:
+		_, hosted := HostedToolOf(tool)
+		return !hosted
+	}
+	return false
+}
+
+// ClientCallByType reports whether an item of the input is the call of such a tool. The call of a hosted shell
+// names the container that ran it.
+func ClientCallByType(item map[string]json.RawMessage) bool {
+	switch rawStringValue(item["type"]) {
+	case "apply_patch_call", "computer_call":
 		return true
 	case "shell_call":
 		environment, _ := rawjson.Object(item["environment"])
 		place := rawStringValue(environment["type"])
 		return place == "" || place == "local"
-	}
-	switch CanonicalResponsesToolType(kind) {
-	case schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
-		return true
-	case schemas.ResponsesToolTypeShell:
-		_, hosted := HostedToolOf(item)
-		return !hosted
 	}
 	return false
 }

@@ -130,7 +130,7 @@ func TestOpenAIToolSearchStreamsAsRecorded(t *testing.T) {
 				t.Fatalf("logged calls = %+v, want %+v", calls, test.calls)
 			}
 			for index, call := range calls {
-				if call.Type != test.calls[index].Type || call.CallID != test.calls[index].CallID || call.DoneAt.Before(call.StartedAt) {
+				if misfit := loggedCallMisfit(call); misfit != "" || call.Type != test.calls[index].Type || call.CallID != test.calls[index].CallID || call.DoneAt.Before(call.StartedAt) {
 					t.Fatalf("logged call %d = %+v, want %+v", index, call, test.calls[index])
 				}
 			}
@@ -142,6 +142,43 @@ func TestOpenAIToolSearchStreamsAsRecorded(t *testing.T) {
 				t.Fatalf("hosted tool calls = %s, want %s", got, test.hosted)
 			}
 		})
+	}
+}
+
+// Claude's own search has the name of its kind in the reply, which the client sends back. The log keeps a name only for
+// a call that names a tool, so it reads the same as OpenAI's search.
+func TestClaudesToolSearchIsLogged(t *testing.T) {
+	catalogtest.UseFallback(t)
+	capture := providerCapture(t, "anthropic/own-tool-search")
+	for name, want := range map[string][]string{
+		"a regex search":           {"tool_search_call", "function_call get_weather"},
+		"a regex search, streamed": {"tool_search_call", "function_call get_weather"},
+		"a BM25 search":            {"tool_search_call", "function_call get_weather"},
+		"a BM25 search, streamed":  {"tool_search_call", "function_call get_weather"},
+	} {
+		recorded := exchange(t, capture, name)
+		var request map[string]json.RawMessage
+		if err := json.Unmarshal(recorded.Request.Body, &request); err != nil {
+			t.Fatal(err)
+		}
+		request["model"] = json.RawMessage(`"deployment:anthropic-claude-haiku-5-5"`)
+		state, err := recordedState(t, "/v1/messages", request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := runCall(t, state, answerWithEventNames(recorded)); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, call := range state.loggedToolCalls() {
+			if misfit := loggedCallMisfit(call); misfit != "" {
+				t.Errorf("%s: %s", name, misfit)
+			}
+			got = append(got, strings.TrimSpace(call.Type+" "+call.Name))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s logs %q, want %q", name, got, want)
+		}
 	}
 }
 
@@ -402,26 +439,32 @@ func TestEachToolSearchRunsWhereItCan(t *testing.T) {
 // because OpenAI's guide does not say which models take a tool search.
 func TestTheCatalogSaysWhichModelsSearchTools(t *testing.T) {
 	catalogtest.UseFallback(t)
-	deployments := gjson.ParseBytes(activeCatalogRecords(t, "deployments"))
 	for _, provider := range []string{"openai", "azure"} {
 		for _, asked := range providerCapture(t, provider+"/tool-search-models") {
-			model, compared := asked.model(t), 0
-			deployments.ForEach(func(id, deployment gjson.Result) bool {
-				snapshot, sold := strings.CutPrefix(deployment.Get("modelId").Str, model)
-				stated := deployment.Get("routes." + provider + "-responses.capabilities.toolSearch")
-				if !sold || snapshot != "" && !strings.HasPrefix(snapshot, "-20") || !stated.Exists() {
-					return true
-				}
-				compared++
-				if took := asked.Response.Status == 200; stated.Bool() != took {
-					t.Errorf("%s: the catalog says %t, and %s answered %d", id.Str, stated.Bool(), provider, asked.Response.Status)
-				}
-				return true
-			})
-			if compared == 0 {
-				t.Errorf("no deployment at %s sells %s", provider, model)
-			}
+			compareCapability(t, provider, asked.model(t), "toolSearch", asked.Response.Status == 200)
 		}
+	}
+}
+
+// compareCapability compares what the catalog says of a model at a provider with whether the provider took a request
+// that needs the capability.
+func compareCapability(t *testing.T, provider, model, capability string, took bool) {
+	t.Helper()
+	compared := 0
+	gjson.ParseBytes(activeCatalogRecords(t, "deployments")).ForEach(func(id, deployment gjson.Result) bool {
+		snapshot, sold := strings.CutPrefix(deployment.Get("modelId").Str, model)
+		stated := deployment.Get("routes." + provider + "-responses.capabilities." + capability)
+		if !sold || snapshot != "" && !strings.HasPrefix(snapshot, "-20") || !stated.Exists() {
+			return true
+		}
+		compared++
+		if stated.Bool() != took {
+			t.Errorf("%s: the catalog states %s: %t, and %s takes it: %t", id.Str, capability, stated.Bool(), provider, took)
+		}
+		return true
+	})
+	if compared == 0 {
+		t.Errorf("no deployment at %s sells %s", provider, model)
 	}
 }
 

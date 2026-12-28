@@ -1,0 +1,3674 @@
+{
+	"shows": "Azure runs a program that gpt-5.6-luna writes. A reply holds the program with its code and a fingerprint, and the call of a function that the program waits for, with the program as its caller and the status in_progress. The next request sends all of it back with the output, and the program goes on until its output and the model's message. A stream has events for each whole item and for the arguments of a call, and none for the code.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "a program, reply 1",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_020676b2e27462cc016b31a29b8e2087d1ad4fcd6c5e95998c",
+					"object": "response",
+					"created_at": 1798415003,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798415004,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 81,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 237,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 800,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "rs_020676b2e27462cc016b31a29bfce487d19803921c208b8083",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMaKcsTNklqI6RDm_PwL1BGkEAyQBalLBocACQc1Kob9T1fFTA1cJrjjeJMO--BzxErzAnXmR5pNpw1yyYUnEtv1UWxSzbS5833V6bOf1of5CPEraPwxJF7EokuDNMo_kmLU1H6YMSUN3VQdAF85VDMyUUX_knjfW505tVnIoRWxsWmQqgUfQpnIl36A8K_xHc7PM58K3HoENpvi64II3IUiWSPlfDkmfpUJxzyUrVmvZ6RPM5HH--iYq2jatdBXXCq10dwHHB-vFC9hAbD99iN0x9n1IHc2ENcxwqy3OGG3cjJ7YIhJzBIWZW66EmOycVIT0vVZPkt53zyRPcuY529enPA6WJJ-z63hsRAt4K-jvuAZnUmNtZgIDz6yPlw1kqqeQIwy64VnKr7vW3j6uhvu1HsAWJLz6z0UllopJk2UeyN1CQVZti9fgBf_GjaqGBqWS2sVa6ELx7fPT-Cd5tn_-nQ4zrS5b4FoOZ0JH9UUNXGTko-YPTwutQPI_4Ynixu4xPW-rSEfccwC_M9m8YZ3HH3i6zb7-fcP03S2VPOPRvq4lqBkxQa5j3Eb2nyBbGi_jiKI9EX0BnSS_SEH2Vt_vnGQngUwVh95sjNmOb3ji8p8khkKWf0My53qpuFgPmxML6Msb1uWWm2FaSiZKkbuNFdCVCR7e7tPXZyi0AF4qtQGMi9jEs3XQEJkLUCssFhsiG_gmTJwUHBO1FT_ZPleIxQ81Edr2KXmaNU0zbpXJZo0swtZecmt0mLxQV4ru2Ll0KFOtpIeCH5PYPZAEfccH6jeak86f-WC1j2EB5vXc4mwRpOXS_7Aw4xhjZeD709mvO_y_1X-mgkbLSpDn7yj8q0D_sg-GUNCY7HyBJEXfuInLkZTxdv8EZnb7-fOgZmMeRQePYSq_FrWJyUmacjenZgZCCW_Don1mJFk57n5Tl8zeXQtya7Ta7JF_wjuCumOe_ec6IEYzfvysTsdQ9aICJZPxqmmVKjWKTA_WN5AtOeME9cN19ynFaONGX4kpPyrlqucAEslhWr0aqvrmc-fPIr3aUz9Zl13Zit50cErwpWJ8tNhsSdN-L1t6VT6aHHgl12f31ObEnI9_3VIqSpw7mRoIQqsTL8eXx2KzHQNPbVGHKHmApNsN5JiZxK3QWcwvPrHJWkTjVCyVV2BtUmF_WcWlkHbEzleFagZ7AWktMx8WxmB3bSnTtr9zwMmuTGKhrGfjAogT59EXLGLX5BB7RgRcbn0BsNMq9bNsDa28Ju0swFtpGLDxKLlRluaVnJTPW6l3mLS2c9JlGpLQWYzgdBnJEuM91g7iGs1_8V6oopMha_EwGHIDc9q1MQbmH8bExnBsLJGhbyfD2XjV8Uan3RhqrSi8LKnK4zgY-SVWk-yX-re-6E0r4bhmzjIUPUKO4PyQn7S0hS8vWYO_T-ECr39t834l4SA-vAf0vMWIoaYzZt8PXFEDUdPyCbUb5sNL2SQYu5Qo86Iuj-HG8vRVe8A-JI-x0VRHzNjNswxFpMLNKdhd_Yt8K4C25pRyTGEkpODP8vN4IITjBjqWhHHcZqpsMhG6aRVD8a3P1au7VWbVQhB79xzGP1ny2LyN8zqPVgP6-M-pnrkUCQfmGC6Dh9gH3Ym2ByldwmJdPllrS5RWO8FOI-uDtoYjFUf0ologiv5WI-kByIqJxe0fvL5HV9YX2NcYEzkqfJkD7dvh43-sEbT4qftb07BkWeb-lQGY2VheV6vcqnuvWwQ8nGBvA0dykTSvK_YkHO1zFGId6ueLWYh7kQ1f7dxbP1TTHXJArPgQbnHFNGlLMJygvMIXnpfiDzhOxlvZIWp6pi3Y67KovAnTJfH9oAY8jYQqXycqr9zTtMq_Z3E7EQnwa2I9yw==",
+							"summary": []
+						},
+						{
+							"id": "cm_020676b2e27462cc016b31a29c702087d1a7487799cd519c5c",
+							"type": "program",
+							"call_id": "call_g0XQP3iVIEc69HxjG5YlWJj9",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a, B2:b}));\n",
+							"fingerprint": "gAAAAABrMaKcrfttucLegfz9x5uzu_auJFocAWbTxwPwXELY232esyxPWuchy6TmP_7nLxqM83KDThYWPK7wyND2vCeHYBJ5I0ON4d7WE8oZWg1h9s_E1QImhZWgJjLhqHlrNa3PKAzgJG_bts4FbSn7boMfNEhxYj3fkWLXV0L0y-JPk04r-H0h7ABzHeZn__kX0iig48c485jVK-5h00sJ8-nYb_m_vjB2cymJpbVdPme9UnJummZqf8b30fsCbI-9zj10_0hMpj3Q8JqPAjIkGBgHs_x3-oKS2PBAIdZdAxRQ2-MBsyRcfeeXNQ_whR-ADW5XCT1jRbryj6Kxafk3M9IF0jwmQZJUw76DSZ5aX5fw7505vyo55qqGkkv6oMJZ9RK1Cqjbr0gKyn_uVbNeqj16oWLemQ=="
+						},
+						{
+							"id": "fc_020676b2e27462cc016b31a29c71f087d18aaaef94adcf979a",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_PW5giBEBgRezmqizMf3nwfug",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							},
+							"name": "get_stock"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						},
+						{
+							"type": "function",
+							"allowed_callers": [
+								"programmatic"
+							],
+							"description": "Returns how many units of a product are in stock.",
+							"name": "get_stock",
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 565,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 74,
+						"output_tokens_details": {
+							"reasoning_tokens": 24
+						},
+						"total_tokens": 639
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a program, reply 2",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "rs_020676b2e27462cc016b31a29bfce487d19803921c208b8083",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMaKcsTNklqI6RDm_PwL1BGkEAyQBalLBocACQc1Kob9T1fFTA1cJrjjeJMO--BzxErzAnXmR5pNpw1yyYUnEtv1UWxSzbS5833V6bOf1of5CPEraPwxJF7EokuDNMo_kmLU1H6YMSUN3VQdAF85VDMyUUX_knjfW505tVnIoRWxsWmQqgUfQpnIl36A8K_xHc7PM58K3HoENpvi64II3IUiWSPlfDkmfpUJxzyUrVmvZ6RPM5HH--iYq2jatdBXXCq10dwHHB-vFC9hAbD99iN0x9n1IHc2ENcxwqy3OGG3cjJ7YIhJzBIWZW66EmOycVIT0vVZPkt53zyRPcuY529enPA6WJJ-z63hsRAt4K-jvuAZnUmNtZgIDz6yPlw1kqqeQIwy64VnKr7vW3j6uhvu1HsAWJLz6z0UllopJk2UeyN1CQVZti9fgBf_GjaqGBqWS2sVa6ELx7fPT-Cd5tn_-nQ4zrS5b4FoOZ0JH9UUNXGTko-YPTwutQPI_4Ynixu4xPW-rSEfccwC_M9m8YZ3HH3i6zb7-fcP03S2VPOPRvq4lqBkxQa5j3Eb2nyBbGi_jiKI9EX0BnSS_SEH2Vt_vnGQngUwVh95sjNmOb3ji8p8khkKWf0My53qpuFgPmxML6Msb1uWWm2FaSiZKkbuNFdCVCR7e7tPXZyi0AF4qtQGMi9jEs3XQEJkLUCssFhsiG_gmTJwUHBO1FT_ZPleIxQ81Edr2KXmaNU0zbpXJZo0swtZecmt0mLxQV4ru2Ll0KFOtpIeCH5PYPZAEfccH6jeak86f-WC1j2EB5vXc4mwRpOXS_7Aw4xhjZeD709mvO_y_1X-mgkbLSpDn7yj8q0D_sg-GUNCY7HyBJEXfuInLkZTxdv8EZnb7-fOgZmMeRQePYSq_FrWJyUmacjenZgZCCW_Don1mJFk57n5Tl8zeXQtya7Ta7JF_wjuCumOe_ec6IEYzfvysTsdQ9aICJZPxqmmVKjWKTA_WN5AtOeME9cN19ynFaONGX4kpPyrlqucAEslhWr0aqvrmc-fPIr3aUz9Zl13Zit50cErwpWJ8tNhsSdN-L1t6VT6aHHgl12f31ObEnI9_3VIqSpw7mRoIQqsTL8eXx2KzHQNPbVGHKHmApNsN5JiZxK3QWcwvPrHJWkTjVCyVV2BtUmF_WcWlkHbEzleFagZ7AWktMx8WxmB3bSnTtr9zwMmuTGKhrGfjAogT59EXLGLX5BB7RgRcbn0BsNMq9bNsDa28Ju0swFtpGLDxKLlRluaVnJTPW6l3mLS2c9JlGpLQWYzgdBnJEuM91g7iGs1_8V6oopMha_EwGHIDc9q1MQbmH8bExnBsLJGhbyfD2XjV8Uan3RhqrSi8LKnK4zgY-SVWk-yX-re-6E0r4bhmzjIUPUKO4PyQn7S0hS8vWYO_T-ECr39t834l4SA-vAf0vMWIoaYzZt8PXFEDUdPyCbUb5sNL2SQYu5Qo86Iuj-HG8vRVe8A-JI-x0VRHzNjNswxFpMLNKdhd_Yt8K4C25pRyTGEkpODP8vN4IITjBjqWhHHcZqpsMhG6aRVD8a3P1au7VWbVQhB79xzGP1ny2LyN8zqPVgP6-M-pnrkUCQfmGC6Dh9gH3Ym2ByldwmJdPllrS5RWO8FOI-uDtoYjFUf0ologiv5WI-kByIqJxe0fvL5HV9YX2NcYEzkqfJkD7dvh43-sEbT4qftb07BkWeb-lQGY2VheV6vcqnuvWwQ8nGBvA0dykTSvK_YkHO1zFGId6ueLWYh7kQ1f7dxbP1TTHXJArPgQbnHFNGlLMJygvMIXnpfiDzhOxlvZIWp6pi3Y67KovAnTJfH9oAY8jYQqXycqr9zTtMq_Z3E7EQnwa2I9yw==",
+							"summary": []
+						},
+						{
+							"id": "cm_020676b2e27462cc016b31a29c702087d1a7487799cd519c5c",
+							"type": "program",
+							"call_id": "call_g0XQP3iVIEc69HxjG5YlWJj9",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a, B2:b}));\n",
+							"fingerprint": "gAAAAABrMaKcrfttucLegfz9x5uzu_auJFocAWbTxwPwXELY232esyxPWuchy6TmP_7nLxqM83KDThYWPK7wyND2vCeHYBJ5I0ON4d7WE8oZWg1h9s_E1QImhZWgJjLhqHlrNa3PKAzgJG_bts4FbSn7boMfNEhxYj3fkWLXV0L0y-JPk04r-H0h7ABzHeZn__kX0iig48c485jVK-5h00sJ8-nYb_m_vjB2cymJpbVdPme9UnJummZqf8b30fsCbI-9zj10_0hMpj3Q8JqPAjIkGBgHs_x3-oKS2PBAIdZdAxRQ2-MBsyRcfeeXNQ_whR-ADW5XCT1jRbryj6Kxafk3M9IF0jwmQZJUw76DSZ5aX5fw7505vyo55qqGkkv6oMJZ9RK1Cqjbr0gKyn_uVbNeqj16oWLemQ=="
+						},
+						{
+							"id": "fc_020676b2e27462cc016b31a29c71f087d18aaaef94adcf979a",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_PW5giBEBgRezmqizMf3nwfug",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_PW5giBEBgRezmqizMf3nwfug",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_020676b2e27462cc016b31a29ca95087d1b20e9c33ea338f95",
+					"object": "response",
+					"created_at": 1798415004,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798415006,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 218,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 12,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 800,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fc_020676b2e27462cc016b31a29dca7887d1bc45cab44233c888",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_4W3xW7woOkVTfjtoxWUQp8Rp",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							},
+							"name": "get_stock"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "auto",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						},
+						{
+							"type": "function",
+							"allowed_callers": [
+								"programmatic"
+							],
+							"description": "Returns how many units of a product are in stock.",
+							"name": "get_stock",
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 0,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 0,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 0
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a program, reply 3",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "rs_020676b2e27462cc016b31a29bfce487d19803921c208b8083",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMaKcsTNklqI6RDm_PwL1BGkEAyQBalLBocACQc1Kob9T1fFTA1cJrjjeJMO--BzxErzAnXmR5pNpw1yyYUnEtv1UWxSzbS5833V6bOf1of5CPEraPwxJF7EokuDNMo_kmLU1H6YMSUN3VQdAF85VDMyUUX_knjfW505tVnIoRWxsWmQqgUfQpnIl36A8K_xHc7PM58K3HoENpvi64II3IUiWSPlfDkmfpUJxzyUrVmvZ6RPM5HH--iYq2jatdBXXCq10dwHHB-vFC9hAbD99iN0x9n1IHc2ENcxwqy3OGG3cjJ7YIhJzBIWZW66EmOycVIT0vVZPkt53zyRPcuY529enPA6WJJ-z63hsRAt4K-jvuAZnUmNtZgIDz6yPlw1kqqeQIwy64VnKr7vW3j6uhvu1HsAWJLz6z0UllopJk2UeyN1CQVZti9fgBf_GjaqGBqWS2sVa6ELx7fPT-Cd5tn_-nQ4zrS5b4FoOZ0JH9UUNXGTko-YPTwutQPI_4Ynixu4xPW-rSEfccwC_M9m8YZ3HH3i6zb7-fcP03S2VPOPRvq4lqBkxQa5j3Eb2nyBbGi_jiKI9EX0BnSS_SEH2Vt_vnGQngUwVh95sjNmOb3ji8p8khkKWf0My53qpuFgPmxML6Msb1uWWm2FaSiZKkbuNFdCVCR7e7tPXZyi0AF4qtQGMi9jEs3XQEJkLUCssFhsiG_gmTJwUHBO1FT_ZPleIxQ81Edr2KXmaNU0zbpXJZo0swtZecmt0mLxQV4ru2Ll0KFOtpIeCH5PYPZAEfccH6jeak86f-WC1j2EB5vXc4mwRpOXS_7Aw4xhjZeD709mvO_y_1X-mgkbLSpDn7yj8q0D_sg-GUNCY7HyBJEXfuInLkZTxdv8EZnb7-fOgZmMeRQePYSq_FrWJyUmacjenZgZCCW_Don1mJFk57n5Tl8zeXQtya7Ta7JF_wjuCumOe_ec6IEYzfvysTsdQ9aICJZPxqmmVKjWKTA_WN5AtOeME9cN19ynFaONGX4kpPyrlqucAEslhWr0aqvrmc-fPIr3aUz9Zl13Zit50cErwpWJ8tNhsSdN-L1t6VT6aHHgl12f31ObEnI9_3VIqSpw7mRoIQqsTL8eXx2KzHQNPbVGHKHmApNsN5JiZxK3QWcwvPrHJWkTjVCyVV2BtUmF_WcWlkHbEzleFagZ7AWktMx8WxmB3bSnTtr9zwMmuTGKhrGfjAogT59EXLGLX5BB7RgRcbn0BsNMq9bNsDa28Ju0swFtpGLDxKLlRluaVnJTPW6l3mLS2c9JlGpLQWYzgdBnJEuM91g7iGs1_8V6oopMha_EwGHIDc9q1MQbmH8bExnBsLJGhbyfD2XjV8Uan3RhqrSi8LKnK4zgY-SVWk-yX-re-6E0r4bhmzjIUPUKO4PyQn7S0hS8vWYO_T-ECr39t834l4SA-vAf0vMWIoaYzZt8PXFEDUdPyCbUb5sNL2SQYu5Qo86Iuj-HG8vRVe8A-JI-x0VRHzNjNswxFpMLNKdhd_Yt8K4C25pRyTGEkpODP8vN4IITjBjqWhHHcZqpsMhG6aRVD8a3P1au7VWbVQhB79xzGP1ny2LyN8zqPVgP6-M-pnrkUCQfmGC6Dh9gH3Ym2ByldwmJdPllrS5RWO8FOI-uDtoYjFUf0ologiv5WI-kByIqJxe0fvL5HV9YX2NcYEzkqfJkD7dvh43-sEbT4qftb07BkWeb-lQGY2VheV6vcqnuvWwQ8nGBvA0dykTSvK_YkHO1zFGId6ueLWYh7kQ1f7dxbP1TTHXJArPgQbnHFNGlLMJygvMIXnpfiDzhOxlvZIWp6pi3Y67KovAnTJfH9oAY8jYQqXycqr9zTtMq_Z3E7EQnwa2I9yw==",
+							"summary": []
+						},
+						{
+							"id": "cm_020676b2e27462cc016b31a29c702087d1a7487799cd519c5c",
+							"type": "program",
+							"call_id": "call_g0XQP3iVIEc69HxjG5YlWJj9",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a, B2:b}));\n",
+							"fingerprint": "gAAAAABrMaKcrfttucLegfz9x5uzu_auJFocAWbTxwPwXELY232esyxPWuchy6TmP_7nLxqM83KDThYWPK7wyND2vCeHYBJ5I0ON4d7WE8oZWg1h9s_E1QImhZWgJjLhqHlrNa3PKAzgJG_bts4FbSn7boMfNEhxYj3fkWLXV0L0y-JPk04r-H0h7ABzHeZn__kX0iig48c485jVK-5h00sJ8-nYb_m_vjB2cymJpbVdPme9UnJummZqf8b30fsCbI-9zj10_0hMpj3Q8JqPAjIkGBgHs_x3-oKS2PBAIdZdAxRQ2-MBsyRcfeeXNQ_whR-ADW5XCT1jRbryj6Kxafk3M9IF0jwmQZJUw76DSZ5aX5fw7505vyo55qqGkkv6oMJZ9RK1Cqjbr0gKyn_uVbNeqj16oWLemQ=="
+						},
+						{
+							"id": "fc_020676b2e27462cc016b31a29c71f087d18aaaef94adcf979a",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_PW5giBEBgRezmqizMf3nwfug",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_PW5giBEBgRezmqizMf3nwfug",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							}
+						},
+						{
+							"id": "fc_020676b2e27462cc016b31a29dca7887d1bc45cab44233c888",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_4W3xW7woOkVTfjtoxWUQp8Rp",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_4W3xW7woOkVTfjtoxWUQp8Rp",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_020676b2e27462cc016b31a29efa1087d18a23edfd595fef58",
+					"object": "response",
+					"created_at": 1798415007,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798415008,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 218,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 109,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 800,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "cmo_020676b2e27462cc016b31a2a031f887d1b6cc5c4f114c099b",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_g0XQP3iVIEc69HxjG5YlWJj9",
+							"result": "{\"A1\":{\"units\":7},\"B2\":{\"units\":9}}"
+						},
+						{
+							"id": "msg_020676b2e27462cc016b31a2a09d3c87d19ea7c47fbdb67e5e",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: **9 units**, compared with **7 units** for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						},
+						{
+							"type": "function",
+							"allowed_callers": [
+								"programmatic"
+							],
+							"description": "Returns how many units of a product are in stock.",
+							"name": "get_stock",
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 664,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 26,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 690
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a streamed program, reply 1",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_097ffc41c14bb7ea016b31a2a0f92487d18cee7d254ce7c752",
+							"object": "response",
+							"created_at": 1798415009,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_097ffc41c14bb7ea016b31a2a0f92487d18cee7d254ce7c752",
+							"object": "response",
+							"created_at": 1798415009,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "rs_097ffc41c14bb7ea016b31a2a183ec87d1990eb2f155c35620",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMaKhKL1yvy3jsA6U-_903yHY0OL8vmGicsEs9Xx1tkuJpszOz6GgQ8gYkhCh9kUGRbh97rLH2kfbazYfZZo8wI360pq9CdgX_UPlyY_iz3C5H9MO1-Zgja87jIGuSzANVpRa4reke3rjoqsqBhHZulxyxDE4GB3198u6EU3aVC6J0U0KXenki9TYXf_foXJ49jfCJbrTwRhNXMIx32b9EHa52ejZAdKiKJhS7BQKEZSdg0MjMrcUc5W_kLsqMe3vvzCAuWvSpvw6Qkp0lJtppZO1wdh9E6QrC0np4G8onr66DLxJcD0Zoy7rll5VQ-NU8yyt9QgPyiduY1_EVhMDulRLUMB4EBphjfk-pA036DJKDYEzwKqj4E6UnYHpvWzNi0FYblQzvC8VmxXt9Y3hpAJ56GzLZWrMM98GiTz3Y4W7hYTlEwSFg-4BH9DURAd5aX3tlNTiEkSXeQ6zym0kInAm3uOZqQmZYs0B8a2X4vZOYVKC3lOMnECMDBuVw6SCvHGdoRkcjllHyTg0Q-_JgNDayZcR46TFKUi08pT4bioO8TZqEZlwwf9Z8KTERf3e8uXL9igN6XkDeohqynYR9fyq9tjyfUPxhO2Y5VuL7B7_qEWeLvZeuFRtJY-P0J_59Wnro76j6st3jBjmUzB32tin5gAEkCUsNmcOD7g8iaYB1PtdWdNDIwc3-FvItb9P0lcprOwa9RSEl0NRMbshIzdp9Di8azoTHouVLA73WNRxmZ7M7g59vjvskDtSE1ADbuUnUbmSw6YhYd-Vx41Is4zwCCqKMYIWOGcPG6-aGrH7y0NXWPYx5v3MmS8brABoJUKptvwrW4D_Gnu2p2eG03dxpI06JGLndYZhirCUjHWi3CUABj0gNDvj8GQZGGzM-kWn4KsDlHOBR95cQHMhO73CkzcYkGnbDXnmc4PEY7--5FBlJ6NeboTulsRNw-FKAQBAqDowOK9uvQ2cgcSOczV4EnKr9b93WKjw9x9lDXjd9aEGZqknIKflFzN4OfvTkB-8UGLoG3IroN8rxY6RSXf3fhUEVt3bDpdl8J6FeJz4HYxD51NVsXhRjNUaqoaGvP7NuVSne7yUMUWimAHygJfjPoNUYJ_9xdtKWfsq39kojMWhCxJuEVk6jnFTqblejgDcMYRqDA8Xa6uOhkChpKXQPK17E0RETyCQLei7WQQtuxjNQCCOSsiift4T8JiOHtr2Exc0RI4Tiolr3PZDTjtQuPUyCNdONuKVF70eis0F4BYdzC9iDTDFq6KziK7Pw8E9Lqr-2By24AgjqFclnArKupfKiiFIbUiELkEc8TfkCmRRcHNPrG91v82eizJikAJq",
+							"summary": []
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "rs_097ffc41c14bb7ea016b31a2a183ec87d1990eb2f155c35620",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMaKiYd2IHqj5rmnnCnfmn04Ryv_oz5uKkFEK03-i49PMYjQpt7xG1GwFnmBErlhPxTp4T8YtxZ4osMFSorXCAKolImOEqnmPL5ZwwwWkuB68wVTzO4GYLaLFt40NFctnfA_UD4ozufSNmTiP_hkvoKx5y2dfr8x2QdUYjxFb9o6j7bkOTYZaHF1FWx1L3xzPXO5LHoz1-6OSn9qjCW6Y5KfO2l7GOFBNE54cjBPlUFH6SlcMfWl9afXVJpq5q7MNxPMSExiclKZCO232xy0ALX9LeadVP2nwvVrw7e1DVt8SFrRp4owi63cQlHUGbB5rmpNdrt0UuEJbTRzrihxgfyr2HkRUedecJ-Qf5u9EOnNj9d9Vw6wjdPqYBTBwZ43q2TlBuzqi_3bkzbE3cSAPJgzTjizmS9vz9HDubMYDQ--z4EE7s1vwaHhZol-RG3iCqU2JVOJp1ssjb4YNgwga-0GOsjFwSGDQYuusDSSyWMMbKdGgnUzqzB0sAf1wk4rwmUSmC1t-6355URyfXikEpliEvlHBZH1g8bpDyLSSBeRHzrJmrQQIaVfk89T_sCvanxLMVj-jsjNeXM5VLHJi8cW9Sgs1ZjcklW_A26tA7Veaawp5MBFqlWrZMX8uL8L_pZdmCce8Xr8_4lq1Ej1VVsxv9mbqTXHB33HLumbGNT9p7mclapBE5DPzzhivrBCJz6Rjo5PSR8BTz2_sLMxLdCQRuX0LDMTiA9PMEqQRBcTb95JLRC962W9PYoguMYEmDx5AxBaxP4Jy-LeH_hsNQph0QlleAEkY8cbiGb2JuS9DJ1YMFvm7YT3AiQ9uYijh5Wz4NCV5HVvjPpfMzs-Qq5ykoJurgfHRnQjyr3S8AlEWEr-SycHRGEdvwsNITr7zCq_xewDTmHBqfmQFkqolDPj-QjhQSg0LVT8vL70u-ppq9cP-F8Bp-N8byOFDE_BQQzebrMUv_VKpqqiYI_GNpWqX-SUY6BZoZVWMVSIUzZuY8WqXsPstvNdt9nme2LHzjR34KePuOJoSu3YZx_HUuCy4oZe4HgdujAM8QFog21t7cI33_5Y9l169-ZWpaSyeqaKc1JEudx1p-FhrQWGBH3GqqRuheBsrcDLEMMb2IrTivcWWIjo_pasNxOA6I2hpRRv83VwIdBQ_n_Cb5FlS-IvHHK5MMZMad_fBJuzUVmn_42MfnNbBeKJ4IQd7Ru9LbRQACJ2N0JJvKTnbiWzVqm5P0y6-boHf5yawNFqkLLYnTVc2SczX-7pb_kbA8D4_RJ4wgJg2KRvUJdkX9_CLPJjroafoFjLRI6Y5sQ-FDhidFluXWegsXnW5nZPc-gjoc0rR1aF8QzHMuDSWSGYM-gnlTdGDfVMvyyVho9nU71aYAUFjic8bNlJJNHqy6bCXusbtwBRHQoMdaD9ANaYizkci0jH8q1eG6zVthjjQFJhHYDrtjYWeaslw4eU4HdaLiHcCGjpDwc_jeBmixGeouRHIHSoUHf3YZW_-a8RWFygCb9Ab9UwL_dM-1iLJxUtGobmwYs0Qs747FFnaJjqN2er2OJ35PXzpftDP2XnCeuZ0cuP9SdfaVIYHh9J9QWuRtXy1IMm6R8vrvNKT7ad-y4PG2c4y3hz71RZ4ufZxwRpwFDc7xmGN-mDDydOfNB8jsMdfXJoPiwTLPrPu-Z96bFJEBEDUaQSd0fjDbkhTGZ5iVm0v3BIJcP3VCge_FvwhSksYGmKkoHaaIxwENZf4C_HijKdnhE1GbWd0tCkGL7R3ecspPsbg9gUST1yfFEdONMuWmupOtDooPskH9ECwCyt4VmTn6cag7GfHIcWWvwh8xKte6LmJ8EsxNQhmB4SRf5bZ5cuAmLH4tq-VLSHmgGVH6A==",
+							"summary": []
+						},
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "cm_097ffc41c14bb7ea016b31a2a2017087d192ceb866fb6affa9",
+							"type": "program",
+							"call_id": "call_teyr5u0TnLAXug6lVhhQ04hA",
+							"code": "",
+							"fingerprint": "gAAAAABrMaKi196dt24PYHQtvormqLbO9a9RjYKIRGAqm-gUVHamIF0InsWIrxqRyOmJ6GbzN6f6VtuUwJJsexEAp7ojVbQ5sa4OVazWMTejjoR03auCQXnoP2DZ24AzgzKsfPMuExGf7HFxnAQbxNkgh7dCg2Npec1DZeOPQPWIoMXDT_rfOQgFzqTkb7CuJ7gLrC8xsdkIV_rzHKLq50joCgOIN20YLw=="
+						},
+						"output_index": 1,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "cm_097ffc41c14bb7ea016b31a2a2017087d192ceb866fb6affa9",
+							"type": "program",
+							"call_id": "call_teyr5u0TnLAXug6lVhhQ04hA",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a, B2:b}));\n",
+							"fingerprint": "gAAAAABrMaKi3HOv-nwENqC7ed48Ddsapzr2q0Y5j1nHARFak-d-zCnI7yoCnrLg1GqJ_BnKhTtPVNtycqsaA3YC1gU8srJL3YKeAiVZzZ2U0eSAOgJW3mnlyhFQ8Od0wolyJS33qT2EBhcQa5pEnzCGe13ZlBJJNyDb8DfAdyJO5OX2CgcnJs4hL-dTGRc9qzLr6XIDXaGi8PN_Sce4TqsVmLpR92C71GrWYLGQ9KezWyUDlGA4OruZW-wjUpDjcnhgrI9WHBBd3-lVFGzZ59eb_mvT4cIXqeXBA_E0doImZcMzcjSoz-h1xjsg2KHW6B4CI69Jf9b1mLAWr5bB2Wr_6_ZN9_VR_Y1a9k9Mj4OtwXDvm4eXIHxEt50CAD0lmRbH8Yaz1eV09NKdO6A9q8vVh6WSQOOnWg=="
+						},
+						"output_index": 1,
+						"sequence_number": 5
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "fc_097ffc41c14bb7ea016b31a2a20a2487d18548d6b994131287",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "",
+							"call_id": "call_0V9dAvf8rae2rwmI2m6sXXP1",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+							},
+							"name": "get_stock"
+						},
+						"output_index": 2,
+						"sequence_number": 6
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "{\"sku\":\"A1\"}",
+						"item_id": "fc_097ffc41c14bb7ea016b31a2a20a2487d18548d6b994131287",
+						"obfuscation": "prgq",
+						"output_index": 2,
+						"sequence_number": 7
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"arguments": "{\"sku\":\"A1\"}",
+						"item_id": "fc_097ffc41c14bb7ea016b31a2a20a2487d18548d6b994131287",
+						"output_index": 2,
+						"sequence_number": 8
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "fc_097ffc41c14bb7ea016b31a2a20a2487d18548d6b994131287",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_0V9dAvf8rae2rwmI2m6sXXP1",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+							},
+							"name": "get_stock"
+						},
+						"output_index": 2,
+						"sequence_number": 9
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_097ffc41c14bb7ea016b31a2a0f92487d18cee7d254ce7c752",
+							"object": "response",
+							"created_at": 1798415009,
+							"status": "completed",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": 1798415010,
+							"content_filters": [
+								{
+									"blocked": false,
+									"source_type": "prompt",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"jailbreak": {
+											"detected": false,
+											"filtered": false
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 81,
+										"check_offset": 0
+									}
+								},
+								{
+									"blocked": false,
+									"source_type": "completion",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"protected_material_code": {
+											"detected": false,
+											"filtered": false
+										},
+										"protected_material_text": {
+											"detected": false,
+											"filtered": false
+										},
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 234,
+										"check_offset": 0
+									}
+								}
+							],
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "rs_097ffc41c14bb7ea016b31a2a183ec87d1990eb2f155c35620",
+									"type": "reasoning",
+									"content": [],
+									"encrypted_content": "gAAAAABrMaKiRH7so4sGMYF3hY8W5cF3fWTg0IZA8sjKczi01TzPCCoEw1nNqguJWMaQeD26Xg9pmQ2mnbvSW7RYR5MQ1BG_vzC7K38jS6cqfXcbyxFEPVFUhYcximGZaldlNLN1L1w8S-N4SfT3Kh-mdDaRcLgIkxmNAmoHnUUh1VC_vKnuOvEg4TrjyBKTbvQbRCgIutwkSvtaAQwNUSAcvTRnWVVWKzk3_hww9T8N5-OVolHxttcezU0q2GI3XdJbTfuOR4u0xClOGiCiCD0zpxKbM1rI6o8WOkOz97b04R_uR2SLwyQl6zaWUls_5wG9iFkBkQIb1VSPfrp6FphHbv4XvW4nc7z-X7Qnj2rPnXeGycGykRpLpnpLqoWO76LlHqbEEejsSVvVHvK8xL8iWInCpMT8RuLWPQupYp1Om-zlovcLXmBVwhJYoeyscaM5KOIJPIQGNuzXr00YBONskANu3CTkwoE2t4iBTi0pQfG6gquZu8cy6H3rFqjymSzNUrx0o1Ycg9mQI6wIroH9iO2U1iXmOeLo4q1TyMjlXCO89DdEOKpv0EwcnWhrH5GwkPM9Um5sRgfVGonWPND_tHglW8Kl9t_eMbkIqdmPcFDSiRNJ0k21p9oxyPs7wRCOfIPVGyHXog5bKdENJmGRg7Xm_MyNtjOwM2NaucKpHJ5jayqvvIm6wss-l3ykOz_APAEjoY-aTeYSR1WUpUV2DVzOywKu_N7E9PfeJOXarX_6uRi3eu6WvkJPijz-lDsrpDf7-kK5rTQrsM4i0jnx83NtbW9REE9Rw6PFaKbpCw5dwuuXaMND4vCGkZuFk22D_-ldvMmD9q0ATznVoP9qoByWkfXiqMjRxV42m3g_d9Y_u7qnIOvQgi35tuqbW2dzi042T6GbLezEtwzRE4Ht-w6NO5G1YJcP4hz2zBfSPZy38ljoZxTy6Ka0WrF5ovggzR6L44MSGkFDwFe6eGPIaHgvOrtl6KFewId5IlkpO_XUZW4YkKBEihcorLelZP9cemg1yeC64w2G0-kEt-S7vLnozke-8WKbkN_TuheTyP1rNFzHGzNHpzsGFDJFP8vfHGWUaMApMo35Ia6YTdcEfkrqDikYmBbkYHH6CGCfeYyBxDXyw_bNhgQUsMoAdUHz1AYVvkVp8DJz55zS7Omibrr16xuy3902uCom5AYk2OzyqC2oo97efSSMbiMkTzaeMcMZ9Ry3A9QHdUKijaBDN9Ew38KtQJDoeNmXhoZrt05vSOfTPwA9quYDQTEX0bjgDWc2glGt0dtnuEJ6YeA8FvGuKdMR_xAkKwvTIrWXm3Mz-LMvh47KoCAxbwIjvzG5Anf8AAxU1X84LHPx4Tf5vE3itCjcWwu9z4YpPSF-Fmzk-OLRY1xeQCv2jyURSa8AQ3gDCkPNikXDtLi4aAMPKAq7UG6z2Z3IA5b5hZKbhDlnCDcQIscIldhxm3mA9IFl6UpcwgRRlqlGfZxVyc01Ya5JuaQvaJceW00Q7Sqqk1hYiJGJtZpYNGe_L40ACgxaHX4UivGrN1KGil2tW_zljDbH_xLo_3-NgRM7wjR_XBj3SRcQlFup4xWqOLN1zgKWr7Np6JECHaBS60vqDAlKRBTLdD2iKbwKoBbvN3HYZZ0cDPJNHiw2OjqjLyXGA0u1Gh5XkEbk2uTkoQ7DJVJ5bXZVYnkpaDEej-HGrOPK3PYwTqSFYGquSUrEWOIFBbXXb5zdCr5KFdgGNsfHQnTe5E3BAc2l2KljviMosgkFUdBNTtEwlxXX-X8s0eR5lKUj9_f0_A4sXK4M0tIbe7_e22izHL6emoyMSYr5QxzHUUFva48AO08nG0kBwnS1kg_rRPgMRDfBqD-TFJ-QhLqoF5gjgh-94A==",
+									"summary": []
+								},
+								{
+									"id": "cm_097ffc41c14bb7ea016b31a2a2017087d192ceb866fb6affa9",
+									"type": "program",
+									"call_id": "call_teyr5u0TnLAXug6lVhhQ04hA",
+									"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a, B2:b}));\n",
+									"fingerprint": "gAAAAABrMaKifYr6Xyyqq6yN_vq2dYJEjyGi1UHwxBNvlur-eX2PxqeIQzmcsrJObaXJIxo7VIeOKY6t1Vn7SK6DHycCfUENVdAP-k8aklqGiBlF5E-qRw1A8AB8Ln1zrRE9j260iEtT59lbQPDrRu2UmNJE7L6aOhTuiwi3XktXTtad_jeXutl26BWp55Ks2CG2sxmpkBtbY9e5ZJmihks2zJswk1MAIJpFACBxtG3WSS1i-a9dp7bunkFsK8l0Ez4jMlJnf4gQyW8DepfsZslcnXkb7NK5VbYiPW5rvN9cskF-XWF6cckZF54BlQDbhm1IZCcFs_2OqU7yUb2LOxkANkeCmXTvx9UgzV6BUofZwdol6FDTj_Ku5EKoFBRYKo7bvl-wNdw0bnFVoNAn-cxBi0YO9qzWfw=="
+								},
+								{
+									"id": "fc_097ffc41c14bb7ea016b31a2a20a2487d18548d6b994131287",
+									"type": "function_call",
+									"status": "in_progress",
+									"arguments": "{\"sku\":\"A1\"}",
+									"call_id": "call_0V9dAvf8rae2rwmI2m6sXXP1",
+									"caller": {
+										"type": "program",
+										"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+									},
+									"name": "get_stock"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 565,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 0
+								},
+								"output_tokens": 73,
+								"output_tokens_details": {
+									"reasoning_tokens": 23
+								},
+								"total_tokens": 638
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 10
+					}
+				]
+			}
+		},
+		{
+			"name": "a streamed program, reply 2",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "rs_097ffc41c14bb7ea016b31a2a183ec87d1990eb2f155c35620",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMaKiYd2IHqj5rmnnCnfmn04Ryv_oz5uKkFEK03-i49PMYjQpt7xG1GwFnmBErlhPxTp4T8YtxZ4osMFSorXCAKolImOEqnmPL5ZwwwWkuB68wVTzO4GYLaLFt40NFctnfA_UD4ozufSNmTiP_hkvoKx5y2dfr8x2QdUYjxFb9o6j7bkOTYZaHF1FWx1L3xzPXO5LHoz1-6OSn9qjCW6Y5KfO2l7GOFBNE54cjBPlUFH6SlcMfWl9afXVJpq5q7MNxPMSExiclKZCO232xy0ALX9LeadVP2nwvVrw7e1DVt8SFrRp4owi63cQlHUGbB5rmpNdrt0UuEJbTRzrihxgfyr2HkRUedecJ-Qf5u9EOnNj9d9Vw6wjdPqYBTBwZ43q2TlBuzqi_3bkzbE3cSAPJgzTjizmS9vz9HDubMYDQ--z4EE7s1vwaHhZol-RG3iCqU2JVOJp1ssjb4YNgwga-0GOsjFwSGDQYuusDSSyWMMbKdGgnUzqzB0sAf1wk4rwmUSmC1t-6355URyfXikEpliEvlHBZH1g8bpDyLSSBeRHzrJmrQQIaVfk89T_sCvanxLMVj-jsjNeXM5VLHJi8cW9Sgs1ZjcklW_A26tA7Veaawp5MBFqlWrZMX8uL8L_pZdmCce8Xr8_4lq1Ej1VVsxv9mbqTXHB33HLumbGNT9p7mclapBE5DPzzhivrBCJz6Rjo5PSR8BTz2_sLMxLdCQRuX0LDMTiA9PMEqQRBcTb95JLRC962W9PYoguMYEmDx5AxBaxP4Jy-LeH_hsNQph0QlleAEkY8cbiGb2JuS9DJ1YMFvm7YT3AiQ9uYijh5Wz4NCV5HVvjPpfMzs-Qq5ykoJurgfHRnQjyr3S8AlEWEr-SycHRGEdvwsNITr7zCq_xewDTmHBqfmQFkqolDPj-QjhQSg0LVT8vL70u-ppq9cP-F8Bp-N8byOFDE_BQQzebrMUv_VKpqqiYI_GNpWqX-SUY6BZoZVWMVSIUzZuY8WqXsPstvNdt9nme2LHzjR34KePuOJoSu3YZx_HUuCy4oZe4HgdujAM8QFog21t7cI33_5Y9l169-ZWpaSyeqaKc1JEudx1p-FhrQWGBH3GqqRuheBsrcDLEMMb2IrTivcWWIjo_pasNxOA6I2hpRRv83VwIdBQ_n_Cb5FlS-IvHHK5MMZMad_fBJuzUVmn_42MfnNbBeKJ4IQd7Ru9LbRQACJ2N0JJvKTnbiWzVqm5P0y6-boHf5yawNFqkLLYnTVc2SczX-7pb_kbA8D4_RJ4wgJg2KRvUJdkX9_CLPJjroafoFjLRI6Y5sQ-FDhidFluXWegsXnW5nZPc-gjoc0rR1aF8QzHMuDSWSGYM-gnlTdGDfVMvyyVho9nU71aYAUFjic8bNlJJNHqy6bCXusbtwBRHQoMdaD9ANaYizkci0jH8q1eG6zVthjjQFJhHYDrtjYWeaslw4eU4HdaLiHcCGjpDwc_jeBmixGeouRHIHSoUHf3YZW_-a8RWFygCb9Ab9UwL_dM-1iLJxUtGobmwYs0Qs747FFnaJjqN2er2OJ35PXzpftDP2XnCeuZ0cuP9SdfaVIYHh9J9QWuRtXy1IMm6R8vrvNKT7ad-y4PG2c4y3hz71RZ4ufZxwRpwFDc7xmGN-mDDydOfNB8jsMdfXJoPiwTLPrPu-Z96bFJEBEDUaQSd0fjDbkhTGZ5iVm0v3BIJcP3VCge_FvwhSksYGmKkoHaaIxwENZf4C_HijKdnhE1GbWd0tCkGL7R3ecspPsbg9gUST1yfFEdONMuWmupOtDooPskH9ECwCyt4VmTn6cag7GfHIcWWvwh8xKte6LmJ8EsxNQhmB4SRf5bZ5cuAmLH4tq-VLSHmgGVH6A==",
+							"summary": []
+						},
+						{
+							"id": "cm_097ffc41c14bb7ea016b31a2a2017087d192ceb866fb6affa9",
+							"type": "program",
+							"call_id": "call_teyr5u0TnLAXug6lVhhQ04hA",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a, B2:b}));\n",
+							"fingerprint": "gAAAAABrMaKi3HOv-nwENqC7ed48Ddsapzr2q0Y5j1nHARFak-d-zCnI7yoCnrLg1GqJ_BnKhTtPVNtycqsaA3YC1gU8srJL3YKeAiVZzZ2U0eSAOgJW3mnlyhFQ8Od0wolyJS33qT2EBhcQa5pEnzCGe13ZlBJJNyDb8DfAdyJO5OX2CgcnJs4hL-dTGRc9qzLr6XIDXaGi8PN_Sce4TqsVmLpR92C71GrWYLGQ9KezWyUDlGA4OruZW-wjUpDjcnhgrI9WHBBd3-lVFGzZ59eb_mvT4cIXqeXBA_E0doImZcMzcjSoz-h1xjsg2KHW6B4CI69Jf9b1mLAWr5bB2Wr_6_ZN9_VR_Y1a9k9Mj4OtwXDvm4eXIHxEt50CAD0lmRbH8Yaz1eV09NKdO6A9q8vVh6WSQOOnWg=="
+						},
+						{
+							"id": "fc_097ffc41c14bb7ea016b31a2a20a2487d18548d6b994131287",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_0V9dAvf8rae2rwmI2m6sXXP1",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_0V9dAvf8rae2rwmI2m6sXXP1",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_097ffc41c14bb7ea016b31a2a22ffc87d18b64628dee8569d2",
+							"object": "response",
+							"created_at": 1798415010,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_097ffc41c14bb7ea016b31a2a22ffc87d18b64628dee8569d2",
+							"object": "response",
+							"created_at": 1798415010,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "fc_097ffc41c14bb7ea016b31a2a36d4c87d1866df3acbc0fa603",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "",
+							"call_id": "call_zPIOFvtJWalYFkkD5DUXu7Xz",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+							},
+							"name": "get_stock"
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "{\"sku\":\"B2\"}",
+						"item_id": "fc_097ffc41c14bb7ea016b31a2a36d4c87d1866df3acbc0fa603",
+						"obfuscation": "QoTD",
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"arguments": "{\"sku\":\"B2\"}",
+						"item_id": "fc_097ffc41c14bb7ea016b31a2a36d4c87d1866df3acbc0fa603",
+						"output_index": 0,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "fc_097ffc41c14bb7ea016b31a2a36d4c87d1866df3acbc0fa603",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_zPIOFvtJWalYFkkD5DUXu7Xz",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+							},
+							"name": "get_stock"
+						},
+						"output_index": 0,
+						"sequence_number": 5
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_097ffc41c14bb7ea016b31a2a22ffc87d18b64628dee8569d2",
+							"object": "response",
+							"created_at": 1798415010,
+							"status": "completed",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": 1798415012,
+							"content_filters": [
+								{
+									"blocked": false,
+									"source_type": "prompt",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"jailbreak": {
+											"detected": false,
+											"filtered": false
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 215,
+										"check_offset": 0
+									}
+								},
+								{
+									"blocked": false,
+									"source_type": "completion",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"protected_material_code": {
+											"detected": false,
+											"filtered": false
+										},
+										"protected_material_text": {
+											"detected": false,
+											"filtered": false
+										},
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 12,
+										"check_offset": 0
+									}
+								}
+							],
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "fc_097ffc41c14bb7ea016b31a2a36d4c87d1866df3acbc0fa603",
+									"type": "function_call",
+									"status": "in_progress",
+									"arguments": "{\"sku\":\"B2\"}",
+									"call_id": "call_zPIOFvtJWalYFkkD5DUXu7Xz",
+									"caller": {
+										"type": "program",
+										"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+									},
+									"name": "get_stock"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 0,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 0
+								},
+								"output_tokens": 0,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 0
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 6
+					}
+				]
+			}
+		},
+		{
+			"name": "a streamed program, reply 3",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "rs_097ffc41c14bb7ea016b31a2a183ec87d1990eb2f155c35620",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMaKiYd2IHqj5rmnnCnfmn04Ryv_oz5uKkFEK03-i49PMYjQpt7xG1GwFnmBErlhPxTp4T8YtxZ4osMFSorXCAKolImOEqnmPL5ZwwwWkuB68wVTzO4GYLaLFt40NFctnfA_UD4ozufSNmTiP_hkvoKx5y2dfr8x2QdUYjxFb9o6j7bkOTYZaHF1FWx1L3xzPXO5LHoz1-6OSn9qjCW6Y5KfO2l7GOFBNE54cjBPlUFH6SlcMfWl9afXVJpq5q7MNxPMSExiclKZCO232xy0ALX9LeadVP2nwvVrw7e1DVt8SFrRp4owi63cQlHUGbB5rmpNdrt0UuEJbTRzrihxgfyr2HkRUedecJ-Qf5u9EOnNj9d9Vw6wjdPqYBTBwZ43q2TlBuzqi_3bkzbE3cSAPJgzTjizmS9vz9HDubMYDQ--z4EE7s1vwaHhZol-RG3iCqU2JVOJp1ssjb4YNgwga-0GOsjFwSGDQYuusDSSyWMMbKdGgnUzqzB0sAf1wk4rwmUSmC1t-6355URyfXikEpliEvlHBZH1g8bpDyLSSBeRHzrJmrQQIaVfk89T_sCvanxLMVj-jsjNeXM5VLHJi8cW9Sgs1ZjcklW_A26tA7Veaawp5MBFqlWrZMX8uL8L_pZdmCce8Xr8_4lq1Ej1VVsxv9mbqTXHB33HLumbGNT9p7mclapBE5DPzzhivrBCJz6Rjo5PSR8BTz2_sLMxLdCQRuX0LDMTiA9PMEqQRBcTb95JLRC962W9PYoguMYEmDx5AxBaxP4Jy-LeH_hsNQph0QlleAEkY8cbiGb2JuS9DJ1YMFvm7YT3AiQ9uYijh5Wz4NCV5HVvjPpfMzs-Qq5ykoJurgfHRnQjyr3S8AlEWEr-SycHRGEdvwsNITr7zCq_xewDTmHBqfmQFkqolDPj-QjhQSg0LVT8vL70u-ppq9cP-F8Bp-N8byOFDE_BQQzebrMUv_VKpqqiYI_GNpWqX-SUY6BZoZVWMVSIUzZuY8WqXsPstvNdt9nme2LHzjR34KePuOJoSu3YZx_HUuCy4oZe4HgdujAM8QFog21t7cI33_5Y9l169-ZWpaSyeqaKc1JEudx1p-FhrQWGBH3GqqRuheBsrcDLEMMb2IrTivcWWIjo_pasNxOA6I2hpRRv83VwIdBQ_n_Cb5FlS-IvHHK5MMZMad_fBJuzUVmn_42MfnNbBeKJ4IQd7Ru9LbRQACJ2N0JJvKTnbiWzVqm5P0y6-boHf5yawNFqkLLYnTVc2SczX-7pb_kbA8D4_RJ4wgJg2KRvUJdkX9_CLPJjroafoFjLRI6Y5sQ-FDhidFluXWegsXnW5nZPc-gjoc0rR1aF8QzHMuDSWSGYM-gnlTdGDfVMvyyVho9nU71aYAUFjic8bNlJJNHqy6bCXusbtwBRHQoMdaD9ANaYizkci0jH8q1eG6zVthjjQFJhHYDrtjYWeaslw4eU4HdaLiHcCGjpDwc_jeBmixGeouRHIHSoUHf3YZW_-a8RWFygCb9Ab9UwL_dM-1iLJxUtGobmwYs0Qs747FFnaJjqN2er2OJ35PXzpftDP2XnCeuZ0cuP9SdfaVIYHh9J9QWuRtXy1IMm6R8vrvNKT7ad-y4PG2c4y3hz71RZ4ufZxwRpwFDc7xmGN-mDDydOfNB8jsMdfXJoPiwTLPrPu-Z96bFJEBEDUaQSd0fjDbkhTGZ5iVm0v3BIJcP3VCge_FvwhSksYGmKkoHaaIxwENZf4C_HijKdnhE1GbWd0tCkGL7R3ecspPsbg9gUST1yfFEdONMuWmupOtDooPskH9ECwCyt4VmTn6cag7GfHIcWWvwh8xKte6LmJ8EsxNQhmB4SRf5bZ5cuAmLH4tq-VLSHmgGVH6A==",
+							"summary": []
+						},
+						{
+							"id": "cm_097ffc41c14bb7ea016b31a2a2017087d192ceb866fb6affa9",
+							"type": "program",
+							"call_id": "call_teyr5u0TnLAXug6lVhhQ04hA",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a, B2:b}));\n",
+							"fingerprint": "gAAAAABrMaKi3HOv-nwENqC7ed48Ddsapzr2q0Y5j1nHARFak-d-zCnI7yoCnrLg1GqJ_BnKhTtPVNtycqsaA3YC1gU8srJL3YKeAiVZzZ2U0eSAOgJW3mnlyhFQ8Od0wolyJS33qT2EBhcQa5pEnzCGe13ZlBJJNyDb8DfAdyJO5OX2CgcnJs4hL-dTGRc9qzLr6XIDXaGi8PN_Sce4TqsVmLpR92C71GrWYLGQ9KezWyUDlGA4OruZW-wjUpDjcnhgrI9WHBBd3-lVFGzZ59eb_mvT4cIXqeXBA_E0doImZcMzcjSoz-h1xjsg2KHW6B4CI69Jf9b1mLAWr5bB2Wr_6_ZN9_VR_Y1a9k9Mj4OtwXDvm4eXIHxEt50CAD0lmRbH8Yaz1eV09NKdO6A9q8vVh6WSQOOnWg=="
+						},
+						{
+							"id": "fc_097ffc41c14bb7ea016b31a2a20a2487d18548d6b994131287",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_0V9dAvf8rae2rwmI2m6sXXP1",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_0V9dAvf8rae2rwmI2m6sXXP1",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+							}
+						},
+						{
+							"id": "fc_097ffc41c14bb7ea016b31a2a36d4c87d1866df3acbc0fa603",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_zPIOFvtJWalYFkkD5DUXu7Xz",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_zPIOFvtJWalYFkkD5DUXu7Xz",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_teyr5u0TnLAXug6lVhhQ04hA"
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_097ffc41c14bb7ea016b31a2a4acb087d1a56599bd41ee9198",
+							"object": "response",
+							"created_at": 1798415012,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_097ffc41c14bb7ea016b31a2a4acb087d1a56599bd41ee9198",
+							"object": "response",
+							"created_at": 1798415012,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "cmo_097ffc41c14bb7ea016b31a2a5e00887d1ad164547e3114891",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_teyr5u0TnLAXug6lVhhQ04hA",
+							"result": ""
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "cmo_097ffc41c14bb7ea016b31a2a5e00887d1ad164547e3114891",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_teyr5u0TnLAXug6lVhhQ04hA",
+							"result": "{\"A1\":{\"units\":7},\"B2\":{\"units\":9}}"
+						},
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+							"type": "message",
+							"status": "in_progress",
+							"content": [],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 1,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.content_part.added",
+						"content_index": 0,
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"output_index": 1,
+						"part": {
+							"type": "output_text",
+							"annotations": [],
+							"logprobs": [],
+							"text": ""
+						},
+						"sequence_number": 5
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "B",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "JZZ48hWcuLVJM3S",
+						"output_index": 1,
+						"sequence_number": 6
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "2",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "RJXU21yzha3ffvb",
+						"output_index": 1,
+						"sequence_number": 7
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " has",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "n09FdpGRTIwU",
+						"output_index": 1,
+						"sequence_number": 8
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " more",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "tJBpIPrZZQM",
+						"output_index": 1,
+						"sequence_number": 9
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " units",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "FNE2OP5d91",
+						"output_index": 1,
+						"sequence_number": 10
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " in",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "m7a5jT0KvD9fw",
+						"output_index": 1,
+						"sequence_number": 11
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " stock",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "iyHwXYfZig",
+						"output_index": 1,
+						"sequence_number": 12
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ":",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "7SQNSKjxz4iho7W",
+						"output_index": 1,
+						"sequence_number": 13
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " **",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "J7tjNHvjX47eR",
+						"output_index": 1,
+						"sequence_number": 14
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "9",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "l4NqDmYSFMQv3nr",
+						"output_index": 1,
+						"sequence_number": 15
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " units",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "zbpsSAc8Oa",
+						"output_index": 1,
+						"sequence_number": 16
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "**,",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "XJ3K0NB0Xaa5z",
+						"output_index": 1,
+						"sequence_number": 17
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " compared",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "bmw839u",
+						"output_index": 1,
+						"sequence_number": 18
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " with",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "t8luFmVWSu7",
+						"output_index": 1,
+						"sequence_number": 19
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " **",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "oEKO7FQqA51wD",
+						"output_index": 1,
+						"sequence_number": 20
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "7",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "YXzAvvEQ4lFAuqE",
+						"output_index": 1,
+						"sequence_number": 21
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " units**",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "zawTbX8h",
+						"output_index": 1,
+						"sequence_number": 22
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " for A",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "nHdeoHJx6n",
+						"output_index": 1,
+						"sequence_number": 23
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "1.",
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"obfuscation": "yPp7hc10TPtxdB",
+						"output_index": 1,
+						"sequence_number": 24
+					},
+					{
+						"type": "response.output_text.done",
+						"content_index": 0,
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 25,
+						"text": "B2 has more units in stock: **9 units**, compared with **7 units** for A1."
+					},
+					{
+						"type": "response.content_part.done",
+						"content_index": 0,
+						"item_id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+						"output_index": 1,
+						"part": {
+							"type": "output_text",
+							"annotations": [],
+							"logprobs": [],
+							"text": "B2 has more units in stock: **9 units**, compared with **7 units** for A1."
+						},
+						"sequence_number": 26
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: **9 units**, compared with **7 units** for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 1,
+						"sequence_number": 27
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_097ffc41c14bb7ea016b31a2a4acb087d1a56599bd41ee9198",
+							"object": "response",
+							"created_at": 1798415012,
+							"status": "completed",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": 1798415016,
+							"content_filters": [
+								{
+									"blocked": false,
+									"source_type": "prompt",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"jailbreak": {
+											"detected": false,
+											"filtered": false
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 215,
+										"check_offset": 0
+									}
+								},
+								{
+									"blocked": false,
+									"source_type": "completion",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"protected_material_code": {
+											"detected": false,
+											"filtered": false
+										},
+										"protected_material_text": {
+											"detected": false,
+											"filtered": false
+										},
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 109,
+										"check_offset": 0
+									}
+								}
+							],
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "cmo_097ffc41c14bb7ea016b31a2a5e00887d1ad164547e3114891",
+									"type": "program_output",
+									"status": "completed",
+									"call_id": "call_teyr5u0TnLAXug6lVhhQ04hA",
+									"result": "{\"A1\":{\"units\":7},\"B2\":{\"units\":9}}"
+								},
+								{
+									"id": "msg_097ffc41c14bb7ea016b31a2a87e2087d19619c92f04c76e1a",
+									"type": "message",
+									"status": "completed",
+									"content": [
+										{
+											"type": "output_text",
+											"annotations": [],
+											"logprobs": [],
+											"text": "B2 has more units in stock: **9 units**, compared with **7 units** for A1."
+										}
+									],
+									"phase": "final_answer",
+									"role": "assistant"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 663,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 0
+								},
+								"output_tokens": 26,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 689
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 28
+					}
+				]
+			}
+		},
+		{
+			"name": "a program without a client tool",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Compute 48271 * 69621 + 13 with a program."
+						}
+					],
+					"tool_choice": {
+						"type": "programmatic_tool_calling"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0ba6b75ca85ce16f016b31a2a8cbf487d1bce5c0f719abca6f",
+					"object": "response",
+					"created_at": 1798415016,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798415018,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 75,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 69,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 800,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "cm_0ba6b75ca85ce16f016b31a2a9c5d087d1810d5a04966f7000",
+							"type": "program",
+							"call_id": "call_cPVSisTharSILPgKpPJHwPv1",
+							"code": "const result = 48271 * 69621 + 13;\ntext(result);\n",
+							"fingerprint": "gAAAAABrMaKqbP84PUBNZcXiePtk31U5Bz8DrGuD6EoFHGqMh68fM2IjRS3jN4pp8kaUOD5o97ksV0ANcqt46lhvEaXoCVxgtPgC75tu65_3vjMLlDFCQfluJJbzvtdLCW9aSb7MYVhVfqBS5NgzpIdh_-jJhjxPyB3xXhQKwuJYdOc8j6Gph4Rm2noOtvcO6y2LYwg9TaQ22Dgp4l4R80HXPtinuR5oyonBgcEjoxGQPZTDkbL5uEfBsISwpCjTE6s9BWkhyAetH5Nve-DWXtxRnupKC3PIHZO4CbbcyE-lQhSnfyJ5bXk="
+						},
+						{
+							"id": "cmo_0ba6b75ca85ce16f016b31a2a9c74087d194630663a7e4d550",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_cPVSisTharSILPgKpPJHwPv1",
+							"result": "3360675304"
+						},
+						{
+							"id": "msg_0ba6b75ca85ce16f016b31a2aa051c87d1b9a44b69af298235",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "3360675304"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": {
+						"type": "programmatic_tool_calling"
+					},
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 678,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 35,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 713
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a finished program",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 100,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "rs_020676b2e27462cc016b31a29bfce487d19803921c208b8083",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMaKcsTNklqI6RDm_PwL1BGkEAyQBalLBocACQc1Kob9T1fFTA1cJrjjeJMO--BzxErzAnXmR5pNpw1yyYUnEtv1UWxSzbS5833V6bOf1of5CPEraPwxJF7EokuDNMo_kmLU1H6YMSUN3VQdAF85VDMyUUX_knjfW505tVnIoRWxsWmQqgUfQpnIl36A8K_xHc7PM58K3HoENpvi64II3IUiWSPlfDkmfpUJxzyUrVmvZ6RPM5HH--iYq2jatdBXXCq10dwHHB-vFC9hAbD99iN0x9n1IHc2ENcxwqy3OGG3cjJ7YIhJzBIWZW66EmOycVIT0vVZPkt53zyRPcuY529enPA6WJJ-z63hsRAt4K-jvuAZnUmNtZgIDz6yPlw1kqqeQIwy64VnKr7vW3j6uhvu1HsAWJLz6z0UllopJk2UeyN1CQVZti9fgBf_GjaqGBqWS2sVa6ELx7fPT-Cd5tn_-nQ4zrS5b4FoOZ0JH9UUNXGTko-YPTwutQPI_4Ynixu4xPW-rSEfccwC_M9m8YZ3HH3i6zb7-fcP03S2VPOPRvq4lqBkxQa5j3Eb2nyBbGi_jiKI9EX0BnSS_SEH2Vt_vnGQngUwVh95sjNmOb3ji8p8khkKWf0My53qpuFgPmxML6Msb1uWWm2FaSiZKkbuNFdCVCR7e7tPXZyi0AF4qtQGMi9jEs3XQEJkLUCssFhsiG_gmTJwUHBO1FT_ZPleIxQ81Edr2KXmaNU0zbpXJZo0swtZecmt0mLxQV4ru2Ll0KFOtpIeCH5PYPZAEfccH6jeak86f-WC1j2EB5vXc4mwRpOXS_7Aw4xhjZeD709mvO_y_1X-mgkbLSpDn7yj8q0D_sg-GUNCY7HyBJEXfuInLkZTxdv8EZnb7-fOgZmMeRQePYSq_FrWJyUmacjenZgZCCW_Don1mJFk57n5Tl8zeXQtya7Ta7JF_wjuCumOe_ec6IEYzfvysTsdQ9aICJZPxqmmVKjWKTA_WN5AtOeME9cN19ynFaONGX4kpPyrlqucAEslhWr0aqvrmc-fPIr3aUz9Zl13Zit50cErwpWJ8tNhsSdN-L1t6VT6aHHgl12f31ObEnI9_3VIqSpw7mRoIQqsTL8eXx2KzHQNPbVGHKHmApNsN5JiZxK3QWcwvPrHJWkTjVCyVV2BtUmF_WcWlkHbEzleFagZ7AWktMx8WxmB3bSnTtr9zwMmuTGKhrGfjAogT59EXLGLX5BB7RgRcbn0BsNMq9bNsDa28Ju0swFtpGLDxKLlRluaVnJTPW6l3mLS2c9JlGpLQWYzgdBnJEuM91g7iGs1_8V6oopMha_EwGHIDc9q1MQbmH8bExnBsLJGhbyfD2XjV8Uan3RhqrSi8LKnK4zgY-SVWk-yX-re-6E0r4bhmzjIUPUKO4PyQn7S0hS8vWYO_T-ECr39t834l4SA-vAf0vMWIoaYzZt8PXFEDUdPyCbUb5sNL2SQYu5Qo86Iuj-HG8vRVe8A-JI-x0VRHzNjNswxFpMLNKdhd_Yt8K4C25pRyTGEkpODP8vN4IITjBjqWhHHcZqpsMhG6aRVD8a3P1au7VWbVQhB79xzGP1ny2LyN8zqPVgP6-M-pnrkUCQfmGC6Dh9gH3Ym2ByldwmJdPllrS5RWO8FOI-uDtoYjFUf0ologiv5WI-kByIqJxe0fvL5HV9YX2NcYEzkqfJkD7dvh43-sEbT4qftb07BkWeb-lQGY2VheV6vcqnuvWwQ8nGBvA0dykTSvK_YkHO1zFGId6ueLWYh7kQ1f7dxbP1TTHXJArPgQbnHFNGlLMJygvMIXnpfiDzhOxlvZIWp6pi3Y67KovAnTJfH9oAY8jYQqXycqr9zTtMq_Z3E7EQnwa2I9yw==",
+							"summary": []
+						},
+						{
+							"id": "cm_020676b2e27462cc016b31a29c702087d1a7487799cd519c5c",
+							"type": "program",
+							"call_id": "call_g0XQP3iVIEc69HxjG5YlWJj9",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a, B2:b}));\n",
+							"fingerprint": "gAAAAABrMaKcrfttucLegfz9x5uzu_auJFocAWbTxwPwXELY232esyxPWuchy6TmP_7nLxqM83KDThYWPK7wyND2vCeHYBJ5I0ON4d7WE8oZWg1h9s_E1QImhZWgJjLhqHlrNa3PKAzgJG_bts4FbSn7boMfNEhxYj3fkWLXV0L0y-JPk04r-H0h7ABzHeZn__kX0iig48c485jVK-5h00sJ8-nYb_m_vjB2cymJpbVdPme9UnJummZqf8b30fsCbI-9zj10_0hMpj3Q8JqPAjIkGBgHs_x3-oKS2PBAIdZdAxRQ2-MBsyRcfeeXNQ_whR-ADW5XCT1jRbryj6Kxafk3M9IF0jwmQZJUw76DSZ5aX5fw7505vyo55qqGkkv6oMJZ9RK1Cqjbr0gKyn_uVbNeqj16oWLemQ=="
+						},
+						{
+							"id": "fc_020676b2e27462cc016b31a29c71f087d18aaaef94adcf979a",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_PW5giBEBgRezmqizMf3nwfug",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_PW5giBEBgRezmqizMf3nwfug",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							}
+						},
+						{
+							"id": "fc_020676b2e27462cc016b31a29dca7887d1bc45cab44233c888",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_4W3xW7woOkVTfjtoxWUQp8Rp",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_4W3xW7woOkVTfjtoxWUQp8Rp",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							}
+						},
+						{
+							"id": "cmo_020676b2e27462cc016b31a2a031f887d1b6cc5c4f114c099b",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_g0XQP3iVIEc69HxjG5YlWJj9",
+							"result": "{\"A1\":{\"units\":7},\"B2\":{\"units\":9}}"
+						},
+						{
+							"id": "msg_020676b2e27462cc016b31a2a09d3c87d19ea7c47fbdb67e5e",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: **9 units**, compared with **7 units** for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Say bye."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_020676b2e27462cc016b31a2aa68e887d191b6de50fb6231f3",
+					"object": "response",
+					"created_at": 1798415018,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798415018,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 455,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 4,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 100,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_020676b2e27462cc016b31a2aadedc87d192ba1fae1ffbfc42",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Bye!"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						},
+						{
+							"type": "function",
+							"allowed_callers": [
+								"programmatic"
+							],
+							"description": "Returns how many units of a product are in stock.",
+							"name": "get_stock",
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 701,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 707
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a finished program without the tool",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 100,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "rs_020676b2e27462cc016b31a29bfce487d19803921c208b8083",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMaKcsTNklqI6RDm_PwL1BGkEAyQBalLBocACQc1Kob9T1fFTA1cJrjjeJMO--BzxErzAnXmR5pNpw1yyYUnEtv1UWxSzbS5833V6bOf1of5CPEraPwxJF7EokuDNMo_kmLU1H6YMSUN3VQdAF85VDMyUUX_knjfW505tVnIoRWxsWmQqgUfQpnIl36A8K_xHc7PM58K3HoENpvi64II3IUiWSPlfDkmfpUJxzyUrVmvZ6RPM5HH--iYq2jatdBXXCq10dwHHB-vFC9hAbD99iN0x9n1IHc2ENcxwqy3OGG3cjJ7YIhJzBIWZW66EmOycVIT0vVZPkt53zyRPcuY529enPA6WJJ-z63hsRAt4K-jvuAZnUmNtZgIDz6yPlw1kqqeQIwy64VnKr7vW3j6uhvu1HsAWJLz6z0UllopJk2UeyN1CQVZti9fgBf_GjaqGBqWS2sVa6ELx7fPT-Cd5tn_-nQ4zrS5b4FoOZ0JH9UUNXGTko-YPTwutQPI_4Ynixu4xPW-rSEfccwC_M9m8YZ3HH3i6zb7-fcP03S2VPOPRvq4lqBkxQa5j3Eb2nyBbGi_jiKI9EX0BnSS_SEH2Vt_vnGQngUwVh95sjNmOb3ji8p8khkKWf0My53qpuFgPmxML6Msb1uWWm2FaSiZKkbuNFdCVCR7e7tPXZyi0AF4qtQGMi9jEs3XQEJkLUCssFhsiG_gmTJwUHBO1FT_ZPleIxQ81Edr2KXmaNU0zbpXJZo0swtZecmt0mLxQV4ru2Ll0KFOtpIeCH5PYPZAEfccH6jeak86f-WC1j2EB5vXc4mwRpOXS_7Aw4xhjZeD709mvO_y_1X-mgkbLSpDn7yj8q0D_sg-GUNCY7HyBJEXfuInLkZTxdv8EZnb7-fOgZmMeRQePYSq_FrWJyUmacjenZgZCCW_Don1mJFk57n5Tl8zeXQtya7Ta7JF_wjuCumOe_ec6IEYzfvysTsdQ9aICJZPxqmmVKjWKTA_WN5AtOeME9cN19ynFaONGX4kpPyrlqucAEslhWr0aqvrmc-fPIr3aUz9Zl13Zit50cErwpWJ8tNhsSdN-L1t6VT6aHHgl12f31ObEnI9_3VIqSpw7mRoIQqsTL8eXx2KzHQNPbVGHKHmApNsN5JiZxK3QWcwvPrHJWkTjVCyVV2BtUmF_WcWlkHbEzleFagZ7AWktMx8WxmB3bSnTtr9zwMmuTGKhrGfjAogT59EXLGLX5BB7RgRcbn0BsNMq9bNsDa28Ju0swFtpGLDxKLlRluaVnJTPW6l3mLS2c9JlGpLQWYzgdBnJEuM91g7iGs1_8V6oopMha_EwGHIDc9q1MQbmH8bExnBsLJGhbyfD2XjV8Uan3RhqrSi8LKnK4zgY-SVWk-yX-re-6E0r4bhmzjIUPUKO4PyQn7S0hS8vWYO_T-ECr39t834l4SA-vAf0vMWIoaYzZt8PXFEDUdPyCbUb5sNL2SQYu5Qo86Iuj-HG8vRVe8A-JI-x0VRHzNjNswxFpMLNKdhd_Yt8K4C25pRyTGEkpODP8vN4IITjBjqWhHHcZqpsMhG6aRVD8a3P1au7VWbVQhB79xzGP1ny2LyN8zqPVgP6-M-pnrkUCQfmGC6Dh9gH3Ym2ByldwmJdPllrS5RWO8FOI-uDtoYjFUf0ologiv5WI-kByIqJxe0fvL5HV9YX2NcYEzkqfJkD7dvh43-sEbT4qftb07BkWeb-lQGY2VheV6vcqnuvWwQ8nGBvA0dykTSvK_YkHO1zFGId6ueLWYh7kQ1f7dxbP1TTHXJArPgQbnHFNGlLMJygvMIXnpfiDzhOxlvZIWp6pi3Y67KovAnTJfH9oAY8jYQqXycqr9zTtMq_Z3E7EQnwa2I9yw==",
+							"summary": []
+						},
+						{
+							"id": "cm_020676b2e27462cc016b31a29c702087d1a7487799cd519c5c",
+							"type": "program",
+							"call_id": "call_g0XQP3iVIEc69HxjG5YlWJj9",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a, B2:b}));\n",
+							"fingerprint": "gAAAAABrMaKcrfttucLegfz9x5uzu_auJFocAWbTxwPwXELY232esyxPWuchy6TmP_7nLxqM83KDThYWPK7wyND2vCeHYBJ5I0ON4d7WE8oZWg1h9s_E1QImhZWgJjLhqHlrNa3PKAzgJG_bts4FbSn7boMfNEhxYj3fkWLXV0L0y-JPk04r-H0h7ABzHeZn__kX0iig48c485jVK-5h00sJ8-nYb_m_vjB2cymJpbVdPme9UnJummZqf8b30fsCbI-9zj10_0hMpj3Q8JqPAjIkGBgHs_x3-oKS2PBAIdZdAxRQ2-MBsyRcfeeXNQ_whR-ADW5XCT1jRbryj6Kxafk3M9IF0jwmQZJUw76DSZ5aX5fw7505vyo55qqGkkv6oMJZ9RK1Cqjbr0gKyn_uVbNeqj16oWLemQ=="
+						},
+						{
+							"id": "fc_020676b2e27462cc016b31a29c71f087d18aaaef94adcf979a",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_PW5giBEBgRezmqizMf3nwfug",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_PW5giBEBgRezmqizMf3nwfug",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							}
+						},
+						{
+							"id": "fc_020676b2e27462cc016b31a29dca7887d1bc45cab44233c888",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_4W3xW7woOkVTfjtoxWUQp8Rp",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_4W3xW7woOkVTfjtoxWUQp8Rp",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_g0XQP3iVIEc69HxjG5YlWJj9"
+							}
+						},
+						{
+							"id": "cmo_020676b2e27462cc016b31a2a031f887d1b6cc5c4f114c099b",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_g0XQP3iVIEc69HxjG5YlWJj9",
+							"result": "{\"A1\":{\"units\":7},\"B2\":{\"units\":9}}"
+						},
+						{
+							"id": "msg_020676b2e27462cc016b31a2a09d3c87d19ea7c47fbdb67e5e",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: **9 units**, compared with **7 units** for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Say bye."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Input item type 'program' requires the programmatic_tool_calling tool.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": "invalid_value"
+					}
+				}
+			}
+		}
+	]
+}

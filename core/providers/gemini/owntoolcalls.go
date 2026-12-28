@@ -21,6 +21,7 @@ const (
 	OwnToolMaps             = "googleMaps"
 	OwnToolURLContext       = "urlContext"
 	OwnToolCodeExecution    = "codeExecution"
+	OwnToolFileSearch       = "fileSearch"
 )
 
 // OwnToolCall is the start or the end of a call that Gemini makes to one of its own tools.
@@ -76,10 +77,10 @@ type ownToolCalls struct {
 	// that it ends with.
 	ran     *ownToolCall
 	outcome string
-	// search is the reply's first web search, and searches and places are the queries for the web and for
-	// Google Maps.
-	search           *schemas.ResponsesMessage
-	searches, places queries
+	// search and fileSearch are the reply's first web search and file search, and searches and places are the
+	// queries for the web and for Google Maps.
+	search, fileSearch *schemas.ResponsesMessage
+	searches, places   queries
 	// searched reports a search of the web or of Google Maps, and consumed another tool, such as a page
 	// fetch, whose results Google bills as input.
 	searched, consumed bool
@@ -173,6 +174,14 @@ func (c *ownToolCalls) call(tools []string, made *ToolCall) {
 				c.wait(made.ID, c.start(tool, nil))
 			}
 		}
+	case made.ToolType == "FILE_SEARCH":
+		// Google names neither the queries nor what each search found.
+		search := c.start(OwnToolFileSearch, &schemas.ResponsesMessage{
+			Type:                 schemas.Ptr(schemas.ResponsesMessageTypeFileSearchCall),
+			ResponsesToolMessage: &schemas.ResponsesToolMessage{ResponsesFileSearchToolCall: &schemas.ResponsesFileSearchToolCall{Queries: []string{}}},
+		})
+		c.fileSearch = cmp.Or(c.fileSearch, search.item)
+		c.wait(made.ID, search)
 	case made.ToolType == "GOOGLE_MAPS":
 		c.places.add(written)
 		c.wait(made.ID, c.start(OwnToolMaps, nil))
@@ -211,6 +220,9 @@ func (c *ownToolCalls) answer(result *ToolResponse) {
 			continue
 		}
 		call.item.Status = schemas.Ptr(schemas.ResponsesResponseStatusCompleted)
+		if call.item.Action == nil {
+			continue
+		}
 		if fetch := call.item.Action.ResponsesWebFetchToolCallAction; fetch != nil && unread[fetch.URL] != "" {
 			// The event that started the item can still hold its message.
 			message := *call.item.ResponsesToolMessage

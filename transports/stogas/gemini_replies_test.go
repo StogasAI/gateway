@@ -143,8 +143,8 @@ func (c geminiCall) view(refused error) string {
 }
 
 // geminiClient writes a recorded request of one turn as a client of an interface would, or returns "" where the
-// interface cannot state it: Gemini's own tools are on Responses alone, and a seed and stop sequences on Chat
-// Completions.
+// interface cannot state it: Gemini's own tools are on Responses alone, but for an odd file search, and a seed and
+// stop sequences on Chat Completions.
 func geminiClient(t *testing.T, recorded providerExchange, path string) string {
 	t.Helper()
 	var asked struct {
@@ -175,7 +175,7 @@ func geminiClient(t *testing.T, recorded providerExchange, path string) string {
 	}
 	chat, config := path == geminiChatPath, asked.GenerationConfig
 	ownTools := slices.ContainsFunc(asked.Tools, func(tool map[string]json.RawMessage) bool { return tool["functionDeclarations"] == nil })
-	if chat && ownTools || !chat && (config.Seed != nil || config.StopSequences != nil) {
+	if chat && ownTools || !chat && (config.Seed != nil || config.StopSequences != nil) || geminiOddFileSearch(recorded) {
 		return ""
 	}
 	quoted := func(value any) string { return encodeJSON(t, value) }
@@ -294,7 +294,7 @@ func geminiSaid(t *testing.T, recorded providerExchange, path string) (view, cha
 func TestGeminiAnswersRealRequests(t *testing.T) {
 	catalogtest.UseFallback(t)
 	answered := map[string]int{}
-	for _, capture := range []string{"google-ai-studio/generate-content-code-execution", "google-ai-studio/generate-content-files",
+	for _, capture := range []string{"google-ai-studio/generate-content-code-execution", "google-ai-studio/generate-content-file-search", "google-ai-studio/generate-content-files",
 		"google-ai-studio/generate-content-implicit-caching", "google-ai-studio/generate-content-malformed-calls", "google-ai-studio/generate-content-models",
 		"google-ai-studio/generate-content-quotes",
 		"google-ai-studio/generate-content-request-fields", "google-ai-studio/generate-content-service-tiers", "google-ai-studio/generate-content-tool-combination",

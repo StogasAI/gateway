@@ -1,0 +1,1158 @@
+{
+	"shows": "Azure's Responses API runs programs for GPT-5.6 and every later model, and refuses the tool with 400 for every earlier one, Codex models included. Microsoft's pages do not name the tool.",
+	"recorded": "2026-12-28",
+	"exchanges": [
+		{
+			"name": "gpt-5-nano",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5-nano",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5-nano-2025-08-07.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.1-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.1-codex-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex-max",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex-max",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.1-codex-max-2025-12-04.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex-mini",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex-mini",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.1-codex-mini-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.2",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.2-2025-12-11.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2-codex",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.2-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.2-codex-2026-01-14.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.3-codex-2026-02-24.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4-2026-03-05.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4-mini-2026-03-17.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4-nano-2026-03-17.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-pro",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-pro",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4-pro-2026-03-05.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.5",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.5-2026-04-24.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-terra",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-sol",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "program",
+							"id": "cm_1",
+							"call_id": "call_1",
+							"code": "text('1')",
+							"fingerprint": "none"
+						},
+						{
+							"type": "program_output",
+							"id": "cmo_1",
+							"call_id": "call_1",
+							"result": "1",
+							"status": "completed"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		}
+	]
+}

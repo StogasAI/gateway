@@ -1,0 +1,2061 @@
+{
+	"shows": "On the Gemini Developer API, a file search of Gemini 3.5 Flash-Lite names in a reply neither its queries nor what each search found, only that it ran, as signed parts. The grounding cites the files by name, with their metadata, and a stream has it in the last event. A reply counts what the searches found as the input of its tools. A filter is a text in the language of AIP-160, whose strings stand in double quotes with \\\" and \\\\ as the only escapes and where a hyphen before a key turns the comparison into its opposite, and topK is a limit from 1 to 50. The search runs beside functions and code, and the next step takes its parts back. Of two file searches, Google runs only the last. It refuses one beside URL context, a value that is a list, a key in quotes, and a store that the project does not hold, the last with 403.",
+	"recorded": "2026-12-28",
+	"exchanges": [
+		{
+			"name": "a search",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "When does the office in Oslo open on Mondays, and who do visitors ask for? Search the files."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								]
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"thoughtSignature": "EsACCr0CCAISuAIBWNUHezZnmQvckaPd7a72UhBBn0cV7FuGuL08Rcw8qUyOCOnYRGkKBfZms0jMtGLCpG693VKuXvuiF3hLAjHhAVQWx1RXyqomcSQKYIJ10P7w4B/VWvGquIWyZuDKnSuuJ9sRi6opeQlxlabMr2fJAeM4rrSudatMicQXOKxgOKvgA5Dfm4A4vwqViHcSK9VqqnaXOkpR2W4OFg0mMGDUiitKEn0kfaMZqg1auVT2Q0qvvpabPNTrbxNQ4V6nJHRhbdHSBf4v+3zE6U9LCp4zMrI0CTeFkjV3oqMK+vJBZPfQg2mSJ7WXM1/UIq3S0QFSZ/7TnIo8oRJmPCZB0v3ueEVlxpgur96YurPfinIfVFK0tgO7SttvymJrB7uD9pky+WTT92z2lkjpGA7C3wLDZSo9EdBfb3s=",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_14375143043788669713"
+										}
+									},
+									{
+										"thoughtSignature": "Er4JCrsJCAIStgkBWNUHexRgx2h1kdQsbhyFzmVvxH37uyjFqQ5ckQfOd7PqqxuhmAPrnmRK0YxC9gXTglHAHYTOlKDfSSTbuduMUG+eNM7CDEjRfSKSdpCscBLdne+ITMKUdU/Bsxa3NVplCVg4RRXkHH+/ioY/WeKfeNhIkNP1hhS/3A/aKR75ju155kbAdDN5/EFfByMkGQSAx9APgCdF4ogTTR/+jqm1zD+PqrilrApu6SuaeNvNmZrQSFpGOAAl7AuHcoTkgH9Z5YtXii5gofiDEv5U6MXeVJwQnZfUv7vt6LAYh4VBz5T2CxiJ8NBOwUN3yxIL3JBPqUfcH89Wmu4mIBGURM6Xb2GQTL7tBpnzCt1ClCa7Ym8JERzaoiZWqKfay10fTJKEFiOmYdU3mC9BqZ2rrD1gjXtdTRANIYhzd2JiSf/2/3TjpnI9fu5pBNGZkanUxP710Pw9gi/YRfhz+Q3gmyvHVoCyiZN9wEQjRAyAfXErHRwFHdPXvLORq485+WbU2wafBoW2UaQkOqyTyqx3w+PXt43/4wna+6xEOaAZx3Ra4kX/RMyRoxHZUo99uznMUkyWexYoYooMn8K8iS1wFkxcNFzO2UMiOZ0h836K3jEw74zHJ1p3qhugved2XND3/mtHj//6Qu+8SGaSR+ZOgSszKnnAVcbytdM5egS5LE9zR5F4gvp7Lv7aG2pp/sAUEZdd2Kgq0atdtDHa9mnRcXmP+qchfaWlbN7j7SR2e7+iHUN8H/AoxTSfpWbtfoTT47ymZ/F8nBskThKtafQ0TQD3fzFpK/qOvoEzQTB7HyI6ilBjl6tuPfn7YJbfFE8MkjoP9et8KXDL4FonHl/pgtS01Plg3KmkzQlROokU+7cS11RIdOFCuyYrqOiFDB30bfI+qWiU7PJa2pLURbb6gQewXKM0m3XJFqQVMWvLTE5oD/ekz8w+V+kznHObjuLbDJgtkzafARdLayul5ZxIk+uZDyWW3H8LUV6S8pSEGFTI2kx+l7j/Ms/8VYZ0jhSnof7ek5IfSY/ijS06EvwE+DfCu5uwb8S/H652h3DwDxI4yB2/nXqkb5EcGXcZcLVjMErFQWJNd0tYouOU9EFZ7ZHk0NzCv1WHiEbVCCH+hhrN5jHlLToJfdxpC3uXlvvVj9ht432c1Fcqf7aSGEtd5tbs30LMa0bG/25hW0GUeQXtdcQPhxmCoHeFlxjyhWYAkKGk1DfSg4C5LliU/suePEcLcjfq+LwgyY3+ojpUhSyBKTRU5QBvEvsEqNPKpkJssYVy0YF3f2ZJQa/ogp1LNVbzNDbhy70HI3NlByONVfe61eiInm+bUZZR6Wpd87ZSvNOzwPM+VXZCL+XNeA498t1HfCk2x0wshZPtjHOphwKhxLOAYgUz3JZqI9PxlSdnGnT/rBJUUInmLnuNRXhVk0VysRkokF1I2usIoZymF+wGKS1omboGjjmYaThNgLJoQMPJxXCKi5l4c4iVtjNWdr9Amt3ODixy5CHea+VV2El7rlsxEdPEA6ytyZHLofALQAsWgERCyzQGcaGkYwzIBbVF8pndnqKlPi53BBlvFBOivb/tXBAHXxYnii/3vQBbtWd4dBqZPzk=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_14375143043788669713"
+										}
+									},
+									{
+										"text": "The office in Oslo opens at 09:15 on Mondays, and visitors should ask for Ingrid at the desk.",
+										"thoughtSignature": "EqQBCqEBAVjVB3sMTZZdrb0kqasgYooMKp+8lxmcs7J06/Pm5WF4EiFA/47nvHl0lyGgaXSr/jQN2ptqxgwf5wBgdG7xeg/HoYzDterYZ7m2bNU75lOXgY4QgI468plMOtU66UtjPkQ9FRGvEp9ftbh+5Xf4seOVhRo7Vi3utJqZUieI262YASxJ+zllB6iTqBaqzdW7qne22c00J6L9R+jk9EhLY3Y="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "handbook.txt",
+											"text": "The office in Lisbon opens at 07:45 on Mondays. The office in Oslo opens at 09:15 on Mondays. Visitors to Oslo ask for Ingrid at the desk.",
+											"fileSearchStore": "fileSearchStores/contract-rr827pyepwk0",
+											"customMetadata": [
+												{
+													"key": "topic",
+													"stringValue": "office"
+												},
+												{
+													"key": "year",
+													"numericValue": 2026
+												},
+												{
+													"key": "owner",
+													"stringValue": "O\"Neil \\ Søn"
+												},
+												{
+													"key": "tags",
+													"stringListValue": {
+														"values": [
+															"hours",
+															"desk"
+														]
+													}
+												}
+											]
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 92,
+											"text": "The office in Oslo opens at 09:15 on Mondays, and visitors should ask for Ingrid at the desk"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 22,
+						"candidatesTokenCount": 50,
+						"totalTokenCount": 538,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 22
+							}
+						],
+						"toolUsePromptTokenCount": 466,
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 466
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "O7cxa66xJOOmxdIPlpfV2AM"
+				}
+			}
+		},
+		{
+			"name": "a search in a stream",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "When does the office in Oslo open on Mondays, and who do visitors ask for? Search the files."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								]
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"thoughtSignature": "ErwCCrkCCAIStAIBWNUHe0xDWh6pIxD5wcBtJZN1ay71KfAmKkSrxEygpaps65Rmbg8r2vb28wduuriBb1ymAKjrl4VbqYRyld4i6EjU5zv0LRQ9a4YRELOatXbmjlvPyHs1+ZQidZW2hYPPUZ0uK2FOisib1a4JATeLAUvvjeT1apPUKfuy73hyCbNJsrpD3/c/NgUOO9+HJ+dAZi3xBMSe60yH7yloguFuMSKQsQatMNpW+LNINwXmA0gElQ5IRTU6WBJvCmC7Xp8sCIcVCI+Pu5ycX2UP9CdffuLf6fUAi/0UjQl6Xw9LSbtzn8SyCi+jHwMTB70gbV/CgS1/HMZqtVe81U/MMFA/uC+0b1iWmhWgy16SJPpjm4jG0lNAwwM6o7ZmHiYa4bAaXXUxNS8iDg1uyC0FxsQO6wGmpQ==",
+											"toolCall": {
+												"toolType": "FILE_SEARCH",
+												"id": "call_4846738468865247752"
+											}
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"candidatesTokenCount": 21,
+							"totalTokenCount": 43,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "Pbcxa9mUEajNytMP-8ah6QI"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"thoughtSignature": "EroJCrcJCAISsgkBWNUHe4uUdoD05OTrpC7M5nq5wmBHl7buPFaAbYUBjjjQJBSQ4ZyHPwMzlEU0XHw6xjD8tYfzSeXdQa0GytkNY0cViznqmwUpwAkebiX5NDIwknuLOV5BOfcD5hKu/KNqdMNnKdOoKeO0x+oNbP53cidlPr+4fkDTP/bUqfJbU8udI3NafF2PV63JWy0VAtjs921IoS649RWGZf25w6kXmh06Or3m/osX7oYsKNsC8b/J3yE6VJ0jVxRBfeVT85SHWKk5jLRgVuu/NR2z3Ygbd8JKnVlwVl9Fee+Bus0D3+WIC+AblBExKhyvBqB2/deoS56skYKmY/xFMF4cT9BGPQEO19zWTfomd9Jh/fXJncg4Qroy/jVexjdd1bYXf7X+6nlkIYAWGovA/0yO/0sgTittQDZA0P7zIn7Ow8U6YKeEG+ZkXswIqnaP0uFQTGoAg6hmjlCZvDmHUgYgCGTrLNOt0AYLxjOVeEaknE0p/flflrOcRzG78WpipbRilhFYgMGcfX0ylqtoQFqleMx5cl1zz2QtRxU9l9W47qydihnQBs7HtsC81W4PdepniBM8vXRaKbgRB3Fus/aapfVO6Ll2Vcd2VEu1kgNThIP/NXuc41+IFrPfQXE0hEv1Rk4aWKdJ16pIAoskzisAL2XXfEo7A6jdNRDH7Uu/KjT1ujRuv6v9G23Ww2/R57IDEvW6eYVh/zvnfEAFIKSJMC6Oe5Q10WTHcjIv5FcLQu8c00Sc8DyTlVIwEcUCfTTMHX6lGmpB+J7E1CJV0K2O9tNcIc/l9LmMxDFy5Ic9t7NF+act3eybPhjLaLqT5Exx8xm3Z7VEPblrr7HBANLBIJ5fhIpDYRIhXENPyuaVyZ3/oiD7PukypRpHAfosJzGWyeU8BjSdDFK+Xts4UBKmo5Jiz1YpUdhqh4CxSfqCdJhKB1n6BEx4KGxTONiNBUvq9pRVdgfCrJ/aFiRbcwxhQBW7PZ6AhOlZYedDrHmWn7SwRVWLywqGsPsEt5f0Y9VKsxC1WDZek3sPk+ssg5QcNUrRKZ/elEWHF4Fqblw6H12M1O8v3UDQ86AN4Hro5UIwNW907sFNpsfqCxMVTW4Uar+h7slTf/ttfgnEkzuOoyhXo5wOvhtQKNkqW34L7BSOBx+IpumiefTVW82ooeBBoT2U3XE4sMHIcz/jYCSVOaTzTkUj+SsInf9rpDgu8WZ2743xTGBLOI63qy5QZ9eCrpJxgVtNRIhxNsQqouC/gVgRsmLop/N06qfaSmbvd8XE1pz8sr7ZA/dibDGchw3OB2b0rdQkqBliXUle3fquHtGrY32EOeI5ATvnjqyjIW86h5EiTKuJfUOpI4UdgywjxQtYjT01MNWVTAcuAFd2obn+3nmrno+AUfJ2eB3/shOzw3V4QStLYTV2YzvrGQQRuBeAkELqYm4LkgSce54Vzx0S9YYXf/MAs6Sa3463+A3Ev1HyMFKSx0nClpwpi4H6gcTgO7doef2bP+1GT6Fvx2jJ6UdPwfMfdLKFzPIQ95B40zp72L4vs0g0wkmCrYyp7++9RYqjXbwloqFvQO+fqRd/LeYoD9N/fp0EKpFamVCmS+c9Zw==",
+											"toolResponse": {
+												"toolType": "FILE_SEARCH",
+												"id": "call_4846738468865247752"
+											}
+										}
+									],
+									"role": "model"
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"totalTokenCount": 22,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "Pbcxa9mUEajNytMP-8ah6QI"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "The"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"candidatesTokenCount": 1,
+							"totalTokenCount": 23,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "Pbcxa9mUEajNytMP-8ah6QI"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " office in Oslo opens at 09:15 on Mondays, and visitors"
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"candidatesTokenCount": 17,
+							"totalTokenCount": 39,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "Pbcxa9mUEajNytMP-8ah6QI"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": " should ask for Ingrid at the desk."
+										}
+									],
+									"role": "model"
+								},
+								"index": 0
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"candidatesTokenCount": 17,
+							"totalTokenCount": 39,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "Pbcxa9mUEajNytMP-8ah6QI"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"parts": [
+										{
+											"text": "",
+											"thoughtSignature": "EqQBCqEBAVjVB3tOgfakScU1kVC0ITH+ivvxyTWSFD9yq9LdTgeOmr0aVpPZIZxD+3QtzRaSbgPiGnCO+RQWV4BnTE/wODihmJucM+B/q6uIFcuP9fmlhO0CYxhD/eMJsTnlL+GcbjaVpbqt+6+xHInPB/T/cMFuCfua7SXo0mW6uUKdNY0g3l6gK1nzYfgfWnsySW69LSoHcVT87yzzBrAoBsRAy38="
+										}
+									],
+									"role": "model"
+								},
+								"finishReason": "STOP",
+								"index": 0,
+								"groundingMetadata": {
+									"groundingChunks": [
+										{
+											"retrievedContext": {
+												"title": "handbook.txt",
+												"text": "The office in Lisbon opens at 07:45 on Mondays. The office in Oslo opens at 09:15 on Mondays. Visitors to Oslo ask for Ingrid at the desk.",
+												"fileSearchStore": "fileSearchStores/contract-rr827pyepwk0",
+												"customMetadata": [
+													{
+														"key": "topic",
+														"stringValue": "office"
+													},
+													{
+														"key": "year",
+														"numericValue": 2026
+													},
+													{
+														"key": "owner",
+														"stringValue": "O\"Neil \\ Søn"
+													},
+													{
+														"key": "tags",
+														"stringListValue": {
+															"values": [
+																"hours",
+																"desk"
+															]
+														}
+													}
+												]
+											}
+										}
+									],
+									"groundingSupports": [
+										{
+											"segment": {
+												"endIndex": 92,
+												"text": "The office in Oslo opens at 09:15 on Mondays, and visitors should ask for Ingrid at the desk"
+											},
+											"groundingChunkIndices": [
+												0
+											]
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 22,
+							"candidatesTokenCount": 50,
+							"totalTokenCount": 538,
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 22
+								}
+							],
+							"toolUsePromptTokenCount": 466,
+							"toolUsePromptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 466
+								}
+							],
+							"serviceTier": "standard"
+						},
+						"modelVersion": "gemini-3.5-flash-lite",
+						"responseId": "Pbcxa9mUEajNytMP-8ah6QI"
+					}
+				]
+			}
+		},
+		{
+			"name": "a filter and a limit",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Search the files for each question: When does the office in Oslo open on Mondays? What does the canteen serve on Fridays?"
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								],
+								"topK": 1,
+								"metadataFilter": "(topic = \"office\" AND (year >= 2026 OR year < 2000) AND (owner = \"O\\\"Neil \\\\ Søn\" OR owner = \"Ærø & Co\") AND (topic != \"canteen\" AND topic != \"archive\") AND year != 1.5)"
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"thoughtSignature": "EsgCCsUCCAISwAIBWNUHe5HoFA0uvKPlsI5ixmsx45yRzpf0OcZuRe8j6q6q/iEqoETbry4KpugZKryxKmNdvrSYNHP/nJDLXsu7w7QNTRgxyoyZPXe5796+Umq10autvwS49DIDHEzvjg8u9B+LvvC6CBKOA1aZmekdi6U6ptgy1PV0tY5Io+dshTMaCnAhhpnHnRoaODleD0aPbHyPI4fuK1JcCdeoTPkZkZ9vQLww58uUZRRbFWva+xSM3GClM913/jkfD8tk0pks5+KGwwwLI1VTg5YDXaOGEQQ/o+F3vOzFrY0Zko1WYYr6amMCjKBOHFXWTk/OD0XPyYjUo6dVx8P7Cymwl3tbOuCEo7o6Yk9QvQgPTcfkysnF36OM41uEwVoPOytkwrPzVAy4+bz0bzsE7CXFhYn2QwRLJ2AqQrqduScFAkTTpw==",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_7856300199826094782"
+										}
+									},
+									{
+										"thoughtSignature": "ErIGCq8GCAISqgYBWNUHez7ng5Q9pDF+dTecZzHjPO+FOhwAvCR80n5i+a5/5PMWSiPmXxHC+3zs9mYRN4KtEZd7ImvzEuTUjGGiBz4BDlaf+SY+U1bR4ig/ViiPI8AAVxdFgo4mqvnfbsMgQsmrz7unIQ7s+P5Bre89A3MBiGutWvfUHfjcX2oh5HsH4hzkKFQdV3HqCSUsl2QICHPtRlJf2If5DG0Pat43ythUBVPXo9dJUEWebiJYleyi+5u+eO9yXIqT4nMLfG02hbFrcGNl6MDe46bm77rd8/vukeii0PEZHa84U7gVWc/816PxVLffRp2IkZsTd6weZWtKvLdjUxLh8896+ZwtXwG6OXR8hlTUo7hPS7Vze2QmJEi2tEEjcKGetL0/bcU8J+zQMCb7513JdK0MUPQ7jQcaLWuDl/s/EM5GvKhcsYHuw7PJ6vumxva3ctqKkicaiHbebBnapQaCOTDwsNxUS5aGB6FD4gFaTy0tDqX2ouN+oPqylubdDzizYhEcEMBgWs7XV1/V5iS59vreu3Lm0LZNo9zsUz1MYG7kAngE6mp0MVA/bpBZ9TQNRGPchSqJoljZ9H5tIDnSjExKgHbaLrvnbF8I6GC/78RNg+AcFQIjc9kMBDiJv/WLEe8ToFt4x+1foAiGswrJjO3sWgUbkWm+7dTsWaOJiqplf4HiU6+KXGx6HgnZQ0ntCa6RdBZwuyqD+gynL70h47o8i0fmF7KtA6hMTnjEaM9x5wWylYC7aaPwM9DdTy0vagXqZOdFczo5TRq5WhjYUAhDKOwz8J70YhUMbwoK1NEPb3R0KOz3Te0OHUjxAtcahU0xZ+566k7/DLzJmgmBeAQgCRI4b60oB4qdNnPLT1Nh5I4xgl9fNloZBb5jio64AfgygwpP4RKQQ2tCeFtUTfrZ5CDo2j2l0I+9+l2LX/QShADUgmgyW9yfulN8Fbmj1ETaEbTpptTHV3PArLIHJb56/rQ8psDW+jJHy1T2DEXIlEJ1pY134VNTVkPIuP5T3M9mr+Yc6eGK2pjJ4klURG/5tHk4wgEj2z4ZNTsq6KqOpolnb3jg4DSdxl8KEOE=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_7856300199826094782"
+										}
+									},
+									{
+										"thoughtSignature": "EqwCCqkCCAISpAIBWNUHexgBdVzSAgMCECHq3dUlwiD1hrE+tz9HYEQMmFUYbcsu/cH+IhKYKiskklhl3HGyGa+VF0XE27dj89o/5bUh7ALU9zk17o92B5lJm4ets0vVBbBoU7ZyFKh8/II0mQOP49ROY/2ur5rdCmzFTr9bD7XpCLZogp1hgqVg9FYMoalf5WKPrxapQY9gg2oyen+VKBN9tq2v7An0GsnqHv+HyDF2emZJy1eSIfDJlMx8OGGowWkrqCNe967mvUafUZZOQJmIT7hS3uKLtuPxVtqkk8npSPbMH+tOstmByzv6+5T2X81E6QUNDWcZoeRklkqH3jeN7v0/QnbHABGmYZPn0dgxeLPSVzLBwrdl4vNYR3ZQB2cZU90tp49fmNnmvYhR",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_18421700632525142297"
+										}
+									},
+									{
+										"thoughtSignature": "EtUBCtIBCAISzQEBWNUHe1Unigk70hfOtoK0oB5d/zONklU6qbDHWWo1B3FHZwbnLlGte6PVSYjI19XPNN1pagmc17dRuArql1JyBwN7/2XtbiXyzwEkqwUbnno40HrehVj2pxqm2xgWhzp44stiOA8Wxgw/wixl052cqRk50Rs1GLrWzCEWIeuSC3/OF1qqFCohuzMFikNH0TOQLyoFxARufHUB6DNZgKmP1o2jDW6zzIcsMStQZOr73p35gbiNleHSyFLKkfWo8h6TJMKb+YyVD0EbIOwA",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_18421700632525142297"
+										}
+									},
+									{
+										"thoughtSignature": "EqICCp8CCAISmgIBWNUHe1k6OY7oLO5xHO0D161w98NwEBJHnh1dEwVLcnJhm9SUlec6XvOAYjp+EFNpL+pqRFCOo9nUTXqz1V95Vmto9wT54bRvSKQ3RE3PuYF/2Jo7SQGSv9KyqLUYghqblofjEO81GUADKe9+KP6LSDlvJeCWpPM25CvycYyzbOR+wP1UIMOIfMequ2pk3cBHfFuZs42E0fXbHIks4WiU2cxa4lCqUaZ7WM43iqdOVCVoECysFdhGCQvKlot0pvJAZxeXp75jRAxqtd3k5MpI4qnIN6MsFYooeV6ygG4fIRqCJm7fBtEDUicUjtxrrntIs3MRk+O5Lw73bpMpLpyN/yNY1MNSh8hjXCwh3p3amGjWiQADbV9Ofzw=",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_10509717443923670332"
+										}
+									},
+									{
+										"thoughtSignature": "EowGCokGCAIShAYBWNUHe2Ma0eHGQpbpt2F10NIh9ME7sta1KIxAfPXIfMOreIFm036CoEFGW05MDGaoPeC9Zzm3I0edu/J5xQmdIhG8e7j9HBgkMPt7dCcTCj7n+aXKEfXIoERIQWm8cd4suBdUnNWlJ4ZG/6CGrWb0vx/AE02qsL00b+e0ex6hfkuNO8fN62pD7IEZGKqll55iZ1oLLrryPJwD0Mc6ipFIgyz3X0F7i1mk2JmotOXf8l/eFs8UdZBvLq9eMMqyRhaCwVAqc5FYvwDEpZBAh0jnimSukwlNIaB5bPLAIA1jxkgn9ohG22xo5kAguxRyY4+mCC0iTn4RtKBqmQXCqP0L4KHoCaRnHbGdDOoOLnjAudp7brX1GhHdVXHEvTsTbuuU2nAsap2Nhm6HinkMuE174Py7a6YGBIH1/akmkaNLDwaUl9gfTYAR494/mxoOTTF79V56gWjR+tDmm4dn8MEO3puOWniohSnntb8bJwZAV/OWHFD/RE2DmqxPLEMf9RU130sbNsll6kEHBzZkQhqHbBd/VQUETOWNRv1eGM0BadZgVtqIyTPkBHO4KjSzlYWoxBj0CmGmY+cl3iO6WZ3KuCUyFGx+8maqJ95+GtCAfkBJDD6TaQL+i/6tk6aaArQu6/KwMOOuNQ/3kLT6INvliHXCm3WgGfLEZVUbyTmdeJJAPbffAlthG884LPOAvFOrEgZzfSflPjhlPIXNBbHpVGFAgSztjmOCrZMKiYlTXuXSOWbwOs1w1vb4N2Q/2LqbhjJGW19wjMNdCGWQeMk5onYZ9Ch/EiXFT0GNqjd9RKayUQwEzvJUu3WViVxQ4BGWYu31lGbWtui1yEXUVAbBtbIMQz0Mgum4+SlORtChl8rKL9POYYrCvaI14s6lbOSZW70JsyIsnlIJ5hGXz/oHYZn/7hl9Ne2HnAZ69653G0EaXH9m6fUCyR+2CStfGjOga6hIeMXIn43N/23mp9KF+wdPes3i/Rfu0Dbs7DP1Ats3f0rkV+kIpxxojIaAN1AqE5ti",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_10509717443923670332"
+										}
+									},
+									{
+										"thoughtSignature": "EpkCCpYCCAISkQIBWNUHe3mauwdOAtUKhppiC2ya3v66vSnwmTWsRjhLn6ttPUgj5LAfMnnOhiu5wBls21WmTT903COBgATE52wqPZcicCqfpMgw9Acyig+0xAuBpT4uSrstY78vvfpbuLG/k+lMGfq4VpPBZ7tHkEoAXDc2uIDNcYgidAU0cwVDwFJEDSn1n821fkg0Y2DB7W/K4hfsCtM4BGu7EeGrTqul2BxYH5mr6JgUpmBeLy6jMi2IITpprR81zvlcdt7OzGuiGUvoj3ct76g6j/Xy7k9Z8qWHTLs56wGgOjB25EHGCczv2Y/2HHsLtH9kwcCIcO92J/toMIEykCIYnd42HAKd15KJmZUApyh2Cuqh5XjoifQ=",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_7468855272763635358"
+										}
+									},
+									{
+										"thoughtSignature": "EoMGCoAGCAIS+wUBWNUHe3QUYPssN1ULKUzcrzAgJPf28vbI1qKAMt128oMPSRHuVSuP4W+o51hRswxYeSFvJjjjgM/rTIq3/OIai4Qhi913WW2a4FTbTgGDYtE6tNvAvjfzz1A0KGEkDnSdL5/gobdZKQJCOzwE1pVdWn/Oh1+RgHKl7WOd6WpnXMCxSlgCzc/W9xmD83NOml7PxZLdc7C4Uw5Tjdrg93UkzdaZfC3kgWgmGOZzoxvHCgWxNOjcVhLOpNhEp656iDgyANCjDFIadOzQPilPi0geVa2S9Go5bxwjXGsLOYKffqdGepUtVb1O8ntt8STkF0gULB1GwmbRECwmJ19Dt0NWMF4sKplajgn70qeGajxl4NNVOFHBtaCXXNQomuvI8dXuaj8g7MX/7x0ZB/6Cn4cgsvIAC9+6a2q2d8osjWhHUbXVgfYgQMFw9lwRuVVWdLd7siJvZVexjf5zfx7LPoCfnaBeXMEigtYxbcyZq9qQZWZKrMfX8vOBFlWqAYeU8DxfRmGJJE53eOzC6O06eYJWY+7jCiOdu3pz5JM6xDwguCnJ1CkHoof2ALlGIMTrHNsYo6h0O4gcCkKiyppp39Fsu9YYFLVVysOhTN9AvimdLD1xsJoDDRN/15JaFeEt0lGXG4GoKyheSB/ueysT0+8dRv+Mb0y6713QXHHiV8OaUeMIPjqgFuTouQ8aGgIeyJj5T3i06UAb2jCSTuhyHHSUbP9LSV9VA0uPVSSEFPCiqmkXFNOltiTJI9zu/t7erzQ2q+eUYxEmi78kQsOd9XTdgaafSfrOy/5Jl7VeV+Q5BRBaNUckCflH6f1jBJSLzFUg2VM23XS2TUGp+AOhU1nvFohrDJCLXCXyNGsCOY6mPyzHMc2C0iOlVWLTmU3/0E4i5L83iCbjSg3TQwyqLLzJqo8nQyIE6p/4eV+bNBqq94zT0QCNg9uT5pSf37jtcSZC0Tt3v4+6tC6askWsCeye2shPRfvokPPxe2jCyWMPeMwnf97OMGldvAtk",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_7468855272763635358"
+										}
+									},
+									{
+										"text": "Based on the files provided:\n\n* **When does the office in Oslo open on Mondays?** \n  The office in Oslo opens at **09:15** on Mondays.\n* **What does the canteen serve on Fridays?** \n  The available records do not contain information about what the canteen serves on Fridays.",
+										"thoughtSignature": "EqMBCqABAVjVB3vlFmeVl4SwviOfgklpT0DnKw92B/1tRUX0hGtVH0StiisYPUJEcdidUB1IhJ9E8QvSuVfArZSf7Ibc+7mu5fqGyhPDoW4xkaH59Q50XHw6Zx+m2we7MppkQNKQk2+5NIjt93vxzYe+BYxR9rVNAYwrikyuC675rZqDh4k4dIoAV/lPRlJi7gpF/jYbgu655//w52L5GS7IFy0Htw=="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "handbook.txt",
+											"text": "The office in Lisbon opens at 07:45 on Mondays. The office in Oslo opens at 09:15 on Mondays. Visitors to Oslo ask for Ingrid at the desk.",
+											"fileSearchStore": "fileSearchStores/contract-rr827pyepwk0",
+											"customMetadata": [
+												{
+													"key": "topic",
+													"stringValue": "office"
+												},
+												{
+													"key": "year",
+													"numericValue": 2026
+												},
+												{
+													"key": "owner",
+													"stringValue": "O\"Neil \\ Søn"
+												},
+												{
+													"key": "tags",
+													"stringListValue": {
+														"values": [
+															"hours",
+															"desk"
+														]
+													}
+												}
+											]
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"startIndex": 85,
+											"endIndex": 133,
+											"text": "The office in Oslo opens at **09:15** on Mondays"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 26,
+						"candidatesTokenCount": 144,
+						"totalTokenCount": 2243,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 26
+							}
+						],
+						"toolUsePromptTokenCount": 2073,
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2073
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "QLcxa77xA-T5ytMPsqXYqQk"
+				}
+			}
+		},
+		{
+			"name": "a filter that leaves the office out",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Search the files for each question: When does the office in Oslo open on Mondays? What does the canteen serve on Fridays?"
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								],
+								"metadataFilter": "year <= 2025"
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"thoughtSignature": "EsICCr8CCAISugIBWNUHe/6HqRXJIzu/ZcNqqxaIw4Gyzgy0QLydiqIf3lTcxvQoKxjIG8qmNWTy3ZlRSFOkabL85Ga0gkd/g5ALwjSLDdCgj6QhLP2/tdCOlJ1uWbVMONXOSLKjZo58KjWdSwSeeJqpX6lc8sZhAcwtlhR6fP/N8W8uzGOmxVWZqItY59gFT9tT1S/vUyWzBphMUUAzwSx9hvjtHjuG3gc/z2EAWoryQSj4ARoyO3AcR3PDsXORn1bI8yPp/Ut1dtnYiMOkBd/CwPI87xULpq10S675+Yf2FY5481itQFjasfM5oFHy9iRKj8pLqz/qaMDJ7jSKiOVwiN942WlhUXn950HUssmHhDaPpugsZXDNlzmPN7eK0/Jjdr6IN5zIyzn48MiCZZwWlwtw1OWmwILEIgUorwTlb+z5tw==",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_17109350905549360190"
+										}
+									},
+									{
+										"thoughtSignature": "EpwFCpkFCAISlAUBWNUHe48fcHkTODT+fGL8k/GNeIgE+PGkNuD58pVThSV1vNfJjTNMvNZJXTzPN9KGpPsjNGnPTglDKpXGAo0AxQaA6zdJbtFc/yUkvCS2upGpmYS0sxX5VG/FXx+6c6vrNGIKe5sWQE1BptkaQnq57tNmPHdtjcxAMyrKWc3lkPgA+v8TLTWLCF2s9MqaCSb+HhCEbVOulVvwGRs2wC2IrAVfoXKJEro/QDDw7fg7MNY0XN7nC3rJN2AtpXGRBz91sdVnspLuy+7LJEyb22j5Mdib+d8bCAx7B5Xp+9RqgUX7AEfNIYue6WqdSR4BVXIpTXIxf/6uVOhSutTAp1dcDCR8hYv9jRgBC/xyDkIPo2qhlhf1o5cCdaCLlopyz4Yn/ro5q9OhnIi58+AppdA7iDZeQNLm1nHGx5vNJ0k0V309xbttaQnornu1LXhypW0cD2zkTaLYhyLQQQFoW5kZStDqAW99exkAxBOSPRc61Mkj3Vag2FtUH5p4h7lMaerXUZgfmPCarJ4wzoETBd3jQQz0FEkZ9EvuvVWRJFs3cYDS/nJ1UCDxEvmXqeMfAEALqbBQNe8ksUR8oIOh5DHrnbLAiAO4wq6EzuFL8uVJishl5oorUa1Szev3OljrFk8t7b/mLQF17GqP8dtTe9CsDoVDAQvUJOEvIyvMZ7cVPQOApmxRdlK+0JofLXy3QECbIbcBEBERHvmWrp6NOe6SFUEHxcpLtTyWCiqTm8qcL+HNS8Iwuy9B4wtQnBq9qqjl+J81QM8WarqVnDBxbbYtu6j34MAvWGMy2VgCipwgOuEL6HKK9j9Qp1vJZTHwSQtrbwZ6xKl0k5mNW5aykMCwakBmn1zihX2Q4zti+NjmKoRs22E=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_17109350905549360190"
+										}
+									},
+									{
+										"thoughtSignature": "ErgCCrUCCAISsAIBWNUHe9OMEkUEp4fufxHq4tAV2lzVQ8h2eNT7Ms4M/J7uX2JR2kNYFgbJuoREPfr+V/3szxyQdkCWjdnIP90bFw1xNl7ifm6UkZuZp9k3Xeo2Xu4BWd/NnLpvCo8SNPe2ouY0wZZJCUTxbE61lf0+8yx3KyMTwBFS4GgTu9m1M31uniD6YWeOI6shn7co9tNcwkCuZijOjtCFib4G15nTZSGogK+rcKPUnuAbT/1RUfJD0SQdnmy/LUPgXl+wLL6XidVrN7JAWg9nOr0BZnBLDaGNj6b860Y2M6+xBOVomYSxsLhbWvCtwC9fiUaFkVmNnQqUOf0GHYSgsZQBF6+mDMmVSiUZthr2/c04IceqtFg+Q0tAstEsuiJhxxHFWGv7Knp7Sz0lfwp1kBnKYLDJ",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_8287830190090605163"
+										}
+									},
+									{
+										"thoughtSignature": "EtQBCtEBCAISzAEBWNUHe5AtkslZ4+GfpVNUVowefMaUAUXRigMZ8/Z3Mbx236CS6T0+w6kmh6o7rw4Zi1TrUI6Aufi4MIzv9o3OyMe2c4gtwOKzXaNr+Z8ILjz5/o+0PBm8gSfwpFn+4hcgHqldS79YTv9Jnrh23j5tDIexRQgyiIShu0zE38+aSmVcvsj04IaNvov/ol0+WfYwb4ugldRlo30/AuF/SgRDmNxdlPLVZb3PMSTNe2+cRiis28VHiec+edrcVoB/sz8SwxqQYSxIf/IOjd0=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_8287830190090605163"
+										}
+									},
+									{
+										"thoughtSignature": "ErACCq0CCAISqAIBWNUHe4l8ar8vbujO7C8K/mtDE4w79WUierCKKv2tbMxT1ZrOcxox1FBqcp1W4xdzn2XTZFwhCuCHlfS376YoMMZLLlOmQBHUeop3W/HomEe8or1IdMuZaZVSqLH8Yrwazic30Wn3ARZbAuCu4bHsYTX87kwoJk6oaS9TV1r92jPk92cyZ17fdErSmprmkhlijVmxnuMmxXpSAOHfMrORAWPBAQ+UtGpu3BJcBHReMszdJ9ujsHJmMqosIZFOGlNm7IVvVzeOVnRjyQ+OVx5Xb0uX5NfLc3K+Vs9Jgf02OEqUh/9GtgVp6SmcbKeE/HOcWccIQoPjunvt0vaGDmvYW9UVdG9ACX5K7XbiG4cQSOZuUSdlga5GWyuDgD4u/+1PLtdrxHfc1A==",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_9427580866016707531"
+										}
+									},
+									{
+										"thoughtSignature": "EtQBCtEBCAISzAEBWNUHe5b9Fyy/gBex/Kc1HPCbK0sVqSKzISsGI2+xWZ7ur0668j0R0rJ+grau+BeweAgJdioij77MCabKBQDdhW13/nFcaAzgo7qcKyuA/A7lsbB1iGk0fpicijVFJbiKhQujBLneEzmN5YFrjkgmcGjwIDuv97qhV6Whwf3XCgCuDJRdhCTOeJ7i336YG0PSl0krTpkvba8DvwDeBdULK23oIkbYlDg2Q6RYpxN9/WYOnrv87l2jG7O+/OsFwlJVk1SypgANwAynI3Y=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_9427580866016707531"
+										}
+									},
+									{
+										"thoughtSignature": "Ep4CCpsCCAISlgIBWNUHe1vLjWtzD0ThpkHNebO1H5yfGBwGLWNSNFfPcRSajPcHSQSmbNFqGtSBJf4b20YFeBjq8RUl4RAiPkz6bEONM9vtinCXeOu68mRcg6l22gAxX3uSTTIr8rBz/GhLB/iY9AGYNB+J6XKtmljTx23W3ZiTHLP6R5cpGqv2ZwSGcRLKX1sa6GJzBIHJV/Br2ZefACf8n3lJ3KGjuVXHggpiylOPUOB9uHCXl3D2464E8DN+J9PDIa1aTaQibS/7+mvSsrwzPZJsJShp331AzJ+bhpHvfhlxKnsEAVPUJkkqjKZlHWYQuU0l/En9tly6XgKfZMwkbceC/iumhpgoxnE83F7Ctvm/qCT2Zj8Mhceh/cPL+w==",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_5867251455486645617"
+										}
+									},
+									{
+										"thoughtSignature": "EtQBCtEBCAISzAEBWNUHez70lrPQ+CGQW4SyRV1ptKhzMID33Y5QNfKoqOdwcLgyzCrmfXKncBlXrh6mAtxqAQGmw/YODWQI0jjXrcbZjhE0kmYqJvja9AJshlEerlnQHqzBsKsXwFaqP9Q1/E0kBb4S5kkWFh45BRqphJxjZFutuIutGxyFmFIdtMK7MvsHGATcpoxT/q2Da5U1PiMzohrmhq9T0nh3i3jyxAFs3uImVm64V6Tap3oKzB1Q/aSpZlWuqv+VxoFwnmjejc2lQcI+M4lYlDk=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_5867251455486645617"
+										}
+									},
+									{
+										"thoughtSignature": "EqUCCqICCAISnQIBWNUHe716LLkHyZt9fDbA9bndgmXUpOK5mQduuOtkxuhMqJrdj5V9JUiJSpSZ+UbkCh9A+1EJp9xIiyh48lskqaaUEfRDypEA7dTPD7lMaFMz7OKWE6fwZ42JWnMZV482ELnCdojFfZHVhJ+tJObiO9DCIRAU7PBJdkZu3wpiCaZVdvXleoODpZESlX9ZaUeWcS+FFIzr6Z9M9lIcUrLbCgncoZ1skBFAUO3N3C1WV1Fs04Wyc1bDekLeZIbzKLrr92HoSXpa1kfTUwsfWqyOWo8p7x2WvtZ89s4EmsmHK6GUOJB23XtVtwr9GJYdlR/5EAf52rYeK3iXz05vS6Fd+6rf8T/6MWz4aAr26v+2FoBXOT4zLlJNRgjNMHY=",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_17906587724337596369"
+										}
+									},
+									{
+										"thoughtSignature": "EtUBCtIBCAISzQEBWNUHe/5yOQ2xhreoryO3HKWQkLjkHOzJV5nkq4yxdmEtnTL8v5avqxpYQPgkpTxtkMC9inNLUj8EqaNKDwFEIAKpqkv68Q8ox6EOOj1tNDxfIbHDLWbpp9U+6v3dda2M0zVDnXnIAxKsRuit3NHr2QxcyZhE1MYhL5S900nWJot8kdWcJYYs3HkwuPo8EyptJFODuE9hyBxXqabAHxkULoXZGiZz3+2iGXnk3Ut+oEHaCN3sAP7vlhnDLNbw5IpBE6DmRx4uShKhwJHD",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_17906587724337596369"
+										}
+									},
+									{
+										"thoughtSignature": "EqACCp0CCAISmAIBWNUHe6xO3yp79adDHinT56g7KjfWtbNq5Ovs61tHOttfr5qtHu5ShopGKDa6s3jqGPt4wDqMJtZGlV7YF8MBXhI15WZXC46r7aj9/b0QLn1iWMD041X1hEuRZir1MLWy7VF3YAln1nymVplvskE/dbhjHixtLxB8kieGYYjE6FZW8jh+GUiWLTsy4BKcjMwsqxjYTQb2prMbadGx8A7Fhz+KJk+YX1iaD/EEp+m0UiS2YWNdvrzdLc5PSSjxkqXaZ2ev00b+6cKrXJlLhDtjrHzhvjr/3wlta67ifR9GmA6kOVwagLA7RBsNUAF+BzbGvK7joldCWMd3xC3quNgvPtowukwG+ID6PDT/fjtTbERc/SeYf773",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_10755852019339884104"
+										}
+									},
+									{
+										"thoughtSignature": "EvoECvcECAIS8gQBWNUHe4oS9q43CpJaNvhy/+5Sw07fZG3b0tb76vz+a3DTnGs4fxaMVhz3nJONHqk+uBakHDfe/dV31IkRTeWBoQ6eInKALdSCl96N3txksBc736O/La2vRtpRsojl5q36A8Yt4Vly0of3fFD+zleRkB4zMlHAsmtH9xGqFYf0Y8wXsaWfc2pH4wHtTPUBbnp8Php5pylSxXkCmJL7pKr0hs7YJN5kzx7xKJUPXkFN27Z054lg0J973TQDDo8043Yxo46knUaEX4egQKKflpc0Y12c+WsqkJTWkgUudUkQktI6G8z6K9pRJ2pvkB6swJC+jcVC7Bg6fLJzECIFRmdD01mvya6ZIcwi3FBXuZwE6t2Nr0kOQDb0IljDQwKrNQJEAvtp4vjWixwaJvXW5dSWr20GodJXgPhj+ovhhP6ymGtR9iVITamf+wJP6jD8HiJfzkJIEsEOF0dXW4mg7aCoTshqi261Tbn6i7Btm9GAxPEPAZjCo79PQLHN1iWPm4NReQ57kx6RP0sjXHyT3pl/p9tgM8CCTec0MKkpZE585QAXKMOVrn4WUTUgyo7U24rNCf8LuP3ai3Ho25uFkuGD4PZeRukwWl7Vc8GKmW0yBAYT+3KLO+44paJ6gUyaTsK0msdgQXRgyKaLICZfugIc3ZhdElx+QPK6Lh3t+I6xr3L8FHCDcnDXYdvrsDym3XE1YNL+AlWkx/e4IYkcZD2BiDQxrGPzut2WYO6vAgA88LLzr1WiLznuaPGF2wT9iOZSeb79V5xNW25vYRN8qGpyAoJQQEvKpsS+kI99vhpfiATteBxEPKKMrypUXvmjRs4JMw==",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_10755852019339884104"
+										}
+									},
+									{
+										"thoughtSignature": "EpgCCpUCCAISkAIBWNUHe+SQzufD4QbR+sac/ov89YfKEJJStniELvZ1ml5tbkZ8xkSnt2N8Cjqiwqm2V02VT+kPc9Xt9+r1SOoPD/A2QIex6SU5PRljvf0ZLAkHWf7rEa0I1ZwLCCedVSKOjDBGLPN/S/7CdSVLsS+8PvANugVxyoeNhwA8tp1awBttLtfZ/z6Xlyou9lm4ogC9Jy3QrNlNWU0ft40yC0bQnKDxfQZbwFnuVZTEQ1JZ/2eBW/lmW4jX6qQzIlioMP6L8QaKLVY/Ck6oIU93sW4F6HERzzL4afQqQqHSkXj4iOwt8SsHkfOJx+1BlMk7TxHXo2Misu7/A4YmmWT2vbN8KgIvO5dwyhlEbBEuR63vvA==",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_17314824525708105161"
+										}
+									},
+									{
+										"thoughtSignature": "EvIECu8ECAIS6gQBWNUHe3ejk0VsAXRhGsLpqdp4X3HclQyKRBxfmopE8RYvcWrdNEP21EudF2puwomYJ3fyzXhL9PCBU2HTcLOXQwS01u1PJCpvLPyL3lEa/xGmPvu2vFTLquqJJz5ORvweopeiox9XYusbpviMPWtNnKVxz/2B3HW3CG103qhQHzQp39Vr/KfqY5bF7+OrGtvO5rqfFr/EMJl0OgwQ97+tgHWwFumk2xEYkr96yxUTk7AkHxgSmbZfcJw0Obl5bzPEl8oLAQVho6r5CGvXLM3As+4SY78moNUoUtoTuvu1bFpjvlz/K1QeMQ0rS9mYCUFjR93j7QqLJa53GL36IZJNrnC/V2VTBTOvMk86skdcu01NmEziSfoNMczlL4geIEFURMzf8ywSV1KOIcaMo63XncJmSK7SANHKIh/arRbrFHQoZP8jJWRNSjFUtCCMDW9aFYBUA8R79qngsahnfqiEAOElN8lMi5lNavEm+TXnCh9DPDOmXMpRmo8HqacvPKuyXYmUYIFymIsKqoZVrwSfYOIIoJMltEmhvgGCxm1zTr78JwFQoA4YgyFAzQmV6OfqGVTBK7ubuBWtmpYwoMqsQTqwqPCPBYTNyu7HdWFcY/m+BuczJnU2DOPpTmsuUVNHC9T+bwyfTnPAVtAulKEaQWTIt5Hm6dirhodHGqW4EpnIIt9Bxv5IaBnklkg0KYIOpWm6Lkeyj3TFR9xEgrjj4lnaxfxm8f01PnzSXIHkfrQrb77FjYuGFYpahweq7ojEDdPxOtKIVbQ/zq8jOAr9FUulH8v0WARUqd/Q0nQIfmjh43vd9hTGYzQ=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_17314824525708105161"
+										}
+									},
+									{
+										"text": "Based on the available files:\n\n* **When does the office in Oslo open on Mondays?** There is no information in the files regarding the opening hours of the Oslo office.\n* **What does the canteen serve on Fridays?** The canteen serves cod with potatoes on Fridays.",
+										"thoughtSignature": "EqQBCqEBAVjVB3u3ic7ImTU6mezmSHbD6gsXCmaBj/GdWkugQtFO5UQ3aHStOplfkS4F6dbCes4i+3DVr8TnCa3ROUg11Lih1tiaN4Tqcodg3cVUox8hVGIynWMgmQ8aQzcVkIcOSS6aoWTRGElP9n+Tnjz8mZKeTflQWaIOvnELdw2fkRU7uwRQpDoO5+7vXnbPB1nIBPqyHsQe1//Gvhe2Yz4dh3A="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "menu.txt",
+											"text": "The canteen serves cod with potatoes on Fridays. On Tuesdays it serves lentil soup with cumin.",
+											"fileSearchStore": "fileSearchStores/contract-rr827pyepwk0",
+											"customMetadata": [
+												{
+													"key": "topic",
+													"stringValue": "canteen"
+												},
+												{
+													"key": "year",
+													"numericValue": 2025
+												}
+											]
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"startIndex": 214,
+											"endIndex": 261,
+											"text": "The canteen serves cod with potatoes on Fridays"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 26,
+						"candidatesTokenCount": 184,
+						"totalTokenCount": 3729,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 26
+							}
+						],
+						"toolUsePromptTokenCount": 3519,
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 3519
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "Rrcxa42rE6Sr5NoPmOC5wAw"
+				}
+			}
+		},
+		{
+			"name": "a filter that nothing meets",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Search the files for each question: When does the office in Oslo open on Mondays? What does the canteen serve on Fridays?"
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								],
+								"metadataFilter": "year > 2026"
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"thoughtSignature": "ErsCCrgCCAISswIBWNUHe0xEr1iypj042tRueR8afsv+1LLTG9i7nUcqYRs6VLhKNzIEJMRCfTvr8KcZO9uDf4iB0wRU2wguGZYAOBPAk0RBbBVe6FgfSY0T/Doxi2vvUP+/htCLd9Gi6xk++TxED4XunfVHL3JDD4y23HeTbxQfx/Doh1T7Bl5/2Q1RxzxxHptqTxAeGX01BPp0Pg8YDyRTJkbx9zahctUihDojYs7AaBi8rnmJg7rBreq8h4X7BS3bhk/x5xXJqOGAtxuPetpkOwF2c+P6y3uL4kv9zwV9qclfrGsuM1V8I0FBfWbJzuTup636U5eDBrphfNZEQ9aWwawO3AwmBJyOtZMy43V7gbBttr79wnALNAQg03M/LTXIF70fmTzuRZz5Z1bsF3ubpRx+MSW8e3w4iVo8",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_5653083940699271801"
+										}
+									},
+									{
+										"thoughtSignature": "EtQBCtEBCAISzAEBWNUHexX8CzxJw04b/kjKrs/tZWCyhAr1f/o7ugpsSp0AnXlTbl3CKrrOfD2/mt4ZFlVX+TVcHBEjRryF8KTAVoPIWX6lFslS1SgBWtoTZ4mxviZCDFjCZR7toOSaw24Mnhnsoy5iXf9WtoYOvQro6xU2cBwz1hC+8ZPQ1A/swnMNuqTed5OJRXsWUqyExxKcNk3vj1B9RGJhGYDJG7rjP6I179vboE4X1BmjDOXTlSnfFmItWWZjAJDF2JzoMym9MyPw6WWO3Qj0ZW8=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_5653083940699271801"
+										}
+									},
+									{
+										"thoughtSignature": "EqsCCqgCCAISowIBWNUHewCWuSRkOLIZVirGFBZ5ltoXAGaUS0cxJd6D9CT2C3DNcChQtreFzO5khBAqASmVSnJEXE2d0NGm+Y/N6IugKtnzdfsguKsHRfXiVcolpnmYmSCnY8SKuLNv9CEJCOsaD3tQb1R+5Xxs/2QCcsFZfVpnwL3w64Cq5+fUp6vAWvZ05AVDVyerabX58uofqrC5aXutUoc84YPCeBgkGEyF4O7uBv6q8nZN8GTIfSJm5OeAPgqjp2NeMPx/70+m6nidTlf2aOmLbimHyo9K0ptxUot+bA/wuQQfBZHGl/gvENnuCVFyYmgZK5zhVDW5xDtJV4TVKeoERcTx2Vm35dW0/kdYhQSKsSWBuifzHS3FQJ1OBYmnkY16y7r5DaSY2GQ=",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_4640461719814203836"
+										}
+									},
+									{
+										"thoughtSignature": "EtQBCtEBCAISzAEBWNUHe9a3pqlbibvHyVyDiIV4B/zGn8SB0Hvp4+Qtt5rlLgSMCEzM/B9B/p2xEv2182uVP5/2UjbrgP8NUX+zHx49Ld9UU+YfTMeSK8wfLYPhBJ/vVtAttB9RQyrybO0Ukmu682kRFul5FRDJYxBMVhSpbWAaOheB7Jc4MYozasAXuVs0TFz52keDVOFFiamNpMsxR31Nzmy1ewoGP94fWY8I+BaTS4Fsw51OBO/leMgru7fo5TIwJV/skmfF0T8TtA+yBMjDuCKdgjU=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_4640461719814203836"
+										}
+									},
+									{
+										"thoughtSignature": "EqICCp8CCAISmgIBWNUHe/3M1FHBJ2uboUWzxglJhWNLoHrAJ8+ZCu6nOw6TE7RbrcDvBihMabbRmRWnMi4IaM9xvYr8qswiMxVN0JD70dZ2VbSeNsoHM0x3c4E23akS6RMlHwxSCbwfZZBO86P0ZFo0rKOTjE8GSnP6aKfhxsi1JGXmAbMIS8KC7HNA6vLbL4npU+r8SdrRfGiX7CZR58jriHjlg/Vix0z0iUXhsNDFH4a4N+4HpmL4ox58PBI3TKnR7iL6sD5JVDf0BPg0qQTn/YigjjXlV/3X8OzwP7YBZVyayTgsjcH8AcPcR2Bymjb14Pzcr/hOmlIcgzSG3AVQ3QBSTNDnFNHN+DgZFyUXC0Cs7hbl5aCW5MksuXz1/uQMeqo=",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_2262886415309024567"
+										}
+									},
+									{
+										"thoughtSignature": "EtQBCtEBCAISzAEBWNUHe8SBrqNPvN3LkHEay7oAEx9Q7AWdet4PjHwgEoMKUHHQudKvsSSWdRfT959LYotC65do4aATxy54H4tFYcRUUx45bhOAeZDNORz2XmO6SfS6Yv0jHd3lbX7v7ep5JdZ2WdW9A4DIjMJT3pkoqZzhZwErr5/+1o9mIJOtKJQc0J8fR+zIfhyRa0th67g57o5+bKKjG/CFsq9Jm64HB4jWi05bh5gezjA9cQgU324es1GadJPDj1rNZKVcSiO6/Q0+BO/EPt4NsQk=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_2262886415309024567"
+										}
+									},
+									{
+										"thoughtSignature": "EpgCCpUCCAISkAIBWNUHe7QigamlQ3KFMBgpXFJM00009FO4W8CIkJU49hZQ6/gnmh6lBj3NCvdHAhACuIxWEcvK1IHJpX1BDxwoQsbSXenREMePwyImrJZrVD0cy+3WyaRwghp7gkJgQt5YMqAZwbKsqtDbiwO7Mfe0ZA/1n2b/pEHY1qVhSsNES1TbSQ76o1bFi2m1UqKGmL+NtAaWw2g5V4Q3NQnOwOPYr5OYkKmOvdXugz9fx6+kWZFyaI1lPq7jjyNHQISqko8//5iJUDO8nHMaJudjSN5ZFbSbo1QXabka1c4X0oE7PbLnVJnvF+Qe4c00D1nq4/rTcN7s48ImbTc20WdioWEsSjUg0pp1xKh0fgpfWT+BSQ==",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_12392600843684728413"
+										}
+									},
+									{
+										"thoughtSignature": "EtUBCtIBCAISzQEBWNUHe691d5nCITBeM5bXrsgMckLTpZGtMyS15riYxix1du3gIushqhDwAUayFqd4oEi4SSeMjPnOhTwyJKeTmqybJqJso7fbgq+ACM3aFy8McN/uF25Z9pXL4Y90b9Ba2FeEJfij4c73I69ZvoyNFloLzWO/qnMJ8IY1B0uXOaXEQxDEHdbFTcP2so5SkirUz6ihm72Y1xaD2bSSNq6QNuefM8IZNMLUKfSxHtnDV8jnOGhwQjYbIeRieaHUq6OMWvT6/NsKdH1qpBtd",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_12392600843684728413"
+										}
+									},
+									{
+										"thoughtSignature": "EpoCCpcCCAISkgIBWNUHewSV7a1xUid3bk1lnFauF7oK8VZpbbiO1z/qT9z0yye8HzGB5k6B5cf0j4toVA/RcVVBGK4c5MSuZB8MjRaaUHZMy8/1/L89PDxFkBJo75oi8H4+1lKh1Uu2rnFIPKrupuVaEPr3y3j6Rj1gz2+FWCznJb+WYrPQMQFWa7Yr8dP3Hsun373OLdeKt6GTl/dNKXu2aNh775ZJ9Runuv6ctktPn5atr/M3+rDnhUSfFHgFuRPNRh7j6EsIHJH1jkvayg+7hEXQalErqN6MKzm7lkZWEHSS1hoTSgm0mIg1LSHMI6wttXDQ7/MBfuEgpfUMTUpgcVBnJSfowLSFlzPBDTaXPxwMPnUxhuVG29+C",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_8830411261125340079"
+										}
+									},
+									{
+										"thoughtSignature": "EtQBCtEBCAISzAEBWNUHe7lHCo5wzGIiTZS+sKAnESc5eL78mPFYXSR/7B336Fyd4TGWg+ml6vHy+QHZIjhJWLtlOlqVsYDIJV6OUUTjnF4gp/s7j2cXQkYVl9bEmJ1nloLThoHMKQp2Ig7AGuB3hqZQpT8yd1lRgv6QZKj6mJ07rajpqQCA52WFQjIuXzZX/yqtggemcItkzuzGS3unuSslCUYWq5+NZkMtp5oM550MzIysbF7UtuTaCiL6u1r6YJiN1t3q1b3LYxr19B+12rEtLDohQzE=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_8830411261125340079"
+										}
+									},
+									{
+										"text": "I was unable to find any files or documents containing information about the Oslo office opening hours on Mondays or the canteen menu on Fridays.",
+										"thoughtSignature": "EqQBCqEBAVjVB3tad2w2Q8te5BtnWVcK1PMfacXcLdYEWoc+HxkD0xQSkmw7+jt7SnUSgmbOecZEer9vBe5XHMxVxIuOsXuztFDGneR+B3TlS8ghmh5D2Zkji6/3D+CN9NUzDiordJ7ynk8YD9KrnbAJPGmkn4RYZ/S1SbA66upyKWWJCBA/WznFlwx7Ach+6y5mZBdHXp4+kEd7Apybv1Tuw83kj2E="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 26,
+						"candidatesTokenCount": 110,
+						"totalTokenCount": 2176,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 26
+							}
+						],
+						"toolUsePromptTokenCount": 2040,
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2040
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "T7cxa8WiNfbdytMPkerWqAk"
+				}
+			}
+		},
+		{
+			"name": "a hyphen before a key",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Search the files for each question: When does the office in Oslo open on Mondays? What does the canteen serve on Fridays?"
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								],
+								"metadataFilter": "-topic = \"office\""
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"thoughtSignature": "EucCCuQCCAIS3wIBWNUHe+0253Ykl2/Qv8iDt6TXhtNXicZ+MXUVUrASGKF/x0gqAqOWgUHIUo5Y4oBWWh9rWGPupYiBX89YYmbHgFoafdBRIViJD97WQKJMl2BXBEz/yufAXA/SpaO0KMqSbbBYRMHbkHlpIeawBtk35/L9Dg0YmV1DGbi8cnwC7VVXAmTaX07QJbNVy9Zcm95qgqWVuOgUtJOy5eiX/vUUEGeMFjX1movx7HI5p+CPbCVcS9vFLP+bYF58KzkcMhl+TahuTSBn1Gmzb9L5OsLJaVaNA2PJBNWDT0ylkJWIEW2Td9d43EKuJp3DKQ6alsf8SG45AseDdHqhR6mDjphqOdDq4+eIh0ItQPgtPXB7vj05CSXahOa6Po3J4C7dpxQzuXoQp9a0P13l63orlPrMNPf/eCvrc6reNnyXCtj86T9DXje8Fg2pIDGGLWmIeGGRwZK+uHl4CBPcZywpu18=",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_9694886092775656723"
+										}
+									},
+									{
+										"thoughtSignature": "EsAFCr0FCAISuAUBWNUHe7rQEgO8KZBv4Fy+5l6Ud1bRs4+PTKru1cpyUOGu93kFsyU2Fk024jsBC9kCAVdTkBRaX1l4wtRggy0HLFTSSzhKJu9I2KMeTKPd5oI9fsgM5a/A9fdlgHc4iUxqdqq6n9vOsR+OUwIwoSip4sZWfgBJQbAQri9AvHjjXkk2pR2qxj7GP/Y0FwAvbwzCqsDd3spMWFT1RFI5Tx68awI9pw/+thXiV9IKSd0NR7WpcTQaMK01cZ8HUZqcZuz1BxB3p91oPiUMPbFhiZy2y6pWDG54c08jWURHlfmthtMb/Wx2dJoLlZIdCkv8IROQozC20s6EtO8Q10Jl7s156mekL46zGYYXDgAaPiODIGFVHSO3yX4wY+rqjF+ezIbp38JKip/zRLnMQTZpiUFK03WgTGaYp0M8SXu+Mo/A6DryUZm2sUcJAkIw6KsbguxWHw8L0Aj75I6zAv/T1cOkG+/oEWxLBA4J4n9jaaKXWb/YL13+KH0wNF53utAg98i3ieXieVC6r55mSer6iD/MNgnFf7QHuOA5brVnK8uVsPXdvzt0XwDnLkBwbJb7i1DNZZv0m7maXzkGgKBocK593ZetOxFMUWYhywUSQIXTS9949ctSlsd8fGAqYIHJz92aC0xL/IH7pefp2OtwBwNGIZzT07lOF2PESDZ78RyeNM7xC1/50qE/uTRP42BTZ6m9fQNzm6Q+W5UsA1x4xU8OAt+Cey44jlfF3aJXh4EFleM8XvWNIOWfQGfYtTQ6XbkkPU+8lG6gtXqobOXLXAJSN423TcTaOj3IImwohOF7GNFedDWgACsmW1wdr46/Vn93mpUlsEezU6E1XBHtArRPTcMBS1CfqmYRqWcevwiSGfgRxBjNmXRtq8MCpOKXiIQpr/9FZXsQKTbPiWMW01+B2S/G0RIyq3Q=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_9694886092775656723"
+										}
+									},
+									{
+										"thoughtSignature": "ErgCCrUCCAISsAIBWNUHe4VhE71WwZULk8OGqkC5MEJoUFH92jiIod12TRad1A/lzvQoAez7hcsUFfkSYeOLJCw9J8MwvxuhsCIScivHkhh13wyeynDvzbSHs0egs2+4J4iThVWsuhSwGncT7YysJXO3hS0eOw6eOzxcvkra1+bBDk4L7VrScV2YXlE3KRPNWEB78Bkz4uAZtjnqzuh7qdyjOU1RZJ0GEn+xdGuubzbQ+YWvBrgrZ5zAYFzYWAXma29rsLw+zCBmAw3qqzEj1VLM4wsR2K3/BvM5nTq6MQyTbmSWhW7B7Cvor6C7bCiNQWWlfJnc9pyrNnSe832vnUKCcAOHy1bHHOPST+hJN3Jf4E7O+bo+mloQCcayAF/hwdYt1LD5vUwCWTghzRP/GEJ9w436vZYw4ZkM",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_847159927547003775"
+										}
+									},
+									{
+										"thoughtSignature": "EtMBCtABCAISywEBWNUHe1hgdp1ACEmtcr5sj2QwwtVP98Rc8Dx/O+tSXQH7mfN1X30yfs8qAml8B/g3n/O7PFQbXBOaLNcm03CpPQfzPE2qt7CnOKtVd23VDV/SkCF9NySd6AkVcoRb986YrQehvPiMCDY6bTNV335Vnm+iDUVimh+dWMd94WR60rnkWJsg/h7HNN7asvbQQr8occ0xF7M8evyL1szNX484Ik0ZV3OI13gkjulUYo5tpPAFlCfeyhBR55v2/+KUxATLTuWoCnZ+gs2A6Q==",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_847159927547003775"
+										}
+									},
+									{
+										"thoughtSignature": "EqwCCqkCCAISpAIBWNUHe3JXLnQbUkP8+FfAbdY0kRsrV1vypSSz+BhvfkTMkMese/xbtovxZy9W44QATwNbDTWOIW2liXd08ItM/GQ5wnkWwWX8wRU/k7zztlbuBND0bgLB57+UzUL+qf733j2w//0zp29jCDUlp7TCuwwYV881clAsR3aqp6Q/M6s+aHMsh+SWLS4BIz/aOuSCc4oU6lG2oDtzLFgKCEX4ZMkRWTxlI6+PddbVwyvfpBlz0T25lJf9IbV5m/sLJazcbwDcye4RH7klHqSUQXZGohp2ahj1oc7ZxQZgRozA3GKcPdmlSSJGjB9ISbymDRDY9TpGVn3up1VPy4jnVog/gvrFI94U18rYot0c99Fn24Pu1kHhFXjuwFepit0QaQQogUQu",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_15480944027947186203"
+										}
+									},
+									{
+										"thoughtSignature": "EoYFCoMFCAIS/gQBWNUHeyNVYzYryO9Z/NVmOsrGxUyEZxzOpRHamGMqT9ZqfCK1MLGMS7O4JJM9axqV3efQBHnTwQF1j8eliQ/6/CAlRdf3cGOLMUTWDDZ5UVIQriXaIPJOHlOzw+tPUoidV6vliBWwGRShhuF5zQQeVgCL4mrtx7X34GnDuwBHW4tBnSh+nHBSKTrU1W182iLUBNCP9x3tVWGJkMJKnrrcGltI6WyTNJiRQjLWmqHUqJY+j9iAiZhcgnikp+Z54YCLevUgpnEy4hkiNlZ7fGP2Bn+r/ygY0CgUQUHNLufj9I0LxF5myT82RSS56p9WhxTB5Q/Exy2gKxb8fgsBAMuI+7TlEWb55N9IDn2ZOtcMzQH1r46cffz7wWUnND6ikdOSGIwNroydCaP9qCFAJ8RNql9CCfGsWZ70qu2yVvb1vReL5Cp7aY6Ai503iEMvAOBzNsEBYiTz8lqBFPJ5tyzrHoqvPAPfSHnjzYamt0z3ZJA5kLbc+owOeBpLK6YbQP3hu3R9IHTMRqhsHFIg5cBRtlHmtxcKeAycJA6LH6IDEbScIUMlf8WzFOqLiACF9y5c8LfcVXDl6m/YygEG7/f74mPH/J8ZKnfduD7Mz1YALcKVjfsUrCcEEsBPvu7Cht5VloJV8TclPGygujSGB/fyntIEtOuBX1yBg/WTUJcGRcFQ5qLmxBDECjLjPcGpy/OY+mzJHnyVZtWzwpYZVzxTWbxIFKBJBhI15SwKGda+3XCGJrMHTDV/6y5Lq4geR0j4zqKPOHkqADA+FVpZ/BuN+i0B6I0dv4yQW158QaA817nYfEXw7sv7oD3uJgyqPe01dYNLKOSR5LrBwlCxQQ==",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_15480944027947186203"
+										}
+									},
+									{
+										"thoughtSignature": "Ep0CCpoCCAISlQIBWNUHe5dTuSXoAaTyI/ppbHdCs3Hi/Iz8x68KGSrvd39mLMbs+vcBrtx/RFiqBpg2WTPLT1JnKzopNxbcaCIH2O7PiQoV103n8SAwtVl38sc2RuQEEd6cGdcp3OeHOqo6FoTaL7lQlyOJOmrY0EmhuFpFUvOBsajPueo8Oc45U/Ie90iRswHfklth4vDDo5OFhfnSnqgC2Mm/ArgG3Grrz7UAK6GQu/geN4ZV+W8jytvVYokbHK1BAua9HOCArXtdgRs08jtiVioyvHvmk++yyjGLbdPcYNWZwnhfbXWn0vNJZMLbzRm9XWdUKhyfyoEouSj90VVUPTCEAakqcugqHejRw+ixk+BzGvJF2gBgThus9Wvm",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_207223790286242782"
+										}
+									},
+									{
+										"thoughtSignature": "EtMBCtABCAISywEBWNUHey0m3vkbRYbmquwV4TMmU23wLHT+5NFA/I7z9IydGSmlfDEX+yZANb9Es/xjKGdCgqEbwqhTfpOsni1DuJCOIP1mkei9gPmeYtz3v50VwkkhywnEe1GHrUDYh5tEx1lKnnnRSDDrXu0vN7GqDuxJpkV8Y80/BSL3wJcbHe54F008mVGPcshdq14tat8gwGcJsRSE+pPabb5NyenQvD5CNb32/9/39S7HJs92cE3PYleiD775YgVQugVela6Ucx6LH38onxm16Q==",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_207223790286242782"
+										}
+									},
+									{
+										"thoughtSignature": "EpgCCpUCCAISkAIBWNUHe7lxXEZkeSDL8VF0+W4nFIIBLiI9h/hcIdA9DA3QBIkS21NoqI+PCpu55bxObvzjxmt9IEJn2uxkf70Z5OwqhLY/IniO/VfvIoFG73g75sLMTJr1q/xLh1npaZVqqzTdlbKOqeblYJcTxZttVuto7ZGGF+v2PCgFnsJ3Iap3UyjyMYsCfe6oEECWgaj7mbVKuNOwpue5e+rP2pJUcfQgp1nR4UF8HXDdFhvwpM0jJa9S5MXkpckfr/3nvICQfqDyUyXnuijxadPURMxXH/4faplJJLbUWmyXNktjh5lbqODVtB2myIyn8WECCmipt9xeY8mM0nuSifGeoug2ABPRNX3CmzRCuUe9cYkcrQ==",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_15758057639799620671"
+										}
+									},
+									{
+										"thoughtSignature": "EvIECu8ECAIS6gQBWNUHeyNGDAtd+aKMSXj/z/UFXdnrf76nKXc5JZYpNnUI4MvXckSBobg8eknPcwnvtLKhMKaSTArMA+BtMPfqoW/ZZfJBQZ/V/CUD7z4Z1/5bNV3exrsxm34KGMnFE0bp9hp1pG46iH+Ded3aXqiefyFJd7svRUTOOO2Un1VGYNu15VtN3wDpsum09bX6wlajDr+7znpRgyD/fmQGOCpSIcA5ybd6v3BzLIfC8eI8dhdmn4hKqGEomwbWfRqpQt8WEcJoNAAggQYPS0B7QzdYbAqrPjJRHLbgEOYLJ3458kOHHFswyP3+Z6re9s1bSMyZXdYJZVdmr3ZC2P1iWHvYmWMA1fssTdl53qV1oaSDqyzM6uHtrdxQ+bOV2WoPow2G91IPodd0HPdaGBcjzUj633J3r5u3EBf96sSdgDE1Dthr6OtMXx7wtf1O6Lafjej0+VnUQcvjtZGWqdaekl/pkKXTBzN/AU/YpHYtrtTGsnKcJZYPIXb2yIdxP3dClHhyP81a8vD7UHD8VkfuEzPWXJoRg4f79ouLKmdhQlFhq+N9nEx7wSOebTQJSCPXrGljT50e9vLazIpDgBrKYpqqQwuLR3SH4gHiV+Hn5vrPkFte+4BtDgN+Y3cRkIWgIEARomO5Bh1XLg1eh4nKK/Gz1pojDuRd8nXVJSk4/fSgPiZiYDG/kHySpzsQPUs/z1iKKMrLHTluNUpOMyBv8qHBtJ5xU91tI1bJY+lrmq7+rkL4s2QL4K64bv/QhBOR+NDgVsvzz5pC1kjQtUucPVkxTJRagNOWeMKlmZwwwCuRgUIcToirvOGtsV4=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_15758057639799620671"
+										}
+									},
+									{
+										"text": "Based on the files available:\n\n* **When does the office in Oslo open on Mondays?** There is no information in the files regarding the opening hours of the Oslo office.\n* **What does the canteen serve on Fridays?** The canteen serves cod with potatoes on Fridays.",
+										"thoughtSignature": "EqQBCqEBAVjVB3t9BIm3EzJiVkgm/vE2vyEijJ0uSixeqVH7eOwzH29n0WwuWx5pfvd9TPhT/pMcm7iKFMl4gWuh75WXGj/JtYwmjoEdOVuzIe0U+j6LfWgHNq9xR+mNuUA+SA43zP1aoF2sUwRi2BYoqx5TV3RxyaWFtK7Vvxt3d1I4qII+VEr4VkTxXB9t0Xk41IM+yMm3v1tNokJ8XbEKeLFU10A="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "menu.txt",
+											"text": "The canteen serves cod with potatoes on Fridays. On Tuesdays it serves lentil soup with cumin.",
+											"fileSearchStore": "fileSearchStores/contract-rr827pyepwk0",
+											"customMetadata": [
+												{
+													"key": "topic",
+													"stringValue": "canteen"
+												},
+												{
+													"key": "year",
+													"numericValue": 2025
+												}
+											]
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"startIndex": 214,
+											"endIndex": 261,
+											"text": "The canteen serves cod with potatoes on Fridays"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 26,
+						"candidatesTokenCount": 160,
+						"totalTokenCount": 2744,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 26
+							}
+						],
+						"toolUsePromptTokenCount": 2558,
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2558
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "V7cxa_79M_qDytMPuc7quQI"
+				}
+			}
+		},
+		{
+			"name": "a search beside a function",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Search the files for when the office in Oslo opens on Mondays, and call get_weather for Oslo. Do both before you answer. Then answer with the time and the weather."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						},
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								]
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"thoughtSignature": "EsECCr4CCAISuQIBWNUHeyPaVsyo4eUBZZjGnqUpHYO9PkKq1RtYN+qh9/iF14ntw8khQeY7W2gD9//ucmzCz9NW4Bx9ChmcwCa1Q9FwvCGyt+Fiq4U6x0m+YBTaIvjMozo8Me/wylliQqVkMMZW9yy5jnOamaAvGpiEbvgqhBRzFALvVhCQ4ggMsmWqXLB5+G+YdVUd0j3eX+6psldZZneSOR4cvSgvRPPTzFJ5aY9tcDton+NPTWKEmqA74HH1fALcgWpjNC1YYYvp/dc9l0DLN3QK6Vsgy6o/xUEVtKQ45POz68/OcJpy3OsICiWKEfACoYKRKFVApFfK+M+DuiEVsV4o9Dxcf4n0hYglNG87EtaxDJHGgY///MFyCJ8IaNRzM/FiU9npuzusmSCd+MIEOImXQ4kJtGrKuM12wB1xXjFm",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_14632678287015255885"
+										}
+									},
+									{
+										"functionCall": {
+											"name": "get_weather",
+											"args": {
+												"city": "Oslo"
+											},
+											"id": "call_14632678287015253008"
+										}
+									},
+									{
+										"thoughtSignature": "Er8JCrwJCAIStwkBWNUHe7qDHl0ZmzzQiE7c6t4JujS1UWRm4EfLtrFIzmxD19/16sbwILH3zbHU/ujD1Kcz9qNoHNdvi7cOcvYjBsxUVAnmbQrpWy7cwId8fHO6Cb3W6F0dmrTooqJsNF+bpkcySUAH89/m17H/r5Jl6em0qsrJKlRzilNGd32yl581ddOXPZtTNppRPoGvpc0BKBkn6/28Kim/vrCMZfb97UjcK/YUu9yW/4jgFTcWHZ0blqXVq6CB5cdhWg1F69X+1AEzm7elWkJ9AyT55XucvMSeVDJOAWwV5hmrYQZmb/rjYFnB2cYDC8Q6Ak/3WoqIy0Gnq4ew5PTuIHYgATgNB2BwwoxvSzV09Fe6vABPcX1PTuvfbuVWvqe7WvVn+39b9MVALxWSDTf1RShsy9R8/lT/glWtfJg6YO4xXiCPcBf0weNoXr5G2eq3Ag+5cvr1jvZHBe3FPciYh1n+HC1qSak3O4PfmGYVF40NDfqJFmCFfMF7TyNhnlvA/gAaqILIo2/HIs2DqzwfVO7mzmn6LiYezm9uuDv0GuMWwnJhgtUm3aTvCGtJSKNrT4BzebsUuqrrwLUFXhJ7Jmnzf79xT4bsDXAhTGhQ3Pyfvghl1pD6fSPzZ2r2WPKg4i9EpUb2xrFYH3p0QNbiEPolfb/S8QazdYDY3bTbrOV+jtlGPtov6F50r8iIwRfpb8Mns5aFeZEzTepRLOgUQu4IfdqlaY+igYKmVxFX9DYjNhy7HWCv3ztwJ9g/l7aikCZ8aJKyIo+JHkWiwwUPb1JEUjQBOz54yMBoLlqPKgd1cvVF4ntKX5ifuFD8apXqSC48n5cRYlT8fQBWsN6tea1GTnmBgM1WExdq1VjYX+oOHZS+BoZCR+T4Dv3d66BBuAU1lCnNkF5eKJOoiQJq555IcprpZSwYj/JTqQXPlqi6eg0uuS/gWbvuplpShzHV5L45F/ZYl89vAX3bw04Wxt7qnezY8TNBs51qlswpGAQ+UTVGNlhTVqUSOYLA6kI7dk+qtDtHc5wlHLQSTEs8MrbOKT//LnL1pM1Ajovq2m7lKVgSznMfrqHWrJi8QMHBQEOH5CqUggX7UgFxWfx0wRSiG7ZPMHu0zEAbFRhqI2auD0+m670m3OomNEd4Sgdn783lqhghijDiDOV/8QMIQ07fqjUzRjGFT8J9FCKe9UCAbywePQ+lz7oiZg8MBrIMIR4VWdhuef3RbSeuz1T53/SWbG+bnhax5ibBknYpDYwXy3RSOYDAUo3wXIi0xzvk8R8O++gFfuZHtqJqxZqpODcwfIlTcMYwYhR/Lg4491ElItrqf2Y1ksWMqvHScs2mZO38crmEnEZPLpd5Z6wPt0EjTwXZs8tO1rgCuoO/TsEqWI0Oq6trcJBDpU5rbiVwxdBH5xdzj0F2s7YK6y64nC+bnEivuwtkD8AuMOJBGFTZpWoj5JtpxgttS6Bjw63wMDllXJ90KYe/eD4kHXpj780IcFreKbSRZqYqGJ0pv3NAUvjY9NC2XdBokfH9jVZrk6RmsHikQow0pTq0H7UwqheVbD40/4DOGnVml4vK1cM5lkiQiqIFeQJMbEDynJv0O54GYKAPi9Y8xBjV",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_14632678287015255885"
+										}
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 81,
+						"candidatesTokenCount": 40,
+						"totalTokenCount": 121,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 81
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "Ybcxa4bkNJjd0_gPwtv9mAQ"
+				}
+			}
+		},
+		{
+			"name": "the parts sent back",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Search the files for when the office in Oslo opens on Mondays, and call get_weather for Oslo. Do both before you answer. Then answer with the time and the weather."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"parts": [
+								{
+									"thoughtSignature": "EsECCr4CCAISuQIBWNUHeyPaVsyo4eUBZZjGnqUpHYO9PkKq1RtYN+qh9/iF14ntw8khQeY7W2gD9//ucmzCz9NW4Bx9ChmcwCa1Q9FwvCGyt+Fiq4U6x0m+YBTaIvjMozo8Me/wylliQqVkMMZW9yy5jnOamaAvGpiEbvgqhBRzFALvVhCQ4ggMsmWqXLB5+G+YdVUd0j3eX+6psldZZneSOR4cvSgvRPPTzFJ5aY9tcDton+NPTWKEmqA74HH1fALcgWpjNC1YYYvp/dc9l0DLN3QK6Vsgy6o/xUEVtKQ45POz68/OcJpy3OsICiWKEfACoYKRKFVApFfK+M+DuiEVsV4o9Dxcf4n0hYglNG87EtaxDJHGgY///MFyCJ8IaNRzM/FiU9npuzusmSCd+MIEOImXQ4kJtGrKuM12wB1xXjFm",
+									"toolCall": {
+										"toolType": "FILE_SEARCH",
+										"id": "call_14632678287015255885"
+									}
+								},
+								{
+									"thoughtSignature": "Er8JCrwJCAIStwkBWNUHe7qDHl0ZmzzQiE7c6t4JujS1UWRm4EfLtrFIzmxD19/16sbwILH3zbHU/ujD1Kcz9qNoHNdvi7cOcvYjBsxUVAnmbQrpWy7cwId8fHO6Cb3W6F0dmrTooqJsNF+bpkcySUAH89/m17H/r5Jl6em0qsrJKlRzilNGd32yl581ddOXPZtTNppRPoGvpc0BKBkn6/28Kim/vrCMZfb97UjcK/YUu9yW/4jgFTcWHZ0blqXVq6CB5cdhWg1F69X+1AEzm7elWkJ9AyT55XucvMSeVDJOAWwV5hmrYQZmb/rjYFnB2cYDC8Q6Ak/3WoqIy0Gnq4ew5PTuIHYgATgNB2BwwoxvSzV09Fe6vABPcX1PTuvfbuVWvqe7WvVn+39b9MVALxWSDTf1RShsy9R8/lT/glWtfJg6YO4xXiCPcBf0weNoXr5G2eq3Ag+5cvr1jvZHBe3FPciYh1n+HC1qSak3O4PfmGYVF40NDfqJFmCFfMF7TyNhnlvA/gAaqILIo2/HIs2DqzwfVO7mzmn6LiYezm9uuDv0GuMWwnJhgtUm3aTvCGtJSKNrT4BzebsUuqrrwLUFXhJ7Jmnzf79xT4bsDXAhTGhQ3Pyfvghl1pD6fSPzZ2r2WPKg4i9EpUb2xrFYH3p0QNbiEPolfb/S8QazdYDY3bTbrOV+jtlGPtov6F50r8iIwRfpb8Mns5aFeZEzTepRLOgUQu4IfdqlaY+igYKmVxFX9DYjNhy7HWCv3ztwJ9g/l7aikCZ8aJKyIo+JHkWiwwUPb1JEUjQBOz54yMBoLlqPKgd1cvVF4ntKX5ifuFD8apXqSC48n5cRYlT8fQBWsN6tea1GTnmBgM1WExdq1VjYX+oOHZS+BoZCR+T4Dv3d66BBuAU1lCnNkF5eKJOoiQJq555IcprpZSwYj/JTqQXPlqi6eg0uuS/gWbvuplpShzHV5L45F/ZYl89vAX3bw04Wxt7qnezY8TNBs51qlswpGAQ+UTVGNlhTVqUSOYLA6kI7dk+qtDtHc5wlHLQSTEs8MrbOKT//LnL1pM1Ajovq2m7lKVgSznMfrqHWrJi8QMHBQEOH5CqUggX7UgFxWfx0wRSiG7ZPMHu0zEAbFRhqI2auD0+m670m3OomNEd4Sgdn783lqhghijDiDOV/8QMIQ07fqjUzRjGFT8J9FCKe9UCAbywePQ+lz7oiZg8MBrIMIR4VWdhuef3RbSeuz1T53/SWbG+bnhax5ibBknYpDYwXy3RSOYDAUo3wXIi0xzvk8R8O++gFfuZHtqJqxZqpODcwfIlTcMYwYhR/Lg4491ElItrqf2Y1ksWMqvHScs2mZO38crmEnEZPLpd5Z6wPt0EjTwXZs8tO1rgCuoO/TsEqWI0Oq6trcJBDpU5rbiVwxdBH5xdzj0F2s7YK6y64nC+bnEivuwtkD8AuMOJBGFTZpWoj5JtpxgttS6Bjw63wMDllXJ90KYe/eD4kHXpj780IcFreKbSRZqYqGJ0pv3NAUvjY9NC2XdBokfH9jVZrk6RmsHikQow0pTq0H7UwqheVbD40/4DOGnVml4vK1cM5lkiQiqIFeQJMbEDynJv0O54GYKAPi9Y8xBjV",
+									"toolResponse": {
+										"toolType": "FILE_SEARCH",
+										"id": "call_14632678287015255885"
+									}
+								},
+								{
+									"functionCall": {
+										"name": "get_weather",
+										"args": {
+											"city": "Oslo"
+										},
+										"id": "call_14632678287015253008"
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							],
+							"role": "model"
+						},
+						{
+							"parts": [
+								{
+									"functionResponse": {
+										"id": "call_14632678287015253008",
+										"name": "get_weather",
+										"response": {
+											"content": "Sunny, 27 C"
+										}
+									}
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						},
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								]
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"text": "The office in Oslo opens at 09:15 on Mondays. The weather in Oslo is Sunny, 27 C.",
+										"thoughtSignature": "EqQBCqEBAVjVB3vpTa4hEmt+lfNnfYlKONCyDDYqLwReIZwrZb/zrleS9Lsloza6NDbuxncrE/Y6BXggGcOeDBOiZPqTNsZxzRMdigEMLak/g3IPXrlwt9PaJNsTkL/n3jsmyRKaZebYCSP4BY5oFpIi1b2ft0l63S24D3aYDEelZSl4C1g88H4kQCXIQKa9NLRbz/vNFE5U+zH0voim9q5vvgdsq+I="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "handbook.txt",
+											"text": "The office in Lisbon opens at 07:45 on Mondays. The office in Oslo opens at 09:15 on Mondays. Visitors to Oslo ask for Ingrid at the desk.",
+											"fileSearchStore": "fileSearchStores/contract-rr827pyepwk0",
+											"customMetadata": [
+												{
+													"key": "topic",
+													"stringValue": "office"
+												},
+												{
+													"key": "year",
+													"numericValue": 2026
+												},
+												{
+													"key": "owner",
+													"stringValue": "O\"Neil \\ Søn"
+												},
+												{
+													"key": "tags",
+													"stringListValue": {
+														"values": [
+															"hours",
+															"desk"
+														]
+													}
+												}
+											]
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 44,
+											"text": "The office in Oslo opens at 09:15 on Mondays"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 290,
+						"candidatesTokenCount": 31,
+						"totalTokenCount": 321,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 290
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "Y7cxa7fsHPHhytMPv8Di4Ag"
+				}
+			}
+		},
+		{
+			"name": "a search beside code",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Search the files for when the offices in Lisbon and Oslo open on Mondays. Then run code to compute the minutes between the two times, and state them."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								]
+							}
+						},
+						{
+							"codeExecution": {}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"thoughtSignature": "ErgCCrUCCAISsAIBWNUHe2/u1VL0pnboXEkD6x/YuWaL/fcmW6gwa8DXPrxpL7J1ozXS9fZQbNogH2WSk12eCClDgH2VbZ4YvD03QRQZo83F4w0VTSMeT6LO3laxQFs280lAvsN7TNQ4XPKyOfcJ/yywuL96IO57C2CLbXCR1U9N9gDYDv5CyQwhnf76f1i7vkVN6oZ/8q1Hf5lNxI2XDyci22wq2CVoHPxLmFpDLjvdYTjnjrGNxhLGpem+pzq2TnkrUUM4h8XiZrG4EkEcoREEighEBwaqTxSD1WESsuO/LI3Gmlp9+Y3Vm+7zHarrWEZgfdYbf1Ty6pBst7fnOQYS+I3IEhyhMhHxf+1ue41+wh79LsyWDPdbZwPBkgNF7pd0ttDZH6dGtLMcRp+C1sz05IFMQD/C7TQg",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_2612257629132931494"
+										}
+									},
+									{
+										"thoughtSignature": "EqIGCp8GCAISmgYBWNUHe0+eypre5owUuZJa/aDVpd0724sgRjVmbmQNbIWf2CZLFZ3ZK7KXOXTkjcf3cC1WjITRWKypd/7aG1zpYaGwCdS3yKzou+kClDI/a4DbMwmOD40wO2Lg5QiBOzcwsvNB/RuiZCKEH5ywlBIrtReqrMpQia+x9MIP6wGSe8dznzLsoE/zsj/EWAdilDObWonhrZx+FQbbcQyUPWFa+FywXx8N0qn2EC5Bp55TG7k/73+KswuuUyTzs2imvdz5Vc10d8yyDZIF5/3DNmu4iqkNTzVwRoIA8eI4EWJLDTh0UmsxF1d3o6B6gmhaQD48dgAwd38QfLWrl8dDX0+vBGdKBeS1U1no89DmZp0bzn9InQeFz6g6r8D/UniWk9Elv7SRGyjWHW9tg/paIG15MpxYTe+otR1B4n+VRJuBygJgWUxMX2PgpImUPgeV4LpS9qyGU1khORCBOhx2DHPOGfF/mGWdFlAX3v/jxB1Fa7RfN9WMFzSETTsrxaa74r77bh9eTLsAREVOb0uKpHXdpQmuU0elqBE1rQ/30ggR7gDWyxYWro9bqYV+U5uKY/dT9F13DZ/FklIg1/LUWkdctZOZgpdD7N73FOOjSliUY/vc00l/9e+UIUVCTMP421Fxmy4PtnECsw4yCoaA7tViU2MmB+Rmq7sszxYpu1kGkTkA5juYFd61o2no/oNpPHAG0hLpoacvyUArXNdXVpAih3xVFbqg792aozsfipASKnt0ARd12rSHIsP7dB17qrbz0daRT5oVVI1GNH8EQgWzojj1wHnCW6d+RA+6DX7BOOeVmweNQuniVtatt0fuyY/3HjQjWQ0sIXLZ2bfZVe/WVKRxjOXc8TA/nDDpZuM48BRmveK+poGMrRFQXmDzhSpG33nsEbVbYP7AbQXNp0o7WjbRM8yKlzZNqUpGGQ/jC5ubAWuUsvxTRDbPGWdwukZxMJ6vqAW1UI3BNA9XYJL2Hcc4CFEaFHV06uHjsChaEuzM5tFp9SdulpCB5OS9BeXwkZ83KK5IjqmogtP6HOVtoEFeM3JRGDLhWQ==",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_2612257629132931494"
+										}
+									},
+									{
+										"executableCode": {
+											"language": "PYTHON",
+											"code": "from datetime import datetime\n\n# Lisbon opens at 07:45\n# Oslo opens at 09:15\nt1 = datetime.strptime(\"07:45\", \"%H:%M\")\nt2 = datetime.strptime(\"09:15\", \"%H:%M\")\n\ndiff_minutes = int((t2 - t1).total_seconds() / 60)\nprint(f\"Difference: {diff_minutes} minutes\")\n",
+											"id": "call_13715876068699306819"
+										},
+										"thoughtSignature": "EqMBCqABAVjVB3vjsK7F82xE5tBdTBbRWra/vgnevafuKTgYBntvoncWVPuCHGOFnKg7mFA7vwuaEBp5MUGS+26AqKh5MjMJr0eYMVjHf4tzcxbj0gJ8tn2W925/N5Kucf3VmDqccAEP0qD6bp3VpO4UY5jJkCFFCWaKtNpL3pFlWL2k6sUp0ZhZ0A894OhAcghfjITpo354J0X5gimU8lkG1IIteg=="
+									},
+									{
+										"codeExecutionResult": {
+											"outcome": "OUTCOME_OK",
+											"output": "Difference: 90 minutes\n",
+											"id": "call_13715876068699306819"
+										}
+									},
+									{
+										"text": "Based on the office handbook, the office in Lisbon opens at **07:45** on Mondays, and the office in Oslo opens at **09:15** on Mondays. \n\nThe difference between the two opening times is **90 minutes**.",
+										"thoughtSignature": "EqMBCqABAVjVB3sylOZjj6CBEUzIJmsWTl5MAWSgh64RNQacoiYXsZXnFKhGGZQfNN83aGM1e/5Zpo3TCZDnEVM2AI4bRrTBSt2ZebOrbhOfUpoqGfpWWUg2FkJmpJjfTzOkajVm6TwvzoidXX0OfnCdKitJu+46IvNq2up2M6hV9MUs0NZ//q0eJ92DkFPqsgHsWBFyOk65isXtc0Axj0Z1VcH3tA=="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "handbook.txt",
+											"text": "The office in Lisbon opens at 07:45 on Mondays. The office in Oslo opens at 09:15 on Mondays. Visitors to Oslo ask for Ingrid at the desk.",
+											"fileSearchStore": "fileSearchStores/contract-rr827pyepwk0",
+											"customMetadata": [
+												{
+													"key": "topic",
+													"stringValue": "office"
+												},
+												{
+													"key": "year",
+													"numericValue": 2026
+												},
+												{
+													"key": "owner",
+													"stringValue": "O\"Neil \\ Søn"
+												},
+												{
+													"key": "tags",
+													"stringListValue": {
+														"values": [
+															"hours",
+															"desk"
+														]
+													}
+												}
+											]
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"endIndex": 134,
+											"text": "Based on the office handbook, the office in Lisbon opens at **07:45** on Mondays, and the office in Oslo opens at **09:15** on Mondays"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 32,
+						"candidatesTokenCount": 192,
+						"totalTokenCount": 1216,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 32
+							}
+						],
+						"toolUsePromptTokenCount": 992,
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 992
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "Y7cxa_61PI_iytMP4fmS8Qo"
+				}
+			}
+		},
+		{
+			"name": "two searches",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Search the files for each question: When does the office in Oslo open on Mondays? What does the canteen serve on Fridays?"
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								],
+								"metadataFilter": "topic = \"office\""
+							}
+						},
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								],
+								"metadataFilter": "topic = \"canteen\""
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"parts": [
+									{
+										"thoughtSignature": "EuoCCucCCAIS4gIBWNUHewHgf9eSICCgCq28WKg0JitzuACZ9TZpRK6dIJB54YXQFLEp8u+aYtImtngn53uFV0ztCRyPLd4MOz2bGQM1Ri1QXl12hNdsWlsWRHGrDbK16mNE3yD3MdlRu3MsbH1KXN8OPy5DQfE+4sW9cKUJnclA8qGJ8wRCNRNME3zZtmxSW9FbH90pd7i/Z6HWBNSCuuw+jidlhpkl4781+ifhDfYWJ5Kkp8bjVD17Da2abhJUoajP/YgKD6a0858eu3LPXgnSsNDULCdXdwTK6IosAlqlXyl9JQIXSefN02QZwCN6gWGH61EOBA3u+bcxXNjptMiYZDvRVrqHkd6IrbREQwtDM9tqaLPYmcLpRWwoxCP4TQKYNhuJHpZ72z9dEr2g4oL9WuHO0w944dfrHnFEsFo7advnu4/raBc4ESBjsSq+6F3Rc7jX1O/Np1GeRQesGh7PeLkRNx8pVK0+hYY=",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_15295033932833430094"
+										}
+									},
+									{
+										"thoughtSignature": "EtgICtUICAIS0AgBWNUHe+MKE/IKIHXfsiAmzyTrjGhwhSRG8EPrrpFDVlekDWESeQGZfsyIArYTxiD9qnX/mYKg0jrwPs2Q2024tjSHYfb2DimQh9DKq/8+u+VChkwkcbinISk8/GDnAj1CJZoxCNYWQ4trsJXdvaIo1nBsGu9vb5Vfcj/cZQTOsqRXaarPf/8m31Ai53lNAilBv7HpjJujo/JRDt+BFF9lJ/xs0QdTOOzUYpqR4aGSYAZWgd8/oKusYw07YKi+XSDXVQsg9y6MYWW/yLt+SM5Ksk0wI3J68i+REkLiHVXXWybnU06sccO2iHB5ZUrwaN55SNl/Nq0A7O8WGdOwra/ElMqfoUtj9Q9PUfLCz9LuFDFViB066Do0nBvSsR/YG8mTh43biQKy1JoAXeAi8jtCo+N+qo7X8pBKlNhQWB7Gqb93KAXmj3fHADR93TQ90/6JXevWpVIjBZ9XXcwhBoDDmZIDrdddxqjnB3UTyPXaTn2ay8EIh2Ul3og260eF5xrybRoPqD9PsIkHmrA922/qRos+Bt7xT19BlvUgdbEiuuBaiURyVIkvNBPwiYDNSVSjHDqdaEW221gd6JqTneZezjKBxFPdVFN/Mt97vqQ/E7C+jLZFjJ/IeQmmzDQ6jEEGwEzoNffISRlqsESzDmoldJzs7jIf5PBIuBG0iJCpgs+i3HQC2HSnkW2kHYA/NOKy1qsDWWYtm4NFFXWACcQE7lS4lUoijzFg5vU7TlDRnXMxjJH5z5n+6kxGI70O6JY4Fk7S1BnhRBh9gkxxyjaXlitzTpNbb+3n5nfEwgNkJyDhHjgd+cJyxcARhSEpGrSzbP5nT7Q9NgaejiegFufJepAIUWXNMBNdG/O6VdCC1gB5ZCZ/G6G+tpAvNl/mF6b4sP6ULnA5k+OZdXtD8jy/5PCzOHljPaHmFaVED5oIqC2dVz3PjVly5RyuAFMbGf/xw+LpVtD8IwIxyLmCU6JsxGN2glNZPHSY4A0gOwSs5i/AOmbEFQ39k3RnJqAlyRMr77ZiE6QwdK6l9ekdjrkR5i5RFqHe12QSg9uzLc+tgISeA7TdZPYFS4slO/xvVgCuPGl1SyvFp4S+z6EKEUzvfFquEH7pzmedQXP8h/I67IQkB4/eZHXpL5oyjWLEkAPhr7bgRqllayqoJMkEY101wcQbDf8hMsVb2+4gPNSH1Z4E88nnNQ/aRHUNmxWgAPVLdaBYS+5DNekAES4EXcqeQu+FRl++R2UR4BpBmhQBnbjovDoLdaw57dflGkbsFI5uhdqpCZZy6g1auezmeEkDuNylLz9t8dFMNRIVj1MzJnRV8A//h5+pmLjPKX49ltentx/c6IL4AgM4jBOguKyxtjZiEE6dlrX3q5UsLqW8t/oxY0YXEJhTxrCL6tN68V4skpJrRPnxfDZOC4YxS/qiX/xqdSLjlLaxWGjjiSvSGfA6GR2RDt1GbByLEe2zFdY=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_15295033932833430094"
+										}
+									},
+									{
+										"thoughtSignature": "ErICCq8CCAISqgIBWNUHe7FBIfVTBaCCGdj3DXfg16iBUU+0COlJ/jkClDFiRDAuQm+UmHuyWaq9Q8o4F+HoL5S0p40HMVUu+rbYy11mqST5afAmLsftmfEeRyLcasNvQGQNG8V4tVDMOJ9S23Qe8WkhnzGf4/HLumSZLTF6Bc68kR758+vY+f54XpfQM5T/mp19JIVyujb8T+WrlhSxq4rz2nE9XaYS9bFOOirGeAXwmhN/UeEGN+Y6xmHnINRf+A+5AFCtTPuSIqzkGOFVRpumTnElCn30sWSmHQYX3vqtPz/TEXsqPK1/+XyCvMGMRgswWGn5PQYmiJbj+cawJbJ6ztU/mW6BzvWV/BHAYp0cL3bRQi5VU0SxOXqt1eswTCSRRnMoSrVYnEgmdx8ga7s35/mP",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_10392491219603923538"
+										}
+									},
+									{
+										"thoughtSignature": "EqEICp4ICAISmQgBWNUHe/HC8eO+ZVoJ8zfL/0K/jZI5GdDaU+TXR1GBl1DyK5WY89p3Vuuk79S5iNMjJuCQdm5OMJ4p111kl/CrMYhsCMbC4h4I/6YLqlZJcvgK9AULETgRpvOLqzyvxED6/YwEOiR8bMypPjwkFnJ3bcJcZwlOfPo1bEDVlHsIGkh8t0ARHqEubUIkZiP/yTU+xQZFVcGtSVOctRERknfOQOVIT59wf3icUtCcKLcPysrDbZzYBQ2c6ea2IS6+5u2r3qEQ3lAky6dR9UPektaqqiwgDneCKpT313igCkKwI0XHEdFSy6L3S9GoGlrD4D3T4IeoiDpJITm9oGCEfumdln2SX+ME7oIkgKIqyuuFtzgul+H8hVH0FC894wiwXZPWYatDg5M5rIAOtNtN/oRxz62y600n/LX8kBHVukQb/KOmtG8cqihls8F1mhc7fPEsGLFHOAtRbvzs+PLavgRVE/Ca8MFFaVV0RZu8FcL0gcoa9Mo6FXpcPhoAYGwtdoPg80J0BHYr++fOJQ0zPBM6WjxPsex50+ZzbFF/iRrQTvJslJdfx2FteUKZS5wFwYhWRwuxYDHGRxcv3SvKoJQQX0eL73qVDnQW7fGBYU+kwzm5m/Vep2UKTzetFc5GK/GBN1o1P525zCRT2KVmHRleR3IaoJUWYcdpjCE7pHDgaifoR1K/YYhYPiSLka3spscKwCDjnOtCd61KFlqGSHNty5bvpXnqL2r8JdP0tQszDUJKdb1UvrQYt9hXHxGT6WTFLme3fIKheFYyDESJIYF7M472i6faKdLzbWFGD/ifHgd9plNfWHBZmt7zCJcjliomi9YsK/1NENAGyBO5xis0VCT4IH3jj4GvWiz24WhgZ9TmIEYVyupciQExqmaiU71oi69VKmk9Ceow7BBlae8dmQBvBfGwVCkvTAAmryNM2pekD5JLSOjOXxolx1x1lXRYHtrziD+HFLVxLxECWtKDdF5mP4mynFU2Qz4OcGEuOatVZaDQQm/mqGOUiRbEAUD1RmEHiHrUiNZO6h+h3jOaPmiTDWy1FHOG5fhqef/9peNmVx39kM+rw0GQOBof50E/vB4t5TftMzGvLkQC4ouN5fCwWU6tRVwO5Lx7mcK92mwPGP26CW6Z7WZNNyB3V6LvkSUBkMwAgOhBsSEq8bP+dJovCnPyFHYJF/M4KUV3sNmr8OLEOtTz/Nz8kPu/F8AGWIP55JpaatKsCr1rqh21kYzx23rcc1XdgXZeC1+hXuC5CD0bItZYgr/UcIEWWjHXyHB8NUeVnxhCm1aTdCTGRE4YH6ZBEysuqfEpHWOW5JUvMCzBxwa7WcKzsQtuBBPBiM3U006WC7Cw3fMj6YoflNWgX3OHP1j/wYwr8E3YSve3yI0IxeTnEw==",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_10392491219603923538"
+										}
+									},
+									{
+										"thoughtSignature": "ErkCCrYCCAISsQIBWNUHe6PcXV44a0fa6KqszBoW5RnvNhmeYTXGizRgGABXe8lG9eqMe6pNHuYWSRQZ5yS+xX4UbcBkYtC7HLXtwB/qlUGNO0j8/n5lr5wiGVO2CzGsqZdS9XN+UmYyDM6GyJIGSsf2W5IhZkGypzYvn2WLyCs/x4US/q2I/UE/Mxj55HS6jyi5RcRFn5gTTXYiDa5Grx5pzPD7wURbY6HZlQqT8m254vikY4sw4ghowdOBVSZnQWKS8Lx3fiZ7o0YikDYPRHmQvZvbtOK5bROgybBRvOSEctYn+vNKJ72JdoV7yOplFCBMovUW9tCwVF0AVfPOygWbDfkuaTWydwb+8DT8JDqf6W9HMZsP995kFuPY+ZxEv2JHqPA0EwyUAXofT8WqWG4bgTtK6N+cqBSV1A==",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_6842845587831460955"
+										}
+									},
+									{
+										"thoughtSignature": "EtQBCtEBCAISzAEBWNUHe9JfnRDhdt2J1nwRRWzSs8EioBD0v6tZxU9NhQ8EQZssDyezYPRznyEKTNpQDoFdddbPQvzoagi8CDnJBGhVShoPLon7aHdBTPAt66vFKjTr77jF4eJigkbtdyTnpmtJduzzSWNqWfLBAuSFCRYzbkMbh9+x9hj/IOZvfvdxvDZR8ygysmZ2hRdXDwD6UQorbvdEvetfjn9JKn/DCW3XOhz9OncUbNw6nRSUnmjW1ufCpuIliesJmOpIcqY5eMUT9TMH+OePHiI=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_6842845587831460955"
+										}
+									},
+									{
+										"thoughtSignature": "EpgCCpUCCAISkAIBWNUHe3IUsjPz46H6nBPZykZrUhmCxBL3H5YljxqFEuN3pswAUWVlkAzzOsFwKrAN5TXjz67KWoH3m+iPOoJ4uP7tbUJiylX3mP/35khEUZVFxFpyhheG9UxMTtdACfXbo83AmnW4HtyoK9/xKdnPPDrwDO0ZH1nG3xoV1DyDWS3fEvNtsQSEWTx1zWmcgps9eiYaWFaeKK77eGpvP9Et8/49uN2G24FMgjZF1zXFOe5mbGn66vuJmm2a4N6oRsd8G+ALuQXjYcWQQsd1Hm5jbz+d/2DyGRxALy42OMZDfeF/NuA6kKayF7QLhDXj40YoZjZE9xjXZbExI2U1KeNM53494SzvWStenCZzKSgLsA==",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_15408115959333016859"
+										}
+									},
+									{
+										"thoughtSignature": "EocICoQICAIS/wcBWNUHe37zLRL+v2Et7Syntfco9P9/6kKgJ8WoEWHNh3+W9QigUVbk5HOiCsr5Zd6CBfTN9EjoYKiVz56H1PAlvhZ6JRU00eOpEJfXI11k6d+EJNPefdcCn32biPA/MO4FhiuOjXkyKKBNvXncgQudcunWtSJnJnJ0j00q1UxfI859f6XUI7rUY8ER4Qq4/uRl1B1rlNBTIVVskPOgbL9jyp8up98aIXhECbFZCRxnETV0yLhbJuTHfi+AO4IgeB5VnocsA/Gz3PA5YBpIY2A/ZyPmcPvQkmoMzr+6/SYThs0AzCdmVQWIBvbMaMG0eYLYzghBa476qLmKlXHE7JO2Y8eyBjxjT8BfpdTZ8mFMvRmLq4oa60xfagMJJn70C/tXCOf4z+SgMsEOH3xpgHpCECiAEUCCb6bPDqzweWLlKt0vXybWP6k09/IyxtX6NMa5XC/9QPF3V+9+WTDlIx+EZaUo3A3IbJ4CQNcF5qjy8Xpqm0BEkAdqOs/x/t4gr4aXBdOT9ssZH4sNO/Rl8MxZcvuG9GCJJSH627oGizDaNygCU5135C1BpRDp1SZmAUyhzRSCgUjdSZS64Q25Yzr9OrNZOSMmOf3tF69yP5Qku0yQUweyFdU+T/ZO+imZZX6owY1IjRdwrYyTS39Del6bQ5auBFDODMWw0j/daTA5gbniiYYEtwk0d1TNGVDKqzO6ixDqwqN0+n7Lq1HUSn9P2tjifxIzUlN2tx5mnNeeZQekqwuorOV6zHkZgT5XMy0zKndnbmXTYMIHBLo4sNSF6zQVBLRREFjRM5jrhu/Jtdd480TOiiZCdUoIHDE8IvBNsgE/23iallPecdQElSIc+SvTXWA17CN6urQ4jwd7oHHYCPoxhqiZ2cMwY+mVtKLI3DrbuNlxs1xp5nBAxuByjfi3nSRhRTlpuZi0sJm0mn843NaNJIO8JiC2B1ml3kr4VSbHcYvwtlvplGeGNkaq8trFe48KGGs+p5ejdToWkA8ZgtXodImeoHsRFbO6U2l2C/KXBlXAlRUo6ptk69W3ZI0faL4YJSzhePgXBBUka/Yp5VoE7tGYcCKZM/DHRDa+JP02lj+PPH8Sv8GpuMu2QW3rc77nWG6ia/g3AAPL/rLx3ENKrGz8/ex4uoAXDZ54JW3181p1Ni3X0BchZV0oJ0p2quz2+vWnYulMwsKo1pYW8LXcXy/aPPWBb0nhWJTeFC6qzc+huRKH4cl5PRWiqsjfWU2i0B1l2dX3v+NLOl4y+EnNm+IDWHNFGMVkJtjdgom40g8S4hIC/qAxBtiHhLbneDxjBc9HytvHZbhYKGfrJGmTBBa+Kc3K9fO3QY9XSFQlfee4StkNJLekuSY=",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_15408115959333016859"
+										}
+									},
+									{
+										"thoughtSignature": "EpkCCpYCCAISkQIBWNUHezhmr6qKJLLmsn1v5fZMj6oK+oTobblrU4ND48dPuYont+6RNKjhZBUIP5xrGf5L4dgfWKPdDZ0ZRbzVXt/l/Gxp5gYE4mA/kErTk4B0R7BcuptH27I103+YYauvUVc1XMeCpwrjta2VNEbkx2lSfm8sLyHlYuoBlNWGeuucQ9hE2b7X6s6ECVe8/JhV/KyCyHZXyx9kzOHkQoTx1SuwEwolTKTSLsiya/5V5i3hSAtTcb3oQ9O3uP4jEvpuJ65PCq7Xttlz+575dk+lh2UjWu6bk17njtWCcbJm7X43ZfSlI8F/aoCdnSaw40oInKz1InQg/NW8XV2hy0cBV4RjpK+/11Lq1LCR0P6tzSg=",
+										"toolCall": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_5080091191688977011"
+										}
+									},
+									{
+										"thoughtSignature": "EogICoUICAISgAgBWNUHe4CdJ0CV/aPe1dh8r8WdYDZzvCwxQ/JKgpIxSCA3dJrjoaZaFxHBF3jrKLgPMWhN3hP/T1N9vyNFSoaw03YklOSm+e5HCR4Nb5rjFEZTA/VWHzFLsPiR34JP35MYIrqgncveahNSYnWSJu94ymuvBYJMSXrwyabwut9+ONa13eZxQunY+kqBk3lerncdqdBHk9O+eCCz+OHha6NSHSrkWayhyZRhsb9QRyGorouEmruA+JwhPtM+rrVN968nfrBxOzRYQnoVCMN8J55Qf0BLIN00vexwo97/q6dfwm37a3Xn8lFl2+fTxRg0lmP8aARgob7OvCcWUW/UO3j0Ghj2noDH0qnu+uYXtxbxNEABaWCDNLXf5w9swGg+ZW69E8jt4+59u/f6+GY6K6crdCN5UAUSGrY+R8WO61AdTJCw5WestfsvBpeleqjEGnaoJO0Tx5GN7NVZC91oYiIPC76Ti5xpkxrny2giY/AMEcbllZLxlFdMXAKcVoMWm/LBkE7akAGdHsanyszNSSvVFCRqAv/i4QnoFwlcEER9d+VhkCVaC7EptceVt8NahNQuh5nuDo2qVIfDrSiprfVZwNuL7T8kuv1rlj1CyoPFR9ZpKdp9qGUSKDyVAFGADBhs29elQGKvoMGg4jtRQa0Ke4zzw4ykcrzQKbyd/OnrMeSXRTlffcKnrPAnsN8ClJxxNEQWylilFpYFFc3omU+0t1bbM1GRuxjB7aLG88Gay0XwUwaijnXipv/KRqwVdKRzH3voLudvepq17jB3+K5IKU+95KGYNz64aK6hUzSJWmn7olgGpR9UUsp+FqsKBRuGohLFmOcK/dLK6xrsmNiqQKi/hgN/sPa+aRHRPOm1qKyNSju80ORLdd3C77wYg/pg4j4zO/cLfrVVXr2KOj6lkIFxqdGh65MvgugzV0qv4jHWbLwhEV7FQZ/0lWdn9UqiiMfdC6hfrx3DyaEwbuXmozTvLvi6sHmt0W7pcC+91YJzVLTvhtzmjiQJEpcYZ5JFoBgbmmqhK2dx/SNhdCGD+zG3zybSbYYk9URyiYeC8ppgD+gmmgvwXe5gL/lLavzQUKPTsVPcvhtTjW5FNyY66jzk2idVW4CyAI0n/MkMSq6MGPhrQUH6EJVsKgrJbW28ap5JUba+3ABlg3kvXQJAQ+GWF41anEVDS+7a0FgiBm39ZJt7jWqkaCgGoP/v4RWvJYsPzO7pP3px2OQU16SO1JZW1STgpY7DxDqdjLokiCZ4fwRyp/4atZE3XZqfuEpQh4FALaRxeNBoVYsRvrTAAesG9ufHfgTVTOey4PcSwjfqBCCaBGXRPAPpGE6IPv/fvEBOu45NyULlCg5ivxAi",
+										"toolResponse": {
+											"toolType": "FILE_SEARCH",
+											"id": "call_5080091191688977011"
+										}
+									},
+									{
+										"text": "Based on the files available:\n\n* **What does the canteen serve on Fridays?** The canteen serves cod with potatoes on Fridays.\n* **When does the office in Oslo open on Mondays?** There is no information in the files regarding the opening hours of the Oslo office.",
+										"thoughtSignature": "EqQBCqEBAVjVB3vF7ivCokyWsapk+v0TGqf1jvXRPYY4hpSICnMrIXyQ4VpwC4MYP4U9LRvukn9Kzqd7YkRW4bYfuHhSsnuaz8JzeS0IBaAcCIXsywLVh/AeOAzCMMHEttfWRkdWmqb6skVjU/WOr9ulVHJQG179yDkt4d35dNMHUQIIYJeu9Mx5F+P9/PcB+maDjEVVX7kHgql4Fg7kJTVhb0Wd+/o="
+									}
+								],
+								"role": "model"
+							},
+							"finishReason": "STOP",
+							"index": 0,
+							"groundingMetadata": {
+								"groundingChunks": [
+									{
+										"retrievedContext": {
+											"title": "menu.txt",
+											"text": "The canteen serves cod with potatoes on Fridays. On Tuesdays it serves lentil soup with cumin.",
+											"fileSearchStore": "fileSearchStores/contract-rr827pyepwk0",
+											"customMetadata": [
+												{
+													"key": "topic",
+													"stringValue": "canteen"
+												},
+												{
+													"key": "year",
+													"numericValue": 2025
+												}
+											]
+										}
+									}
+								],
+								"groundingSupports": [
+									{
+										"segment": {
+											"startIndex": 77,
+											"endIndex": 124,
+											"text": "The canteen serves cod with potatoes on Fridays"
+										},
+										"groundingChunkIndices": [
+											0
+										]
+									}
+								]
+							}
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 26,
+						"candidatesTokenCount": 160,
+						"totalTokenCount": 3346,
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 26
+							}
+						],
+						"toolUsePromptTokenCount": 3160,
+						"toolUsePromptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 3160
+							}
+						],
+						"serviceTier": "standard"
+					},
+					"modelVersion": "gemini-3.5-flash-lite",
+					"responseId": "Zrcxa9vMFKK-xdIPpsOG2Qs"
+				}
+			}
+		},
+		{
+			"name": "a search beside URL context",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "When does the office in Oslo open on Mondays, and who do visitors ask for? Search the files."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"urlContext": {}
+						},
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								]
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "'url_context' and 'file_search' cannot be combined in the same request. Please choose one to continue.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a list as a value",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "When does the office in Oslo open on Mondays, and who do visitors ask for? Search the files."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								],
+								"metadataFilter": "topic = [\"office\"]"
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a key in quotes",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "When does the office in Oslo open on Mondays, and who do visitors ask for? Search the files."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								],
+								"metadataFilter": "\"topic\" = \"office\""
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Request contains an invalid argument.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a limit of 0",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "When does the office in Oslo open on Mondays, and who do visitors ask for? Search the files."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-rr827pyepwk0"
+								],
+								"topK": 0
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "* GenerateContentRequest.tools[0].file_search.top_k: top-k must be in [1,50] inclusive.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "a store that the project does not hold",
+			"provider": "google-ai-studio",
+			"request": {
+				"path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.5-flash-lite",
+					"store": false,
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "When does the office in Oslo open on Mondays, and who do visitors ask for? Search the files."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 2000,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					},
+					"tools": [
+						{
+							"fileSearch": {
+								"fileSearchStoreNames": [
+									"fileSearchStores/contract-of-nobody"
+								]
+							}
+						}
+					],
+					"toolConfig": {
+						"includeServerSideToolInvocations": true
+					}
+				}
+			},
+			"response": {
+				"status": 403,
+				"body": {
+					"error": {
+						"code": 403,
+						"message": "You do not have permission to access the file search store contract-of-nobody or it may not exist.",
+						"status": "PERMISSION_DENIED"
+					}
+				}
+			}
+		}
+	]
+}

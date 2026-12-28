@@ -795,6 +795,12 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 		"Stogas's own account with web search": {func(r testRelease) {
 			r.setFact("chutes-kimi-k3", "hostedTools", map[string]any{"web_search": map[string]any{"dataHandling": map[string]any{}, "pricing": map[string]any{}}})
 		}, "offers hosted tools on Stogas's own account"},
+		"Stogas's own account with programs": {func(r testRelease) {
+			route := r.record("deployments", "chutes-kimi-k3")["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)
+			capabilities := maps.Clone(r.part("deployments", "chutes-kimi-k3")["facts"].(map[string]any)["capabilities"].([]any)[int(route["capabilities"].(float64))].(map[string]any))
+			capabilities["programmaticToolCalling"] = true
+			r.setFact("chutes-kimi-k3", "capabilities", capabilities)
+		}, "runs programs on Stogas's own account"},
 		"a fact that its part does not hold": {func(r testRelease) {
 			for _, route := range r.record("deployments", deployment)["routes"].(map[string]any) {
 				route.(map[string]any)["sampling"] = 9999

@@ -176,8 +176,9 @@ var (
 			"logprobs": listShape{tokenLogprob.and(fields{"top_logprobs": listShape{tokenLogprob}})},
 			"annotations": listShape{taggedShape{tag: "type", shapes: map[string]fields{
 				// Claude's citations hold the text that they quote and their place in the search result.
-				"url_citation":            urlCitation.and(leaves("text", "encrypted_index")),
-				"file_citation":           leaves("type", "file_id", "filename", "index"),
+				"url_citation": urlCitation.and(leaves("text", "encrypted_index")),
+				// One of a file that Gemini searched has the place of its words, as one of a page.
+				"file_citation":           leaves("type", "file_id", "filename", "index", "start_index", "end_index"),
 				"container_file_citation": leaves("type", "container_id", "file_id", "filename", "start_index", "end_index"),
 				// Claude's citations of a page that it fetched.
 				"char_location":          documentCitation.and(leaves("start_char_index", "end_char_index")),
@@ -193,6 +194,7 @@ var (
 	responsesOutput = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: joinShapes(responsesAttachments, responsesInputText)}}
 
 	hostedCaller   = leaves("type", "tool_id")
+	callerFields   = fields{"caller": each(stringValue, "type", "caller_id")}
 	computerAction = leaves("type", "x", "y", "button", "keys", "scroll_x", "scroll_y", "text").and(fields{"path": listShape{leaves("x", "y")}})
 	mcpError       = textOrObject{object: leaves("type", "code", "message", "content")}
 	// Claude's result of more than one text comes back as a list.
@@ -201,8 +203,8 @@ var (
 	safetyChecks   = listShape{leaves("id", "code", "message")}
 	toolSearchItem = each(stringValue, "type", "id", "status", "call_id", "execution")
 	itemFields     = leaves("type", "id", "status")
-	clientOutput   = itemFields.and(cacheControlFields, leaves("call_id", "name"), fields{"output": responsesOutput})
-	clientCall     = itemFields.and(cacheControlFields, leaves("call_id", "name", "namespace"))
+	clientOutput   = itemFields.and(cacheControlFields, callerFields, leaves("call_id", "name"), fields{"output": responsesOutput})
+	clientCall     = itemFields.and(cacheControlFields, callerFields, leaves("call_id", "name", "namespace"))
 
 	// responsesItems are the items of an input. Replies hold most of them, and a client sends them back.
 	responsesItems = map[string]fields{
@@ -222,12 +224,12 @@ var (
 		additionalToolsItem:     leaves("type", "id", "role").and(fields{"tools": responsesTools}),
 		configurationUpdateItem: leaves("type", "id").and(fields{"reasoning": leaves("effort"), "text": fields{"format": responsesFormat}}),
 
-		"shell_call": itemFields.and(leaves("call_id"), fields{"action": leaves("timeout_ms", "max_output_length").and(each(stringValues, "commands")),
+		"shell_call": itemFields.and(leaves("call_id"), callerFields, fields{"action": leaves("timeout_ms", "max_output_length").and(each(stringValues, "commands")),
 			"environment": leaves("type", "container_id")}),
-		"shell_call_output": itemFields.and(leaves("call_id", "max_output_length"), fields{"output": listShape{
+		"shell_call_output": itemFields.and(leaves("call_id", "max_output_length"), callerFields, fields{"output": listShape{
 			each(stringValue, "stdout", "stderr").and(fields{"outcome": exact{fields{"type": stringValue, "exit_code": integerValue}}})}}),
-		"apply_patch_call":        itemFields.and(leaves("call_id"), fields{"operation": leaves("type", "path", "diff")}),
-		"apply_patch_call_output": itemFields.and(leaves("call_id", "output")),
+		"apply_patch_call":        itemFields.and(leaves("call_id"), callerFields, fields{"operation": leaves("type", "path", "diff")}),
+		"apply_patch_call_output": itemFields.and(leaves("call_id", "output"), callerFields),
 		"computer_call": itemFields.and(leaves("call_id"), fields{"action": computerAction, "actions": listShape{computerAction},
 			"pending_safety_checks": safetyChecks}),
 		"computer_call_output": itemFields.and(leaves("call_id"), fields{"output": exact{taggedShape{tag: "type", shapes: map[string]fields{
@@ -237,6 +239,10 @@ var (
 		"tool_search_call": toolSearchItem.and(each(stringValue, "name"), each(stringValues, "tool_references"), leaves("arguments"), fields{
 			"tool_caller": hostedCaller, "error": exact{each(stringValue, "type", "code", "message")}}),
 		"tool_search_output": toolSearchItem.and(fields{"tools": exact{responsesLoadedTools}}),
+
+		// A program that the model wrote to call the request's tools, and what it wrote.
+		"program":        leaves("type", "id").and(each(stringValue, "call_id", "code", "fingerprint")),
+		"program_output": itemFields.and(each(stringValue, "call_id", "result")),
 
 		"mcp_list_tools":        leaves("type", "id", "server_label", "tools").and(fields{"error": mcpError}),
 		"mcp_call":              itemFields.and(leaves("server_label", "name", "arguments", "approval_request_id"), fields{"output": mcpOutput, "error": mcpError}),
@@ -266,18 +272,21 @@ var (
 )
 
 var (
-	domainFilters      = leaves("allowed_domains", "blocked_domains")
-	responsesFormat    = taggedShape{tag: "type", open: leaves("type", "name", "description", "schema", "strict")}
-	namedTool          = leaves("type").and(each(stringValue, "name", "description"))
-	responsesNeeds     = map[string][]string{"function": {"name"}, "custom": {"name"}, "namespace": {"name"}, "allowed_tools": {"tools"}}
-	functionToolFields = namedTool.and(leaves("parameters", "strict"), each(boolValue, "defer_loading"))
-	customToolFields   = namedTool.and(each(boolValue, "defer_loading"), fields{"format": leaves("type", "definition", "syntax")})
-	containerFields    = leaves("type", "file_ids", "memory_limit").and(fields{"network_policy": leaves("type", "allowed_domains").and(
+	domainFilters   = leaves("allowed_domains", "blocked_domains")
+	responsesFormat = taggedShape{tag: "type", open: leaves("type", "name", "description", "schema", "strict")}
+	namedTool       = leaves("type").and(each(stringValue, "name", "description"))
+	responsesNeeds  = map[string][]string{"function": {"name"}, "custom": {"name"}, "namespace": {"name"}, "allowed_tools": {"tools"}}
+	// Who may call a tool of the client's: the model and its programs. Claude would run its own code for any other
+	// caller, in a container whose time no reply reports.
+	toolCallers        = fields{"allowed_callers": listShape{oneOf{callerModel, callerProgram}}}
+	functionToolFields = namedTool.and(toolCallers, leaves("parameters", "strict", "output_schema"), each(boolValue, "defer_loading"))
+	customToolFields   = namedTool.and(toolCallers, each(boolValue, "defer_loading"), fields{"format": leaves("type", "definition", "syntax")})
+	namespaceTool      = namedTool.and(fields{"tools": listShape{taggedShape{needs: responsesNeeds, tag: "type",
+		shapes: map[string]fields{"function": functionToolFields, "custom": customToolFields}}}})
+	containerFields = leaves("type", "file_ids", "memory_limit").and(fields{"network_policy": leaves("type", "allowed_domains").and(
 		fields{"domain_secrets": listShape{leaves("domain", "name", "value")}})})
-	// Only OpenAI's own search returns the schema of a function's output.
-	loadedFunction       = functionToolFields.and(leaves("output_schema"))
 	responsesLoadedTools = listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: map[string]fields{
-		"function": loadedFunction, "custom": customToolFields, "namespace": namespaceTool(loadedFunction)}}}
+		"function": functionToolFields, "custom": customToolFields, "namespace": namespaceTool}}}
 	webSearch      = leaves("type").and(fields{"user_location": approximateLocation.and(leaves("type"))})
 	searchPreview  = webSearch.and(leaves("search_context_size"))
 	openAISearch   = searchPreview.and(leaves("external_web_access", "search_content_types"), fields{"filters": domainFilters, "image_settings": leaves("max_results", "caption")})
@@ -292,11 +301,11 @@ var (
 	responsesToolShapes = map[string]fields{
 		"function":  functionToolFields.and(cacheControlFields),
 		"custom":    customToolFields.and(cacheControlFields),
-		"namespace": namespaceTool(functionToolFields),
-		"mcp": leaves("type", "server_label", "server_url", "connector_id", "tunnel_id", "server_description", "authorization", "headers",
-			"allowed_callers").and(each(boolValue, "defer_loading"), fields{"allowed_tools": mcpFilter,
+		"namespace": namespaceTool,
+		"mcp": leaves("type", "server_label", "server_url", "connector_id", "tunnel_id", "server_description", "authorization", "headers").and(toolCallers, each(boolValue, "defer_loading"), fields{"allowed_tools": mcpFilter,
 			"require_approval": fields{"always": mcpFilter, "never": mcpFilter}}),
-		"tool_search": leaves("type", "execution", "parameters").and(each(stringValue, "description")),
+		"tool_search":               leaves("type", "execution", "parameters").and(each(stringValue, "description")),
+		"programmatic_tool_calling": leaves("type"),
 
 		"web_search":                    openAISearch.and(claudeSearch),
 		"web_search_preview":            searchPreview,
@@ -305,11 +314,11 @@ var (
 		"web_fetch":                     webFetchFields,
 		"file_search": leaves("type", "vector_store_ids", "max_num_results").and(fields{"filters": fileFilter{},
 			"ranking_options": leaves("ranker", "score_threshold").and(fields{"hybrid_search": leaves("embedding_weight", "text_weight")})}),
-		"code_interpreter": leaves("type", "allowed_callers").and(fields{"container": containerFields}),
+		"code_interpreter": leaves("type").and(toolCallers, fields{"container": containerFields}),
 		"image_generation": leaves("type", "action", "background", "complexity", "frame_count", "frame_duration_ms", "input_fidelity",
 			"model", "moderation", "output_compression", "output_format", "partial_images", "quality", "size").and(fields{
 			"input_image_mask": leaves("image_url", "file_id"), "svg": fields{"model": anyValue, "reasoning": leaves("effort")}}),
-		"shell": leaves("type", "allowed_callers").and(fields{"environment": taggedShape{tag: "type", shapes: map[string]fields{
+		"shell": leaves("type").and(toolCallers, fields{"environment": taggedShape{tag: "type", shapes: map[string]fields{
 			"local":               leaves("type").and(fields{"skills": listShape{leaves("name", "description", "path")}}),
 			"container_reference": leaves("type", "container_id"),
 			"container_auto": containerFields.and(fields{"skills": listShape{taggedShape{tag: "type", shapes: map[string]fields{
@@ -317,7 +326,7 @@ var (
 				"inline":          leaves("type", "name", "description").and(fields{"source": leaves("type", "media_type", "data")}),
 			}}}}),
 		}}}),
-		"apply_patch":                     leaves("type"),
+		"apply_patch":                     leaves("type").and(toolCallers),
 		"computer":                        leaves("type"),
 		"tool_search_tool_bm25":           claudeToolSearch,
 		"tool_search_tool_bm25_20251119":  claudeToolSearch,
@@ -332,7 +341,7 @@ var (
 		string(ResponsesToolTypeVertexAISearch):      leaves("type", "datastore", "engine", "filter", "max_results"),
 	}
 	responsesTools = permission{listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesToolShapes,
-		ownTools: append([]string{"function", "custom", "namespace", "tool_search", "apply_patch", "computer", AnthropicBashToolType, AnthropicTextEditorToolType,
+		ownTools: append([]string{"function", "custom", "namespace", "tool_search", "programmatic_tool_calling", "apply_patch", "computer", AnthropicBashToolType, AnthropicTextEditorToolType,
 			AnthropicMemoryToolType}, claudeToolSearches...),
 		dated: map[string]fields{"web_search_": claudeSearch, "web_fetch_": webFetchFields}}}}
 	// A selector names a function, a custom tool or a namespace by its name, an MCP server by its label and any
@@ -393,12 +402,6 @@ var (
 // textsOf is a list of texts that all have one type.
 func textsOf(tag string) shape {
 	return exact{listShape{taggedShape{tag: "type", shapes: map[string]fields{tag: each(stringValue, "type", "text")}}}}
-}
-
-// namespaceTool is a namespace, which holds functions of a shape and custom tools.
-func namespaceTool(function fields) fields {
-	return namedTool.and(fields{"tools": listShape{taggedShape{needs: responsesNeeds, tag: "type",
-		shapes: map[string]fields{"function": function, "custom": customToolFields}}}})
 }
 
 // fileFilter is a filter of file search: a comparison, or and or or of more filters.

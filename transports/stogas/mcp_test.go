@@ -255,7 +255,7 @@ func TestRemoteMCPToolsReachTheProviderAsSent(t *testing.T) {
 		`{"type":"mcp","server_label":"wiki","tunnel_id":"tun_1","server_description":"Docs","allowed_tools":{"tool_names":["search"],"read_only":true},"require_approval":{"always":{}},"allowed_callers":["direct"]}`,
 		`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_tools":{"tool_names":[]},"require_approval":{"never":{"tool_names":[],"read_only":true}}}`,
 	} {
-		for _, model := range []string{"provider:openai gpt-5.5", "deployment:azure-gpt-5.6-sol"} {
+		for _, model := range []string{"deployment:openai-gpt-6-luna", "deployment:azure-gpt-5.6-sol"} {
 			body := `{"model":"` + model + `","input":"hi","tools":[` + tool + `]}`
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
 			if err != nil {

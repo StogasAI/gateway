@@ -11,6 +11,7 @@
 	"deployment.capabilities.functionCalling": "boolean",
 	"deployment.capabilities.implicitPromptCaching": "boolean",
 	"deployment.capabilities.parallelFunctionCalling": "boolean",
+	"deployment.capabilities.programmaticToolCalling": "boolean",
 	"deployment.capabilities.streaming": "boolean",
 	"deployment.capabilities.structuredOutputs": "boolean",
 	"deployment.capabilities.systemMessages": "boolean",

@@ -1,0 +1,6029 @@
+{
+	"shows": "OpenAI runs a program that gpt-6-luna writes. A reply holds the program with its code and a fingerprint, and the call of a function that the program waits for, with the program as its caller and the status in_progress. The next request sends all of it back with the output, and the program goes on until its output and the model's message. A stream has events for each whole item and for the arguments of a call, and none for the code. OpenAI's models from GPT-5.6 on take the tool, and earlier ones refuse it and a function that only a program calls. Every model takes output_schema, which costs no tokens. Without the tool, a program sent back is refused, and GPT-5.4 mini, which refuses any program, reads none of the calls that name one as their caller. Another model of the account goes on with a program, and Azure refuses its fingerprint, as OpenAI does once the code changed.",
+	"recorded": "2026-12-27",
+	"exchanges": [
+		{
+			"name": "a program, reply 1",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_03dbed8b0487f720016b31a29b50cc87d2b36b86334d6ea0ad",
+					"object": "response",
+					"created_at": 1798415003,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798415004,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 800,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "cm_03dbed8b0487f720016b31a29c0cc087d29c1043c23b74ef08",
+							"type": "program",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a.units,B2:b.units}));\n",
+							"fingerprint": "gAAAAABrMaKc7T-e8cOQmoOcQcUQPGZeT83pdwhDNxi62vVdyDRCHFHwt0cWraN8icB39phpjq1oF3bn2Z2kAiQHxILUPJJO7t7wDsNsIUlYzW43u6ICzIqxPvYxylSj8B0B4zR0K_YT1T43wFJvlgEYX2iwi_jpwmsz0HU6mtJNcehTXLX0aZlGX8QftcqnMjQd5RtsPkT-OMXnMScfR6-pGvEmjPVLxJQxoampSHjOShTCF19kPUxph1dtGqj7ZQox01175PNhvRK9w3DVV3yqrZSCmY5MjggkeU1SHYf5sqyhV90Cn_Ys-99cUWujcHprcoQxKVFuYjDHU5ORDlNxtHa5nQWSrjk91VOzYy802A2XgXkC8RgLiEOSqTiFbe4MRjGIcK0rpNgtQWEaPpYXFJbPY5bml_3emNQgWfr_56vYAAfhI_7LxzTKRUNdQYVp_OalLJ1m"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						},
+						{
+							"type": "function",
+							"allowed_callers": [
+								"programmatic"
+							],
+							"description": "Returns how many units of a product are in stock.",
+							"name": "get_stock",
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 565,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 49,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 614
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a program, reply 2",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "cm_03dbed8b0487f720016b31a29c0cc087d29c1043c23b74ef08",
+							"type": "program",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a.units,B2:b.units}));\n",
+							"fingerprint": "gAAAAABrMaKc7T-e8cOQmoOcQcUQPGZeT83pdwhDNxi62vVdyDRCHFHwt0cWraN8icB39phpjq1oF3bn2Z2kAiQHxILUPJJO7t7wDsNsIUlYzW43u6ICzIqxPvYxylSj8B0B4zR0K_YT1T43wFJvlgEYX2iwi_jpwmsz0HU6mtJNcehTXLX0aZlGX8QftcqnMjQd5RtsPkT-OMXnMScfR6-pGvEmjPVLxJQxoampSHjOShTCF19kPUxph1dtGqj7ZQox01175PNhvRK9w3DVV3yqrZSCmY5MjggkeU1SHYf5sqyhV90Cn_Ys-99cUWujcHprcoQxKVFuYjDHU5ORDlNxtHa5nQWSrjk91VOzYy802A2XgXkC8RgLiEOSqTiFbe4MRjGIcK0rpNgtQWEaPpYXFJbPY5bml_3emNQgWfr_56vYAAfhI_7LxzTKRUNdQYVp_OalLJ1m"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_03dbed8b0487f720016b31a29c678087d2908458191ec8a56e",
+					"object": "response",
+					"created_at": 1798415004,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798415004,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 800,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c98c487d29f5c56ff532ac766",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "auto",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						},
+						{
+							"type": "function",
+							"allowed_callers": [
+								"programmatic"
+							],
+							"description": "Returns how many units of a product are in stock.",
+							"name": "get_stock",
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 0,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 0,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 0
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a program, reply 3",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "cm_03dbed8b0487f720016b31a29c0cc087d29c1043c23b74ef08",
+							"type": "program",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a.units,B2:b.units}));\n",
+							"fingerprint": "gAAAAABrMaKc7T-e8cOQmoOcQcUQPGZeT83pdwhDNxi62vVdyDRCHFHwt0cWraN8icB39phpjq1oF3bn2Z2kAiQHxILUPJJO7t7wDsNsIUlYzW43u6ICzIqxPvYxylSj8B0B4zR0K_YT1T43wFJvlgEYX2iwi_jpwmsz0HU6mtJNcehTXLX0aZlGX8QftcqnMjQd5RtsPkT-OMXnMScfR6-pGvEmjPVLxJQxoampSHjOShTCF19kPUxph1dtGqj7ZQox01175PNhvRK9w3DVV3yqrZSCmY5MjggkeU1SHYf5sqyhV90Cn_Ys-99cUWujcHprcoQxKVFuYjDHU5ORDlNxtHa5nQWSrjk91VOzYy802A2XgXkC8RgLiEOSqTiFbe4MRjGIcK0rpNgtQWEaPpYXFJbPY5bml_3emNQgWfr_56vYAAfhI_7LxzTKRUNdQYVp_OalLJ1m"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c98c487d29f5c56ff532ac766",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_03dbed8b0487f720016b31a29cf16887d28ad2b9b67c2e848a",
+					"object": "response",
+					"created_at": 1798415004,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798415006,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 800,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "cmo_03dbed8b0487f720016b31a29d2a2487d2b6a7744b384578db",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"result": "{\"A1\":7,\"B2\":9}"
+						},
+						{
+							"id": "msg_03dbed8b0487f720016b31a29da59c87d2b33298d6240fef5d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: 9, compared with 7 for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						},
+						{
+							"type": "function",
+							"allowed_callers": [
+								"programmatic"
+							],
+							"description": "Returns how many units of a product are in stock.",
+							"name": "get_stock",
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 635,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 23,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 658
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a streamed program, reply 1",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_022c054680f7c588016b31a29e1c0887d2864c19840309d5b6",
+							"object": "response",
+							"created_at": 1798415006,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_022c054680f7c588016b31a29e1c0887d2864c19840309d5b6",
+							"object": "response",
+							"created_at": 1798415006,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "cm_022c054680f7c588016b31a29ec9bc87d2af42ccfcfe0d1cd7",
+							"type": "program",
+							"call_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7",
+							"code": "",
+							"fingerprint": "gAAAAABrMaKeEZXcYsD1kn4Sl6tqr3XoVMi0Am18Hv6KNhE68k-ZYt8LICKeIHAIKmmdJ2Od4uI6lWNk9MbDXh1x59PjqTMTT4F0HOo4x5I0hKxExfQt01lpw7y_lyht8udUzkqn94VKtYPT0ZbvCuOT_nGg5LiQ7gwqN6vgoAIzv3LkUu5G2u_9zipzX8YxzeYNTSM7mHPy9sPbmVTQRnVb8LQ4f6cvJv4ZBScgNrhK2y9ydWABnbJmLxAOG7HH8S02rs9kIZJB"
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "cm_022c054680f7c588016b31a29ec9bc87d2af42ccfcfe0d1cd7",
+							"type": "program",
+							"call_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7",
+							"code": "const a = await tools.get_stock({sku:\"A1\"}); const b = await tools.get_stock({sku:\"B2\"}); text(JSON.stringify({A1:a.units,B2:b.units}));\n",
+							"fingerprint": "gAAAAABrMaKevrUYh8Ax_WkPf5-lBQm_EaSM-nTc4RAIhG1o5gHwvjCX8Phz5k8KfnGk2EESK_sH_XF-oqbJtUb4iX07E2gyWEMxKMOqiPPJBMvPLdFhCwTgdPVE4HTXR38HOa6LuMGy3hKRRS8v0Cg7VNRyAzusE_BI1tASEJLoFTwmkHUCykRDMVHhUXD9hLYNWrOhFiJRCx7DnN7x46_u1Vhw5JNEYBORsJSmlmepPOVKjZjKsHPbp7hQZBzycHGitokEbXZ1gF7KAtyqBR4y2H6F4Iy9In0FwJizl2WXEk89xEHi7pk5JKcqKb-jhfTCJBfPENZLo8cXYAzPnY8JyAWYll4N4P4dbWTnQNVeccmz6fgVp60bcq2TaJuLOQV5oi0Su6TWS5XxXPVZH6yqF4OcoU7lCfJjA_6pZjxbLyl3fN6hws-BI6DUp7lUMM7hnLYpSHlI"
+						},
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "fc_022c054680f7c588016b31a29ecc3c87d29718d6cc9715dae6",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "",
+							"call_id": "call_xIah6vKeyNJIKVT6avz3vKwa",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+							},
+							"name": "get_stock"
+						},
+						"output_index": 1,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "{\"sku\":\"A1\"}",
+						"item_id": "fc_022c054680f7c588016b31a29ecc3c87d29718d6cc9715dae6",
+						"obfuscation": "Cspq",
+						"output_index": 1,
+						"sequence_number": 5
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"arguments": "{\"sku\":\"A1\"}",
+						"item_id": "fc_022c054680f7c588016b31a29ecc3c87d29718d6cc9715dae6",
+						"output_index": 1,
+						"sequence_number": 6
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "fc_022c054680f7c588016b31a29ecc3c87d29718d6cc9715dae6",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_xIah6vKeyNJIKVT6avz3vKwa",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+							},
+							"name": "get_stock"
+						},
+						"output_index": 1,
+						"sequence_number": 7
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_022c054680f7c588016b31a29e1c0887d2864c19840309d5b6",
+							"object": "response",
+							"created_at": 1798415006,
+							"status": "completed",
+							"access_programs": null,
+							"background": false,
+							"completed_at": 1798415006,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "cm_022c054680f7c588016b31a29ec9bc87d2af42ccfcfe0d1cd7",
+									"type": "program",
+									"call_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7",
+									"code": "const a = await tools.get_stock({sku:\"A1\"}); const b = await tools.get_stock({sku:\"B2\"}); text(JSON.stringify({A1:a.units,B2:b.units}));\n",
+									"fingerprint": "gAAAAABrMaKeFn-mKS-OcoTKJqsrsIq4o7VpjXPnjL2sSXPJfmXZxAJED_PSVP1A0D0fOa1uMmW0D7DTNJhmV3VL3R4C2PPOkmfLRumzOSHWsxlmfjqRj35TRvywVFGWejfGvPvPnE7p0sZ2MwYdLOjZoVA8wU0yBk6cyhSeJ2Z_Mlg_aFBldK0HvZuz2TSZIJHlK_3mYqQ3mvmE8s_KsX6mw9_erpJQKcbRXsSsZ8VI7ESZHynMVefIJl_Kal0uC9fCwc65rjx_tSyXy5d0EhAnzi2GMgWufNxwhFVepBDzzYBHKOEOLyggPrOcW_FdvcS0qW4dx0Cfwnt2aCioRbyCqm4-XBp4f286xKTwEGdC0xE4pXJgIvVAV3qOTwhBNyFnmtkZJNxnjUtEte6klsjrmHEPdQIb48uONKBpHjndgOugjP1vdkXAKWx7uJBjLCI4sr-DcQ7v"
+								},
+								{
+									"id": "fc_022c054680f7c588016b31a29ecc3c87d29718d6cc9715dae6",
+									"type": "function_call",
+									"status": "in_progress",
+									"arguments": "{\"sku\":\"A1\"}",
+									"call_id": "call_xIah6vKeyNJIKVT6avz3vKwa",
+									"caller": {
+										"type": "program",
+										"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+									},
+									"name": "get_stock"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 565,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 0
+								},
+								"output_tokens": 51,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 616
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 8
+					}
+				]
+			}
+		},
+		{
+			"name": "a streamed program, reply 2",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "cm_022c054680f7c588016b31a29ec9bc87d2af42ccfcfe0d1cd7",
+							"type": "program",
+							"call_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7",
+							"code": "const a = await tools.get_stock({sku:\"A1\"}); const b = await tools.get_stock({sku:\"B2\"}); text(JSON.stringify({A1:a.units,B2:b.units}));\n",
+							"fingerprint": "gAAAAABrMaKevrUYh8Ax_WkPf5-lBQm_EaSM-nTc4RAIhG1o5gHwvjCX8Phz5k8KfnGk2EESK_sH_XF-oqbJtUb4iX07E2gyWEMxKMOqiPPJBMvPLdFhCwTgdPVE4HTXR38HOa6LuMGy3hKRRS8v0Cg7VNRyAzusE_BI1tASEJLoFTwmkHUCykRDMVHhUXD9hLYNWrOhFiJRCx7DnN7x46_u1Vhw5JNEYBORsJSmlmepPOVKjZjKsHPbp7hQZBzycHGitokEbXZ1gF7KAtyqBR4y2H6F4Iy9In0FwJizl2WXEk89xEHi7pk5JKcqKb-jhfTCJBfPENZLo8cXYAzPnY8JyAWYll4N4P4dbWTnQNVeccmz6fgVp60bcq2TaJuLOQV5oi0Su6TWS5XxXPVZH6yqF4OcoU7lCfJjA_6pZjxbLyl3fN6hws-BI6DUp7lUMM7hnLYpSHlI"
+						},
+						{
+							"id": "fc_022c054680f7c588016b31a29ecc3c87d29718d6cc9715dae6",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_xIah6vKeyNJIKVT6avz3vKwa",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_xIah6vKeyNJIKVT6avz3vKwa",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_022c054680f7c588016b31a29ef46087d289847742d67ca3c5",
+							"object": "response",
+							"created_at": 1798415007,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_022c054680f7c588016b31a29ef46087d289847742d67ca3c5",
+							"object": "response",
+							"created_at": 1798415007,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "fc_022c054680f7c588016b31a29f2f0487d283b544a9527d1b86",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "",
+							"call_id": "call_stDmci2x8RZhibUKiSle9ykH",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+							},
+							"name": "get_stock"
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "{\"sku\":\"B2\"}",
+						"item_id": "fc_022c054680f7c588016b31a29f2f0487d283b544a9527d1b86",
+						"obfuscation": "jsEs",
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"arguments": "{\"sku\":\"B2\"}",
+						"item_id": "fc_022c054680f7c588016b31a29f2f0487d283b544a9527d1b86",
+						"output_index": 0,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "fc_022c054680f7c588016b31a29f2f0487d283b544a9527d1b86",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_stDmci2x8RZhibUKiSle9ykH",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+							},
+							"name": "get_stock"
+						},
+						"output_index": 0,
+						"sequence_number": 5
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_022c054680f7c588016b31a29ef46087d289847742d67ca3c5",
+							"object": "response",
+							"created_at": 1798415007,
+							"status": "completed",
+							"access_programs": null,
+							"background": false,
+							"completed_at": 1798415007,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "fc_022c054680f7c588016b31a29f2f0487d283b544a9527d1b86",
+									"type": "function_call",
+									"status": "in_progress",
+									"arguments": "{\"sku\":\"B2\"}",
+									"call_id": "call_stDmci2x8RZhibUKiSle9ykH",
+									"caller": {
+										"type": "program",
+										"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+									},
+									"name": "get_stock"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 0,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 0
+								},
+								"output_tokens": 0,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 0
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 6
+					}
+				]
+			}
+		},
+		{
+			"name": "a streamed program, reply 3",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "cm_022c054680f7c588016b31a29ec9bc87d2af42ccfcfe0d1cd7",
+							"type": "program",
+							"call_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7",
+							"code": "const a = await tools.get_stock({sku:\"A1\"}); const b = await tools.get_stock({sku:\"B2\"}); text(JSON.stringify({A1:a.units,B2:b.units}));\n",
+							"fingerprint": "gAAAAABrMaKevrUYh8Ax_WkPf5-lBQm_EaSM-nTc4RAIhG1o5gHwvjCX8Phz5k8KfnGk2EESK_sH_XF-oqbJtUb4iX07E2gyWEMxKMOqiPPJBMvPLdFhCwTgdPVE4HTXR38HOa6LuMGy3hKRRS8v0Cg7VNRyAzusE_BI1tASEJLoFTwmkHUCykRDMVHhUXD9hLYNWrOhFiJRCx7DnN7x46_u1Vhw5JNEYBORsJSmlmepPOVKjZjKsHPbp7hQZBzycHGitokEbXZ1gF7KAtyqBR4y2H6F4Iy9In0FwJizl2WXEk89xEHi7pk5JKcqKb-jhfTCJBfPENZLo8cXYAzPnY8JyAWYll4N4P4dbWTnQNVeccmz6fgVp60bcq2TaJuLOQV5oi0Su6TWS5XxXPVZH6yqF4OcoU7lCfJjA_6pZjxbLyl3fN6hws-BI6DUp7lUMM7hnLYpSHlI"
+						},
+						{
+							"id": "fc_022c054680f7c588016b31a29ecc3c87d29718d6cc9715dae6",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_xIah6vKeyNJIKVT6avz3vKwa",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_xIah6vKeyNJIKVT6avz3vKwa",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+							}
+						},
+						{
+							"id": "fc_022c054680f7c588016b31a29f2f0487d283b544a9527d1b86",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_stDmci2x8RZhibUKiSle9ykH",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_stDmci2x8RZhibUKiSle9ykH",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7"
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_022c054680f7c588016b31a29f635087d2a123f9d837109c15",
+							"object": "response",
+							"created_at": 1798415007,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_022c054680f7c588016b31a29f635087d2a123f9d837109c15",
+							"object": "response",
+							"created_at": 1798415007,
+							"status": "in_progress",
+							"access_programs": null,
+							"background": false,
+							"completed_at": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "cmo_022c054680f7c588016b31a29fa64887d286231b190e72fcb8",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7",
+							"result": ""
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "cmo_022c054680f7c588016b31a29fa64887d286231b190e72fcb8",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7",
+							"result": "{\"A1\":7,\"B2\":9}"
+						},
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+							"type": "message",
+							"status": "in_progress",
+							"content": [],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 1,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.content_part.added",
+						"content_index": 0,
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"output_index": 1,
+						"part": {
+							"type": "output_text",
+							"annotations": [],
+							"logprobs": [],
+							"text": ""
+						},
+						"sequence_number": 5
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "B",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "uL7ESpLOs2YRZHg",
+						"output_index": 1,
+						"sequence_number": 6
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "2",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "gpEwFndMl6l1nXd",
+						"output_index": 1,
+						"sequence_number": 7
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " has",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "YvhKwtMfJByp",
+						"output_index": 1,
+						"sequence_number": 8
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " more",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "0twJoamh685",
+						"output_index": 1,
+						"sequence_number": 9
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " units",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "u1aFTd0W1K",
+						"output_index": 1,
+						"sequence_number": 10
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " in",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "GKiQW9sq45VjT",
+						"output_index": 1,
+						"sequence_number": 11
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " stock",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "MGTlmr3HUr",
+						"output_index": 1,
+						"sequence_number": 12
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ":",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "DzopEDyZipwJ3bR",
+						"output_index": 1,
+						"sequence_number": 13
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " ",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "AXktvQTz0z7wOIB",
+						"output_index": 1,
+						"sequence_number": 14
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "9",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "uXyBGWagYF7eZM7",
+						"output_index": 1,
+						"sequence_number": 15
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ",",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "4iW6fCQa7aOd1ns",
+						"output_index": 1,
+						"sequence_number": 16
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " compared",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "fHLlHPg",
+						"output_index": 1,
+						"sequence_number": 17
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " with",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "4Vd9nDMklSa",
+						"output_index": 1,
+						"sequence_number": 18
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " ",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "fQbw582KOWP269p",
+						"output_index": 1,
+						"sequence_number": 19
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "7",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "PxrVff8hd285KNG",
+						"output_index": 1,
+						"sequence_number": 20
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " for",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "jqRiLrRJo237",
+						"output_index": 1,
+						"sequence_number": 21
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " A",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "N9LR0hAYn9thHp",
+						"output_index": 1,
+						"sequence_number": 22
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "1",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "fX8p3nSqbihVIyJ",
+						"output_index": 1,
+						"sequence_number": 23
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"obfuscation": "M7sfXyeq03iKziE",
+						"output_index": 1,
+						"sequence_number": 24
+					},
+					{
+						"type": "response.output_text.done",
+						"content_index": 0,
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 25,
+						"text": "B2 has more units in stock: 9, compared with 7 for A1."
+					},
+					{
+						"type": "response.content_part.done",
+						"content_index": 0,
+						"item_id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+						"output_index": 1,
+						"part": {
+							"type": "output_text",
+							"annotations": [],
+							"logprobs": [],
+							"text": "B2 has more units in stock: 9, compared with 7 for A1."
+						},
+						"sequence_number": 26
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: 9, compared with 7 for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 1,
+						"sequence_number": 27
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_022c054680f7c588016b31a29f635087d2a123f9d837109c15",
+							"object": "response",
+							"created_at": 1798415007,
+							"status": "completed",
+							"access_programs": null,
+							"background": false,
+							"completed_at": 1798415008,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 800,
+							"max_tool_calls": null,
+							"model": "gpt-6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "cmo_022c054680f7c588016b31a29fa64887d286231b190e72fcb8",
+									"type": "program_output",
+									"status": "completed",
+									"call_id": "call_8rHd1GZ5PUG4ihYVGUGl5jo7",
+									"result": "{\"A1\":7,\"B2\":9}"
+								},
+								{
+									"id": "msg_022c054680f7c588016b31a29fe35887d294be48632b44a0bd",
+									"type": "message",
+									"status": "completed",
+									"content": [
+										{
+											"type": "output_text",
+											"annotations": [],
+											"logprobs": [],
+											"text": "B2 has more units in stock: 9, compared with 7 for A1."
+										}
+									],
+									"phase": "final_answer",
+									"role": "assistant"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "low",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "programmatic_tool_calling"
+								},
+								{
+									"type": "function",
+									"allowed_callers": [
+										"programmatic"
+									],
+									"description": "Returns how many units of a product are in stock.",
+									"name": "get_stock",
+									"output_schema": {
+										"type": "object",
+										"properties": {
+											"units": {
+												"type": "integer"
+											}
+										},
+										"required": [
+											"units"
+										],
+										"additionalProperties": false
+									},
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"sku": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"sku"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 637,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 0
+								},
+								"output_tokens": 23,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 660
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 28
+					}
+				]
+			}
+		},
+		{
+			"name": "a program without a client tool",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 800,
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Compute 48271 * 69621 + 13 with a program."
+						}
+					],
+					"tool_choice": {
+						"type": "programmatic_tool_calling"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_03e3e57a95c80d4e016b31a2a03b3487d29e61c5cf44c6735e",
+					"object": "response",
+					"created_at": 1798415008,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798415009,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 800,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "cm_03e3e57a95c80d4e016b31a2a0c0d487d290746e2f95cb07d8",
+							"type": "program",
+							"call_id": "call_NMxWvlfkQuR6fxxaY36SINB4",
+							"code": "text(48271 * 69621 + 13)\n",
+							"fingerprint": "gAAAAABrMaKhwLqpO8jpYxxfz3diuUdqiLnbGVx0EDjSfOHPBntyLR91xhN-R_9zm1ntT80otcOnYpz8qp0EigLUz5sSGp58LLqpzwlU7N3gVVBepaI1re09CGfN6H1Sr9yuoS0sbWWn_SP2pfQM6mt3WMhVNNFI8f2t2kjJhNbRuxhEkpfmnOokKzsNW3sfv_brxloWzaM1Bt6j_5B9LwRASg4BPRa_T5_Pn-8-ufbZYzsRecweZ8pSpipNQgXbhh7rFvBpgfo86G1OvACp_eufXDwtQzmR7nIK0z_ryaz1VnmhV0epzvo="
+						},
+						{
+							"id": "cmo_03e3e57a95c80d4e016b31a2a0c1d887d2a78f1d4c87a214f2",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_NMxWvlfkQuR6fxxaY36SINB4",
+							"result": "3360675304"
+						},
+						{
+							"id": "msg_03e3e57a95c80d4e016b31a2a0fd7087d2baa9fc872a6f2226",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "3360675304"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": {
+						"type": "programmatic_tool_calling"
+					},
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 896,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 30,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 926
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a finished program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 100,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "cm_03dbed8b0487f720016b31a29c0cc087d29c1043c23b74ef08",
+							"type": "program",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a.units,B2:b.units}));\n",
+							"fingerprint": "gAAAAABrMaKc7T-e8cOQmoOcQcUQPGZeT83pdwhDNxi62vVdyDRCHFHwt0cWraN8icB39phpjq1oF3bn2Z2kAiQHxILUPJJO7t7wDsNsIUlYzW43u6ICzIqxPvYxylSj8B0B4zR0K_YT1T43wFJvlgEYX2iwi_jpwmsz0HU6mtJNcehTXLX0aZlGX8QftcqnMjQd5RtsPkT-OMXnMScfR6-pGvEmjPVLxJQxoampSHjOShTCF19kPUxph1dtGqj7ZQox01175PNhvRK9w3DVV3yqrZSCmY5MjggkeU1SHYf5sqyhV90Cn_Ys-99cUWujcHprcoQxKVFuYjDHU5ORDlNxtHa5nQWSrjk91VOzYy802A2XgXkC8RgLiEOSqTiFbe4MRjGIcK0rpNgtQWEaPpYXFJbPY5bml_3emNQgWfr_56vYAAfhI_7LxzTKRUNdQYVp_OalLJ1m"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c98c487d29f5c56ff532ac766",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "cmo_03dbed8b0487f720016b31a29d2a2487d2b6a7744b384578db",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"result": "{\"A1\":7,\"B2\":9}"
+						},
+						{
+							"id": "msg_03dbed8b0487f720016b31a29da59c87d2b33298d6240fef5d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: 9, compared with 7 for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Say bye."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_03dbed8b0487f720016b31a2a15dec87d2a07f88e8f6b57f6b",
+					"object": "response",
+					"created_at": 1798415009,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798415009,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 100,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_03dbed8b0487f720016b31a2a1cb0087d2afa49e6b1e622f55",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Bye!"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						},
+						{
+							"type": "function",
+							"allowed_callers": [
+								"programmatic"
+							],
+							"description": "Returns how many units of a product are in stock.",
+							"name": "get_stock",
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 669,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 675
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a finished program without the tool",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 100,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "cm_03dbed8b0487f720016b31a29c0cc087d29c1043c23b74ef08",
+							"type": "program",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a.units,B2:b.units}));\n",
+							"fingerprint": "gAAAAABrMaKc7T-e8cOQmoOcQcUQPGZeT83pdwhDNxi62vVdyDRCHFHwt0cWraN8icB39phpjq1oF3bn2Z2kAiQHxILUPJJO7t7wDsNsIUlYzW43u6ICzIqxPvYxylSj8B0B4zR0K_YT1T43wFJvlgEYX2iwi_jpwmsz0HU6mtJNcehTXLX0aZlGX8QftcqnMjQd5RtsPkT-OMXnMScfR6-pGvEmjPVLxJQxoampSHjOShTCF19kPUxph1dtGqj7ZQox01175PNhvRK9w3DVV3yqrZSCmY5MjggkeU1SHYf5sqyhV90Cn_Ys-99cUWujcHprcoQxKVFuYjDHU5ORDlNxtHa5nQWSrjk91VOzYy802A2XgXkC8RgLiEOSqTiFbe4MRjGIcK0rpNgtQWEaPpYXFJbPY5bml_3emNQgWfr_56vYAAfhI_7LxzTKRUNdQYVp_OalLJ1m"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c98c487d29f5c56ff532ac766",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "cmo_03dbed8b0487f720016b31a29d2a2487d2b6a7744b384578db",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"result": "{\"A1\":7,\"B2\":9}"
+						},
+						{
+							"id": "msg_03dbed8b0487f720016b31a29da59c87d2b33298d6240fef5d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: 9, compared with 7 for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Say bye."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Input item type 'program' requires the programmatic_tool_calling tool.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "a finished program on another model",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 100,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "cm_03dbed8b0487f720016b31a29c0cc087d29c1043c23b74ef08",
+							"type": "program",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a.units,B2:b.units}));\n",
+							"fingerprint": "gAAAAABrMaKc7T-e8cOQmoOcQcUQPGZeT83pdwhDNxi62vVdyDRCHFHwt0cWraN8icB39phpjq1oF3bn2Z2kAiQHxILUPJJO7t7wDsNsIUlYzW43u6ICzIqxPvYxylSj8B0B4zR0K_YT1T43wFJvlgEYX2iwi_jpwmsz0HU6mtJNcehTXLX0aZlGX8QftcqnMjQd5RtsPkT-OMXnMScfR6-pGvEmjPVLxJQxoampSHjOShTCF19kPUxph1dtGqj7ZQox01175PNhvRK9w3DVV3yqrZSCmY5MjggkeU1SHYf5sqyhV90Cn_Ys-99cUWujcHprcoQxKVFuYjDHU5ORDlNxtHa5nQWSrjk91VOzYy802A2XgXkC8RgLiEOSqTiFbe4MRjGIcK0rpNgtQWEaPpYXFJbPY5bml_3emNQgWfr_56vYAAfhI_7LxzTKRUNdQYVp_OalLJ1m"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c98c487d29f5c56ff532ac766",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "cmo_03dbed8b0487f720016b31a29d2a2487d2b6a7744b384578db",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"result": "{\"A1\":7,\"B2\":9}"
+						},
+						{
+							"id": "msg_03dbed8b0487f720016b31a29da59c87d2b33298d6240fef5d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: 9, compared with 7 for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Say bye."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_03dbed8b0487f720016b31a2a243cc87d285fc7424793384ef",
+					"object": "response",
+					"created_at": 1798415010,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798415011,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 100,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_03dbed8b0487f720016b31a2a2fe4487d2acfbf46909a45359",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Bye!"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "programmatic_tool_calling"
+						},
+						{
+							"type": "function",
+							"allowed_callers": [
+								"programmatic"
+							],
+							"description": "Returns how many units of a product are in stock.",
+							"name": "get_stock",
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 669,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 675
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a program whose code changed",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "low"
+					},
+					"max_output_tokens": 100,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "cm_03dbed8b0487f720016b31a29c0cc087d29c1043c23b74ef08",
+							"type": "program",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a.units,B2:b.units}));\n\n// changed",
+							"fingerprint": "gAAAAABrMaKc7T-e8cOQmoOcQcUQPGZeT83pdwhDNxi62vVdyDRCHFHwt0cWraN8icB39phpjq1oF3bn2Z2kAiQHxILUPJJO7t7wDsNsIUlYzW43u6ICzIqxPvYxylSj8B0B4zR0K_YT1T43wFJvlgEYX2iwi_jpwmsz0HU6mtJNcehTXLX0aZlGX8QftcqnMjQd5RtsPkT-OMXnMScfR6-pGvEmjPVLxJQxoampSHjOShTCF19kPUxph1dtGqj7ZQox01175PNhvRK9w3DVV3yqrZSCmY5MjggkeU1SHYf5sqyhV90Cn_Ys-99cUWujcHprcoQxKVFuYjDHU5ORDlNxtHa5nQWSrjk91VOzYy802A2XgXkC8RgLiEOSqTiFbe4MRjGIcK0rpNgtQWEaPpYXFJbPY5bml_3emNQgWfr_56vYAAfhI_7LxzTKRUNdQYVp_OalLJ1m"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c98c487d29f5c56ff532ac766",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "cmo_03dbed8b0487f720016b31a29d2a2487d2b6a7744b384578db",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"result": "{\"A1\":7,\"B2\":9}"
+						},
+						{
+							"id": "msg_03dbed8b0487f720016b31a29da59c87d2b33298d6240fef5d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: 9, compared with 7 for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Say bye."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint did not match the code mode source.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "a finished program on Azure",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"max_output_tokens": 100,
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "cm_03dbed8b0487f720016b31a29c0cc087d29c1043c23b74ef08",
+							"type": "program",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a.units,B2:b.units}));\n",
+							"fingerprint": "gAAAAABrMaKc7T-e8cOQmoOcQcUQPGZeT83pdwhDNxi62vVdyDRCHFHwt0cWraN8icB39phpjq1oF3bn2Z2kAiQHxILUPJJO7t7wDsNsIUlYzW43u6ICzIqxPvYxylSj8B0B4zR0K_YT1T43wFJvlgEYX2iwi_jpwmsz0HU6mtJNcehTXLX0aZlGX8QftcqnMjQd5RtsPkT-OMXnMScfR6-pGvEmjPVLxJQxoampSHjOShTCF19kPUxph1dtGqj7ZQox01175PNhvRK9w3DVV3yqrZSCmY5MjggkeU1SHYf5sqyhV90Cn_Ys-99cUWujcHprcoQxKVFuYjDHU5ORDlNxtHa5nQWSrjk91VOzYy802A2XgXkC8RgLiEOSqTiFbe4MRjGIcK0rpNgtQWEaPpYXFJbPY5bml_3emNQgWfr_56vYAAfhI_7LxzTKRUNdQYVp_OalLJ1m"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c98c487d29f5c56ff532ac766",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "cmo_03dbed8b0487f720016b31a29d2a2487d2b6a7744b384578db",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"result": "{\"A1\":7,\"B2\":9}"
+						},
+						{
+							"id": "msg_03dbed8b0487f720016b31a29da59c87d2b33298d6240fef5d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: 9, compared with 7 for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Say bye."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Code mode fingerprint could not be decrypted or parsed.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": "invalid_fingerprint"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5-nano: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5-nano",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5-nano.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5-nano: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5-nano",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5-nano.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.1",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.1.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.1",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.1.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.2",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.2.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.2",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.2.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2-pro: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.2-pro",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.2-pro.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2-pro: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.2-pro",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.2-pro.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.3-codex.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.3-codex.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4-mini.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4-mini.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4-nano.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4-nano.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-pro: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-pro",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4-pro.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-pro: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-pro",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4-pro.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.5",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.5.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.5",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.5.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5-pro: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.5-pro",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.5-pro.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5-pro: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.5-pro",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.5-pro.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 508
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 7
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 508
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 7
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-terra: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.6-terra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 508
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-terra: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.6-terra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 7
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-astra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 518
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-astra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 7
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 508
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 7
+				}
+			}
+		},
+		{
+			"name": "gpt-6-sol: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-sol",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 508
+				}
+			}
+		},
+		{
+			"name": "gpt-6-sol: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-sol",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 7
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.1-sol",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 508
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.1-sol",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 7
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.1-terra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 508
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.1-terra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 7
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 518
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 7
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.2-sol",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 518
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.2-sol",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 7
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra: a program",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 545
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra: a function of programs alone",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 7
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna without output_schema",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 48
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna with output_schema",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 48
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini without output_schema",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 48
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini with output_schema",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 48
+				}
+			}
+		},
+		{
+			"name": "a finished program on GPT-5.4 mini",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "cm_03dbed8b0487f720016b31a29c0cc087d29c1043c23b74ef08",
+							"type": "program",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a.units,B2:b.units}));\n",
+							"fingerprint": "gAAAAABrMaKc7T-e8cOQmoOcQcUQPGZeT83pdwhDNxi62vVdyDRCHFHwt0cWraN8icB39phpjq1oF3bn2Z2kAiQHxILUPJJO7t7wDsNsIUlYzW43u6ICzIqxPvYxylSj8B0B4zR0K_YT1T43wFJvlgEYX2iwi_jpwmsz0HU6mtJNcehTXLX0aZlGX8QftcqnMjQd5RtsPkT-OMXnMScfR6-pGvEmjPVLxJQxoampSHjOShTCF19kPUxph1dtGqj7ZQox01175PNhvRK9w3DVV3yqrZSCmY5MjggkeU1SHYf5sqyhV90Cn_Ys-99cUWujcHprcoQxKVFuYjDHU5ORDlNxtHa5nQWSrjk91VOzYy802A2XgXkC8RgLiEOSqTiFbe4MRjGIcK0rpNgtQWEaPpYXFJbPY5bml_3emNQgWfr_56vYAAfhI_7LxzTKRUNdQYVp_OalLJ1m"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c98c487d29f5c56ff532ac766",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "cmo_03dbed8b0487f720016b31a29d2a2487d2b6a7744b384578db",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"result": "{\"A1\":7,\"B2\":9}"
+						},
+						{
+							"id": "msg_03dbed8b0487f720016b31a29da59c87d2b33298d6240fef5d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: 9, compared with 7 for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'programmatic_tool_calling' is not supported with gpt-5.4-mini.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "the calls of a program on GPT-5.4 mini",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c98c487d29f5c56ff532ac766",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "msg_03dbed8b0487f720016b31a29da59c87d2b33298d6240fef5d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: 9, compared with 7 for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 86
+				}
+			}
+		},
+		{
+			"name": "the calls of a program without their caller on GPT-5.4 mini",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"output": "{\"units\":7}"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c98c487d29f5c56ff532ac766",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"output": "{\"units\":9}"
+						},
+						{
+							"id": "msg_03dbed8b0487f720016b31a29da59c87d2b33298d6240fef5d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: 9, compared with 7 for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 156
+				}
+			}
+		},
+		{
+			"name": "a program without its fingerprint",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "Which product has more units in stock, A1 or B2?"
+						},
+						{
+							"id": "cm_03dbed8b0487f720016b31a29c0cc087d29c1043c23b74ef08",
+							"type": "program",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"code": "const a = await tools.get_stock({sku:\"A1\"});\nconst b = await tools.get_stock({sku:\"B2\"});\ntext(JSON.stringify({A1:a.units,B2:b.units}));\n"
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c0f9c87d28c9437f3b74b4a00",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"A1\"}",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_clBUbAsHCRbdxPXoRfqMuCS6",
+							"output": "{\"units\":7}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "fc_03dbed8b0487f720016b31a29c98c487d29f5c56ff532ac766",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "{\"sku\":\"B2\"}",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							},
+							"name": "get_stock"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_EeAmmbeX3655BepmoLT1icOD",
+							"output": "{\"units\":9}",
+							"caller": {
+								"type": "program",
+								"caller_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK"
+							}
+						},
+						{
+							"id": "cmo_03dbed8b0487f720016b31a29d2a2487d2b6a7744b384578db",
+							"type": "program_output",
+							"status": "completed",
+							"call_id": "call_jkxP3PVeAQdOdKeQr07YQ4lK",
+							"result": "{\"A1\":7,\"B2\":9}"
+						},
+						{
+							"id": "msg_03dbed8b0487f720016b31a29da59c87d2b33298d6240fef5d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "B2 has more units in stock: 9, compared with 7 for A1."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_stock",
+							"description": "Returns how many units of a product are in stock.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"sku": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"sku"
+								],
+								"additionalProperties": false
+							},
+							"output_schema": {
+								"type": "object",
+								"properties": {
+									"units": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"units"
+								],
+								"additionalProperties": false
+							},
+							"allowed_callers": [
+								"programmatic"
+							]
+						},
+						{
+							"type": "programmatic_tool_calling"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Missing required parameter: 'input[1].fingerprint'.",
+						"type": "invalid_request_error",
+						"param": "input[1].fingerprint",
+						"code": "missing_required_parameter"
+					}
+				}
+			}
+		}
+	]
+}

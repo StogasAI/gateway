@@ -321,7 +321,8 @@ func responsesItemOutput(item *schemas.ResponsesMessage) outputKind {
 	case schemas.ResponsesMessageTypeConfigurationUpdate:
 		return noOutput
 	}
-	calls := *item.Type == schemas.ResponsesMessageTypeMCPApprovalRequest || strings.HasSuffix(string(*item.Type), "_call")
+	calls := *item.Type == schemas.ResponsesMessageTypeMCPApprovalRequest || *item.Type == schemas.ResponsesMessageTypeProgram ||
+		strings.HasSuffix(string(*item.Type), "_call")
 	// Claude's reply can hold the result alone of a call that waited in its last one.
 	if call, result := anthropicprovider.ServerCallBlocks(item); !calls || result && !call {
 		// What a tool returned or a server lists, and OpenAI's compaction, which is encrypted, so that no client can

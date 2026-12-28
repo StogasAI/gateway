@@ -141,7 +141,7 @@ func (a OpenAIAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 	if chunk != nil && chunk.BifrostResponsesStreamResponse != nil {
 		event := chunk.BifrostResponsesStreamResponse
 		switch event.Type {
-		case streamFileSearchCompleted:
+		case schemas.ResponsesStreamResponseTypeFileSearchCallCompleted:
 			if event.ItemID != nil {
 				observeFileSearchCall(state, *event.ItemID)
 			}
@@ -276,6 +276,10 @@ func openAIResponsesLoopCalls(req openAIAdapterContext) (calls int, reading int)
 		calls += defaultResponsesHostedToolCalls
 		reading += defaultResponsesHostedToolCalls
 	}
+	if usesToolType(callable, string(catalog.HostedToolPrograms)) {
+		calls++
+		reading++
+	}
 	return calls, reading
 }
 
@@ -349,8 +353,10 @@ func openAIResponsesHostedToolHoldMeters(req openAIAdapterContext) []billing.Met
 // for a web search. max_tool_calls caps code interpreter and image generation with the other hosted
 // tools, so the hold of a search or of an MCP server that runs calls without approval already
 // covers their calls. It caps no call of a hosted shell (capture openai/container-tool-calls), whose
-// hold covers defaultResponsesHostedToolCalls. Each image call that the input sends back by its ID
-// adds what OpenAI reads of it from the stored response. Settlement charges what OpenAI counts.
+// hold covers defaultResponsesHostedToolCalls. A program stands in for many calls, so the hold covers
+// the result of one, which the model reads whole at any length (capture openai/program-results).
+// Each image call that the input sends back by its ID adds what OpenAI reads of it from the stored
+// response. Settlement charges what OpenAI counts.
 // OpenAI bills containers to the customer's account by the session, and images at the image
 // model's prices, which no hold or settlement covers.
 func openAIResponsesCallOutputHoldMeters(req openAIAdapterContext) []billing.MeterEstimate {
@@ -366,6 +372,9 @@ func openAIResponsesCallOutputHoldMeters(req openAIAdapterContext) []billing.Met
 		responsesSearchHoldKind(req) == "" &&
 		!mcpRunsUnattended(req.RawBody, req.RawTools) {
 		reads += responsesHostedToolHoldQuantity(req)
+	}
+	if usesToolType(callable, string(catalog.HostedToolPrograms)) {
+		reads++
 	}
 	if reads == 0 {
 		return nil
@@ -452,20 +461,32 @@ func chatSearchRate(req openAIAdapterContext, meterKey string) string {
 	return searchContextRateKey(req.Deployment.Pricing, meterKey, req.SearchContextSize)
 }
 
+// responsesSearchMeterForKind returns the meter that charges a search. Azure charges both web search
+// tools on one meter, which its prices name.
 func responsesSearchMeterForKind(ctx openAIAdapterContext, kind string) string {
 	switch kind {
 	case "web_search_preview":
-		if !ctx.Deployment.ReasoningSupported {
+		switch {
+		case azurePricesWebSearch(ctx.Deployment.Pricing):
+			return catalog.MeterAzureWebSearchCalls
+		case !ctx.Deployment.ReasoningSupported:
 			return MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls
 		}
 		return MeterOpenAIResponsesWebSearchPreviewCalls
 	case "web_search":
+		if azurePricesWebSearch(ctx.Deployment.Pricing) {
+			return catalog.MeterAzureWebSearchCalls
+		}
 		return MeterOpenAIResponsesWebSearchCalls
 	case "file_search":
 		return MeterOpenAIResponsesFileSearchCalls
 	default:
 		return ""
 	}
+}
+
+func azurePricesWebSearch(pricing billing.Pricing) bool {
+	return len(pricing[catalog.MeterAzureWebSearchCalls]) > 0
 }
 
 // responsesSearchKind returns the web search that a reply's calls are billed as. No call names the tool that

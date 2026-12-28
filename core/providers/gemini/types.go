@@ -2682,6 +2682,12 @@ type GroundingChunkRetrievedContext struct {
 	Title string `json:"title,omitempty"`
 	// URI reference of the attribution.
 	URI string `json:"uri,omitempty"`
+
+	// Stogas: the file that a file search found.
+	FileSearchStore string         `json:"fileSearchStore,omitempty"`
+	CustomMetadata  []FileMetadata `json:"customMetadata,omitempty"`
+	PageNumber      int            `json:"pageNumber,omitempty"`
+	MediaID         string         `json:"mediaId,omitempty"`
 }
 
 // Chunk from the web.

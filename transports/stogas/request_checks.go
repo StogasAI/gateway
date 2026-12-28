@@ -139,6 +139,7 @@ var carriedToolSettings = struct {
 		catalog.HostedToolWebSearch:       {"external_web_access"},
 		catalog.HostedToolWebFetch:        {},
 		catalog.HostedToolCodeInterpreter: {"container"},
+		catalog.HostedToolFileSearch:      {"vector_store_ids", "max_num_results", "filters"},
 	},
 }
 
@@ -199,6 +200,7 @@ func checkPlaces(state *State) error {
 	if err := checkInclude(state, raw["include"], claude); err != nil {
 		return err
 	}
+	fileSearches := 0
 	for index, tool := range resolution.RawTools() {
 		path := "tools[" + strconv.Itoa(index) + "]"
 		if _, own := catalog.AnthropicClientToolName(rawString(tool["type"])); own && !claude {
@@ -223,6 +225,12 @@ func checkPlaces(state *State) error {
 		if container := tool["container"]; gemini && rawJSONValueSet(container) {
 			if options, _ := rawObject(container); len(options) != 1 || rawString(options["type"]) != "auto" {
 				return invalidRequest(`Gemini runs code in its own sandbox; set container to {"type":"auto"}`)
+			}
+		}
+		// Google runs only the last of several (capture google-ai-studio/generate-content-file-search).
+		if hosted == catalog.HostedToolFileSearch {
+			if fileSearches++; gemini && fileSearches > 1 {
+				return invalidRequest(path + " is a second file_search, and Gemini runs only one. List every store in the vector_store_ids of one tool")
 			}
 		}
 		// Claude's basic web tools run no code. Asked to, Anthropic would add its code execution, whose
@@ -263,7 +271,7 @@ func replyFormats(resolution *catalog.ResolvedRequest) map[string]map[string]jso
 // checkInclude checks include, whose values ask for more in a reply. OpenAI takes each of them from a request
 // without the tool that it names, and more than once (capture openai/include-values), and SDKs send some of
 // them by themselves, so a deployment refuses only a value whose addition its reply would lack. Claude and
-// Gemini always return the sources of a search and the output of code.
+// Gemini always return the sources of a search, the output of code and what a file search found.
 func checkInclude(state *State, raw json.RawMessage, claude bool) error {
 	for index, item := range rawjson.Items(raw) {
 		path := "include[" + strconv.Itoa(index) + "]"
@@ -401,7 +409,7 @@ func answeredCalls(route catalog.Route, raw map[string]json.RawMessage) []string
 			}
 		default:
 			turn.call()
-			if callID != "" && (catalog.UsesTypedTool(item) || rawString(item["execution"]) == schemas.ToolSearchExecutionClient) {
+			if callID != "" && (catalog.ClientCallByType(item) || rawString(item["execution"]) == schemas.ToolSearchExecutionClient) {
 				waiting[callID] = true
 			}
 		}

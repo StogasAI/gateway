@@ -11,6 +11,9 @@ import (
 
 // The types of fields that OpenAI's Responses API has and upstream's schema lacks.
 
+// ResponsesStreamResponseTypeFileSearchCallCompleted is the event with which a file search ends.
+const ResponsesStreamResponseTypeFileSearchCallCompleted ResponsesStreamResponseType = "response.file_search_call.completed"
+
 // ResponsesImageOptions is the request-wide image configuration. The response echoes it with the
 // value that the request ran with.
 type ResponsesImageOptions struct {

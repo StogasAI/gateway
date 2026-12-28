@@ -151,7 +151,10 @@ func (s *Server) dryRunCall(run *providerRun, resolution *catalog.ResolvedReques
 	}
 	body, _ := providerutils.PreparedRequestBody(pair.ctx)
 	// The spaces that pad it are no part of what the provider reads.
-	call.Body, call.DroppedSettings, call.DroppedHistory = bytes.TrimRight(body, " "), resolution.DroppedSettings(), resolution.DroppedHistory()
+	call.Body = bytes.TrimRight(body, " ")
+	// A call that goes whole says so with an empty list.
+	call.DroppedSettings = append([]string{}, resolution.DroppedSettings()...)
+	call.DroppedHistory = append([]string{}, resolution.DroppedHistory()...)
 	if headers, ok := pair.ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok && len(headers) > 0 {
 		call.Headers = headers
 	}
