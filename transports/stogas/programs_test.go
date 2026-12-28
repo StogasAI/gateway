@@ -51,10 +51,11 @@ func sentBody(t *testing.T, state *State) gjson.Result {
 // guide does not name them.
 func TestTheCatalogSaysWhichModelsRunPrograms(t *testing.T) {
 	catalogtest.UseFallback(t)
+	deployments := gjson.ParseBytes(activeCatalogRecords(t, "deployments"))
 	asked := 0
 	for name, exchange := range providerCapture(t, programsCapture) {
 		if model, one := strings.CutSuffix(name, ": a program"); one {
-			compareCapability(t, "openai", model, "programmaticToolCalling", exchange.Response.Status == 200)
+			compareCapability(t, deployments, "openai", model, "programmaticToolCalling", exchange.Response.Status == 200)
 			asked++
 		}
 	}

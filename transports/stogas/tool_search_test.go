@@ -439,19 +439,20 @@ func TestEachToolSearchRunsWhereItCan(t *testing.T) {
 // because OpenAI's guide does not say which models take a tool search.
 func TestTheCatalogSaysWhichModelsSearchTools(t *testing.T) {
 	catalogtest.UseFallback(t)
+	deployments := gjson.ParseBytes(activeCatalogRecords(t, "deployments"))
 	for _, provider := range []string{"openai", "azure"} {
 		for _, asked := range providerCapture(t, provider+"/tool-search-models") {
-			compareCapability(t, provider, asked.model(t), "toolSearch", asked.Response.Status == 200)
+			compareCapability(t, deployments, provider, asked.model(t), "toolSearch", asked.Response.Status == 200)
 		}
 	}
 }
 
 // compareCapability compares what the catalog says of a model at a provider with whether the provider took a request
 // that needs the capability.
-func compareCapability(t *testing.T, provider, model, capability string, took bool) {
+func compareCapability(t *testing.T, deployments gjson.Result, provider, model, capability string, took bool) {
 	t.Helper()
 	compared := 0
-	gjson.ParseBytes(activeCatalogRecords(t, "deployments")).ForEach(func(id, deployment gjson.Result) bool {
+	deployments.ForEach(func(id, deployment gjson.Result) bool {
 		snapshot, sold := strings.CutPrefix(deployment.Get("modelId").Str, model)
 		stated := deployment.Get("routes." + provider + "-responses.capabilities." + capability)
 		if !sold || snapshot != "" && !strings.HasPrefix(snapshot, "-20") || !stated.Exists() {
