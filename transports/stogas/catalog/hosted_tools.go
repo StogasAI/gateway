@@ -673,7 +673,7 @@ func newVersionsRefusal(versions []string) APIError {
 func hostedToolsUnavailable(names []string, credentials bool) APIError {
 	subject, fix := "No deployment for this request runs ", "choose another model."
 	if credentials {
-		subject, fix = "No deployment that your credentials reach runs ", "check each credential's Region, hostings and Azure deployments."
+		subject, fix = "No deployment that your credentials reach runs ", "check each credential's Region, hostings, model access, account options and Azure deployments."
 	}
 	message := subject + names[0] + ". Remove the tool or " + fix
 	if len(names) > 1 {

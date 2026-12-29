@@ -7,12 +7,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/cyberphone/json-canonicalization/go/src/webpki.org/jsoncanonicalizer"
+
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 )
 
 func TestCELCompilationBudgetSharesRepeatedExpressionsAndBoundsDistinctWork(t *testing.T) {
@@ -351,6 +354,78 @@ func TestTimeoutRulesComposeIndependentlyWithoutMutatingSavedPolicies(t *testing
 		if _, err := ApplyRequest(base, denied); !errors.Is(err, ErrRequestPolicyDenied) {
 			t.Fatalf("request bypassed timeout field delegation: %v", err)
 		}
+	}
+}
+
+// TestRulesOfAnotherDeploymentHoldForTheRequest activates rules and limits for a request that OpenAI serves and Azure
+// reads too, as an advisor does. What guards the request and its content holds as if Azure served it. Where the
+// request may go and how the model runs stay as they are on OpenAI alone, whose defaults no rule for Azure replaces.
+func TestRulesOfAnotherDeploymentHoldForTheRequest(t *testing.T) {
+	config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{
+		"rules": {
+			"defaults": {"mode": "default", "output": {"maxTokens": 9000, "maxReasoningEffort": "high"}, "timeouts": {"outputIdleSeconds": 90}, "routing": {"retries": 2}, "plugins": {"promptCaching": "5m"}},
+			"azure": {
+				"when": "provider.id == 'azure'",
+				"access": {"networks": {"allow": ["198.51.100.0/24"]}, "countries": {"deny": ["FR"]}},
+				"input": {"asciiOnly": true, "mediaTypes": {"allow": ["image/png"]}},
+				"output": {"maxTokens": 100, "maxReasoningEffort": "low"},
+				"timeouts": {"outputIdleSeconds": 15},
+				"routing": {"retries": 0, "filter": "provider.id == 'azure'", "nodes": {"allow": ["provider:azure"]}, "missingEncryptionKeys": "refuse"},
+				"plugins": {"classification": ["language"], "instructions": {"text": "Answer in German."}, "promptCaching": "1h", "redaction": {"presets": ["email_address"]}, "textExtraction": {"pdf": "always"}}
+			}
+		},
+		"limits": {
+			"azure_spend": {"usd": "5", "when": "provider.id == 'azure'"},
+			"openai_spend": {"usd": "7", "when": "provider.id == 'openai'"}
+		}
+	}`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(provider string) Values { return ruleValues{"provider.id": {Type: "string", String: provider}} }
+	activate := func(values Values, others ...Values) *Config {
+		t.Helper()
+		active, err := config.Activate(values, others...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return active
+	}
+	guards := func(config *Config) []any {
+		redacts, _ := config.RedactionOrigin(redaction.PartsOf(redaction.PartUser))
+		return []any{config.Access, config.Input, config.Instructions(), config.Classification(), config.TextExtraction(), config.Routing.MissingEncryptionKeys, redacts}
+	}
+	runs := func(config *Config) []any {
+		routing := config.Routing
+		routing.MissingEncryptionKeys = ""
+		return []any{config.Output, config.Timeouts, routing, config.PromptCaching()}
+	}
+	alone, azure, both := activate(at("openai")), activate(at("azure")), activate(at("openai"), at("azure"))
+	if !reflect.DeepEqual(guards(both), guards(azure)) || reflect.DeepEqual(guards(both), guards(alone)) {
+		t.Errorf("%+v guards the request, want %+v", guards(both), guards(azure))
+	}
+	if !reflect.DeepEqual(runs(both), runs(alone)) || reflect.DeepEqual(runs(both), runs(azure)) {
+		t.Errorf("the model runs under %+v, want %+v", runs(both), runs(alone))
+	}
+	if replaced := both.ReplacedDefaults(); len(replaced) > 0 {
+		t.Errorf("the defaults of the serving deployment gave way: %+v", replaced)
+	}
+	names := func(limits []LimitMatch) (names []string) {
+		for _, limit := range limits {
+			names = append(names, limit.Name)
+		}
+		return names
+	}
+	if got, want := names(both.ActiveLimits), []string{"azure_spend", "openai_spend"}; !slices.Equal(got, want) || slices.Equal(names(alone.ActiveLimits), want) {
+		t.Errorf("the limits %v count the request, want %v", got, want)
+	}
+	// A rule that matches the serving deployment too holds in full, and a fact that the other lacks decides nothing.
+	if again := activate(at("azure"), at("azure")); !reflect.DeepEqual(guards(again), guards(azure)) || !reflect.DeepEqual(runs(again), runs(azure)) {
+		t.Errorf("Azure beside itself: %+v", again)
+	}
+	unknown := (*UnknownConditionError)(nil)
+	if _, err := config.Activate(at("openai"), ruleValues{}); !errors.As(err, &unknown) || unknown.Origin.Rule != "azure" {
+		t.Errorf("another deployment without the fact: %v", err)
 	}
 }
 

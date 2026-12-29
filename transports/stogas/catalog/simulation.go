@@ -20,7 +20,7 @@ const (
 	RemovedReasoningMode = "reasoning_mode"
 	// The provider does not run the model at the requested service tier.
 	RemovedServiceTier = "service_tier"
-	// An allow or deny list of routing.nodes leaves the deployment out, or that of the advisor in Tools.
+	// An allow or deny list of routing.nodes leaves the deployment out.
 	RemovedLists = "lists"
 	// Stogas does not serve the deployment with the credential's kind: a customer's own, or
 	// Stogas's account.
@@ -38,8 +38,7 @@ const (
 	RemovedCondition = "condition"
 	// A deny period of an access schedule covers the current time.
 	RemovedSchedule = "schedule"
-	// A routing filter is false, or reads a fact the deployment does not state. Tools names the request's
-	// advisor when that is true of the advisor's deployment.
+	// A routing filter is false, or reads a fact the deployment does not state.
 	RemovedFilter = "filter"
 	// A request calls at most 1 + policy.MaxFallbacks credentials of a deployment.
 	RemovedPairLimit = "pair_limit"
@@ -70,8 +69,9 @@ type RemovedCandidate struct {
 	Code       string
 	Message    string
 	Labels     []string
-	Tools      []string
-	Options    []string
+	// Tools also names the request's advisor where its model's deployment is what the reason is about.
+	Tools   []string
+	Options []string
 }
 
 // SimulatedPair is one deployment and credential in routing order.

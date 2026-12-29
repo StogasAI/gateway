@@ -363,9 +363,15 @@ type reportOnlyRefusal struct {
 // or that uses up what is left of its policy's allowance, would have refused the request, as a
 // required rule's does. The expressions that then cannot run list nothing, so the record names
 // the rule to change.
-func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, input RequestInput) (refusals, failures []reportOnlyRefusal) {
-	reported := *values
-	reported.context.Budget = budget
+//
+// deployments are those whose models read the request, the advisor's before the candidate's own.
+func reportOnlyRefusals(rules []policy.ReportOnlyRule, deployments []*resolvedPolicyValues, budget *policy.CELBudget, input RequestInput) (refusals, failures []reportOnlyRefusal) {
+	reported := make([]*resolvedPolicyValues, len(deployments))
+	for i, values := range deployments {
+		copied := *values
+		copied.context.Budget = budget
+		reported[i] = &copied
+	}
 	// A policy that is saved at two scopes gives each of its rules twice, and
 	// both list with what the rule gave once.
 	type result struct {
@@ -376,7 +382,7 @@ func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyVal
 	for _, rule := range rules {
 		outcome, checked := results[rule.Config]
 		if !checked {
-			outcome.code, outcome.failed = reportRule(rule, &reported, input)
+			outcome.code, outcome.failed = reportRule(rule, reported, input)
 			results[rule.Config] = outcome
 		}
 		if outcome.code == "" {
@@ -393,40 +399,42 @@ func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyVal
 
 // reportRule returns the code of the refusal that a report-only rule would give a candidate, or
 // nothing when it admits the candidate or does not apply, and whether an expression of its failed.
-func reportRule(rule policy.ReportOnlyRule, values *resolvedPolicyValues, input RequestInput) (code string, failed bool) {
-	if rule.When != nil {
-		known, matched, _, err := rule.When.Evaluate(values)
+// Its routing judges each deployment that it matches, and its access the request once.
+func reportRule(rule policy.ReportOnlyRule, deployments []*resolvedPolicyValues, input RequestInput) (code string, failed bool) {
+	config, applies := rule.Config, false
+	for _, values := range deployments {
+		if rule.When != nil {
+			known, matched, _, err := rule.When.Evaluate(values)
+			switch {
+			case policy.Unstarted(err):
+				return "", false
+			case err != nil:
+				return evaluationCode(err), true
+			case !known:
+				return evaluationCode(policy.ErrUnknownCondition), false
+			case !matched:
+				continue
+			}
+		}
+		applies = true
+		if !values.admits(config) {
+			return ErrModelUnavailable.Code, false
+		}
+		if config.Routing.Query == nil {
+			continue
+		}
+		at, _, err := config.Routing.Query.FirstFailure(values)
 		switch {
 		case policy.Unstarted(err):
 			return "", false
 		case err != nil:
 			return evaluationCode(err), true
-		case !known:
-			return evaluationCode(policy.ErrUnknownCondition), false
-		case !matched:
-			return "", false
-		}
-	}
-	return reportCheck(rule.Config, values, input)
-}
-
-// reportCheck returns the code of the refusal that a report-only rule's settings would give a
-// candidate, or nothing when they admit it, and whether an expression of theirs failed.
-func reportCheck(config *policy.Config, values *resolvedPolicyValues, input RequestInput) (code string, failed bool) {
-	if !values.admits(config) {
-		return ErrModelUnavailable.Code, false
-	}
-	if config.Routing.Query != nil {
-		at, _, err := config.Routing.Query.FirstFailure(values)
-		if policy.Unstarted(err) {
-			return "", false
-		}
-		if err != nil {
-			return evaluationCode(err), true
-		}
-		if at >= 0 {
+		case at >= 0:
 			return ErrModelUnavailable.Code, false
 		}
+	}
+	if !applies {
+		return "", false
 	}
 	if config.DeniedAt(input.now) {
 		return ErrScheduleDenied.Code, false

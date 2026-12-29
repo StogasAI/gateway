@@ -310,7 +310,7 @@ func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testin
 		want     string
 	}{
 		{"a credential that reaches only Bedrock", bedrock,
-			"No deployment that your credentials reach runs web_fetch. Remove the tool or check each credential's Region, hostings and Azure deployments."},
+			"No deployment that your credentials reach runs web_fetch. Remove the tool or check each credential's Region, hostings, model access, account options and Azure deployments."},
 		{"a credential that reaches no deployment of the model", nothing, ErrByokTargetUnavailable.Message},
 	} {
 		t.Run(test.name, func(t *testing.T) {

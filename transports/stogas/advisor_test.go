@@ -1,8 +1,10 @@
 package stogas
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/money"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 const (
@@ -267,6 +270,130 @@ func TestAPolicyCoversTheAdvisorsModel(t *testing.T) {
 			}
 			if len(simulation.Removed) != 1 || simulation.Removed[0].Reason != test.reason || !slices.Equal(simulation.Removed[0].Tools, []string{"advisor with " + test.advisor}) {
 				t.Errorf("the dry run removed %+v, want the advisor with %s by %s", simulation.Removed, test.advisor, test.reason)
+			}
+		})
+	}
+}
+
+// TestRulesAndLimitsOnTheAdvisorsModelHold sends a request to Claude Haiku 4.5 with Claude Sonnet 4.6 as its advisor
+// under rules and limits whose condition only Sonnet meets. A client could otherwise reach a model past them by asking
+// it for advice. What such a rule says about how its model runs, or where a request may go, is about Sonnet alone.
+func TestRulesAndLimitsOnTheAdvisorsModelHold(t *testing.T) {
+	const sonnet, haiku = `"when":"model.id == 'claude-sonnet-4-6'",`, `"when":"model.id == 'claude-haiku-4-5'",`
+	const everyDay = `"access":{"schedule":{"deny":[{"days":["mon","tue","wed","thu","fri","sat","sun"],"start":"00:00","end":"24:00","timeZone":"UTC"}]}}`
+	const office, noSonnet = `"access":{"networks":{"allow":["198.51.100.0/24"]}}`, `"routing":{"nodes":{"deny":["model:claude-sonnet-4-6"]}}`
+	rule := func(settings string) string { return `{"rules":{"trial":{` + settings + `}}}` }
+	for _, test := range []struct {
+		name, policy string
+		// code is that of the refusal, or none for a request that goes through.
+		code string
+		// limits count the request, reported is the code that a report-only rule gives it, and output the most
+		// that Haiku may write.
+		limits   []string
+		reported string
+		output   int
+	}{
+		{name: "a limit", policy: `{"limits":{"haiku":{"usd":"5",` + haiku + `"each":"key"},"opus":{"usd":"5","when":"model.id == 'claude-opus-5-5'"},"sonnet":{"usd":"5",` + sonnet + `"each":"key"}}}`, limits: []string{"haiku", "sonnet"}},
+		{name: "networks", policy: rule(sonnet + office), code: "network_denied"},
+		{name: "a deny period", policy: rule(sonnet + everyDay), code: "schedule_denied"},
+		{name: "text that a redaction refuses", policy: rule(sonnet + `"plugins":{"redaction":{"literals":[{"values":["Atlas"]}],"action":"refuse"}}`), code: "redaction_refused"},
+		{name: "a report on networks", policy: rule(`"mode":"report_only",` + sonnet + office), reported: "network_denied"},
+		{name: "a report on the list that leaves the advisor's out", policy: rule(`"mode":"report_only",` + noSonnet), reported: "model_unavailable"},
+		{name: "a report on another model", policy: rule(`"mode":"report_only","when":"model.id == 'claude-opus-5-5'",` + office)},
+		{name: "a cap on what Sonnet writes", policy: rule(sonnet + `"output":{"maxTokens":100}`)},
+		{name: "a cap on what Haiku writes", policy: rule(haiku + `"output":{"maxTokens":100}`), output: 100},
+		{name: "a list for Haiku alone", policy: rule(haiku + `"routing":{"nodes":{"allow":["model:claude-haiku-4-5"]}}`)},
+		{name: "a list for Sonnet that Haiku is not on", policy: rule(sonnet + `"routing":{"nodes":{"allow":["model:claude-sonnet-4-6"]}}`)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			arrival := policy.Arrival{Client: policy.Client{Address: netip.MustParseAddr("203.0.113.9")}, Transport: policy.TransportHTTPS,
+				KeyExchange: policy.KeyExchangeSecP384r1, Authentication: policy.AuthenticationSecret}
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Arrival: arrival,
+				AvailableCredentials: map[string][]int{"anthropic": {0}}, Policy: organizationPolicy(t, test.policy), PolicyVersions: &billing.PolicyVersions{{ID: "org"}},
+				Body: []byte(`{"model":"deployment:anthropic-claude-haiku-4-5","max_output_tokens":2000,"input":"About Atlas.","tools":[{"type":"advisor","model":"claude-sonnet-4-6"}]}`)})
+			if test.code != "" {
+				if err == nil || catalog.PublicError(err).Code != test.code {
+					t.Fatalf("got %v, want %s", err, test.code)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var limits, reported []string
+			for _, limit := range resolved.ActiveLimits() {
+				limits = append(limits, limit.Name)
+			}
+			for _, refusal := range resolved.ReportOnlyRefusals() {
+				reported = append(reported, refusal.Code)
+			}
+			if !slices.Equal(limits, test.limits) || strings.Join(reported, " ") != test.reported {
+				t.Errorf("the limits %v count it and the reports say %v, want %v and %q", limits, reported, test.limits, test.reported)
+			}
+			if want := cmp.Or(test.output, 2000); resolved.HeldOutputTokens() != want {
+				t.Errorf("Haiku may write %d tokens, want %d", resolved.HeldOutputTokens(), want)
+			}
+		})
+	}
+}
+
+// TestACredentialHasToReachTheAdvisorsModel assigns credentials that all reach Claude Haiku 5.5 and not always the
+// model that it asks. Claude Mythos 5.1 runs only for accounts that Anthropic approved for one of two programs.
+func TestACredentialHasToReachTheAdvisorsModel(t *testing.T) {
+	const mythos = "claude-mythos-5-1"
+	noMythos := organizationPolicy(t, `{"routing":{"nodes":{"deny":["model:`+mythos+`"]}}}`).Routing.Nodes[0]
+	type credential struct {
+		options []string
+		access  *policy.NodeLists
+	}
+	approved, science := credential{options: []string{"claude-mythos-access"}}, credential{options: []string{"life-sciences-verification-program"}}
+	for _, test := range []struct {
+		name, policy string
+		credentials  []credential
+		// index is the credential that serves, or -1 for none, and reasons are why the dry run leaves the others.
+		index   int
+		reasons []string
+	}{
+		{name: "an approved account", credentials: []credential{approved}},
+		{name: "an account without the program", credentials: []credential{{}}, index: -1, reasons: []string{catalog.RemovedAccountOption}},
+		{name: "an owner who keeps the model from it", credentials: []credential{{approved.options, noMythos}}, index: -1, reasons: []string{catalog.RemovedModelAccess}},
+		{name: "the second account of three", credentials: []credential{{}, approved, {approved.options, noMythos}}, index: 1, reasons: []string{catalog.RemovedAccountOption, catalog.RemovedModelAccess}},
+		// A policy reads the options that apply to the advisor's deployment, which differ where Haiku has none.
+		{name: "a policy for one program", credentials: []credential{approved, science}, index: 1, reasons: []string{catalog.RemovedFilter},
+			policy: `{"routing":{"filter":"model.id != '` + mythos + `' || 'life-sciences-verification-program' in credential.accountOptions"}}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			indexes := make([]int, len(test.credentials))
+			for i := range indexes {
+				indexes[i] = i
+			}
+			input := catalog.RequestInput{Method: "POST", Path: "/v1/responses", AvailableCredentials: map[string][]int{"anthropic": indexes},
+				CredentialKind:   func(schemas.ModelProvider, int) string { return catalog.CredentialStored },
+				CredentialAccess: func(_ schemas.ModelProvider, index int) *policy.NodeLists { return test.credentials[index].access },
+				CredentialOptions: func(_ schemas.ModelProvider, index int, _ catalog.Deployment) []string {
+					return test.credentials[index].options
+				},
+				Policy: organizationPolicy(t, cmp.Or(test.policy, `{}`)),
+				Body:   []byte(`{"model":"` + advisedHaiku + `","input":"Ask.","tools":[{"type":"advisor","model":"` + mythos + `"}]}`)}
+			resolved, err := catalog.ResolveRequest(input)
+			if test.index < 0 {
+				const want = "No deployment that your credentials reach runs advisor with " + mythos + ". Remove the tool or check each credential's Region, hostings, model access, account options and Azure deployments."
+				if err == nil || catalog.PublicError(err).Code != "unsupported_tool" || catalog.PublicError(err).Message != want {
+					t.Errorf("got %v, want %s", err, want)
+				}
+			} else if err != nil || resolved.CredentialIndex != test.index {
+				t.Errorf("credential %d does not serve: %v", test.index, err)
+			}
+			input.Body = []byte(strings.Replace(string(input.Body), `"input":"Ask.",`, "", 1))
+			var reasons []string
+			for _, removed := range catalog.SimulateRouting(input, catalog.RouteResponses).Removed {
+				if !slices.Equal(removed.Tools, []string{"advisor with " + mythos}) {
+					t.Errorf("the dry run names %v for %s", removed.Tools, removed.Reason)
+				}
+				reasons = append(reasons, removed.Reason)
+			}
+			if !slices.Equal(reasons, test.reasons) {
+				t.Errorf("the dry run gives %v, want %v", reasons, test.reasons)
 			}
 		})
 	}

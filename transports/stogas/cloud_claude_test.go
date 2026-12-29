@@ -791,7 +791,7 @@ func TestCloudClaudeAdapterRefusesWhatTheCloudLacks(t *testing.T) {
 		{"aws-claude-fable-5-1-anthropic-hosted", "/v1/responses", `"input":"hi","task_budget":{"type":"tokens","total":20000},`, ""},
 		// Only Anthropic's hosting runs hosted tools, so a credential that reaches only the
 		// cloud's own hosting gets the tool named.
-		{"google-cloud-claude-fable-5-1", "/v1/responses", `"input":"hi","tools":[{"type":"web_search"}],`, "No deployment that your credentials reach runs web_search. Remove the tool or check each credential's Region, hostings and Azure deployments."},
+		{"google-cloud-claude-fable-5-1", "/v1/responses", `"input":"hi","tools":[{"type":"web_search"}],`, "No deployment that your credentials reach runs web_search. Remove the tool or check each credential's Region, hostings, model access, account options and Azure deployments."},
 		{"aws-claude-fable-5-1", "/v1/responses", `"input":"hi","tools":[{"type":"web_fetch"}],`, "No deployment that your credentials reach runs web_fetch."},
 		{"aws-claude-fable-5-1-anthropic-hosted", "/v1/responses", `"input":"hi","tools":[{"type":"web_fetch"}],`, ""},
 		{"google-cloud-claude-fable-5-1-anthropic-hosted", "/v1/responses", `"input":"hi","tools":[{"type":"web_search"}],`, ""},

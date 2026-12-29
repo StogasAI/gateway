@@ -49,7 +49,10 @@ type Source struct {
 	defaultSettings bool
 	// yielded are the settings of an activated default rule that a nearer policy's default
 	// replaces.
-	yielded         Permission
+	yielded Permission
+	// withheld are the settings that an activated rule keeps to the deployment that it matches, which
+	// is not the one that serves the request (deploymentSettings).
+	withheld        Permission
 	defaultOrdering *ordering
 	// defaultAffinity is the routing.affinity of the policy's default rule.
 	defaultAffinity  *affinityRule
@@ -1095,10 +1098,11 @@ func (c *Config) WorkLimitOrigin(err error) (Origin, Scope, bool) {
 // allowedSettings returns the units a source may set. A default yields each
 // unit that a required setting or a nearer default holds.
 func (c *Config) allowedSettings(source *Source) Permission {
+	allowed := requestPermissions &^ source.withheld
 	if source.defaultSettings {
-		return requestPermissions &^ c.requiredSettings &^ source.yielded
+		allowed &^= c.requiredSettings | source.yielded
 	}
-	return requestPermissions
+	return allowed
 }
 
 // first locates the first policy or rule in the chain's order that may set one of units and that
