@@ -159,6 +159,58 @@ func TestExtractionKeepsTheFilesMetadataAndOnlyTextTypes(t *testing.T) {
 	}
 }
 
+// Windows PowerShell writes UTF-16 and Excel either encoding, each with a byte order mark, which is no part of the
+// text. Without one, UTF-16 is not certain, so it is no text.
+func TestTextFilesAreReadInTheEncodingOfTheirMark(t *testing.T) {
+	for name, tc := range map[string]struct {
+		file, want string
+	}{
+		"UTF-8":                         {"id\n1", "id\n1"},
+		"UTF-8 with a mark":             {"\xef\xbb\xbfid\n1", "id\n1"},
+		"little-endian UTF-16":          {"\xff\xfeh\x00i\x00\x3d\xd8\x00\xde", "hi😀"},
+		"big-endian UTF-16":             {"\xfe\xff\x00h\x00i\xd8\x3d\xde\x00", "hi😀"},
+		"half a character":              {"\xff\xfea\x00\x3d\xd8b\x00", "a\ufffdb"},
+		"a mark alone":                  {"\xff\xfe", ""},
+		"UTF-16 without a mark":         {"h\x00i\x00", "-"},
+		"UTF-16 with a NUL":             {"\xff\xfeh\x00\x00\x00", "-"},
+		"UTF-32":                        {"\xff\xfe\x00\x00h\x00\x00\x00", "-"},
+		"UTF-8 with a mark and a NUL":   {"\xef\xbb\xbfa\x00", "-"},
+		"another encoding":              {"caf\xe9", "-"},
+		"another encoding after a mark": {"\xef\xbb\xbfcaf\xe9", "-"},
+	} {
+		request := func(file string) map[string]json.RawMessage {
+			return map[string]json.RawMessage{"input": json.RawMessage(`[{"role":"user","content":[{"type":"input_file","file_data":"` + file + `","filename":"a"}]}]`)}
+		}
+		var got []struct {
+			Content []struct{ Type, Text string } `json:"content"`
+		}
+		fields := request("data:text/csv;base64," + encoded(tc.file))
+		stats, err := Process(fields, true, Options{Extract: families(filetype.Text)})
+		_ = json.Unmarshal(fields["input"], &got)
+		if tc.want == "-" {
+			if err == nil || !strings.HasPrefix(err.Error(), "input[0].content[0] is not UTF-8 text, or UTF-16 text with a byte order mark") {
+				t.Errorf("%s: got %v, %v", name, got, err)
+			}
+			// A file that names no type may be any data, and stays a file.
+			fields = request(encoded(tc.file))
+			if stats, err = Process(fields, true, Options{Extract: families(filetype.Text)}); err != nil || stats.Extracted != 0 || stats.Opaque == "" {
+				t.Errorf("%s without a type: %+v, %v", name, stats, err)
+			}
+			continue
+		}
+		if err != nil || got[0].Content[0].Text != "a (text/csv)\n"+tc.want || stats.InlineBytes != len(tc.file) {
+			t.Errorf("%s: got %q, %+v, %v", name, got, stats, err)
+		}
+		// The gateway cannot count how a provider reads UTF-16, so a file that stays one is opaque.
+		var texts []string
+		fields = request("data:text/csv;base64," + encoded(tc.file))
+		stats, err = Process(fields, true, Options{File: func(string) (string, bool) { return "", true }, Text: func(text string) { texts = append(texts, text) }})
+		if utf8 := !strings.HasPrefix(tc.file, "\xff") && !strings.HasPrefix(tc.file, "\xfe"); err != nil || (stats.Opaque == "") != utf8 || slices.Equal(texts, []string{tc.file}) != utf8 {
+			t.Errorf("%s kept: %q, %+v, %v", name, texts, stats, err)
+		}
+	}
+}
+
 func TestKeptTextFilesStayFilesAndGiveTheirText(t *testing.T) {
 	fields := map[string]json.RawMessage{"input": json.RawMessage(`[{"role":"user","content":[` +
 		`{"type":"input_file","file_data":"data:text/plain;base64,aGk=","filename":"a.txt"},` +

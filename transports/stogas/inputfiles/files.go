@@ -1,5 +1,5 @@
 // Package inputfiles inspects declared attachments without fetching remote
-// resources. Only opted-in files are expanded: UTF-8 text, the XML of Office
+// resources. Only opted-in files are expanded: text files, the XML of Office
 // files, and the pages of PDFs, which a separate program reads. Content
 // sniffing reads no more than a payload's first 512 bytes, and inline audio
 // gives its length from its headers.
@@ -26,6 +26,7 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
+	"golang.org/x/text/encoding/unicode"
 )
 
 type Stats struct {
@@ -638,7 +639,7 @@ func withDataURL(block, holder map[string]json.RawMessage, parent, key, mediaTyp
 
 // text reads the inline text file of a block. A kept file stays a file: its text goes to Text,
 // and it declares fileType where that is not "". Any other file becomes a text block, except
-// one that names no text type and is not UTF-8 text, which stays an opaque file: text then
+// one that names no text type and is not text (plainText), which stays an opaque file: text then
 // reports false.
 func (p *processor) text(path string, block, file map[string]json.RawMessage, responses bool, mediaType, payload, fileType string, kept bool) (json.RawMessage, bool, error) {
 	refuse := func(reason string) (json.RawMessage, bool, error) {
@@ -662,18 +663,11 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 	if err != nil {
 		return refuse("has invalid base64")
 	}
-	valid := utf8.Valid(decoded) && bytes.IndexByte(decoded, 0) < 0
-	if !valid && !kept {
-		if filetype.IsText(mediaType) {
-			return refuse("is not UTF-8 text without NUL bytes, which text extraction requires")
-		}
-		return nil, false, nil
-	}
-	p.stats.InlineBytes += len(decoded)
 	if kept {
-		// The provider decides whether it reads text in another encoding, which the gateway
-		// cannot count.
-		if !valid {
+		p.stats.InlineBytes += len(decoded)
+		// The provider decides whether and how it reads text in another encoding, which the
+		// gateway cannot count.
+		if !utf8Text(decoded) {
 			p.opaque(path, false, false)
 		} else if p.Text != nil {
 			p.Text(string(decoded))
@@ -689,13 +683,38 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 		replacement, err := withDataURL(block, file, parent, "file_data", fileType, payload)
 		return replacement, true, err
 	}
+	text, valid := plainText(decoded)
 	// Only a text type says more of the file than its name.
 	if !filetype.IsText(mediaType) {
 		mediaType = ""
 	}
-	replacement, err := textBlock(path, block, file, responses, mediaType, string(decoded))
+	switch {
+	case valid:
+	case mediaType != "":
+		return refuse("is not UTF-8 text, or UTF-16 text with a byte order mark, without NUL characters, which text extraction requires")
+	default:
+		return nil, false, nil
+	}
+	p.stats.InlineBytes += len(decoded)
+	replacement, err := textBlock(path, block, file, responses, mediaType, text)
 	p.extracted(started)
 	return replacement, true, err
+}
+
+// utf8Text reports whether the bytes of a file are UTF-8 text. NUL is valid UTF-8, but it marks binary data.
+func utf8Text(file []byte) bool { return utf8.Valid(file) && bytes.IndexByte(file, 0) < 0 }
+
+// plainText returns the text of a file in UTF-8, or in UTF-16 where a byte order mark says so, as Windows
+// PowerShell and Excel write it. The mark is no part of the text. It reports false for any other bytes.
+func plainText(file []byte) (string, bool) {
+	switch {
+	case bytes.HasPrefix(file, []byte("\xff\xfe")), bytes.HasPrefix(file, []byte("\xfe\xff")):
+		// The mark makes the encoding certain, so what is no character in it becomes U+FFFD, as in a browser.
+		file, _ = unicode.UTF16(unicode.LittleEndian, unicode.ExpectBOM).NewDecoder().Bytes(file)
+	default:
+		file = bytes.TrimPrefix(file, []byte("\xef\xbb\xbf"))
+	}
+	return string(file), utf8Text(file)
 }
 
 // jsonGrowth bounds how many bytes longer a text is as a JSON string: an escape of a control

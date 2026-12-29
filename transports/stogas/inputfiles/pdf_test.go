@@ -2,6 +2,7 @@ package inputfiles
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"crypto/md5"
 	"crypto/rc4"
@@ -11,14 +12,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
+	"maps"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
 )
 
 // testPDF builds a PDF with one page for each text, in Helvetica. A password that is not ""
@@ -120,6 +124,112 @@ func TestPDFText(t *testing.T) {
 		left := PDFTime
 		if text, err := extractPDF(t.Context(), test.file, &left); err != test.want || text != "" {
 			t.Errorf("%s: got %.40q, %v; want %v", name, text, err, test.want)
+		}
+	}
+}
+
+// structuredPDF writes numbered objects, 1 being the catalog, and places them with a cross-reference stream as most
+// programs write it: compressed rows behind the PNG predictor Up. held places objects that an object stream holds: the
+// number of the stream and the index in it.
+func structuredPDF(objects map[int]string, held map[int][2]int) []byte {
+	var out bytes.Buffer
+	out.WriteString("%PDF-1.5\n")
+	row := func(kind byte, second, third int) []byte {
+		return binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint32([]byte{kind}, uint32(second)), uint16(third))
+	}
+	rows := map[int][]byte{0: row(0, 0, 65535)}
+	for _, number := range slices.Sorted(maps.Keys(objects)) {
+		rows[number] = row(1, out.Len(), 0)
+		fmt.Fprintf(&out, "%d 0 obj\n%s\nendobj\n", number, objects[number])
+	}
+	for number, place := range held {
+		rows[number] = row(2, place[0], place[1])
+	}
+	index, data, above := "", []byte{}, make([]byte, 7)
+	for _, number := range slices.Sorted(maps.Keys(rows)) {
+		index += strconv.Itoa(number) + " 1 "
+		data = append(data, 2)
+		for i, value := range rows[number] {
+			data = append(data, value-above[i])
+		}
+		above = rows[number]
+	}
+	start := out.Len()
+	fmt.Fprintf(&out, "99 0 obj\n%s\nendobj\nstartxref\n%d\n%%%%EOF\n", pdfStream(
+		"/Type /XRef /Size 100 /W [1 4 2] /Index ["+index+"] /Root 1 0 R /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 7 >>",
+		deflated(string(data))), start)
+	return out.Bytes()
+}
+
+func pdfStream(dictionary, data string) string {
+	return "<< " + dictionary + " /Length " + strconv.Itoa(len(data)) + " >>\nstream\n" + data + "\nendstream"
+}
+
+func deflated(data string) string {
+	var out bytes.Buffer
+	writer := zlib.NewWriter(&out)
+	_, _ = writer.Write([]byte(data))
+	_ = writer.Close()
+	return out.String()
+}
+
+// A PDF can state sizes that it does not have, hold itself, or repeat without end. The reader ends by itself with
+// what it can read, long before its limits. New API tests the same tricks with streams and maps.
+func TestHostilePDFsEndByThemselves(t *testing.T) {
+	const (
+		huge  = "9223372036854775807"
+		tree  = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+		page  = "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /XObject << /X10 10 0 R >> >> >>"
+		font  = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+		hello = "BT /F1 12 Tf 72 712 Td (Hello) Tj ET"
+	)
+	// objectStream holds the page tree, the page and the font. count is its /N, and more joins its dictionary.
+	objectStream := func(count, more string) string {
+		header := fmt.Sprintf("2 0 3 %d 5 %d 8 %d ", len(tree)+1, len(tree+page)+2, len(tree+page+font)+3)
+		return pdfStream("/Type /ObjStm /N "+count+" /First "+strconv.Itoa(len(header))+more, header+tree+"\n"+page+"\n"+font+"\n3")
+	}
+	inStream := map[int][2]int{2: {6, 0}, 3: {6, 1}, 5: {6, 2}}
+	form := func(next int, content string) string {
+		return pdfStream(fmt.Sprintf("/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject << /X%d %d 0 R >> >>", next, next), content)
+	}
+	doubling := map[int]string{4: pdfStream("", hello+" /X10 Do")}
+	for number := 10; number < 60; number++ {
+		doubling[number] = form(number+1, fmt.Sprintf("/X%d Do /X%d Do", number+1, number+1))
+	}
+	for name, test := range map[string]struct {
+		// objects replace those of a file with one page that says Hello, "" removing one.
+		objects map[int]string
+		held    map[int][2]int
+		text    string
+		want    error
+	}{
+		"objects in a stream":                {map[int]string{2: "", 3: "", 5: "", 6: objectStream("3", "")}, inStream, "Hello", nil},
+		"a stream of fewer objects":          {map[int]string{2: "", 3: "", 5: "", 6: objectStream(huge, "")}, inStream, "", errPDFUnreadable},
+		"a stream that holds its count":      {map[int]string{2: "", 3: "", 5: "", 6: objectStream("8 0 R", "")}, map[int][2]int{2: {6, 0}, 3: {6, 1}, 5: {6, 2}, 8: {6, 3}}, "", errPDFUnreadable},
+		"streams that hold each other":       {map[int]string{2: "", 3: "", 5: "", 6: objectStream("3", ""), 7: objectStream("3", "")}, map[int][2]int{2: {6, 0}, 3: {6, 1}, 5: {6, 2}, 6: {7, 0}, 7: {6, 0}}, "", errPDFUnreadable},
+		"a stream that extends itself":       {map[int]string{2: "", 3: "", 5: "", 6: objectStream("3", " /Extends 6 0 R")}, inStream, "Hello", nil},
+		"rows of a trillion columns":         {map[int]string{4: pdfStream("/Filter /FlateDecode /DecodeParms 6 0 R", deflated(hello)), 6: "<< /Predictor 12 /Columns 1099511627776 >>"}, nil, "", errPDFScanned},
+		"5,000 filters":                      {map[int]string{4: pdfStream("/Filter ["+strings.Repeat("/FlateDecode ", 5000)+"]", deflated(hello))}, nil, "", errPDFScanned},
+		"one part that cannot be read":       {map[int]string{4: "[6 0 R 7 0 R]", 6: pdfStream("/Filter /FlateDecode", "none"), 7: pdfStream("", hello)}, nil, "Hello", nil},
+		"a character map of every code":      {map[int]string{5: strings.Replace(font, "/Type1", "/Type0 /Encoding /Identity-H /ToUnicode 6 0 R", 1), 6: pdfStream("", "1 beginbfrange <00000000> <FFFFFFFF> <0041> endbfrange")}, nil, "\u48a6\u6cad", nil},
+		"a tree that holds itself":           {map[int]string{2: "<< /Type /Pages /Kids [2 0 R 2 0 R] /Count 2 >>", 3: ""}, nil, "", errPDFUnreadable},
+		"a tree that counts no more":         {map[int]string{2: strings.Replace(tree, "/Count 1", "/Count "+huge, 1)}, nil, "Hello", nil},
+		"a form that draws itself":           {map[int]string{4: pdfStream("", hello+" /X10 Do"), 10: form(10, "/X10 Do /X10 Do")}, nil, "Hello", nil},
+		"forms that double 50 times":         {doubling, nil, "Hello", nil},
+		"100,000 dictionaries in each other": {map[int]string{4: strings.Repeat("<< /A ", 100_000) + "1" + strings.Repeat(" >>", 100_000)}, nil, "", errPDFScanned},
+	} {
+		objects := map[int]string{1: "<< /Type /Catalog /Pages 2 0 R >>", 2: tree, 3: page, 4: pdfStream("", hello), 5: font}
+		maps.Copy(objects, test.objects)
+		maps.DeleteFunc(objects, func(_ int, body string) bool { return body == "" })
+		left, want := PDFTime, ""
+		if test.want == nil {
+			want = "## Page 1\n\n" + test.text
+		}
+		if text, err := extractPDF(t.Context(), structuredPDF(objects, test.held), &left); err != test.want || text != want {
+			t.Errorf("%s: got %q, %v; want %q, %v", name, text, err, want, test.want)
+		}
+		if spent := PDFTime - left; spent > time.Second {
+			t.Errorf("%s takes %v of processor time", name, spent)
 		}
 	}
 }
