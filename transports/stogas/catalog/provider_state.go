@@ -347,6 +347,11 @@ func (s ProviderState) at(provider schemas.ModelProvider, d Deployment, route Ro
 // Claude remain.
 func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Route) (ProviderState, bool) {
 	if d.keepsProviderState(provider, route) {
+		if provider == schemas.Azure {
+			// Azure gives no container a network, and refuses a policy that asks for one (capture
+			// azure/code-interpreter).
+			s.Network = ""
+		}
 		return s, s.claude.id == ""
 	}
 	if s.Image != "" {

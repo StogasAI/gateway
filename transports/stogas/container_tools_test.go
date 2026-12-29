@@ -312,7 +312,7 @@ func TestClaudeRunsCodeInTheContainerThatARequestNames(t *testing.T) {
 // as a remote MCP server does: through an allowlist, from a container that the request names,
 // whose policy no request shows, or from a container of a call sent back while a container tool
 // is listed, which OpenAI runs the next calls in. A hosted shell runs where OpenAI does not say.
-func TestOpenAIContainerNetworkReadsAsUnknownDestination(t *testing.T) {
+func TestAContainersNetworkReadsAsUnknownDestination(t *testing.T) {
 	_, sentBack := hostedToolExchange(t, "code-interpreter", "a run sent back")
 	_, withoutTool := hostedToolExchange(t, "container-replay", "a run sent back without the tool")
 	for _, test := range []struct {
@@ -326,6 +326,9 @@ func TestOpenAIContainerNetworkReadsAsUnknownDestination(t *testing.T) {
 		{"a call sent back with the tool", sentBack, true, true},
 		{"a call sent back without the tool", withoutTool, false, false},
 		{"a hosted shell", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"container_auto"}}]}`, true, false},
+		// No container of Azure's reaches the network.
+		{"a named container on Azure", `{"model":"deployment:azure-gpt-5.6-sol","input":"hi","tools":[{"type":"code_interpreter","container":"cntr_1"}]}`, false, false},
+		{"an allowlist on Azure", `{"model":"deployment:azure-gpt-5.6-sol","input":"hi","tools":[{"type":"code_interpreter","container":{"type":"auto","network_policy":{"type":"allowlist","allowed_domains":["example.com"]}}}]}`, false, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handling := customerFileSearchState(t, test.request).Resolution.EffectiveDataHandling()
