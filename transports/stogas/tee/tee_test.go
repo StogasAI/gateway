@@ -740,9 +740,10 @@ func TestNVIDIARemoteSwitchClaims(t *testing.T) {
 	}
 }
 
-// NVIDIA's signing keys are read once an hour. A key that cannot be read again keeps checking
-// tokens for a day, and the keys are read again at most once a minute, both for a token with a
-// key ID that the cached keys lack and while NVIDIA cannot be read.
+// NVIDIA's signing keys are read once an hour, and at once for a token whose key the cached keys
+// lack, because each of NVIDIA's servers signs with its own: two new ones within a minute once made
+// healthy GPUs look refused. A key that cannot be read again keeps checking tokens for a day, and
+// while NVIDIA cannot be read, the keys are read at most once a minute.
 func TestNVIDIASigningKeys(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0).UTC()
 	privateKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
@@ -756,6 +757,7 @@ func TestNVIDIASigningKeys(t *testing.T) {
 	}
 	var reads atomic.Int32
 	var down, unusable atomic.Bool
+	listed := []string{"listed"}
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
 		reads.Add(1)
 		// A key of a type that the gateway does not use stands beside the one it does.
@@ -766,7 +768,11 @@ func TestNVIDIASigningKeys(t *testing.T) {
 		case unusable.Load():
 			_ = json.NewEncoder(response).Encode(map[string]any{"keys": []any{other}})
 		default:
-			_ = json.NewEncoder(response).Encode(map[string]any{"keys": []any{other, jwk("listed")}})
+			keys := []any{other}
+			for _, kid := range listed {
+				keys = append(keys, jwk(kid))
+			}
+			_ = json.NewEncoder(response).Encode(map[string]any{"keys": keys})
 		}
 	}))
 	defer server.Close()
@@ -787,13 +793,32 @@ func TestNVIDIASigningKeys(t *testing.T) {
 	if keyReads.Load() != 1 || verifier.KeysStale() {
 		t.Fatalf("observed %d key reads, want 1; stale %t", keyReads.Load(), verifier.KeysStale())
 	}
-	// An unknown key ID reads the keys again only after a minute.
-	if _, err := verifier.key(context.Background(), "rotated"); err == nil || reads.Load() != 1 {
-		t.Fatalf("unknown key within a minute: %v, %d reads", err, reads.Load())
+	// Two of NVIDIA's servers start within the same second. The first token of each reads the keys
+	// again, and later ones do not.
+	for index, kid := range []string{"started", "started-next"} {
+		listed = append(listed, kid)
+		for range 2 {
+			if _, err := verifier.key(context.Background(), kid); err != nil || reads.Load() != int32(index+2) {
+				t.Fatalf("key of a new server: %v, %d reads", err, reads.Load())
+			}
+		}
 	}
-	clock = clock.Add(nrasUnknownKeyWait)
-	if _, err := verifier.key(context.Background(), "rotated"); err == nil || reads.Load() != 2 {
-		t.Fatalf("unknown key after a minute: %v, %d reads", err, reads.Load())
+	// A token whose key NVIDIA does not list yet is no verdict on the GPUs, and it passes as soon
+	// as NVIDIA lists the key.
+	token := jwt.NewWithClaims(jwt.SigningMethodES384, jwt.MapClaims{
+		"iss": nrasIssuer, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
+	})
+	token.Header["kid"] = "unlisted"
+	signed, err := token.SignedString(privateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifier.parseToken(context.Background(), signed, clock); !errors.Is(err, ErrNVIDIAUnavailable) || errors.Is(err, ErrGPU) {
+		t.Fatalf("token with a key that NVIDIA does not list: %v", err)
+	}
+	listed = append(listed, "unlisted")
+	if _, err := verifier.parseToken(context.Background(), signed, clock); err != nil {
+		t.Fatalf("token with a key that NVIDIA listed since: %v", err)
 	}
 	// Past the hour, NVIDIA answers 200 with no key that the gateway can use: the read counts as
 	// failed for the alert, and the listed key still checks tokens.
@@ -810,17 +835,27 @@ func TestNVIDIASigningKeys(t *testing.T) {
 	if _, err := verifier.key(context.Background(), "listed"); err != nil || reads.Load() != failed {
 		t.Fatalf("listed key within a minute of a failed read: %v, %d more reads", err, reads.Load()-failed)
 	}
-	clock = clock.Add(nrasUnknownKeyWait)
+	clock = clock.Add(nrasFailedKeyReadWait)
 	if _, err := verifier.key(context.Background(), "listed"); err != nil || reads.Load() == failed {
 		t.Fatalf("listed key a minute after a failed read: %v, %d more reads", err, reads.Load()-failed)
 	}
 	failed = reads.Load()
-	if _, err := verifier.key(context.Background(), "rotated"); !errors.Is(err, ErrNVIDIAUnavailable) || reads.Load() != failed {
+	if _, err := verifier.key(context.Background(), "new"); !errors.Is(err, ErrNVIDIAUnavailable) || reads.Load() != failed {
 		t.Fatalf("unknown key within a minute of a failed read: %v, %d more reads", err, reads.Load()-failed)
 	}
 	clock = clock.Add(nrasKeyStaleFor)
 	if _, err := verifier.key(context.Background(), "listed"); !errors.Is(err, ErrNVIDIAUnavailable) {
 		t.Fatalf("listed key a day after the last read: %v", err)
+	}
+	// Once NVIDIA answers again, a key that it no longer lists checks nothing.
+	down.Store(false)
+	listed = []string{"new"}
+	clock = clock.Add(nrasFailedKeyReadWait)
+	if _, err := verifier.key(context.Background(), "new"); err != nil || verifier.KeysStale() {
+		t.Fatalf("listed key after the outage: %v, stale %t", err, verifier.KeysStale())
+	}
+	if _, err := verifier.key(context.Background(), "listed"); !errors.Is(err, ErrNVIDIAUnavailable) {
+		t.Fatalf("key that NVIDIA no longer lists: %v", err)
 	}
 }
 

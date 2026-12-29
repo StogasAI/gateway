@@ -38,8 +38,9 @@ const (
 	// Keys that cannot be read again stay in use this long. The tokens they check arrive over
 	// TLS from NVIDIA's own host, so the signature adds a check that a receipt can repeat.
 	nrasKeyStaleFor = 24 * time.Hour
-	// A token whose key ID the cached keys lack reads them again at most once a minute.
-	nrasUnknownKeyWait = time.Minute
+	// The next read after a failed one waits this long, so that tokens do not each wait for a
+	// service that is down.
+	nrasFailedKeyReadWait = time.Minute
 	// NVIDIA's attestation SDK allows 60 seconds of clock difference.
 	nrasClockLeeway = time.Minute
 	// A result stops serving this long before NVIDIA's expiry, so a gateway clock that runs
@@ -122,7 +123,8 @@ var (
 var ErrGPU = errors.New("failed NVIDIA GPU verification")
 
 // ErrNVIDIAUnavailable is GPU or NVSwitch evidence that could not be checked because NVIDIA's
-// verifier did not answer. It says nothing about the devices.
+// verifier did not answer, or because its list of signing keys could not be read or lacks the key
+// of its answer. It says nothing about the devices.
 var ErrNVIDIAUnavailable = errors.New("NVIDIA attestation is unavailable")
 
 // acceptedGPUFamilies are the GPU types whose confidential computing mode we
@@ -468,7 +470,7 @@ func (v *NVIDIA) parseToken(ctx context.Context, tokenString string, now time.Ti
 		jwt.WithLeeway(nrasClockLeeway),
 		jwt.WithTimeFunc(func() time.Time { return now }),
 	)
-	token, err := parser.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (any, error) {
+	_, err := parser.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (any, error) {
 		if token.Method.Alg() != "ES384" {
 			return nil, errors.New("unexpected NVIDIA JWT algorithm")
 		}
@@ -478,32 +480,32 @@ func (v *NVIDIA) parseToken(ctx context.Context, tokenString string, now time.Ti
 		}
 		return v.key(ctx, kid)
 	})
-	if errors.Is(err, ErrNVIDIAUnavailable) {
+	switch {
+	case errors.Is(err, ErrNVIDIAUnavailable):
 		return nil, err
-	}
-	if err != nil || token == nil || !token.Valid {
-		return nil, fmt.Errorf("%w: NVIDIA JWT verification failed", ErrGPU)
+	case err != nil:
+		return nil, fmt.Errorf("%w: invalid NVIDIA token: %w", ErrGPU, err)
 	}
 	return claims, nil
 }
 
+// key returns the key with the ID from NVIDIA's list. Each of NVIDIA's servers signs with a key of
+// its own, and dozens of new ones appear in a day, so an ID that the cached list lacks reads it
+// again at once. Only NVIDIA names the IDs, so nobody else can cause those reads. A key that the
+// list still lacks says nothing about the devices.
 func (v *NVIDIA) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) {
 	now := v.now()
 	v.mu.RLock()
 	key := v.keys[kid]
 	fresh := now.Before(v.keysUntil)
 	usable := now.Before(v.keysUntil.Add(nrasKeyStaleFor))
-	readRecently := now.Sub(v.keysReadAt) < nrasUnknownKeyWait
+	failedRecently := v.keysStale && now.Sub(v.keysReadAt) < nrasFailedKeyReadWait
 	v.mu.RUnlock()
 	switch {
-	case key != nil && (fresh || usable && readRecently):
-		// A key that NVIDIA listed keeps checking tokens while its keys cannot be read, and the
-		// next read waits a minute, so that tokens do not each wait for a service that is down.
+	case key != nil && (fresh || usable && failedRecently):
 		return key, nil
-	case key == nil && fresh && readRecently:
-		return nil, errors.New("NVIDIA JWT key ID is unknown")
-	case key == nil && !fresh && readRecently:
-		return nil, fmt.Errorf("%w: NVIDIA JWKS could not be read", ErrNVIDIAUnavailable)
+	case failedRecently:
+		return nil, fmt.Errorf("%w: its signing keys could not be read", ErrNVIDIAUnavailable)
 	}
 	if err := v.refreshKeys(ctx); err != nil {
 		if key != nil && usable {
@@ -515,7 +517,7 @@ func (v *NVIDIA) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) 
 	key = v.keys[kid]
 	v.mu.RUnlock()
 	if key == nil {
-		return nil, errors.New("NVIDIA JWT key ID is unknown")
+		return nil, fmt.Errorf("%w: it does not list the key that signed its token", ErrNVIDIAUnavailable)
 	}
 	return key, nil
 }
