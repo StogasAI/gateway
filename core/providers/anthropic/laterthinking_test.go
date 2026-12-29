@@ -58,7 +58,7 @@ func TestChatReplyReturnsTheThinkingThatStartsIt(t *testing.T) {
 	message := response.ToBifrostChatResponse(ctx).Choices[0].ChatNonStreamResponseChoice.Message
 	wantDetails := []schemas.ChatReasoningDetails{
 		{Index: 0, Type: schemas.BifrostReasoningDetailsTypeText, Text: schemas.Ptr("Plan the lookup."), Signature: schemas.Ptr("sig-plan")},
-		{Index: 1, Type: schemas.BifrostReasoningDetailsTypeEncrypted, Data: schemas.Ptr("redacted-plan")},
+		{Index: 1, Type: schemas.BifrostReasoningDetailsTypeEncrypted, Data: schemas.Ptr(schemas.LabelClaudeReasoningToken(schemas.ReasoningTokenKindRedacted, "redacted-plan"))},
 	}
 	if got := message.ChatAssistantMessage.ReasoningDetails; !reflect.DeepEqual(got, wantDetails) {
 		t.Fatalf("reasoning_details = %+v, want %+v", got, wantDetails)
@@ -130,37 +130,5 @@ func TestChatReplyReturnsTheThinkingThatStartsIt(t *testing.T) {
 	want := []string{"thinking:sig-plan", "redacted:redacted-plan", "text:Checking the weather.", "tool:toolu_01"}
 	if got := blockLabels(request.Messages[1].Content.ContentBlocks); !reflect.DeepEqual(got, want) {
 		t.Fatalf("replayed blocks = %v, want %v", got, want)
-	}
-}
-
-// A turn's thinking after its first other block stays out, also when the turn spans
-// consecutive assistant messages, and a message that held only such thinking goes with it.
-func TestLeaveOutLaterThinkingReadsConsecutiveAssistantMessagesAsOneTurn(t *testing.T) {
-	t.Parallel()
-
-	thinking := AnthropicContentBlock{Type: AnthropicContentBlockTypeThinking, Thinking: schemas.Ptr(""), Signature: schemas.Ptr("sig")}
-	redacted := AnthropicContentBlock{Type: AnthropicContentBlockTypeRedactedThinking, Data: schemas.Ptr("data")}
-	text := AnthropicContentBlock{Type: AnthropicContentBlockTypeText, Text: schemas.Ptr("text")}
-	call := AnthropicContentBlock{Type: AnthropicContentBlockTypeToolUse, ID: schemas.Ptr("toolu_01"), Name: schemas.Ptr("t"), Input: json.RawMessage(`{}`)}
-	message := func(role AnthropicMessageRole, blocks ...AnthropicContentBlock) AnthropicMessage {
-		return AnthropicMessage{Role: role, Content: AnthropicContent{ContentBlocks: blocks}}
-	}
-	got := leaveOutLaterThinking([]AnthropicMessage{
-		message(AnthropicMessageRoleUser, text),
-		message(AnthropicMessageRoleAssistant, thinking, redacted, text),
-		message(AnthropicMessageRoleAssistant, thinking),
-		message(AnthropicMessageRoleAssistant, redacted, call),
-		message(AnthropicMessageRoleUser, text),
-		message(AnthropicMessageRoleAssistant, thinking, call, thinking),
-	})
-	want := []AnthropicMessage{
-		message(AnthropicMessageRoleUser, text),
-		message(AnthropicMessageRoleAssistant, thinking, redacted, text),
-		message(AnthropicMessageRoleAssistant, call),
-		message(AnthropicMessageRoleUser, text),
-		message(AnthropicMessageRoleAssistant, thinking, call),
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("messages = %+v, want %+v", got, want)
 	}
 }

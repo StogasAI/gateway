@@ -340,7 +340,8 @@ var (
 	// [A-Za-z0-9_-] is the charset OpenAI, Anthropic, Bedrock Converse and Fireworks
 	// document; Gemini and Vertex also accept "." and ":".
 	toolNameUnsafeStrict = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
-	toolNameUnsafeGemini = regexp.MustCompile(`[^A-Za-z0-9_.:-]+`)
+	// Stogas: Gemini refuses a name that starts with another character than a letter or "_", as its error says.
+	toolNameUnsafeGemini = regexp.MustCompile(`^[^A-Za-z_]+|[^A-Za-z0-9_.:-]+`)
 )
 
 // DefaultToolNameLimit is the documented limit per base provider, used when the
@@ -397,11 +398,19 @@ const namespaceAliasHashLength = 9
 // response-side alias map is keyed on whichever string was produced, so restore never
 // needs to invert this.
 func NamespaceToolAlias(namespace, function string, limit ToolNameLimit) string {
-	full := namespace + namespaceToolSeparator + function
+	return toolNameAlias(namespace+namespaceToolSeparator+function, function, limit)
+}
+
+// Stogas: toolNameAlias is NamespaceToolAlias for a name that stands for itself too (toolnames.go).
+func toolNameAlias(full, function string, limit ToolNameLimit) string {
 	sanitized := limit.Sanitize(full)
 	if len(sanitized) <= limit.MaxLength {
 		return sanitized
 	}
+	return hashedToolName(full, function, limit)
+}
+
+func hashedToolName(full, function string, limit ToolNameLimit) string {
 	// Hash the unsanitized alias so namespaces that differ only in a replaced
 	// character still hash apart.
 	hash := fmt.Sprintf("t%08x", uint32(xxhash.Sum64String(full)))

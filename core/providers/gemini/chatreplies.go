@@ -283,7 +283,7 @@ func (r *ChatReplies) take(calls []schemas.ChatAssistantMessageToolCall) {
 		if call.ID != nil {
 			call.ID = schemas.Ptr(providerUtils.StripThoughtSignature(*call.ID))
 		}
-		if call.Function.Arguments == "" || call.Function.Arguments == "null" {
+		if call.Custom == nil && (call.Function.Arguments == "" || call.Function.Arguments == "null") {
 			call.Function.Arguments = "{}"
 		}
 		r.called = true

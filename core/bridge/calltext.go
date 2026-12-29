@@ -27,13 +27,25 @@ func CallAsText(item *schemas.ResponsesMessage, callable bool) (schemas.Response
 		if code == nil {
 			break
 		}
+		language, ran, failure := "python", code.Code, ""
 		var logs string
 		for _, output := range code.Outputs {
 			if output.ResponsesCodeInterpreterOutputLogs != nil {
 				logs += fenced("", &output.Logs)
 			}
 		}
-		made, note = "ran this with code_interpreter", fenced("python", code.Code)+labeled("Output", logs)
+		// Claude runs shell commands and works on files too.
+		if claude := call.ResponsesCodeExecutionCall; claude != nil {
+			switch claude.ToolName {
+			case "bash_code_execution":
+				language = "shell"
+			case "text_editor_code_execution":
+				language, ran = "json", claude.Input
+			}
+			logs += fenced("", claude.FileContent)
+			failure = fenced("", claude.Stderr) + fenced("", claude.ErrorCode) + fenced("", claude.ErrorMessage)
+		}
+		made, note = "ran this with code_interpreter", fenced(language, ran)+labeled("Output", logs)+labeled("Error", failure)
 	case schemas.ResponsesMessageTypeProgram:
 		if code != nil {
 			made, note = "ran this with programmatic_tool_calling", fenced("javascript", code.Code)

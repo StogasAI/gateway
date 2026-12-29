@@ -24,6 +24,8 @@ const (
 	codeResult   = `{"type":"code_execution_tool_result","tool_use_id":"srvtoolu_01code","content":{"type":"code_execution_result","stdout":"1\n","stderr":"","return_code":0,"abort_reason":"timeout","content":[]}}`
 	codeFetch    = `{"type":"server_tool_use","id":"srvtoolu_01fetch","name":"web_fetch","input":{"url":"https://example.com"},"caller":{"type":"code_execution_20260120","tool_id":"srvtoolu_01code"}}`
 	codeFetched  = `{"type":"web_fetch_tool_result","tool_use_id":"srvtoolu_01fetch","content":{"type":"web_fetch_tool_result_error","error_code":"url_not_allowed"},"caller":{"type":"code_execution_20260120","tool_id":"srvtoolu_01code"}}`
+	editorCall   = `{"type":"server_tool_use","id":"srvtoolu_01edit","name":"text_editor_code_execution","input":{"command":"view","path":"/tmp/a.txt"},"caller":{"type":"direct"}}`
+	editorError  = `{"type":"text_editor_code_execution_tool_result","tool_use_id":"srvtoolu_01edit","content":{"type":"text_editor_code_execution_tool_result_error","error_code":"unavailable","error_message":"No such file."}}`
 	toolSearch   = `{"type":"server_tool_use","id":"srvtoolu_01tools","name":"tool_search_tool_regex","input":{"pattern":"pods"},"caller":{"type":"direct"}}`
 	toolsFound   = `{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_01tools","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"kubectl"}]}}`
 	toolsNone    = `{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_01tools","content":{"type":"tool_search_tool_search_result","tool_references":[]}}`
@@ -205,6 +207,8 @@ func TestServerCallsKeepTheirPlaceInARequest(t *testing.T) {
 		"late, and it failed":         {thanks, []string{toolsError, finalText}},
 		"a search that found nothing": {thanks, []string{searchCall, searchNone, finalText}},
 		"code that fetched":           {thanks, []string{codeCall, codeFetch, codeFetched, codeResult, finalText}},
+		// Claude says who made a run on the call alone, and refuses the caller on its result.
+		"a text editor that failed":   {thanks, []string{editorCall, editorError, finalText}},
 		"a search that the limit cut": {"", []string{finalText, cutSearch}},
 		"thinking between calls": {thanks, []string{
 			searchCall, searchResult, thought, fetchCall, fetchResult, thought, codeCall, codeResult, thought, mcpCall, mcpResult, thought, finalText,

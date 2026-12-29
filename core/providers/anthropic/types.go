@@ -209,7 +209,6 @@ type ProviderFeatureSupport struct {
 	AdvancedToolUse        bool // advanced-tool-use-2025-11-20 bundle: allowed_callers only as of current docs — defer_loading now has its own beta, see ToolSearch (cite: A)
 	InputExamples          bool // tool.input_examples standalone — tool-examples-2025-10-29. Bedrock supports this independently of the AdvancedToolUse bundle (cite: B-header). On Anthropic / Azure the bundle implicitly covers it.
 	StructuredOutputs      bool // strict tool validation / output_format (cite: A)
-	StrictToolsHeaderless  bool // tool.strict served without the structured-outputs-* beta header, on a host whose StructuredOutputs is off
 	PromptCachingScope     bool // cache_control.scope — prompt-caching-scope-2026-01-05 (cite: A)
 	Compaction             bool // compact_20260112 (cite: A, B-header)
 	ContextEditing         bool // clear_tool_uses / clear_thinking (cite: A, B-header)
@@ -283,8 +282,6 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 	// Compaction is also documented on Vertex per the same overview table
 	// (compact-2026-01-12 beta header).
 	schemas.Vertex: {
-		StrictToolsHeaderless: true, // strict tool use GA on Google Cloud per A
-
 		WebSearch:   true, // web search GA on Vertex per A; earlier code restricted to web_search_20250305 — A doesn't qualify
 		ComputerUse: true, Bash: true, Memory: true, TextEditor: true, ToolSearch: true,
 		ContainerBasic:         true,
@@ -366,8 +363,6 @@ var ProviderFeatures = map[schemas.ModelProvider]ProviderFeatureSupport{
 	// outputs on AWS require Converse/InvokeModel on bedrock-runtime, i.e.
 	// schemas.Bedrock, which keeps the flag on.
 	schemas.BedrockMantle: {
-		StrictToolsHeaderless: true, // InvokeModel, for which the gateway builds this body, takes strict tools
-
 		ComputerUse: true, Bash: true, Memory: true, TextEditor: true, ToolSearch: true,
 		ContainerBasic:         true,
 		Compaction:             true,
@@ -2609,6 +2604,22 @@ func (r *AnthropicFileResponse) ToBifrostFileRetrieveResponse(latency time.Durat
 	}
 
 	return resp
+}
+
+// ToBifrostFileObject converts one file of an Anthropic file list to a Bifrost file object, with
+// the purpose and status a Bifrost file list reports for Anthropic files.
+func (r *AnthropicFileResponse) ToBifrostFileObject() schemas.FileObject {
+	return schemas.FileObject{
+		ID:           r.ID,
+		Object:       r.Type,
+		Bytes:        r.SizeBytes,
+		CreatedAt:    parseAnthropicFileTimestamp(r.CreatedAt),
+		Filename:     r.Filename,
+		ContentType:  r.MimeType,
+		Downloadable: r.Downloadable,
+		Purpose:      schemas.FilePurposeBatch,
+		Status:       schemas.FileStatusProcessed,
+	}
 }
 
 // parseAnthropicFileTimestamp converts Anthropic ISO timestamp to Unix timestamp.

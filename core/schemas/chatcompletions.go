@@ -26,6 +26,7 @@ type BifrostChatRequest struct {
 	RawRequestBody []byte          `json:"-"` // set bifrost-use-raw-request-body to true in ctx to use the raw request body. Bifrost will directly send this to the downstream provider.
 
 	CustomToolNames map[string]struct{} `json:"-"` // custom tools sent as function tools, for restoring their calls
+	ToolNameAliases map[string]string   `json:"-"` // Stogas: the caller's names of tools sent under names that the wire takes, by those
 }
 
 // GetRawRequestBody returns the raw request body

@@ -608,6 +608,14 @@ func reasoningPayloadAndSummary(item *schemas.ResponsesMessage) (string, bool) {
 	encrypted := ""
 	if item.ResponsesReasoning.EncryptedContent != nil {
 		encrypted = *item.ResponsesReasoning.EncryptedContent
+		if kind, payload, ok := schemas.ClaudeReasoningToken(encrypted); ok {
+			if kind != schemas.ReasoningTokenKindRedacted {
+				// A Claude signature (a Bedrock stream carries it here) belongs to the
+				// item's thinking block, whose signature_delta delivers it: no payload.
+				return "", len(item.ResponsesReasoning.Summary) > 0
+			}
+			encrypted = payload
+		}
 	}
 	return encrypted, len(item.ResponsesReasoning.Summary) > 0
 }
@@ -2304,9 +2312,6 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 					Item:           item,
 				}}, nil, false
 			case AnthropicContentBlockTypeThinking:
-				if usesOpenAIReasoning(ctx) {
-					return state.openAIReasoningAdded(chunk.ContentBlock, chunk.Index, outputIndex, sequenceNumber), nil, false
-				}
 				// Thinking/reasoning block - emit output_item.added with type "reasoning"
 				messageType := schemas.ResponsesMessageTypeReasoning
 				role := schemas.ResponsesInputMessageRoleAssistant
@@ -2347,30 +2352,21 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 					Item:           item,
 				})
 
-				// Emit content_part.added with empty reasoning_text part
-				emptyText := ""
-				part := &schemas.ResponsesMessageContentBlock{
-					Type: schemas.ResponsesOutputMessageContentTypeReasoning,
-					Text: &emptyText,
-				}
-				// Preserve signature in the content part if present
-				if chunk.ContentBlock.Signature != nil {
-					part.Signature = chunk.ContentBlock.Signature
-				}
+				// Open the summary part the thinking deltas stream into, as OpenAI does: the
+				// OpenAI SDKs' stream accumulators reject a summary delta whose part was never
+				// added. The text lands in summary and content alike at content_block_stop.
 				responses = append(responses, &schemas.BifrostResponsesStreamResponse{
-					Type:           schemas.ResponsesStreamResponseTypeContentPartAdded,
+					Type:           schemas.ResponsesStreamResponseTypeReasoningSummaryPartAdded,
 					SequenceNumber: sequenceNumber + len(responses),
 					OutputIndex:    schemas.Ptr(outputIndex),
 					ContentIndex:   chunk.Index,
 					ItemID:         &itemID,
-					Part:           part,
+					SummaryIndex:   schemas.Ptr(anthropicReasoningSummaryIndex),
+					Part:           &schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesOutputMessageContentTypeSummaryText, Text: schemas.Ptr("")},
 				})
 
 				return responses, nil, false
 			case AnthropicContentBlockTypeRedactedThinking:
-				if usesOpenAIReasoning(ctx) {
-					return state.openAIReasoningAdded(chunk.ContentBlock, chunk.Index, outputIndex, sequenceNumber), nil, false
-				}
 				// Redacted thinking blocks arrive complete in content_block_start (no
 				// deltas follow; data-less blocks were already skipped above, before
 				// an output index was reserved). Surface the encrypted payload as a
@@ -2391,7 +2387,7 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 					Role: &role,
 					ResponsesReasoning: &schemas.ResponsesReasoning{
 						Summary:          []schemas.ResponsesReasoningSummary{},
-						EncryptedContent: chunk.ContentBlock.Data,
+						EncryptedContent: new(providerUtils.LabelClaudeRedactedData(*chunk.ContentBlock.Data)),
 					},
 				}
 
@@ -2544,12 +2540,6 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 				}
 
 			case AnthropicStreamDeltaTypeThinking:
-				if usesOpenAIReasoning(ctx) {
-					if chunk.Delta.Thinking == nil || *chunk.Delta.Thinking == "" {
-						return nil, nil, false
-					}
-					return state.openAIReasoningText(*chunk.Delta.Thinking, outputIndex, sequenceNumber), nil, false
-				}
 				// Reasoning/thinking content delta
 				if chunk.Delta.Thinking != nil && *chunk.Delta.Thinking != "" {
 					// Accumulate the text so content_block_stop can emit it on
@@ -2582,10 +2572,6 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 				// Store the signature in state for the reasoning item
 				if chunk.Delta.Signature != nil && *chunk.Delta.Signature != "" {
 					state.ReasoningSignatures[outputIndex] = *chunk.Delta.Signature
-					if usesOpenAIReasoning(ctx) {
-						// The block, signature included, goes in the item's encrypted_content.
-						return nil, nil, false
-					}
 					// Emit signature_delta event using the signature field
 					itemID := state.ItemIDs[outputIndex]
 					response := &schemas.BifrostResponsesStreamResponse{
@@ -3133,10 +3119,6 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 					delete(state.TextContentIndices, *chunk.Index)
 				}
 
-				if usesOpenAIReasoning(ctx) && state.ReasoningContentIndices[*chunk.Index] {
-					responses = append(responses, state.openAIReasoningDone(outputIndex, sequenceNumber+len(responses))...)
-					delete(state.ReasoningContentIndices, *chunk.Index)
-				}
 				// Check if this content index is a reasoning block
 				if state.ReasoningContentIndices[*chunk.Index] {
 					// Capture the accumulated reasoning text and signature
@@ -3152,22 +3134,16 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 						delete(state.ReasoningSignatures, outputIndex)
 					}
 
-					// Fold them into the stored item with the same shape the
-					// non-streaming converter produces (a reasoning_text content
-					// block carrying text + signature), so output_item.done and
-					// response.completed carry a replayable reasoning item.
+					// Fold them into the stored item with the shape the non-streaming
+					// converter produces (providerUtils.ClaudeThinkingItem), so
+					// output_item.done and response.completed carry a reasoning item
+					// every client can replay.
 					if storedItem, exists := state.OutputItems[outputIndex]; exists {
-						textCopy := accReasoning
-						storedItem.Content = &schemas.ResponsesMessageContent{
-							ContentBlocks: []schemas.ResponsesMessageContentBlock{
-								{
-									Type:      schemas.ResponsesOutputMessageContentTypeReasoning,
-									Text:      &textCopy,
-									Signature: signature,
-								},
-							},
+						signed := ""
+						if signature != nil {
+							signed = *signature
 						}
-						storedItem.ResponsesReasoning = nil
+						providerUtils.ClaudeThinkingItem(storedItem, accReasoning, signed)
 					}
 
 					// Emit reasoning_summary_text.done (reasoning equivalent of
@@ -3186,18 +3162,15 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 					}
 					responses = append(responses, reasoningDoneResponse)
 
-					// Emit content_part.done for reasoning with the completed part
+					// Close the summary part opened at content_block_start
 					partText := accReasoning
 					partDoneResponse := &schemas.BifrostResponsesStreamResponse{
-						Type:           schemas.ResponsesStreamResponseTypeContentPartDone,
+						Type:           schemas.ResponsesStreamResponseTypeReasoningSummaryPartDone,
 						SequenceNumber: sequenceNumber + len(responses),
 						OutputIndex:    schemas.Ptr(outputIndex),
 						ContentIndex:   chunk.Index,
-						Part: &schemas.ResponsesMessageContentBlock{
-							Type:      schemas.ResponsesOutputMessageContentTypeReasoning,
-							Text:      &partText,
-							Signature: signature,
-						},
+						SummaryIndex:   schemas.Ptr(anthropicReasoningSummaryIndex),
+						Part:           &schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesOutputMessageContentTypeSummaryText, Text: &partText},
 					}
 					if itemID != "" {
 						partDoneResponse.ItemID = &itemID
@@ -5134,9 +5107,6 @@ func (req *AnthropicMessageRequest) ToBifrostResponsesRequest(ctx *schemas.Bifro
 	// to Bedrock; keep signed thinking blocks where the client sent them for every Claude id.
 	convertedMessages := convertAnthropicMessagesToBifrostMessages(ctx, req.Messages, req.System, false, provider == schemas.Bedrock, schemas.IsAnthropicModel(model))
 	markHostedCalls(convertedMessages, req.Messages)
-	if usesOpenAIReasoning(ctx) {
-		convertedMessages = openAIReasoningItems(convertedMessages, false)
-	}
 	bifrostMessages = append(bifrostMessages, convertedMessages...)
 
 	// Convert tools if present
@@ -5788,11 +5758,7 @@ func toAnthropicResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schema
 			anthropicReq.System = systemContent
 		}
 
-		// Set regular messages. A request that came in as Anthropic's own body keeps each thinking
-		// block in its place, so it keeps the later ones too.
-		if _, native := anthropicNativeRequestSurfaceFrom(ctx); usesOpenAIReasoning(ctx) && !native {
-			anthropicMessages = leaveOutLaterThinking(anthropicMessages)
-		}
+		// Set regular messages
 		anthropicReq.Messages = anthropicMessages
 	}
 
@@ -6007,12 +5973,8 @@ func (response *AnthropicMessageResponse) ToBifrostResponsesResponse(ctx *schema
 				ContentBlocks: response.Content,
 			},
 		}
-		var outputMessages []schemas.ResponsesMessage
-		if usesOpenAIReasoning(ctx) {
-			outputMessages = openAIReasoningItems(convertAnthropicMessagesToBifrostMessages(ctx, []AnthropicMessage{tempMsg}, nil, true, false, true), true)
-		} else {
-			outputMessages = ConvertAnthropicMessagesToBifrostMessages(ctx, []AnthropicMessage{tempMsg}, nil, true, false)
-		}
+		// Stogas: each thinking block keeps its place among the other blocks, as in a stream.
+		outputMessages := providerUtils.ClaudeThinkingOutputItems(convertAnthropicMessagesToBifrostMessages(ctx, []AnthropicMessage{tempMsg}, nil, true, false, true))
 		if len(outputMessages) > 0 {
 			// Lift the response-level code-execution container onto every
 			// code_interpreter_call so it round-trips (id is neutral; expiry is carried).
@@ -7560,9 +7522,10 @@ func convertAnthropicContentBlocksToResponsesMessagesGrouped(contentBlocks []Ant
 					}
 				}
 				bifrostMsg := schemas.ResponsesMessage{
-					ID:   id,
-					Type: new(schemas.ResponsesMessageTypeReasoning),
-					Role: role,
+					ID:          id,
+					RecoveredID: recoveredID != nil,
+					Type:        new(schemas.ResponsesMessageTypeReasoning),
+					Role:        role,
 					Content: &schemas.ResponsesMessageContent{
 						ContentBlocks: []schemas.ResponsesMessageContentBlock{
 							{
@@ -7589,6 +7552,8 @@ func convertAnthropicContentBlocksToResponsesMessagesGrouped(contentBlocks []Ant
 					id = extractedID
 					recoveredID = extractedID
 					encryptedContent = rest
+				} else {
+					encryptedContent = providerUtils.LabelClaudeRedactedData(encryptedContent)
 				}
 				if recoveredID != nil {
 					if idx, found := reasoningIndexByID[*recoveredID]; found {
@@ -7603,8 +7568,9 @@ func convertAnthropicContentBlocksToResponsesMessagesGrouped(contentBlocks []Ant
 					}
 				}
 				bifrostMsg := schemas.ResponsesMessage{
-					ID:   id,
-					Type: new(schemas.ResponsesMessageTypeReasoning),
+					ID:          id,
+					RecoveredID: recoveredID != nil,
+					Type:        new(schemas.ResponsesMessageTypeReasoning),
 					ResponsesReasoning: &schemas.ResponsesReasoning{
 						Summary:          []schemas.ResponsesReasoningSummary{},
 						EncryptedContent: &encryptedContent,
@@ -8230,8 +8196,9 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 			id = new("rs_" + schemas.GetRandomString(50))
 		}
 		bifrostMessages = append(bifrostMessages, schemas.ResponsesMessage{
-			ID:   id,
-			Type: new(schemas.ResponsesMessageTypeReasoning),
+			ID:          id,
+			RecoveredID: reasoningItemID != nil,
+			Type:        new(schemas.ResponsesMessageTypeReasoning),
 			ResponsesReasoning: &schemas.ResponsesReasoning{
 				Summary:          []schemas.ResponsesReasoningSummary{},
 				EncryptedContent: reasoningEncryptedContent,
@@ -8449,6 +8416,8 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 				if id, rest, ok := providerUtils.ExtractReasoningItemID(*block.Data); ok {
 					extractedID = id
 					encryptedContent = rest
+				} else {
+					encryptedContent = providerUtils.LabelClaudeRedactedData(encryptedContent)
 				}
 				if extractedID != nil && reasoningItemID != nil && *extractedID == *reasoningItemID {
 					// Same OpenAI reasoning item as the buffered thinking blocks --
@@ -8465,8 +8434,9 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 					id = new("rs_" + schemas.GetRandomString(50))
 				}
 				bifrostMsg := schemas.ResponsesMessage{
-					ID:   id,
-					Type: new(schemas.ResponsesMessageTypeReasoning),
+					ID:          id,
+					RecoveredID: extractedID != nil,
+					Type:        new(schemas.ResponsesMessageTypeReasoning),
 					ResponsesReasoning: &schemas.ResponsesReasoning{
 						Summary:          []schemas.ResponsesReasoningSummary{},
 						EncryptedContent: &encryptedContent,
@@ -8855,8 +8825,9 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 			id = new("rs_" + schemas.GetRandomString(50))
 		}
 		reasoningMessage := schemas.ResponsesMessage{
-			ID:   id,
-			Type: new(schemas.ResponsesMessageTypeReasoning),
+			ID:          id,
+			RecoveredID: reasoningItemID != nil,
+			Type:        new(schemas.ResponsesMessageTypeReasoning),
 			ResponsesReasoning: &schemas.ResponsesReasoning{
 				Summary:          []schemas.ResponsesReasoningSummary{},
 				EncryptedContent: reasoningEncryptedContent,
@@ -9028,14 +8999,6 @@ func convertBifrostMessageToAnthropicMessage(caps schemas.ModelCaps, msg *schema
 // came from the upstream's reasoning_details. Otherwise the client would get a
 // signature no upstream issued.
 func convertBifrostReasoningToAnthropicThinking(ctx *schemas.BifrostContext, msg *schemas.ResponsesMessage, sourceProvider schemas.ModelProvider, model string, bridgedFromChat bool) []AnthropicContentBlock {
-	// A Claude block in encrypted_content goes back whole, whatever the summary says.
-	if msg.ResponsesReasoning != nil && msg.ResponsesReasoning.EncryptedContent != nil &&
-		HoldsThinkingBlock(*msg.ResponsesReasoning.EncryptedContent) {
-		if block, ok := DecodeThinkingBlock(*msg.ResponsesReasoning.EncryptedContent); ok {
-			return []AnthropicContentBlock{block}
-		}
-		return nil
-	}
 	var thinkingBlocks []AnthropicContentBlock
 	embedID := providerUtils.ShouldEmbedReasoningItemID(ctx, sourceProvider, model) &&
 		(!bridgedFromChat || (msg.ResponsesReasoning != nil && msg.ResponsesReasoning.EncryptedContent != nil && *msg.ResponsesReasoning.EncryptedContent != ""))
@@ -9045,7 +9008,7 @@ func convertBifrostReasoningToAnthropicThinking(ctx *schemas.BifrostContext, msg
 	// EMPTY but non-nil slice -- and for one holding only non-reasoning blocks --
 	// so an else-if here shadowed the carefully hardened fallback below and
 	// dropped the replayed reasoning without a word.
-	emittedFromContentBlocks := false
+	emittedFromContentBlocks, signedContentBlocks := false, false
 	if msg.Content != nil {
 		for _, block := range msg.Content.ContentBlocks {
 			if block.Type == schemas.ResponsesOutputMessageContentTypeReasoning && block.Text != nil {
@@ -9055,6 +9018,7 @@ func convertBifrostReasoningToAnthropicThinking(ctx *schemas.BifrostContext, msg
 				if signature == nil {
 					signature = schemas.Ptr("")
 				}
+				signedContentBlocks = signedContentBlocks || *signature != ""
 				if embedID {
 					embedded := providerUtils.EmbedReasoningItemID(msg.ID, *signature)
 					signature = &embedded
@@ -9067,6 +9031,39 @@ func convertBifrostReasoningToAnthropicThinking(ctx *schemas.BifrostContext, msg
 				thinkingBlocks = append(thinkingBlocks, thinkingBlock)
 				emittedFromContentBlocks = true
 			}
+		}
+	}
+	// A labelled Claude token says which block it belongs to (see
+	// schemas.ReasoningTokenLabelPrefix): a signature signs the item's thinking, and
+	// redacted data is a redacted_thinking block of its own. Both go out as Claude's own
+	// value, to an upstream and to an /anthropic client alike.
+	if msg.ResponsesReasoning != nil && msg.ResponsesReasoning.EncryptedContent != nil {
+		if kind, payload, ok := schemas.ClaudeReasoningToken(*msg.ResponsesReasoning.EncryptedContent); ok {
+			if kind == schemas.ReasoningTokenKindRedacted {
+				return append(thinkingBlocks, AnthropicContentBlock{Type: AnthropicContentBlockTypeRedactedThinking, Data: new(payload)})
+			}
+			if signedContentBlocks {
+				return thinkingBlocks
+			}
+			if emittedFromContentBlocks {
+				// Clients that keep the text but not its signature (Codex, pydantic-ai) send
+				// unsigned content beside the label, as Bifrost returns it: the label signs that
+				// text. The one block a Claude item holds takes the signature as it is.
+				if len(thinkingBlocks) == 1 && !embedID {
+					thinkingBlocks[0].Signature = new(payload)
+					return thinkingBlocks
+				}
+				return []AnthropicContentBlock{{
+					Type:      AnthropicContentBlockTypeThinking,
+					Thinking:  new(joinReasoningContentText(msg.Content.ContentBlocks)),
+					Signature: new(payload),
+				}}
+			}
+			return append(thinkingBlocks, AnthropicContentBlock{
+				Type:      AnthropicContentBlockTypeThinking,
+				Thinking:  new(joinReasoningSummary(msg.ResponsesReasoning.Summary)),
+				Signature: new(payload),
+			})
 		}
 	}
 	if !emittedFromContentBlocks && msg.ResponsesReasoning != nil {
@@ -9108,6 +9105,43 @@ func convertBifrostReasoningToAnthropicThinking(ctx *schemas.BifrostContext, msg
 	}
 
 	return thinkingBlocks
+}
+
+// joinReasoningSummary is the text of a reasoning item's summary entries, the thinking a
+// signature on that item signs. Claude restores the reasoning from the signature, so this
+// text is what the client was shown, kept for its record.
+func joinReasoningSummary(summary []schemas.ResponsesReasoningSummary) string {
+	switch len(summary) {
+	case 0:
+		return ""
+	case 1:
+		return summary[0].Text
+	}
+	var b strings.Builder
+	for i, entry := range summary {
+		if i > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(entry.Text)
+	}
+	return b.String()
+}
+
+// joinReasoningContentText is the text of a reasoning item's reasoning_text blocks, joined
+// the way joinReasoningSummary joins summary entries.
+func joinReasoningContentText(blocks []schemas.ResponsesMessageContentBlock) string {
+	text, count := "", 0
+	for _, block := range blocks {
+		if block.Type != schemas.ResponsesOutputMessageContentTypeReasoning || block.Text == nil {
+			continue
+		}
+		if count > 0 {
+			text += "\n\n"
+		}
+		text += *block.Text // the one block a Claude item holds is returned without a copy
+		count++
+	}
+	return text
 }
 
 // convertBifrostFunctionCallToAnthropicToolUse converts a Bifrost function call to Anthropic tool use
@@ -10278,6 +10312,7 @@ func attachAnthropicCodeExecutionResult(msgs []schemas.ResponsesMessage, toolUse
 			carry.NewLines = inner.NewLines
 			carry.Lines = inner.Lines
 			carry.ErrorCode = inner.ErrorCode
+			carry.ErrorMessage = inner.ErrorMessage
 
 			// The inner result's own "content" is either a string (text_editor view
 			// file contents) or an array of file-output blocks (bash/python files).
@@ -10423,6 +10458,7 @@ func convertBifrostCodeExecCallToAnthropicBlocks(msg *schemas.ResponsesMessage) 
 		NewLines:        cec.NewLines,
 		Lines:           cec.Lines,
 		ErrorCode:       cec.ErrorCode,
+		ErrorMessage:    cec.ErrorMessage,
 	}
 	if inner.Type == "" {
 		inner.Type = anthropicCodeExecInnerResultType(toolName)
@@ -10462,12 +10498,6 @@ func convertBifrostCodeExecCallToAnthropicBlocks(msg *schemas.ResponsesMessage) 
 		Type:      anthropicCodeExecResultBlockType(toolName),
 		ToolUseID: toolUseID,
 		Content:   &AnthropicContent{ContentObj: &inner},
-	}
-	if cec.Caller != nil {
-		resultBlock.Caller = &AnthropicToolCaller{
-			Type:   AnthropicToolCallerType(cec.Caller.Type),
-			ToolID: providerUtils.SanitizeAnthropicToolUseIDPtr(cec.Caller.ToolID),
-		}
 	}
 
 	if !call {
