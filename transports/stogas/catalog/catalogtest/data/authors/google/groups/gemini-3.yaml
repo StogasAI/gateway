@@ -1,4 +1,5 @@
 groups:
   authorId: google
   name: 'Gemini 3'
+  type: generation
   parentIds: [gemini]

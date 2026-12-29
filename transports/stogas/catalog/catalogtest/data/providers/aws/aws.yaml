@@ -4,10 +4,3 @@ providers:
   aliases: [amazon-bedrock, bedrock, claude-platform-on-aws]
   stogasByok: true
   companyId: amazon
-  # Bedrock neither stores nor logs prompts and completions unless the account turns on invocation logging.
-  # Reviewed 2026-10-31: https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html
-  dataHandling:
-    processingLocation: world
-    storageLocation: none
-    retentionDays: 0
-    trainingUse: false

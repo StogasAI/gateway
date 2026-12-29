@@ -1,4 +1,5 @@
 groups:
   authorId: deepseek
   name: 'DeepSeek V3'
+  type: generation
   parentIds: [deepseek]

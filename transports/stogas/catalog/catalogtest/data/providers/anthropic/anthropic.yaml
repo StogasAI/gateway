@@ -18,9 +18,3 @@ providers:
     - id: claude-opus-5-fast-access
       name: Claude Opus 5 Fast access
       routes: [anthropic-messages]
-  dataHandling:
-    processingLocation: world
-    storageLocation: none
-    retentionDays: 0
-    trainingUse: false
-    certifications: [soc2-type2, iso-27001, iso-42001, hipaa-eligible]

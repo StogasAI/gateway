@@ -1,4 +1,5 @@
 groups:
   authorId: mistral-ai
   name: 'Mistral Medium 3'
+  type: tier
   parentIds: [mistral-medium, mistral-3]

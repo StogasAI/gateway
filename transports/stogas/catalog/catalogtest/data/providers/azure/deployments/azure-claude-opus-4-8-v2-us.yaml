@@ -1,6 +1,7 @@
 deployments:
   modelId: claude-opus-4-8
   routeIds: [azure-anthropic-messages]
+  hosting: microsoft
   upstream:
     model: claude-opus-4-8
     modelFormat: Anthropic

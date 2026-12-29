@@ -42,8 +42,10 @@ routes:
     extensions: [.csv, .md, .pdf, .txt]
     mediaTypes: [application/pdf, text/plain]
   dataHandling:
+    processingLocation: world
     storageLocation: US
     retentionDays: 30
+    trainingUse: false
   hostedTools:
     - tool: web_search
       versions: [web_search_20250305, web_search_20260209, web_search_20260318]
@@ -63,6 +65,7 @@ routes:
     - tool: mcp
       versions: [mcp-client-2025-11-20, mcp-client-2026-09-15]
     - tool: code_interpreter
+      versions: [code_execution_20250825, code_execution_20260120, code_execution_20260521]
       dataHandling:
         processingLocation: unknown
         storageLocation: unknown

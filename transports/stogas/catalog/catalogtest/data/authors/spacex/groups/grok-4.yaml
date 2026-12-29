@@ -1,4 +1,5 @@
 groups:
   authorId: spacex
   name: 'Grok 4'
+  type: generation
   parentIds: [grok]

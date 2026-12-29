@@ -1,4 +1,5 @@
 groups:
   authorId: mistral-ai
   name: 'Mistral NeMo'
+  type: tier
   parentIds: [mistral]

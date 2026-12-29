@@ -225,6 +225,11 @@ routes:
       - text/x-yaml
       - text/x-zsh
       - text/xml
+  dataHandling:
+    processingLocation: world
+    storageLocation: unknown
+    retentionDays: 30
+    trainingUse: false
   # Data handling reviewed 2026-11-03: https://developers.openai.com/api/docs/guides/your-data. Web search,
   # file search and code interpreter keep OpenAI's data residency, and its guide does not list hosted
   # shells.

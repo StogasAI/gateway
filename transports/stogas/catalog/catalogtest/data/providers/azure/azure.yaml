@@ -45,8 +45,3 @@ providers:
     - ZA
     - apac
     - europe
-  dataHandling:
-    processingLocation: world
-    storageLocation: unknown
-    retentionDays: 0
-    trainingUse: false

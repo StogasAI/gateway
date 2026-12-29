@@ -39,3 +39,8 @@ routes:
   documentFormats:
     extensions: [.pdf]
     mediaTypes: [application/pdf]
+  dataHandling:
+    processingLocation: world
+    storageLocation: unknown
+    retentionDays: 30
+    trainingUse: false

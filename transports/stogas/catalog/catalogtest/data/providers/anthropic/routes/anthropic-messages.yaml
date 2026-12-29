@@ -32,6 +32,12 @@ routes:
   documentFormats:
     extensions: [.csv, .md, .pdf, .txt]
     mediaTypes: [application/pdf, text/plain]
+  dataHandling:
+    processingLocation: world
+    storageLocation: none
+    retentionDays: 0
+    trainingUse: false
+    certifications: [soc2-type2, iso-27001, iso-42001, hipaa-eligible]
   # Prices reviewed 2026-10-11: https://platform.claude.com/docs/en/about-claude/pricing
   # Data handling reviewed 2026-11-03: https://platform.claude.com/docs/en/manage-claude/api-and-data-retention
   # and https://platform.claude.com/docs/en/manage-claude/data-residency. inference_geo covers model inference
@@ -56,6 +62,8 @@ routes:
     - tool: mcp
       versions: [mcp-client-2025-11-20, mcp-client-2026-09-15]
     - tool: code_interpreter
+      versions: [code_execution_20250825, code_execution_20260120, code_execution_20260521]
+      notes: 'The time of the container is billed too, at $0.05 an hour.'
       dataHandling:
         processingLocation: unknown
         storageLocation: unknown

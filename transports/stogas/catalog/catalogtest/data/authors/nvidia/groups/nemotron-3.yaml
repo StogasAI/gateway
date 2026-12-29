@@ -1,4 +1,5 @@
 groups:
   authorId: nvidia
   name: 'Nemotron 3'
+  type: generation
   parentIds: [nemotron]

@@ -1,3 +1,4 @@
 groups:
   authorId: google
   name: 'Gemma'
+  type: family

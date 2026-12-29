@@ -31,5 +31,18 @@ routes:
   documentFormats:
     extensions: [.pdf]
     mediaTypes: [application/pdf]
+  dataHandling:
+    processingLocation: world
+    storageLocation: unknown
+    retentionDays: 0
+    trainingUse: false
   hostedTools:
     - tool: mcp
+    - tool: file_search
+      pricing:
+        openai_responses_file_search_calls:
+          per_1k_calls: '2.5'
+    - tool: code_interpreter
+    - tool: image_generation
+      dataHandling:
+        processingLocation: unknown

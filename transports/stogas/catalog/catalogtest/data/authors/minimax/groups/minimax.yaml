@@ -1,3 +1,4 @@
 groups:
   authorId: minimax
   name: 'MiniMax'
+  type: family

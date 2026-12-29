@@ -1,5 +1,6 @@
 routes:
   providerId: azure
+  hosting: anthropic
   interface: messages
   acceptedInterfaces: [chat_completions, responses, messages]
   inputModalities: [text, image]
@@ -31,6 +32,11 @@ routes:
   documentFormats:
     extensions: [.csv, .md, .pdf, .txt]
     mediaTypes: [application/pdf, text/plain]
+  dataHandling:
+    processingLocation: world
+    storageLocation: unknown
+    retentionDays: 0
+    trainingUse: false
   # Claude runs the basic web search and web fetch versions on both hostings. Foundry bills Anthropic's
   # per-feature rates; the US Data Zone multiplier applies only to tokens.
   # Prices reviewed 2026-10-11: https://platform.claude.com/docs/en/about-claude/pricing#claude-in-microsoft-foundry-pricing
@@ -56,6 +62,7 @@ routes:
     - tool: mcp
       versions: [mcp-client-2025-11-20]
     - tool: code_interpreter
+      versions: [code_execution_20250825, code_execution_20260120, code_execution_20260521]
       dataHandling:
         processingLocation: unknown
         storageLocation: unknown

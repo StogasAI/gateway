@@ -4,9 +4,3 @@ providers:
   stogasByok: true
   stogasManaged: true
   companyId: chutes
-  dataHandling:
-    processingLocation: world
-    storageLocation: none
-    retentionDays: 0
-    trainingUse: false
-    zeroDataRetention: true

@@ -1,4 +1,5 @@
 groups:
   authorId: openai
   name: 'GPT Sol'
+  type: tier
   parentIds: [gpt]

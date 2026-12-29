@@ -29,3 +29,8 @@ routes:
     repetitionPenalty: false
     seed: true
     logitBias: true
+  dataHandling:
+    processingLocation: world
+    storageLocation: unknown
+    retentionDays: 30
+    trainingUse: false

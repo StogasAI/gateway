@@ -21,8 +21,3 @@ providers:
     - id: daybreak-cyber-access
       name: Daybreak cyber access
       routes: [openai-responses]
-  dataHandling:
-    processingLocation: world
-    storageLocation: unknown
-    retentionDays: 30
-    trainingUse: false

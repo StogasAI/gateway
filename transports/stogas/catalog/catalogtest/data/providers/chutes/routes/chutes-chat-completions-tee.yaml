@@ -29,5 +29,10 @@ routes:
     seed: true
     logitBias: false
   dataHandling:
+    processingLocation: world
+    storageLocation: none
+    retentionDays: 0
+    trainingUse: false
+    zeroDataRetention: true
     endToEndEncrypted: true
     tee: true

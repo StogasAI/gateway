@@ -69,3 +69,8 @@ routes:
   documentFormats:
     extensions: [.pdf, .txt]
     mediaTypes: [application/pdf, text/plain]
+  dataHandling:
+    processingLocation: world
+    storageLocation: unknown
+    retentionDays: null
+    trainingUse: false

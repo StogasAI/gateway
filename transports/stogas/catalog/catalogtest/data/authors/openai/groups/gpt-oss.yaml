@@ -1,3 +1,4 @@
 groups:
   authorId: openai
   name: 'gpt-oss'
+  type: family
